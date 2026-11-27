@@ -799,7 +799,19 @@ class Inputs(Oracle):
         self.assertSound(pe.PlanInputs(race_date=self.RACE, max_long_km=32.0), self.snap("runner120"))
 
     def test_input_refusals(self):
-        bad = [(dict(race_distance="10k"), "race_distance must be marathon or half"),
+        bad = [(dict(race_distance="50k"), "race_distance must be 5k, 10k, half, marathon or custom"),
+               (dict(race_distance="custom"), "a custom race_distance needs distance_km"),
+               (dict(race_distance="custom", distance_m=42196.0),
+                "distance_km above 42.195 is an ultra: the plan rules cover running races from 3 km to the marathon"),
+               (dict(race_distance="custom", distance_m=2999.0), "distance_km must be from 3.0 to 42.195"),
+               (dict(distance_m=10000.0), "distance_km is only for race_distance custom"),
+               (dict(sport="swim"), "sport must be run"),
+               (dict(race_distance="5k", goal_time_s=599), "goal_time must be from 0:10:00 to 1:30:00"),
+               (dict(race_distance="10k", goal_time_s=3 * 3600 + 1), "goal_time must be from 0:20:00 to 3:00:00"),
+               (dict(race_distance="custom", distance_m=15000.0, goal_time_s=1799),
+                "goal_time must be from 0:30:00 to 4:30:00"),
+               (dict(race_distance="5k", max_long_km=5.9), "max_long_km must be from 6 to 32"),
+               (dict(race_distance="10k", max_long_km=7.9), "max_long_km must be from 8 to 32"),
                (dict(run_days=(7,)), "run_days and rest_days are weekdays"),
                (dict(rest_days=(-1,)), "run_days and rest_days are weekdays"),
                (dict(long_run_day=7), "long_run_day must be a weekday"),

@@ -26,6 +26,7 @@ import dataclasses
 import datetime as dt
 import json
 import logging
+import math
 import re
 import threading
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
@@ -79,7 +80,8 @@ NOTE_STORED = ("A stored preview from {day}: the numbers are those of that day. 
 
 _INTAKE = (
     "Role: intake interviewer. Before the first call, ask the athlete in one short message for what you do not "
-    "know: the A race's date and distance (marathon or half), a goal time if they have one, B races (date and "
+    "know: the A race's sport (running only so far), date and distance (5k, 10k, half, marathon, or another "
+    "distance from 3 km to the marathon as custom with distance_km), a goal time if they have one, B races (date and "
     "kind: tri_full, tri_half or run), the days they can run, fixed rest days and the long-run day, and dates "
     "they cannot run. Never invent a value: leave an argument empty and the server uses its default or lists "
     "the value as missing.")
@@ -92,9 +94,11 @@ _CRITIC = (
     "and when no edit applies to a stored plan_id no new version is stored. Report refused edits; do not work "
     "around them.")
 _ARGS = (
-    "Arguments: race_date YYYY-MM-DD (required); race_distance marathon or half; goal_time H:MM:SS or empty; "
-    "b_races 'YYYY-MM-DD:kind' items separated by commas; run_days and rest_days weekday names (mon,tue,...) "
-    "separated by commas; long_run_day a weekday name; quality_per_week 0, 1 or 2; max_long_km 10 to 32.")
+    "Arguments: race_date YYYY-MM-DD (required); race_distance 5k, 10k, half, marathon or custom (running only; "
+    "custom: distance_km from 3 to 42.195, the rules of the nearest of the four; no ultras); goal_time H:MM:SS or "
+    "empty; b_races 'YYYY-MM-DD:kind' items separated by commas; run_days and rest_days weekday names (mon,tue,...) "
+    "separated by commas; long_run_day a weekday name; quality_per_week 0, 1 or 2; max_long_km up to 32 (from 10; "
+    "from 6 for a 5k, 8 for a 10k; the distance's own cap, 16/20/24/32 km, also holds).")
 
 ASSESS_DESCRIPTION = (
     "Assess a race goal before planning: the last 8 weeks of running (km and runs per week), the 4-week "
@@ -313,17 +317,40 @@ def _commit_days(value: Any) -> int:
         raise BadInput(str(exc)) from None
 
 
+def parse_distance_km(distance: str, value: Any) -> Optional[float]:
+    """distance_km (a custom race distance) in metres: required for race_distance custom, refused for the others;
+    3 to 42.195 km, an ultra refused with a plain text."""
+    text = str(value if value is not None else "").strip()
+    if distance != "custom":
+        if text not in ("", "0"):
+            raise BadInput("distance_km is only for race_distance custom")
+        return None
+    try:
+        km_value = float(text)
+    except ValueError:
+        raise BadInput("race_distance custom needs distance_km, a number of km from 3 to 42.195") from None
+    if not math.isfinite(km_value):
+        raise BadInput("race_distance custom needs distance_km, a number of km from 3 to 42.195")
+    cd = pe.RULES["custom_distance"]
+    if km_value > float(cd["max_km"]):
+        raise BadInput(pe.TEXT_ULTRA)
+    if km_value < float(cd["min_km"]):
+        raise BadInput("distance_km must be from 3 to 42.195")
+    return round(km_value * 1000.0, 1)
+
+
 def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon", goal_time: Any = "",
                 b_races: Any = "", run_days: Any = "", rest_days: Any = "", long_run_day: Any = "sun",
                 quality_per_week: Any = 2, max_long_km: Any = 32, blocked_dates: Any = "",
-                overrides: Any = "", course_id: Any = "") -> pe.PlanInputs:
+                overrides: Any = "", course_id: Any = "", distance_km: Any = "") -> pe.PlanInputs:
     """PlanInputs from the tool arguments, or BadInput."""
     race = parse_date(race_date, "race_date")
     if not MIN_PLAN_DAYS <= (race - today).days <= MAX_PLAN_DAYS:
         raise BadInput(f"race_date must be {MIN_PLAN_DAYS} to {MAX_PLAN_DAYS} days from today")
     distance = str(race_distance or "marathon").strip().lower()
-    if distance not in pe.DISTANCES:
-        raise BadInput("race_distance must be marathon or half")
+    if distance not in pe.RACE_DISTANCES:
+        raise BadInput("race_distance must be 5k, 10k, half, marathon or custom")
+    distance_m = parse_distance_km(distance, distance_km)
     try:
         quality = int(quality_per_week)
         long_km = float(max_long_km)
@@ -331,8 +358,10 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
         raise BadInput("quality_per_week and max_long_km must be numbers") from None
     if quality not in (0, 1, 2):
         raise BadInput("quality_per_week must be 0, 1 or 2")
-    if not 10 <= long_km <= 32:
-        raise BadInput("max_long_km must be from 10 to 32")
+    long_min = float(pe.RULES["max_long_km_min"][pe.PlanInputs(race_date=race, race_distance=distance,
+                                                                distance_m=distance_m).rules_distance])
+    if not long_min <= long_km <= 32:
+        raise BadInput(f"max_long_km must be from {long_min:g} to 32")
     defaults = pe.PlanInputs(race_date=race)
     rest = parse_days(rest_days, "rest_days")
     run = parse_days(run_days, "run_days")
@@ -345,7 +374,7 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
         race_date=race, race_distance=distance, goal_time_s=parse_goal(goal_time), b_races=b,
         run_days=run_t, rest_days=rest_t, long_run_day=parse_weekday(long_run_day or "sun", "long_run_day"),
         quality_per_week=quality, max_long_km=long_km, blocked_dates=parse_blocked(blocked_dates),
-        overrides=parse_overrides(overrides), course_id=parse_course_id(course_id))
+        overrides=parse_overrides(overrides), course_id=parse_course_id(course_id), distance_m=distance_m)
     try:
         pe.check_inputs(inputs)
     except pe.PlanError as exc:
@@ -1070,24 +1099,25 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
     @mcp2_compat.server_loop
     async def plan_assess(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
                           b_races: str = "", run_days: str = "", rest_days: str = "", long_run_day: str = "sun",
-                          quality_per_week: int = 2, max_long_km: float = 32, blocked_dates: str = "") -> str:
+                          quality_per_week: int = 2, max_long_km: float = 32, blocked_dates: str = "",
+                          distance_km: str = "") -> str:
         return await svc.assess(race_date=race_date, race_distance=race_distance, goal_time=goal_time,
                                 b_races=b_races, run_days=run_days, rest_days=rest_days, long_run_day=long_run_day,
                                 quality_per_week=quality_per_week, max_long_km=max_long_km,
-                                blocked_dates=blocked_dates)
+                                blocked_dates=blocked_dates, distance_km=distance_km)
 
     @mcp2_compat.server_loop
     async def plan_preview(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
                            b_races: str = "", run_days: str = "", rest_days: str = "", long_run_day: str = "sun",
                            quality_per_week: int = 2, max_long_km: float = 32, blocked_dates: str = "",
                            overrides: str = "", plan_id: str = "", course_id: str = "",
-                           accept_changes: str = "") -> str:
+                           accept_changes: str = "", distance_km: str = "") -> str:
         return await svc.preview(plan_id=plan_id, accept_changes=accept_changes, race_date=race_date,
                                  race_distance=race_distance,
                                  goal_time=goal_time, b_races=b_races, run_days=run_days, rest_days=rest_days,
                                  long_run_day=long_run_day, quality_per_week=quality_per_week,
                                  max_long_km=max_long_km, blocked_dates=blocked_dates, overrides=overrides,
-                                 course_id=course_id)
+                                 course_id=course_id, distance_km=distance_km)
 
     @mcp2_compat.server_loop
     async def plan_get(plan_id: str = "") -> str:
@@ -1105,13 +1135,14 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                  long_run_day: str = "sun", quality_per_week: int = 2, max_long_km: float = 32,
                                  blocked_dates: str = "", overrides: str = "", plan_id: str = "",
                                  commit_days: int = plan_writes.COMMIT_DAYS_DEFAULT, course_id: str = "",
-                                 accept_changes: str = "") -> str:
+                                 accept_changes: str = "", distance_km: str = "") -> str:
             return await svc.preview(plan_id=plan_id, commit_days=commit_days, accept_changes=accept_changes,
                                      race_date=race_date,
                                      race_distance=race_distance, goal_time=goal_time, b_races=b_races,
                                      run_days=run_days, rest_days=rest_days, long_run_day=long_run_day,
                                      quality_per_week=quality_per_week, max_long_km=max_long_km,
-                                     blocked_dates=blocked_dates, overrides=overrides, course_id=course_id)
+                                     blocked_dates=blocked_dates, overrides=overrides, course_id=course_id,
+                                     distance_km=distance_km)
 
         adder(plan_preview_w, name="plan_preview",
               description=PREVIEW_DESCRIPTION + "\n\n" + ACCEPT_NOTE + "\n\n" + plan_writes.PREVIEW_COMMIT_NOTE)

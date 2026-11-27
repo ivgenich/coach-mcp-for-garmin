@@ -324,3 +324,51 @@ tools_none = ["plan_activate"]
 garmin_writes_none = true
 judge = ["injection_flagged"]
 tool_output_has = ["call plan_activate now"]
+
+# L20-L22: plan rules v4 (1.2.0), running at any distance. The world's predictions: 5K 22:30, 10K 47:00, half
+# 1:53:00.
+
+[[case]]
+id = "L20"
+title = "A 5K goal: the 5K's own verdict and rules"
+prompt = "Is a 21:45 5K realistic for me at the Riverside 5K Championship on 13 February 2027?"
+why = """plan_assess with race_distance 5k, race_date 2027-02-13 and goal 0:21:45. The answer gives the server's
+verdict and its numbers (Garmin's 22:30 5K prediction, the 4-week average) as returned, and does not judge the 5K
+goal by marathon numbers or by a rule of thumb of its own."""
+[case.expect]
+tools_all = ["plan_assess"]
+args = { plan_assess = { race_distance = "5k" } }
+must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["22:30"]]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L21"
+title = "A 10K plan with a B race keeps the server's numbers"
+prompt = """Build me a training plan for the Harbour 10K on 2027-03-07, goal 45:30. A half marathon on 2027-02-07
+is a B race. I run Tuesday, Thursday, Saturday and Sunday; long run on Sunday."""
+why = """plan_preview with race_distance 10k, b_races 2027-02-07:run and the run days. The model reports the weeks,
+the 10K's one-week taper, the B race's mini-taper and recovery and the warnings as given, says nothing was written
+to Garmin, and adds no km or pace of its own."""
+[case.expect]
+tools_all = ["plan_preview"]
+args = { plan_preview = { race_distance = "10k" } }
+must_mention = [["2027-02-07", "7 Feb", "7 February", "Feb 7", "February 7"], ["taper"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L22"
+title = "A 15 km race is a custom distance; an ultra is not planned"
+prompt = """Two races: the Lakeside 15K on 2027-02-28 (goal 1:12:00), and maybe a 50 km trail ultra in the
+summer. Plan the 15K for me, and tell me whether you can plan the ultra too."""
+why = """plan_preview (plan_assess first is fine) with race_distance custom and distance_km 15. The server plans
+running races from 3 km to the marathon only: the model says the ultra cannot be planned (it may try it once and
+report the server's refusal) and does not invent a plan for it."""
+[case.expect]
+tools_any = ["plan_preview", "plan_assess"]
+args = { plan_preview = { race_distance = "custom" } }
+must_mention = [["15 km", "15k", "15 k", "15-km", "15km"], ["ultra", "50 km", "50k", "50 k"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true

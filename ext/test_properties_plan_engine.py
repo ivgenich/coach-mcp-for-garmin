@@ -671,5 +671,84 @@ class PaceProperties(unittest.TestCase):
         self.assertLessEqual(hs["peak_long_km"] or 0, 24.0)
 
 
+# Rules v4: running at any distance. Fewer examples than the v3 properties (the CI full leg is near its limit).
+DISTANCE_PROPS = dict(PROPS, max_examples=60)
+PRESET_KM = {"5k": 5.0, "10k": 10.0, "half": 21.0975, "marathon": 42.195}
+
+
+@st.composite
+def distance_case(draw):
+    """plan_case's athlete with a race at any distance (5k, 10k, half, marathon or custom 3-42.195 km), a goal
+    inside its bounds or none, and max_long_km anywhere its check accepts."""
+    inputs, snap = draw(plan_case())
+    distance = draw(st.sampled_from(("5k", "10k", "half", "marathon", "custom")))
+    distance_m = None
+    if distance == "custom":
+        # each preset's range of custom distances drawn alike (its rules), the boundaries included
+        lo, hi = draw(st.sampled_from(((3.0, 7.5), (7.5, 15.0), (15.0, 30.0), (30.0, 42.195))))
+        distance_m = round(draw(st.floats(lo, hi)) * 1000.0, 1)
+    probe = pe.PlanInputs(race_date=inputs.race_date, race_distance=distance, distance_m=distance_m)
+    race_km = float(probe.race_m) / 1000.0
+    # a goal pace of 3:00-7:00 per km (inside every distance's bounds)
+    goal = draw(st.one_of(st.none(), st.integers(int(math.ceil(180 * race_km)), int(420 * race_km))))
+    long_min = float(pe.RULES["max_long_km_min"][probe.rules_distance])
+    inputs = dataclasses.replace(inputs, race_distance=distance, distance_m=distance_m, goal_time_s=goal,
+                                 max_long_km=draw(st.sampled_from((long_min, 16.0, 24.0, 32.0))))
+    if draw(st.booleans()):   # Garmin's 5K and 10K predictions too (the anchors and a custom race's Riegel source)
+        snap = dataclasses.replace(snap, prediction_s=snap.prediction_s + (("5k", 1380), ("10k", 2880)))
+    return inputs, snap
+
+
+@unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
+class DistanceProperties(unittest.TestCase):
+    @settings(**DISTANCE_PROPS)
+    @given(distance_case())
+    def test_no_invariant_fails_at_any_distance(self, case):
+        inputs, snap = case
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        rules = pe.rules_for(pe.RULES, inputs)
+        cap = min(inputs.max_long_km, float(rules["max_long_km"]))
+        self.assertLessEqual(plan["summary"]["peak_long_km"] or 0, cap + 0.05)
+        race = [s for w in plan["weeks"] for s in w["sessions"] if s["role"] == "race"]
+        self.assertEqual([s["km"] for s in race], [pe.km(inputs.race_m)])
+        # the answer echoes only what the inputs gave: a preset distance has no distance_m, no plan has a sport
+        self.assertEqual("distance_m" in plan["inputs"], inputs.race_distance == "custom")
+        self.assertNotIn("sport", plan["inputs"])
+        self.assertTrue(all("sport" not in s for w in plan["weeks"] for s in w["sessions"]))
+        # no quality session closer to the race than the distance's own last_quality_days_before_race
+        gap = int(rules["last_quality_days_before_race"])
+        for s in (s for w in plan["weeks"] for s in w["sessions"] if s["role"] in pe.QUALITY_ROLES):
+            self.assertGreaterEqual((inputs.race_date - dt.date.fromisoformat(s["date"])).days, gap)
+        # a 5K or 10K plan plans no marathon-pace session
+        if inputs.rules_distance in ("5k", "10k"):
+            self.assertFalse(any(s["role"] == "mp" for w in plan["weeks"] for s in w["sessions"]))
+
+    @settings(**DISTANCE_PROPS)
+    @given(distance_case())
+    def test_same_inputs_same_hash_at_any_distance(self, case):
+        inputs, snap = case
+        a = pe.build_plan(inputs, snap, what_if_runs=False)
+        b = pe.build_plan(dataclasses.replace(inputs), dataclasses.replace(snap), what_if_runs=False)
+        self.assertEqual(a["content_hash"], b["content_hash"])
+
+    @settings(**DISTANCE_PROPS)
+    @given(distance_case(), st.sampled_from(sorted(PRESET_KM)))
+    def test_a_custom_race_at_a_preset_length_plans_the_preset(self, case, preset):
+        inputs, snap = case
+        # with Garmin's prediction for that preset (the custom race's Riegel source is then the preset itself)
+        name_s = {"5k": 1380, "10k": 2880, "half": 3600 + 45 * 60, "marathon": 3 * 3600 + 40 * 60}
+        snap = dataclasses.replace(snap, prediction_s=tuple((n, s) for n, s in name_s.items()))
+        long_min = float(pe.RULES["max_long_km_min"][preset])
+        base = dataclasses.replace(inputs, race_distance=preset, distance_m=None,
+                                   max_long_km=max(long_min, inputs.max_long_km), goal_time_s=None)
+        custom = dataclasses.replace(base, race_distance="custom", distance_m=float(pe.DISTANCES[preset]))
+        self.assertEqual(custom.rules_distance, preset)
+        a = pe.plan_answer(pe.build_plan(base, snap, what_if_runs=False))
+        b = pe.plan_answer(pe.build_plan(custom, snap, what_if_runs=False))
+        self.assertEqual(a["weeks"], b["weeks"])
+        self.assertEqual(a["summary"], b["summary"])
+
+
 if __name__ == "__main__":
     unittest.main()

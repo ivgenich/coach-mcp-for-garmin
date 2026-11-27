@@ -436,7 +436,9 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         blocked_dates=tuple(dt.date.fromisoformat(str(d)) for d in echo.get("blocked_dates") or []),
         overrides=tuple(overrides), long_share=float(echo.get("long_share", 0.5)),
         course_id=int(course) if course is not None else None,
-        easy_band_slowdown=float(echo.get("easy_band_slowdown") or 0.0))
+        easy_band_slowdown=float(echo.get("easy_band_slowdown") or 0.0),
+        sport=str(echo.get("sport") or "run"),
+        distance_m=float(echo["distance_m"]) if echo.get("distance_m") is not None else None)
 
 
 def _weeks(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:

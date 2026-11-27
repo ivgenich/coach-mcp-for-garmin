@@ -366,7 +366,7 @@ def _unit_word(key):
     return m.group(1).lower() if m else None
 
 
-_RACE_M = {"marathon": 42195.0, "half": 21097.5, "half_marathon": 21097.5}
+_RACE_M = {"marathon": 42195.0, "half": 21097.5, "half_marathon": 21097.5, "10k": 10000.0, "5k": 5000.0}
 
 
 def _hms(value):
@@ -382,7 +382,8 @@ def derived_numbers(value) -> list:
     - within one object: both differences of every two values whose keys end in the same unit word ("5 ms
       below the 7-day average": last_night_avg_hrv_ms vs weekly_avg_hrv_ms);
     - the pace of an object with a distance and a duration, in s/km, s/mi and s/100 m, and for a race object
-      (distance marathon or half) its length in metres and the goal pace of its goal_time in s/km and s/mi;
+      (distance 5k, 10k, half or marathon, or custom with its distance_km) its length in metres and the goal
+      pace of its goal_time in s/km and s/mi;
     - the span of an "<x>start" / "<x>end" pair of one object ("6 h 41 min in bed" from sleep_start/sleep_end);
     - the difference of any two distances of the result, in metres, when it holds at most DERIVED_DOC_MAX
       ("the last 6.3 km" = distance_m 14000 - end_km 7.7).
@@ -416,6 +417,8 @@ def derived_numbers(value) -> list:
             if dist and dur and dist > 0:
                 out.extend((dur / (dist / 1000), dur / (dist / 1609.344), dur / (dist / 100)))
             race_m = _RACE_M.get(str(node.get("distance") or "").lower())
+            if str(node.get("distance") or "").lower() == "custom" and _num(node.get("distance_km")):
+                race_m = _num(node.get("distance_km")) * 1000.0   # plan rules v4: a custom race distance
             goal = _hms(node.get("goal_time"))
             if race_m:  # the race's own length: "the full 42.2 km"
                 out.append(race_m)
