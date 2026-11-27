@@ -799,7 +799,8 @@ class SetupScript(unittest.TestCase):
     def test_backup_in_domain_mode_needs_no_tunnel_env(self):
         self.check(self.box.run(self.domain())[0] == 0, "")
         rc, out, log = self.box.run({"FAKE_TUNNEL": "none"}, args=("--backup",))
-        self.check(rc == 0 and len(os.listdir(self.box.path("backups"))) == 1, out, log)
+        self.check(rc == 0 and len(os.listdir(self.box.path("backups"))) == 1
+                   and "It does not hold .env: keep a copy of it too" in out, out, log)
 
     @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
     def test_interactive_domain_install(self):

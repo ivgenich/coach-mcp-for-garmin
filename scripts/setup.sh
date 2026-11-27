@@ -1026,7 +1026,11 @@ do_backup() { # do_backup DIR; sets LAST_BACKUP
 	chmod 600 "$tmp" && mv -f "$tmp" "$file"
 	LAST_BACKUP=$file
 	info "Wrote $file (mode 600). It holds your Garmin login and sign-ins: keep it private, like .env."
-	info "It does not hold .env and tunnel.env: keep copies of them too (your password manager is a good place)."
+	if [[ -f tunnel.env ]]; then
+		info "It does not hold .env and tunnel.env: keep copies of them too (your password manager is a good place)."
+	else
+		info "It does not hold .env: keep a copy of it too (your password manager is a good place)."
+	fi
 	info "Restore it (this computer, or a new one with the same .env): scripts/setup.sh --restore $file"
 }
 do_restore() {
