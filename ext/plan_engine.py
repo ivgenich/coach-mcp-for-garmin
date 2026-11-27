@@ -1,13 +1,16 @@
-"""The training-plan engine (rules v3): a race plan built by fixed, versioned rules.
+"""The training-plan engine (rules v4): a race plan built by fixed, versioned rules.
 
 Pure and standard library only, like daily_status' rules: build_plan(inputs, snapshot) takes the athlete's
 numbers (plan_tools reads them from Garmin) and returns the plan as a JSON-ready dict. The same inputs give
 the same plan, byte for byte (content_hash). Code decides every number; a chat model only explains them.
-docs/training-plan.md ("Plan rules v3") says the rules in words; RULES holds every number (the ACWR and
+docs/training-plan.md ("Plan rules v4") says the rules in words; RULES holds every number (the ACWR and
 race-pacing rules are echoed in their blocks of the answer).
 
 What it does (Engine v1, items 1-11 of the plan; rules v2 adds 12 and 13; v3: a cut of 12 never takes a normal
-week's long run below the last normal week's):
+week's long run below the last normal week's; v4: a run A race at any distance from 3 km to the marathon (5k, 10k,
+half, marathon or a custom distance, which takes the rules of the nearest of them), each distance with its own
+long-run cap, taper, quality mix, dose caps, peak ceiling and feasibility (RULES "by_distance"); marathon and half
+plans are the same as in v3):
  1. weeks Monday to Sunday up to the A-race week (week 1 starts the next Monday; week 0 is the rest of this
     week, easy runs only); phases taper / peak / base / build; a stored plan rebuilt (history=...) keeps its
     grid, its weeks that ended and today's days up to today, and plans the rest around them;
@@ -62,15 +65,21 @@ import json
 import math
 from typing import Any, Callable, Dict, Iterable, List, Mapping, NewType, Optional, Sequence, Set, Tuple
 
+import plan_sports
+
 Meters = NewType("Meters", float)
 Seconds = NewType("Seconds", float)
 MetersPerSecond = NewType("MetersPerSecond", float)
 
-RULES_VERSION = 3
+RULES_VERSION = 4
 
-DISTANCES: Dict[str, Meters] = {"marathon": Meters(42195.0), "half": Meters(21097.5)}
+# The preset race distances (v4 adds 5k and 10k); race_distance "custom" takes distance_m (custom_distance).
+DISTANCES: Dict[str, Meters] = {"marathon": Meters(42195.0), "half": Meters(21097.5), "10k": Meters(10000.0),
+                                "5k": Meters(5000.0)}
+RACE_DISTANCES = ("5k", "10k", "half", "marathon", "custom")
 # Garmin's race predictions by name (the pace anchors read 5k and 10k, the race paces half and marathon).
-PREDICTION_DISTANCES: Dict[str, Meters] = {"5k": Meters(5000.0), "10k": Meters(10000.0), **DISTANCES}
+PREDICTION_DISTANCES: Dict[str, Meters] = {"5k": Meters(5000.0), "10k": Meters(10000.0),
+                                           "half": Meters(21097.5), "marathon": Meters(42195.0)}
 B_RACE_KINDS = ("tri_full", "tri_half", "run")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 ROLES = ("easy", "strides", "long", "threshold", "intervals", "mp", "race", "b_race")
@@ -147,11 +156,22 @@ RULES: Dict[str, Any] = {
     "long_min_by_classifier": 75,
     "long_km_by_classifier": 15.0,
     "last_quality_days_before_race": 3,
+    # v4: the quality kinds of each phase (assign_quality), by the week's index in its phase: base, the first
+    # half of its weeks the first entry, the rest the second; build and peak, the entries in turn; taper and race
+    # week, the first. "<role>_short" is a shorter session of that role (taper_mp_km for marathon pace; threshold
+    # 1 km reps, at most 3; intervals 400 m reps, 3 to 6). A deload keeps the first kind, a B week none.
+    "quality_mix": {"base": [["strides"], ["threshold"]], "build": [["threshold", "mp"], ["threshold", "intervals"]],
+                    "peak": [["threshold", "mp"]], "taper": [["mp_short"]], "race": [["strides"]]},
     "feasibility": {
         "marathon": {"min_weeks": 8, "min_km0": 25, "min_peak_km": 50, "min_long_km": 28,
                      "max_goal_of_lt": 0.95, "corrected_of_lt": 0.93},
         "half": {"min_weeks": 6, "min_km0": 15, "min_peak_km": 30, "min_long_km": 16,
                  "max_goal_of_lt": 1.02, "corrected_of_lt": 0.97},
+        # v4: a 10K is run near the lactate threshold (about an hour's race pace), a 5K faster
+        "10k": {"min_weeks": 5, "min_km0": 12, "min_peak_km": 25, "min_long_km": 12,
+                "max_goal_of_lt": 1.05, "corrected_of_lt": 1.00},
+        "5k": {"min_weeks": 4, "min_km0": 10, "min_peak_km": 20, "min_long_km": 8,
+               "max_goal_of_lt": 1.10, "corrected_of_lt": 1.04},
         "ambitious_pct": 3.0,
         "unrealistic_pct": 7.0,
     },
@@ -170,8 +190,44 @@ RULES: Dict[str, Any] = {
     # lower peak ceiling and its long run stops at 24 km; its race pace's sanity band reaches the fastest goal
     # its feasibility accepts (max_goal_of_lt 1.02), its slow end the marathon's (a Garmin LT that reads fast
     # puts a realistic half goal near 0.86 x LT)
+    # v4: a 10K and a 5K: lower ceilings and long runs (20 and 16 km, at most 1:45 and 1:30 at the long band's
+    # slow edge), a one-week taper (one taper week x0.80 when the plan has 6 weeks or more, race week x0.60),
+    # the last quality session 2 days before the race (a short sharpener in race week), no long run within 14
+    # days of the race above 0.80 x the peak long run, and their own quality mix and dose caps; their "mp" band
+    # is the race pace (the race's own step), never a training session
     "by_distance": {"half": {"peak_ceiling": {"of_max_week": 1.2, "over_km0_km": 18}, "max_long_km": 24.0,
-                             "mp_of_lt_sanity": [0.85, 1.02]}},
+                             "mp_of_lt_sanity": [0.85, 1.02]},
+                    "marathon": {"max_long_km": 32.0},
+                    "10k": {"peak_ceiling": {"of_max_week": 1.2, "over_km0_km": 15}, "max_long_km": 20.0,
+                            "long_max_s": 6300, "taper_weeks": {"n_min_2": 6}, "taper_factor": 0.80,
+                            "race_week_factor": 0.60, "last_quality_days_before_race": 2, "late_long_days": 14,
+                            "dose_caps": {"threshold": 0.12, "intervals": 0.08, "mp": 0.20},
+                            "mp_of_lt_sanity": [0.92, 1.05],
+                            "quality_mix": {"base": [["strides"], ["threshold"]],
+                                            "build": [["threshold", "intervals"]],
+                                            "peak": [["threshold", "intervals"]],
+                                            "taper": [["threshold_short", "intervals_short"]],
+                                            "race": [["threshold_short"]]}},
+                    "5k": {"peak_ceiling": {"of_max_week": 1.15, "over_km0_km": 12}, "max_long_km": 16.0,
+                           "long_max_s": 5400, "taper_weeks": {"n_min_2": 6}, "taper_factor": 0.80,
+                           "race_week_factor": 0.60, "last_quality_days_before_race": 2, "late_long_days": 14,
+                           "dose_caps": {"threshold": 0.10, "intervals": 0.10, "mp": 0.20},
+                           "mp_of_lt_sanity": [0.95, 1.10],
+                           "quality_mix": {"base": [["strides"], ["threshold"]],
+                                           "build": [["intervals", "threshold"]],
+                                           "peak": [["intervals", "threshold"]],
+                                           "taper": [["intervals_short", "threshold_short"]],
+                                           "race": [["intervals_short"]]}}},
+    # v4: a custom race distance (3 km to the marathon; an ultra is refused) takes the rules of the nearest
+    # preset: up to 7.5 km the 5K's, up to 15 km the 10K's, up to 30 km the half's, else the marathon's
+    "custom_distance": {"min_km": 3.0, "max_km": 42.195, "rules_of": [[7.5, "5k"], [15.0, "10k"], [30.0, "half"]],
+                        "beyond": "marathon"},
+    # v4: the goal times check_inputs accepts, [min, max] seconds per preset; a custom distance's from these
+    # paces (s/km) times its km; never above max_s (17:00:00, for the triathlons of later steps)
+    "goal_time_s": {"5k": [600, 5400], "10k": [1200, 10800], "half": [3600, 28800], "marathon": [3600, 28800],
+                    "custom_s_per_km": [120, 1080], "max_s": 61200},
+    # v4: the shortest max_long_km input per distance (the longest is 32; the distance's own max_long_km caps it)
+    "max_long_km_min": {"5k": 6.0, "10k": 8.0, "half": 10.0, "marathon": 10.0},
 }
 # A jog speed for distance estimates of timed recoveries when the LT speed is unknown.
 FALLBACK_JOG_MPS = MetersPerSecond(2.5)
@@ -234,9 +290,30 @@ class PlanInputs:
     long_share: float = 0.50
     course_id: Optional[int] = None
     easy_band_slowdown: float = 0.0   # Stage 4 (plan_review rule A4): the easy and long bands shown this much slower
+    # v4: the A race's sport (run only so far) and a custom race's length in metres (race_distance "custom")
+    sport: str = "run"
+    distance_m: Optional[float] = None
+
+    @property
+    def race_m(self) -> Meters:
+        """The A race's length in metres: the preset's, or distance_m for a custom distance."""
+        if self.race_distance == "custom":
+            return Meters(float(self.distance_m or 0.0))
+        return DISTANCES[self.race_distance]
+
+    @property
+    def rules_distance(self) -> str:
+        """The preset whose rules the plan follows (RULES "by_distance", "feasibility"): race_distance itself, or
+        for a custom distance the nearest preset (RULES "custom_distance")."""
+        if self.race_distance != "custom":
+            return self.race_distance
+        cd = RULES["custom_distance"]
+        race_km = float(self.race_m) / 1000.0
+        return next((str(name) for limit, name in cd["rules_of"] if race_km <= float(limit)), str(cd["beyond"]))
 
     def echo(self) -> Dict[str, Any]:
-        """The inputs as JSON (hashed into content_hash); course_id and easy_band_slowdown only when given."""
+        """The inputs as JSON (hashed into content_hash); course_id, easy_band_slowdown, sport and distance_m only
+        when given (not the default), so the plans of earlier inputs keep their hash."""
         out: Dict[str, Any] = {
             "race_date": self.race_date.isoformat(), "race_distance": self.race_distance,
             "goal_time_s": self.goal_time_s,
@@ -252,6 +329,10 @@ class PlanInputs:
             out["course_id"] = self.course_id
         if self.easy_band_slowdown:
             out["easy_band_slowdown"] = self.easy_band_slowdown
+        if self.sport != "run":
+            out["sport"] = self.sport
+        if self.distance_m is not None:
+            out["distance_m"] = self.distance_m
         return out
 
 
@@ -381,6 +462,8 @@ class Session:
     # an existing plan rebuilt (build_plan(history=...)): the stored version's session JSON of a day up to today,
     # answered as it is (history: never planned, moved or cut again)
     raw: Optional[Dict[str, Any]] = None
+    # v4: the session's sport (plan_sports.SPORTS); written in the answer only when it is not a run
+    sport: str = "run"
 
     @property
     def history(self) -> bool:
@@ -392,7 +475,7 @@ class Session:
 
     @property
     def is_run(self) -> bool:
-        return self.role not in ("b_race",)
+        return self.sport == "run" and self.role not in ("b_race",)
 
     @property
     def counts(self) -> bool:
@@ -573,14 +656,15 @@ def quality_steps(role: str, work: Meters, rep: Meters, rules: Mapping[str, Any]
 
 def quality_work(role: str, target: Meters, rules: Mapping[str, Any], short: bool = False) -> Optional[Tuple[Meters, Meters]]:
     """(work, rep length) for a quality session in a week of `target` metres, inside the dose caps; None
-    when the week is too small for it."""
+    when the week is too small for it. short ("<role>_short", a taper or race-week session): marathon pace at most
+    taper_mp_km; threshold in 1 km reps, at most 3; intervals in 400 m reps, 3 to 6."""
     cap = target * float(rules["dose_caps"][role])
     if role == "threshold":
-        rep = Meters(2000.0) if cap >= 4000 else Meters(1000.0)
-        reps = min(5, int(cap // rep))
+        rep = Meters(2000.0) if cap >= 4000 and not short else Meters(1000.0)
+        reps = min(3 if short else 5, int(cap // rep))
         return (Meters(reps * rep), rep) if reps >= 1 else None
     if role == "intervals":
-        for rep_m, lo, hi in ((1000.0, 3, 8), (400.0, 3, 10)):
+        for rep_m, lo, hi in (((400.0, 3, 6),) if short else ((1000.0, 3, 8), (400.0, 3, 10))):
             reps = int(cap // rep_m)
             if reps >= lo:
                 return Meters(min(reps, hi) * rep_m), Meters(rep_m)
@@ -590,14 +674,15 @@ def quality_work(role: str, target: Meters, rules: Mapping[str, Any], short: boo
     return (work, work) if work >= float(rules["mp_min_km"]) * 1000 else None
 
 
-SESSION_SLOTS = ("run", "race", "b")
+SESSION_SLOTS = plan_sports.SESSION_SLOTS
 
 
 def session_key(day: dt.date, slot: str = "run") -> str:
     """A session's key: the day the plan places it and its slot, "YYYYMMDD-run" (a run), "-race" (the A race) or
-    "-b" (a B race); plan_store.SESSION_KEY_RE. A plan has at most one session a day (one_run_per_day; no run on a
-    race day), so the key is unique, and it does not depend on today: a plan rebuilt on a later day gives the same
-    planned session the same key, and the stored rows, links and feedback (matched by key) still name the same
+    "-b" (a B race); v4 adds "-bike", "-swim" and "-brick" (the run of a brick) for the multisport plans of later
+    steps (plan_sports.SESSION_SLOTS; plan_store.SESSION_KEY_RE). A run plan has at most one session a day
+    (one_run_per_day; no run on a race day), so the key is unique, and it does not depend on today: a plan
+    rebuilt on a later day gives the same planned session the same key, and the stored rows, links and feedback (matched by key) still name the same
     session. An override that moves a session keeps its key (the day it was planned on)."""
     if slot not in SESSION_SLOTS:
         raise ValueError("plan_engine: unknown session slot")
@@ -959,7 +1044,7 @@ def plan_ceiling(ctx: "Context", rules: Optional[Mapping[str, Any]] = None) -> T
     weeks it planned itself and the athlete then ran never raise it."""
     if ctx.ceiling is not None:
         return ctx.ceiling
-    return peak_ceiling(ctx.snapshot, ctx.km0, ctx.rules if rules is None else rules, ctx.inputs.race_distance)
+    return peak_ceiling(ctx.snapshot, ctx.km0, ctx.rules if rules is None else rules, ctx.inputs.rules_distance)
 
 
 def calendar_week(w: Week, ctx: Context) -> bool:
@@ -1029,7 +1114,7 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                 w.target = ceiling
                 if not capped_warned:
                     capped_warned = True
-                    pc = by_distance(r, ctx.inputs.race_distance, "peak_ceiling")
+                    pc = by_distance(r, ctx.inputs.rules_distance, "peak_ceiling")
                     ctx.warnings.append({
                         "id": "peak_capped", "dates": [w.start.isoformat()],
                         "detail": f"weekly km held at {km(ceiling)} km, the larger of {pc['of_max_week']} x the "
@@ -1100,29 +1185,46 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             ctx.peak_long = peak_long
 
 
+def quality_base(q: str) -> str:
+    """The session role of a quality kind: "<role>_short" -> role."""
+    return q[:-len("_short")] if q.endswith("_short") else q
+
+
+def hard_quality(q: str) -> bool:
+    """A quality kind that is a hard session (threshold, intervals, marathon pace, or a short one of them)."""
+    return quality_base(q) in QUALITY_ROLES
+
+
 def assign_quality(weeks: List[Week], ctx: Context) -> None:
+    """Each week's quality kinds from the distance's quality_mix (rules v4; the marathon and half table is the
+    v3 one): base weeks the first entry for the first half of them, then the second; build and peak weeks the
+    entries in turn; taper and race weeks the first. A deload keeps the first kind, a B week none, and
+    quality_per_week takes the first ones (race week: its hard kinds; with 0, strides instead)."""
+    mix = ctx.rules["quality_mix"]
     base_n = sum(1 for w in weeks if w.phase == "base")
-    build_i = 0
-    base_i = 0
+    seen = {"base": 0, "build": 0, "peak": 0}
     for w in weeks:
         q: Tuple[str, ...] = ()
-        if w.phase == "base":
-            q = ("strides",) if base_i < (base_n + 1) // 2 else ("threshold",)
-            base_i += 1
-        elif w.phase == "build":
-            q = ("threshold", "mp" if build_i % 2 == 0 else "intervals")
-            build_i += 1
-        elif w.phase == "peak":
-            q = ("threshold", "mp")
-        elif w.kind == "taper":
-            q = ("mp_short",)
-        elif w.kind == "race":
-            q = ("strides",)
+        if w.phase in seen:
+            entries = mix[w.phase]
+            i = seen[w.phase]
+            if w.phase == "base":
+                q = tuple(entries[0] if i < (base_n + 1) // 2 or len(entries) < 2 else entries[1])
+            else:
+                q = tuple(entries[i % len(entries)])
+            seen[w.phase] += 1
+        elif w.kind in ("taper", "race"):
+            q = tuple(mix[w.kind][0])
         if w.kind == "deload":
             q = q[:1]
         if w.kind == "b_race":
             q = ()
-        w.quality = q[:max(0, ctx.inputs.quality_per_week)] if w.kind != "race" else q
+        if w.kind != "race":
+            q = q[:max(0, ctx.inputs.quality_per_week)]
+        elif any(hard_quality(x) for x in q):
+            hard = [x for x in q if hard_quality(x)][:max(0, ctx.inputs.quality_per_week)]
+            q = tuple(hard) or ("strides",)
+        w.quality = q
 
 
 def _adjacent_ok(day: dt.date, hard_days: Set[dt.date]) -> bool:
@@ -1172,7 +1274,7 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
     pref = options[0]
     long_opts: List[Optional[dt.date]] = [d for d in options if d in free and w.start <= d <= w.end] \
         if want_long else [None]
-    hard_q = [q for q in w.quality if q in QUALITY_ROLES or q == "mp_short"]
+    hard_q = [q for q in w.quality if hard_quality(q)]
     soft_q = [q for q in w.quality if q == "strides"]
 
     def try_place(long_day: Optional[dt.date], qs: Sequence[str]) -> Optional[List[Tuple[str, dt.date]]]:
@@ -1303,8 +1405,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     for role, day in placed:
         if role == "strides":
             continue
-        short = role == "mp_short"
-        real = "mp" if short else role
+        short = role.endswith("_short")
+        real = quality_base(role)
         work = quality_work(real, w.target, r, short=short)
         if work is None:
             ctx.warnings.append({"id": "quality_too_small", "dates": [day.isoformat()],
@@ -1352,7 +1454,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         if b is not None:
             sessions.append(Session(session_key(d, "b"), d, "b_race", Meters(0.0), (), b.kind))
         if d == ctx.inputs.race_date:
-            dist = DISTANCES[ctx.inputs.race_distance]
+            dist = ctx.inputs.race_m
             sessions.append(Session(session_key(d, "race"), d, "race", dist, (Step("interval", "distance", float(dist), "mp"),)))
     sessions = fixed + sessions
     sessions.sort(key=lambda s: (s.date, s.key))
@@ -1519,10 +1621,52 @@ def by_distance(rules: Mapping[str, Any], distance: str, key: str) -> Any:
     return own[key] if key in own else rules[key]
 
 
+def rules_for(rules: Mapping[str, Any], inputs: PlanInputs) -> Mapping[str, Any]:
+    """`rules` with the race distance's own values (rules "by_distance" of inputs.rules_distance) in place of
+    the general ones, so every rule reads its distance's number (a 5K's taper, long-run cap, quality mix, ...).
+    The same mapping when the distance has none; applying it twice changes nothing."""
+    own = (rules.get("by_distance") or {}).get(inputs.rules_distance) or {}
+    if all(k in rules and rules[k] == v for k, v in own.items()):
+        return rules
+    merged = dict(rules)
+    merged.update(own)
+    return merged
+
+
+def race_prediction(inputs: PlanInputs, snap: Snapshot) -> Optional[int]:
+    """Garmin's predicted time (s) for the A race: its own prediction for a preset distance; for a custom
+    distance, the nearest prediction (by distance ratio) converted by Riegel's formula, whole seconds. None
+    without one."""
+    if inputs.race_distance != "custom":
+        return snap.prediction(inputs.race_distance)
+    d = float(inputs.race_m)
+    if d <= 0:
+        return None
+    options = sorted((abs(math.log(d / float(PREDICTION_DISTANCES[n]))), n, t) for n, t in snap.prediction_s
+                     if n in PREDICTION_DISTANCES and t)
+    if not options:
+        return None
+    _gap, name, t = options[0]
+    exp = float(RULES["pace_anchors"]["riegel_exponent"])
+    return int(round(t * (d / float(PREDICTION_DISTANCES[name])) ** exp))
+
+
+def goal_bounds(inputs: PlanInputs, rules: Mapping[str, Any] = RULES) -> Tuple[int, int]:
+    """The goal times (s) check_inputs accepts for the race distance (rules "goal_time_s")."""
+    g = rules["goal_time_s"]
+    if inputs.race_distance == "custom":
+        lo_pace, hi_pace = (float(x) for x in g["custom_s_per_km"])
+        race_km = float(inputs.race_m) / 1000.0
+        lo, hi = int(round(lo_pace * race_km)), int(round(hi_pace * race_km))
+    else:
+        lo, hi = (int(x) for x in g[inputs.race_distance])
+    return lo, min(hi, int(g["max_s"]))
+
+
 def max_long_m(ctx: "Context") -> Meters:
     """The longest long run the inputs and the race distance allow (max_long_km, at most the distance's own)."""
     return Meters(min(float(ctx.inputs.max_long_km),
-                      float(by_distance(ctx.rules, ctx.inputs.race_distance, "max_long_km"))) * 1000.0)
+                      float(by_distance(ctx.rules, ctx.inputs.rules_distance, "max_long_km"))) * 1000.0)
 
 
 def prediction_speed(snap: Snapshot, name: str, rules: Mapping[str, Any]) -> Optional[float]:
@@ -1613,9 +1757,9 @@ def anchored_bands(lt: Optional[MetersPerSecond], snap: Snapshot, rules: Mapping
 def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[int]:
     """Feasibility's corrected goal: the slower of Garmin's prediction and the distance at corrected_of_lt x
     the LT speed, up to the whole minute. None without either."""
-    f = rules["feasibility"][inputs.race_distance]
-    dist = DISTANCES[inputs.race_distance]
-    pred = snap.prediction(inputs.race_distance)
+    f = rules["feasibility"][inputs.rules_distance]
+    dist = inputs.race_m
+    pred = race_prediction(inputs, snap)
     options = [float(pred)] if pred else []
     if snap.lt_speed_mps is not None:
         options.append(dist / (float(f["corrected_of_lt"]) * snap.lt_speed_mps))
@@ -1625,15 +1769,15 @@ def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any
 def accepted_speed(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[float]:
     """The fastest race pace (m/s) feasibility accepts. With a goal: the fastest goal that fails neither
     goal_vs_threshold nor goal_vs_prediction; without one: the corrected goal's pace. None when unknown."""
-    dist = float(DISTANCES[inputs.race_distance])
+    dist = float(inputs.race_m)
     if not inputs.goal_time_s:
         corrected = corrected_goal_s(inputs, snap, rules)
         return dist / corrected if corrected else None
     f = rules["feasibility"]
     limits = []
     if snap.lt_speed_mps is not None:
-        limits.append(float(f[inputs.race_distance]["max_goal_of_lt"]) * snap.lt_speed_mps)
-    pred = snap.prediction(inputs.race_distance)
+        limits.append(float(f[inputs.rules_distance]["max_goal_of_lt"]) * snap.lt_speed_mps)
+    pred = race_prediction(inputs, snap)
     if pred:
         limits.append(dist / (pred * (1 - float(f["ambitious_pct"]) / 100.0)))
     return min(limits) if limits else None
@@ -1646,16 +1790,16 @@ def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
     beyond it). Without one: the pace of feasibility's corrected goal (Garmin's prediction, or slower), never
     raised to the sanity band (a warning instead). None without an LT speed, or without a goal or a
     prediction."""
-    dist = DISTANCES[inputs.race_distance]
+    dist = inputs.race_m
     lt = snap.lt_speed_mps
     goal = inputs.goal_time_s
-    if lt is None or not (goal or snap.prediction(inputs.race_distance)):
+    if lt is None or not (goal or race_prediction(inputs, snap)):
         return None
     accept = accepted_speed(inputs, snap, rules)
     corrected = corrected_goal_s(inputs, snap, rules)
     mp = dist / (goal or corrected or 1)
     what = "goal pace" if goal else f"the corrected goal {hms(corrected or 0)}"
-    lo, hi = (float(x) for x in by_distance(rules, inputs.race_distance, "mp_of_lt_sanity"))
+    lo, hi = (float(x) for x in by_distance(rules, inputs.rules_distance, "mp_of_lt_sanity"))
     ratio = mp / lt
     if ratio > hi:
         mp = lt * hi
@@ -1683,6 +1827,7 @@ def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
 
 def context(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Context:
     check_inputs(inputs)
+    rules = rules_for(rules, inputs)
     warnings: List[Dict[str, Any]] = []
     missing: List[str] = []
     weeks_m = list(snap.week_m)[-int(rules["km0_weeks"]):]
@@ -1704,7 +1849,7 @@ def context(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Con
         fixed.setdefault(f.date, []).append(f)
     corrected = corrected_goal_s(inputs, snap, rules)
     paces = Paces(snap.lt_speed_mps, mp, rules, anchored=anchored_bands(snap.lt_speed_mps, snap, rules, warnings),
-                  mp_estimate=float(DISTANCES[inputs.race_distance]) / corrected if corrected else None)
+                  mp_estimate=float(inputs.race_m) / corrected if corrected else None)
     report_out_of_limits(paces, warnings, missing)
     long_wd = long_run_weekday(inputs)
     if long_wd != inputs.long_run_day:   # rule 6: a long-run day that is a rest day or not a run day
@@ -1715,9 +1860,25 @@ def context(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Con
                    warnings, missing)
 
 
+TEXT_ULTRA = ("distance_km above 42.195 is an ultra: the plan rules cover running races from 3 km to the "
+              "marathon")
+
+
 def check_inputs(i: PlanInputs) -> None:
-    if i.race_distance not in DISTANCES:
-        raise PlanError("race_distance must be marathon or half")
+    if i.sport != "run":
+        raise PlanError("sport must be run")
+    if i.race_distance not in RACE_DISTANCES:
+        raise PlanError("race_distance must be 5k, 10k, half, marathon or custom")
+    cd = RULES["custom_distance"]
+    if i.race_distance == "custom":
+        if i.distance_m is None or not math.isfinite(i.distance_m):
+            raise PlanError("a custom race_distance needs distance_km")
+        if i.distance_m > float(cd["max_km"]) * 1000.0 + 1e-6:
+            raise PlanError(TEXT_ULTRA)
+        if i.distance_m < float(cd["min_km"]) * 1000.0 - 1e-6:
+            raise PlanError(f"distance_km must be from {cd['min_km']} to {cd['max_km']}")
+    elif i.distance_m is not None:
+        raise PlanError("distance_km is only for race_distance custom")
     if not set(i.run_days) <= set(range(7)) or not set(i.rest_days) <= set(range(7)):
         raise PlanError("run_days and rest_days are weekdays")
     if not set(i.run_days) - set(i.rest_days):
@@ -1726,12 +1887,14 @@ def check_inputs(i: PlanInputs) -> None:
         raise PlanError("long_run_day must be a weekday")
     if not 0 <= i.quality_per_week <= 2:
         raise PlanError("quality_per_week must be 0, 1 or 2")
-    if not 10 <= i.max_long_km <= 32:
-        raise PlanError("max_long_km must be from 10 to 32")
+    long_min = float(RULES["max_long_km_min"][i.rules_distance])
+    if not long_min <= i.max_long_km <= 32:
+        raise PlanError(f"max_long_km must be from {long_min:g} to 32")
     if not 0.2 <= i.long_share <= 0.6:
         raise PlanError("long_share must be from 0.2 to 0.6")
-    if i.goal_time_s is not None and not 3600 <= i.goal_time_s <= 8 * 3600:
-        raise PlanError("goal_time must be from 1:00:00 to 8:00:00")
+    lo, hi = goal_bounds(i)
+    if i.goal_time_s is not None and not lo <= i.goal_time_s <= hi:
+        raise PlanError(f"goal_time must be from {hms(lo)} to {hms(hi)}")
     for b in i.b_races:
         if b.kind not in B_RACE_KINDS:
             raise PlanError("a B race kind must be tri_full, tri_half or run")
@@ -1794,8 +1957,12 @@ def history_session(raw: Any) -> Optional[Session]:
         return None
     if role not in ROLES or not key:
         return None
+    sport = str(raw.get("sport") or "run")
+    if sport not in plan_sports.SPORTS:
+        return None
     note = str(raw.get("structure") or "") if role == "b_race" else ""
-    return Session(key, day, role, meters, _history_steps(raw.get("steps"), role), note, raw=copy.deepcopy(dict(raw)))
+    return Session(key, day, role, meters, _history_steps(raw.get("steps"), role), note, raw=copy.deepcopy(dict(raw)),
+                   sport=sport)
 
 
 def _number(value: Any) -> Optional[float]:
@@ -1932,7 +2099,7 @@ def _next_target(ctx: Context, kind: str, start: dt.date, base: float, ceiling: 
 
 def _ceiling_of(ctx: Context, km0: float, biggest: float) -> Meters:
     """peak_ceiling from a km0 and a biggest week, with this race distance's numbers (rules "by_distance")."""
-    pc = by_distance(ctx.rules, ctx.inputs.race_distance, "peak_ceiling")
+    pc = by_distance(ctx.rules, ctx.inputs.rules_distance, "peak_ceiling")
     return Meters(max(float(pc["of_max_week"]) * biggest, km0 + float(pc["over_km0_km"]) * 1000.0))
 
 
@@ -2027,7 +2194,7 @@ def _derived_ceiling(ctx: Context, body: Mapping[str, Any], before: Sequence[flo
                 capped = h.targets[day][1]
                 break
     if capped is not None:
-        pc = by_distance(ctx.rules, ctx.inputs.race_distance, "peak_ceiling")
+        pc = by_distance(ctx.rules, ctx.inputs.rules_distance, "peak_ceiling")
         over = Meters(ctx.km0 + float(pc["over_km0_km"]) * 1000.0)
         if km(ceiling) != round(capped, 1):
             ceiling = over if km(over) == round(capped, 1) else Meters(capped * 1000.0)
@@ -2096,8 +2263,8 @@ def quality_left(quality: Sequence[str], carried: Sequence[Session]) -> Tuple[st
     left = list(quality)
     for s in carried:
         if s.role in QUALITY_ROLES:
-            same = [q for q in left if q == s.role or (s.role == "mp" and q == "mp_short")]
-            hard = [q for q in left if q in QUALITY_ROLES or q == "mp_short"]
+            same = [q for q in left if quality_base(q) == s.role]
+            hard = [q for q in left if hard_quality(q)]
             if same or hard:
                 left.remove((same or hard)[0])
         elif s.role == "strides" and "strides" in left:
@@ -2815,14 +2982,14 @@ def race_pacing(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
     out: Dict[str, Any] = {"course_id": inputs.course_id, "rules": {k: rp[k] for k in sorted(rp)},
                            "segments": [], "missing": []}
     course = snap.course
-    goal = inputs.goal_time_s or snap.prediction(inputs.race_distance)
+    goal = inputs.goal_time_s or race_prediction(inputs, snap)
     if course is None or course.distance_m <= 0:
         out["missing"].append("course")
         return out
     if not goal:
         out["missing"].append("goal_time")
         return out
-    race_m = float(DISTANCES[inputs.race_distance])
+    race_m = float(inputs.race_m)
     total_m = float(course.distance_m)
     if abs(total_m - race_m) / race_m > float(rp["course_distance_tolerance"]):
         warnings.append({"id": "course_distance_mismatch", "dates": [inputs.race_date.isoformat()],
@@ -3293,6 +3460,7 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
     chk = plan["_check"]
     weeks: List[Week] = chk["weeks"]
     ctx: Context = chk["ctx"]
+    rules = rules_for(rules, ctx.inputs)
     paces = ctx.paces
     out: List[Dict[str, Any]] = []
 
@@ -3537,10 +3705,10 @@ def feasibility(inputs: PlanInputs, snap: Snapshot, weeks_to_race: Optional[int]
                 longest_planned_km: Optional[float], km0_km: Optional[float],
                 rules: Mapping[str, Any] = RULES) -> Dict[str, Any]:
     """Checks that warn or fail; never changes the plan. verdict: feasible | ambitious | unrealistic."""
-    f = rules["feasibility"][inputs.race_distance]
-    dist = DISTANCES[inputs.race_distance]
+    f = rules["feasibility"][inputs.rules_distance]
+    dist = inputs.race_m
     lt = snap.lt_speed_mps
-    pred = snap.prediction(inputs.race_distance)
+    pred = race_prediction(inputs, snap)
     goal = inputs.goal_time_s
     checks: List[Dict[str, Any]] = []
     missing: List[str] = []
@@ -3625,6 +3793,8 @@ def session_json(s: Session, paces: Paces) -> Dict[str, Any]:
            "steps": [step_json(st, paces) for st in s.steps]}
     if s.advice:   # only on the sessions that carry one (rule 7's notes), so other plans keep their bytes
         out["note"] = s.advice
+    if s.sport != "run":   # v4: only on the sessions of another sport, so run plans keep their bytes
+        out["sport"] = s.sport
     return out
 
 
@@ -3652,6 +3822,21 @@ def summary(weeks: Sequence[Week]) -> Dict[str, Optional[float]]:
             "peak_long_km": km(max(longs)) if longs else None, "weeks": float(len(real))}
 
 
+def race_block(inputs: PlanInputs, paces: Optional[Paces] = None) -> Dict[str, Any]:
+    """The answer's "race": its date, distance and goal (and, in a plan, the race pace as marathon_pace, its v3
+    name). v4: a custom distance adds distance_km, and a distance other than the marathon and the half adds
+    race_pace (the same pace), so the marathon and half answers keep their bytes."""
+    out: Dict[str, Any] = {"date": inputs.race_date.isoformat(), "distance": inputs.race_distance}
+    if inputs.race_distance == "custom":
+        out["distance_km"] = round(float(inputs.race_m) / 1000.0, 3)
+    out["goal_time"] = hms(inputs.goal_time_s) if inputs.goal_time_s else None
+    if paces is not None:
+        out["marathon_pace"] = pace_text(paces.mp) if paces.mp else None
+        if inputs.race_distance not in ("marathon", "half"):
+            out["race_pace"] = out["marathon_pace"]
+    return out
+
+
 def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RULES, *,
                what_if_runs: bool = True, born: Optional[dt.date] = None,
                history: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
@@ -3662,6 +3847,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     today and today's sessions up to today are kept as stored and the rest is planned around them (rule 1);
     its B races up to today still count (rule 7); the merged plan is checked whole, and a rule only the kept
     days break is a warning (history_rule), not a failed invariant."""
+    rules = rules_for(rules, inputs)
     engine_inputs = inputs
     if history is not None:
         past_b = history_b_races(history, snap.today, inputs)
@@ -3701,9 +3887,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
         ctx.missing.append("garmin_load")
     plan: Dict[str, Any] = {
         "kind": "training_plan", "rules_version": RULES_VERSION,
-        "race": {"date": inputs.race_date.isoformat(), "distance": inputs.race_distance,
-                 "goal_time": hms(inputs.goal_time_s) if inputs.goal_time_s else None,
-                 "marathon_pace": pace_text(paces.mp) if paces.mp else None},
+        "race": race_block(inputs, paces),
         "b_races": [{"date": w.race.date.isoformat(), "kind": w.race.kind,
                      "mini_taper": [w.mini[0].isoformat(), w.mini[-1].isoformat()],
                      "recovery": [w.recovery[0].isoformat(), w.recovery[-1].isoformat()]} for w in ctx.windows],
@@ -3814,9 +3998,10 @@ def what_if(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
     variants: List[Tuple[str, PlanInputs]] = []
     delta = int(rules["what_if"]["goal_delta_s"])
     if inputs.goal_time_s:
+        lo, hi = goal_bounds(inputs, rules)
         for sign, name in ((-1, "goal_minus_5min"), (1, "goal_plus_5min")):
             g = inputs.goal_time_s + sign * delta
-            if 3600 <= g <= 8 * 3600:
+            if lo <= g <= hi:
                 variants.append((name, dataclasses.replace(inputs, goal_time_s=g)))
     for share in rules["what_if"]["long_shares"]:
         variants.append((f"long_share_{share:.2f}", dataclasses.replace(inputs, long_share=float(share))))
@@ -3863,11 +4048,10 @@ def assess(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RULES)
         if inputs.race_date > first:
             n = (monday(inputs.race_date) - first).days // 7 + 1
     feas = feasibility(inputs, snap, n, peak, (longest or 0.0) if peak is not None else None, km0, rules)
-    pred = snap.prediction(inputs.race_distance)
+    pred = race_prediction(inputs, snap)
     return {
         "kind": "plan_assessment", "rules_version": RULES_VERSION,
-        "race": {"date": inputs.race_date.isoformat(), "distance": inputs.race_distance,
-                 "goal_time": hms(inputs.goal_time_s) if inputs.goal_time_s else None},
+        "race": race_block(inputs),
         "weeks_to_race": n,
         "history": [{"km": km(m), "runs": r} for m, r in zip(weeks_m, snap.week_runs)],
         "avg_km_4w": km0,

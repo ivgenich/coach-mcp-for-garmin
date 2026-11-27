@@ -559,6 +559,33 @@ class Parsing(unittest.TestCase):
                          [("2028-01-09", "tri_half"), ("2028-01-28", "tri_full")])
         self.assertEqual(len(i.blocked_dates), 2)
 
+    def test_race_distances_and_distance_km(self):
+        # plan rules v4: 5k, 10k and a custom distance (3 to 42.195 km) besides the half and the marathon
+        for name in ("5k", "10k", "half", "marathon", "HALF "):
+            with self.subTest(race_distance=name):
+                i = pt.plan_inputs(TODAY, RACE, race_distance=name)
+                self.assertEqual(i.race_distance, name.strip().lower())
+                self.assertIsNone(i.distance_m)
+        custom = pt.plan_inputs(TODAY, RACE, race_distance="custom", distance_km="15")
+        self.assertEqual((custom.distance_m, custom.rules_distance), (15000.0, "10k"))
+        self.assertEqual(pt.plan_inputs(TODAY, RACE, race_distance="custom", distance_km=42.195).rules_distance,
+                         "marathon")
+        self.assertEqual(pt.plan_inputs(TODAY, RACE, race_distance="5k", max_long_km=6).max_long_km, 6.0)
+        bad = [(dict(race_distance="50k"), "race_distance must be 5k, 10k, half, marathon or custom"),
+               (dict(race_distance="custom"), "race_distance custom needs distance_km, a number of km from 3 to 42.195"),
+               (dict(race_distance="custom", distance_km="nan"),
+                "race_distance custom needs distance_km, a number of km from 3 to 42.195"),
+               (dict(race_distance="custom", distance_km="50"), pe.TEXT_ULTRA),
+               (dict(race_distance="custom", distance_km="2.5"), "distance_km must be from 3 to 42.195"),
+               (dict(race_distance="10k", distance_km="10"), "distance_km is only for race_distance custom"),
+               (dict(race_distance="5k", max_long_km=5), "max_long_km must be from 6 to 32"),
+               (dict(race_distance="half", max_long_km=8), "max_long_km must be from 10 to 32"),
+               (dict(race_distance="5k", goal_time="2:00:00"), "goal_time must be from 0:10:00 to 1:30:00")]
+        for kw, text in bad:
+            with self.subTest(**kw), self.assertRaises(pt.BadInput) as cm:
+                pt.plan_inputs(TODAY, RACE, **kw)
+            self.assertEqual(str(cm.exception), text)
+
     def test_snapshot_parsers(self):
         self.assertEqual(pt.predictions([{"timeMarathon": 99}, {"timeMarathon": 12000}]), (("marathon", 12000),))
         self.assertEqual(pt.predictions("x"), ())

@@ -1,7 +1,7 @@
 # Training plans (preview)
 
-With `PLAN_TOOLS=on` the server builds a marathon or half-marathon plan from your own Garmin numbers by fixed,
-versioned rules, and shows it: weeks, sessions, pace bands, warnings and the checks that every rule holds.
+With `PLAN_TOOLS=on` the server builds a running plan for a race from 3 km to the marathon (5K, 10K, half,
+marathon or a custom distance) from your own Garmin numbers by fixed, versioned rules, and shows it: weeks, sessions, pace bands, warnings and the checks that every rule holds.
 The read tools only preview. With `PLAN_WRITES=on` too, `plan_commit` and `plan_cancel` write the plan's own
 workouts to the Garmin calendar after the user approved (see [How plan writes behave](#how-plan-writes-behave)).
 With `PLAN_TRACKING=on` the server also tracks the active plan's sessions against your activities (`plan_activate`
@@ -31,9 +31,11 @@ configuration is unchanged: without `PLAN_TOOLS=on` the server has exactly the t
 | `plan_preview` | The whole plan to race day, stored as a draft | Garmin, then Postgres |
 | `plan_get` | The stored draft again, without Garmin (only this account's plans) | Postgres only |
 
-The arguments are plain text: `race_date` (YYYY-MM-DD), `race_distance` (`marathon`, `half`), `goal_time`
+The arguments are plain text: `race_date` (YYYY-MM-DD), `race_distance` (`5k`, `10k`, `half`, `marathon`,
+`custom`; [Plan rules v4](#plan-rules-v4)), `distance_km` (only for `custom`: 3 to 42.195), `goal_time`
 (H:MM:SS), `b_races` (`2027-02-05:tri_half,...`; kinds `tri_full`, `tri_half`, `run`), `run_days` and
-`rest_days` (`mon,tue,...`), `long_run_day`, `quality_per_week` (0-2), `max_long_km` (10-32) and
+`rest_days` (`mon,tue,...`), `long_run_day`, `quality_per_week` (0-2), `max_long_km` (10-32; from 6 for a 5K,
+8 for a 10K; the distance's own cap also holds) and
 `blocked_dates` (YYYY-MM-DD dates with no run, separated by commas; a trip changes the verdict);
 `plan_preview` also takes `overrides` (a JSON list, see [Overrides](#overrides)),
 `plan_id` and `course_id` (the A race's course from `get_courses`, for [race pacing](#plan-rules-v3)). A bad
@@ -61,7 +63,8 @@ with `key`, `date`, `role`, `km`, `pace` and a `structure` text), `warnings` (id
 ### Session keys
 
 A session's `key` is the day the plan placed it and its slot: `YYYYMMDD-run` for a run, `YYYYMMDD-race` for the
-A race and `YYYYMMDD-b` for a B race (`20261206-run`). A plan has at most one session a day, so the key is unique,
+A race and `YYYYMMDD-b` for a B race (`20261206-run`); rules v4 reserve `-bike`, `-swim` and `-brick` for the
+multisport plans of later steps. A plan has at most one session a day, so the key is unique,
 and it does not depend on the day the plan is built: `plan_preview` rebuilds the plan with today's numbers each
 time, and the same planned session keeps its key, so what is stored by key (the Garmin workouts `plan_commit`
 wrote, the tracking links, feedback, review changes) still names the same session. When the session of a day
@@ -95,9 +98,58 @@ The tool descriptions give the chat model two roles; neither decides a number.
 
 The Claude project instructions repeat this ([recipes/coach-project/instructions.md](../recipes/coach-project/instructions.md)).
 
+## Plan rules v4
+
+`RULES_VERSION = 4` in `ext/plan_engine.py` (release 1.2.0, in progress). Rules v4 are [v3](#plan-rules-v3)
+for a run A race at any distance from 3 km to the marathon. A marathon or half plan is the same as under v3,
+byte for byte (G1-G5 keep their weeks); only its `rules_version` and `content_hash` change, so a plan stored
+under v3 says `rules_changed` until it is previewed again.
+
+`race_distance` is `5k`, `10k`, `half`, `marathon` or `custom`. A custom race gives `distance_km` from 3 to
+42.195 and follows the rules of the nearest preset: up to 7.5 km the 5K's, up to 15 km the 10K's, up to 30 km the
+half's, else the marathon's (`RULES["custom_distance"]`). An ultra (above 42.195 km) is refused with a plain
+text. Its race pace comes from Garmin's prediction nearest to its length (by distance ratio), converted by
+Riegel's formula (t2 = t1 x (d2/d1)^1.06). The answer's `race` adds `distance_km` for a custom race, and
+`race_pace` (the race pace; `marathon_pace` keeps its v3 name and value) for a distance other than the marathon
+and the half. A race distance's own values replace the general ones in every rule (`RULES["by_distance"]`):
+
+| Rule | 5K | 10K | half | marathon |
+|---|---|---|---|---|
+| Long run at most (`max_long_km`) | 16 km | 20 km | 24 km | 32 km |
+| Long run time cap at the long band's slow edge (`long_max_s`) | 1:30 | 1:45 | 3:00 | 3:00 |
+| Peak ceiling (`peak_ceiling`): max(x biggest week of 8, km0 + km) | 1.15 x, +12 km | 1.2 x, +15 km | 1.2 x, +18 km | 1.3 x, +25 km |
+| Taper (`taper_weeks`, `taper_factor`, `race_week_factor`) | 1 taper week from 6 weeks, x0.80; race week x0.60 | as the 5K | 1 taper week from 10 weeks, x0.70; race week x0.45 | as the half |
+| Last quality session before the race | 2 days | 2 days | 3 days | 3 days |
+| No long run above 0.80 x the peak long run within (`late_long_days`) | 14 days | 14 days | 21 days | 21 days |
+| Dose caps (threshold / intervals / marathon pace, of the week's km) | 10% / 10% / - | 12% / 8% / - | 10% / 8% / 20% | 10% / 8% / 20% |
+| Race-pace sanity band (`mp_of_lt_sanity`, x LT speed) | 0.95-1.10 | 0.92-1.05 | 0.85-1.02 | 0.85-0.96 |
+| Quality: base (first half, rest) | strides, threshold | strides, threshold | strides, threshold | strides, threshold |
+| Quality: build | intervals + threshold | threshold + intervals | threshold + marathon pace, threshold + intervals in turn | as the half |
+| Quality: peak | intervals + threshold | threshold + intervals | threshold + marathon pace | as the half |
+| Quality: taper week | short intervals + short threshold | short threshold + short intervals | short marathon pace | as the half |
+| Quality: race week | short intervals | short threshold | strides | strides |
+| Feasibility: weeks, km0, peak km, longest long run | 4, 10, 20, 8 km | 5, 12, 25, 12 km | 6, 15, 30, 16 km | 8, 25, 50, 28 km |
+| Feasibility: goal at most (x LT speed); corrected goal at (x LT speed) | 1.10; 1.04 | 1.05; 1.00 | 1.02; 0.97 | 0.95; 0.93 |
+| Goal time accepted | 0:10:00-1:30:00 | 0:20:00-3:00:00 | 1:00:00-8:00:00 | 1:00:00-8:00:00 |
+| `max_long_km` input | 6-32 | 8-32 | 10-32 | 10-32 |
+
+- The quality kinds come from the distance's `quality_mix`; the marathon and half table is v3's. A short
+  session (`<role>_short`) is a shorter one of that role: marathon pace at most 5 km, threshold in 1 km reps
+  (at most 3), intervals in 400 m reps (3 to 6). A deload keeps the first kind, a B week none, and
+  `quality_per_week` keeps the first ones (in race week: its hard kinds; with 0, strides instead).
+- A 5K or 10K plan plans no marathon-pace session. Its `mp` band is the race pace, used by the race's own step.
+- A custom race's goal time is accepted from 2:00 to 18:00 per km times its km, never above 17:00:00.
+- Every invariant reads the distance's own numbers (for example `a_taper` the 5K's x0.80 and x0.60,
+  `last_quality` its 2 days).
+
+Session keys gain the slots `-bike`, `-swim` and `-brick` (the run of a brick) for the multisport plans of later
+1.2.0 steps (`plan_sports.SESSION_SLOTS`; `plan_store.SESSION_KEY_RE`). A run plan's keys are unchanged, the sport
+is read from the key, and the stored rows need no migration. A session of another sport carries `sport` in the
+answer; a run never does.
+
 ## Plan rules v3
 
-`RULES_VERSION = 3` in `ext/plan_engine.py`; every number is in its `RULES`, and the numbers of rules 12 and
+`RULES_VERSION = 3` in `ext/plan_engine.py` (until 1.1.2); every number is in its `RULES`, and the numbers of rules 12 and
 13 are echoed in the answer (`acwr.rules`, `race_pacing.rules`). Rules v3 are rules 1-11 of
 [v1](#plan-rules-v1) unchanged, plus rules 12 and 13 below. Rules v2 (1.1.0) had the same rules, except that
 a ratio cut of a normal week's long run could take it below the last normal week's long run (rule 12).
@@ -167,8 +219,9 @@ plan without recorded load (`missing: training_load`) has v1's weeks.
 ## Plan rules v1
 
 Plans stored with `rules_version` 1 were built by these rules alone. The current rules,
-`RULES_VERSION = 3` in `ext/plan_engine.py`, keep every rule below and add the ACWR cap ([Plan rules
-v3](#plan-rules-v3)); every number below is in its `RULES`.
+`RULES_VERSION = 4` in `ext/plan_engine.py`, keep every rule below and add the ACWR cap ([Plan rules
+v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); every number below is in its
+`RULES` (a 5K, 10K or custom race's own numbers in `RULES["by_distance"]`).
 
 1. Weeks run Monday to Sunday. A new plan's week 1 starts next Monday (today when today is a Monday); the
    rest of this week (week 0) has easy runs only. A rebuild of an existing plan (`plan_preview` with its
@@ -713,7 +766,7 @@ uses the same paths, helper and statuses. The history worker never writes.
 
 ## Golden plans
 
-`ext/fixtures/plan/` holds five plans the tests rebuild byte for byte: G1 (a spring marathon on 2028-02-25
+`ext/fixtures/plan/` holds eight plans the tests rebuild byte for byte: G1 (a spring marathon on 2028-02-25
 with a half-distance triathlon on 2028-01-28 as a B race, from fictional sample numbers; signed off by hand as
 the release check plan),
 G2 (a 15 km a week runner), G3 (race in 5 weeks), G4 (no LT speed) and G5 (a heavy fixed TrainingPeaks
@@ -721,4 +774,9 @@ week). Since rules v2, G1 and G5 carry representative recorded loads that track 
 the B race's load: the ratio cuts its mini-taper week (week 9) and the recovery week (week 10) back toward
 1.3, and the race day itself stays at 1.31, held and said in a warning; G5's heavy week cuts its easy runs to
 the floor and stops there), G4's
-loads differ from Garmin's ratio by 0.3 (only reported), and G2 and G3 have none.
+loads differ from Garmin's ratio by 0.3 (only reported), and G2 and G3 have none. Rules v4 add G6 (a 5K in 8
+weeks: intervals and threshold, long runs held at the 1:30 cap near 13.7 km, a taper week at x0.80 and a race
+week at x0.60 with a short interval session 4 days out), G7 (a 10K in 15 weeks with a run B race in the build)
+and G8 (a custom 15 km race: the 10K's rules, its race pace by Riegel from the half prediction, no recorded
+load). `test_g1_g5_weeks_unchanged_across_rules_bump` checks that G1-G5 differ from their stored versions only
+in `rules_version` and `content_hash`.

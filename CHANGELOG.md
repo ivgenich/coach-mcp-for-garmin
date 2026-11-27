@@ -8,6 +8,27 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+1.2.0 in progress: training plans for any sport and any distance. Plan rules version 4 (old: 3), once
+for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a
+marathon or half plan built again has the same weeks as under rules 3 (only `rules_version` and
+`content_hash` change).
+
+### Added
+
+- Running plans at any distance: `race_distance` takes `5k`, `10k` and `custom` too (`distance_km` from 3
+  to 42.195; an ultra is refused with a plain text). A custom race follows the rules of the nearest preset,
+  and its race pace comes from Garmin's nearest prediction by Riegel's formula. Each distance has its own
+  long-run cap (16, 20, 24 and 32 km; at most 1:30 and 1:45 for a 5K and a 10K), peak ceiling, taper (a 5K
+  and a 10K: one taper week x0.80 and race week x0.60, the last quality session 2 days before the race),
+  quality mix (a 5K intervals and threshold, a 10K threshold and intervals), dose caps, feasibility and
+  goal-time range ([Plan rules v4](docs/training-plan.md#plan-rules-v4)). `plan_assess` and `plan_preview`
+  take `distance_km`; `max_long_km` goes down to 6 km for a 5K and 8 km for a 10K.
+- Golden plans G6 (5K), G7 (10K with a B race) and G8 (custom 15 km); a test that G1-G5 keep their weeks
+  across the rules bump; property tests at random distances; eval cases L20-L22.
+- The shared pieces the bike, swim and triathlon plans build on: `ext/plan_sports.py` (a sport registry),
+  a `sport` on each planned session (written only when it is not a run) and the session-key slots
+  `-bike`, `-swim` and `-brick` (stored rows need no migration).
+
 ## [1.1.3] - 2026-11-29
 
 Docker gets a second HTTPS choice: a domain pointed at your own server, with Caddy getting a free

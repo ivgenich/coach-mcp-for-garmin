@@ -77,7 +77,8 @@ never call Garmin. They are not in `config/enabled-tools.txt`: the switch adds t
 [History search](history-search.md).
 
 With training plans on as well (`PLAN_TOOLS=on`, full mode only), the server also has `plan_assess`
-(is a race goal realistic, for the plan the same arguments would build, B races and the dates you cannot run
+(is a running race goal realistic: a 5K, 10K, half, marathon or custom distance from 3 km to the marathon
+(`race_distance`, `distance_km`), for the plan the same arguments would build, B races and the dates you cannot run
 (`blocked_dates`) included), `plan_preview` (the whole plan to race day, stored as a draft) and `plan_get`
 (the stored draft, without Garmin). They only read: nothing is written to Garmin unless plan writes are
 on too (below). Like the history tools they are not in `config/enabled-tools.txt`.

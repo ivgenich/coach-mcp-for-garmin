@@ -378,8 +378,10 @@ TOKEN_FIRST_USE = dt.timedelta(minutes=30)
 TOKEN_RESUME = dt.timedelta(hours=24)
 # A session key is the day the plan placed the session and its slot (plan_engine.session_key): it does not move
 # when the plan is rebuilt on a later day. A retired row (replaced by a new workout) keeps "~<hash8>[-<n>]" after it.
-SESSION_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b)", re.ASCII)
-WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b)(~[0-9a-f]{8}(-[1-9][0-9]{0,2})?)?", re.ASCII)
+# The slots are plan_sports.SESSION_SLOTS (1.2.0 adds bike, swim and brick; the sport is read from the key, so the
+# stored rows need no migration).
+SESSION_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
+WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)(~[0-9a-f]{8}(-[1-9][0-9]{0,2})?)?", re.ASCII)
 ROLE_RE = re.compile(r"[a-z_]{1,16}", re.ASCII)
 MAX_GARMIN_ID = 10 ** 19 - 1
 

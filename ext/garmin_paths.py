@@ -87,7 +87,7 @@ def _course_id_ok(value):
     if isinstance(value, int):
         return 0 <= value < 10 ** 15
     return isinstance(value, str) and (value in ("", "0") or _COURSE_ID_RE.fullmatch(value) is not None)
-_WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b)", re.ASCII)
+_WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
 # plan_store.PAIN_LOCATIONS (test_plan_tracking checks they agree); "" means none.
 PAIN_LOCATIONS = frozenset({"", "none", "foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad",
                             "hip", "glute", "lower_back", "other"})
