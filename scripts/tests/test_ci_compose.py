@@ -137,7 +137,66 @@ class Script(unittest.TestCase):
             with self.subTest(line=line.strip()):
                 self.assertTrue(any(p.match(line) for p in allowed), "a secret value is used here")
         # Both printf lines write into the test's .env (mode 600 by umask), never to the output.
-        self.assertRegex(self.text, r'umask 077\n\s+\{\n(.*\n){4}\s+\} >"\$WORK/app\.env"')
+        self.assertRegex(self.text, r'umask 077\n\s+\{\n(.*\n){5}\s+\} >"\$WORK/app\.env"')
+
+    def test_leg_4_uses_the_real_domain_files_and_a_local_ca(self):
+        self.assertIn('-f compose.yaml -f compose.caddy.yaml -f "$DOMAIN_OVERRIDE"', self.text)
+        self.assertIn("DOMAIN_OVERRIDE=scripts/tests/compose-domain.yaml", self.text)
+        # A .localhost name: it resolves to this machine, and no public CA signs it.
+        self.assertRegex(self.text, r"(?m)^DOMAIN_HOST=[a-z0-9.-]+\.localhost$")
+        # The test Caddyfile is the real one plus local_certs, read from config/edge.Caddyfile.
+        self.assertIn("config/edge.Caddyfile >\"$WORK/edge.Caddyfile\"", self.text)
+        self.assertIn('print "\\tlocal_certs"', self.text)
+        # Every HTTPS request checks the certificate against Caddy's local root: no -k / --insecure.
+        self.assertIn('--resolve "$DOMAIN_HOST:$PORT:127.0.0.1" --cacert "$WORK/root.crt"', self.text)
+        self.assertIn('SSL_CERT_FILE="$WORK/root.crt"', self.text)
+        for insecure in (" -k ", "--insecure", "verify=False"):
+            self.assertNotIn(insecure, self.text)
+        # The domain lines setup.sh writes reach the app, whose config check must pass with them.
+        self.assertIn("COMPOSE_FILE=compose.yaml:compose.caddy.yaml", self.text)
+        self.assertIn("dd down --volumes --rmi local --remove-orphans", self.text)
+
+    def test_the_test_caddyfile_only_adds_lines(self):
+        expr = re.search(r"awk '(.*?)' config/edge\.Caddyfile", self.text, re.S).group(1)
+        out = subprocess.run(["awk", expr, os.path.join(ROOT, "config", "edge.Caddyfile")], capture_output=True,
+                             text=True, check=True).stdout.splitlines()
+        real = read(os.path.join(ROOT, "config", "edge.Caddyfile")).splitlines()
+        added = list(out)
+        for line in real:
+            added.remove(line)
+        self.assertEqual(added, ["\tlocal_certs", "\tskip_install_trust", "\theader X-CI-Edge-Client-IP {remote_host}"])
+        self.assertEqual(out[out.index("{") + 1], "\tlocal_certs")
+        self.assertEqual(out[out.index("{$DOMAIN} {") + 1], "\theader X-CI-Edge-Client-IP {remote_host}")
+
+
+class DomainOverride(unittest.TestCase):
+    """scripts/tests/compose-domain.yaml: the test's changes to HTTPS choice 2, and nothing else."""
+
+    def setUp(self):
+        self.text = read(os.path.join(HERE, "compose-domain.yaml"))
+        self.services = blocks(section(self.text, "services"), 2)
+
+    def test_only_the_edge_publishes_and_only_443_on_loopback(self):
+        self.assertEqual(set(self.services), {"app", "edge"})
+        self.assertNotIn("ports:", "\n".join(self.services["app"]))
+        edge = "\n".join(self.services["edge"])
+        self.assertIn("ports: !override", edge)  # compose.caddy.yaml's 80 and 443 on every address are dropped
+        self.assertEqual(re.findall(r"^\s+- (.+:443)$", edge, re.M),
+                         ["127.0.0.1:${CI_EDGE_PORT:?set by scripts/ci-compose.sh}:443"])
+
+    def test_the_app_is_cut_off_and_reads_the_tests_settings(self):
+        app = "\n".join(self.services["app"])
+        self.assertIn("env_file: !override", app)
+        self.assertIn("networks: [inside]", app)
+        self.assertEqual(blocks(section(self.text, "networks"), 2)["inside"], ["    internal: true"])
+
+    def test_the_caddyfile_replaces_the_real_one_at_the_same_target(self):
+        edge = "\n".join(self.services["edge"])
+        self.assertIn("- ${CI_EDGE_CADDYFILE:?set by scripts/ci-compose.sh}:/etc/caddy/Caddyfile:ro", edge)
+        self.assertIn("./config/edge.Caddyfile:/etc/caddy/Caddyfile:ro", read(os.path.join(ROOT, "compose.caddy.yaml")))
+        # The edge keeps compose.caddy.yaml's image, environment and volume: the override names none of them.
+        for key in ("image:", "environment:", "env_file:", "edge-certs"):
+            self.assertNotIn(key, edge)
 
 
 class Workflow(unittest.TestCase):

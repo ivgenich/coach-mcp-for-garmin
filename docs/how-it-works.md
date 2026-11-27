@@ -78,7 +78,11 @@ wrong secrets cancel a sign-in. On Railway, Caddy takes the caller address from
 `X-Real-IP`, which Railway's edge sets. Behind a Cloudflare Tunnel, it takes
 `CF-Connecting-IP`, which Cloudflare sets on requests from its edge; compose.yaml fixes
 this, and no port is published, so only the tunnel reaches the server. Cloudflare does not
-document whether it replaces a `CF-Connecting-IP` that the caller sends. Caddy hands the
+document whether it replaces a `CF-Connecting-IP` that the caller sends. With a domain pointed at
+the server (Docker, HTTPS choice 2), a second Caddy in front, the edge in `compose.caddy.yaml`,
+ends HTTPS and sets `CF-Connecting-IP` itself to the address that connected to it, replacing any
+value the caller sent, and drops the caller's `X-Real-IP` and `X-Forwarded-For`; the server
+container still publishes no port. Caddy hands the
 address to the server as `X-Client-IP`; it feeds only the rate limits, never the sign-in
 decision. Caddy drops `X-Forwarded-For`, and the server
 tells uvicorn to trust no proxy header (an empty `FORWARDED_ALLOW_IPS`), so callers who

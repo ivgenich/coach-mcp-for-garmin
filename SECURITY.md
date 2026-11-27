@@ -46,7 +46,7 @@ In scope, this repository's code and configuration:
   the maintainer runs, can add token counts and cost in Langfuse ([Tracing](docs/tracing.md)).
 - The edge configuration (`Caddyfile`), the container image built from this repository
   (`Dockerfile`, `entrypoint.sh`), and the deploy files and scripts (`compose.yaml`,
-  `scripts/deploy.sh`).
+  `compose.caddy.yaml` and its `config/edge.Caddyfile`, `scripts/deploy.sh`, `scripts/setup.sh`).
 - `key` mode: any way the Garmin Personal API key or its cached access token leaves the server,
   or reaches a host other than Garmin's.
 - The filter for text from Garmin, where it does less than

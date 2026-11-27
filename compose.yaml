@@ -2,6 +2,8 @@
 # The internet reaches it only through a Cloudflare Tunnel: no port is
 # published, so the cloudflared container below is the only way in.
 # Setup, the Garmin login, updates and removal: docs/deploy-docker.md.
+# The other way in, a domain pointed at this server with Caddy getting the
+# certificate, is compose.caddy.yaml on top of this file (COMPOSE_FILE in .env).
 # Two files you create next to this one (git ignores both):
 #   .env        the server's settings, copied from .env.example (chmod 600)
 #   tunnel.env  one line: TUNNEL_TOKEN=<the tunnel's token> (chmod 600)

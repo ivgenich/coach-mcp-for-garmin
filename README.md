@@ -66,9 +66,9 @@ time zone as an IANA name such as `Europe/London`, about an hour, a terminal and
    ```
 
    It creates your **owner secret**: save it in your password manager ([details](docs/deploy-railway.md)).
-   Advanced: [Docker](docs/deploy-docker.md) on a computer or server of your own, behind a Cloudflare
-   Tunnel, set up with `scripts/setup.sh`. CI tests it with a stand-in for the tunnel; the real tunnel
-   steps are not yet tested end to end.
+   Advanced: [Docker](docs/deploy-docker.md) on a machine of your own with `scripts/setup.sh`, behind a
+   Cloudflare Tunnel or your own domain pointed at it (a VPS; HTTPS ends there). CI tests both with
+   stand-ins; the real tunnel and Let's Encrypt steps are not yet tested end to end.
 3. **Connect Garmin** (`full` only): the one-time login runs on your server, not on your computer
    (the `garmin-mcp-auth` command exists only there). deploy.sh offers to start it for you over
    `railway ssh` ([how](docs/garmin-login.md#full-mode-the-one-time-login)). `key`: nothing to do.

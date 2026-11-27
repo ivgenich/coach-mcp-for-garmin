@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Set up, check, back up, restore and upgrade the Docker Compose server behind
-# a Cloudflare Tunnel (docs/deploy-docker.md). Run it from a clone of this
-# repository, checked out at a release tag. Nothing is pulled from a registry
-# but the pinned images compose.yaml and the Dockerfile name: the server is
-# built from this checkout.
+# Set up, check, back up, restore and upgrade the Docker Compose server
+# (docs/deploy-docker.md), with HTTPS from a Cloudflare Tunnel (choice 1) or
+# from a domain pointed at this server, where Caddy gets the certificate
+# (choice 2, compose.caddy.yaml). Run it from a clone of this repository,
+# checked out at a release tag. Nothing is pulled from a registry but the
+# pinned images compose.yaml, compose.caddy.yaml and the Dockerfile name: the
+# server is built from this checkout.
 #
 #   scripts/setup.sh                    install, or re-run to start again (keeps .env and tunnel.env)
 #   scripts/setup.sh --check            read-only: settings by name, containers, /readyz, the public URL
@@ -12,11 +14,13 @@
 #   scripts/setup.sh --upgrade <tag>    back up, check out the release tag, rebuild, start
 #
 # Without a terminal (tests, CI) set SETUP_NONINTERACTIVE=1 and the answers as
-# environment variables, never as arguments: SETUP_HOST (coach.example.com),
-# SETUP_AUTH (key or full), SETUP_TZ (else the machine's zone), SETUP_KEY (key
-# mode), SETUP_TUNNEL_TOKEN, and SETUP_YES=1 to confirm a restore. It then never
-# changes an existing .env or tunnel.env and never starts the Garmin login.
-# SETUP_WAIT_S (default 240) bounds the wait for a healthy app.
+# environment variables, never as arguments: SETUP_HTTPS (tunnel, the default,
+# or domain), SETUP_HOST (coach.example.com), SETUP_AUTH (key or full),
+# SETUP_TZ (else the machine's zone), SETUP_KEY (key mode), SETUP_TUNNEL_TOKEN
+# (tunnel), SETUP_ACME_EMAIL (domain, optional), and SETUP_YES=1 to confirm a
+# restore. It then never changes an existing .env or tunnel.env and never
+# starts the Garmin login. SETUP_WAIT_S (default 240) bounds the wait for a
+# healthy app, SETUP_EDGE_WAIT_S (default 60) the wait for the certificate.
 #
 # Secrets (the owner secret, the Garmin key, the tunnel token) are read with
 # read -s, written to .env and tunnel.env (mode 600) with shell builtins, and
@@ -38,6 +42,14 @@ POLL_S="${SETUP_POLL_S:-3}"
 [[ $POLL_S =~ ^[0-9]{1,2}$ ]] || POLL_S=3
 TUNNEL_WAIT_S="${SETUP_TUNNEL_WAIT_S:-30}"
 [[ $TUNNEL_WAIT_S =~ ^[0-9]{1,3}$ ]] || TUNNEL_WAIT_S=30
+EDGE_WAIT_S="${SETUP_EDGE_WAIT_S:-60}"
+[[ $EDGE_WAIT_S =~ ^[0-9]{1,3}$ ]] || EDGE_WAIT_S=60
+# HTTPS choice 2 (a domain pointed at this server): this COMPOSE_FILE line in
+# .env makes every docker compose command in this folder add compose.caddy.yaml.
+CADDY_COMPOSE_FILE="compose.yaml:compose.caddy.yaml"
+HTTPS=tunnel
+COMPOSE_MAJOR=0
+COMPOSE_MINOR=0
 ALPHABET='23456789abcdefghjkmnpqrstuvwxyz'
 PROBLEMS=0
 NEW_SECRET=""
@@ -58,7 +70,7 @@ die() {
 	exit 1
 }
 usage() {
-	sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 trim() {
 	local s=$1
@@ -135,16 +147,21 @@ parse_host() {
 	h="$(lower "$(trim "$1")")"
 	HOST_ERROR=""
 	PARSED_HOST=""
+	local https_by="Cloudflare gives it" served="the tunnel serves" no_ip="an IP address cannot have a Cloudflare tunnel route: use a host name on your Cloudflare domain"
+	if [[ $HTTPS == domain ]]; then
+		https_by="Caddy gets the certificate" served="Caddy serves"
+		no_ip="an IP address gets no certificate here: use a host name whose DNS record points at this server"
+	fi
 	if [[ -z $h ]]; then HOST_ERROR="missing"; return 1; fi
 	case "$h" in
-	http://*) HOST_ERROR="use https:// (Claude needs HTTPS; Cloudflare gives it), or just the host name"; return 1 ;;
+	http://*) HOST_ERROR="use https:// (Claude needs HTTPS; $https_by), or just the host name"; return 1 ;;
 	https://*) h="${h#https://}"; h="${h%/}" ;;
 	*://*) HOST_ERROR="give a host name such as coach.example.com"; return 1 ;;
 	esac
-	if [[ $h == *:* ]]; then HOST_ERROR="no port: the tunnel serves HTTPS on 443 (an IPv6 address is not a host name either)"; return 1; fi
+	if [[ $h == *:* ]]; then HOST_ERROR="no port: $served HTTPS on 443 (an IPv6 address is not a host name either)"; return 1; fi
 	if [[ $h == */* || $h == *\?* || $h == *#* ]]; then HOST_ERROR="no path: only the host name, such as coach.example.com"; return 1; fi
 	if [[ $h == *@* ]]; then HOST_ERROR="no user name: only the host name"; return 1; fi
-	if [[ $h =~ ^[0-9.]+$ ]]; then HOST_ERROR="an IP address cannot have a Cloudflare tunnel route: use a host name on your Cloudflare domain"; return 1; fi
+	if [[ $h =~ ^[0-9.]+$ ]]; then HOST_ERROR="$no_ip"; return 1; fi
 	if ((${#h} > 253)) || ! [[ $h =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
 		HOST_ERROR="not a host name such as coach.example.com (letters, digits, '-' and dots)"
 		return 1
@@ -178,6 +195,8 @@ key_ok() {
 }
 # A Cloudflare tunnel token: base64 text.
 token_ok() { ((${#1} >= 20 && ${#1} <= 4096)) && [[ $1 =~ ^[A-Za-z0-9+/=_-]+$ ]]; }
+# The optional email for Let's Encrypt: a plain address, nothing .env or Caddy would read as more.
+email_ok() { ((${#1} <= 254)) && [[ $1 =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$ ]]; }
 
 # A new owner secret: 40 characters from $ALPHABET (31 symbols, no 0, 1, i, l
 # or o; about 198 bits) in 8 groups of 5 joined by '-'. Prints it on stdout:
@@ -278,6 +297,7 @@ check_docker() {
 	if ! [[ $major =~ ^[0-9]+$ && $minor =~ ^[0-9]+$ ]]; then
 		die "Could not read the Docker Compose version ($v). This setup needs 2.20 or newer."
 	fi
+	COMPOSE_MAJOR=$major COMPOSE_MINOR=$minor
 	if ((major < 2 || (major == 2 && minor < 20))); then
 		die "Docker Compose $v is too old: this setup needs 2.20 or newer. Update Docker (Desktop) or the docker-compose-plugin package."
 	fi
@@ -339,6 +359,138 @@ check_tunnel() {
 	esac
 }
 
+# --- HTTPS choice 2: a domain pointed at this server -----------------------------
+# env_mode FILE: "domain" when FILE's COMPOSE_FILE adds compose.caddy.yaml, else "tunnel".
+env_mode() {
+	local cf
+	cf="$(trim "$(env_get "$1" COMPOSE_FILE 2>/dev/null || true)")"
+	if [[ $cf == *compose.caddy.yaml* ]]; then echo domain; else echo tunnel; fi
+}
+# The addresses HOST resolves to, one per line, with whatever this machine has
+# (getent, dig, host or python3). Returns 2 when it has none of them.
+resolve_addrs() {
+	local h=$1 ip='^[0-9a-fA-F:.]+$'
+	if command -v getent >/dev/null 2>&1; then
+		{ getent ahosts "$h" 2>/dev/null || true; } | awk '{ print $1 }' | sort -u
+	elif command -v dig >/dev/null 2>&1; then
+		{ dig +short +time=3 +tries=1 A "$h"; dig +short +time=3 +tries=1 AAAA "$h"; } 2>/dev/null | { grep -E "$ip" || true; } | sort -u
+	elif command -v host >/dev/null 2>&1; then
+		{ host -W 3 "$h" 2>/dev/null || true; } | awk '/has (IPv6 )?address/ { print $NF }' | sort -u
+	elif command -v python3 >/dev/null 2>&1; then
+		python3 -c 'import socket, sys
+try:
+    print("\n".join(sorted({a[4][0] for a in socket.getaddrinfo(sys.argv[1], 443, proto=socket.IPPROTO_TCP)})))
+except OSError:
+    pass' "$h" 2>/dev/null || true
+	else
+		return 2
+	fi
+}
+# This machine's own addresses, one per line (ip or ifconfig); nothing when it has neither.
+local_addrs() {
+	if command -v ip >/dev/null 2>&1; then
+		ip -o addr show 2>/dev/null | awk '{ sub(/\/.*/, "", $4); print $4 }'
+	elif command -v ifconfig >/dev/null 2>&1; then
+		ifconfig 2>/dev/null | awk '$1 == "inet" || $1 == "inet6" { sub(/%.*/, "", $2); print $2 }'
+	fi
+}
+# joined LINES: the non-empty lines, joined with ", ".
+joined() { awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }' <<<"$1"; }
+# check_dns HOST: warns, never stops, when HOST does not point at this machine.
+# It asks no outside service for this machine's public address: it compares the
+# DNS answer with the addresses of this machine's own network interfaces.
+check_dns() {
+	local h=$1 addrs mine a hit=0 rc=0
+	addrs="$(resolve_addrs "$h")" || rc=$?
+	if ((rc == 2)); then return 0; fi
+	if [[ -z $addrs ]]; then
+		warn "$h does not resolve yet. Add a DNS A record (and AAAA for IPv6) for it that names this server's public address; until then no certificate can be issued."
+		return 0
+	fi
+	mine="$(local_addrs)"
+	if [[ -z $mine ]]; then
+		info "$h points at $(joined "$addrs"); make sure that is this server."
+		return 0
+	fi
+	while IFS= read -r a; do
+		[[ -n $a ]] && grep -qxF "$a" <<<"$mine" && hit=1
+	done <<<"$addrs"
+	if ((hit)); then
+		info "$h points at this machine."
+	else
+		warn "$h points at $(joined "$addrs"), but this machine's own addresses are $(joined "$(grep -v -e '^127\.' -e '^::1$' -e '^fe80:' <<<"$mine" || true)")."
+		info "If this machine is behind a router or a cloud's NAT (a home server; some clouds give only a private address),"
+		info "the record must name the public address that forwards ports 80 and 443 here. Otherwise fix the DNS record:"
+		info "the certificate cannot be issued until it points here."
+	fi
+}
+# edge_cert: what the edge's log says about the certificate: "obtained", "failed" or "" (nothing yet).
+edge_cert() {
+	local log
+	log="$(docker compose logs --no-color --tail 2000 edge 2>/dev/null || true)"
+	if grep -q 'certificate obtained successfully' <<<"$log"; then
+		echo obtained
+	elif grep -q -e 'could not get certificate from issuer' -e 'challenge failed' -e '"msg":"will retry"' <<<"$log"; then
+		echo failed
+	fi
+}
+# local_https HOST: this machine's own edge answers https://HOST with a certificate this
+# computer trusts (curl to 127.0.0.1, so it needs no DNS).
+local_https() {
+	command -v curl >/dev/null 2>&1 &&
+		curl -sS -o /dev/null --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1/healthz" 2>/dev/null
+}
+edge_next() {
+	printf '%s' "docker compose logs edge shows why. Check: the DNS record of $1 names this server; ports 80 and 443 are open to it (firewall, cloud security group, router); Let's Encrypt's rate limits (too many tries for one name: wait an hour). Caddy keeps trying by itself. Never delete the edge-certs volume."
+}
+# Waits up to EDGE_WAIT_S for the edge and its certificate; reports a problem when it fails.
+check_edge() {
+	local h=$1 end=$((SECONDS + EDGE_WAIT_S)) s="" c=""
+	while :; do
+		s="$(service_state edge)"
+		if [[ $s == running* ]]; then
+			c="$(edge_cert)"
+			if [[ $c == obtained ]] || local_https "$h"; then
+				info "edge: running; HTTPS certificate for $h obtained"
+				return 0
+			fi
+			[[ $c == failed ]] && break
+		fi
+		((SECONDS >= end)) && break
+		sleep "$POLL_S"
+	done
+	if [[ $s != running* ]]; then
+		problem "edge: not running (${s:-no container})." "docker compose logs edge shows why; port 80 or 443 may be taken by another program (sudo ss -ltnp)."
+	elif [[ $c == failed ]]; then
+		problem "edge: running, but the certificate for $h could not be obtained yet." "$(edge_next "$h")"
+	else
+		warn "edge: running; its log shows no certificate yet (docker compose logs edge). Caddy keeps trying by itself."
+	fi
+}
+# check_edge_state HOST: --check's read-only look at the edge, without waiting.
+check_edge_state() {
+	local h=$1 s c
+	s="$(service_state edge)"
+	if [[ $s != running* ]]; then
+		problem "edge: ${s:-no container}." "docker compose logs edge; then docker compose up -d (port 80 or 443 may be taken by another program: sudo ss -ltnp)."
+	else
+		c="$(edge_cert)"
+		if [[ -n $h ]] && local_https "$h"; then
+			info "edge: running; it serves https://$h with a valid certificate"
+		elif [[ $c == obtained ]]; then
+			info "edge: running; its log shows the certificate was obtained"
+		elif [[ $c == failed ]]; then
+			problem "edge: running, but its log shows the certificate for ${h:-DOMAIN} could not be obtained." "$(edge_next "${h:-DOMAIN}")"
+		else
+			warn "edge: running; its recent log says nothing about the certificate (after a restart Caddy reuses the saved one quietly)."
+		fi
+	fi
+	s="$(service_state tunnel)"
+	if [[ -n $s ]]; then
+		problem "tunnel: $s, although this server uses its own domain." "docker compose rm -sf tunnel"
+	fi
+}
+
 # --- git ----------------------------------------------------------------------
 in_git() { git rev-parse --git-dir >/dev/null 2>&1; }
 current_tag() { git describe --tags --exact-match HEAD 2>/dev/null || true; }
@@ -350,13 +502,45 @@ AUTH=""
 TZNAME=""
 KEY=""
 TOKEN=""
+EMAIL=""
 
+ask_https() { # ask_https DEFAULT(tunnel|domain) -> HTTPS
+	local def=1 a
+	[[ $1 == domain ]] && def=2
+	echo "How Claude reaches this server over HTTPS:" >&2
+	echo "  1 = a Cloudflare Tunnel: no open port; needs a domain on Cloudflare, and Cloudflare sees the traffic." >&2
+	echo "  2 = a domain pointed at this server: its DNS record names this machine, ports 80 and 443 are open" >&2
+	echo "      to it (a VPS, or a router that forwards them); HTTPS ends on this machine. docs/deploy-docker.md" >&2
+	while :; do
+		ask "HTTPS, 1 or 2" "$def"
+		a="$(lower "$REPLY_TEXT")"
+		case "$a" in
+		1 | tunnel) HTTPS=tunnel; return 0 ;;
+		2 | domain) HTTPS=domain; return 0 ;;
+		esac
+		echo "Type 1 or 2." >&2
+	done
+}
 ask_host() {
 	local def=$1 h
 	while :; do
-		ask "Public host name for the server (a subdomain of your domain on Cloudflare, e.g. coach.example.com)" "$def"
+		if [[ $HTTPS == domain ]]; then
+			ask "Domain name for the server (its DNS A/AAAA record points at this machine, e.g. coach.example.com)" "$def"
+		else
+			ask "Public host name for the server (a subdomain of your domain on Cloudflare, e.g. coach.example.com)" "$def"
+		fi
 		if parse_host "$REPLY_TEXT"; then HOST=$PARSED_HOST; return 0; fi
 		echo "Not usable: $HOST_ERROR." >&2
+	done
+}
+ask_email() {
+	local def=$1
+	echo "Let's Encrypt can email you about the certificate (for example if renewing it fails). Optional." >&2
+	while :; do
+		ask "Email for Let's Encrypt (Enter for none, - to clear)" "$def"
+		[[ $REPLY_TEXT == - ]] && REPLY_TEXT=""
+		if [[ -z $REPLY_TEXT ]] || email_ok "$REPLY_TEXT"; then EMAIL=$REPLY_TEXT; return 0; fi
+		echo "That is not an email address such as you@example.com." >&2
 	done
 }
 ask_auth() {
@@ -412,15 +596,29 @@ write_new_env() {
 			printf '%s\n' "# The Garmin Personal API key: a secret like a password."
 			printf "GARMIN_PERSONAL_API_KEY='%s'\n" "$KEY"
 		fi
-		printf '%s\n' "" "# This server's public https origin: https:// and the tunnel's host name."
+		if [[ $HTTPS == domain ]]; then
+			printf '%s\n' "" "# This server's public https origin: https:// and its domain name."
+		else
+			printf '%s\n' "" "# This server's public https origin: https:// and the tunnel's host name."
+		fi
 		printf 'PUBLIC_URL=https://%s\n' "$HOST"
 		printf '%s\n' "" "# Your IANA time zone, for \"today\" in the daily and weekly status."
 		printf 'REPORT_TZ=%s\n' "$TZNAME"
+		if [[ $HTTPS == domain ]]; then
+			printf '%s\n' "" "# HTTPS from a domain pointed at this server (docs/deploy-docker.md): Docker Compose" \
+				"# reads COMPOSE_FILE and adds compose.caddy.yaml, the Caddy edge that gets the certificate" \
+				"# for DOMAIN (the host name in PUBLIC_URL). ACME_EMAIL is optional. Only these two reach" \
+				"# the edge. To use a Cloudflare Tunnel instead, run scripts/setup.sh again and choose 1."
+			printf 'COMPOSE_FILE=%s\n' "$CADDY_COMPOSE_FILE"
+			printf 'DOMAIN=%s\n' "$HOST"
+			printf 'ACME_EMAIL=%s\n' "$EMAIL"
+		fi
 	} | write_private .env
 }
 
 do_install() {
 	local e_secret="" e_auth="" e_tz="" e_url="" e_key="" e_host="" missing=() keep_env=0 change=0 t_token="" def_tz=""
+	local e_mode="" e_domain="" e_cf="" e_email=""
 	say "Checks"
 	check_docker
 	info "docker compose: OK"
@@ -431,7 +629,24 @@ do_install() {
 		warn "This folder is not a git clone: --upgrade will not work. Clone the repository instead (docs/deploy-docker.md)."
 	fi
 	if [[ $NONINTERACTIVE != 1 && ! -t 0 ]]; then
-		die "Run this in a terminal, or set SETUP_NONINTERACTIVE=1 with SETUP_HOST, SETUP_AUTH, SETUP_TZ, SETUP_KEY and SETUP_TUNNEL_TOKEN (scripts/setup.sh, top)."
+		die "Run this in a terminal, or set SETUP_NONINTERACTIVE=1 with SETUP_HTTPS, SETUP_HOST, SETUP_AUTH, SETUP_TZ, SETUP_KEY and SETUP_TUNNEL_TOKEN or SETUP_ACME_EMAIL (scripts/setup.sh, top)."
+	fi
+
+	say "HTTPS"
+	[[ -f .env ]] && e_mode="$(env_mode .env)"
+	if [[ $NONINTERACTIVE == 1 ]]; then
+		HTTPS="$(lower "$(trim "${SETUP_HTTPS:-${e_mode:-tunnel}}")")"
+		[[ $HTTPS == tunnel || $HTTPS == domain ]] || die "SETUP_HTTPS must be tunnel or domain. Nothing was changed."
+	else
+		ask_https "${e_mode:-tunnel}"
+	fi
+	if [[ $HTTPS == domain ]]; then
+		if ((COMPOSE_MAJOR == 2 && COMPOSE_MINOR < 24)); then
+			die "A domain on this server needs Docker Compose 2.24 or newer (this is $COMPOSE_MAJOR.$COMPOSE_MINOR). Update Docker, or use the Cloudflare Tunnel. Nothing was changed."
+		fi
+		info "A domain pointed at this server: Caddy gets the certificate; HTTPS ends on this machine."
+	else
+		info "A Cloudflare Tunnel: no open port; Cloudflare gives the HTTPS address."
 	fi
 
 	say "Settings (.env)"
@@ -447,8 +662,22 @@ do_install() {
 		if [[ $e_url == https://* ]] && parse_host "$e_url"; then e_host=$PARSED_HOST; else e_host=""; missing+=(PUBLIC_URL); fi
 		if [[ $e_auth == key ]] && ! key_ok "$e_key"; then missing+=(GARMIN_PERSONAL_API_KEY); fi
 		if [[ $e_auth == full && -n $e_key ]]; then missing+=("GARMIN_PERSONAL_API_KEY (must be empty in full mode)"); fi
+		e_cf="$(trim "$(env_get .env COMPOSE_FILE || true)")"
+		e_domain="$(lower "$(trim "$(env_get .env DOMAIN || true)")")"
+		e_email="$(trim "$(env_get .env ACME_EMAIL || true)")"
+		if [[ $HTTPS == domain ]]; then
+			[[ $e_cf == "$CADDY_COMPOSE_FILE" ]] || missing+=(COMPOSE_FILE)
+			[[ -n $e_host && $e_domain == "$e_host" ]] || missing+=("DOMAIN (the host name in PUBLIC_URL)")
+			[[ -z $e_email ]] || email_ok "$e_email" || { e_email=""; missing+=(ACME_EMAIL); }
+		elif [[ $e_mode == domain ]]; then
+			missing+=("COMPOSE_FILE (it adds compose.caddy.yaml, for a domain on this server; the tunnel needs it gone)")
+		fi
 		if ((${#missing[@]} == 0)); then
-			info ".env has OWNER_SECRET, GARMIN_AUTH, REPORT_TZ and PUBLIC_URL (host $e_host, mode $e_auth, zone $e_tz)."
+			if [[ $HTTPS == domain ]]; then
+				info ".env has OWNER_SECRET, GARMIN_AUTH, REPORT_TZ, PUBLIC_URL, COMPOSE_FILE and DOMAIN (host $e_host, mode $e_auth, zone $e_tz)."
+			else
+				info ".env has OWNER_SECRET, GARMIN_AUTH, REPORT_TZ and PUBLIC_URL (host $e_host, mode $e_auth, zone $e_tz)."
+			fi
 			if yes_no "Keep the settings in .env as they are?" y; then keep_env=1; fi
 		else
 			info ".env exists; missing or not valid: ${missing[*]}."
@@ -461,7 +690,7 @@ do_install() {
 	fi
 
 	if [[ $keep_env == 1 ]]; then
-		HOST=$e_host AUTH=$e_auth TZNAME=$e_tz
+		HOST=$e_host AUTH=$e_auth TZNAME=$e_tz EMAIL=$e_email
 		[[ $(file_mode .env) == 600 ]] || { chmod 600 .env; info "Made .env private (mode 600)."; }
 	else
 		def_tz="$(detect_tz)"
@@ -476,8 +705,13 @@ do_install() {
 				KEY="$(trim "${SETUP_KEY:-}")"
 				key_ok "$KEY" || die "SETUP_KEY: $KEY_ERROR. Nothing was changed."
 			fi
+			if [[ $HTTPS == domain ]]; then
+				EMAIL="$(trim "${SETUP_ACME_EMAIL:-}")"
+				[[ -z $EMAIL ]] || email_ok "$EMAIL" || die "SETUP_ACME_EMAIL is not an email address such as you@example.com. Nothing was changed."
+			fi
 		else
 			ask_host "${e_host:-}"
+			[[ $HTTPS == domain ]] && ask_email "${e_email:-}"
 			ask_auth "${e_auth:-key}"
 			ask_tz "${e_tz:-$def_tz}"
 			if [[ $AUTH == key ]]; then
@@ -485,7 +719,7 @@ do_install() {
 			fi
 		fi
 		local dots=${HOST//[!.]/}
-		if ((${#dots} > 2)); then
+		if [[ $HTTPS == tunnel ]] && ((${#dots} > 2)); then
 			warn "$HOST is deeper than a first-level subdomain: Cloudflare's free certificate does not cover it (it needs an Advanced Certificate)."
 		fi
 		if [[ $change == 1 ]]; then
@@ -495,6 +729,16 @@ do_install() {
 			env_set .env REPORT_TZ "$TZNAME"
 			if [[ $AUTH == key && -n $KEY ]]; then env_set .env GARMIN_PERSONAL_API_KEY "'$KEY'"; fi
 			if [[ $AUTH == full && -n ${e_key:-} ]]; then env_unset .env GARMIN_PERSONAL_API_KEY; info "Removed GARMIN_PERSONAL_API_KEY: full mode does not start with it."; fi
+			if [[ $HTTPS == domain ]]; then
+				env_set .env COMPOSE_FILE "$CADDY_COMPOSE_FILE"
+				env_set .env DOMAIN "$HOST"
+				env_set .env ACME_EMAIL "$EMAIL"
+			elif [[ $e_mode == domain ]]; then
+				env_unset .env COMPOSE_FILE
+				env_unset .env DOMAIN
+				env_unset .env ACME_EMAIL
+				info "Removed COMPOSE_FILE, DOMAIN and ACME_EMAIL: the tunnel does not use them."
+			fi
 			info "Updated .env (mode 600); other lines are kept."
 		else
 			NEW_SECRET="$(new_owner_secret)" || die "Could not make an owner secret (/dev/urandom)."
@@ -504,9 +748,37 @@ do_install() {
 		KEY=""
 	fi
 
+	if [[ $HTTPS == domain ]]; then
+		say "DNS and ports"
+		check_dns "$HOST"
+		info "Open ports 80 and 443 (TCP; 443/UDP too, for HTTP/3) to this machine: in its firewall (ufw allow 80,443/tcp),"
+		info "in your cloud's firewall or security group, or as a port forward on your router. Caddy needs port 80"
+		info "for the certificate check, and Claude reaches the server on 443."
+		[[ -f tunnel.env ]] && info "tunnel.env is not used with a domain on this server; it stays, in case you go back to the tunnel."
+	else
+		do_tunnel_env
+	fi
+
+	say "Build and start (docker compose up -d --build; the first build takes a few minutes)"
+	if ! docker compose up -d --build --remove-orphans; then
+		die "docker compose up failed. If app is unhealthy, docker compose logs app names the setting to fix in .env; then run this again."
+	fi
+	if [[ $HTTPS == domain ]]; then
+		# A tunnel started before the switch to a domain would keep running: compose.caddy.yaml only stops new ones.
+		docker compose rm -sf tunnel >/dev/null 2>&1 || true
+	fi
+	if wait_healthy; then
+		info "app: healthy"
+	else
+		die "app is not healthy ($(service_state app)). docker compose logs app shows why (a launch: config error line names the setting). Fix .env and run this again."
+	fi
+	install_rest
+}
+
+do_tunnel_env() {
+	local t_token keep_token=0
 	say "Tunnel token (tunnel.env)"
 	t_token="$(trim "$(env_get tunnel.env TUNNEL_TOKEN 2>/dev/null || true)")"
-	local keep_token=0
 	if [[ -f tunnel.env ]] && token_ok "$t_token"; then
 		yes_no "Keep the tunnel token in tunnel.env?" y && keep_token=1
 	elif [[ -f tunnel.env ]]; then
@@ -528,17 +800,9 @@ do_install() {
 		info "Wrote tunnel.env (mode 600)."
 	fi
 	t_token=""
+}
 
-	say "Build and start (docker compose up -d --build; the first build takes a few minutes)"
-	if ! docker compose up -d --build; then
-		die "docker compose up failed. If app is unhealthy, docker compose logs app names the setting to fix in .env; then run this again."
-	fi
-	if wait_healthy; then
-		info "app: healthy"
-	else
-		die "app is not healthy ($(service_state app)). docker compose logs app shows why (a launch: config error line names the setting). Fix .env and run this again."
-	fi
-
+install_rest() {
 	local code
 	code="$(readyz_code)"
 	if [[ $AUTH == full ]]; then
@@ -560,8 +824,13 @@ do_install() {
 			"docker compose logs app; make a new key (docs/maintenance.md, Renew the Garmin key), then run this again with a fresh .env or follow Manual setup."
 	fi
 
-	say "Tunnel"
-	check_tunnel
+	if [[ $HTTPS == domain ]]; then
+		say "HTTPS (the Caddy edge)"
+		check_edge "$HOST"
+	else
+		say "Tunnel"
+		check_tunnel
+	fi
 
 	local url="https://$HOST/mcp"
 	say "Connect Claude"
@@ -569,8 +838,13 @@ do_install() {
 	info "Add it in claude.ai with one click:"
 	info "  https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin%20coach&connectorUrl=$(pct "$url")"
 	info "Then Connect, check the address bar shows https://$HOST, type the owner secret and Approve (docs/connect-claude.md)."
-	info "In Cloudflare, for this host: no Access application, Bot Fight Mode off, the AI agent policy not on Block,"
-	info "no Under Attack mode (docs/deploy-docker.md, Cloudflare settings that block Claude)."
+	if [[ $HTTPS == domain ]]; then
+		info "Keep ports 80 and 443 open to this machine: Caddy renews the certificate by itself through them."
+		info "Never delete the edge-certs volume (Let's Encrypt limits new certificates for one name)."
+	else
+		info "In Cloudflare, for this host: no Access application, Bot Fight Mode off, the AI agent policy not on Block,"
+		info "no Under Attack mode (docs/deploy-docker.md, Cloudflare settings that block Claude)."
+	fi
 	info "Check everything later: scripts/setup.sh --check"
 	if [[ -n $NEW_SECRET ]]; then
 		say "Your owner secret (save it now in your password manager; it is not shown again)"
@@ -610,9 +884,20 @@ do_check() {
 		tz="$(trim "$(env_get .env REPORT_TZ || true)")"
 		if [[ -n $tz ]] && valid_tz "$tz"; then info "REPORT_TZ: set"; else problem "REPORT_TZ: missing or not a time zone name." "Set REPORT_TZ in .env, such as Europe/London."; fi
 		url="$(trim "$(env_get .env PUBLIC_URL || true)")"
-		if [[ $url == https://* ]] && parse_host "$url"; then host=$PARSED_HOST; info "PUBLIC_URL: set"; else host=""; problem "PUBLIC_URL: missing or not https:// plus a host name." "Set PUBLIC_URL=https://<the tunnel's host name> in .env."; fi
+		if [[ $url == https://* ]] && parse_host "$url"; then host=$PARSED_HOST; info "PUBLIC_URL: set"; else host=""; problem "PUBLIC_URL: missing or not https:// plus a host name." "Set PUBLIC_URL=https://<the server's host name> in .env."; fi
+		HTTPS="$(env_mode .env)"
 	fi
-	if [[ ! -f tunnel.env ]]; then
+	if [[ $HTTPS == domain ]]; then
+		info "HTTPS: a domain pointed at this server (COMPOSE_FILE adds compose.caddy.yaml)"
+		v="$(trim "$(env_get .env COMPOSE_FILE || true)")"
+		[[ $v == "$CADDY_COMPOSE_FILE" ]] || problem "COMPOSE_FILE is $v, not $CADDY_COMPOSE_FILE." "Run scripts/setup.sh and let it fill it in."
+		v="$(lower "$(trim "$(env_get .env DOMAIN || true)")")"
+		if [[ -n $host && $v == "$host" ]]; then info "DOMAIN: set, the host name in PUBLIC_URL"; else problem "DOMAIN: missing or not the host name in PUBLIC_URL." "Set DOMAIN=<the host name in PUBLIC_URL> in .env, then docker compose up -d."; fi
+		v="$(trim "$(env_get .env ACME_EMAIL || true)")"
+		if [[ -z $v ]]; then info "ACME_EMAIL: not set (optional)"; elif email_ok "$v"; then info "ACME_EMAIL: set"; else problem "ACME_EMAIL: not an email address." "Fix or empty ACME_EMAIL in .env, then docker compose up -d --force-recreate edge."; fi
+		v=""
+		[[ -f tunnel.env ]] && info "tunnel.env: not used with a domain on this server"
+	elif [[ ! -f tunnel.env ]]; then
 		problem "tunnel.env is missing." "Run scripts/setup.sh."
 	else
 		[[ $(file_mode tunnel.env) == 600 ]] || problem "tunnel.env is readable by others (mode $(file_mode tunnel.env))." "chmod 600 tunnel.env"
@@ -642,13 +927,17 @@ do_check() {
 			"") problem "app: no container." "scripts/setup.sh (or docker compose up -d --build)." ;;
 			*) problem "app: $s." "docker compose logs app shows why; after fixing .env: docker compose up -d --force-recreate app." ;;
 			esac
-			s="$(service_state tunnel)"
-			if [[ $s == running* ]] && tunnel_connected; then
-				info "tunnel: running, connected"
-			elif [[ $s == running* ]]; then
-				warn "tunnel: running; its log shows no connection to Cloudflare (docker compose logs tunnel)."
+			if [[ $HTTPS == domain ]]; then
+				check_edge_state "$host"
 			else
-				problem "tunnel: ${s:-no container}." "docker compose logs tunnel; a wrong token: rm tunnel.env and run scripts/setup.sh."
+				s="$(service_state tunnel)"
+				if [[ $s == running* ]] && tunnel_connected; then
+					info "tunnel: running, connected"
+				elif [[ $s == running* ]]; then
+					warn "tunnel: running; its log shows no connection to Cloudflare (docker compose logs tunnel)."
+				else
+					problem "tunnel: ${s:-no container}." "docker compose logs tunnel; a wrong token: rm tunnel.env and run scripts/setup.sh."
+				fi
 			fi
 			if [[ $(service_state app) == running* ]]; then
 				code="$(readyz_code)"
@@ -666,17 +955,26 @@ do_check() {
 	fi
 
 	say "Public URL"
+	if [[ -n ${host:-} && $HTTPS == domain ]]; then
+		check_dns "$host"
+	fi
 	if [[ -z ${host:-} ]]; then
 		info "Skipped: no usable PUBLIC_URL."
 	elif ! command -v curl >/dev/null 2>&1; then
 		info "Skipped: curl is not installed."
 	elif ! curl -sS -o /dev/null --max-time 10 "https://$host/healthz" 2>/dev/null; then
-		problem "This computer cannot reach the server's public URL." "Check the tunnel (above), the route in Cloudflare (Networking, Tunnels, your tunnel, Routes: http://app:8080) and the DNS record."
+		if [[ $HTTPS == domain ]]; then
+			problem "This computer cannot reach the server's public URL." "Check the edge (above), the DNS record of $host, and that ports 80 and 443 are open to this machine (firewall, cloud security group, router). From inside the same network, a router may not loop back: try from another network."
+		else
+			problem "This computer cannot reach the server's public URL." "Check the tunnel (above), the route in Cloudflare (Networking, Tunnels, your tunnel, Routes: http://app:8080) and the DNS record."
+		fi
 	else
 		local unready=()
 		[[ ${auth:-} == full && ${code:-} == 503 ]] && unready=(--expect-unready)
 		if ./scripts/test-connector.sh ${unready[@]+"${unready[@]}"} "https://$host"; then
 			info "test-connector.sh: PASS"
+		elif [[ $HTTPS == domain ]]; then
+			problem "test-connector.sh found problems (above)." "docs/troubleshooting.md; docs/deploy-docker.md."
 		else
 			problem "test-connector.sh found problems (above)." "docs/troubleshooting.md; Cloudflare settings: docs/deploy-docker.md."
 		fi
@@ -691,6 +989,7 @@ do_check() {
 
 # --- backup and restore -------------------------------------------------------
 need_files() {
+	if [[ -f .env && $(env_mode .env) == domain ]]; then return 0; fi
 	[[ -f .env && -f tunnel.env ]] || die "Run this in the project folder, after scripts/setup.sh (it needs .env and tunnel.env)."
 }
 do_backup() { # do_backup DIR; sets LAST_BACKUP
