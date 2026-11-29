@@ -545,7 +545,11 @@ review and the Garmin writes handle each sport's sessions as in a plan of one sp
 weekly review counts its km in the run's week). A rebuild keeps the week grid of the first build (`born`), not
 the stored history and basis: an accepted review cut and a B race that has passed (its recovery days and the
 limit on the first long session after it) are not carried into a rebuild yet, as they are in a plan of one
-sport.
+sport. In a rebuild's current week the layout has only the days after today: it holds what still fits there,
+every quality count may step down and any long session drop (in the ladder's order, then two, then all;
+warnings `quality_reduced` and `long_dropped`, "this week ..."), so a rebuild on a Thursday to Saturday never
+fails for want of days. Its easy sessions still follow each sport's planner (the runs and rides plan the whole
+current week, the swims the days after today), as before.
 
 ### Weekly review and what-if in every sport
 

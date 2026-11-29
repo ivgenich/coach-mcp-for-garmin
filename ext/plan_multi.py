@@ -1532,6 +1532,8 @@ class MultiLayout:
         self.long_dropped: Dict[str, List[str]] = {}
         self.b_long_dropped: Dict[str, List[str]] = {}   # 1.2: the same in a B race's weeks
         self.support_long_dropped: Dict[str, List[str]] = {}   # a supporting sport's long session yielded
+        self.partial_reduced: Dict[str, List[str]] = {}   # the same in a rebuild's current week (after today)
+        self.partial_long_dropped: Dict[str, List[str]] = {}
         self.reserved: Dict[dt.date, Set[str]] = {}
         self.taken: Dict[dt.date, Dict[str, int]] = {}
         self.done: Set[str] = set()
@@ -1654,12 +1656,16 @@ class MultiLayout:
         base = self._counts(w, brick)
         tri = i.sport == "tri"
         order = [s for s in MULTI_RULES["ladder"] if tri or s != i.sport] + ([] if tri else [i.sport])
-        ladder = [s for s in order if defaulted.get(s) and base.get(s, 0) > 0]
+        # an anchored rebuild's current week, open only after today: what is left of it holds what fits (every
+        # count may step down there and every long session drop: the week's first days are already past)
+        partial = w.start <= self.opens_after
+        ladder = [s for s in order if (defaulted.get(s) or partial) and base.get(s, 0) > 0]
         race_at = ladder.index(i.sport) if not tri and i.sport in ladder else None
 
         def cut_key(c: Tuple[int, ...]) -> Tuple[int, ...]:
             race_cut = c[race_at] if race_at is not None else 0
-            return (race_cut, sum(c), *(-x for x in c))
+            given_cut = sum(n for s, n in zip(ladder, c) if not defaulted.get(s))   # a partial week only
+            return (given_cut, race_cut, sum(c), *(-x for x in c))
 
         cuts = sorted(itertools.product(*[range(base[s] + 1) for s in ladder]), key=cut_key)
         pins: List[Dict[str, int]] = []
@@ -1672,7 +1678,8 @@ class MultiLayout:
         drops: List[Tuple[str, ...]] = [()]
         shaped = {s for s in self.sports if self.week_of(s, w).kind == "b_race"
                   or any(w.start <= d <= w.end for d in self.window_days.get(s, ()))}
-        if shaped:   # 1.2: a B week: without the long sessions of the sports the B race shapes first, then any
+        if shaped or partial:   # 1.2: a B week: without the long sessions of the sports the B race shapes
+            # first, then any, two, all (a rebuild's current week: in the ladder's order)
             longs = sorted((s for s in MULTI_RULES["ladder"] if s in self.sports),
                            key=lambda s: (s not in shaped, MULTI_RULES["ladder"].index(s)))
             drops += [(s,) for s in longs] + [c for c in itertools.combinations(longs, 2)
@@ -1712,10 +1719,11 @@ class MultiLayout:
             if res.layout is not None:
                 for sport, n in zip(ladder, cut):
                     if n:
-                        self.reduced.setdefault(sport, []).append(w.start.isoformat())
+                        (self.partial_reduced if partial else self.reduced).setdefault(sport, []).append(
+                            w.start.isoformat())
                 for sport in drop:
-                    book = (self.support_long_dropped if sport in extra else
-                            self.b_long_dropped if shaped else self.long_dropped)
+                    book = (self.partial_long_dropped if partial else self.support_long_dropped
+                            if sport in extra else self.b_long_dropped if shaped else self.long_dropped)
                     book.setdefault(sport, []).append(w.start.isoformat())
                 return res.layout, q
             reason = reason or str(res.reason)
@@ -2440,6 +2448,14 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     for sport, days in sorted(layout.b_long_dropped.items()):
         warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
             f"{len(days)} B race week(s) without a long {sport} session: no day outside the B race's days fit one "
+            f"with one hard session a day and the hard-day spacing")})
+    for sport, days in sorted(layout.partial_long_dropped.items()):
+        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+            f"this week has no long {sport} session: the days left after today hold no day for it with one hard "
+            f"session a day and the hard-day spacing")})
+    for sport, days in sorted(layout.partial_reduced.items()):
+        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+            f"this week plans fewer {sport} quality sessions: the days left after today hold no day for them "
             f"with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.support_long_dropped.items()):
         warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (

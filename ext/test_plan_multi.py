@@ -733,6 +733,31 @@ class ReviewRepros120(unittest.TestCase):
         self.assertTrue(b["invariants"]["ok"], b["invariants"]["failed"])
         self.assertEqual(rides(b), rides(a))
 
+    def test_a_stored_plan_rebuilt_late_in_the_week(self):
+        # TW-2: a stored multisport plan rebuilt on Thursday to Saturday plans what still fits in the days left
+        # after today (before: PlanError no_week_layout, "Invalid input" for plan_preview, though a new plan built)
+        for name, days in (("G16", (8, 9, 10)), ("G13", (10,))):
+            case = GOLDEN[name]
+            first = pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False))
+            first["basis"] = {}
+            prior = json.loads(json.dumps(first))
+            for k in days:
+                today = case["snapshot"].today + dt.timedelta(days=k)
+                with self.subTest(plan=name, today=today.strftime("%a %Y-%m-%d")):
+                    snap = dataclasses.replace(case["snapshot"], today=today)
+                    plan = pe.build_plan(case["inputs"], snap, what_if_runs=False, born=pt.plan_born(prior),
+                                         history=prior)
+                    self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                    week = plan["weeks"][0]
+                    self.assertLessEqual(D.fromisoformat(week["start"]), today)
+                    # the layout's long and quality sessions only on the days left after today
+                    self.assertTrue(all(D.fromisoformat(s["date"]) > today for s in week["sessions"]
+                                        if s["hard_or_long"]))
+                    dropped = [w for w in plan["warnings"] if w["id"] in ("long_dropped", "quality_reduced")
+                               and w["detail"].startswith("this week ")]
+                    self.assertTrue(dropped)
+                    self.assertTrue(all(w["dates"] == [week["start"]] for w in dropped))
+
 
 if __name__ == "__main__":
     unittest.main()
