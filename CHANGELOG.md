@@ -23,6 +23,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   quality mix (a 5K intervals and threshold, a 10K threshold and intervals), dose caps, feasibility and
   goal-time range ([Plan rules v4](docs/training-plan.md#plan-rules-v4)). `plan_assess` and `plan_preview`
   take `distance_km`; `max_long_km` goes down to 6 km for a 5K and 8 km for a 10K.
+- A 5K's, 10K's and custom race's what-if goal variants are 5% of the goal (`goal_minus_5pct`,
+  `goal_plus_5pct`; a marathon and half keep 5 minutes); a 5K or 10K without its own Garmin prediction uses the
+  nearest by Riegel; a slow goal keeps its own race pace; the load cap shortens their long runs down to 8 and
+  12 km.
 - Golden plans G6 (5K), G7 (10K with a B race) and G8 (custom 15 km); a test that G1-G5 keep their weeks
   across the rules bump; property tests at random distances; eval cases L20-L22.
 - Bike plans: `plan_assess` and `plan_preview` take `sport` `bike` with `distance_km` from 20 to 400 (or the

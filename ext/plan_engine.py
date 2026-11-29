@@ -176,7 +176,10 @@ RULES: Dict[str, Any] = {
         "ambitious_pct": 3.0,
         "unrealistic_pct": 7.0,
     },
-    "what_if": {"goal_delta_s": 300, "long_shares": [0.35, 0.45]},
+    # v4: a 5K, 10K or custom race's goal variants are goal_delta_share of the goal (rounded to goal_delta_round_s)
+    # faster and slower; a marathon's and a half's goal_delta_s
+    "what_if": {"goal_delta_s": 300, "goal_delta_share": 0.05, "goal_delta_round_s": 5,
+                "long_shares": [0.35, 0.45]},
     # v2: planned all-sport acute:chronic workload ratio (item 12)
     "acwr": {"max": 1.3, "acute_days": 7, "chronic_days": 28, "track_tolerance": 0.15,
              "check_days_ago": [0, 14, 28], "min_checks": 2, "min_keep_of_target": 0.6, "cut_step": 0.05,
@@ -1797,10 +1800,12 @@ def rules_for(rules: Mapping[str, Any], inputs: PlanInputs) -> Mapping[str, Any]
 
 def race_prediction(inputs: PlanInputs, snap: Snapshot) -> Optional[int]:
     """Garmin's predicted time (s) for the A race: its own prediction for a preset distance; for a custom
-    distance, the nearest prediction (by distance ratio) converted by Riegel's formula, whole seconds. None
-    without one."""
+    distance, and for a 5K or 10K without its own, the nearest prediction (by distance ratio) converted by
+    Riegel's formula, whole seconds. None without one."""
     if inputs.race_distance != "custom":
-        return snap.prediction(inputs.race_distance)
+        own = snap.prediction(inputs.race_distance)
+        if own or inputs.race_distance not in ("5k", "10k"):
+            return own
     d = float(inputs.race_m)
     if d <= 0:
         return None
@@ -1945,6 +1950,13 @@ def accepted_speed(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any])
     return min(limits) if limits else None
 
 
+def plans_mp(rules: Mapping[str, Any], inputs: PlanInputs) -> bool:
+    """Whether the race distance's quality mix plans marathon-pace sessions (mp, mp_short): the marathon and the
+    half do, a 5K and a 10K do not (their mp band is the race's own step)."""
+    mix = by_distance(rules, inputs.rules_distance, "quality_mix")
+    return any(str(k).split("_")[0] == "mp" for phase in mix.values() for group in phase for k in group)
+
+
 def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
                   warnings: List[Dict[str, Any]]) -> Optional[MetersPerSecond]:
     """The race pace of the MP sessions (the half's race pace for a half). With a goal: the goal pace, clamped
@@ -1965,7 +1977,7 @@ def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
     ratio = mp / lt
     if ratio > hi:
         mp = lt * hi
-    elif ratio < lo:
+    elif ratio < lo and plans_mp(rules, inputs):   # v4: a 5K's or 10K's race pace is never made faster than the goal
         target = lt * lo if accept is None else min(lt * lo, accept)
         if target > mp:
             mp = target
@@ -2863,6 +2875,14 @@ def _cut_options(weeks: Sequence[Week], ctx: Context, day: dt.date, owner: Week
     return _week_cuts(weeks, ctx, day, lambda w: w is owner, ctx.built_longs is None)
 
 
+def acwr_long_floor_m(ctx: Context) -> float:
+    """The shortest a load-cap cut takes a long run: the long-run classifier's 15 km, or a shorter distance's
+    smallest long run (its feasibility min_long_km: 8 km for a 5K, 12 km for a 10K)."""
+    r = ctx.rules
+    own = float(r["feasibility"][ctx.inputs.rules_distance]["min_long_km"])
+    return min(float(r["long_km_by_classifier"]), own) * 1000.0
+
+
 def _week_cuts(weeks: Sequence[Week], ctx: Context, day: dt.date, allowed: Callable[[Week], bool],
                long_ok: bool) -> List[Tuple[Week, Session, Optional[Session]]]:
     """The cuts of the `allowed` weeks that lower the planned ratio on `day`, best first: (week, session, its
@@ -2870,7 +2890,7 @@ def _week_cuts(weeks: Sequence[Week], ctx: Context, day: dt.date, allowed: Calla
     changed by a reduce-only override), never taking a week under 0.6 x its target. First shorter sessions,
     the largest cut for its length first (no role order): a quality session one rep shorter (down to rule 4's
     smallest), the long run (long_ok: the owner's, only while the plan is built, before the later long runs
-    step from it) 5% of the week's target shorter (not under the long-run classifier's 15 km, 0.6 x it as built
+    step from it) 5% of the week's target shorter (not under acwr_long_floor_m, 0.6 x it as built
     nor, in a normal week, the last normal week's long run), an easy run 5% shorter (not under the easy
     minimum); each only while the week keeps 80% of its time easy. Then dropping an easy run (not the week's
     first run), only while the week keeps another one (counted as the cap counts the week: a session a
@@ -2880,7 +2900,7 @@ def _week_cuts(weeks: Sequence[Week], ctx: Context, day: dt.date, allowed: Calla
     today = ctx.snapshot.today
     lo = day - dt.timedelta(days=int(a["acute_days"]) - 1)
     easy_min = float(r["easy_min_km"]) * 1000.0
-    long_min = float(r["long_km_by_classifier"]) * 1000.0
+    long_min = acwr_long_floor_m(ctx)
     keep = float(a["min_keep_of_target"])
     shorter: List[Tuple[Tuple[int, float, str], Week, Session, Session]] = []
     drops: List[Tuple[Tuple[int, float, str], Week, Session]] = []
@@ -4191,14 +4211,27 @@ def plan_answer(plan: Mapping[str, Any]) -> Dict[str, Any]:
 
 # --- what-if (Engine v1 item 10) ------------------------------------------------------------------------------
 
+def what_if_goal_delta(inputs: PlanInputs, rules: Mapping[str, Any] = RULES) -> Tuple[int, Tuple[str, str]]:
+    """The goal variants' delta (s) and their names: a marathon or half 5 min (goal_minus_5min, goal_plus_5min); a
+    5K, 10K or custom race goal_delta_share of the goal, rounded to goal_delta_round_s and at least that
+    (goal_minus_5pct, goal_plus_5pct)."""
+    w = rules["what_if"]
+    if inputs.race_distance in ("half", "marathon") or not inputs.goal_time_s:
+        return int(w["goal_delta_s"]), ("goal_minus_5min", "goal_plus_5min")
+    step = int(w["goal_delta_round_s"])
+    delta = max(step, int(round(inputs.goal_time_s * float(w["goal_delta_share"]) / step)) * step)
+    pct = round(float(w["goal_delta_share"]) * 100)
+    return delta, (f"goal_minus_{pct}pct", f"goal_plus_{pct}pct")
+
+
 def what_if(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
             rules: Mapping[str, Any] = RULES, born: Optional[dt.date] = None,
             history: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     variants: List[Tuple[str, PlanInputs]] = []
-    delta = int(rules["what_if"]["goal_delta_s"])
+    delta, names = what_if_goal_delta(inputs, rules)
     if inputs.goal_time_s:
         lo, hi = goal_bounds(inputs, rules)
-        for sign, name in ((-1, "goal_minus_5min"), (1, "goal_plus_5min")):
+        for sign, name in zip((-1, 1), names):
             g = inputs.goal_time_s + sign * delta
             if lo <= g <= hi:
                 variants.append((name, dataclasses.replace(inputs, goal_time_s=g)))

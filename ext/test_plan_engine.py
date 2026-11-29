@@ -330,6 +330,51 @@ class AnyDistance(unittest.TestCase):
         self.assertEqual(pe.rules_for(five, pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="5k")), five)
         self.assertEqual(pe.RULES["taper_factor"], 0.70)   # the general rules are never changed
 
+    def test_the_load_cap_cuts_a_short_races_long_run_to_its_own_floor(self):
+        # review finding a: the long-run cut floor is the distance's smallest long run, at most the classifier's 15 km
+        snap = _snap(TODAY, (30,) * 8, 12.0, lt=4.0)
+        for kw, floor in (({"race_distance": "5k"}, 8000.0), ({"race_distance": "10k"}, 12000.0),
+                          ({"race_distance": "custom", "distance_m": 15000.0}, 12000.0),
+                          ({"race_distance": "half"}, 15000.0), ({}, 15000.0)):
+            with self.subTest(kw=kw):
+                ctx = pe.context(pe.PlanInputs(race_date=D(2028, 3, 5), **kw), snap, pe.RULES)
+                self.assertEqual(pe.acwr_long_floor_m(ctx), floor)
+
+    def test_what_if_goal_variants_are_relative_for_short_races(self):
+        # review finding b: 5% of a 5K's, 10K's or custom race's goal (rounded to 5 s); 5 min for a marathon or half
+        def delta(goal, **kw):
+            return pe.what_if_goal_delta(pe.PlanInputs(race_date=D(2028, 3, 5), goal_time_s=goal, **kw))
+        self.assertEqual(delta(1290, race_distance="5k"), (65, ("goal_minus_5pct", "goal_plus_5pct")))
+        self.assertEqual(delta(2820, race_distance="10k"), (140, ("goal_minus_5pct", "goal_plus_5pct")))
+        self.assertEqual(delta(4320, race_distance="custom", distance_m=15000.0)[0], 215)
+        self.assertEqual(delta(600, race_distance="5k")[0], 30)
+        self.assertEqual(delta(12600), (300, ("goal_minus_5min", "goal_plus_5min")))
+        self.assertEqual(delta(5400, race_distance="half"), (300, ("goal_minus_5min", "goal_plus_5min")))
+        plan = pe.build_plan(GOLDEN["G6"]["inputs"], GOLDEN["G6"]["snapshot"])
+        goals = [v["goal_time"] for v in plan["what_if"] if v["variant"].startswith("goal_")]
+        self.assertTrue(goals)
+        for text in goals:
+            h, m, s = (int(x) for x in text.split(":"))
+            self.assertEqual(abs(h * 3600 + m * 60 + s - GOLDEN["G6"]["inputs"].goal_time_s),
+                             pe.what_if_goal_delta(GOLDEN["G6"]["inputs"])[0])
+
+    def test_a_slow_goal_keeps_a_short_races_pace(self):
+        # review finding c: a 5K or 10K plans no MP session, so its race pace is never made faster than the goal
+        snap = _snap(TODAY, (30,) * 8, 12.0, lt=4.0)
+        for distance, goal in (("5k", 1500), ("10k", 3300)):
+            with self.subTest(distance=distance):
+                inputs = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance=distance, goal_time_s=goal)
+                warnings: list = []
+                mp = pe.marathon_pace(inputs, snap, pe.rules_for(pe.RULES, inputs), warnings)
+                self.assertAlmostEqual(float(mp or 0), float(inputs.race_m) / goal)
+                self.assertNotIn("mp_clamped", [w["id"] for w in warnings])
+                self.assertFalse(pe.plans_mp(pe.RULES, inputs))
+        marathon = pe.PlanInputs(race_date=D(2028, 3, 5), goal_time_s=5 * 3600)   # its MP sessions still clamp
+        warnings = []
+        self.assertTrue(pe.plans_mp(pe.RULES, marathon))
+        self.assertGreater(float(pe.marathon_pace(marathon, snap, pe.RULES, warnings) or 0), 42195.0 / (5 * 3600))
+        self.assertIn("mp_clamped", [w["id"] for w in warnings])
+
     def test_a_custom_race_pace_is_riegel_from_the_nearest_prediction(self):
         snap = _snap(TODAY, (30,) * 8, 12.0, predictions=(("10k", 48 * 60), ("half", 3600 + 47 * 60)))
         custom = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="custom", distance_m=15000.0)
@@ -338,7 +383,14 @@ class AnyDistance(unittest.TestCase):
         twelve = dataclasses.replace(custom, distance_m=12000.0)
         self.assertEqual(pe.race_prediction(twelve, snap), round(2880 * 1.2 ** 1.06))
         self.assertIsNone(pe.race_prediction(custom, dataclasses.replace(snap, prediction_s=())))
-        self.assertIsNone(pe.race_prediction(pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="5k"), snap))
+        # a preset 5K or 10K without its own prediction: Riegel from the nearest one (here the 10K), like custom
+        five = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="5k")
+        self.assertEqual(pe.race_prediction(five, snap), round(2880 * 0.5 ** 1.06))
+        self.assertEqual(pe.race_prediction(dataclasses.replace(five, race_distance="10k"), snap), 2880)
+        self.assertIsNone(pe.race_prediction(five, dataclasses.replace(snap, prediction_s=())))
+        # a half or marathon reads only its own
+        no_full = dataclasses.replace(snap, prediction_s=(("half", 6420),))
+        self.assertIsNone(pe.race_prediction(pe.PlanInputs(race_date=D(2028, 3, 5)), no_full))
 
     def test_goal_bounds_by_distance(self):
         def bounds(**kw):

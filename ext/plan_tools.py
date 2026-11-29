@@ -101,8 +101,8 @@ _CRITIC = (
 _ARGS = (
     "Arguments: race_date YYYY-MM-DD (required); sport run (default), bike or swim; race_distance 5k, 10k, half, "
     "marathon or custom (running only; custom: distance_km from 3 to 42.195, the rules of the nearest of the four; "
-    "no ultras); goal_time H:MM:SS or empty (a bike race: its expected duration, 0:30:00 to 17:00:00); b_races "
-    "'YYYY-MM-DD:kind' items separated by commas (not for a bike race); run_days and rest_days weekday names "
+    "no ultras); goal_time H:MM:SS or empty, hours first even under an hour (3:45:00 for a marathon, 0:21:30 for a "
+    "5K; a bike race: its expected duration, 0:30:00 to 17:00:00); b_races 'YYYY-MM-DD:kind' items separated by commas (not for a bike race); run_days and rest_days weekday names "
     "(mon,tue,...) separated by commas; long_run_day a weekday name; quality_per_week 0, 1 or 2; max_long_km up to 32 "
     "(from 10; from 6 for a 5k, 8 for a 10k; the distance's own cap, 16/20/24/32 km, also holds). A bike race "
     "(sport bike): distance_km from 20 to 400 (or goal_time instead), plan_sports bike (the default), bike_days "

@@ -519,6 +519,10 @@ class Registration(unittest.TestCase):
         self.assertIn("never Garmin", self.added["plan_get"][1])
         for _fn, text in self.added.values():
             self.assertTrue(text.isascii())
+        # review finding e: a short goal's example, hours first
+        for tool in ("plan_assess", "plan_preview"):
+            self.assertIn("0:21:30 for a 5K", self.added[tool][1])
+        self.assertEqual(pt.parse_goal("0:21:30"), 1290)
 
     def test_registered_functions_run(self):
         store = ps.MemoryPlanStore()

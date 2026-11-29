@@ -137,7 +137,16 @@ and the half. A race distance's own values replace the general ones in every rul
   session (`<role>_short`) is a shorter one of that role: marathon pace at most 5 km, threshold in 1 km reps
   (at most 3), intervals in 400 m reps (3 to 6). A deload keeps the first kind, a B week none, and
   `quality_per_week` keeps the first ones (in race week: its hard kinds; with 0, strides instead).
-- A 5K or 10K plan plans no marathon-pace session. Its `mp` band is the race pace, used by the race's own step.
+- A 5K or 10K plan plans no marathon-pace session. Its `mp` band is the race pace, used by the race's own step;
+  a goal slower than the sanity band's lower end keeps its own pace (it is not raised to the band, as a
+  marathon's MP sessions are).
+- A 5K or 10K without its own Garmin prediction takes the nearest prediction by Riegel's formula, as a custom
+  race does (a half or marathon reads only its own).
+- The load cap's long-run cut stops at the distance's smallest long run (feasibility's longest long run: 8 km
+  for a 5K, 12 km for a 10K), at most the classifier's 15 km (the half and marathon keep 15 km).
+- What-if: a 5K's, 10K's or custom race's goal variants are 5% of the goal faster and slower, rounded to 5 s
+  (`goal_minus_5pct`, `goal_plus_5pct`); a marathon's and half's stay 5 minutes (`goal_minus_5min`,
+  `goal_plus_5min`).
 - A custom race's goal time is accepted from 2:00 to 18:00 per km times its km, never above 17:00:00.
 - Every invariant reads the distance's own numbers (for example `a_taper` the 5K's x0.80 and x0.60,
   `last_quality` its 2 days).

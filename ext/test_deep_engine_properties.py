@@ -257,9 +257,10 @@ class EngineProperties(unittest.TestCase):
             if v["invariants_ok"]:
                 continue
             goal = inputs.goal_time_s
-            delta = {"goal_minus_5min": -300, "goal_plus_5min": 300}.get(v["variant"], 0)
-            variant = dataclasses.replace(inputs, long_share=v["long_share"],
-                                          goal_time_s=goal + delta if goal is not None else None)
+            if v["variant"].startswith("goal_") and v["goal_time"]:   # 5 min, or 5% of a 5K's or 10K's goal
+                h, m, sec = (int(x) for x in v["goal_time"].split(":"))
+                goal = h * 3600 + m * 60 + sec
+            variant = dataclasses.replace(inputs, long_share=v["long_share"], goal_time_s=goal)
             self.assertTrue(_known_trim_bug(variant, pe.build_plan(variant, snap, what_if_runs=False)), v)
 
 

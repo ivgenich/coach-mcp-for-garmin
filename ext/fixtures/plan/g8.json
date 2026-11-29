@@ -2399,32 +2399,29 @@
    {
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
-    "goal_time": "1:09:00",
+    "goal_time": "1:10:20",
     "invariants_ok": true,
     "long_share": 0.5,
     "peak_km": 52.4,
     "peak_long_km": 15.2,
-    "variant": "goal_minus_5min",
-    "verdict": "unrealistic",
+    "variant": "goal_minus_5pct",
+    "verdict": "ambitious",
     "warnings_added": [
-     "goal_beyond_feasible",
-     "mp_clamped"
+     "goal_beyond_feasible"
     ],
     "warnings_removed": []
    },
    {
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
-    "goal_time": "1:19:00",
+    "goal_time": "1:17:40",
     "invariants_ok": true,
     "long_share": 0.5,
     "peak_km": 52.4,
     "peak_long_km": 15.2,
-    "variant": "goal_plus_5min",
+    "variant": "goal_plus_5pct",
     "verdict": "feasible",
-    "warnings_added": [
-     "mp_clamped"
-    ],
+    "warnings_added": [],
     "warnings_removed": []
    },
    {
