@@ -362,6 +362,11 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     day before Saturday, with `bike_days` tue,thu,sat) planned no long ride and no quality ride with no warning
     but `volume_capped`. It now says `long_dropped` (and `q1_dropped` when the quality ride has no day either),
     as a week with no open long-ride day did. No golden plan has such a week.
+  - A 70.3's taper session said `5.0 km race pace` at the standalone half-marathon band, while the plan's own
+    `race_estimate` runs the 70.3's run about 1 min/km slower. A run that is not the A race (a triathlon's run
+    leg, runs beside a ride or swim race) now names that band by the standalone distance it comes from
+    (`half-marathon pace`, `10K pace`, `5K pace`, `standalone race pace`; a full keeps `mp`), and so does its
+    Garmin workout ("Half-marathon pace"). G14 and G16 change only in that text.
 
 ## [1.1.3] - 2026-11-29
 

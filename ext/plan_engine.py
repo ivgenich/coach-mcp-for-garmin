@@ -4464,6 +4464,24 @@ def mp_label(inputs: PlanInputs) -> str:
     return "mp" if abs(float(inputs.race_m) - float(DISTANCES["marathon"])) < 0.5 else "race pace"
 
 
+# a run that is not the A race (release review RL-3): the "mp" band named by the standalone race whose pace it is
+LEG_PACE_LABELS = (("marathon", "mp"), ("half", "half-marathon pace"), ("10k", "10K pace"), ("5k", "5K pace"))
+
+
+def leg_pace_label(inputs: PlanInputs) -> str:
+    """How the structure text names the "mp" band of a run planner whose race is not the A race: a triathlon's
+    run leg or a supporting sport's runs (plan_multi.RunPlanner). The band is the standalone race's pace at that
+    distance (Garmin's prediction, by Riegel for another length), not the pace of the race the plan is for (a
+    70.3's run off the bike is slower than a standalone half), so it is named by that distance: "mp" for a
+    marathon, "half-marathon pace", "10K pace", "5K pace" (within 1%: a 70.3's 21.1 km leg is the half), else
+    "standalone race pace". Before, mp_label called a 70.3's half-marathon band "race pace", about 1 min/km
+    faster than the plan's own race_estimate."""
+    for name, label in LEG_PACE_LABELS:
+        if abs(float(inputs.race_m) - float(DISTANCES[name])) <= 0.01 * float(DISTANCES[name]):
+            return label
+    return "standalone race pace"
+
+
 def structure_text(s: Session, paces: Paces) -> str:
     def one(st: Step) -> str:
         if st.kind == "repeat":

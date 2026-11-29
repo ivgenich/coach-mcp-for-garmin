@@ -138,6 +138,23 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
         self.assertTrue(next(s for s in _sessions(_golden("G1")) if s["role"] == "race")["structure"]
                         .startswith("42.2 km mp at "))
 
+    def test_a_triathlon_run_names_the_standalone_band_it_runs_at(self):
+        # release review RL-3: a 70.3's taper session read "5.0 km race pace" at the standalone half's band, about
+        # 1 min/km faster than the run the plan's own race_estimate assumes off the bike. The band is named by the
+        # standalone race whose pace it is; a full's run keeps "mp" (the marathon's)
+        for name, band, workout in (("G14", "half-marathon pace", "Coach Half-marathon pace"),
+                                    ("G15", "mp", "Coach Marathon pace")):
+            with self.subTest(plan=name):
+                case = MULTI[name]
+                plan = pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False))
+                mp = next(s for s in _sessions(plan) if s["role"] == "mp" and s.get("sport") is None)
+                self.assertIn(f"5.0 km {band}", mp["structure"])
+                self.assertNotIn("race pace", mp["structure"])
+                self.assertEqual(plan_dto.workout_dto(mp)["workoutName"], workout)
+        self.assertEqual([pe.leg_pace_label(pe.PlanInputs(race_date=D(2028, 5, 21), race_distance="custom",
+                                                          distance_m=m)) for m in (5000.0, 10000.0, 15000.0)],
+                         ["5K pace", "10K pace", "standalone race pace"])
+
 
 class SwimLegsInMetres(unittest.TestCase):
     def test_a_sprint_shows_its_750_m_swim(self):

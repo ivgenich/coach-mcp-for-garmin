@@ -183,7 +183,7 @@
     ]
    }
   ],
-  "content_hash": "f1f17018f8d1badc5e5e85df69fc12ce1901b231d731b31d8d34bb1aa41afb30",
+  "content_hash": "7f3a6fc7beb7381390cee2a6e95fb30793f9714c5e7b12331c3d65ca2c6a4ba3",
   "feasibility": {
    "checks": [
     {
@@ -9810,7 +9810,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "2.0 km warm-up at 6:15-7:09/km, 5.0 km race pace, 2.0 km cool-down at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 5.0 km half-marathon pace, 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {

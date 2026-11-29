@@ -58,6 +58,21 @@ ROLE_LABELS = {"easy": "Easy", "strides": "Easy + strides", "long": "Long run", 
 # a race-pace session of a race other than the marathon (a half's "mp" role): plan_engine's structure text names
 # its band "race pace" (plan_engine.mp_label), and the workout is named for it, not "Marathon pace" (1.2.0 app test)
 RACE_PACE_LABEL = "Race pace"
+# a run that is not the A race (a triathlon's run leg, runs beside another sport's race): the band is named by the
+# standalone race whose pace it is (plan_engine.leg_pace_label), and so is the workout (release review RL-3)
+LEG_PACE_WORKOUT_LABELS = (("standalone race pace", "Standalone race pace"),
+                           ("half-marathon pace", "Half-marathon pace"), ("10K pace", "10K pace"),
+                           ("5K pace", "5K pace"), ("race pace", RACE_PACE_LABEL))
+
+
+def _mp_band_name(session: Mapping[str, Any]) -> Optional[str]:
+    """The workout name of an "mp" run whose structure text names its band other than "mp"
+    (LEG_PACE_WORKOUT_LABELS), else None (a marathon's: "Marathon pace")."""
+    text = " " + str(session.get("structure") or "") + " "
+    for band, name in LEG_PACE_WORKOUT_LABELS:
+        if any(f" {band}{end}" in text for end in (" ", ",")):
+            return name
+    return None
 # v4: the workout names of another sport's sessions (by sport, then role), and its fallback name
 SPORT_ROLE_LABELS: Dict[str, Dict[str, str]] = {
     "bike": {"easy": "Easy ride", "long": "Long ride", "sweetspot": "Sweet spot", "threshold": "Threshold ride",
@@ -181,8 +196,8 @@ def workout_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> 
     labels = SPORT_ROLE_LABELS.get(sport, ROLE_LABELS)
     if sport == "run" and session_slot(session) == "brick":
         label = BRICK_LABEL
-    elif sport == "run" and session.get("role") == "mp" and " race pace" in str(session.get("structure") or ""):
-        label = RACE_PACE_LABEL
+    elif sport == "run" and session.get("role") == "mp" and _mp_band_name(session) is not None:
+        label = str(_mp_band_name(session))
     else:
         label = labels.get(str(session["role"]), SPORT_NAMES[sport])
     pool = _pool_fields(session) if swim else {}

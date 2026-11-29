@@ -2355,6 +2355,8 @@ class RunPlanner(SportPlanner):
         rules = _run_rules(self.rules)
         self.weeks, self.run_ctx = pe._build_core(self.inputs, snap, rules, born, None, layout=layout)
         self.ctx = self.run_ctx
+        if layout.inputs.sport != "run":   # a triathlon's run leg, or runs beside another sport's race
+            self.run_ctx.paces.mp_label = pe.leg_pace_label(self.inputs)
 
     def sessions(self) -> List[pe.Session]:
         return [s for w in self.weeks for s in w.sessions if s.sport == "run"]

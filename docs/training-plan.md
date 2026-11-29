@@ -169,7 +169,13 @@ and the half. A race distance's own values replace the general ones in every rul
   4:32-4:40/km`; a half's marathon-pace sessions, role `mp`, run at the half's race pace, and their Garmin workout
   is named "Race pace", not "Marathon pace"); the role and the session keys keep `mp`. A race of the marathon's
   length keeps `mp`: the marathon, a custom race of 42.195 km (it plans as the marathon does) and a full
-  triathlon's run (1.2.0 app test: a 10K's race step said `mp`).
+  triathlon's run (1.2.0 app test: a 10K's race step said `mp`). A run that is not the A race (a triathlon's run
+  leg, the runs beside a ride or swim race) runs that band at a standalone race's pace, not at the pace of the
+  race the plan is for, so it is named by that distance: `half-marathon pace` (a 70.3), `10K pace` (an olympic,
+  or the runs beside another sport's race), `5K pace` (a sprint), `standalone race pace` (custom legs), `mp` (a
+  full); the Garmin workout takes the same name ("Half-marathon pace"). Before the 1.2.0 release review a 70.3's
+  taper session said `race pace` at the standalone half's band, about 1 min/km faster than the run its own
+  `race_estimate` assumes off the bike.
 - A 5K or 10K without its own Garmin prediction takes the nearest prediction by Riegel's formula, as a custom
   race does (a half or marathon reads only its own).
 - The load cap's long-run cut stops at the distance's smallest long run (feasibility's longest long run: 8 km
