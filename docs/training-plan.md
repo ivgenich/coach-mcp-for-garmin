@@ -249,7 +249,13 @@ byte for byte the same).
   each step's `distance_m` is metres, a multiple of 22.86 m per 25 yd, as Garmin takes them (step `distance_yd`
   too).
 - **Sessions** (`swim_days`, default Tuesday, Thursday, Saturday and Sunday minus the rest days; `swim_quality`
-  0-2 quality swims a week, default 2). Every swim is at least 1200 m with a warm-up and a cool-down:
+  0-2 quality swims a week, default 2). Every swim is at least 1200 m with a warm-up and a cool-down. The
+  week's metres are split evenly over its other swims (the long one at its target), but no easy, technique or
+  quality swim is longer than the long-swim cap (the race distance x 1.1, 4200 m and `max_long_swim_m`) or the
+  longest swim of the last 8 weeks, whichever is longer, and at least 1500 m, as easy runs stop at their limit:
+  with few swim days (a plan of several sports, a blocked day) the rest is not placed, and the week ends below
+  its target (warning `volume_capped`; its quality swims' dose caps are then shares of the metres it holds),
+  instead of one easy swim of up to three times the long swim:
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|
