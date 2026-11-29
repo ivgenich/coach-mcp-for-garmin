@@ -1200,12 +1200,21 @@ class Context:
 
 
 def long_time_cap(paces: Paces, rules: Mapping[str, Any]) -> Optional[Meters]:
-    """3 h at 0.70 x LT (the LT long band's slow edge, also when the predictions anchor the band); from the LT
-    speed even when the band itself is outside the speed limits (a slow runner keeps the cap). None without an
-    LT speed."""
+    """long_max_s (3 h; a 10K 1:45, a 5K 1:30) at the long band's slow edge: the slower of 0.70 x LT and the
+    slow edge of the band the plan shows (the marathon prediction may anchor it, MP may hold its fast end), at
+    that pace or at the pace as shown (whole seconds per km), whichever is slower. So a long run fits its cap
+    when run at the slow edge the answer shows (1.2.0 app test: a 10K's 17.7 km at an anchored 6:04/km was
+    1:47, over 1:45, as the cap read 0.70 x LT, 5:57/km). From the LT speed even when the band itself is
+    outside the speed limits (a slow runner keeps the cap). None without an LT speed. (plan_review's A4
+    slowdown slows a plan's bands later and keeps its distances.)"""
     if paces.lt is None:
         return None
-    return Meters(float(rules["long_max_s"]) * paces.lt * float(rules["bands_of_lt"]["long"][0]))
+    slow = paces.lt * float(rules["bands_of_lt"]["long"][0])
+    raw = paces.raw_band("long")
+    if raw is not None:
+        slow = min(slow, raw[0])
+    pace_s = max(1000.0 / slow, float(round(1000.0 / round(slow, 3))))
+    return Meters(float(rules["long_max_s"]) * 1000.0 / pace_s)
 
 
 def long_step_start(ctx: Context) -> Meters:

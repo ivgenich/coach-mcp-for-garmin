@@ -1,0 +1,79 @@
+"""Session content and labels: the defects the Claude app test of release candidate 1.2.0 found (2026-11-29), each
+kept as a regression test. Standard library only; fictional numbers.
+
+1. A 10K long run of 17.7 km had a pace band whose slow edge (6:04/km, the band the marathon prediction anchors)
+   made it 1:47, over the 10K's 1:45 cap: the cap read 0.70 x LT (5:57/km) instead of the band's slow edge.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+import unittest
+
+import plan_engine as pe
+import plan_multi as pm
+
+D = dt.date
+TODAY = D(2027, 11, 24)
+
+
+def _pace_s(text):
+    m, s = text.split(":")
+    return int(m) * 60 + int(s)
+
+
+def _long_runs(plan):
+    return [s for w in plan["weeks"] for s in w["sessions"]
+            if s["role"] == "long" and s.get("sport", "run") == "run" and s.get("pace")]
+
+
+def _slow_edge_s(session):
+    """A long run's time at its band's slow edge, as the answer shows it (km x the slower pace)."""
+    return session["km"] * _pace_s(session["pace"].split("-")[1])
+
+
+def _runner(weeks_km, longest_km, lt, predictions):
+    return pe.Snapshot(today=TODAY, week_m=tuple(pe.Meters(k * 1000.0) for k in weeks_km),
+                       week_runs=(5,) * len(weeks_km), longest_run_8w_m=pe.Meters(longest_km * 1000.0),
+                       lt_speed_mps=pe.MetersPerSecond(lt), prediction_s=tuple(predictions))
+
+
+class LongRunFitsItsTimeCapAtTheSlowEdge(unittest.TestCase):
+    def test_a_10k_long_run_fits_1_45_at_the_anchored_slow_edge(self):
+        # LT 4:10/km (0.70 x LT is 5:57/km); a 3:30 marathon prediction anchors the long band's slow edge at 6:04/km
+        snap = _runner((50, 54, 52, 56, 53, 55, 54, 56), 18.0, 4.0,
+                       (("marathon", 3 * 3600 + 30 * 60), ("10k", 42 * 60 + 30), ("5k", 20 * 60 + 30)))
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="10k", goal_time_s=42 * 60),
+                             snap, what_if_runs=False)
+        longs = _long_runs(plan)
+        self.assertTrue(longs)
+        self.assertEqual({s["pace"].split("-")[1] for s in longs}, {"6:04"})
+        for s in longs:
+            self.assertLessEqual(_slow_edge_s(s), 6300, s)
+        self.assertGreaterEqual(max(s["km"] for s in longs), 17.0)   # the cap binds (17.3 km), not a lower rule
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
+
+    def test_the_run_planner_of_a_plan_of_several_sports_fits_the_cap_too(self):
+        # a half with rides: LT 5:33/km, a 4:45 marathon prediction: the long band's slow edge 8:14/km, 3 h = 21.8 km
+        snap = pm.sample_snapshot(TODAY, [58, 60, 59, 62, 60, 61, 60, 62], [3, 3, 3, 3, 3, 3, 3, 3], [0] * 8,
+                                  lt_pace_s=1000.0 / 3.0)
+        snap = dataclasses.replace(snap, longest_run_8w_m=pe.Meters(22000.0),
+                                   prediction_s=(("marathon", 4 * 3600 + 45 * 60),))
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 26), race_distance="half", plan_sports=("run", "bike")),
+                             snap, what_if_runs=False)
+        longs = _long_runs(plan)
+        self.assertTrue(longs)
+        for s in longs:
+            self.assertLessEqual(_slow_edge_s(s), 10800, s)
+        self.assertGreaterEqual(max(s["km"] for s in longs), 21.0)
+
+    def test_the_cap_is_never_looser_than_0_70_x_lt(self):
+        # a band faster than 0.70 x LT keeps the 0.70 x LT cap (the golden plans that fit keep their long runs)
+        paces = pe.Paces(pe.MetersPerSecond(4.0), None, pe.RULES, anchored={"long": (3.0, 3.3)})
+        self.assertAlmostEqual(float(pe.long_time_cap(paces, pe.RULES)), 10800 * 4.0 * 0.70, delta=1.0)
+        self.assertIsNone(pe.long_time_cap(pe.Paces(None, None, pe.RULES), pe.RULES))
+
+
+if __name__ == "__main__":
+    unittest.main()

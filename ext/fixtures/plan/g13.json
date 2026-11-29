@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "d7456856e62bb2f4c089b2acb98bfaca289e5db74ad3831ae83efc2a1da3511d",
+  "content_hash": "bb0e4d0382ae5292dce146fa7ea9daf22f758a91a029bd91adb4ef22ed53e1f9",
   "feasibility": {
    "checks": [
     {
@@ -215,7 +215,7 @@
     "run": {
      "hard_or_long": 20,
      "peak": 28.5,
-     "peak_long": 12.6,
+     "peak_long": 12.5,
      "sessions": 49,
      "unit": "km"
     },
@@ -228,7 +228,7 @@
     }
    },
    "peak_km": 28.5,
-   "peak_long_km": 12.6,
+   "peak_long_km": 12.5,
    "weeks": 15.0
   },
   "warnings": [
@@ -542,9 +542,9 @@
    {
     "end": "2027-12-05",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "base",
-    "planned_km": 28.5,
+    "planned_km": 28.4,
     "sessions": [
      {
       "date": "2027-11-30",
@@ -831,13 +831,13 @@
       "date": "2027-12-05",
       "hard_or_long": true,
       "key": "20271205-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -846,7 +846,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -871,9 +871,9 @@
    {
     "end": "2027-12-12",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "base",
-    "planned_km": 28.5,
+    "planned_km": 28.4,
     "sessions": [
      {
       "date": "2027-12-07",
@@ -1160,13 +1160,13 @@
       "date": "2027-12-12",
       "hard_or_long": true,
       "key": "20271212-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -1175,7 +1175,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -1200,9 +1200,9 @@
    {
     "end": "2027-12-19",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "base",
-    "planned_km": 28.5,
+    "planned_km": 28.4,
     "sessions": [
      {
       "date": "2027-12-14",
@@ -1489,13 +1489,13 @@
       "date": "2027-12-19",
       "hard_or_long": true,
       "key": "20271219-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -1504,7 +1504,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -1529,7 +1529,7 @@
    {
     "end": "2027-12-26",
     "kind": "deload",
-    "long_km": 9.8,
+    "long_km": 9.7,
     "phase": "base",
     "planned_km": 22.1,
     "sessions": [
@@ -1618,13 +1618,13 @@
       "date": "2027-12-22",
       "hard_or_long": false,
       "key": "20271222-run",
-      "km": 5.9,
-      "minutes": 39,
+      "km": 6.0,
+      "minutes": 40,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 5900,
+        "distance_m": 6000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -1633,7 +1633,7 @@
         "type": "interval"
        }
       ],
-      "structure": "5.9 km easy at 6:15-7:09/km",
+      "structure": "6.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -1756,13 +1756,13 @@
       "date": "2027-12-26",
       "hard_or_long": true,
       "key": "20271226-run",
-      "km": 9.8,
+      "km": 9.7,
       "minutes": 65,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 9800,
+        "distance_m": 9700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -1771,7 +1771,7 @@
         "type": "interval"
        }
       ],
-      "structure": "9.8 km long at 6:15-7:09/km",
+      "structure": "9.7 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -1796,7 +1796,7 @@
    {
     "end": "2028-01-02",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "base",
     "planned_km": 28.4,
     "sessions": [
@@ -2094,13 +2094,13 @@
       "date": "2028-01-02",
       "hard_or_long": true,
       "key": "20280102-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2109,7 +2109,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -2134,9 +2134,9 @@
    {
     "end": "2028-01-09",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "build",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2028-01-04",
@@ -2234,13 +2234,13 @@
       "date": "2028-01-05",
       "hard_or_long": false,
       "key": "20280105-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2249,7 +2249,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -2279,13 +2279,13 @@
       "date": "2028-01-06",
       "hard_or_long": false,
       "key": "20280106-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2294,7 +2294,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -2405,13 +2405,13 @@
       "date": "2028-01-09",
       "hard_or_long": true,
       "key": "20280109-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2420,7 +2420,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -2445,9 +2445,9 @@
    {
     "end": "2028-01-16",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "build",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2028-01-11",
@@ -2519,13 +2519,13 @@
       "date": "2028-01-12",
       "hard_or_long": false,
       "key": "20280112-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2534,7 +2534,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -2564,13 +2564,13 @@
       "date": "2028-01-13",
       "hard_or_long": false,
       "key": "20280113-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2579,7 +2579,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -2690,13 +2690,13 @@
       "date": "2028-01-16",
       "hard_or_long": true,
       "key": "20280116-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2705,7 +2705,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -2730,7 +2730,7 @@
    {
     "end": "2028-01-23",
     "kind": "deload",
-    "long_km": 9.8,
+    "long_km": 9.7,
     "phase": "build",
     "planned_km": 22.2,
     "sessions": [
@@ -2804,13 +2804,13 @@
       "date": "2028-01-19",
       "hard_or_long": false,
       "key": "20280119-run",
-      "km": 4.9,
+      "km": 5.0,
       "minutes": 33,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4900,
+        "distance_m": 5000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2819,7 +2819,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.9 km easy at 6:15-7:09/km",
+      "structure": "5.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -2942,13 +2942,13 @@
       "date": "2028-01-23",
       "hard_or_long": true,
       "key": "20280123-run",
-      "km": 9.8,
+      "km": 9.7,
       "minutes": 65,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 9800,
+        "distance_m": 9700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -2957,7 +2957,7 @@
         "type": "interval"
        }
       ],
-      "structure": "9.8 km long at 6:15-7:09/km",
+      "structure": "9.7 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -2982,9 +2982,9 @@
    {
     "end": "2028-01-30",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "build",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2028-01-25",
@@ -3056,13 +3056,13 @@
       "date": "2028-01-26",
       "hard_or_long": false,
       "key": "20280126-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3071,7 +3071,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -3101,13 +3101,13 @@
       "date": "2028-01-27",
       "hard_or_long": false,
       "key": "20280127-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3116,7 +3116,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -3227,13 +3227,13 @@
       "date": "2028-01-30",
       "hard_or_long": true,
       "key": "20280130-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3242,7 +3242,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -3267,9 +3267,9 @@
    {
     "end": "2028-02-06",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "build",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2028-02-01",
@@ -3367,13 +3367,13 @@
       "date": "2028-02-02",
       "hard_or_long": false,
       "key": "20280202-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3382,7 +3382,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -3412,13 +3412,13 @@
       "date": "2028-02-03",
       "hard_or_long": false,
       "key": "20280203-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3427,7 +3427,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -3538,13 +3538,13 @@
       "date": "2028-02-06",
       "hard_or_long": true,
       "key": "20280206-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3553,7 +3553,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -3578,9 +3578,9 @@
    {
     "end": "2028-02-13",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "build",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2028-02-08",
@@ -3652,13 +3652,13 @@
       "date": "2028-02-09",
       "hard_or_long": false,
       "key": "20280209-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3667,7 +3667,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -3697,13 +3697,13 @@
       "date": "2028-02-10",
       "hard_or_long": false,
       "key": "20280210-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3712,7 +3712,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -3823,13 +3823,13 @@
       "date": "2028-02-13",
       "hard_or_long": true,
       "key": "20280213-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3838,7 +3838,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -3863,7 +3863,7 @@
    {
     "end": "2028-02-20",
     "kind": "deload",
-    "long_km": 9.8,
+    "long_km": 9.7,
     "phase": "peak",
     "planned_km": 22.2,
     "sessions": [
@@ -3937,13 +3937,13 @@
       "date": "2028-02-16",
       "hard_or_long": false,
       "key": "20280216-run",
-      "km": 4.9,
+      "km": 5.0,
       "minutes": 33,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4900,
+        "distance_m": 5000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -3952,7 +3952,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.9 km easy at 6:15-7:09/km",
+      "structure": "5.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -4075,13 +4075,13 @@
       "date": "2028-02-20",
       "hard_or_long": true,
       "key": "20280220-run",
-      "km": 9.8,
+      "km": 9.7,
       "minutes": 65,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 9800,
+        "distance_m": 9700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -4090,7 +4090,7 @@
         "type": "interval"
        }
       ],
-      "structure": "9.8 km long at 6:15-7:09/km",
+      "structure": "9.7 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -4115,9 +4115,9 @@
    {
     "end": "2028-02-27",
     "kind": "normal",
-    "long_km": 12.6,
+    "long_km": 12.5,
     "phase": "peak",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2028-02-22",
@@ -4189,13 +4189,13 @@
       "date": "2028-02-23",
       "hard_or_long": false,
       "key": "20280223-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -4204,7 +4204,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
@@ -4234,13 +4234,13 @@
       "date": "2028-02-24",
       "hard_or_long": false,
       "key": "20280224-run",
-      "km": 7.9,
+      "km": 8.0,
       "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7900,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -4249,7 +4249,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.9 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -4360,13 +4360,13 @@
       "date": "2028-02-27",
       "hard_or_long": true,
       "key": "20280227-run",
-      "km": 12.6,
-      "minutes": 84,
+      "km": 12.5,
+      "minutes": 83,
       "pace": "6:15-7:09",
       "role": "long",
       "steps": [
        {
-        "distance_m": 12600,
+        "distance_m": 12500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -4375,7 +4375,7 @@
         "type": "interval"
        }
       ],
-      "structure": "12.6 km long at 6:15-7:09/km",
+      "structure": "12.5 km long at 6:15-7:09/km",
       "weekday": "sun"
      }
     ],
@@ -4817,10 +4817,10 @@
       "unit": "min"
      },
      "run": {
-      "delta_peak": -0.1,
+      "delta_peak": 0.0,
       "delta_peak_long": 0.0,
-      "peak": 28.4,
-      "peak_long": 12.6,
+      "peak": 28.5,
+      "peak_long": 12.5,
       "unit": "km"
      },
      "swim": {
@@ -4858,7 +4858,7 @@
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
       "peak": 28.5,
-      "peak_long": 12.6,
+      "peak_long": 12.5,
       "unit": "km"
      },
      "swim": {
@@ -4896,7 +4896,7 @@
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
       "peak": 28.5,
-      "peak_long": 12.6,
+      "peak_long": 12.5,
       "unit": "km"
      },
      "swim": {
@@ -4932,10 +4932,10 @@
       "unit": "min"
      },
      "run": {
-      "delta_peak": -0.1,
+      "delta_peak": 0.0,
       "delta_peak_long": 0.0,
-      "peak": 28.4,
-      "peak_long": 12.6,
+      "peak": 28.5,
+      "peak_long": 12.5,
       "unit": "km"
      },
      "swim": {
@@ -4973,7 +4973,7 @@
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
       "peak": 28.5,
-      "peak_long": 12.6,
+      "peak_long": 12.5,
       "unit": "km"
      },
      "swim": {
@@ -5012,7 +5012,7 @@
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
       "peak": 28.5,
-      "peak_long": 12.6,
+      "peak_long": 12.5,
       "unit": "km"
      },
      "swim": {

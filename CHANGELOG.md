@@ -11,7 +11,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 1.2.0 in progress: training plans for any sport and any distance. Plan rules version 4 (old: 3), once
 for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a
 marathon or half plan built again has the same weeks as under rules 3 (only `rules_version` and
-`content_hash` change).
+`content_hash` change), unless a long run went over its 3-hour cap at the band's slow edge (G1).
 
 ### Added
 
@@ -270,6 +270,12 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     without the run (stopped after the ride) settles the ride by its own minutes, and the brick run is missed.
   - The `plan_preview` description and the docs said B races are not for a plan of several sports and listed
     three kinds; all seven are accepted.
+- From the Claude app test of the 1.2.0 release candidate (session content and labels):
+  - A 10K long run of 17.7 km came with a pace band whose slow edge (6:04/km) made it 1:47, over the 10K's
+    1:45 cap: the cap read 0.70 x LT (5:57/km), not the band the marathon prediction anchors. The cap now
+    reads the band's slow edge as shown (the slower of the two), so km x that pace is within `long_max_s` for
+    every distance, also in the run planner of a plan of several sports. G1's long runs fit 3 h at 6:51/km
+    (peak 26.8 -> 26.2 km) and G13's 1:30 at 7:09/km (12.6 -> 12.5 km); the other golden plans fit already.
 
 ## [1.1.3] - 2026-11-29
 

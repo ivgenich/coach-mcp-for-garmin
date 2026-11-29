@@ -117,7 +117,8 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 
 `RULES_VERSION = 4` in `ext/plan_engine.py` (release 1.2.0, in progress). Rules v4 are [v3](#plan-rules-v3)
 for a run A race at any distance from 3 km to the marathon. A marathon or half plan is the same as under v3,
-byte for byte (G1-G5 keep their weeks); only its `rules_version` and `content_hash` change, so a plan stored
+byte for byte (G2-G5 keep their weeks), unless a long run went over its time cap at the band's slow edge (below;
+G1's peak long run 26.8 -> 26.2 km); only its `rules_version` and `content_hash` change, so a plan stored
 under v3 says `rules_changed` until it is previewed again.
 
 `race_distance` is `5k`, `10k`, `half`, `marathon` or `custom`. A custom race gives `distance_km` from 3 to
@@ -148,6 +149,11 @@ and the half. A race distance's own values replace the general ones in every rul
 | Goal time accepted | 0:10:00-1:30:00 | 0:20:00-3:00:00 | 1:00:00-8:00:00 | 1:00:00-8:00:00 |
 | `max_long_km` input | 6-32 | 8-32 | 10-32 | 10-32 |
 
+- The long run's time cap (`long_max_s`) is read at the long band's slow edge as the answer shows it: the
+  slower of 0.70 x LT and the band's own slow edge (the marathon prediction anchors the band, so it is often
+  slower), in whole seconds per km. So km x the slow edge's pace is never over the cap, in a plan of runs and
+  in the run planner of a plan of several sports (1.2.0 app test: a 10K's 17.7 km long run at 6:04/km took
+  1:47, over its 1:45, while the cap read 0.70 x LT, 5:57/km; it is 17.3 km now).
 - The quality kinds come from the distance's `quality_mix`; the marathon and half table is v3's. A short
   session (`<role>_short`) is a shorter one of that role: marathon pace at most 5 km, threshold in 1 km reps
   (at most 3), intervals in 400 m reps (3 to 6). A deload keeps the first kind, a B week none, and
@@ -788,7 +794,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    A half marathon has its own, lower ceiling (`rules.by_distance`): max(1.2 x the biggest full week,
    km0 + 18 km).
 3. Long run in a normal week: at most min(max(0.50 x the week's km, the longest run of the last 8 weeks),
-   3 h at 0.70 x LT, the last normal week's long run as placed + 2 km (21 or more days out, a shortened one
+   3 h at the long band's slow edge (v1-v3: 0.70 x LT; v4: the slower of that and the band shown), the last normal week's long run as placed + 2 km (21 or more days out, a shortened one
    included, ratio cuts too, so a week cut to 23 km is followed by at most 25 km (a ratio cut never takes a
    normal week's long run below the last normal week's, rule 12, so it can only take back the +2 km); one
    rule 7 holds around a
@@ -1383,7 +1389,8 @@ weeks: intervals and threshold, long runs held at the 1:30 cap near 13.7 km, a t
 week at x0.60 with a short interval session 4 days out), G7 (a 10K in 15 weeks with a run B race in the build)
 and G8 (a custom 15 km race: the 10K's rules, its race pace by Riegel from the half prediction, no recorded
 load). `test_g1_g5_weeks_unchanged_across_rules_bump` checks that G1-G5 differ from their stored versions only
-in `rules_version` and `content_hash`. Step B adds G9 and G10 (`ext/test_plan_bike.py`, fictional riders): G9 a
+in `rules_version` and `content_hash` (since the 1.2.0 app test, G1's long runs fit 3 h at their band's slow
+edge, 6:51/km: the peak long run is 26.2 km, not 26.8, and the easy runs take the difference). Step B adds G9 and G10 (`ext/test_plan_bike.py`, fictional riders): G9 a
 160 km gran fondo in 20 weeks with an FTP of 245 W and recorded loads (5:56 at 27 km/h assumed; weeks from 6:15
 to a 9:00 ceiling, long rides 3:30 to 4:00, sweet spot in base, then threshold and intervals; a taper week of
 6:10 and a race week of 2:53), G10 a 100 km ride in 3:45 with no FTP (cycling heart-rate zones; 4:19 to 7:02 a
