@@ -228,7 +228,8 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any],
     stored = basis if isinstance(basis, Mapping) and basis.get("sport") == pb.SPORT \
         and pe._number(basis.get("v0_s")) is not None else None
     if stored is not None:
-        v0_rec = float(pe._number(stored.get("v0_raw_s")) or stored["v0_s"])
+        raw = pe._number(stored.get("v0_raw_s"))   # fuzz cluster R2: a stored 0.0 (no rides recorded) is kept
+        v0_rec = float(stored["v0_s"]) if raw is None else raw
     new = v0_rec < float(br["min_v0_s"])
     v0 = float(br["start_v0_s"]) if new else v0_rec
     if new:

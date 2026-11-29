@@ -637,5 +637,28 @@ class BRaceMarkerIsTheAthletes(unittest.TestCase):
         self.assertEqual(after, [])
 
 
+class RebuildKeepsANewRider(unittest.TestCase):
+    """Fuzz cluster R2: a fictional runner with no rides recorded and a 180 km ride ahead. The stored basis says
+    v0_raw_s 0.0, which the rebuild read with `or` as missing: the start became v0_s (90 min), sport_new was lost
+    and the rides grew 8% a week instead of the new-sport step, so a rebuild 15 days later failed growth_cap
+    (150 min > 130 min)."""
+
+    def test_a_rebuild_keeps_the_new_sport_start(self):
+        fixed = (pe.FixedSession(D(2026, 12, 12), "bike", long=True, minutes=60.0),
+                 pe.FixedSession(D(2026, 12, 17), "bike", minutes=45.0))
+        snap = pm.sample_snapshot(D(2026, 11, 25), [60.0] * 8, [0.0] * 8, [0.0] * 8, fixed=fixed, lt_pace_s=340,
+                                  ftp_w=280, loads=False)
+        inputs = pe.PlanInputs(race_date=D(2027, 3, 13), sport="bike", race_distance="custom", distance_m=180000.0,
+                               rest_days=(0,), run_days=(1, 2, 3, 4, 5, 6), long_run_day=6, long_ride_day=6,
+                               bike_quality=2)
+        first = pe.build_plan(inputs, snap, what_if_runs=False)
+        prior = json.loads(json.dumps(dict(pe.plan_answer(first), basis=pe.plan_basis(first)), default=str))
+        self.assertEqual(prior["basis"]["v0_raw_s"], 0.0)
+        later = pt.build_rebuilt(inputs, dataclasses.replace(snap, today=D(2026, 12, 10)), prior)
+        self.assertTrue(later["invariants"]["ok"], later["invariants"]["failed"])
+        self.assertEqual(pe.plan_basis(later)["v0_raw_s"], 0.0)
+        self.assertTrue(any(w["id"] == "sport_new" for w in later["warnings"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -475,6 +475,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the week, and the week went over its growth cap (no commit token): the swim planner checked the swims
     already done that week for their quality kinds only. It now plans no second long swim, and the week's other
     swims stop at the long swim done, as they would beside a planned one. No golden plan changes.
+  - A swim or bike plan for an athlete with no swims (no rides) recorded lost its new-sport start when rebuilt:
+    the stored start of 0 m (0 min) read back as missing, so the plan grew 10% (8%) a week instead of the
+    new-sport step and dropped `sport_new`. A rebuild the same day changed every week, and one two weeks later
+    failed its checks (no commit token). No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

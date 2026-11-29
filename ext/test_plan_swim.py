@@ -702,5 +702,26 @@ class RebuildKeepsOneLongSwim(unittest.TestCase):
                 self.assertLessEqual(week["sports"]["swim"]["planned"], week["sports"]["swim"]["target"])
 
 
+class RebuildKeepsANewSwimmer(unittest.TestCase):
+    """Fuzz cluster R2: a fictional athlete with no swims recorded. The stored basis says v0_raw_m 0.0, which the
+    rebuild read with `or` as missing: the start became v0_m (the new-sport start, 2000 m), sport_new was lost and
+    the weeks grew 10% a week instead of the new-sport step, so a same-day rebuild changed every week (week 1
+    2500 -> 2100 m) and one 15 days later failed growth_cap, no_makeup, deload_depth and a_taper."""
+
+    def test_a_rebuild_keeps_the_new_sport_start(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [20.0] * 8, [0.0] * 8, [0.0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 3, 21), sport="swim", race_distance="custom", distance_m=10000.0,
+                               rest_days=(0, 6), run_days=(1, 2, 3, 4, 5), long_run_day=3, swim_days=(1, 3, 5),
+                               long_swim_day=5, pool_length_m=50.0)
+        first = pe.build_plan(inputs, snap, what_if_runs=False)
+        prior = json.loads(json.dumps(dict(pe.plan_answer(first), basis=pe.plan_basis(first)), default=str))
+        self.assertEqual((prior["basis"]["v0_raw_m"], prior["basis"]["v0_m"]), (0.0, 2000.0))
+        same = pt.build_rebuilt(inputs, snap, prior)
+        self.assertEqual(json.loads(json.dumps(same["weeks"], default=str)), prior["weeks"])
+        later = pt.build_rebuilt(inputs, dataclasses.replace(snap, today=D(2026, 12, 10)), prior)
+        self.assertTrue(later["invariants"]["ok"], later["invariants"]["failed"])
+        self.assertTrue(any(w["id"] == "sport_new" for w in later["warnings"]))
+
+
 if __name__ == "__main__":
     unittest.main()

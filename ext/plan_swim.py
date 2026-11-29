@@ -1124,7 +1124,10 @@ def _start(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any],
     v0_raw = math.fsum(recent) / len(recent) if recent else 0.0
     biggest = max(week_m, default=0.0)
     if isinstance(basis, Mapping) and basis.get("sport") == SPORT and pe._number(basis.get("v0_m")) is not None:
-        v0_raw = float(basis.get("v0_raw_m") or basis["v0_m"])
+        # fuzz cluster R2: a stored 0.0 (no swims recorded) is a start, not a missing one (`or` made it v0_m, the
+        # new-sport start, and the rebuild lost sport_new and grew 10% a week instead of the new-sport step)
+        raw = pe._number(basis.get("v0_raw_m"))
+        v0_raw = float(basis["v0_m"]) if raw is None else raw
         longest = float(pe._number(basis.get("longest_m")) or 0.0)
         biggest = float(pe._number(basis.get("biggest_m")) or 0.0)
     new = v0_raw < float(sr["min_v0_m"])
