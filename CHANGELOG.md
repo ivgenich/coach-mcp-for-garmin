@@ -307,6 +307,40 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     G14 11, G15 14, G16 11 weeks); G13 and G16 lose the brick weeks' quality swim, G15's runs end under target
     in those weeks (`volume_capped`: the quality run is shorter than the easy run it replaces), and G16's
     Tuesday rest now takes a quality ride.
+  - Keeping the brick weeks' quality run then took the quality swim from every build and peak week of a
+    triathlon on the default days (a week holds a quality run or a quality swim beside the long sessions, the
+    quality ride and the brick, not both), so the owner's real 70.3 and sprint had no threshold or interval swim
+    in the whole plan (`quality_reduced` named about 27 weeks). Owner decision: such weeks now alternate. A layout
+    that holds both is still taken first (a quality swim may share its day with an easy run or ride: with
+    Wednesday as a swim day a sprint keeps all three every week); when none does, a defaulted sport that had no
+    hard quality session in the previous normal week steps down after the others (`MultiLayout.turn_order`), so
+    the quality run and the quality swim take turns week by week (the quality ride keeps its place, last). Deload,
+    taper and race weeks keep the ladder's order, and a quality swim that is no hard session (a base week's technique swim, or a set over its dose cap
+    even at the swim's peak week) never takes a turn from a hard run. A rebuild lays out the weeks over by today
+    again, as first built, only for whose turn it is, so the weeks left keep their turns. `quality_reduced` and `brick_run_quality`
+    say in how many of their weeks the other sport took its turn; `brick_run_quality` now reads "no week layout
+    fit one beside the brick and the week's other quality sessions". On the default synthetic 70.3 the build and
+    peak weeks hold a quality swim in 6 of 11 and a quality run in 5 of 11 brick weeks (before: 0 and 11). G16
+    changes: 6 of its 11 brick weeks (11, 14, 17, 19, 23, 25) swim a threshold set instead of the run's
+    threshold session (`quality_reduced` swim 19 -> 13 weeks, `brick_run_quality` 6 weeks); week 19, whose
+    Tuesday rest took the long swim and the quality ride, now keeps a sweetspot ride (Wednesday) beside the
+    threshold swim, so its rides plan 252 min (245) and `override_relaxed`'s week-20 growth limit reads 272 min
+    (265); the summary's hard sessions move from the runs to the swims (run 44 -> 38, swim 18 -> 24, bike 46 ->
+    47) and the what-if variants list `brick_run_quality` among the warnings they add or remove. G13's sprint
+    swims 3400 m a week, too little for a threshold set (`swim_quality_downgraded`), so its swim never takes a
+    turn and G13 is unchanged; so are G14 (no swims planned) and G15 (its swim days Wednesday, Friday and Sunday
+    hold every quality session).
+  - A normal week of a plan of several sports whose quality run is shorter than the easy run its day would hold
+    (the layout leaves the run few days, every easy run at the easy cap) ended short of its target, and the weeks
+    after grew from what it placed: each such week lowered the run chain again, and the targets of a sprint whose
+    run share held the ceiling at the start fell under it for the rest of the plan (release review RL-4; a
+    fictional 40 km a week triathlete's to 34.0 km, now 37.5 km, what its three run days hold with easy runs). That shortfall now counts as placed for the next weeks' growth
+    (`plan_engine.quality_credit`: the sum of easy cap - quality run, at most what the week ends short; the
+    growth_cap check counts it too), while deloads, the taper and the race week still scale the km placed. The
+    `peak_capped` text that names normal weeks under a ceiling held at the start now says what is left: "every
+    easy run at the easy cap on the run days the week layout leaves (volume_capped; a quality run shorter than
+    an easy run counts as placed)". No golden plan's targets change (G15's credited weeks were already at their
+    target through rule 2's floor).
 - From the Claude app test of the 1.2.0 release candidate (session content and labels):
   - A 10K long run of 17.7 km came with a pace band whose slow edge (6:04/km) made it 1:47, over the 10K's
     1:45 cap: the cap read 0.70 x LT (5:57/km), not the band the marathon prediction anchors. The cap now

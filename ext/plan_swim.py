@@ -549,8 +549,16 @@ def planned_long_day(w: pe.Week, ctx: pe.Context, hard: Optional[Set[dt.date]] =
 
 def quality_kinds(weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
     """Each week's quality kinds (SWIM_RULES quality_mix, as the run's assign_quality)."""
-    mix = swim_rules(ctx.rules)["quality_mix"]
+    for w, q in zip(weeks, kinds_by_week(weeks, ctx.rules, ctx.inputs.swim_quality)):
+        w.quality = q
+
+
+def kinds_by_week(weeks: Sequence[pe.Week], rules: Mapping[str, Any], swim_quality: int) -> List[Tuple[str, ...]]:
+    """quality_kinds' kinds per week, in order, without setting them (plan_multi reads which weeks' quality swim
+    is a technique swim only)."""
+    mix = swim_rules(rules)["quality_mix"]
     seen = {"base": 0, "build": 0, "peak": 0}
+    out: List[Tuple[str, ...]] = []
     for w in weeks:
         q: Tuple[str, ...] = ()
         if w.phase in seen:
@@ -563,7 +571,8 @@ def quality_kinds(weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
             q = q[:1]
         if w.kind == "b_race":
             q = ()
-        w.quality = q[:max(0, ctx.inputs.swim_quality)]
+        out.append(q[:max(0, swim_quality)])
+    return out
 
 
 def _window(ctx: pe.Context, day: dt.date) -> bool:

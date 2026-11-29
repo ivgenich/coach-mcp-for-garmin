@@ -1478,7 +1478,8 @@ MULTI_RULES: Dict[str, Any] = {
     # swim_quality 2). A triathlon: one per sport (all presets), since one hard session a day and D5 never fit
     # 2/2/2 with three long sessions. A brick week keeps one run quality session when a layout fits it (one hard
     # session a day, D5, nothing hard the day before or after the brick); when none fits, its defaulted count steps
-    # down as any other (the ladder) and the brick run stands for it (warning brick_run_quality).
+    # down as any other (the ladder, in MultiLayout.turn_order's order: a run and a swim that do not both fit take
+    # turns week by week) and the brick run stands for it (warning brick_run_quality).
     "tri_quality": {"sprint": {"swim": 1, "bike": 1, "run": 1}, "olympic": {"swim": 1, "bike": 1, "run": 1},
                     "70.3": {"swim": 1, "bike": 1, "run": 1}, "full": {"swim": 1, "bike": 1, "run": 1}},
     "brick_week_run_quality": 1,
@@ -1486,6 +1487,10 @@ MULTI_RULES: Dict[str, Any] = {
     "race_quality": 2, "support_quality": 1,
     # the defaults step down in this order, one session at a time, when a week has no layout
     "ladder": ["swim", "run", "bike"],
+    # the sports whose quality sessions take turns when a normal week holds one of them but not both
+    # (MultiLayout.turn_order); the ride keeps its place, last: a turn given away cost a ride week on two ride
+    # days its second ride (its only day beside the long ride) and the bike chain fell week after week
+    "turns": ["swim", "run"],
     # the long ride's cap in a triathlon (the plan's volume model): 4 h sprint and olympic, 5 h 70.3, 6 h full;
     # a ride that supports another race: 3 h
     "tri_long_ride_s": {"sprint": 14400.0, "olympic": 14400.0, "70.3": 18000.0, "full": 21600.0},
@@ -1704,9 +1709,17 @@ class MultiLayout:
                  quality: Mapping[str, int], preset_name: Optional[str], opens_after: dt.date,
                  no_long: Iterable[str] = (), sport_weeks: Optional[Mapping[str, Sequence[pe.Week]]] = None,
                  windows: Optional[Mapping[str, Sequence[pe.BWindow]]] = None,
-                 b_races: Sequence[pe.BRace] = (), soft_weeks: Optional[Mapping[str, Iterable[dt.date]]] = None
-                 ) -> None:
+                 b_races: Sequence[pe.BRace] = (), soft_weeks: Optional[Mapping[str, Iterable[dt.date]]] = None,
+                 soft_quality: Optional[Mapping[str, Iterable[dt.date]]] = None, past: Sequence[pe.Week] = (),
+                 first_opens: Optional[dt.date] = None) -> None:
         self.inputs = inputs
+        # an anchored rebuild: the day the plan was first built opened after (first_opens); its weeks over by today
+        # (past) and its current week are laid out again as then, only for the turns' state (_turn_state), so the
+        # quality run and swim keep their turns where the stored plan had them
+        self.first_opens = opens_after if first_opens is None else first_opens
+        # the weeks whose quality kinds for a sport hold no hard session but still take its slot (a triathlon's
+        # base-week technique swim): such a week never takes a turn from another sport's hard session (turn_order)
+        self.soft_quality: Dict[str, Set[dt.date]] = {s: set(ds) for s, ds in (soft_quality or {}).items()}
         # the weeks whose quality kinds for a sport are no hard session (a run base week's strides): no hard slot
         self.soft_weeks: Dict[str, Set[dt.date]] = {s: set(ds) for s, ds in (soft_weeks or {}).items()}
         self.sport_weeks: Dict[str, Dict[dt.date, pe.Week]] = {
@@ -1747,6 +1760,14 @@ class MultiLayout:
         # 1.2.0 app test: the brick weeks no layout fit a run quality session in (the defaulted run count stepped
         # down in _search), told in a warning (brick_run_quality) instead of weeks without a hard run and no word
         self.brick_weeks: List[str] = []
+        # 1.2.0 owner decision (brick-week quality): a normal week that holds the quality session of one defaulted
+        # sport but not of another gives it to the sport that had none in the previous normal week (turn_order).
+        # last_quality: each sport's hard quality sessions in the layout of the last normal week; turns: the weeks
+        # a sport stepped down for another's turn, and turn_to the sports that took it (said in quality_reduced
+        # and brick_run_quality)
+        self.last_quality: Dict[str, int] = {}
+        self.turns: Dict[str, List[str]] = {}
+        self.turn_to: Dict[str, Set[str]] = {}
         # the triathlon preset's peak split per sport (build_combined): what a capped ceiling's warning says
         self.ceiling_notes: Dict[str, str] = {}
         for f in snap.fixed:
@@ -1756,16 +1777,15 @@ class MultiLayout:
             self.cal[b.date] = self.cal.get(b.date, 0) + 1
         phase_index: Dict[str, int] = {}
         prev_hard: Tuple[plan_tri.FixedSession, ...] = ()
+        past_index: Dict[str, int] = {}
+        past_hard: Tuple[plan_tri.FixedSession, ...] = ()
+        for w in past:
+            if w.kind != "week0":
+                past_hard = self._turn_state(w, self._brick_of(w, past_index), past_hard)
         for w in weeks:
             if w.kind == "week0":
                 continue
-            brick = 0
-            land = self.week_of("bike", w)   # the brick's week: the rides' (the runs' too: D5 groups them)
-            if inputs.sport == "tri" and preset_name is not None and {"bike", "run"} <= set(self.sports) \
-                    and land.kind == "normal":
-                brick = plan_tri.brick_run(land.phase, preset_name, phase_index.get(land.phase, 0))
-            if land.kind == "normal":
-                phase_index[land.phase] = phase_index.get(land.phase, 0) + 1
+            brick = self._brick_of(w, phase_index)
             layout, q = self._search(w, brick > 0, prev_hard)
             run_at, ride_at = layout.long_days.get("run"), layout.long_days.get("bike")
             if run_at is not None and ride_at == run_at + 1:
@@ -1775,6 +1795,10 @@ class MultiLayout:
                     self.moved.setdefault(sport, []).append(w.start.isoformat())
             self.layouts[w.start] = layout
             self.week_quality[w.start] = q
+            if w.start > self.opens_after:
+                self._note_turn(w, q)
+            else:   # a rebuild's current week, open only after today: its turn as the whole week had it
+                self._turn_state(w, brick, prev_hard)
             if brick and layout.brick_day is not None:
                 self.brick_min[w.start] = brick
             for d, slot, _kind in layout.sessions():
@@ -1782,6 +1806,47 @@ class MultiLayout:
                 self.reserved.setdefault(day, set()).add("run" if slot == "brick" else slot)
             sunday = w.start + dt.timedelta(days=6)
             prev_hard = tuple(self._hard_on(layout, 6, sunday))
+
+    def _brick_of(self, w: pe.Week, phase_index: Dict[str, int]) -> int:
+        """The brick run's minutes in week w (0: no brick), counting the week in phase_index."""
+        brick = 0
+        land = self.week_of("bike", w)   # the brick's week: the rides' (the runs' too: D5 groups them)
+        if self.inputs.sport == "tri" and self.preset is not None and {"bike", "run"} <= set(self.sports) \
+                and land.kind == "normal":
+            brick = plan_tri.brick_run(land.phase, self.preset, phase_index.get(land.phase, 0))
+        if land.kind == "normal":
+            phase_index[land.phase] = phase_index.get(land.phase, 0) + 1
+        return brick
+
+    def _note_turn(self, w: pe.Week, q: Mapping[str, int]) -> None:
+        """last_quality after normal week w laid out with the quality counts q (turn_order)."""
+        if w.kind != "normal":
+            return
+        for s in self.sports:   # a sport's own B week says nothing about its turn
+            if self.week_of(s, w).kind == "normal":
+                self.last_quality[s] = 0 if w.start in self.soft_quality.get(s, ()) else int(q.get(s, 0))
+
+    _TURN_BOOKS = ("brick_weeks", "reduced", "long_dropped", "b_long_dropped", "support_long_dropped",
+                   "partial_reduced", "partial_long_dropped", "tight_long_dropped", "blocked_reduced",
+                   "blocked_long_dropped", "turns", "turn_to")
+
+    def _turn_state(self, w: pe.Week, brick: int, prev_hard: Tuple[plan_tri.FixedSession, ...]
+                    ) -> Tuple[plan_tri.FixedSession, ...]:
+        """Week w laid out as the plan first built it (every day open after first_opens), only for last_quality:
+        an anchored rebuild's weeks over by today and its current week. Nothing else is kept (no layout, no
+        warning); a week that has no layout now leaves the state as it was. Returns w's last-day hard sessions."""
+        books = {k: copy.deepcopy(getattr(self, k)) for k in self._TURN_BOOKS}
+        opens, self.opens_after = self.opens_after, self.first_opens
+        try:
+            layout, q = self._search(w, brick > 0, prev_hard)
+        except pe.PlanError:
+            return ()
+        finally:
+            self.opens_after = opens
+            for k, v in books.items():
+                setattr(self, k, v)
+        self._note_turn(w, q)
+        return tuple(self._hard_on(layout, 6, w.start + dt.timedelta(days=6)))
 
     def week_of(self, sport: str, w: pe.Week) -> pe.Week:
         """Grid week w as `sport`'s own grid has it (its kind and phase: the B weeks of its own B races)."""
@@ -1924,7 +1989,8 @@ class MultiLayout:
         defaulted = _defaulted(i)
         base = self._counts(w, brick)
         tri = i.sport == "tri"
-        order = [s for s in MULTI_RULES["ladder"] if tri or s != i.sport] + ([] if tri else [i.sport])
+        plain = [s for s in MULTI_RULES["ladder"] if tri or s != i.sport]
+        order = self.turn_order(plain, w) + ([] if tri else [i.sport])
         brick_run = brick and bool(defaulted.get("run"))   # a brick week whose run count is the default
         # an anchored rebuild's current week, open only after today: what is left of it holds what fits (every
         # count may step down there and every long session drop: the week's first days are already past)
@@ -2009,7 +2075,13 @@ class MultiLayout:
                 shared = plan_tri.week_layout_candidates(dataclasses.replace(spec, swim_share=True))
                 res = shared if shared.layout is not None else res
             if res.layout is not None:
+                kept = {s for s, n in zip(ladder, cut) if not n}
                 for sport, n in zip(ladder, cut):
+                    took = {t for t in kept if sport in plain and t in plain and plain.index(t) < plain.index(sport)
+                            and order.index(t) > order.index(sport)} if n else set()
+                    if took:   # the ladder would have stepped those down first: they had no quality last week
+                        self.turns.setdefault(sport, []).append(w.start.isoformat())
+                        self.turn_to.setdefault(sport, set()).update(took)
                     if n and sport == "run" and brick_run and not partial and res.layout.brick_day is not None:
                         self.brick_weeks.append(w.start.isoformat())   # said in the answer (brick_run_quality)
                     elif n:
@@ -2024,6 +2096,27 @@ class MultiLayout:
                 return res.layout, q
             reason = reason or str(res.reason)
         raise pe.PlanError(f"{reason} (week {w.number}, starting {w.start.isoformat()})")
+
+    def turn_order(self, ladder: Sequence[str], w: pe.Week) -> List[str]:
+        """The ladder's sports in the order they step down in week w (1.2.0 owner decision, brick-week quality).
+        In a normal week a sport that had no hard quality session in the previous normal week (last_quality 0:
+        its quality stepped down there, or it was strides or a technique swim only) steps down after the others,
+        unless its own quality this week is no hard session either (soft_quality). So when a week holds one
+        defaulted sport's quality session but not another's, the two take turns week by week instead of the
+        ladder's first sport losing it in every such week: with the default days a triathlon's build weeks hold a
+        quality run or a quality swim beside the long sessions, the quality ride and the brick, not both, and the
+        quality swim was gone for the whole plan. Only the MULTI_RULES "turns" sports (swim, run) trade places;
+        ties keep the ladder's order (swim, run, bike), and so does a deload, taper or race week (its quality swim
+        is a short or technique one)."""
+        out = list(ladder)
+        if w.kind != "normal":
+            return out
+        slots = [k for k, s in enumerate(out) if s in MULTI_RULES["turns"]]
+        turned = sorted((out[k] for k in slots), key=lambda s: self.last_quality.get(s, 1) == 0
+                        and w.start not in self.soft_quality.get(s, ()))
+        for k, s in zip(slots, turned):
+            out[k] = s
+        return out
 
     def _preferred_long_day(self, sport: str) -> int:
         """The weekday `sport`'s long session tries first: long_run_day (when it is not a run day, the nearest
@@ -2168,6 +2261,17 @@ class MultiLayout:
                 continue
             day = self.taken.setdefault(s.date, {})
             day[s.sport] = day.get(s.sport, 0) + 1
+
+
+def _turns_text(layout: MultiLayout, sport: str, days: Sequence[str]) -> str:
+    """The clause quality_reduced and brick_run_quality add for the weeks of `days` in which `sport` stepped
+    down for another sport's turn (MultiLayout.turn_order); empty when none did."""
+    turns = [d for d in layout.turns.get(sport, ()) if d in set(days)]
+    if not turns:
+        return ""
+    others = " and ".join(sorted(layout.turn_to.get(sport, ())))
+    return (f"; in {len(turns)} of them the week held the {sport} or the {others} quality session, not both, and "
+            f"gave it to the {others}, which had none the normal week before (they take turns)")
 
 
 def _lost_quality_warning(w: pe.Week, sport: str, lost: Sequence[dt.date], race_date: dt.date, gap: int
@@ -2696,6 +2800,41 @@ def _soft_run_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[s
     return {w.start for w in weeks if not any(pe.hard_quality(q) for q in w.quality)}
 
 
+def _soft_swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[str, int],
+                     rules: Mapping[str, Any], first: Optional[dt.date], preset_name: Optional[str],
+                     sports: Sequence[str]) -> Set[dt.date]:
+    """The weeks whose swim quality kinds (plan_swim.kinds_by_week on the swim planner's own grid, as
+    plan_swim.swim_weeks builds it) hold no hard swim: a technique swim only, or none, or only sets too big for
+    the swim's biggest week. The swim planner swims a threshold or interval set only when its work is within the
+    set's dose cap of the week's metres (threshold 8 x 100 at 18%: a week of 4450 m at least), else a technique
+    swim (swim_quality_downgraded); the biggest week is the swim's peak ceiling (a triathlon's: at most the
+    preset's swim share, as build_combined sets it). Sets are taken in metres (a yard pool's are a little
+    shorter)."""
+    swim_inputs = sub_inputs(inputs, "swim", quality)
+    weeks, _windows, _warnings = pe.skeleton(swim_inputs, snap.today, rules, first=first)
+    kinds = plan_swim.kinds_by_week(weeks, rules, swim_inputs.swim_quality)
+    sr = plan_swim.swim_rules(rules)
+    start = plan_swim._start(swim_inputs, snap, rules, None)
+    peak = float(start.ceiling)
+    if preset_name is not None:
+        run_v = _run_speed(snap)
+        split = plan_tri.split_peak(preset_name, _history_hours(snap, rules), float(MULTI_RULES["peak_ceiling"]),
+                                    sports, _swim_pace(snap), pe.MetersPerSecond(run_v) if run_v else None)
+        if split.swim_m is not None and split.swim_m > 0:
+            peak = max(float(start.v0), min(peak, float(split.swim_m)))
+
+    def hard(kind: str) -> bool:
+        role = pe.quality_base(kind)
+        if role not in plan_swim.QUALITY_SWIMS:
+            return False
+        q = sr[role]
+        reps = int(q["reps"][0])
+        rep_u = min(float(x) for x in (q["rep_u"] if isinstance(q["rep_u"], list) else [q["rep_u"]]))
+        return peak * float(sr["dose_caps"][role]) + 1e-6 >= reps * rep_u
+
+    return {w.start for w, q in zip(weeks, kinds) if not any(hard(k) for k in q)}
+
+
 def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanInputs, snap: pe.Snapshot,
               rules: Mapping[str, Any]) -> None:
     """The run days the rides and swims leave for easy runs (MultiLayout.run_need), from the run planner's own
@@ -2719,7 +2858,9 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
     grid, windows, sk_warn = pe.skeleton(inputs, today, rules, first=first if anchored else None)
+    past_grid: List[pe.Week] = []
     if anchored:
+        past_grid = [w for w in grid if w.end <= today]
         grid = [w for w in grid if w.end > today]
     # 1.2: each sport's own week grid and B windows (only the B races that shape it, D5): its planner builds the
     # same skeleton from its sub_inputs; without B races every sport's grid is this grid
@@ -2741,9 +2882,14 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             no_long.append("swim")
     soft = ({"run": _soft_run_weeks(inputs, snap, quality, rules, first if anchored else None)}
             if "run" in inputs.sports and len(inputs.sports) > 1 else {})
+    soft_q = ({"swim": _soft_swim_weeks(inputs, snap, quality, rules, first if anchored else None, preset_name,
+                                        tuple(s for s in plan_tri.TRI_SPORTS if s in inputs.sports))}
+              if "swim" in inputs.sports and len(inputs.sports) > 1 else {})
     layout = MultiLayout(inputs, snap, grid, quality, preset_name, opens_after, no_long, sport_weeks=sport_weeks,
                          windows={s: pe.windows_for(windows, s) for s in inputs.sports},
-                         b_races=[bw.race for bw in windows], soft_weeks=soft)
+                         b_races=[bw.race for bw in windows], soft_weeks=soft, soft_quality=soft_q,
+                         past=past_grid, first_opens=max(min(born, today), first - dt.timedelta(days=1))
+                         if born is not None and first is not None and anchored else None)
     warnings: List[Dict[str, Any]] = list(sk_warn)
     assumptions: List[Dict[str, Any]] = []
     if preset_name is not None:
@@ -2820,13 +2966,14 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     for sport, days in sorted(layout.reduced.items()):
         warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
-            f"with one hard session a day and the hard-day spacing")})
+            f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days))})
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
     if bricks:
         warnings.append({"id": "brick_run_quality", "dates": bricks[:5], "detail": (
-            f"{len(bricks)} brick week(s) plan no run quality session: no week layout fit one beside the brick (one "
-            f"hard session a day, nothing hard the day before or after the brick, the hard-day spacing), so the "
-            f"brick run off the long ride stands for it")})
+            f"{len(bricks)} brick week(s) plan no run quality session: no week layout fit one beside the brick and "
+            f"the week's other quality sessions (one hard session a day, nothing hard the day before or after the "
+            f"brick, the hard-day spacing), so the brick run off the long ride stands for it"
+            + _turns_text(layout, "run", bricks))})
     classes = {"run": RunPlanner, "bike": BikePlanner, "swim": SwimPlanner}
     planners: Dict[str, SportPlanner] = {s: classes[s](sub_inputs(inputs, s, quality), snap, rules)
                                          for s in PLACE_ORDER if s in inputs.sports}

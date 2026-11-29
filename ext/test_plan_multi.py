@@ -18,6 +18,7 @@ import unittest
 import plan_bike as pb
 import plan_engine as pe
 import plan_multi as pm
+import plan_swim
 import plan_tools as pt
 import plan_tri
 
@@ -431,6 +432,14 @@ def _on(plan, day):
 
 def _sport(s):
     return s.get("sport", "run")
+
+
+QUALITY_BY_SPORT = {"run": pe.QUALITY_ROLES, "bike": pb.QUALITY_ROLES, "swim": plan_swim.QUALITY_SWIMS}
+
+
+def _quality(week, sport):
+    """The week's hard quality sessions of `sport` (a technique swim and strides are none; a brick run is easy)."""
+    return [s for s in week["sessions"] if (s.get("sport") or "run") == sport and s["role"] in QUALITY_BY_SPORT[sport]]
 
 
 def _volumes(plan):
@@ -1066,19 +1075,27 @@ class AppTest120(unittest.TestCase):
             self.assertIn("70.3 preset", detail)
             self.assertNotIn("the larger of", detail)
 
-    def test_a_brick_week_keeps_one_run_quality_session(self):
-        # the app test's 70.3 had no hard run in 13 weeks: every brick week gave its run quality to the brick run.
-        # With the default days a quality run fits Thursday (the quality ride Tuesday, nothing hard Friday before
-        # Saturday's brick), so every brick week keeps one
+    def test_brick_weeks_give_the_run_and_the_swim_quality_session_turns(self):
+        # the app test's 70.3 had no hard run in 13 weeks (every brick week gave its run quality to the brick run);
+        # keeping it (fix a) then took the quality swim from every build week: with the default days a build week
+        # holds a quality run or a quality swim beside the long sessions, the quality ride and the brick, not both
+        # (Tuesday the long swim and the quality ride, Thursday one hard session, Saturday the brick, Sunday the
+        # long run; Wednesday is no swim day and next to both land days). They now take turns.
         plan = self.tri_plan()
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         mp = plan["_check"]["multi"]
         bricks = [w for w in plan["weeks"] if D.fromisoformat(w["start"]) in mp.layout.brick_min]
         self.assertGreaterEqual(len(bricks), 10)
-        for week in bricks:
-            runs = [s for s in week["sessions"] if s.get("sport") is None and s["role"] in pe.QUALITY_ROLES]
-            self.assertEqual(len(runs), 1, week["start"])
-        self.assertNotIn("brick_run_quality", {w["id"] for w in plan["warnings"]})
+        with_run = [w for w in bricks if _quality(w, "run")]
+        with_swim = [w for w in bricks if _quality(w, "swim")]
+        self.assertGreaterEqual(len(with_run), len(bricks) // 2 - 1)
+        self.assertGreaterEqual(len(with_swim), len(bricks) // 2 - 1)
+        for week in bricks:   # one of the two in each, never both (no layout holds both)
+            self.assertEqual(bool(_quality(week, "run")) + bool(_quality(week, "swim")), 1, week["start"])
+        said = next(w for w in plan["warnings"] if w["id"] == "brick_run_quality")
+        self.assertEqual(int(said["detail"].split()[0]), len(bricks) - len(with_run))
+        self.assertIn("the week held the run or the swim quality session, not both, and gave it to the swim, which "
+                      "had none the normal week before (they take turns)", said["detail"])
 
     def test_a_brick_week_with_no_day_for_run_quality_says_so(self):
         # the brick on Thursday (with the long ride there): Wednesday and Friday are next to the brick, Saturday is
@@ -1156,7 +1173,10 @@ class QualityDaysLost(unittest.TestCase):
     def test_a_blocked_quality_day_moves_or_is_said(self):
         base = self.olympic()
         self.assertTrue(base["invariants"]["ok"], base["invariants"]["failed"])
-        week = next(w for w in base["weeks"] if w["week"] == 9)
+        # a build week with a quality run and a quality ride (the brick weeks give the quality run and the quality
+        # swim turns)
+        week = next(w for w in base["weeks"] if w["week"] >= 9 and any(
+            s.get("sport") is None and s["role"] in pe.QUALITY_ROLES for s in w["sessions"]))
         run_q = next(s for s in week["sessions"] if s.get("sport") is None and s["role"] in pe.QUALITY_ROLES)
         ride_q = next(s for s in week["sessions"] if s.get("sport") == "bike" and s["role"] in pb.QUALITY_ROLES)
         for day in (run_q["date"], ride_q["date"]):
@@ -1164,7 +1184,7 @@ class QualityDaysLost(unittest.TestCase):
                 plan = self.olympic(blocked_dates=(D.fromisoformat(day),))
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
                 self.assertFalse([s for w in plan["weeks"] for s in w["sessions"] if s["date"] == day])
-                again = next(w for w in plan["weeks"] if w["week"] == 9)
+                again = next(w for w in plan["weeks"] if w["week"] == week["week"])
                 mp = plan["_check"]["multi"]
                 for sport, roles in ((None, pe.QUALITY_ROLES), ("bike", pb.QUALITY_ROLES)):
                     if any(s.get("sport") == sport and s["role"] in roles for s in again["sessions"]):
@@ -1273,6 +1293,141 @@ class RunCeilingHeldAtTheStart(unittest.TestCase):
         self.assertIn(f"{len(under)} normal week(s) from {under[0]['start']} target less (down to "
                       f"{min(w['target_km'] for w in under)} km)", held["detail"])
         self.assertTrue(held["detail"].endswith("; deloads still apply"))
+        self.assertIn("every easy run at the easy cap on the run days the week layout leaves (volume_capped; a "
+                      "quality run shorter than an easy run counts as placed)", held["detail"])
+
+    def test_a_short_quality_run_does_not_lower_the_weeks_after(self):
+        # the layout leaves the run three days: a week with a quality run (8 km against 11 km easy runs at the
+        # cap) placed 3 km less than a week of easy runs, and the weeks after grew from it, every brick week with a
+        # quality run lowering the chain again (targets down to 34.0 km). The quality run's shortfall now counts as
+        # placed (quality_credit): the chain holds at what the run days place with easy runs (37.5 km)
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40] * 8, [3.0] * 8, [5000] * 8)
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 2, 28), sport="tri", race_distance="sprint",
+                                           tri_preset="sprint"), snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        run = plan["_check"]["multi"].planners["run"]
+        cap = float(pe._floor_m(pe.easy_cap(run.run_ctx.paces, run.run_ctx.rules)))
+        normal = [w for w in run.weeks if w.kind == "normal"]
+        credited = [w for w in normal if w.q_credit > 0]
+        self.assertGreaterEqual(len(credited), 3)
+        for w in credited:
+            runs = [s for s in w.sessions if s.counts]
+            placed = sum(float(s.distance) for s in runs)
+            short = sum(cap - float(s.distance) for s in runs if s.role in pe.QUALITY_ROLES)
+            self.assertAlmostEqual(w.q_credit, min(short, float(w.target) - placed))
+            self.assertGreater(float(w.base), placed)
+            self.assertEqual(w.base_placed, placed)   # the deloads scale what was placed
+        later = [w for w in normal if w.start > credited[0].start]
+        self.assertEqual(len({round(float(w.target)) for w in later}), 1)   # no ratchet down week after week
+        easy_week = next(w for w in later if not any(s.role in pe.QUALITY_ROLES for s in w.sessions))
+        self.assertGreaterEqual(float(easy_week.target), sum(float(s.distance) for s in easy_week.sessions if s.counts))
+
+    def test_a_run_alone_gets_no_quality_credit(self):
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 2, 28), race_distance="half",
+                                           run_days=(1, 3, 6), rest_days=(0, 2, 4, 5)),
+                             pe.sample_snapshot(D(2026, 11, 25)), what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertFalse([w for w in plan["_check"]["weeks"] if w.q_credit])
+
+
+class QualityTurns(unittest.TestCase):
+    """1.2.0 owner decision (brick-week quality): a week that holds a quality run or a quality swim but not both
+    gives it to the sport that had none in the previous normal week, so neither sport loses its quality sessions
+    for the whole plan. Fictional triathletes on the default days."""
+
+    SNAP = pm.sample_snapshot(D(2027, 11, 24), [30, 34, 29, 36, 25, 33, 37, 32], [4.0, 4.6, 3.4, 5.0, 2.7, 4.1, 4.3, 3.9],
+                              [3000, 4200, 5200, 4400, 3600, 4900, 5100, 4600])
+    RACES = {"70.3": D(2028, 6, 4), "sprint": D(2028, 3, 12), "olympic": D(2028, 4, 16), "full": D(2028, 7, 9)}
+
+    def plan(self, preset, **kw):
+        return pe.build_plan(pe.PlanInputs(race_date=self.RACES[preset], sport="tri", race_distance=preset,
+                                           tri_preset=preset, **kw), self.SNAP, what_if_runs=False)
+
+    def test_the_default_plans_keep_swim_and_run_quality(self):
+        for preset in ("70.3", "sprint"):
+            with self.subTest(preset=preset):
+                plan = self.plan(preset)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                mp = plan["_check"]["multi"]
+                build = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")]
+                bricks = [w for w in build if D.fromisoformat(w["start"]) in mp.layout.brick_min]
+                self.assertGreaterEqual(len(build), 6)
+                self.assertGreaterEqual(sum(1 for w in build if _quality(w, "swim")), len(build) // 2)
+                self.assertGreaterEqual(sum(1 for w in bricks if _quality(w, "run")), (len(bricks) - 1) // 2)
+
+    def test_no_sport_goes_three_build_weeks_without_quality(self):
+        for preset in ("sprint", "olympic", "70.3", "full"):
+            with self.subTest(preset=preset):
+                plan = self.plan(preset)
+                build = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")]
+                for sport in ("run", "bike", "swim"):
+                    if not any(_quality(w, sport) for w in plan["weeks"]):
+                        continue
+                    gap = longest = 0
+                    for w in build:
+                        gap = 0 if _quality(w, sport) else gap + 1
+                        longest = max(longest, gap)
+                    self.assertLess(longest, 3, sport)
+
+    def test_a_legal_day_places_both_without_turns(self):
+        # Wednesday as a swim day: the sprint's quality swim takes it beside the easy run (a hard swim counts only
+        # against other swims, D5; one hard session a day holds), so every build week keeps all three
+        plan = self.plan("sprint", swim_days=(1, 2, 3, 5, 6))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        build = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")]
+        for w in build:
+            self.assertTrue(all(_quality(w, s) for s in ("run", "bike", "swim")), w["start"])
+        swim_q = [s for w in build for s in _quality(w, "swim")]
+        self.assertTrue(any(D.fromisoformat(s["date"]).weekday() == 2 for s in swim_q))
+        self.assertTrue(any(_sport(x) == "run" and x["date"] == s["date"] for s in swim_q for x in sessions(plan)))
+        ids = {w["id"] for w in plan["warnings"]}
+        self.assertNotIn("brick_run_quality", ids)
+        self.assertFalse(plan["_check"]["multi"].layout.turns)
+
+    def test_turn_order(self):
+        plan = self.plan("sprint")
+        layout = plan["_check"]["multi"].layout
+        normal = next(w for w in plan["_check"]["weeks"] if w.kind == "normal" and w.phase == "build")
+        deload = next(w for w in plan["_check"]["weeks"] if w.kind == "deload")
+        layout.last_quality = {"swim": 0, "run": 1, "bike": 1}
+        self.assertEqual(layout.turn_order(["swim", "run", "bike"], normal), ["run", "swim", "bike"])
+        self.assertEqual(layout.turn_order(["swim", "run", "bike"], deload), ["swim", "run", "bike"])
+        layout.last_quality = {"swim": 1, "run": 1, "bike": 0}   # the ride keeps its place, last
+        self.assertEqual(layout.turn_order(["swim", "run", "bike"], normal), ["swim", "run", "bike"])
+        layout.last_quality = {"swim": 1, "run": 0, "bike": 1}
+        self.assertEqual(layout.turn_order(["run", "bike"], normal), ["run", "bike"])
+        layout.last_quality = {"swim": 1, "run": 1, "bike": 1}
+        self.assertEqual(layout.turn_order(["swim", "run", "bike"], normal), ["swim", "run", "bike"])
+        layout.last_quality = {"swim": 0, "run": 1, "bike": 1}
+        layout.soft_quality = {"swim": {normal.start}}   # a technique swim never takes a hard run's turn
+        self.assertEqual(layout.turn_order(["swim", "run", "bike"], normal), ["swim", "run", "bike"])
+
+    def test_a_rebuild_keeps_the_turns(self):
+        # a rebuild lays out only the weeks left: it lays out the weeks over by today again, as the plan first built
+        # them, for the turns' state, so a rebuild ten weeks in keeps the quality run and swim where they were
+        # (before, the weeks after it swapped them all)
+        hist = ([30, 34, 29, 36, 25, 33, 37, 32], [4.0, 4.6, 3.4, 5.0, 2.7, 4.1, 4.3, 3.9],
+                [3000, 4200, 5200, 4400, 3600, 4900, 5100, 4600])
+        inputs = pe.PlanInputs(race_date=self.RACES["70.3"], sport="tri", race_distance="70.3", tri_preset="70.3")
+        plan = pe.build_plan(inputs, self.SNAP, what_if_runs=False)
+        prior = json.loads(json.dumps(pe.plan_answer(plan), default=str))
+        today = self.SNAP.today + dt.timedelta(days=70)
+        again = pt.build_rebuilt(inputs, pm.sample_snapshot(today, *hist), prior)
+        self.assertTrue(again["invariants"]["ok"], again["invariants"]["failed"])
+        was = plan["_check"]["multi"].layout.week_quality
+        now = again["_check"]["multi"].layout.week_quality
+        later = [d for d in now if d > today]
+        self.assertGreaterEqual(len(later), 10)
+        self.assertEqual({d: now[d] for d in later}, {d: was[d] for d in later})
+
+    def test_a_turn_is_said(self):
+        plan = self.plan("70.3")
+        mp = plan["_check"]["multi"]
+        self.assertTrue(mp.layout.turns.get("run"))
+        said = next(w for w in plan["warnings"] if w["id"] == "brick_run_quality")
+        self.assertIn(f"in {len(mp.layout.turns['run'])} of them the week held the run or the swim quality "
+                      f"session", said["detail"])
+        self.assertTrue(pm.quality_said(mp, plan["_check"]["weeks"], plan["warnings"])["ok"])
 
 
 class SwimDaysTaken(unittest.TestCase):

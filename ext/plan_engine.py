@@ -990,6 +990,9 @@ class Week:
     acwr_ops: Dict[str, List[Any]] = dataclasses.field(default_factory=dict)
     acwr_first: Optional[Tuple[dt.date, float]] = None
     b_cut: float = 0.0               # rule 7: metres a B-race long-run limit took off (not made up, no shortfall)
+    # normal week of a multisport plan (release review RL-4): the metres its quality runs are shorter than the easy
+    # runs their days would hold, counted toward its base as placed (quality_credit), never toward what deloads scale
+    q_credit: float = 0.0
     quality: Tuple[str, ...] = ()
     sessions: List[Session] = dataclasses.field(default_factory=list)
     # an existing plan rebuilt: a week that ended by today, the stored version's (raw: its JSON, answered as it
@@ -1495,6 +1498,25 @@ def week_base(target: float, placed: float, n_sessions: int, capacity: Optional[
     return Meters(min(target, got))
 
 
+def quality_credit(w: Week, ctx: Context, got: float) -> float:
+    """Release review RL-4: the metres a normal week of a multisport plan (ctx.layout) ends short because its
+    quality runs are shorter than the easy runs their days would hold. The layout leaves the run few days beside
+    the rides, swims and brick, so its easy runs stop at the easy cap and a quality run (a threshold or interval
+    session, shorter than that cap) leaves the week short: without this the weeks after grew from the short week
+    and a sprint's targets fell under the start for the rest of the plan. Credited like the swim's and ride's
+    SportWeek.credit: the sum of (easy cap - quality run) over the week's quality runs, at most the shortfall
+    (target - got), and only when every easy run is at the cap (a week with room on its easy runs was short for
+    another reason). 0 outside a multisport plan, in a week the plan does not build (history) or of another kind."""
+    if ctx.layout is None or w.kind != "normal" or w.history:
+        return 0.0
+    cap = float(_floor_m(easy_cap(ctx.paces, ctx.rules)))
+    counted = [s for s in w.sessions if s.counts]
+    if any(s.role == "easy" and float(s.distance) < cap - 100.0 for s in counted):
+        return 0.0
+    short = sum(max(0.0, cap - float(s.distance)) for s in counted if s.role in QUALITY_ROLES)
+    return max(0.0, min(short, float(w.target) - got))
+
+
 def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None],
                    capacity: Optional[Callable[[Week], Tuple[float, int]]] = None,
                    clean: Optional[Callable[[Week], Callable[[Meters, Meters], float]]] = None) -> None:
@@ -1610,6 +1632,12 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                 # (the capacity's own sessions each round down 100 m too: the larger count is the allowance)
                 w.base = week_base(w.target, got + w.review_cut, max(n_got, cap_n), cap_km)
                 raw = w.base   # the base before the floor: what the reduced weeks scale
+                # release review RL-4: a quality run shorter than the easy run its day would hold is no
+                # shortfall the weeks after grow from (the base_placed rule: the reduced weeks still scale raw)
+                w.q_credit = quality_credit(w, ctx, got) if not w.history else 0.0
+                if w.q_credit > 0:
+                    w.base = Meters(max(float(w.base), week_base(w.target, got + w.q_credit + w.review_cut,
+                                                                 max(n_got, cap_n), cap_km)))
                 floor = min(float(w.target), base_floor(ctx))
                 if w.base < floor - EPS_M and dry_clean is not None:
                     # rule 2's floor, at most what a clean week of these run days places at its size: a
@@ -1655,7 +1683,9 @@ def _held_under(held: Dict[str, Any], weeks: Sequence[Week], ceiling: float) -> 
     less, following earlier weeks that ended short of their target (volume_capped: the week layout or the run
     days keep them under it, and the weeks after grow from what they placed), the warning names those weeks
     (release review RL-4: a sprint's brick weeks placed 35.5 km, the targets fell to 38.4 km, and the warning
-    still said "held at 40.1 km, never under the start 40.1 km")."""
+    still said "held at 40.1 km, never under the start 40.1 km"). A quality run shorter than the easy run its day
+    would hold is no such shortfall (quality_credit): what is left is the run days the layout leaves, every easy
+    run on them at the easy cap."""
     after = held["dates"][0]
     under = [w for w in weeks if w.kind == "normal" and not w.history and w.start.isoformat() > after
              and w.target < ceiling - 100.0]
@@ -1664,7 +1694,9 @@ def _held_under(held: Dict[str, Any], weeks: Sequence[Week], ceiling: float) -> 
     held["detail"] = (str(held["detail"]).replace("; deloads still apply", "")
                       + f" as a ceiling; {len(under)} normal week(s) from {under[0].start.isoformat()} target less "
                         f"(down to {km(min(w.target for w in under))} km): they grow from the weeks before them "
-                        f"as placed, which ended short of their target (volume_capped); deloads still apply")
+                        f"as placed, which ended short of their target with every easy run at the easy cap on the run days "
+                        f"the week layout leaves (volume_capped; a quality run shorter than an easy run counts as "
+                        f"placed); deloads still apply")
 
 
 def quality_base(q: str) -> str:
@@ -4207,7 +4239,8 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
             target = min(last_normal * growth, float(ceiling))
             # (what rule 7 took off a long run around a B race is no shortfall either)
             got = w.acwr_from if w.acwr_from[0] > p else (p, sum(1 for s in w_now.sessions if s.counts))
-            allowed = week_base(float(w.target), got[0] + w.b_cut + w.review_cut, got[1], None) - w.review_cut
+            allowed = week_base(float(w.target), got[0] + w.b_cut + w.q_credit + w.review_cut, got[1],
+                                None) - w.review_cut
             if w.review_cut <= 0:
                 allowed = max(allowed, min(float(w.target), base_floor(ctx)))
             if not ctx.inputs.overrides and not calendar_week(w, ctx) and not closed_days(w, ctx) and not w.history \
