@@ -494,6 +494,16 @@ def long_day_options(w: pe.Week, ctx: pe.Context) -> List[dt.date]:
     return sorted(days, key=lambda d: (abs((d - pref).days), -d.toordinal()))
 
 
+def planned_long_day(w: pe.Week, ctx: pe.Context) -> dt.date:
+    """The day week w's long swim is planned on, which decides whether it is late (within late_long_days of the
+    race): a multisport plan's layout day (fill_week places it there), else the first of long_day_options. With
+    the preferred day in its place, a 70.3 first-timer's long swim laid on a Tuesday 17 days out did not count
+    as the peak (its Sunday was 12 days out), and the next week's 1500 m long swim 10 days out was not held to
+    0.80 x that peak: swim.peak_long_timing failed and the plan got no token (review 1.2.0 F7)."""
+    laid: Optional[dt.date] = ctx.layout.swim_days(w)[0] if ctx.layout is not None else None
+    return laid if laid is not None else long_day_options(w, ctx)[0]
+
+
 def quality_kinds(weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
     """Each week's quality kinds (SWIM_RULES quality_mix, as the run's assign_quality)."""
     mix = swim_rules(ctx.rules)["quality_mix"]
@@ -1173,7 +1183,7 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
 
     capped = pe.assign_targets_for(
         SPEC, weeks, rules, start=start.v0, ceiling=start.ceiling, longest=start.longest,
-        race_date=inputs.race_date, long_day=lambda w: long_day_options(w, ctx)[0],
+        race_date=inputs.race_date, long_day=lambda w: planned_long_day(w, ctx),
         long_limit=long_limit(ctx, start), window_factor=ctx.window_factor, place=place,
         late_days=int(sr["late_long_days"]), late_of_peak=float(sr["late_long_of_peak"]),
         new_step=float(sr["new_step_m"]) if start.new else None)

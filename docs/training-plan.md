@@ -243,7 +243,8 @@ byte for byte the same).
 - **Long swim.** One continuous swim on `long_swim_day` (default Sunday; another swim day when it is not one).
   In a normal week at most the larger of 0.40 x the week and the longest swim of the last 8 weeks, the last
   normal week's long swim + 400 m, the race distance x 1.1, 4200 m and `max_long_swim_m` (1500-4200); never under
-  1500 m (a smaller week has none). Within 14 days of the race no long swim above 0.80 x the peak one.
+  1500 m (a smaller week has none). Within 14 days of the race no long swim above 0.80 x the peak one (judged
+  on the day the long swim is planned on: in a plan of several sports, its week layout's day).
 - **Pool.** `pool_length` is `25m`, `50m` or `25yd`; the default is the most common pool length of the recent
   pool swims, else 25 m (assumption `pool_length`). A 25 yd pool's sets are in yards (`structure` says `yd`) and
   each step's `distance_m` is metres, a multiple of 22.86 m per 25 yd, as Garmin takes them (step `distance_yd`

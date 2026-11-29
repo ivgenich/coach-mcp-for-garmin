@@ -332,6 +332,18 @@ class Rules(unittest.TestCase):
                  if s.get("sport") == "swim" and s["role"] not in ("race", "b_race")]
         self.assertLessEqual(max(s["m"] for s in swims), 1500)
 
+    def test_a_short_triathlon_plan_without_swim_history_holds_peak_long_timing(self):
+        """Review 1.2.0 F7: a 70.3 seven weeks out, no recorded swims: the long swim laid on a Tuesday 17 days out
+        is the peak, and the next 1500 m long swim, 10 days out, failed swim.peak_long_timing (no token): the planner
+        judged lateness on the preferred Sunday. It now judges it on the layout's day (planned_long_day)."""
+        import plan_multi as pm
+        snap = pm.sample_snapshot(D(2026, 11, 25), [25] * 8, [3] * 8, [0] * 8)
+        for preset in ("olympic", "70.3", "full"):
+            with self.subTest(preset=preset):
+                inputs = pe.PlanInputs(race_date=D(2027, 1, 15), sport="tri", race_distance=preset, tri_preset=preset)
+                plan = pe.build_plan(inputs, snap, what_if_runs=False)
+                self.assert_ok(plan)   # swim.peak_long_timing among them
+
     def test_the_easy_swim_cap(self):
         ctx = pe.build_plan(GOLDEN["G11"]["inputs"], GOLDEN["G11"]["snapshot"], what_if_runs=False)["_check"]["ctx"]
         cap = plan_swim.long_cap_m(ctx)
