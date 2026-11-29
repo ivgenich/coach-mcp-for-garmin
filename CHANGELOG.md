@@ -49,6 +49,14 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   `swim_days`, `long_swim_day`, `swim_quality`, `max_long_swim_m`, `swim_threshold` and `pool_length`. Golden
   plans G11 (3.8 km, 25 m pool) and G12 (1.5 km, 25 yd pool, no threshold); swim property tests; eval cases
   L25-L26.
+- B races and overrides in every sport: `b_races` takes `tri_olympic`, `tri_sprint`, `bike` and `swim` too,
+  each with its own mini-taper, recovery days, long-session limit after it and estimated minutes; a B race shapes
+  the sports it shares hard-day spacing with (D5: a run or bike race the runs and rides, a swim race the swims, a
+  triathlon all; another is not planned around, warning `b_race_other_sport`). Bike plans take B races (no ride
+  on the day, easy rides of at most 60 min in the window, rule 7's long rides, invariant `b_windows`). Bike and
+  swim plans take the move and reduce overrides; `cap_week_km`, `cap_km` and `cap_long` take `minutes` (bike) or
+  `m` (swim) and an optional `sport`; any edit that would add load is still refused
+  ([B races and overrides in every sport](docs/training-plan.md#b-races-and-overrides-in-every-sport)).
 - The shared pieces the bike, swim and triathlon plans build on: `ext/plan_sports.py` (a sport registry),
   a `sport` on each planned session (written only when it is not a run) and the session-key slots
   `-bike`, `-swim` and `-brick` (stored rows need no migration).

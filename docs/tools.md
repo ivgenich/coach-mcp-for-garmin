@@ -84,7 +84,10 @@ with the ride minutes and the FTP; or a swim race of 0.4 to 10 km in a pool or o
 `distance_km`, `swim_days`, `long_swim_day`, `swim_quality`, `max_long_swim_m`, `swim_threshold` per 100 m and
 `pool_length` 25m, 50m or 25yd), `plan_preview` (the whole plan to race day, stored as a draft; for a bike race
 timed rides with % FTP or heart-rate zone targets, with `bike_days`, `long_ride_day`, `bike_quality`,
-`max_long_ride_min` and `plan_sports`; for a swim race pool sets in the pool's unit) and `plan_get`
+`max_long_ride_min` and `plan_sports`; for a swim race pool sets in the pool's unit; B races of any kind,
+`tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`, `run`, `bike` or `swim`, planned around by the sports they
+share hard-day spacing with; `overrides` for every sport, a bike plan's caps in `minutes` and a swim plan's in
+`m`, with an optional `sport`) and `plan_get`
 (the stored draft, without Garmin). They only read: nothing is written to Garmin unless plan writes are
 on too (below). Like the history tools they are not in `config/enabled-tools.txt`.
 [Training plans](training-plan.md).

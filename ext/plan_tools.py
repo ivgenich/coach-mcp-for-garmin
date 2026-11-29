@@ -85,7 +85,7 @@ _INTAKE = (
     "know: the A race's sport (run, bike or swim), date and distance (a run: 5k, 10k, half, marathon, or another "
     "distance from 3 km to the marathon as custom with distance_km; a bike event: its distance_km, or its expected "
     "duration as goal_time; a swim: its distance_km and the training pool), a goal time if they have one, B races "
-    "(date and kind: tri_full, tri_half or run; not for a bike race), the sports to schedule (plan_sports; a bike "
+    "(date and kind: tri_full, tri_half, tri_olympic, tri_sprint, run, bike or swim), the sports to schedule (plan_sports; a bike "
     "race schedules rides only and a swim race swims only, the other sports on their calendar stay fixed "
     "sessions), the days they can train, fixed rest days, the long-run, long-ride or long-swim day, and dates they "
     "cannot train. Never invent a value: leave an argument empty and the server uses its default or lists the "
@@ -102,7 +102,7 @@ _ARGS = (
     "Arguments: race_date YYYY-MM-DD (required); sport run (default), bike or swim; race_distance 5k, 10k, half, "
     "marathon or custom (running only; custom: distance_km from 3 to 42.195, the rules of the nearest of the four; "
     "no ultras); goal_time H:MM:SS or empty, hours first even under an hour (3:45:00 for a marathon, 0:21:30 for a "
-    "5K; a bike race: its expected duration, 0:30:00 to 17:00:00); b_races 'YYYY-MM-DD:kind' items separated by commas (not for a bike race); run_days and rest_days weekday names "
+    "5K; a bike race: its expected duration, 0:30:00 to 17:00:00); b_races 'YYYY-MM-DD:kind' items separated by commas (kind tri_full, tri_half, tri_olympic, tri_sprint, run, bike or swim; a B race shapes the runs and rides when it is a run, bike or triathlon, the swims when it is a swim or triathlon); run_days and rest_days weekday names "
     "(mon,tue,...) separated by commas; long_run_day a weekday name; quality_per_week 0, 1 or 2; max_long_km up to 32 "
     "(from 10; from 6 for a 5k, 8 for a 10k; the distance's own cap, 16/20/24/32 km, also holds). A bike race "
     "(sport bike): distance_km from 20 to 400 (or goal_time instead), plan_sports bike (the default), bike_days "
@@ -113,7 +113,7 @@ _ARGS = (
     "names; swim_quality 0, 1 or 2; max_long_swim_m 1500 to 4200; swim_threshold M:SS per 100 m (empty: estimated "
     "from the recent pool swims, labelled as an estimate); pool_length 25m, 50m or 25yd (empty: the most common pool "
     "of the recent swims, else 25m); goal_time, b_races, rest_days and blocked_dates apply as for a run; the run "
-    "and ride arguments, course_id and overrides do not.")
+    "and ride arguments and course_id do not.")
 
 ASSESS_DESCRIPTION = (
     "Assess a race goal before planning: the last 8 weeks of running (km and runs per week), the 4-week "
@@ -137,7 +137,10 @@ PREVIEW_DESCRIPTION = (
     "cap_long, ...}: move {key, date}, swap {date, date_b}, rest {date}, easy {key}, cap_week_km {week_start, "
     "km}, long_run_day {week_start, weekday}, cap_long {date, km} (that day's long run at most km, the rest of "
     "its week unchanged; refused above the planned km, under 4 km or on a day without a long run); keys are "
-    "the sessions' 'key' values, but prefer a session's date where the edit takes one. plan_id: the draft to add a "
+    "the sessions' 'key' values, but prefer a session's date where the edit takes one. A bike or swim plan takes "
+    "the same edits in its own unit: cap_week_km, cap_km and cap_long with minutes (bike) or m (swim, metres) "
+    "instead of km; an edit may name its sport (run, bike or swim; a sport the plan does not schedule is "
+    "refused). plan_id: the draft to add a "
     "version to (empty: a new draft); for the active plan the new version is stored as a proposal (stored.proposed) "
     "and the plan keeps following its current version until the user agrees (plan_activate start with the new "
     "version; with Garmin writes on, also running this preview's commit token). course_id: the A race's course from get_courses (empty: none) adds "
@@ -251,7 +254,7 @@ def parse_b_races(value: Any) -> Tuple[pe.BRace, ...]:
         day, _, kind = item.partition(":")
         kind = kind.strip().lower() or "tri_half"
         if kind not in pe.B_RACE_KINDS:
-            raise BadInput("a b_races kind must be tri_full, tri_half or run")
+            raise BadInput("a b_races kind must be tri_full, tri_half, tri_olympic, tri_sprint, run, bike or swim")
         out.append(pe.BRace(parse_date(day, "b_races"), kind))
     return tuple(sorted(out, key=lambda b: b.date))
 
@@ -263,7 +266,17 @@ def parse_blocked(value: Any) -> Tuple[dt.date, ...]:
     return tuple(sorted({parse_date(x, "blocked_dates") for x in items}))
 
 
-_OVERRIDE_FIELDS = {"kind", "key", "date", "date_b", "week_start", "km", "weekday"}
+_OVERRIDE_FIELDS = {"kind", "key", "date", "date_b", "week_start", "km", "weekday", "sport", "minutes", "m"}
+
+
+def _override_number(o: Dict[str, Any], name: str, top: float) -> Optional[float]:
+    """v4 (step E): an override's minutes (bike) or m (swim, metres): a number from 0 to `top`, or None."""
+    value = o.get(name)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= top:
+        raise BadInput(f"an override {name} must be a number from 0 to {top:g}")
+    return float(value)
 
 
 def parse_overrides(value: Any) -> Tuple[pe.Override, ...]:
@@ -289,15 +302,22 @@ def parse_overrides(value: Any) -> Tuple[pe.Override, ...]:
         if km_value is not None and (isinstance(km_value, bool) or not isinstance(km_value, (int, float))
                                      or not 0 <= km_value <= 300):
             raise BadInput("an override km must be a number from 0 to 300")
-        if o["kind"] == "cap_long" and (km_value is None or not (o.get("date") or key)):
-            raise BadInput("a cap_long override needs km and the long run's date (or its key)")
+        minutes, meters = _override_number(o, "minutes", 1000), _override_number(o, "m", 20000)
+        sport = o.get("sport")
+        if sport is not None and sport not in ("run", "bike", "swim"):
+            raise BadInput("an override sport must be run, bike or swim")
+        if o["kind"] == "cap_long" and ((km_value is None and minutes is None and meters is None)
+                                        or not (o.get("date") or key)):
+            raise BadInput("a cap_long override needs km (minutes for a ride, m for a swim) and the long session's "
+                           "date (or its key)")
         out.append(pe.Override(
             kind=o["kind"], key=key,
             date=parse_date(o["date"], "an override date") if o.get("date") else None,
             date_b=parse_date(o["date_b"], "an override date_b") if o.get("date_b") else None,
             week_start=parse_date(o["week_start"], "an override week_start") if o.get("week_start") else None,
             km=float(km_value) if km_value is not None else None,
-            weekday=parse_weekday(o["weekday"], "an override weekday") if o.get("weekday") else None))
+            weekday=parse_weekday(o["weekday"], "an override weekday") if o.get("weekday") else None,
+            sport=sport, minutes=minutes, m=meters))
     return tuple(out)
 
 

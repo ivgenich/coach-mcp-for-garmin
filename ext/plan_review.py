@@ -436,7 +436,11 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         overrides.append(pe.Override(
             kind=str(o["kind"]), key=str(o.get("key") or ""), date=day(o.get("date")), date_b=day(o.get("date_b")),
             week_start=day(o.get("week_start")), km=float(km_value) if km_value is not None else None,
-            weekday=pe.WEEKDAYS.index(weekday) if isinstance(weekday, str) else None))
+            weekday=pe.WEEKDAYS.index(weekday) if isinstance(weekday, str) else None,
+            # v4 (step E): a bike or swim plan's edit (its sport, minutes or metres)
+            sport=str(o["sport"]) if o.get("sport") else None,
+            minutes=float(o["minutes"]) if o.get("minutes") is not None else None,
+            m=float(o["m"]) if o.get("m") is not None else None))
     goal = echo.get("goal_time_s")
     course = echo.get("course_id")
     # v4 (step C): the swim inputs the echo lists when they are not their defaults

@@ -173,7 +173,7 @@ in a run plan. The rules live in `ext/plan_bike.py` (`RULES`) and the planner in
 plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte for byte.
 
 - **The event.** `distance_km` from 20 to 400, or the expected duration as `goal_time` (0:30:00 to 17:00:00);
-  `race_distance` stays `custom` (`b_races`, `overrides` and `course_id` are for running races and are refused).
+  `race_distance` stays `custom` (`course_id` is for running races and is refused).
   With a distance and no goal time, the event's duration is the distance at the recorded rides' mean speed
   (their metres over their seconds), said in `assumptions`; with no ride that has a distance it is unknown
   (`event_duration` in `missing`, and the duration-based feasibility checks are skipped).
@@ -216,9 +216,9 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   never another session's replacement. `plan_review_week` reviews the rides in minutes (step E, see
   [Weekly review and what-if in every sport](#weekly-review-and-what-if-in-every-sport)).
 
-Not in this step: a run or swim scheduled beside the rides (`plan_sports` with more than one sport), B races
-and overrides in a bike plan, and the watch's display of a % FTP step (unverified). What-if variants came in
-step E.
+Not in this step: a run or swim scheduled beside the rides (`plan_sports` with more than one sport) and the
+watch's display of a % FTP step (unverified). What-if variants came in step E. B races and overrides: [B races
+and overrides in every sport](#b-races-and-overrides-in-every-sport).
 
 ### A swim A race
 
@@ -279,11 +279,79 @@ byte for byte the same).
   `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
   `one_session_per_sport_per_day`, `max_sessions_per_day` (2) and `acwr_cap`.
-- Not yet for swim plans: overrides (refused with rule `not_for_sport`, warning `overrides_not_for_swim`),
-  `easy_band_slowdown` and a course. The what-if runs and the weekly review (in metres) came in step E, see
-  [Weekly review and what-if in every sport](#weekly-review-and-what-if-in-every-sport). Swims are tracked like
-  runs, paired with a pool or open-water swim ([Tracking](#tracking)). A B race (`run`, `tri_half`, `tri_full`)
-  keeps its window as in a run plan.
+- Not yet for swim plans: `easy_band_slowdown` and a course. The what-if runs and the weekly review (in metres)
+  came in step E, see [Weekly review and what-if in every sport](#weekly-review-and-what-if-in-every-sport).
+  Swims are tracked like runs, paired with a pool or open-water swim ([Tracking](#tracking)). B races and
+  overrides: [B races and overrides in every sport](#b-races-and-overrides-in-every-sport).
+
+### B races and overrides in every sport
+
+Step E. A B race may be of any sport, and a bike or swim plan takes the coach critic's edits.
+
+**B race kinds.** `b_races` items take `tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`, `run`, `bike` or
+`swim`. Each kind has its own window (the mini-taper days before it at 0.6 of a full day, the recovery days after
+it at 0.5), long-session limit after it, and estimated minutes for the load cap (x the all-sport load per minute):
+
+| Kind | Mini-taper days | Recovery days | First long session after it | Minutes |
+|---|---|---|---|---|
+| `tri_full` | 4 | 7 (and no long session for 10 days) | 0.60 x the peak | 750 |
+| `tri_half` | 4 | 6 | 0.70 x the peak (and 0.75 x the last one before it) | 330 |
+| `tri_olympic` | 4 | 4 | 0.75 x the peak | 165 |
+| `tri_sprint` | 3 | 3 | 0.80 x the peak | 90 |
+| `run` | 4 | 6 | 0.70 x the peak | a half marathon at the recent run speed, else 120 |
+| `bike` | 3 | 4 | 0.75 x the peak | 180 (a race of about 3 h) |
+| `swim` | 2 | 2 | 0.85 x the peak | 60 |
+
+The values are conservative defaults: a B race's input has no duration, so the recovery follows the kind's usual
+length. The long session 5-13 days before any B race is at most 0.70 x the peak long session so far (rule 7).
+The numbers of the kinds added in 1.2 are in `RULES` `b_recovery_days`, `b_race` and `b_race_v4` (their minutes
+are kept out of `acwr.b_race_minutes`, so every plan's `acwr.rules` echo stays as it was).
+
+**Which sports a B race shapes (D5).** A B race is planned around by the sports it shares a spacing group with:
+runs and rides are one group, swims the other. A `run` or `bike` B race shapes the runs and rides, a `swim` B race
+the swims, a triathlon all three. A B race that shapes none of the plan's sports (a swim race in a run or bike
+plan, a run or bike race in a swim plan) is not planned around: warning `b_race_other_sport`, no window, no
+session on its day and no load in the planned ratio (block its date with `blocked_dates` to keep that day free).
+A triathlon plan reads each sport's windows with `plan_engine.windows_for`.
+
+**In a bike plan** a B race the rides are planned around works as in a run plan: no ride on its day; inside its
+window only easy rides, at most 60 min each (warning `b_race_capped`, the minutes not made up); a B week's ride
+time is the window factors' share of the last normal week; the long ride 5-13 days before it at most 0.70 x the
+peak long ride so far and the first one after it at most the kind's share (none within 10 days of a full-distance
+triathlon). The bike invariants then include `b_windows` (only in a plan with a B race to plan around, so the
+B-race-free plans' list of checks stays as it was). **In a swim plan** a B race's window holds no long or quality
+swim and no swim on its day, as before.
+
+**Overrides in a bike or swim plan** (`ext/plan_sport_overrides.py`). The same kinds as a run plan's, with the
+same promise: an edit only moves a session within its week or reduces one, and an edit that breaks a rule the
+plan kept is undone and refused with that rule.
+
+| kind | fields | in a bike or swim plan |
+|---|---|---|
+| `move` | `key`, `date` | moves a ride or swim to another day of its week |
+| `swap` | `date`, `date_b` | swaps the sport's sessions of two days of one week |
+| `rest` | `date` | drops that day's ride or swim |
+| `easy` | `key` or `date` | a quality or long session becomes an easy one, no longer (a ride at most 90 min) |
+| `cap_km` | `key` or `date`, `minutes` or `m` | shortens an easy or long ride (a swim: also a technique swim) |
+| `cap_long` | `date` (or `key`), `minutes` or `m` | shortens that day's long ride or swim |
+| `cap_week_km` | `week_start`, `minutes` or `m` | lowers a week's ride minutes or swim metres: easy sessions first (the longest first; one that would go under the shortest session is dropped), then the long one, then the quality ones from the last |
+| `long_run_day` | `week_start`, `weekday` | moves that week's long ride or swim (an easy session there takes its day) |
+
+- **Units.** A bike plan's caps take `minutes`, a swim plan's `m` (metres); `km` there is refused (`unit`), as
+  `minutes` or `m` in a run plan (`not_for_sport`).
+- **sport** (optional, `run`, `bike` or `swim`): the sport the edit is for; one the plan does not schedule is
+  refused (`not_for_sport`).
+- **Refusals.** `raises_load` (a cap above what is planned), `min_size` (under 45 min for a ride, 1200 m for a
+  swim), `not_long`, `cap_km_role`, `already_easy`, `unknown_session`, `unknown_week`, `no_session_that_day`,
+  `race_day`, `past_day`, `not_a_ride_day` or `not_a_swim_day` (a rest day, a blocked date, a B race day, the race
+  day or a day with a fixed session of the sport), `move_within_week`, `one_session_per_sport_per_day`, and any
+  invariant the edit would newly break.
+- **As built.** The rules that compare a week with the weeks before it (`growth_cap`, `no_makeup`,
+  `deload_depth`, `deload_cadence`, `a_taper`, `long_cap`, `long_step`, `easy_share`, `peak_ceiling`,
+  `peak_long_timing`, `b_windows` and `acwr_cap`) count a session a reduce-only edit changed or dropped as it was
+  built, as the run plan's do: shortening a ride never fails the next week's growth. What such an edit does to
+  them on the plan as it now is becomes the warning `override_relaxed`. After a move the load cap cuts again where
+  the move raised the planned ratio (only ever cuts).
 
 ### Triathlon (step D, draft)
 

@@ -80,7 +80,27 @@ RACE_DISTANCES = ("5k", "10k", "half", "marathon", "custom")
 # Garmin's race predictions by name (the pace anchors read 5k and 10k, the race paces half and marathon).
 PREDICTION_DISTANCES: Dict[str, Meters] = {"5k": Meters(5000.0), "10k": Meters(10000.0),
                                            "half": Meters(21097.5), "marathon": Meters(42195.0)}
-B_RACE_KINDS = ("tri_full", "tri_half", "run")
+B_RACE_KINDS = ("tri_full", "tri_half", "run", "tri_sprint", "tri_olympic", "bike", "swim")
+# v4 (step E): the sports each B race kind is raced in. D5 groups the sports for hard-day spacing: runs and rides
+# count against each other ("land"), swims only against swims ("water"). A B race is planned around (mini-taper,
+# recovery, long-session limits) by a plan's sport only when it shares a group with it (b_race_blocks): a run or
+# bike B race shapes the runs and rides, a swim B race the swims, a triathlon all three.
+B_RACE_SPORTS: Dict[str, Tuple[str, ...]] = {
+    "tri_full": ("swim", "bike", "run"), "tri_half": ("swim", "bike", "run"), "tri_olympic": ("swim", "bike", "run"),
+    "tri_sprint": ("swim", "bike", "run"), "run": ("run",), "bike": ("bike",), "swim": ("swim",)}
+TEXT_B_RACE_KIND = "a B race kind must be tri_full, tri_half, tri_olympic, tri_sprint, run, bike or swim"
+
+
+def spacing_group(sport: str) -> str:
+    """D5: "water" for swims, "land" for runs, rides and other land sessions."""
+    return "water" if sport == "swim" else "land"
+
+
+def b_race_blocks(kind: str, sport: str) -> bool:
+    """True when a B race of `kind` shapes the plan's `sport` sessions around it (D5)."""
+    return any(spacing_group(x) == spacing_group(sport) for x in B_RACE_SPORTS.get(kind, ("swim", "bike", "run")))
+
+
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 # v4: "sweetspot" is a bike quality role (plan_bike) and "technique" a swim one (plan_swim); the run plans use neither
 ROLES = ("easy", "strides", "long", "threshold", "intervals", "mp", "race", "b_race", "sweetspot", "technique")
@@ -115,14 +135,23 @@ RULES: Dict[str, Any] = {
     "b_mini_factor": 0.6,
     # easy days after the race day: a half-distance triathlon's window is 7 days with the race (easy through
     # race day + 6, a Friday race through Thursday), a full one's 8
-    "b_recovery_days": {"tri_full": 7, "tri_half": 6, "run": 6},
+    # v4 (step E): a sprint triathlon (~1:15) 3 days, an olympic one (~2:30) 4, a bike race (~3 h) 4, a swim race 2
+    "b_recovery_days": {"tri_full": 7, "tri_half": 6, "run": 6, "tri_sprint": 3, "tri_olympic": 4, "bike": 4,
+                        "swim": 2},
     "b_recovery_factor": 0.5,
+    # v4 (step E): the B race kinds added in 1.2: their mini-taper days (the others: b_mini_taper_days) and their
+    # estimated minutes for the load cap (the others: acwr.b_race_minutes; kept apart so the plans' acwr rules
+    # echo stays as it was)
+    "b_race_v4": {"mini_taper_days": {"tri_sprint": 3, "tri_olympic": 4, "bike": 3, "swim": 2},
+                  "minutes": {"tri_sprint": 90, "tri_olympic": 165, "bike": 180, "swim": 60}},
     # rule 7: the long runs around a B race and its race-week runs (of the peak long run so far, as rule 3's);
     # after a half-distance triathlon the first long run is also at most 0.75 x the last long run before the
     # race, and its note offers the fallback_of_cap share of it (whole km) for legs or HRV not back yet
     "b_race": {"long_before_days": [5, 13], "long_before_of_peak": 0.70, "mini_taper_max_km": 8.0,
-               "long_after_of_peak": {"tri_full": 0.60, "tri_half": 0.70, "run": 0.70},
-               "long_after_min_days": {"tri_full": 10, "tri_half": 0, "run": 0},
+               "long_after_of_peak": {"tri_full": 0.60, "tri_half": 0.70, "run": 0.70, "tri_sprint": 0.80,
+                                      "tri_olympic": 0.75, "bike": 0.75, "swim": 0.85},
+               "long_after_min_days": {"tri_full": 10, "tri_half": 0, "run": 0, "tri_sprint": 0, "tri_olympic": 0,
+                                       "bike": 0, "swim": 0},
                "long_after_of_last": {"tri_half": 0.75},
                "long_after_fallback_of_cap": [0.65, 0.75]},
     "dose_caps": {"threshold": 0.10, "intervals": 0.08, "mp": 0.20},
@@ -256,7 +285,9 @@ class Override:
     move{key, date}, swap{date, date_b}, rest{date}, easy{key}, cap_week_km{week_start, km},
     long_run_day{week_start, weekday}; since Stage 4 (the weekly review) easy{date} names the run on that day
     instead of its key, and cap_km{key or date, km} shortens an easy run, strides run or long run;
-    cap_long{date or key, km} shortens one long run and nothing else in its week (the date wins over a key)."""
+    cap_long{date or key, km} shortens one long run and nothing else in its week (the date wins over a key).
+    v4 (step E): sport names the sport the edit is for (None: the plan's own); a bike plan's cap_week_km, cap_km
+    and cap_long take minutes, a swim plan's m (metres), a run plan's km (plan_sport_overrides)."""
 
     kind: str
     key: str = ""
@@ -265,10 +296,13 @@ class Override:
     week_start: Optional[dt.date] = None
     km: Optional[float] = None
     weekday: Optional[int] = None
+    sport: Optional[str] = None
+    minutes: Optional[float] = None
+    m: Optional[float] = None
 
     def echo(self) -> Dict[str, Any]:
         out: Dict[str, Any] = {"kind": self.kind}
-        for name in ("key", "date", "date_b", "week_start", "km", "weekday"):
+        for name in ("key", "date", "date_b", "week_start", "km", "weekday", "sport", "minutes", "m"):
             value = getattr(self, name)
             if value in (None, ""):
                 continue
@@ -950,7 +984,14 @@ def b_windows(inputs: PlanInputs, first: dt.date, rules: Mapping[str, Any]) -> T
             warnings.append({"id": "b_race_ignored", "dates": [b.date.isoformat()],
                              "detail": "a B race before week 1 or in the A-race week is not planned around"})
             continue
-        mini = tuple(b.date - dt.timedelta(days=i) for i in range(int(rules["b_mini_taper_days"]), 0, -1))
+        if not any(b_race_blocks(b.kind, sport) for sport in inputs.sports):   # v4 (step E): D5
+            warnings.append({"id": "b_race_other_sport", "dates": [b.date.isoformat()],
+                             "detail": f"a {b.kind} B race does not change the {'/'.join(inputs.sports)} sessions "
+                                       f"(hard-day spacing, D5): not planned around; block its date "
+                                       f"(blocked_dates) to keep that day free"})
+            continue
+        mini_days = (rules.get("b_race_v4") or {}).get("mini_taper_days", {}).get(b.kind, rules["b_mini_taper_days"])
+        mini = tuple(b.date - dt.timedelta(days=i) for i in range(int(mini_days), 0, -1))
         rec_days = int(rules["b_recovery_days"].get(b.kind, 6))
         recovery = tuple(b.date + dt.timedelta(days=i) for i in range(1, rec_days + 1))
         out.append(BWindow(b, mini, recovery))
@@ -958,6 +999,29 @@ def b_windows(inputs: PlanInputs, first: dt.date, rules: Mapping[str, Any]) -> T
             warnings.append({"id": "b_race_long_recovery", "dates": [b.date.isoformat()],
                              "detail": f"a full-distance triathlon: {rec_days} easy days after it"})
     return out, warnings
+
+
+def b_races_answer(windows: Sequence[BWindow]) -> List[Dict[str, Any]]:
+    """v4 (step E): the answer's "b_races" (each planned-around B race, its mini-taper and recovery days)."""
+    return [{"date": w.race.date.isoformat(), "kind": w.race.kind,
+             "mini_taper": [w.mini[0].isoformat(), w.mini[-1].isoformat()],
+             "recovery": [w.recovery[0].isoformat(), w.recovery[-1].isoformat()]} for w in windows]
+
+
+def b_race_loads(windows: Sequence[BWindow], model: "LoadModel", rules: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """v4 (step E): the acwr block's "b_races" (each B race's estimated minutes and load)."""
+    rate = model.lpm.get("all")
+    out = []
+    for bw in windows:
+        mins = b_race_minutes(bw.race, model, rules)
+        out.append({"date": bw.race.date.isoformat(), "kind": bw.race.kind, "minutes": int(round(mins)),
+                    "load": int(round(mins * rate)) if rate is not None else None})
+    return out
+
+
+def windows_for(windows: Sequence[BWindow], sport: str) -> List[BWindow]:
+    """v4 (step E): the B windows that shape `sport`'s sessions in a plan of several sports (D5, b_race_blocks)."""
+    return [w for w in windows if b_race_blocks(w.race.kind, sport)]
 
 
 def skeleton(inputs: PlanInputs, today: dt.date, rules: Mapping[str, Any], first: Optional[dt.date] = None,
@@ -2085,7 +2149,7 @@ def check_inputs(i: PlanInputs) -> None:
         raise PlanError(f"goal_time must be from {hms(lo)} to {hms(hi)}")
     for b in i.b_races:
         if b.kind not in B_RACE_KINDS:
-            raise PlanError("a B race kind must be tri_full, tri_half or run")
+            raise PlanError(TEXT_B_RACE_KIND)
     for o in i.overrides:
         if o.kind not in OVERRIDE_KINDS:
             raise PlanError("unknown override kind")
@@ -2720,6 +2784,8 @@ def b_race_minutes(b: BRace, model: LoadModel, rules: Mapping[str, Any] = RULES)
     table = rules["acwr"]["b_race_minutes"]
     if b.kind == "run" and model.run_mps:
         return float(DISTANCES["half"]) / model.run_mps / 60.0
+    if b.kind not in table:   # v4 (step E): the kinds added in 1.2
+        return float((rules.get("b_race_v4") or RULES["b_race_v4"])["minutes"][b.kind])
     return float(table[b.kind])
 
 
@@ -3424,6 +3490,9 @@ def _apply_one(weeks: List[Week], ctx: Context, edit: Override) -> Tuple[List[Di
     past = _history_refusal(edit, weeks, ctx)
     if past is not None:
         return applied, [past]
+    if edit.sport not in (None, "run") or edit.minutes is not None or edit.m is not None:   # v4 (step E)
+        return applied, [_refuse(edit, "not_for_sport", edit.sport or ("bike" if edit.minutes is not None else "swim"),
+                                 "run (this plan's sport; km)")]
     for o in (edit,):
         if o.kind == "cap_long":
             found = _run_on(weeks, o.date) if o.date is not None else (_find(weeks, o.key) if o.key else None)

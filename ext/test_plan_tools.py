@@ -186,7 +186,7 @@ class Assess(Base):
 
     def test_bad_arguments_never_echo_the_value(self):
         cases = [{"race_date": "2027-02-30"}, {"race_date": "soon secret"}, {"race_date": "2027-11-29"},
-                 {"race_distance": "ultra secret"}, {"goal_time": "fast secret"}, {"b_races": "2028-01-28:swim"},
+                 {"race_distance": "ultra secret"}, {"goal_time": "fast secret"}, {"b_races": "2028-01-28:rowing"},
                  {"b_races": "2029-01-01:run"}, {"run_days": "funday"}, {"quality_per_week": 5},
                  {"max_long_km": "x"}, {"long_run_day": "secret"}, {"rest_days": "mon,tue,wed,thu,fri,sat,sun"}]
         for case in cases:
