@@ -1744,7 +1744,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     w.sessions = sessions
     if sum(s.distance for s in sessions if s.counts) > w.target + EPS_M:
         # a small week: the fixed parts of the sessions add up past its target (never a carried day)
-        _cap_week(w, w.target, ctx, frozen=fixed)
+        _cap_week(w, w.target, ctx, frozen=fixed, keep_long=True)
     _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed)
     _easy_run_on_spare_day(w, ctx, easy_max)
     carried_ids = {id(s) for s in fixed}
@@ -3758,10 +3758,13 @@ def _cap_long_refusal(o: Override, s: Session) -> Optional[Tuple[str, Any, Any]]
     return None
 
 
-def _cap_week(w: Week, limit: Meters, ctx: Context, frozen: Sequence[Session] = ()) -> None:
+def _cap_week(w: Week, limit: Meters, ctx: Context, frozen: Sequence[Session] = (), keep_long: bool = False) -> None:
     """Cut the week to `limit` metres: easy runs first (shortest dropped below the easy minimum), then the long
     run (not below the longest run of 8 weeks... unless needed), then the quality sessions from the last. The
-    `frozen` sessions (a rebuilt week's days up to today) count but are never cut."""
+    `frozen` sessions (a rebuilt week's days up to today) count but are never cut. keep_long (a small week as
+    built, fill_week): when cutting would drop the long run whole while two quality sessions are left, the
+    last quality session goes first (warning quality_too_small). The cap_week_km override and plan_review's
+    cap keep the plain order, which plan_review's own cap of a stored week follows."""
     paces, r = ctx.paces, ctx.rules
     keep = {id(s) for s in frozen} | {id(s) for s in w.sessions if s.history}
 
@@ -3783,6 +3786,13 @@ def _cap_week(w: Week, limit: Meters, ctx: Context, frozen: Sequence[Session] = 
         long_s = next((s for s in w.sessions if s.role == "long" and id(s) not in keep), None)
         if long_s is not None:
             new_d = _floor_m(long_s.distance - excess)
+            qual = [s for s in w.sessions if s.role in QUALITY_ROLES and id(s) not in keep]
+            if new_d < easy_min and keep_long and len(qual) > 1:
+                w.sessions.remove(qual[-1])
+                ctx.warnings.append({"id": "quality_too_small", "dates": [qual[-1].date.isoformat()],
+                                     "detail": "the week is too small for a second quality session beside "
+                                               "the long run"})
+                continue
             if new_d < easy_min:
                 w.sessions.remove(long_s)
             else:

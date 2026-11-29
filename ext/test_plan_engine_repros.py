@@ -20,6 +20,9 @@ From the 1.2.0 release-candidate review (2026-11-29):
 7. Rule 11's ceiling (a free day runs no more than without the blocked dates) removed the strides run that
    place_week's Q1-as-strides fallback put on a day the unblocked week leaves empty, and the warning
    q1_to_strides still named it.
+8. A small 5K week (12 km a week, the default two quality sessions, each with 4 km of warm-up and cool-down)
+   passed its target with the long run and both sessions; the week's cap dropped the long run whole before a
+   quality session, and the weeks after grew from the smaller week, down to a peak under the athlete's km0.
 """
 
 from __future__ import annotations
@@ -430,6 +433,47 @@ class QualityToStridesWarningIsTruthful(unittest.TestCase):
                         elif w["id"] == "q1_dropped":
                             week = _week_of(plan, D.fromisoformat(w["dates"][0]))
                             self.assertNotIn("strides", [s["role"] for s in week["sessions"]], w)
+
+
+# --- 8. a small 5K week keeps its long run -------------------------------------------------------------------------
+
+class SmallWeekKeepsItsLongRun(unittest.TestCase):
+    SNAP = _snap(D(2026, 11, 29), (12,) * 8, 4.8, lt=3.0, predictions=(("5k", 1680),), runs=4)
+
+    def _plan(self, quality):
+        inp = pe.PlanInputs(race_date=D(2027, 1, 31), race_distance="5k", run_days=(1, 3, 5, 6),
+                            rest_days=(0, 2, 4), long_run_day=6, quality_per_week=quality)
+        return pe.build_plan(inp, self.SNAP, what_if_runs=False)
+
+    def test_the_second_quality_session_goes_before_the_long_run(self):
+        plan = self._plan(2)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = _week_of(plan, D(2026, 12, 28))   # target 13.5 km: was intervals + threshold, no long run
+        self.assertEqual([s["role"] for s in week["sessions"]], ["intervals", "long"])
+        self.assertIn(["2026-12-31"], [w["dates"] for w in plan["warnings"] if w["id"] == "quality_too_small"])
+
+    def test_the_weeks_after_do_not_shrink_below_km0(self):
+        two, one = self._plan(2), self._plan(1)
+        normal = [w for w in two["_check"]["weeks"] if w.kind == "normal"]
+        self.assertGreaterEqual(min(float(w.target) for w in normal), 12000.0)
+        # with room for one session only, the default two plan the weeks the one-session plan does
+        self.assertEqual([w["target_km"] for w in two["weeks"]], [w["target_km"] for w in one["weeks"]])
+
+    def test_only_the_small_week_as_built_changes_the_order(self):
+        # the cap_week_km override and plan_review's cap (which a rebuild repeats) still cut the long run first
+        plan = self._plan(2)
+        ctx = plan["_check"]["ctx"]
+        built = next(w for w in plan["_check"]["weeks"] if w.start == D(2026, 12, 28))
+        day = D(2026, 12, 31)
+        threshold = pe.make_session(pe.session_key(day), day, "threshold", pe.Meters(0.0), ctx.paces, ctx.rules,
+                                    pe.quality_work("threshold", built.target, ctx.rules))
+        sessions = sorted(built.sessions + [threshold], key=lambda s: s.date)
+        self.assertEqual([s.role for s in sessions], ["intervals", "threshold", "long"])
+        limit = pe.Meters(sum(s.distance for s in sessions if s.role != "long"))
+        for keep_long, roles in ((False, ["intervals", "threshold"]), (True, ["intervals", "long"])):
+            week = dataclasses.replace(built, sessions=list(sessions))
+            pe._cap_week(week, limit, ctx, keep_long=keep_long)
+            self.assertEqual([s.role for s in week.sessions], roles, keep_long)
 
 
 if __name__ == "__main__":

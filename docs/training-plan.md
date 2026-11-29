@@ -697,7 +697,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    plans of 10 weeks or more), peak (1 week from 8 weeks, 2 from 11), then base (4/9 of the rest) and build.
 2. Weekly km: the start (km0) is the mean of the last 4 full weeks. A normal week grows by at most 8% on
    the last normal week, counted as planned: when the easy-run cap (or the run days) holds a week below its
-   target, the next weeks grow from the km it got, not from the target. Days lost to blocked dates and fixed
+   target, the next weeks grow from the km it got, not from the target. A week whose long run and quality
+   sessions alone pass its target is cut easy runs first, then the long run, then quality; but when the cut
+   would drop the long run whole while two quality sessions are left, the second goes first (warning
+   `quality_too_small`), so a small 5K week keeps its long run. Days lost to blocked dates and fixed
    calendar sessions are not a shortfall (the week counts what it would have had without them), nor is the
    100 m rounding of each session. No weekly target goes above the peak ceiling, max(1.3 x the biggest full
    week of the last 8 weeks, km0 + 25 km); once reached it holds, deloads still apply, and the warning
