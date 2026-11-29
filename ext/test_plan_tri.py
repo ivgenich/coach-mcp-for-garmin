@@ -73,6 +73,8 @@ class ParseLegs(unittest.TestCase):
         self.assertEqual(tri.parse_legs("1.9,90,21.1"), tri.Legs(Meters(1900.0), Meters(90000.0), Meters(21100.0)))
         self.assertEqual(tri.parse_legs(" 0.75 , 20 , 5 "), tri.TRI_PRESETS["sprint"].legs)
         self.assertEqual(tri.parse_legs("3.8,180,42.195").run_m, 42195.0)
+        # whole metres stay whole (km x 1000 in binary floating point: 1.001 -> 1000.9999999999999 before)
+        self.assertEqual(tri.parse_legs("0.2,5,1.001"), tri.Legs(Meters(200.0), Meters(5000.0), Meters(1001.0)))
 
     def test_bad_shapes_have_one_plain_text(self):
         for text in ("", "1.9,90", "1.9,90,21.1,5", "1.9,,21.1", "a,b,c", "-1.9,90,21.1", "1e3,90,21.1",

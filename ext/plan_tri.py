@@ -146,7 +146,7 @@ def parse_legs(text: str) -> Legs:
             values.append(float(p))
         except ValueError:
             raise TriInputError(_LEGS_TEXT) from None
-    swim, bike, run = (v * 1000.0 for v in values)
+    swim, bike, run = (round(v * 1000.0, 1) for v in values)   # 1.001 km is 1001.0 m, not 1000.9999999999999
     return validate_legs(Legs(Meters(swim), Meters(bike), Meters(run)))
 
 
