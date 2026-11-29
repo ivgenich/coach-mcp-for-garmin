@@ -1131,5 +1131,57 @@ class AppTest120(unittest.TestCase):
         self.assertEqual(pt.calendar_window(snap, self.TODAY + dt.timedelta(days=14)), [])
 
 
+class QualityDaysLost(unittest.TestCase):
+    """Release review F1: the week layout never knew the blocked dates, so a single blocked day that held a
+    triathlon's run or bike quality slot made the planner drop the session with no word, quality_said failed and
+    the plan had no commit token (72 of 72 single-day blocks across the presets). A layout quality day under the
+    last-quality gap before the race was dropped the same way. Fictional athletes."""
+
+    SNAP = pm.sample_snapshot(D(2026, 11, 25), [30] * 8, [3] * 8, [3000] * 8)
+
+    def olympic(self, **kw):
+        return pe.build_plan(pe.PlanInputs(race_date=D(2027, 4, 25), sport="tri", race_distance="olympic",
+                                           tri_preset="olympic", **kw), self.SNAP, what_if_runs=False)
+
+    def test_a_blocked_quality_day_moves_or_is_said(self):
+        base = self.olympic()
+        self.assertTrue(base["invariants"]["ok"], base["invariants"]["failed"])
+        week = next(w for w in base["weeks"] if w["week"] == 9)
+        run_q = next(s for s in week["sessions"] if s.get("sport") is None and s["role"] in pe.QUALITY_ROLES)
+        ride_q = next(s for s in week["sessions"] if s.get("sport") == "bike" and s["role"] in pb.QUALITY_ROLES)
+        for day in (run_q["date"], ride_q["date"]):
+            with self.subTest(blocked=day):
+                plan = self.olympic(blocked_dates=(D.fromisoformat(day),))
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                self.assertFalse([s for w in plan["weeks"] for s in w["sessions"] if s["date"] == day])
+                again = next(w for w in plan["weeks"] if w["week"] == 9)
+                mp = plan["_check"]["multi"]
+                for sport, roles in ((None, pe.QUALITY_ROLES), ("bike", pb.QUALITY_ROLES)):
+                    if any(s.get("sport") == sport and s["role"] in roles for s in again["sessions"]):
+                        continue   # moved to another day of the week
+                    name = sport or "run"
+                    self.assertTrue(again["start"] in mp.layout.blocked_reduced.get(name, ())
+                                    or (name == "run" and again["start"] in mp.layout.brick_weeks), name)
+                    said = [w for w in plan["warnings"] if w["id"] in ("quality_reduced", "brick_run_quality")
+                            and again["start"] in w["dates"]]
+                    self.assertTrue(said, name)
+
+    def test_a_quality_day_too_close_to_the_race_is_said(self):
+        # a 70.3 on a Monday: the layout's run quality day of the week before is the Saturday, two days out
+        snap = pm.sample_snapshot(D(2026, 11, 25), [45.0] * 8, [10.0, 10.0, 10.0, 10.0, 0.0, 10.0, 10.0, 10.0],
+                                  [7000.0] * 6 + [1400.0, 0.0], lt_pace_s=240, ftp_w=160, swim_pace_s=90,
+                                  garmin_gap=0.1, fixed=(pe.FixedSession(D(2026, 11, 26), "swim", minutes=90.0),
+                                                         pe.FixedSession(D(2027, 1, 17), "run")))
+        inputs = pe.PlanInputs(race_date=D(2027, 1, 18), rest_days=(6,), run_days=(0, 1, 2, 3, 4, 5),
+                               long_run_day=2, sport="tri", race_distance="70.3", tri_preset="70.3",
+                               bike_days=(0, 2, 3), swim_days=(0, 2), long_swim_day=2, pool_length_m=25.0)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        lost = next(w for w in plan["warnings"] if w["id"] == "quality_dropped")
+        self.assertEqual(lost["dates"], ["2027-01-11", "2027-01-16"])
+        self.assertIn("2027-01-16 is under 3 days before the race", lost["detail"])
+        self.assertNotIn("ride", lost["detail"])   # quality_said tells the run's from the rides' by the text
+
+
 if __name__ == "__main__":
     unittest.main()

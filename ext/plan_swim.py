@@ -665,6 +665,11 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         drop = extra.pop()
         del plan[drop[0]]
         hard.discard(drop[0])
+        dropped = drop[1][:-len("_short")] if drop[1].endswith("_short") else drop[1]
+        if dropped in QUALITY_SWIMS:   # release review F1: said, not a week without a quality swim and no word
+            ctx.warnings.append({"id": "swim_quality_dropped", "dates": [w.start.isoformat()], "detail": (
+                f"week {w.number}: too small a week for the {dropped} swim beside the long swim (every swim at "
+                f"least {int(float(sr['session_min_m']))} m)")})
     n_easy = max(0, min(len(rest), n_max - len(extra)))
     for d in rest[:n_easy]:
         plan[d] = "easy"

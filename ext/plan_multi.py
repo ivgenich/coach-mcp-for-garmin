@@ -1689,6 +1689,9 @@ class MultiLayout:
         self.partial_reduced: Dict[str, List[str]] = {}   # the same in a rebuild's current week (after today)
         self.partial_long_dropped: Dict[str, List[str]] = {}
         self.tight_long_dropped: Dict[str, List[str]] = {}   # a triathlon week no layout fits with every long
+        # release review F1: the same in a week with blocked dates (their days hold no slot: _allowed)
+        self.blocked_reduced: Dict[str, List[str]] = {}
+        self.blocked_long_dropped: Dict[str, List[str]] = {}
         self.run_first: List[str] = []   # weeks whose long run is the day before the long ride (run_ride_pair)
         self.moved: Dict[str, List[str]] = {}   # weeks whose long session is not on the day asked (_asked_long_days)
         self.grid: Dict[dt.date, pe.Week] = {w.start: w for w in weeks}
@@ -1759,9 +1762,13 @@ class MultiLayout:
 
     def _allowed(self, sport: str, w: pe.Week) -> Tuple[int, ...]:
         """The weekdays of week w a slot (long or quality session) of `sport` may take: its days, not a day of
-        one of its B windows (rule 7: easy sessions only there)."""
+        one of its B windows (rule 7: easy sessions only there) nor a blocked date (release review F1: a slot
+        laid on a blocked date was dropped by the sport's planner with no word, so a single blocked day took a
+        triathlon's quality session and the plan failed quality_said)."""
         bdays = self.window_days.get(sport, set())
-        return tuple(d for d in self._allowed_days(sport, w.start) if w.start + dt.timedelta(days=d) not in bdays)
+        return tuple(d for d in self._allowed_days(sport, w.start)
+                     if w.start + dt.timedelta(days=d) not in bdays
+                     and w.start + dt.timedelta(days=d) not in self.inputs.blocked_dates)
 
     def _spec(self, w: pe.Week, q: Mapping[str, int], brick: bool,
               prev_hard: Tuple[plan_tri.FixedSession, ...], pin: Mapping[str, int],
@@ -1871,12 +1878,16 @@ class MultiLayout:
         # an anchored rebuild's current week, open only after today: what is left of it holds what fits (every
         # count may step down there and every long session drop: the week's first days are already past)
         partial = w.start <= self.opens_after
-        ladder = [s for s in order if (defaulted.get(s) or partial) and base.get(s, 0) > 0]
+        # a week with blocked dates: their days hold no slot (_allowed), so every count may step down there and
+        # every long session drop, as in a rebuild's current week (warnings quality_reduced and long_dropped
+        # name the blocked dates)
+        blocked = not partial and any(d in i.blocked_dates for d in w.days())
+        ladder = [s for s in order if (defaulted.get(s) or partial or blocked) and base.get(s, 0) > 0]
         race_at = ladder.index(i.sport) if not tri and i.sport in ladder else None
 
         def cut_key(c: Tuple[int, ...]) -> Tuple[int, ...]:
             race_cut = c[race_at] if race_at is not None else 0
-            given_cut = sum(n for s, n in zip(ladder, c) if not defaulted.get(s))   # a partial week only
+            given_cut = sum(n for s, n in zip(ladder, c) if not defaulted.get(s))   # a partial or blocked week
             return (given_cut, race_cut, sum(c), *(-x for x in c))
 
         cuts = sorted(itertools.product(*[range(base[s] + 1) for s in ladder]), key=cut_key)
@@ -1890,8 +1901,8 @@ class MultiLayout:
         drops: List[Tuple[str, ...]] = [()]
         shaped = {s for s in self.sports if self.week_of(s, w).kind == "b_race"
                   or any(w.start <= d <= w.end for d in self.window_days.get(s, ()))}
-        if shaped or partial:   # 1.2: a B week: without the long sessions of the sports the B race shapes
-            # first, then any, two, all (a rebuild's current week: in the ladder's order)
+        if shaped or partial or blocked:   # 1.2: a B week: without the long sessions of the sports the B race
+            # shapes first, then any, two, all (a rebuild's current week, a blocked one: in the ladder's order)
             longs = sorted((s for s in MULTI_RULES["ladder"] if s in self.sports),
                            key=lambda s: (s not in shaped, MULTI_RULES["ladder"].index(s)))
             drops += [(s,) for s in longs] + [c for c in itertools.combinations(longs, 2)
@@ -1951,11 +1962,12 @@ class MultiLayout:
                     if n and sport == "run" and brick_run and not partial and res.layout.brick_day is not None:
                         self.brick_weeks.append(w.start.isoformat())   # said in the answer (brick_run_quality)
                     elif n:
-                        (self.partial_reduced if partial else self.reduced).setdefault(sport, []).append(
-                            w.start.isoformat())
+                        (self.partial_reduced if partial else self.blocked_reduced if blocked
+                         else self.reduced).setdefault(sport, []).append(w.start.isoformat())
                 for sport in drop:
                     book = (self.partial_long_dropped if partial else self.support_long_dropped
-                            if sport in extra else self.tight_long_dropped if drop in tight
+                            if sport in extra else self.blocked_long_dropped if blocked
+                            else self.tight_long_dropped if drop in tight
                             else self.b_long_dropped if shaped else self.long_dropped)
                     book.setdefault(sport, []).append(w.start.isoformat())
                 return res.layout, q
@@ -2068,6 +2080,9 @@ class MultiLayout:
         hard_q = [x for x in w.quality if pe.hard_quality(x)]
         days = [d for d in q_days if ctx.runnable(d) and (ctx.inputs.race_date - d).days >= gap]
         placed: List[Tuple[str, dt.date]] = list(zip(hard_q, days))
+        lost = [d for d in q_days if d not in days][:max(0, len(hard_q) - len(placed))]
+        if lost:   # release review F1: a layout day the run cannot take is said, not a week without quality
+            ctx.warnings.append(_lost_quality_warning(w, "run", lost, ctx.inputs.race_date, gap))
         used = {d for _q, d in placed} | ({long_day} if long_day else set())
         for x in [x for x in w.quality if x == "strides"][:1]:
             spot = next((d for d in w.days() if ctx.runnable(d) and d not in used
@@ -2086,6 +2101,9 @@ class MultiLayout:
                                         "detail": _FALLBACK_TEXT["long_dropped"]})
             long_day = None
         days = [d for d in q_days if bp.rideable(d) and (bp.inputs.race_date - d).days >= gap]
+        lost = [d for d in q_days if d not in days][:max(0, len(quality) - len(days))]
+        if lost:   # release review F1: as the run's (place)
+            bp.ctx.warnings.append(_lost_quality_warning(w, "bike", lost, bp.inputs.race_date, gap))
         return long_day, list(zip(quality, days))
 
     def swim_days(self, w: pe.Week) -> Tuple[Optional[dt.date], List[dt.date]]:
@@ -2099,6 +2117,18 @@ class MultiLayout:
                 continue
             day = self.taken.setdefault(s.date, {})
             day[s.sport] = day.get(s.sport, 0) + 1
+
+
+def _lost_quality_warning(w: pe.Week, sport: str, lost: Sequence[dt.date], race_date: dt.date, gap: int
+                          ) -> Dict[str, Any]:
+    """quality_dropped for the week layout's quality days of `sport` its planner cannot take (release review
+    F1): a day under the last-quality gap before the race, or one no longer open to the sport (blocked, a rest
+    day, the calendar's). Before, the session was left out with no word and quality_said failed."""
+    what = {"run": "run quality session", "bike": "quality ride", "swim": "quality swim"}[sport]
+    why = [f"{d.isoformat()} is under {gap} days before the race" if (race_date - d).days < gap
+           else f"{d.isoformat()} is not open for it (blocked, a rest day or the calendar's)" for d in lost]
+    return {"id": "quality_dropped", "dates": [w.start.isoformat()] + [d.isoformat() for d in lost],
+            "detail": f"no {what} on the week layout's day for it: " + "; ".join(why)}
 
 
 # --- the per-sport planners (one interface) -----------------------------------------------------------------------
@@ -2694,6 +2724,14 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
             f"this week plans fewer {sport} quality sessions: the days left after today hold no day for them "
             f"with one hard session a day and the hard-day spacing")})
+    for sport, days in sorted(layout.blocked_long_dropped.items()):
+        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+            f"{len(days)} week(s) with blocked dates without a long {sport} session: the days left hold no day for "
+            f"it with one hard session a day and the hard-day spacing")})
+    for sport, days in sorted(layout.blocked_reduced.items()):
+        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+            f"{len(days)} week(s) with blocked dates plan fewer {sport} quality sessions: the days left hold no "
+            f"day for them with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.support_long_dropped.items()):
         warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
             f"{len(days)} week(s) without a long {sport} session: a supporting sport's long session yields first, "
@@ -3025,20 +3063,21 @@ def _swim_shared(planned: Sequence[pe.Session], day: dt.date, bricks: Set[dt.dat
 QUALITY_OF = {"run": frozenset(pe.QUALITY_ROLES), "bike": frozenset(pb.QUALITY_ROLES),
               "swim": frozenset(plan_swim.QUALITY_SWIMS)}
 QUALITY_GONE_WARNINGS = {
-    "run": frozenset({"quality_too_small", "brick_run_quality", "q1_dropped", "q2_dropped", "q1_to_strides"}),
+    "run": frozenset({"quality_too_small", "brick_run_quality", "q1_dropped", "q2_dropped", "q1_to_strides",
+                      "quality_dropped", "quality_dropped_easy_share"}),
     "bike": frozenset({"quality_too_small", "quality_dropped"}),
     "swim": frozenset({"swim_quality_dropped", "swim_quality_downgraded", "volume_capped"})}
 
 
 def _says_quality_gone(x: Mapping[str, Any], sport: str) -> bool:
     """Warning x says why a week has no `sport` quality session (quality_said): the sport's own ids (the run's and
-    the rides' quality_too_small told apart by their text), quality_reduced naming the sport, the load cap."""
+    the rides' quality_too_small and quality_dropped told apart by their text), quality_reduced naming the sport, the load cap."""
     wid, detail = str(x.get("id")), str(x.get("detail"))
     if wid in ("acwr_cut", "acwr_floor") or (wid == "quality_reduced" and f" {sport} " in detail):
         return True
     if wid not in QUALITY_GONE_WARNINGS[sport]:
         return False
-    if wid == "quality_too_small":
+    if wid in ("quality_too_small", "quality_dropped"):
         return ("ride" in detail) == (sport == "bike")
     if wid == "volume_capped":   # a week without swims (plan_swim.fill_week), not swims held at a cap
         return "no swim this week" in detail
@@ -3087,6 +3126,7 @@ def quality_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Ma
             if (any(d in said for d in days)
                     or (sport == "run" and w.start.isoformat() in layout.brick_weeks)
                     or any(d in layout.reduced.get(sport, ()) for d in days)
+                    or any(d in layout.blocked_reduced.get(sport, ()) for d in days)
                     or any(d in edited for d in w.days())
                     or any(f.sport == sport and f.hard and not f.own for d in w.days()
                            for f in mp.snap.fixed if f.date == d)

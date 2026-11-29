@@ -336,6 +336,14 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     long run did before. The ride's `b_race_capped` now names the B race and how, like the run's ("8 days
     before the olympic triathlon B race on 2028-04-23", "the first long ride after the ..."), and so do the
     texts for a long ride too soon after a B race and for the window's easy rides. G16 changes only in that text.
+- From the release review of the app-test fixes:
+  - One blocked date on a triathlon's run or bike quality day made the plan fail `quality_said` (no commit
+    token): the week layout did not know the blocked dates, and the sport's planner left the session out with no
+    word. The layout now puts no long or quality slot on a blocked date (the session takes another day when one
+    fits; else the week's count steps down or a long session drops, warned "week(s) with blocked dates"). A
+    layout quality day a planner still cannot take (too close to the race) warns `quality_dropped`, and a
+    quality swim a week is too small for beside its long swim warns `swim_quality_dropped`. No golden plan has
+    a blocked date.
 
 ## [1.1.3] - 2026-11-29
 

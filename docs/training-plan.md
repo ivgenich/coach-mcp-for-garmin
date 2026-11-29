@@ -493,7 +493,14 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   `long_swim_day`) holds until no layout fits with it: the last attempt searches every long day, given ones
   included, before a long session drops (warning `long_day_moved`, with the weeks). Every layout keeps these
   rules:
-  - no session on a rest day or a day its sport isn't allowed;
+  - no session on a rest day or a day its sport isn't allowed, and no long or quality slot on a blocked date. A
+    week with blocked dates may step down any quality count there (a given one last) and drop a long session
+    (warnings `quality_reduced` and `long_dropped`, "week(s) with blocked dates"). Until the 1.2.0 release review
+    the layout did not know the blocked dates: a slot laid on one was left out by its sport's planner with no
+    warning, so one blocked day on a triathlon's run or bike quality day failed `quality_said` and the plan had no
+    commit token. A layout quality day a sport's planner still cannot take (under the last-quality gap before
+    the race, or no longer open to it) warns `quality_dropped` with the day and the reason, and a quality swim a
+    week too small for it beside the long swim warns `swim_quality_dropped`;
   - at most 2 sessions a day and one per sport (a brick run counts as the run), calendar sessions included;
   - at most one hard or long session a day (a brick's ride and run count as one), with one exception
     (`plan_tri.WeekSpec.swim_share`): when no layout fits otherwise, before a session steps down or drops, a long
