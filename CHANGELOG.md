@@ -220,6 +220,9 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     the 4 km easy minimum); it keeps the distance's smallest long run, as in a plan of runs only.
   - `plan_preview(accept_changes)` on a triathlon stored inputs without `tri_preset`, `legs` and `brick_day`
     (the version's inputs could not be checked again); every input now reads back as it was stored.
+  - `plan_review_week` proposed A4's slower pace bands for the runs of a triathlon or a plan of several sports;
+    accepting it stored `easy_band_slowdown`, which such a plan refuses (its inputs could not be checked again).
+    There A4 now only cuts next week's runs, as for rides and swims.
   - A brick recorded as one Garmin multisport activity was tracked as ride `replaced` and brick run `missed`;
     it now settles both (partial under 80% of their planned minutes together).
   - The `plan_preview` description and the docs said B races are not for a plan of several sports and listed

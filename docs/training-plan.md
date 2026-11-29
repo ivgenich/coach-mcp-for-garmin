@@ -612,7 +612,9 @@ numbers as [Plan review rules v1](#plan-review-rules-v1) (`REVIEW_RULES_VERSION`
   of a week's ride time, 70% of its swim metres), and no week with more minutes or metres, a longer long
   session, more quality sessions or a new hard day than the stored version.
 - **A plan with more than one sport** is reviewed sport by sport and each change says its sport; health
-  signals (HRV, nights) propose one change per sport.
+  signals (HRV, nights) propose one change per sport. A4 only cuts next week for its runs too: slower pace
+  bands (`easy_band_slowdown`) are an input of a plan of runs only, refused in a triathlon or a plan of
+  several sports, so the review never proposes them there.
 - **What-if.** A bike or swim plan reruns its `what_if` variants: the goal +-5% (as a 5K, 10K or custom run;
   only with a goal time, the event's duration) and one quality session a week fewer and one more
   (`bike_quality`, `swim_quality`, 0 to 2). The long-run share variants stay run-only: a ride's and swim's long
@@ -1092,7 +1094,7 @@ km.
 | A2 | HRV down (7-day average 5 ms or more under the 28-day) or 3 or more nights under 6 h (`get_weekly_status` flags) | next week becomes a deload: 0.78 x this week's planned km |
 | A2 | Garmin's ACWR above 1.3 together with a mean easy-run RPE of 6 or more | the same deload; ACWR alone never triggers a change, and beside HRV or nights it is listed in `evidence.also` |
 | A3 | the week's long run missed | next week's long run at most the missed length; later long runs keep the 2 km step from it |
-| A4 | mean easy-run RPE 6 or more in this week and the week before | easy and long pace bands 3% slower (strides keep their distance), and next week's km 10% lower than in the version reviewed |
+| A4 | mean easy-run RPE 6 or more in this week and the week before | easy and long pace bands 3% slower (strides keep their distance; a plan of runs only), and next week's km 10% lower than in the version reviewed |
 | A5 | a quality session run 2% or more above its planned average speed at RPE 5 or less | advice only: a threshold retest (no session changes) |
 | A6 | pain 4 or more, or sharp pain | next week holds this week's km and its quality sessions become easy runs, with the fixed text "see a physiotherapist or doctor"; when there is nothing to hold or drop (or no next week), that advice alone (`pain_advice`, no edit) |
 | A7 | a missed week (no due km done) | next week at most 1.10 x the km of the last week that was done |

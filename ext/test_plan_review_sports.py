@@ -272,6 +272,37 @@ class Mixed(unittest.TestCase):
         self.assertEqual(a2["run"]["change_id"], pr.change_id(PID, W, "A2", "early_deload"))
 
 
+    def test_a4_slows_no_band_in_a_plan_of_several_sports(self):
+        # Re-review 1.2.0 REVIEW-1: A4 proposed easy_band for the runs of a multisport plan, and the accepted
+        # version stored easy_band_slowdown, which check_inputs refuses there (its run planner never reads it)
+        import test_plan_review as tpr
+
+        case = tpr.Review("test_a4_easy_rpe_two_weeks")
+        case.setUp()
+        for key in ("20271123-run", "20271126-run", "20271130-run", "20271203-run"):
+            case.feedback[key] = pr.Feedback(6, 0, False)
+        b = tpr.body()
+        args = (case.today, case.links, case.linked, case.runs, case.feedback, case.health)
+        self.assertIn(("A4", "easy_band"), {(c["rule"], c["kind"]) for c in pr.review_plan(PID, b, tpr.W, *args)
+                                           ["changes"]})
+        for inputs in ({"plan_sports": ["run", "swim"]}, {"sport": "tri"}, {"sport": "bike", "plan_sports":
+                                                                          ["run", "bike"]}):
+            with self.subTest(inputs=inputs):
+                out = pr.review_plan(PID, dict(b, inputs=inputs), tpr.W, *args)
+                self.assertEqual(sorted((c["rule"], c["kind"]) for c in out["changes"]), [("A4", "cut_week")])
+        rides = SportReview("test_quiet_week_has_no_change")
+        rides.setUp()
+        mixed = copy.deepcopy(b)   # rides scheduled, inputs not saying so: still no band
+        for w, extra in zip(mixed["weeks"], rides.body["weeks"]):
+            w["sessions"] = w["sessions"] + extra["sessions"]
+        self.assertFalse(pr.runs_only(mixed))
+        out = pr.review_plan(PID, mixed, tpr.W, case.today, {**case.links, **rides.links},
+                             {**case.linked, **rides.linked}, {**case.runs, **rides.acts},
+                             {**case.feedback, **rides.feedback}, case.health)
+        self.assertNotIn("easy_band", [c["kind"] for c in out["changes"]])
+        self.assertIn(("run", "cut_week"), [(c["sport"], c["kind"]) for c in out["changes"]])
+
+
 def golden(name):
     with open(os.path.join(GOLDEN_DIR, f"{name}.json"), encoding="ascii") as fh:
         return json.load(fh)["plan"]
