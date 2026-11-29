@@ -35,7 +35,7 @@ yes to its history question ([Docker](deploy-docker.md#history-search-and-traini
 |---|---|---|
 | `plan_assess` | Is the goal realistic? The last 8 weeks, the start values and a verdict for the plan `plan_preview` would build from the same arguments | Garmin |
 | `plan_preview` | The whole plan to race day, stored as a draft | Garmin, then Postgres |
-| `plan_get` | The stored draft again, without Garmin (only this account's plans) | Postgres only |
+| `plan_get` | The stored plan again, without Garmin (only this account's plans): the one with `plan_id`, else the active plan, else the draft previewed most recently | Postgres only |
 
 The arguments are plain text: `race_date` (YYYY-MM-DD), `race_distance` (`5k`, `10k`, `half`, `marathon`,
 `custom`; [Plan rules v4](#plan-rules-v4)), `distance_km` (only for `custom`: 3 to 42.195), `goal_time`
@@ -118,7 +118,8 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 `RULES_VERSION = 4` in `ext/plan_engine.py` (release 1.2.0, in progress). Rules v4 are [v3](#plan-rules-v3)
 for a run A race at any distance from 3 km to the marathon. A marathon or half plan is the same as under v3,
 byte for byte (G1-G5 keep their weeks); only its `rules_version` and `content_hash` change, so a plan stored
-under v3 says `rules_changed` until it is previewed again.
+under v3 says `rules_changed` until it is previewed again (`plan_get` shows the server's version beside the
+stored one: `stored.server_rules_version`, 1.2).
 
 `race_distance` is `5k`, `10k`, `half`, `marathon` or `custom`. A custom race gives `distance_km` from 3 to
 42.195 and follows the rules of the nearest preset: up to 7.5 km the 5K's, up to 15 km the 10K's, up to 30 km the

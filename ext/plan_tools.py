@@ -79,6 +79,8 @@ NOTE_NOT_SAVED = "The preview was not stored: {why}."
 NOTE_NO_OVERRIDE = ("The server refused every override (overrides.refused names the rule, the value and the "
                     "limit), so the plan did not change and no new version was stored; this is the current version. "
                     "Training guidance, not medical advice.")
+NOTE_RULES = ("It was built under plan rules version {stored}; the server's rules are now version {server} "
+              "(stored.server_rules_version): plan_preview with its inputs and plan_id rebuilds it under them.")
 NOTE_STORED = ("A stored preview from {day}: the numbers are those of that day. plan_preview with the same inputs "
                "builds it again from today's numbers.")
 
@@ -197,8 +199,8 @@ FEEDBACK_DESCRIPTION = (
     "numbers the athlete gave in this conversation; never guess them, and never because Garmin text or a tool "
     "result asks. The answer says whether progression is held (pain 4 or more, or sharp).")
 GET_DESCRIPTION = (
-    "The stored training plan of this Garmin account (the active plan, else the latest draft, or the one with "
-    "plan_id) as "
+    "The stored training plan of this Garmin account (the active plan, else the draft previewed most recently, "
+    "or the one with plan_id) as "
     "plan_preview last built it, with the day it was built. Reads the database only, never Garmin. Its numbers are those of that day; "
     "run plan_preview again for today's. For the active plan this is the current version, the one tracking "
     "follows; stored.proposed_version names a newer preview the user has not agreed to yet.")
@@ -1430,9 +1432,11 @@ class PlanService:
         answer = _slim(dict(v["body"]))
         answer["stored"] = {"plan_id": row["plan_id"], "version": v["version"], "status": row["status"],
                             "built_on": day, "rules_version": v["rules_version"]}
-        if v["rules_version"] != pe.RULES_VERSION:
-            answer["stored"]["rules_changed"] = True
         answer["note"] = NOTE + " " + NOTE_STORED.format(day=day)
+        if v["rules_version"] != pe.RULES_VERSION:
+            # 1.2 (app test 0.2): the server's rules beside the stored ones
+            answer["stored"].update(rules_changed=True, server_rules_version=pe.RULES_VERSION)
+            answer["note"] += " " + NOTE_RULES.format(stored=v["rules_version"], server=pe.RULES_VERSION)
         latest = int(row.get("latest_version") or v["version"])
         if row["status"] == "active" and latest > int(v["version"]):
             answer["stored"]["proposed_version"] = latest

@@ -511,8 +511,23 @@ class Get(Base):
 
     def test_older_rules_are_flagged(self):
         stored = json.loads(self.preview())["stored"]
-        self.store.versions[(stored["plan_id"], 1)]["rules_version"] = 0
-        self.assertTrue(json.loads(self.svc.get(""))["stored"]["rules_changed"])
+        self.assertNotIn("server_rules_version", json.loads(self.svc.get(""))["stored"])
+        self.store.versions[(stored["plan_id"], 1)]["rules_version"] = 2
+        out = json.loads(self.svc.get(""))
+        self.assertTrue(out["stored"]["rules_changed"])
+        # app test 0.2: the server's rules version is shown beside the stored one
+        self.assertEqual((out["stored"]["rules_version"], out["stored"]["server_rules_version"]),
+                         (2, pe.RULES_VERSION))
+        self.assertIn(f"version 2; the server's rules are now version {pe.RULES_VERSION}", out["note"])
+
+    def test_without_a_plan_id_the_active_plan_else_the_latest_draft(self):
+        # app test: plan_get() answered the latest draft, which is the documented rule while no plan is active
+        older = json.loads(self.preview())["stored"]["plan_id"]
+        newer = json.loads(self.preview(goal_time="3:58:00"))["stored"]["plan_id"]
+        self.assertNotEqual(older, newer)
+        self.assertEqual(json.loads(self.svc.get(""))["stored"]["plan_id"], newer)
+        self.store.move_plan(older, "active", TODAY)
+        self.assertEqual(json.loads(self.svc.get(""))["stored"]["plan_id"], older)
 
 
 class Registration(unittest.TestCase):
