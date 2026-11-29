@@ -1406,6 +1406,38 @@ def base_floor(ctx: Context) -> float:
     return float(ctx.rules.get("base_floor_of_km0", 0.0)) * float(ctx.km0)
 
 
+# warnings that say why a normal week is held under the start (stalled_weeks): the cap on one session, the load
+# cap, a dropped long session, blocked days
+HOLD_WARNINGS = frozenset({"volume_capped", "acwr_cut", "acwr_floor", "acwr_cap", "long_dropped",
+                           "long_swim_dropped", "no_runs_blocked", "no_rides_blocked", "no_swims_blocked"})
+
+
+def stalled_weeks(normals: Sequence[Tuple["Week", float, bool]], v0: float, ceiling: float,
+                  warnings: Sequence[Mapping[str, Any]], unit: str, exempt: Callable[["Week"], bool]) -> List[str]:
+    """growth_cap's build-up check (1.2.0 app test): normals are (week, placed, short of its target beyond the
+    rounding). A plan of 4 normal weeks or more whose normal weeks all place under 0.9 x the start (never above
+    the ceiling) fails, unless each such week that is short of its target is a calendar week (exempt) or carries
+    a warning that says why (HOLD_WARNINGS, dated in the week). A plan that never grows from a start below its
+    history (a collapsed week 1 every week after followed) cannot pass silently."""
+    if len(normals) < 4:
+        return []
+    need = 0.9 * min(v0, ceiling)
+    if max(v for _w, v, _s in normals) >= need - 1e-6:
+        return []
+    said = {(str(x.get("id")), str(d)) for x in warnings for d in x.get("dates") or []}
+
+    def explained(w: "Week") -> bool:
+        days = {d.isoformat() for d in w.days()}
+        return exempt(w) or any((h, d) in said for h in HOLD_WARNINGS for d in days)
+
+    silent = [w for w, _v, short in normals if short and not explained(w)]
+    if not silent:
+        return []
+    return [f"the normal weeks never reach the start: the biggest places {round(max(v for _w, v, _s in normals))} "
+            f"{unit} < 0.9 x {round(min(v0, ceiling))} {unit}, with no warning in week(s) "
+            + ", ".join(str(w.number) for w in silent[:5])]
+
+
 def week_base(target: float, placed: float, n_sessions: int, capacity: Optional[float]) -> Meters:
     """The km the weeks after a normal week grow from: min(target, what the plan placed), where a week with
     calendar items counts what it would have placed without them, and the 100 m rounding of each session is

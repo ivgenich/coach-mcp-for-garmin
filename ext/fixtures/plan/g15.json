@@ -135,7 +135,8 @@
     "one_run_per_day",
     "slot_matches_sport",
     "no_adjacent_hard",
-    "rest_days"
+    "rest_days",
+    "quality_said"
    ],
    "failed": [],
    "held": [],

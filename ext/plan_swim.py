@@ -1589,6 +1589,10 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
                 capped = float(sw.target) * float(sr["dose_caps"][s.role])
                 if work > capped + EPS:
                     p["easy_share"].append(f"{s.key}: {s.role} work {int(work)} m > {int(capped)} m")
+    p["growth_cap"] += pe.stalled_weeks(
+        [(w, planned(w), planned(w) < float((w.volumes.get(SPORT) or pe.SportWeek()).target) - 100.0 * max(
+            1, len(swims(w)))) for w in real if w.kind == "normal" and not w.history], float(basis["v0_m"]), ceiling,
+        ctx.warnings, "m", lambda w: calendar_share(w, ctx) > 0 or bool(w.acwr_ops) or w.start <= ctx.snapshot.today)
     add("growth_cap", p["growth_cap"])
     add("no_makeup", p["no_makeup"])
     cad: List[str] = []

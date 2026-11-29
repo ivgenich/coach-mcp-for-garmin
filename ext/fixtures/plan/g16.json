@@ -268,7 +268,8 @@
     "no_adjacent_hard",
     "rest_days",
     "b_race_day",
-    "acwr_cap"
+    "acwr_cap",
+    "quality_said"
    ],
    "failed": [],
    "held": [

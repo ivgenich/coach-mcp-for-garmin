@@ -927,6 +927,11 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             total = sum(pb.ride_seconds(s) for s in w.sessions if s.counts and s.sport == pb.SPORT)
             hard = sum(pb.quality_seconds(s) for s in w.sessions if s.counts and s.sport == pb.SPORT)
             probs["easy_share"].append(f"week {w.number}: {round(100 * (1 - hard / total))}% easy")
+    probs["growth_cap"] += pe.stalled_weeks(
+        [(w, planned_s(w) / 60.0, planned_s(w) < sw(w).target - float(br["round_s"]) * max(1, len(
+            [s for s in w.sessions if s.sport == pb.SPORT and s.counts]))) for w in real if w.kind == "normal"],
+        bp.v0 / 60.0, bp.ceiling / 60.0,
+        bp.ctx.warnings, "min", lambda w: calendar_share(bp, w) > 0 or bool(w.acwr_ops) or w.start <= bp.today)
     for k in ("growth_cap",):
         add(k, probs[k])
     cad: List[str] = []
@@ -3004,6 +3009,63 @@ def _swim_shared(planned: Sequence[pe.Session], day: dt.date, bricks: Set[dt.dat
         [(s.sport, "long" if s.role == "long" else "quality") for s in hard])
 
 
+# the quality roles of each sport (quality_said), and the warnings that say why a week has none of them
+QUALITY_OF = {"run": frozenset(pe.QUALITY_ROLES), "bike": frozenset(pb.QUALITY_ROLES),
+              "swim": frozenset(plan_swim.QUALITY_SWIMS)}
+QUALITY_GONE_WARNINGS = {
+    "run": frozenset({"quality_too_small", "brick_run_quality", "q1_dropped", "q2_dropped", "q1_to_strides"}),
+    "bike": frozenset({"quality_too_small", "quality_dropped"}),
+    "swim": frozenset({"swim_quality_dropped", "swim_quality_downgraded", "volume_capped"})}
+
+
+def _says_quality_gone(x: Mapping[str, Any], sport: str) -> bool:
+    """Warning x says why a week has no `sport` quality session (quality_said): the sport's own ids (the run's and
+    the rides' quality_too_small told apart by their text), quality_reduced naming the sport, the load cap."""
+    wid, detail = str(x.get("id")), str(x.get("detail"))
+    if wid in ("acwr_cut", "acwr_floor") or (wid == "quality_reduced" and f" {sport} " in detail):
+        return True
+    if wid not in QUALITY_GONE_WARNINGS[sport]:
+        return False
+    if wid == "quality_too_small":
+        return ("ride" in detail) == (sport == "bike")
+    if wid == "volume_capped":   # a week without swims (plan_swim.fill_week), not swims held at a cap
+        return "no swim this week" in detail
+    return True
+
+
+def quality_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mapping[str, Any]]
+                 ) -> Dict[str, Any]:
+    """The plan-wide rule quality_said (1.2.0 app test): a normal build or peak week without a quality session of
+    a sport the plan gives quality sessions to is said: a warning dated in the week (QUALITY_GONE_WARNINGS), the
+    layout's brick week or reduced week, a hard calendar session of that sport or a B race in the week. A
+    triathlon's brick weeks lost their run quality with no word before."""
+    layout = mp.layout
+    problems: List[str] = []
+    for sport in SPORT_ORDER:
+        if sport not in mp.planners:
+            continue
+        roles = QUALITY_OF[sport]
+        said = {str(d) for x in warnings if _says_quality_gone(x, sport) for d in x.get("dates") or []}
+        if not any(s.sport == sport and s.role in roles for w in merged for s in w.sessions):
+            continue   # no quality asked of the sport (bike_quality 0, a sport left easy)
+        for w in merged:
+            own = layout.week_of(sport, w)   # the sport's own grid week (its B weeks)
+            if w.history or own.kind != "normal" or own.phase not in ("build", "peak"):
+                continue
+            if any(s.sport == sport and s.role in roles for s in w.sessions):
+                continue
+            days = [d.isoformat() for d in w.days()]
+            if (any(d in said for d in days)
+                    or (sport == "run" and w.start.isoformat() in layout.brick_weeks)
+                    or any(d in layout.reduced.get(sport, ()) for d in days)
+                    or any(f.sport == sport and f.hard and not f.own for d in w.days()
+                           for f in mp.snap.fixed if f.date == d)
+                    or any(b.date in w.days() for b in mp.inputs.b_races)):
+                continue
+            problems.append(f"week {w.number}: no {sport} quality session and no warning says why")
+    return {"id": "quality_said", "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
+
+
 def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """Every rule of a multisport plan, recomputed from the sessions: each sport's own loop ("<sport>.<id>"),
     then the plan-wide ones."""
@@ -3179,10 +3241,12 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
         "inputs": echo,
         "content_hash": pe.content_hash(pe.RULES_VERSION, echo, week_list),
         "_check": {"weeks": merged, "ctx": first_ctx, "multi": mp, "basis": basis,
-                   "invariants": lambda _plan, _rules, _as_built: multi_invariants(mp, merged)},
+                   "invariants": lambda _plan, _rules, _as_built: (multi_invariants(mp, merged)
+                                                                   + [quality_said(mp, merged, _plan["warnings"])])},
     }
-    inv = [{k: v for k, v in x.items() if k != "problems"} for x in multi_invariants(mp, merged)]
     plan["warnings"] = pe._dedupe(mp.warnings)
+    inv = [{k: v for k, v in x.items() if k != "problems"}
+           for x in multi_invariants(mp, merged) + [quality_said(mp, merged, plan["warnings"])]]
     plan["invariants"] = {"ok": all(x["ok"] for x in inv), "failed": [x for x in inv if not x["ok"]],
                           "checked": [x["id"] for x in inv if not x.get("not_enforced")],
                           "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv
