@@ -479,6 +479,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the stored start of 0 m (0 min) read back as missing, so the plan grew 10% (8%) a week instead of the
     new-sport step and dropped `sport_new`. A rebuild the same day changed every week, and one two weeks later
     failed its checks (no commit token). No golden plan changes.
+  - A sprint or olympic triathlon whose ride ceiling sits a little above the longest recent ride, each normal
+    week holding the long ride only (the rest under one easy ride, the quality ride too big: `quality_too_small`),
+    failed the bike `growth_cap` build-up check (no commit token): the check took the leftover that rule 2 counts
+    as ridden for a shortfall with no warning. It now counts that credit as the weeks after do. The plans are
+    unchanged; no golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

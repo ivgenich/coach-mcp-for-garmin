@@ -251,7 +251,8 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   else the all-sport rate (warning `load_rate_fallback`).
 - **Invariants.** `growth_cap` (also: with 4 normal weeks or more, at least one places 0.9 x the start, or each
   normal week short of its target is a calendar week, a load-cap week or has a warning that says why:
-  `volume_capped`, `acwr_cut`, `long_dropped`, ...), `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`,
+  `volume_capped`, `acwr_cut`, `long_dropped`, ...; rule 2's credit, a leftover under one easy ride beside a free
+  ride day, is no shortfall there, as the weeks after count it), `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`,
   `easy_share`, `peak_ceiling`, `no_adjacent_hard`, `bands_match_roles`, `a_taper`, `last_quality`, `rest_days`,
   `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport` and `acwr_cap`, each on the
   ride numbers above.

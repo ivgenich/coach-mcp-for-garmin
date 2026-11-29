@@ -1475,5 +1475,28 @@ class BlockedHolidayWeek(unittest.TestCase):
                                 ("long_dropped", "bike")})
 
 
+class RideLeftoverIsNoStall(unittest.TestCase):
+    """Fuzz cluster B: a fictional sprint triathlete whose ride ceiling (the preset's bike share, 189 min) sits a
+    little above the longest recent ride (150 min), the start 180 min after a drop. Each normal week holds the long
+    ride only; the 39 min left are under one easy ride with a ride day free, so rule 2 (week_credit) counts them as
+    ridden and the targets hold. The bike growth_cap stall check ignored that credit and failed (no commit token);
+    the plan is the same as before the check (every such week also warns quality_too_small)."""
+
+    def test_the_credited_leftover_is_no_silent_stall(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [30.0] * 8, [5.0] * 6 + [2.0, 0.0], [2000.0] * 8)
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 3, 21), sport="tri", race_distance="sprint",
+                                           tri_preset="sprint", rest_days=(), run_days=tuple(range(7)),
+                                           long_run_day=6, swim_days=(1, 3, 5, 6), pool_length_m=25.0),
+                             snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week1 = next(w for w in plan["weeks"] if w["week"] == 1)
+        bike = week1["sports"]["bike"]
+        self.assertEqual((bike["target"], bike["planned"]), (189, 150))
+        rides = plan["_check"]["multi"].planners["bike"]
+        built = next(w for w in rides.weeks if w.number == 1)
+        self.assertAlmostEqual(pm.sw(built).credit / 60.0, 39.0, delta=1.0)
+        self.assertTrue(any(w["id"] == "quality_too_small" and w["dates"] == ["2026-11-30"] for w in plan["warnings"]))
+
+
 if __name__ == "__main__":
     unittest.main()

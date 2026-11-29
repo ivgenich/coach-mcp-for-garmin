@@ -969,8 +969,10 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             total = sum(pb.ride_seconds(s) for s in w.sessions if s.counts and s.sport == pb.SPORT)
             hard = sum(pb.quality_seconds(s) for s in w.sessions if s.counts and s.sport == pb.SPORT)
             probs["easy_share"].append(f"week {w.number}: {round(100 * (1 - hard / total))}% easy")
+    # a week's rule-2 credit (week_credit: the calendar's share, a leftover under one easy ride beside a free ride
+    # day) is no shortfall, as the chain counts it (fuzz cluster B: a sprint's 39 min beside its one long ride)
     probs["growth_cap"] += pe.stalled_weeks(
-        [(w, planned_s(w) / 60.0, planned_s(w) < sw(w).target - float(br["round_s"]) * max(1, len(
+        [(w, planned_s(w) / 60.0, planned_s(w) + sw(w).credit < sw(w).target - float(br["round_s"]) * max(1, len(
             [s for s in w.sessions if s.sport == pb.SPORT and s.counts]))) for w in real if w.kind == "normal"],
         bp.v0 / 60.0, bp.ceiling / 60.0,
         bp.ctx.warnings, "min", lambda w: calendar_share(bp, w) > 0 or bool(w.acwr_ops) or w.start <= bp.today)
