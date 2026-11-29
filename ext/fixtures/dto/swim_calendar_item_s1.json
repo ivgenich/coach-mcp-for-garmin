@@ -1,0 +1,14 @@
+{
+ "_note": "Fully synthetic values in the shape of one item of Garmin's calendar month read (calendar-service) for the pool swim spike S1 scheduled (no names or personal ids): a scheduled workout reads back with itemType workout and sportTypeKey swimming.",
+ "answer": {
+  "id": 91000101,
+  "itemType": "workout",
+  "workoutId": 91000100,
+  "date": "2026-11-28",
+  "title": "Synthetic Pool Swim",
+  "sportTypeKey": "swimming",
+  "distance": 1300.0,
+  "duration": null,
+  "isRace": false
+ }
+}

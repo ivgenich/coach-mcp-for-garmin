@@ -78,8 +78,10 @@ never call Garmin. They are not in `config/enabled-tools.txt`: the switch adds t
 
 With training plans on as well (`PLAN_TOOLS=on`, full mode only), the server also has `plan_assess`
 (is a running race goal realistic: a 5K, 10K, half, marathon or custom distance from 3 km to the marathon
-(`race_distance`, `distance_km`), for the plan the same arguments would build, B races and the dates you cannot run
-(`blocked_dates`) included), `plan_preview` (the whole plan to race day, stored as a draft) and `plan_get`
+(`race_distance`, `distance_km`), or a swim race of 0.4 to 10 km in a pool or open water (`sport` `swim`,
+`distance_km`, with `swim_days`, `long_swim_day`, `swim_quality`, `max_long_swim_m`, `swim_threshold` per 100 m
+and `pool_length` 25m, 50m or 25yd), for the plan the same arguments would build, B races and the dates you cannot
+run (`blocked_dates`) included), `plan_preview` (the whole plan to race day, stored as a draft) and `plan_get`
 (the stored draft, without Garmin). They only read: nothing is written to Garmin unless plan writes are
 on too (below). Like the history tools they are not in `config/enabled-tools.txt`.
 [Training plans](training-plan.md).

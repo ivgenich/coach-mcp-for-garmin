@@ -82,7 +82,7 @@ PREDICTION_DISTANCES: Dict[str, Meters] = {"5k": Meters(5000.0), "10k": Meters(1
                                            "half": Meters(21097.5), "marathon": Meters(42195.0)}
 B_RACE_KINDS = ("tri_full", "tri_half", "run")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-ROLES = ("easy", "strides", "long", "threshold", "intervals", "mp", "race", "b_race")
+ROLES = ("easy", "strides", "long", "threshold", "intervals", "mp", "race", "b_race", "technique")   # v4: technique (swim)
 QUALITY_ROLES = ("threshold", "intervals", "mp")
 HARD_ROLES = frozenset({"long", "threshold", "intervals", "mp", "race", "b_race"})
 OVERRIDE_KINDS = ("move", "swap", "rest", "easy", "cap_week_km", "long_run_day", "cap_km", "cap_long")
@@ -293,6 +293,16 @@ class PlanInputs:
     # v4: the A race's sport (run only so far) and a custom race's length in metres (race_distance "custom")
     sport: str = "run"
     distance_m: Optional[float] = None
+    # v4 (step C): a swim A race's own inputs (plan_swim; their defaults leave every run plan's echo unchanged):
+    # the swim days, the long-swim day, the quality swims per week (0-2), the longest long swim (m), the
+    # threshold pace (s per 100 m; None: estimated from the recent pool swims) and the training pool's length
+    # in metres (25.0, 50.0 or 22.86 for 25 yd; None: the most common pool of the recent swims, else 25 m)
+    swim_days: Tuple[int, ...] = (1, 3, 5, 6)
+    long_swim_day: int = 6
+    swim_quality: int = 2
+    max_long_swim_m: float = 4200.0
+    swim_threshold_s: Optional[float] = None
+    pool_length_m: Optional[float] = None
 
     @property
     def race_m(self) -> Meters:
@@ -333,6 +343,24 @@ class PlanInputs:
             out["sport"] = self.sport
         if self.distance_m is not None:
             out["distance_m"] = self.distance_m
+        out.update(self._swim_echo())
+        return out
+
+    def _swim_echo(self) -> Dict[str, Any]:
+        """v4 (step C): the swim inputs that are not their defaults."""
+        out: Dict[str, Any] = {}
+        if self.swim_days != (1, 3, 5, 6):
+            out["swim_days"] = [WEEKDAYS[d] for d in sorted(set(self.swim_days))]
+        if self.long_swim_day != 6:
+            out["long_swim_day"] = WEEKDAYS[self.long_swim_day]
+        if self.swim_quality != 2:
+            out["swim_quality"] = self.swim_quality
+        if self.max_long_swim_m != 4200.0:
+            out["max_long_swim_m"] = self.max_long_swim_m
+        if self.swim_threshold_s is not None:
+            out["swim_threshold_s"] = self.swim_threshold_s
+        if self.pool_length_m is not None:
+            out["pool_length_m"] = self.pool_length_m
         return out
 
 
@@ -357,6 +385,19 @@ class ActivityLoad:
     seconds: Seconds
     load: float
     meters: Meters = Meters(0.0)
+
+
+@dataclasses.dataclass(frozen=True)
+class SwimActivity:
+    """v4 (step C): one recorded swim of the recent activity list (plan_swim reads its volume, threshold pace and
+    pool from these): its day, metres, moving seconds, whether it was in a pool (lap swimming; else open water)
+    and the pool's length in metres (None: not a pool swim or not recorded)."""
+
+    date: dt.date
+    meters: float
+    moving_s: float
+    pool: bool = True
+    pool_length_m: Optional[float] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -399,6 +440,7 @@ class Snapshot:
     activity_load: Tuple[ActivityLoad, ...] = ()    # every sport, the history weeks up to today
     garmin_load: Tuple[GarminLoad, ...] = ()        # Garmin's acute/chronic on the check days
     course: Optional[Course] = None                 # the A race's course (plan_preview course_id)
+    swims: Tuple[SwimActivity, ...] = ()            # v4 (step C): every recorded swim, the history weeks up to today
 
     def prediction(self, distance: str) -> Optional[int]:
         return next((s for d, s in self.prediction_s if d == distance), None)
@@ -704,6 +746,90 @@ def make_session(key: str, date: dt.date, role: str, distance: Meters, paces: Pa
     return s
 
 
+# --- multisport: one sport's weekly volume (v4) ---------------------------------------------------------------
+# Step C (swim) adds this block in its smallest form; step B (bike) owns the shared multisport layer, and its
+# version of SportWeek and assign_targets_for wins where the two differ.
+
+@dataclasses.dataclass
+class SportWeek:
+    """One week's volume of a sport other than the run (Week.volumes), in its unit (plan_sports: "m" or "s"):
+    the target, the long session's target, the long session its step counts from (long_ref), and in a normal
+    week the volume the next weeks grow from (base)."""
+
+    target: float = 0.0
+    long_target: float = 0.0
+    long_ref: float = 0.0
+    base: float = 0.0
+    unit: str = "m"
+
+
+def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rules: Mapping[str, Any], *,
+                       start: float, ceiling: float, longest: float, race_date: dt.date,
+                       long_day: Callable[["Week"], dt.date],
+                       long_limit: Callable[["Week", float, float], float],
+                       window_factor: Callable[[dt.date], Optional[float]],
+                       place: Callable[["Week"], Tuple[float, int, float]],
+                       late_days: int, late_of_peak: float, new_step: Optional[float] = None,
+                       rounding: float = 100.0) -> Optional[dt.date]:
+    """Rule 2's weekly volumes and rule 3's long-session targets for one sport (Week.volumes[spec.sport]), with
+    the same growth, deload, B-week, taper and race-week factors as the run's (assign_targets): a normal week
+    grows from the last normal week's base by growth_max (a new sport: by new_step instead), never above
+    `ceiling`; a deload x deload_factor of it, a B week by its days' window factors, the taper and race week of
+    the peak (the race week pro rata to its days before the race, no long session). long_limit(week, target,
+    step_ref) caps a normal week's long session; a reduced week scales the peak long session so far; within
+    late_days of the race no long session above late_of_peak x the peak one. place(week) fills the week and
+    gives (the volume it counts as placed, its sessions, its long session or 0). Returns the first week the
+    ceiling held, or None."""
+    growth = 1 + float(rules["growth_max"])
+    last, peak, last_long, peak_long = float(start), 0.0, float(longest), 0.0
+    capped: Optional[dt.date] = None
+
+    def rounded(value: float) -> float:
+        return float(_floor_m(value, rounding)) if spec.unit == "m" else float(round(value))
+
+    for w in weeks:
+        sw = w.volumes.setdefault(spec.sport, SportWeek(unit=spec.unit))
+        ref_long = peak_long if peak_long > 0 else float(long_limit(w, last, last_long))
+        late = (race_date - long_day(w)).days < late_days
+        top = peak_long if peak_long > 0 else max(last_long, float(longest))
+        late_cap = top * late_of_peak if late and top > 0 else None
+        sw.long_ref = last_long if w.kind == "normal" else ref_long
+        if w.kind == "normal":
+            target = last + float(new_step) if new_step else last * growth
+            if target > ceiling:
+                target = ceiling
+                capped = capped or w.start
+            target = rounded(target)
+            long_t = float(long_limit(w, target, last_long))
+        elif w.kind == "deload":
+            w.factor = float(rules["deload_factor"])
+            target, long_t = last * w.factor, ref_long * w.factor
+        elif w.kind == "b_race":
+            factors = [window_factor(d) for d in w.days()]
+            w.factor = sum(1.0 if f is None else f for f in factors) / 7.0
+            target, long_t = last * w.factor, ref_long * w.factor
+        elif w.kind == "taper":
+            w.factor = float(rules["taper_factor"])
+            target, long_t = (peak or last) * w.factor, ref_long * w.factor
+        else:   # race week: pro rata to its days before the race, no long session
+            w.factor = float(rules["race_week_factor"])
+            target, long_t = (peak or last) * w.factor * (race_date - w.start).days / 7.0, 0.0
+        long_t = min(long_t, target)
+        if late_cap is not None:
+            long_t = min(long_t, late_cap)
+        sw.target, sw.long_target = rounded(target), rounded(long_t)
+        got, n_got, placed_long = place(w)
+        if w.kind == "normal":
+            if not (w.history and sw.base > 0):
+                sw.base = sw.target if got >= sw.target - rounding * max(1, n_got) else min(sw.target, got)
+            last = sw.base
+            peak = max(peak, sw.base)
+            if placed_long > 0 and not late:
+                last_long = placed_long
+                peak_long = max(peak_long, placed_long)
+    return capped
+
+
 # --- the plan's skeleton: weeks, phases, B windows ------------------------------------------------------------
 
 @dataclasses.dataclass
@@ -737,6 +863,8 @@ class Week:
     review_cap: Optional[Meters] = None
     review_from: Optional[dt.date] = None
     review_cut: float = 0.0
+    # v4: the week's volume of each other sport (SportWeek; empty in a run plan, so its answer keeps its bytes)
+    volumes: Dict[str, "SportWeek"] = dataclasses.field(default_factory=dict)
 
     @property
     def end(self) -> dt.date:
@@ -880,6 +1008,7 @@ class Context:
     derive_until: Optional[dt.date] = None
     born: Optional[dt.date] = None   # the day the plan counts as first built (its week grid; plan_basis stores it)
     rebuilt: bool = False            # build_plan(history=...): invariants are merged_invariants'
+    swim: Optional[Any] = None       # v4 (step C): a swim plan's plan_swim.SwimSetup (pool, threshold, speeds)
 
     def window_factor(self, day: dt.date) -> Optional[float]:
         for w in self.windows:
@@ -1865,8 +1994,10 @@ TEXT_ULTRA = ("distance_km above 42.195 is an ultra: the plan rules cover runnin
 
 
 def check_inputs(i: PlanInputs) -> None:
-    if i.sport != "run":
-        raise PlanError("sport must be run")
+    if i.sport != "run":   # v4: another sport's A race has its own planner and checks (plan_multi)
+        import plan_multi
+        plan_multi.check_inputs(i)
+        return
     if i.race_distance not in RACE_DISTANCES:
         raise PlanError("race_distance must be 5k, 10k, half, marathon or custom")
     cd = RULES["custom_distance"]
@@ -2232,6 +2363,9 @@ def plan_basis(plan: Mapping[str, Any]) -> Dict[str, Any]:
     run and the peak ceiling it was first built with, the day it counts as first built (born: a plan built on
     a Sunday whose week 1 has no Monday session is not one built on that Monday), and each week's base (normal weeks), rule-7 cut and the
     km of its ACWR-cut sessions before the cut. plan_tools stores it with the version, outside the answer."""
+    if plan["_check"].get("basis") is not None:   # v4: a plan of another sport stores its own (plan_multi)
+        own: Dict[str, Any] = plan["_check"]["basis"]()
+        return own
     ctx: Context = plan["_check"]["ctx"]
     ceiling, biggest = plan_ceiling(ctx)
     weeks: Dict[str, Any] = {}
@@ -2538,6 +2672,9 @@ def session_load(s: Session, ctx: Context) -> float:
         b = ctx.b_race_on(s.date)
         rate = model.lpm.get("all")
         return b_race_minutes(b, model, ctx.rules) * rate if b is not None and rate is not None else 0.0
+    if s.sport == "swim":   # v4 (step C): a swim's estimated minutes x the swim load per minute
+        import plan_swim
+        return plan_swim.session_load(s, ctx)
     if not s.counts or "run" not in model.lpm:
         return 0.0
     secs = session_seconds(s, ctx.paces)
@@ -3458,6 +3595,9 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                         as_built: bool = True) -> List[Dict[str, Any]]:
     """check_invariants with every problem of each rule ("problems"; the detail shows the first five)."""
     chk = plan["_check"]
+    if chk.get("invariants") is not None:   # v4: a plan of another sport checks its own rules (plan_multi)
+        own: List[Dict[str, Any]] = chk["invariants"](plan, rules, as_built)
+        return own
     weeks: List[Week] = chk["weeks"]
     ctx: Context = chk["ctx"]
     rules = rules_for(rules, ctx.inputs)
@@ -3847,6 +3987,9 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     today and today's sessions up to today are kept as stored and the rest is planned around them (rule 1);
     its B races up to today still count (rule 7); the merged plan is checked whole, and a rule only the kept
     days break is a warning (history_rule), not a failed invariant."""
+    if inputs.sport != "run":   # v4: an A race of another sport (plan_multi; run plans never get here)
+        import plan_multi
+        return plan_multi.build_multi(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
     rules = rules_for(rules, inputs)
     engine_inputs = inputs
     if history is not None:
@@ -4030,6 +4173,9 @@ def what_if(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
 def assess(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RULES) -> Dict[str, Any]:
     """plan_assess' numbers: the history, the start values and the feasibility of the goal (with the peak
     and longest run the engine would plan), and what is missing."""
+    if inputs.sport != "run":   # v4: an A race of another sport (plan_multi)
+        import plan_multi
+        return plan_multi.assess(inputs, snap, rules)
     check_inputs(inputs)
     weeks_m = list(snap.week_m)
     recent = weeks_m[-int(rules["km0_weeks"]):]

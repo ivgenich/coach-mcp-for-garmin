@@ -425,7 +425,7 @@ class KeyShape(unittest.TestCase):
                 keys = [s["key"] for s in sessions]
                 self.assertEqual(len(keys), len(set(keys)))
                 for s in sessions:   # no overrides in the golden plans: every session is on its planned day
-                    slot = {"race": "race", "b_race": "b"}.get(s["role"], "run")
+                    slot = {"race": "race", "b_race": "b"}.get(s["role"], s.get("sport") or "run")
                     self.assertEqual(s["key"], pe.session_key(dt.date.fromisoformat(s["date"]), slot))
                     self.assertTrue(ps.key_ok(s["key"], retired=False))
 

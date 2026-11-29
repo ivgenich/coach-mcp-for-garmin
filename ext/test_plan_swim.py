@@ -1,0 +1,499 @@
+"""plan_swim (plan rules v4, step C): the swim goldens G11 and G12 (ext/fixtures/plan/), the threshold estimate, the
+pool, the sessions, the swim invariants, a rebuilt swim plan, the swim DTO against spike S1's shape and the tool
+inputs. Standard library only.
+
+After a deliberate rule change, rewrite the goldens with PLAN_GOLDEN_WRITE=1 python -m unittest test_plan_swim and
+review the diff (the run goldens are test_plan_engine's).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+import json
+import os
+import unittest
+
+import plan_dto
+import plan_engine as pe
+import plan_swim
+import plan_tools as pt
+import status_common as sc
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GOLDEN_DIR = os.path.join(HERE, "fixtures", "plan")
+DTO_DIR = os.path.join(HERE, "fixtures", "dto")
+D = dt.date
+TODAY = D(2027, 11, 24)
+
+
+def swim_snapshot(today, weeks, pool_m=25.0, pace_s=115.0, open_water=False, gap=0.03, lpm=0.9):
+    """Recorded swims for the full weeks before today's (each week: metres on Tue, Thu and Sun; 0: none) at pace_s
+    per 100 m of moving time in a pool of pool_m (open_water: every swim in open water), the activity list's
+    loads (lpm per minute, gap None: no training load) and Garmin's acute/chronic on the check days (the model's
+    ratio raised by gap x chronic). Fictional test data."""
+    swims, acts = [], []
+    first = pe.monday(today) - dt.timedelta(days=7 * len(weeks))
+    for i, week in enumerate(weeks):
+        start = first + dt.timedelta(days=7 * i)
+        for off, m in zip((1, 3, 6), week):
+            if not m:
+                continue
+            day = start + dt.timedelta(days=off)
+            pool = not open_water
+            secs = m / 100.0 * pace_s
+            swims.append(pe.SwimActivity(day, float(m), secs, pool, pool_m if pool else None))
+            if gap is not None:
+                acts.append(pe.ActivityLoad(day, "swim", pe.Seconds(secs * 1.15), round(secs * 1.15 / 60 * lpm, 1),
+                                            pe.Meters(float(m))))
+    garmin = []
+    if gap is not None:
+        daily = {}
+        for a in acts:
+            daily[a.date] = daily.get(a.date, 0.0) + a.load
+        for back in pe.RULES["acwr"]["check_days_ago"]:
+            day = today - dt.timedelta(days=int(back))
+            acute = sum(daily.get(day - dt.timedelta(days=k), 0.0) for k in range(7))
+            chronic = sum(daily.get(day - dt.timedelta(days=k), 0.0) for k in range(28)) / 4
+            if chronic > 0:
+                garmin.append(pe.GarminLoad(day, round(acute + gap * chronic, 1), round(chronic, 1)))
+    return pe.Snapshot(today=today, swims=tuple(swims), activity_load=tuple(acts), garmin_load=tuple(garmin))
+
+
+G11_WEEKS = [(2200, 2500, 2800), (2000, 2600, 3000), (2400, 2400, 2800), (2200, 2800, 3000),
+             (2000, 2500, 2600), (2400, 2600, 3200), (2200, 2700, 3000), (2400, 2800, 3200)]
+G12_WEEKS = [(1400, 1500, 1600), (1200, 1600, 1500), (1500, 1400, 1700), (1300, 1600, 1600),
+             (1400, 1500, 1500), (1600, 1500, 1700), (1300, 1700, 1600), (1500, 1600, 1800)]
+
+
+def swim_inputs(race, distance_m, **kw):
+    return pe.PlanInputs(race_date=race, race_distance="custom", distance_m=distance_m, sport="swim", **kw)
+
+
+GOLDEN = {
+    "G11": {
+        "note": ("A 3.8 km swim (the full-distance triathlon's swim, as an A race on its own) in 16 weeks from about 8 km "
+                 "a week (three pool swims, longest 3.2 km) in a 25 m pool: the threshold pace estimated from the "
+                 "recent pool swims (1:52/100 m), technique and threshold in base, threshold and intervals in build "
+                 "and peak, long swims held at 4.1 km (the race x 1.1), the volume held at the peak ceiling, a "
+                 "two-week taper. Fictional sample numbers; the load model tracks Garmin, so the ratio is enforced."),
+        "inputs": swim_inputs(D(2028, 3, 19), 3800.0, goal_time_s=3600 + 15 * 60),
+        "snapshot": swim_snapshot(TODAY, G11_WEEKS),
+    },
+    "G12": {
+        "note": ("A 1.5 km swim in 11 weeks from about 4.5 km a week, trained in a 25 yd pool (sets in yards, steps "
+                 "in metres: multiples of 22.86 m), recent swims all in open water, so no threshold pace (swim_threshold "
+                 "missing: sessions carry distance, structure and RPE only); one quality swim a week, swim days "
+                 "mon/wed/fri/sun; no recorded training load, so the planned ratio is only reported. Fictional "
+                 "sample numbers."),
+        "inputs": swim_inputs(D(2028, 2, 6), 1500.0, swim_days=(0, 2, 4, 6), rest_days=(1, 5), run_days=(0, 2, 3, 4, 6),
+                              swim_quality=1, pool_length_m=22.86),
+        "snapshot": swim_snapshot(TODAY, G12_WEEKS, pool_m=22.86, pace_s=128.0, open_water=True, gap=None),
+    },
+}
+
+
+def golden_path(name):
+    return os.path.join(GOLDEN_DIR, f"{name.lower()}.json")
+
+
+def build(name):
+    case = GOLDEN[name]
+    return pe.build_plan(case["inputs"], case["snapshot"])
+
+
+def _write_golden():
+    for name, case in GOLDEN.items():
+        doc = {"name": name, "note": case["note"], "plan": pe.plan_answer(build(name))}
+        with open(golden_path(name), "w", encoding="ascii") as fh:
+            json.dump(doc, fh, indent=1, sort_keys=True, ensure_ascii=True)
+            fh.write("\n")
+
+
+if os.environ.get("PLAN_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step
+    _write_golden()
+
+
+def swims(plan):
+    return [s for w in plan["weeks"] for s in w["sessions"] if s.get("sport") == "swim" and s["role"] != "race"]
+
+
+def leaves(steps, times=1):
+    for st in steps:
+        if st["type"] == "repeat":
+            yield from leaves(st["steps"], times * st["times"])
+        else:
+            yield st, times
+
+
+class SwimGoldens(unittest.TestCase):
+    def test_each_golden_plan_is_rebuilt_byte_for_byte(self):
+        for name in GOLDEN:
+            with self.subTest(plan=name):
+                with open(golden_path(name), encoding="ascii") as fh:
+                    stored = json.load(fh)
+                plan = pe.plan_answer(build(name))
+                self.assertEqual(stored["plan"]["content_hash"], plan["content_hash"])
+                self.assertEqual(stored["plan"], json.loads(json.dumps(plan)))
+
+    def test_every_golden_plan_passes_every_invariant(self):
+        for name in GOLDEN:
+            with self.subTest(plan=name):
+                plan = build(name)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                self.assertIn("no_adjacent_hard", plan["invariants"]["checked"])
+                self.assertIn("one_session_per_sport_per_day", plan["invariants"]["checked"])
+
+    def test_g11_shape(self):
+        plan = pe.plan_answer(build("G11"))
+        self.assertEqual(plan["race"]["sport"], "swim")
+        self.assertEqual(plan["inputs"]["sport"], "swim")
+        self.assertEqual(plan["start"]["swim_threshold_source"], "estimate")
+        self.assertEqual(plan["start"]["pool"], {"length": 25.0, "unit": "m"})
+        self.assertIn("swim_threshold_estimated", [a["id"] for a in plan["assumptions"]])
+        self.assertTrue(plan["acwr"]["enforced"])
+        longs = [s for s in swims(plan) if s["role"] == "long"]
+        self.assertTrue(longs)
+        self.assertLessEqual(max(s["m"] for s in longs), 4180)
+        race = D(2028, 3, 19)
+        peak = max(s["m"] for s in longs)
+        self.assertTrue(all((race - D.fromisoformat(s["date"])).days >= 14 for s in longs if s["m"] == peak))
+        roles = {s["role"] for s in swims(plan)}
+        self.assertEqual(roles, {"easy", "technique", "threshold", "intervals", "long"})
+        for s in swims(plan):
+            work = [(st, t) for st, t in leaves(s["steps"]) if st["type"] == "interval" and st.get("speed_mps")]
+            if s["role"] == "threshold":
+                reps = next(st for st in s["steps"] if st["type"] == "repeat")
+                self.assertTrue(8 <= reps["times"] <= 15)
+                self.assertEqual(reps["steps"][0]["distance_m"], 100)
+                self.assertIn(reps["steps"][1]["time_s"], (10, 15))
+                self.assertTrue(work and s["pace_100m"])
+                self.assertTrue(s["hard_or_long"])
+            elif s["role"] == "intervals":
+                reps = next(st for st in s["steps"] if st["type"] == "repeat")
+                self.assertTrue(8 <= reps["times"] <= 12)
+                self.assertIn(reps["steps"][0]["distance_m"], (50, 100))
+            else:
+                self.assertEqual(work, [])   # easy, technique and long carry no pace target
+                self.assertEqual(s["hard_or_long"], s["role"] == "long")
+            self.assertEqual(s["pool"], {"length": 25.0, "unit": "m"})
+            self.assertIn("rpe", s)
+        weeks = [w for w in plan["weeks"] if w["kind"] != "week0"]
+        self.assertEqual([w["phase"] for w in weeks][-2:], ["taper", "race"])
+        self.assertEqual(plan["summary"]["peak_m"], max(w["sports"]["swim"]["planned"] for w in weeks))
+
+    def test_g12_shape_yards_and_no_threshold(self):
+        plan = pe.plan_answer(build("G12"))
+        self.assertIn("swim_threshold", plan["missing"])
+        self.assertIsNone(plan["start"]["swim_threshold"])
+        self.assertEqual(plan["start"]["pool"], {"length": 25.0, "unit": "yd"})
+        self.assertFalse(plan["acwr"]["enforced"])
+        for s in swims(plan):
+            self.assertIsNone(s["pace_100m"])
+            self.assertIn(s["rpe"], ("3-4", "4-5", "7", "8"))
+            for st, _t in leaves(s["steps"]):
+                self.assertNotIn("speed_mps", st)
+                if "distance_m" in st:
+                    self.assertAlmostEqual(st["distance_m"] / 22.86, round(st["distance_m"] / 22.86), places=6)
+                    self.assertEqual(st["distance_yd"] % 25, 0)
+            self.assertIn(" yd ", s["structure"] + " ")
+            self.assertNotIn(" m ", s["structure"] + " ")
+        quality = [s for s in swims(plan) if s["role"] in ("threshold", "intervals")]
+        self.assertTrue(quality)
+        days = {D.fromisoformat(s["date"]).weekday() for s in swims(plan)}
+        self.assertLessEqual(days, {0, 2, 4, 6})
+
+
+class Threshold(unittest.TestCase):
+    def swim(self, days_ago, meters, pace, pool=True):
+        return pe.SwimActivity(TODAY - dt.timedelta(days=days_ago), meters, meters / 100 * pace, pool,
+                               25.0 if pool else None)
+
+    def test_median_of_the_three_fastest_pool_swims_times_097(self):
+        swims_ = [self.swim(3, 1500, 120), self.swim(5, 2000, 110), self.swim(9, 1000, 100), self.swim(12, 900, 130),
+                  self.swim(14, 3000, 105), self.swim(20, 500, 80), self.swim(22, 2000, 70, pool=False),
+                  self.swim(70, 2000, 90)]
+        pace, used = plan_swim.estimate_threshold(swims_, TODAY)
+        # pool swims of 800 m or more in 8 weeks: 120, 110, 100, 130, 105; fastest three 100, 105, 110 -> 105 x 0.97
+        self.assertEqual((pace, used), (round(105 * 0.97), 5))
+
+    def test_fewer_than_two_pool_swims_give_none(self):
+        self.assertEqual(plan_swim.estimate_threshold([self.swim(3, 1500, 120)], TODAY), (None, 1))
+        self.assertEqual(plan_swim.estimate_threshold([self.swim(3, 1500, 120, pool=False)] * 4, TODAY), (None, 0))
+
+    def test_the_input_overrides_the_estimate(self):
+        inputs = dataclasses.replace(GOLDEN["G11"]["inputs"], swim_threshold_s=100.0)
+        plan = pe.plan_answer(pe.build_plan(inputs, GOLDEN["G11"]["snapshot"], what_if_runs=False))
+        self.assertEqual((plan["start"]["swim_threshold"], plan["start"]["swim_threshold_source"]), ("1:40", "input"))
+        self.assertNotIn("swim_threshold_estimated", [a["id"] for a in plan["assumptions"]])
+        t = next(s for s in swims(plan) if s["role"] == "threshold")
+        self.assertEqual(t["pace_100m"], "1:38-1:42")
+
+    def test_common_pool(self):
+        s = [pe.SwimActivity(TODAY, 1000, 1200, True, 22.9), pe.SwimActivity(TODAY, 1000, 1200, True, 22.86),
+             pe.SwimActivity(TODAY, 1000, 1200, True, 50.0), pe.SwimActivity(TODAY, 1000, 1200, False, None)]
+        self.assertEqual(plan_swim.common_pool(s), 22.86)
+        self.assertIsNone(plan_swim.common_pool(s[3:]))
+
+
+class Rules(unittest.TestCase):
+    def plan(self, inputs=None, snap=None, **kw):
+        inputs = inputs or dataclasses.replace(GOLDEN["G11"]["inputs"], **kw)
+        return pe.build_plan(inputs, snap or GOLDEN["G11"]["snapshot"], what_if_runs=False)
+
+    def assert_ok(self, plan):
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+    def test_a_new_swimmer_starts_at_2000_m_and_grows_500_a_week(self):
+        snap = swim_snapshot(TODAY, [(500, 0, 0)] * 8)
+        plan = self.plan(snap=snap)
+        self.assert_ok(plan)
+        self.assertIn("sport_new", [w["id"] for w in plan["warnings"]])
+        normal = [w["sports"]["swim"]["target"] for w in plan["weeks"] if w["kind"] == "normal"]
+        self.assertEqual(normal[:3], [2500, 3000, 3500])
+
+    def test_the_all_sport_rate_when_no_swim_has_a_load(self):
+        snap = GOLDEN["G11"]["snapshot"]
+        acts = tuple(dataclasses.replace(a, sport="run") for a in snap.activity_load)
+        plan = self.plan(snap=dataclasses.replace(snap, activity_load=acts))
+        self.assert_ok(plan)
+        self.assertIn("load_rate_fallback", [w["id"] for w in plan["warnings"]])
+
+    def test_hard_swims_space_only_against_swims(self):
+        # D5: a fixed hard run on the day before a planned threshold swim does not move it; a fixed hard swim does
+        base = pe.plan_answer(self.plan())
+        t = next(s for s in swims(base) if s["role"] == "threshold" and s["date"] > "2028-01-01")
+        day = D.fromisoformat(t["date"])
+        snap = GOLDEN["G11"]["snapshot"]
+        run = dataclasses.replace(snap, fixed=(pe.FixedSession(day - dt.timedelta(days=1), "run", True, False, 60.0),))
+        plan = pe.plan_answer(self.plan(snap=run))
+        self.assertIn(t["date"], [s["date"] for s in swims(plan) if s["role"] == "threshold"])
+        swim = dataclasses.replace(snap, fixed=(pe.FixedSession(day - dt.timedelta(days=1), "swim", True, False, 60.0),))
+        p2 = self.plan(snap=swim)
+        self.assert_ok(p2)
+        self.assertNotIn(t["date"], [s["date"] for s in swims(pe.plan_answer(p2)) if s["hard_or_long"]])
+
+    def test_blocked_dates_and_b_race(self):
+        plan = self.plan(blocked_dates=(D(2027, 12, 14), D(2027, 12, 16)),
+                         b_races=(pe.BRace(D(2028, 2, 6), "tri_half"),))
+        self.assert_ok(plan)
+        ans = pe.plan_answer(plan)
+        dates = {s["date"] for s in swims(ans)}
+        self.assertFalse({"2027-12-14", "2027-12-16", "2028-02-06"} & dates)
+        window = {d.isoformat() for w in plan["_check"]["ctx"].windows for d in w.days()}
+        self.assertTrue(all(s["role"] in ("easy", "technique") for s in swims(ans) if s["date"] in window))
+        self.assertIn("2028-02-06-b".replace("-b", ""), [s["date"] for w in ans["weeks"] for s in w["sessions"]
+                                                         if s["role"] == "b_race"])
+
+    def test_every_mutated_invariant_fails(self):
+        plan = self.plan()
+        weeks = plan["_check"]["weeks"]
+        w = next(x for x in weeks if x.kind == "normal" and any(s.role == "threshold" for s in x.sessions))
+        t = next(s for s in w.sessions if s.role == "threshold")
+        nxt = t.date + dt.timedelta(days=1)
+        moved = dataclasses.replace(next(s for s in w.sessions if s.role == "long"), date=nxt, key=t.key + "x")
+        w.sessions.append(moved)
+        failed = {i["id"] for i in pe.check_invariants(plan) if not i["ok"]}
+        self.assertTrue({"no_adjacent_hard", "long_step"} <= failed or "no_adjacent_hard" in failed, failed)
+        w.sessions.remove(moved)
+        w.sessions.append(dataclasses.replace(t, key=t.key))
+        failed = {i["id"] for i in pe.check_invariants(plan) if not i["ok"]}
+        self.assertIn("one_session_per_sport_per_day", failed)
+
+    def test_inputs_are_checked(self):
+        base = GOLDEN["G11"]["inputs"]
+        for kw in ({"distance_m": 300.0}, {"distance_m": 12000.0}, {"swim_days": (0,), "rest_days": (0,)},
+                   {"swim_quality": 3}, {"max_long_swim_m": 5000.0}, {"swim_threshold_s": 30.0},
+                   {"pool_length_m": 33.0}, {"goal_time_s": 60}, {"easy_band_slowdown": 0.05}):
+            with self.subTest(kw=kw):
+                with self.assertRaises(pe.PlanError):
+                    pe.check_inputs(dataclasses.replace(base, **kw))
+        with self.assertRaises(pe.PlanError):
+            pe.check_inputs(dataclasses.replace(base, sport="rowing"))
+
+    def test_overrides_are_refused_for_swim_plans(self):
+        plan = self.plan(overrides=(pe.Override("rest", date=D(2027, 12, 14)),))
+        self.assertEqual([r["rule"] for r in plan["overrides"]["refused"]], ["not_for_sport"])
+        self.assert_ok(plan)
+
+    def test_assess(self):
+        a = pe.assess(GOLDEN["G11"]["inputs"], GOLDEN["G11"]["snapshot"])
+        self.assertEqual(a["kind"], "plan_assessment")
+        self.assertEqual(a["avg_m_4w"], 7900)
+        self.assertEqual(a["swim_threshold_source"], "estimate")
+        plan = pe.plan_answer(build("G11"))
+        self.assertEqual(a["projected_peak_m"], plan["summary"]["peak_m"])
+        self.assertEqual(a["feasibility"]["verdict"], plan["feasibility"]["verdict"])
+        late = dataclasses.replace(GOLDEN["G11"]["inputs"], race_date=TODAY + dt.timedelta(days=2))
+        self.assertTrue(any(m.startswith("plan: ") for m in pe.assess(late, GOLDEN["G11"]["snapshot"])["missing"]))
+
+    def test_a_rebuilt_swim_plan_keeps_its_past(self):
+        later = TODAY + dt.timedelta(days=17)   # a Friday in week 2
+        # (no Garmin load on the check days: the fictional history ends before the first build, so the ratio cap
+        # would cut the rebuilt weeks for a missing history, not for the rule tested here)
+        snap = dataclasses.replace(GOLDEN["G11"]["snapshot"], today=later, garmin_load=())
+        first = pe.build_plan(GOLDEN["G11"]["inputs"], dataclasses.replace(snap, today=TODAY),
+                              what_if_runs=False)
+        body = pe.plan_answer(first)
+        body["basis"] = pe.plan_basis(first)
+        again = pt.build_rebuilt(GOLDEN["G11"]["inputs"], snap, body)
+        self.assertTrue(again["invariants"]["ok"], again["invariants"]["failed"])
+        ans = pe.plan_answer(again)
+        old = {w["start"]: w for w in body["weeks"]}
+        new = {w["start"]: w for w in ans["weeks"]}
+        self.assertEqual(new["2027-11-29"], old["2027-11-29"])   # week 1 ended: kept as stored
+        kept = [s for s in old["2027-12-06"]["sessions"] if s["date"] <= later.isoformat()]
+        self.assertEqual([s for s in new["2027-12-06"]["sessions"] if s["date"] <= later.isoformat()], kept)
+        # the chain goes on from the stored start: the next weeks' targets are the first build's
+        self.assertEqual(new["2027-12-20"]["sports"], old["2027-12-20"]["sports"])
+
+
+class SwimDto(unittest.TestCase):
+    def load(self, name):
+        with open(os.path.join(DTO_DIR, name), encoding="ascii") as fh:
+            return json.load(fh)["answer"]
+
+    def test_the_dto_has_spike_s1s_shape(self):
+        s1 = self.load("swim_pool_workout_s1.json")
+        plan = pe.plan_answer(build("G11"))
+        t = next(s for s in swims(plan) if s["role"] == "threshold")
+        dto = plan_dto.workout_dto(t)
+        self.assertEqual(dto["sportType"], s1["sportType"])
+        self.assertEqual(dto["workoutSegments"][0]["sportType"], s1["sportType"])
+        for where in (dto, dto["workoutSegments"][0]):
+            self.assertEqual((where["poolLength"], where["poolLengthUnit"]), (s1["poolLength"], s1["poolLengthUnit"]))
+        self.assertEqual(dto["estimatedDistanceInMeters"], float(t["m"]))
+        s1_rep = s1["workoutSegments"][0]["workoutSteps"][1]
+        rep = next(st for st in dto["workoutSegments"][0]["workoutSteps"] if st["type"] == "RepeatGroupDTO")
+        work, rest = rep["workoutSteps"]
+        for key in ("stepType", "endCondition", "targetType", "strokeType"):
+            self.assertEqual(work[key], s1_rep["workoutSteps"][0][key], key)
+        for key in ("stepType", "endCondition", "targetType"):
+            self.assertEqual(rest[key], s1_rep["workoutSteps"][1][key], key)
+        self.assertNotIn("strokeType", rest)
+        self.assertLess(work["targetValueOne"], work["targetValueTwo"])   # slower first, as S1
+        self.assertEqual(sum(sc.step_distance_m({"endCondition": st["endCondition"],
+                                                  "endConditionValue": st["endConditionValue"]}) or 0.0
+                             for st in s1["workoutSegments"][0]["workoutSteps"][:1]), 200.0)
+        self.assertEqual(plan_dto.step_value_problems(dto), [])
+        self.assertRegex(plan_dto.render(dto), r"^Coach Threshold swim: [0-9]+ m warmup")
+        self.assertIn("/100 m", plan_dto.render(dto))
+
+    def test_a_yard_pool_dto(self):
+        yards = self.load("../units/pool_workout_yards.json")
+        plan = pe.plan_answer(build("G12"))
+        e = next(s for s in swims(plan) if s["role"] == "easy")
+        dto = plan_dto.workout_dto(e)
+        self.assertEqual((dto["poolLength"], dto["poolLengthUnit"]), (yards["poolLength"], yards["poolLengthUnit"]))
+        self.assertIn(" yd ", plan_dto.render(dto))
+        total = 0.0
+
+        def walk(steps, times=1):
+            nonlocal total
+            for st in steps:
+                if st["type"] == "RepeatGroupDTO":
+                    walk(st["workoutSteps"], times * st["numberOfIterations"])
+                else:
+                    total += (sc.step_distance_m(st) or 0.0) * times
+        walk(dto["workoutSegments"][0]["workoutSteps"])
+        self.assertAlmostEqual(total, dto["estimatedDistanceInMeters"], delta=1.0)
+
+    def test_the_calendar_reads_a_swim_back_as_a_swim(self):
+        item = self.load("swim_calendar_item_s1.json")
+        self.assertEqual((item["itemType"], sc.sport_group(item["sportTypeKey"])), ("workout", "swim"))
+
+
+class ToolInputs(unittest.TestCase):
+    def test_swim_arguments(self):
+        i = pt.plan_inputs(TODAY, "2028-03-19", sport="swim", distance_km="3.8", swim_threshold="1:45",
+                           pool_length="25yd", swim_days="tue,thu,sat", long_swim_day="sat", swim_quality="1",
+                           max_long_swim_m="3000", goal_time="1:15:00")
+        self.assertEqual((i.sport, i.race_distance, i.distance_m, i.swim_threshold_s, i.pool_length_m),
+                         ("swim", "custom", 3800.0, 105.0, 22.86))
+        self.assertEqual((i.swim_days, i.long_swim_day, i.swim_quality, i.max_long_swim_m), ((1, 3, 5), 5, 1, 3000.0))
+        self.assertEqual(pt.plan_inputs(TODAY, "2028-03-19", sport="swim", distance_km="1500m").distance_m, 1500.0)
+        rest = pt.plan_inputs(TODAY, "2028-03-19", sport="swim", distance_km="2", rest_days="tue")
+        self.assertEqual(rest.swim_days, (3, 5, 6))
+
+    def test_a_stored_echo_gives_the_same_swim_inputs(self):
+        import plan_review as pr
+
+        full = dataclasses.replace(GOLDEN["G12"]["inputs"], swim_threshold_s=105.0, max_long_swim_m=3000.0,
+                                   long_swim_day=4)
+        self.assertEqual(pr.inputs_from_echo(json.loads(json.dumps(full.echo()))), full)
+        self.assertEqual(pr.inputs_from_echo(GOLDEN["G11"]["inputs"].echo()), GOLDEN["G11"]["inputs"])
+
+    def test_bad_swim_arguments(self):
+        cases = [{"distance_km": ""}, {"distance_km": "0.2"}, {"distance_km": "secret"}, {"pool_length": "33m"},
+                 {"swim_threshold": "fast"}, {"swim_quality": "x"}, {"race_distance": "half"},
+                 {"course_id": "42"}, {"max_long_swim_m": "9000"}, {"swim_days": "mon", "rest_days": "mon"}]
+        for kw in cases:
+            with self.subTest(kw=kw):
+                args = {"sport": "swim", "distance_km": "3.8", **kw}
+                with self.assertRaises(pt.BadInput) as cm:
+                    pt.plan_inputs(TODAY, "2028-03-19", **args)
+                self.assertNotIn("secret", str(cm.exception))
+        with self.assertRaises(pt.BadInput):
+            pt.plan_inputs(TODAY, "2028-03-19", swim_days="mon")   # a run plan takes no swim argument
+        with self.assertRaises(pt.BadInput):
+            pt.plan_inputs(TODAY, "2028-03-19", sport="rowing")
+
+    def test_swim_activities_from_the_activity_list(self):
+        acts = [
+            {"activityType": {"typeKey": "lap_swimming"}, "startTimeLocal": "2027-11-20 07:00:00", "distance": 2000.0,
+             "duration": 2700.0, "movingDuration": 2400.0, "poolLength": 2500.0,
+             "unitOfPoolLength": {"unitId": 1, "unitKey": "meter", "factor": 100.0}, "activityName": "IGNORE"},
+            {"activityType": {"typeKey": "lap_swimming"}, "startTimeLocal": "2027-11-18 07:00:00", "distance": 1828.8,
+             "duration": 2500.0, "poolLength": 2286.0,
+             "unitOfPoolLength": {"unitId": 3, "unitKey": "yard", "factor": 91.44}},
+            {"activityType": {"typeKey": "open_water_swimming"}, "startTimeLocal": "2027-11-16 07:00:00",
+             "distance": 3000.0, "duration": 3600.0},
+            {"activityType": {"typeKey": "running"}, "startTimeLocal": "2027-11-16 07:00:00", "distance": 9000.0,
+             "duration": 3000.0},
+            {"activityType": {"typeKey": "lap_swimming"}, "startTimeLocal": "2026-01-01 07:00:00", "distance": 900.0,
+             "duration": 900.0},
+        ]
+        out = pt.swim_activities(acts, TODAY)
+        self.assertEqual([(s.date.isoformat(), s.meters, s.moving_s, s.pool, s.pool_length_m) for s in out], [
+            ("2027-11-16", 3000.0, 3600.0, False, None), ("2027-11-18", 1828.8, 2500.0, True, 22.86),
+            ("2027-11-20", 2000.0, 2400.0, True, 25.0)])
+
+
+class SwimPreview(unittest.TestCase):
+    def test_preview_stores_and_renders_a_swim_plan(self):
+        import asyncio
+
+        import plan_store as ps
+        from test_plan_tools import FakeClient, default_data
+
+        data = default_data()
+        first = pe.monday(TODAY) - dt.timedelta(days=56)
+        for week in range(8):
+            for off, m in ((1, 2200), (3, 2600), (6, 3000)):
+                day = first + dt.timedelta(days=7 * week + off)
+                data["activities"].append({"activityType": {"typeKey": "lap_swimming"}, "distance": float(m),
+                                           "duration": m / 100 * 125.0, "movingDuration": m / 100 * 115.0,
+                                           "activityTrainingLoad": m / 100 * 1.8, "poolLength": 2500.0,
+                                           "unitOfPoolLength": {"unitKey": "meter", "factor": 100.0},
+                                           "startTimeLocal": f"{day.isoformat()} 07:00:00"})
+        client = FakeClient(data)
+        store = ps.MemoryPlanStore()
+        store.meta[ps.META_ACCOUNT] = store.account_fp("123456")
+        svc = pt.PlanService(lambda: client, lambda: store, lambda: TODAY)
+        out = json.loads(asyncio.run(svc.preview(race_date="2028-03-19", sport="swim", distance_km="3.8")))
+        self.assertEqual(out["kind"], "training_plan")
+        self.assertEqual(out["race"]["sport"], "swim")
+        self.assertEqual(out["start"]["pool"], {"length": 25.0, "unit": "m"})
+        self.assertTrue(out["window"])
+        self.assertTrue(all(w["workout"].startswith("Coach ") and "swim" in w["workout"].lower()
+                            for w in out["window"]))
+        self.assertTrue(out["stored"]["changed"])
+        again = json.loads(asyncio.run(svc.preview(race_date="2028-03-19", sport="swim", distance_km="3.8",
+                                                   plan_id=out["stored"]["plan_id"])))
+        self.assertEqual(again["content_hash"], out["content_hash"])
+        assessed = json.loads(asyncio.run(svc.assess(race_date="2028-03-19", sport="swim", distance_km="3.8")))
+        self.assertEqual(assessed["projected_peak_m"], out["summary"]["peak_m"])
+
+
+if __name__ == "__main__":
+    unittest.main()
