@@ -224,7 +224,8 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     accepting it stored `easy_band_slowdown`, which such a plan refuses (its inputs could not be checked again).
     There A4 now only cuts next week's runs, as for rides and swims.
   - A brick recorded as one Garmin multisport activity was tracked as ride `replaced` and brick run `missed`;
-    it now settles both (partial under 80% of their planned minutes together).
+    it now settles both (partial under 80% of their planned minutes together). One whose legs Garmin lists
+    without the run (stopped after the ride) settles the ride by its own minutes, and the brick run is missed.
   - The `plan_preview` description and the docs said B races are not for a plan of several sports and listed
     three kinds; all seven are accepted.
 

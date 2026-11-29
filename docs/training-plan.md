@@ -966,7 +966,9 @@ session's Garmin workout id (`plan_commit`) is only an extra link. Rules
   brick's ride (`-bike`) and its run (`-brick`) together, those of them still without an activity of their
   own: both link to that activity (from a day before to a day after, as any match), `partial` when it
   lasted under 80% of their planned minutes together, otherwise `done`. When Garmin lists the activity's
-  legs (`childTypes`) they must include a ride for the ride and a run for the run. The weekly review counts
+  legs (`childTypes`) it settles only the sessions whose sport is among them: a brick stopped after the ride
+  (legs `cycling` only) links the ride, `partial` or `done` by the ride's own minutes, and the brick run is
+  `missed`; legs with neither a ride nor a run settle neither. The weekly review counts
   such a brick run as a run without a distance (its planned km when `done`, nothing when `partial`).
 
 ### Starting and stopping: plan_activate
