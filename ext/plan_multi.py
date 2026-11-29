@@ -2137,9 +2137,12 @@ class MultiLayout:
         quality run or a quality swim beside the long sessions, the quality ride and the brick, not both, and the
         quality swim was gone for the whole plan. Only the MULTI_RULES "turns" sports (swim, run) trade places;
         ties keep the ladder's order (swim, run, bike), and so does a deload, taper or race week (its quality swim
-        is a short or technique one)."""
+        is a short or technique one) on the layout's grid or on the own grid (week_of) of the run or the swim: a
+        one-sport B race moves that sport's deload, and a week the layout's grid has as normal but the run's own
+        grid as a deload gave the run's quality session to the swim's turn."""
         out = list(ladder)
-        if w.kind != "normal":
+        if w.kind != "normal" or any(self.week_of(s, w).kind != "normal" for s in MULTI_RULES["turns"]
+                                     if s in self.sports):
             return out
         slots = [k for k, s in enumerate(out) if s in MULTI_RULES["turns"]]
         turned = sorted((out[k] for k in slots), key=lambda s: self.last_quality.get(s, 1) == 0

@@ -1401,6 +1401,29 @@ class QualityTurns(unittest.TestCase):
         layout.last_quality = {"swim": 0, "run": 1, "bike": 1}
         layout.soft_quality = {"swim": {normal.start}}   # a technique swim never takes a hard run's turn
         self.assertEqual(layout.turn_order(["swim", "run", "bike"], normal), ["swim", "run", "bike"])
+        layout.soft_quality = {}
+        # a week the layout's grid has as normal but the run's own grid as a deload keeps the ladder
+        layout.sport_weeks = {"run": {normal.start: dataclasses.replace(normal, kind="deload")}}
+        self.assertEqual(layout.turn_order(["swim", "run", "bike"], normal), ["swim", "run", "bike"])
+
+    def test_no_turn_in_a_week_its_sports_own_grid_has_as_a_deload(self):
+        # a fictional olympic with a swim B race: the swim's own grid moves its deload, so the layout's grid
+        # (2027-02-15 normal) and the run's own grid (a deload there) differ; the turn rule ran on the layout's
+        # week kind and gave a week the run's grid calls a deload to the swim's turn
+        snap = pm.sample_snapshot(D(2026, 11, 25), [50.0] * 8, [2.0] * 8, [8000.0] * 8, lt_pace_s=None, ftp_w=None,
+                                  swim_pace_s=140)
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 3, 22), sport="tri", race_distance="olympic",
+                                           tri_preset="olympic", b_races=(pe.BRace(D(2027, 1, 30), "swim"),)),
+                             snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        layout = plan["_check"]["multi"].layout
+        self.assertEqual(layout.week_of("run", layout.grid[D(2027, 2, 15)]).kind, "deload")
+        self.assertEqual(layout.grid[D(2027, 2, 15)].kind, "normal")
+        turned = [d for ds in layout.turns.values() for d in ds]
+        self.assertTrue(turned)
+        for d in turned:
+            w = layout.grid[D.fromisoformat(d)]
+            self.assertEqual([layout.week_of(s, w).kind for s in ("run", "swim")], ["normal", "normal"], d)
 
     def test_a_rebuild_keeps_the_turns(self):
         # a rebuild lays out only the weeks left: it lays out the weeks over by today again, as the plan first built
