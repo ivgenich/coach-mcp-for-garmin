@@ -2724,8 +2724,7 @@ def _session_json(mp: MultiPlan, s: pe.Session) -> Dict[str, Any]:
         legs = tri_legs(mp.inputs)
         return {"key": s.key, "date": s.date.isoformat(), "weekday": pe.WEEKDAYS[s.date.weekday()], "role": "race",
                 "km": pe.km(s.distance), "minutes": None, "pace": None, "hard_or_long": True,
-                "structure": f"triathlon: swim {pe.km(legs.swim_m)} km, bike {pe.km(legs.bike_m)} km, run "
-                             f"{pe.km(legs.run_m)} km", "steps": [], "sport": "tri"}
+                "structure": f"triathlon: {plan_tri.legs_text(legs)}", "steps": [], "sport": "tri"}
     if s.key.endswith("-brick"):
         out = mp.planners["run"].session_json(s) if "run" in mp.planners else {}
         out["brick"] = True
@@ -2802,7 +2801,7 @@ def multi_race_block(mp: MultiPlan) -> Dict[str, Any]:
     out: Dict[str, Any] = {"date": i.race_date.isoformat(), "sport": i.sport, "distance": i.race_distance}
     if i.sport == "tri":
         legs = tri_legs(i)
-        out.update(preset=mp.preset, legs_km=[pe.km(legs.swim_m), pe.km(legs.bike_m), pe.km(legs.run_m)])
+        out.update(preset=mp.preset, legs=plan_tri.legs_json(legs))
         est = next((a for a in mp.assumptions if a["id"] == "race_estimate"), None)
         out["event_minutes"] = est["minutes"] if est else None
     elif i.distance_m is not None:

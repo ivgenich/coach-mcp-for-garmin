@@ -518,8 +518,10 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   pace. A brick run counts toward the load, but not toward the run's weekly km (its target and the growth chain
   stay the run's own). A week whose long ride is not a long ride after all (rule 7 made it an easy ride after a
   B race, warning `b_race_capped`) has no brick.
-- **The race** is one session (`sport` `tri`, role race) on the race date. The answer's `race` gives `preset`,
-  `legs_km`, `event_minutes` and `plan_sports`.
+- **The race** is one session (`sport` `tri`, role race) on the race date, its structure the legs (`triathlon:
+  swim 750 m, bike 20.0 km, run 5.0 km`). The answer's `race` (in `plan_assess` too) gives `preset`, `legs`
+  (`swim_m` in whole metres, `bike_km`, `run_km`), `event_minutes` and `plan_sports`. Before the 1.2.0 app test
+  it gave `legs_km`, every leg in km to one decimal, so a sprint's 750 m swim read 0.8 km.
 - **Combined load cap (rule 12).** One load model for all sports: each session's minutes x its sport's load per
   minute from the activity list, else the all-sport rate (warning `load_rate_fallback`). Over the cap a day's
   week is cut: an easy session shorter, the largest load first (ties: run, bike, swim; steps of 1 km, 5 minutes,

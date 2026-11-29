@@ -49,7 +49,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "025486509c3dcf459adb8700920f4dec7e3af80b956be2dcf14d6e0d3c138229",
+  "content_hash": "f0879cd68deacd407504afc944842f3e4f625b294e9744a2631170fab61a9dc5",
   "feasibility": {
    "checks": [
     {
@@ -162,11 +162,11 @@
    "distance": "full",
    "event_minutes": 699,
    "goal_time": null,
-   "legs_km": [
-    3.8,
-    180.0,
-    42.2
-   ],
+   "legs": {
+    "bike_km": 180.0,
+    "run_km": 42.2,
+    "swim_m": 3800
+   },
    "plan_sports": [
     "run",
     "bike",
@@ -12763,7 +12763,7 @@
       "role": "race",
       "sport": "tri",
       "steps": [],
-      "structure": "triathlon: swim 3.8 km, bike 180.0 km, run 42.2 km",
+      "structure": "triathlon: swim 3800 m, bike 180.0 km, run 42.2 km",
       "weekday": "sun"
      }
     ],

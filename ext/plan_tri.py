@@ -130,6 +130,19 @@ def validate_legs(legs: Legs) -> Legs:
     return legs
 
 
+def legs_json(legs: Legs) -> Dict[str, Any]:
+    """The legs as the answer shows them (the race block of a plan and of plan_assess): the swim in whole metres,
+    the bike and run in km (1.2.0 app test: a sprint's 750 m swim read 0.8 km when every leg was in km)."""
+    return {"swim_m": int(round(float(legs.swim_m))), "bike_km": round(float(legs.bike_m) / 1000.0, 1),
+            "run_km": round(float(legs.run_m) / 1000.0, 1)}
+
+
+def legs_text(legs: Legs) -> str:
+    """The legs as text, the swim in metres: "swim 750 m, bike 20.0 km, run 5.0 km" (the race session)."""
+    j = legs_json(legs)
+    return f"swim {j['swim_m']} m, bike {j['bike_km']} km, run {j['run_km']} km"
+
+
 def parse_legs(text: str) -> Legs:
     """Custom legs from "swim,bike,run" in km (spaces allowed, for example "1.9, 90, 21.1"), validated
     (validate_legs). TriInputError with a fixed text otherwise."""

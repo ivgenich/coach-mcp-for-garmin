@@ -5,6 +5,8 @@ kept as a regression test. Standard library only; fictional numbers.
    made it 1:47, over the 10K's 1:45 cap: the cap read 0.70 x LT (5:57/km) instead of the band's slow edge.
 2. Race-pace steps were labelled "mp" (marathon pace) in plans for other distances, and a half's race-pace
    session was the Garmin workout "Marathon pace".
+3. A sprint triathlon's 750 m swim leg was shown as 0.8 km (the race block's legs_km, the race session's text,
+   plan_assess).
 """
 
 from __future__ import annotations
@@ -16,7 +18,9 @@ import unittest
 import plan_dto
 import plan_engine as pe
 import plan_multi as pm
+import plan_tri
 from test_plan_engine import GOLDEN
+from test_plan_multi import GOLDEN as MULTI
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -107,6 +111,23 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
         self.assertEqual(plan_dto.workout_dto(marathon)["workoutName"], "Coach Marathon pace")
         self.assertTrue(next(s for s in _sessions(_golden("G1")) if s["role"] == "race")["structure"]
                         .startswith("42.2 km mp at "))
+
+
+class SwimLegsInMetres(unittest.TestCase):
+    def test_a_sprint_shows_its_750_m_swim(self):
+        case = MULTI["G13"]
+        plan = pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False))
+        self.assertEqual(plan["race"]["legs"], {"swim_m": 750, "bike_km": 20.0, "run_km": 5.0})
+        self.assertNotIn("legs_km", plan["race"])
+        race = next(s for s in _sessions(plan) if s["role"] == "race")
+        self.assertEqual(race["structure"], "triathlon: swim 750 m, bike 20.0 km, run 5.0 km")
+        assessed = pm.assess_combined(case["inputs"], case["snapshot"])
+        self.assertEqual(assessed["race"]["legs"]["swim_m"], 750)
+
+    def test_custom_legs_keep_their_metres(self):
+        legs = pe.PlanInputs(race_date=D(2028, 5, 21), sport="tri", race_distance="custom",
+                             legs_m=(1250.0, 30000.0, 7500.0))
+        self.assertEqual(plan_tri.legs_text(pm.tri_legs(legs)), "swim 1250 m, bike 30.0 km, run 7.5 km")
 
 
 if __name__ == "__main__":
