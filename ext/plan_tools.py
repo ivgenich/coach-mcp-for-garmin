@@ -1134,6 +1134,22 @@ def _sources(failed: Sequence[str]) -> Dict[str, Any]:
     return {"sources_failed": list(failed)}
 
 
+GOAL_CHECKS = ("goal_vs_threshold", "goal_vs_prediction", "goal_unrealistic")
+
+
+def goal_feasibility(feas: Any, inputs: pe.PlanInputs) -> Any:
+    """The feasibility as plan_assess and plan_preview answer it: corrected_goal (and corrected_goal_s) only when a
+    goal was given and is out of reach (one of GOAL_CHECKS failed), else null (1.2, app test: a slower "corrected
+    goal" came back with no goal given). The engine's value stays its own (the paces of a plan with no goal use
+    it); content_hash does not cover the feasibility."""
+    if not isinstance(feas, dict) or feas.get("corrected_goal_s") is None:
+        return feas
+    out_of_reach = any(c.get("id") in GOAL_CHECKS and not c.get("ok") for c in feas.get("checks") or ())
+    if inputs.goal_time_s and out_of_reach:
+        return feas
+    return {**feas, "corrected_goal_s": None, "corrected_goal": None}
+
+
 def _without_overrides(echo: Mapping[str, Any]) -> Dict[str, Any]:
     """A plan's inputs echo without its overrides and the review's slower bands (no tool argument sets those):
     whether a call changes anything but its edits."""
@@ -1168,6 +1184,7 @@ class PlanService:
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
         answer = pe.assess(inputs, snap)
+        answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
         answer.update(_sources(failed))
         answer["note"] = NOTE
         return sc.compact_json(answer)
@@ -1213,6 +1230,7 @@ class PlanService:
         except pe.PlanError as exc:
             return bad_input_text(str(exc))
         answer = pe.plan_answer(plan)
+        answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
         answer["basis"] = pe.plan_basis(plan)   # stored with the version for the next rebuild, never answered
         if prior is not None:
             check_final_days(answer)

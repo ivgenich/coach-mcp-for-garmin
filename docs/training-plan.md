@@ -917,7 +917,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
 8. Feasibility: `feasible`, `ambitious` or `unrealistic` from the weeks to race, the start km, the planned
    peak (the largest planned week, `summary.peak_km`, not its target), the longest planned long run and
    Garmin's prediction. The plan never grows faster to meet a goal;
-   `corrected_goal_s` says what is in reach. A plan with no long run at all fails `long_run_km` (not
+   `corrected_goal_s` says what is in reach. `plan_assess` and `plan_preview` answer it (and `corrected_goal`)
+   only when a goal was given and is out of reach (`goal_vs_threshold`, `goal_vs_prediction` or
+   `goal_unrealistic` failed), else null (1.2); a plan without a goal still takes its paces from it. A plan with no long run at all fails `long_run_km` (not
    feasible); a long run under the distance's minimum only warns.
 9. Invariants: every rule above is checked again on the finished plan, from the placed sessions (the
    planned weeks and the long run the 2 km step counts from, recomputed by the check) (`growth_cap`, `no_makeup`,

@@ -179,6 +179,15 @@ class Assess(Base):
         self.assertIn("fixed plan rules", out["note"])
         self.assertNotIn("IGNORE ME", json.dumps(out))
 
+    def test_a_corrected_goal_only_for_a_goal_out_of_reach(self):
+        # app test: a slower "corrected goal" came back with no goal given. Garmin's prediction here is 3:57:00
+        for goal, corrected in (("", None), ("4:30:00", None), ("3:15:00", "3:57:00")):
+            with self.subTest(goal=goal):
+                feas = json.loads(self.assess(goal_time=goal))["feasibility"]
+                self.assertEqual(feas["corrected_goal"], corrected)
+                self.assertEqual(feas["corrected_goal_s"], 14220 if corrected else None)
+        self.assertIsNone(json.loads(self.preview(goal_time=""))["feasibility"]["corrected_goal"])
+
     def test_activity_query_covers_eight_full_weeks(self):
         self.assess()
         self.assertEqual(self.client.params[0]["startDate"], "2027-09-27")
