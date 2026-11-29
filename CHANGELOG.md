@@ -497,6 +497,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     got it. The swims are now placed first and a normal week whose swim slot holds no threshold or interval set
     is laid out again with the run kept (its quality swim counts as soft); a rebuild's stored weeks with no hard
     swim count the same in its turns' replay. No golden plan changes.
+  - `quality_reduced` counted a triathlon's base weeks whose swim slot stepped down as "one swim quality
+    session fewer", although each still swam its technique swim (the swim planner places it on any free swim
+    day), like the base weeks it did not count. Such weeks are no longer counted, and the warning says in how
+    many of its weeks the swims are too small for a threshold or interval set. G13 (12 -> 10 weeks, all 10 too
+    small) and G16 (13 -> 8) change only in that warning.
 
 ## [1.1.3] - 2026-11-29
 

@@ -1719,7 +1719,8 @@ class MultiLayout:
                  windows: Optional[Mapping[str, Sequence[pe.BWindow]]] = None,
                  b_races: Sequence[pe.BRace] = (), soft_weeks: Optional[Mapping[str, Iterable[dt.date]]] = None,
                  soft_quality: Optional[Mapping[str, Iterable[dt.date]]] = None, past: Sequence[pe.Week] = (),
-                 first_opens: Optional[dt.date] = None) -> None:
+                 first_opens: Optional[dt.date] = None,
+                 technique_weeks: Optional[Mapping[str, Iterable[dt.date]]] = None) -> None:
         self.inputs = inputs
         # an anchored rebuild: the day the plan was first built opened after (first_opens); its weeks over by today
         # (past) and its current week are laid out again as then, only for the turns' state (_turn_state), so the
@@ -1728,6 +1729,10 @@ class MultiLayout:
         # the weeks whose quality kinds for a sport hold no hard session but still take its slot (a triathlon's
         # base-week technique swim): such a week never takes a turn from another sport's hard session (turn_order)
         self.soft_quality: Dict[str, Set[dt.date]] = {s: set(ds) for s, ds in (soft_quality or {}).items()}
+        # 1.2.0 final review V1-3: the weeks whose quality kinds for a sport are a technique swim only, which the
+        # swim planner places on any free swim day with or without the layout's slot: a slot stepped down there
+        # takes nothing away, so quality_reduced does not count the week
+        self.technique_weeks: Dict[str, Set[dt.date]] = {s: set(ds) for s, ds in (technique_weeks or {}).items()}
         # the weeks whose quality kinds for a sport are no hard session (a run base week's strides): no hard slot
         self.soft_weeks: Dict[str, Set[dt.date]] = {s: set(ds) for s, ds in (soft_weeks or {}).items()}
         self.sport_weeks: Dict[str, Dict[dt.date, pe.Week]] = {
@@ -2097,6 +2102,8 @@ class MultiLayout:
                         self.turn_to.setdefault(sport, set()).update(took)
                     if n and sport == "run" and brick_run and not partial and res.layout.brick_day is not None:
                         self.brick_weeks.append(w.start.isoformat())   # said in the answer (brick_run_quality)
+                    elif n and not partial and not blocked and w.start in self.technique_weeks.get(sport, ()):
+                        pass   # V1-3: the technique swim needs no slot and is placed anyway: nothing fewer
                     elif n:
                         (self.partial_reduced if partial else self.blocked_reduced if blocked
                          else self.reduced).setdefault(sport, []).append(w.start.isoformat())
@@ -2877,6 +2884,17 @@ def _soft_swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[
     return {w.start for w, q in zip(weeks, kinds) if not any(hard(k) for k in q)}
 
 
+def _technique_swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[str, int],
+                          rules: Mapping[str, Any], first: Optional[dt.date]) -> Set[dt.date]:
+    """The weeks whose swim quality kinds (on the swim planner's own grid) are technique swims only: a base week's
+    (MultiLayout.technique_weeks)."""
+    swim_inputs = sub_inputs(inputs, "swim", quality)
+    weeks, _windows, _warnings = pe.skeleton(swim_inputs, snap.today, rules, first=first)
+    kinds = plan_swim.kinds_by_week(weeks, rules, swim_inputs.swim_quality)
+    return {w.start for w, q in zip(weeks, kinds)
+            if q and all(pe.quality_base(k) == "technique" for k in q)}
+
+
 def _flat_swim_weeks(layout: MultiLayout, swims: "SportPlanner") -> Set[dt.date]:
     """The normal weeks (the swim's own grid too) whose layout gave the swim a quality slot but whose placed swims
     hold no hard swim (a threshold or interval set the swim planner made a technique swim, or dropped): such a
@@ -2963,6 +2981,8 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     soft_q = ({"swim": _soft_swim_weeks(inputs, snap, quality, rules, first if anchored else None, preset_name,
                                         tuple(s for s in plan_tri.TRI_SPORTS if s in inputs.sports))}
               if "swim" in inputs.sports and len(inputs.sports) > 1 else {})
+    technique = ({"swim": _technique_swim_weeks(inputs, snap, quality, rules, first if anchored else None)}
+                 if "swim" in soft_q else {})
     if "swim" in soft_q and anchored and history is not None:
         soft_q["swim"] |= _stored_soft_swims(history, today)
     warnings: List[Dict[str, Any]] = list(sk_warn)
@@ -2988,6 +3008,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         out = MultiLayout(inputs, snap, grid, quality, preset_name, opens_after, no_long, sport_weeks=sport_weeks,
                           windows={s: pe.windows_for(windows, s) for s in inputs.sports},
                           b_races=[bw.race for bw in windows], soft_weeks=soft, soft_quality=soft_q,
+                          technique_weeks=technique,
                           past=past_grid, first_opens=max(min(born, today), first - dt.timedelta(days=1))
                           if born is not None and first is not None and anchored else None)
         if split is not None and preset_name is not None:
@@ -3086,9 +3107,12 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             f"put them (long_run_day {pe.WEEKDAYS[inputs.long_run_day]}): two days of running load in a row with "
             f"the brick run; the usual order is the long ride, then the long run the day after")})
     for sport, days in sorted(layout.reduced.items()):
+        small = [d for d in days if dt.date.fromisoformat(d) in layout.soft_quality.get(sport, ())]
         warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
-            f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days))})
+            f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days)
+            + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
+               f"be a technique swim), so the swim yields first" if small else ""))})
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
     if bricks:
         warnings.append({"id": "brick_run_quality", "dates": bricks[:5], "detail": (

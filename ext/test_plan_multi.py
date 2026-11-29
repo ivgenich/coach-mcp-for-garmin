@@ -1502,6 +1502,26 @@ class QualityTurns(unittest.TestCase):
         self.assertGreaterEqual(len(later), 8)
         self.assertEqual({d: now[d] for d in later}, {d: was[d] for d in later})
 
+    def test_a_week_that_keeps_its_technique_swim_is_not_said_as_fewer(self):
+        # V1-3: a base week's quality swim is a technique swim, which the swim planner places on a free swim day
+        # with or without the layout's slot; quality_reduced counted base weeks whose slot stepped down although
+        # each still swam its technique swim, like the base weeks it did not count
+        for preset in ("70.3", "sprint"):
+            with self.subTest(preset=preset):
+                plan = self.plan(preset)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                layout = plan["_check"]["multi"].layout
+                self.assertTrue(layout.technique_weeks.get("swim"))
+                reduced = set(layout.reduced.get("swim", ()))
+                for w in plan["weeks"]:
+                    if w["start"] in reduced:
+                        self.assertFalse([s for s in sessions({"weeks": [w]}) if _sport(s) == "swim"
+                                          and s["role"] in ("technique",) + plan_swim.QUALITY_SWIMS], w["start"])
+                said = [x for x in plan["warnings"] if x["id"] == "quality_reduced" and " swim " in x["detail"]
+                        and "default" in x["detail"]]
+                if reduced:
+                    self.assertIn(f"{len(reduced)} week(s) plan one swim quality session fewer", said[0]["detail"])
+
     def test_stored_weeks_with_no_hard_swim(self):
         body = {"weeks": [
             {"start": "2028-01-03", "sessions": [{"sport": "swim", "role": "threshold"}, {"role": "long"}]},
