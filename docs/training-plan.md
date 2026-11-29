@@ -263,7 +263,8 @@ byte for byte the same).
   set; race week a short interval set (8 x 50), the last at least 2 days before the race. A deload keeps the
   first kind, a B week none. Dose caps: threshold work at most 18% and interval work 10% of the week's metres,
   easy swimming at least 70%. A set that does not fit falls back to technique or easy (warning
-  `swim_quality_downgraded`); a long swim or quality swim with no open day is dropped with a warning
+  `swim_quality_downgraded`), and so does a quality swim whose work would leave the week under 70% easy (its
+  week's other swim day blocked or taken; the last quality swim first); a long swim or quality swim with no open day is dropped with a warning
   (`long_swim_dropped`, `swim_quality_dropped`). Paces are given per 100 m (`pace_100m`, `/100 m` in the
   structure) in every pool.
 - **Threshold pace.** The median of the three fastest paces per 100 m (moving time) of the pool swims of at
@@ -450,9 +451,10 @@ sport keep their shapes: a bike plan's week has `sports.bike` with `target_min`,
 its summary `peak_min` and `peak_long_min` (G9, G10); a swim plan's week has `sports.swim` with `unit`, `target`,
 `planned` and `long` and its summary `peak_m`, `peak_long_m` and `sport` (G11, G12).
 
-Not yet for plans of several sports: B races and overrides (refused), the what-if runs (`what_if` is empty), a
-course, and the per-sport tracking and weekly review (other steps). A rebuild keeps the week grid of the first
-build (`born`), not the stored history and basis.
+Not yet for plans of several sports: B races and overrides (refused), the what-if runs (`what_if` is empty) and
+a course. Tracking, the daily `plans`, the weekly `by_sport`, the weekly review and the Garmin writes handle
+each sport's sessions as in a plan of one sport (a brick run is a run; the weekly review counts its km in the
+run's week). A rebuild keeps the week grid of the first build (`born`), not the stored history and basis.
 
 ### Weekly review and what-if in every sport
 

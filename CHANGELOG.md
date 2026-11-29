@@ -102,6 +102,23 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   from the calendar. Week answers carry a `sports` block per planned sport other than the run (`unit`, `target`,
   `planned`, `long`) and the summary `by_sport`. Golden plans G13 (sprint), G14 (70.3 with `plan_sports`
   `run,bike`) and G15 (full); multisport property tests; eval cases L27-L29.
+- Tracking in every sport: each planned session is matched with activities of its own sport (a ride
+  includes indoor and virtual rides, a swim pool and open water; a brick's run, key `-brick`, is a run), and a
+  triathlon race (`sport` `tri`) with Garmin's multisport activity. Another sport's activity never replaces a
+  session that its own sport has planned that day.
+- `get_daily_status`: on a day with two plan sessions (a swim and a run, a brick's ride and run) `plan` is the
+  hard or long one, else the run, else the first, and `plans` lists every session of the day with its own
+  `link_status`; the "Plan" line names each in turn, a swim in metres. A day with one session answers as
+  before ([Daily status](docs/daily-status.md)).
+- `get_weekly_status`: a multisport plan's `training_plan` adds `by_sport`, the same counts per sport with
+  sessions that week (`swim`, `bike`, `run`; `tri` for a triathlon race), and the text names the done
+  sessions per sport. A plan of one sport answers as before ([Weekly status](docs/weekly-status.md)).
+- Garmin writes for multisport plans: `plan_commit`, `plan_apply_changes` and `plan_cancel` write rides
+  (cycling, % FTP targets), swims (pool length, freestyle) and brick runs (a running workout "Brick run" after
+  its day's ride) through one workout path. A day's sessions are written swim, then ride, then run; only the
+  sports the plan schedules (`plan_sports`; all three for a triathlon) are written, and another app's workout
+  blocks a session only when it is the same sport. A plan body with more than two sessions on a day, two runs on
+  a day (a brick run counts) or a slot twice is never stored or written.
 
 ### Changed
 
@@ -117,6 +134,18 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   time limit is 40 minutes.
 - The bike, swim and run planners share one weekly-volume chain (`plan_engine.assign_targets_for`) and a
   per-sport planner interface in `plan_multi`; plans of one sport are unchanged (G1-G12 byte for byte).
+
+### Fixed
+
+- Four running-plan edge cases where a cap or a blocked date could raise a day or a week, found by property
+  tests; present since 1.1. The planned-ratio cap could raise a week's target (a blocked week's 100 m rounding
+  allowance counted the sessions placed, not those of the week without the block); a blocked date could move
+  km to a day that runs nothing without it; and the `long_cap` check failed a marathon or half plan whose long
+  run rule 7 had made easy (under 10 days after a full-distance triathlon B race) or a fixed hard session
+  kept off every day it may go on. G1-G8 are unchanged.
+- A swim plan's quality swim left alone in its week (the other swim day blocked or taken) could break the
+  easy-share rule (at least 70% of the week's metres easy, `easy_share`): it becomes a technique swim, else an
+  easy one (warning `swim_quality_downgraded`).
 
 ## [1.1.3] - 2026-11-29
 
