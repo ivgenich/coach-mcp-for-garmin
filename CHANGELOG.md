@@ -11,7 +11,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 1.2.0 in progress: training plans for any sport and any distance. Plan rules version 4 (old: 3), once
 for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a
 marathon or half plan built again has the same weeks as under rules 3 (only `rules_version` and
-`content_hash` change), unless a long run went over its 3-hour cap at the band's slow edge (G1).
+`content_hash` change), with two exceptions: a long run that went over its 3-hour cap at the band's slow
+edge is shorter (G1), and a half's marathon-pace sessions say `race pace` and are the Garmin workout "Race
+pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on its next commit.
 
 ### Added
 

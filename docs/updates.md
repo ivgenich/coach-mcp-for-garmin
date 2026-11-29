@@ -66,7 +66,11 @@ to your Garmin calendar unless the owner has turned Garmin writes on and you app
 **What changes for plans you already have**
 
 - Plan rules version 4 (old: 3). A plan stored by 1.1.x says `rules_changed` until you preview it
-  again. A marathon or half plan built again has the same weeks as before.
+  again. A marathon or half plan built again has the same weeks as before, with two exceptions. A long
+  run that went over its 3-hour cap at its pace band's slow edge is shorter (a marathon's peak long run
+  26.8 -> 26.2 km). A half plan's marathon-pace sessions now say `race pace` in their structure text and
+  their Garmin workout is named "Race pace", not "Marathon pace": a half plan already on Garmin has
+  those workouts replaced (deleted and written again) on its next commit. The weeks, km and paces stay.
 - Fixes in running plans, found by tests and the 1.2.0 review: small weeks keep their long run,
   the weekly km and long runs never shrink to nothing (a plan built on a Monday could have empty
   weeks), a 5K or 10K race week passes its easy-share check, and a cap or a blocked date never

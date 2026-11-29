@@ -119,11 +119,15 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 ## Plan rules v4
 
 `RULES_VERSION = 4` in `ext/plan_engine.py` (release 1.2.0, in progress). Rules v4 are [v3](#plan-rules-v3)
-for a run A race at any distance from 3 km to the marathon. A marathon or half plan is the same as under v3,
-byte for byte (G2-G5 keep their weeks), unless a long run went over its time cap at the band's slow edge (below;
-G1's peak long run 26.8 -> 26.2 km); only its `rules_version` and `content_hash` change, so a plan stored
-under v3 says `rules_changed` until it is previewed again (`plan_get` shows the server's version beside the
-stored one: `stored.server_rules_version`, 1.2).
+for a run A race at any distance from 3 km to the marathon. A marathon or half plan has the same weeks as under
+v3 (G2-G5 keep their weeks, km and paces), with two exceptions: a long run that went over its time cap at the
+band's slow edge is shorter (below; G1's peak long run 26.8 -> 26.2 km), and a half's marathon-pace sessions
+(role `mp`) say `race pace` in their structure text and are the Garmin workout "Race pace", not "Marathon pace"
+(below; G2 and G3 change only in that text). So a half plan already committed to Garmin has those workouts
+replaced (their workout changes, so the next commit deletes and writes them again). Otherwise only its
+`rules_version` and `content_hash` change, so a plan stored under v3 says `rules_changed` until it is
+previewed again (`plan_get` shows the server's version beside the stored one: `stored.server_rules_version`,
+1.2).
 
 `race_distance` is `5k`, `10k`, `half`, `marathon` or `custom`. A custom race gives `distance_km` from 3 to
 42.195 and follows the rules of the nearest preset: up to 7.5 km the 5K's, up to 15 km the 10K's, up to 30 km the
