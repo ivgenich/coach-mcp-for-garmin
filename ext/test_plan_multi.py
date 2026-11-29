@@ -1193,6 +1193,27 @@ class QualityDaysLost(unittest.TestCase):
         self.assertNotIn("ride", lost["detail"])   # quality_said tells the run's from the rides' by the text
 
 
+class RunCeilingHeldAtTheStart(unittest.TestCase):
+    """Release review RL-4: a sprint's run share holds the run's ceiling at the start (40 km), and its weeks end
+    short of their target (volume_capped: three run days, the easy runs at their cap), so the weeks after grow
+    from what they placed and target less. peak_capped still said "held at 40.0 km ..., never under the start
+    40.0 km". It now names the weeks that target less. A fictional 40 km/week triathlete."""
+
+    def test_the_held_ceiling_names_the_weeks_that_target_less(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40] * 8, [3.0] * 8, [5000] * 8)
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 2, 28), sport="tri", race_distance="sprint",
+                                           tri_preset="sprint"), snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        held = next(w for w in plan["warnings"] if w["id"] == "peak_capped" and w["detail"].startswith("weekly km"))
+        self.assertIn("never under the start 40.0 km as a ceiling", held["detail"])
+        under = [w for w in plan["weeks"] if w["kind"] == "normal" and w["start"] > held["dates"][0]
+                 and w["target_km"] < 40.0 - 0.1]
+        self.assertTrue(under)
+        self.assertIn(f"{len(under)} normal week(s) from {under[0]['start']} target less (down to "
+                      f"{min(w['target_km'] for w in under)} km)", held["detail"])
+        self.assertTrue(held["detail"].endswith("; deloads still apply"))
+
+
 class SwimDaysTaken(unittest.TestCase):
     """Release review F4: a fictional 7000 m/week swimmer's 1500 m swim race with rides and runs on two swim days
     (Monday, Saturday): Saturday holds an easy run and the long ride, so each normal week places one 1600 m long

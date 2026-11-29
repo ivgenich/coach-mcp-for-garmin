@@ -484,7 +484,9 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   shared weekly-volume chain (`plan_engine.assign_targets_for`): its growth, deloads, taper and long-session
   steps. In a triathlon each sport's peak is at most its share of the preset's peak hours (`plan_tri.split_peak`:
   the smaller of the preset's hours and the all-sport history x 1.3, then each sport's share, at most its own
-  history x 1.3); a sport with no history starts at its start volume (warning `sport_new`; a new runner at 15 km
+  history x 1.3; when that holds the run's ceiling at the start and later normal weeks target less, since they
+  grow from earlier weeks that ended short of their target, `peak_capped` names those weeks and how low they
+  go); a sport with no history starts at its start volume (warning `sport_new`; a new runner at 15 km
   a week). A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race). A sprint's
   long-swim cap is under the long-swim minimum, so its plan has no long swim.
 - **Quality sessions.** The defaults are one quality session per sport per week in a triathlon (beside another

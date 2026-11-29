@@ -1512,6 +1512,7 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
     r = ctx.rules
     ceiling, biggest = plan_ceiling(ctx)
     capped_warned = False
+    held: Optional[Dict[str, Any]] = None   # the peak_capped warning that says the ceiling holds the start
     last_normal = ctx.km0
     # the normal weeks as placed (their base before rule 2's floor): what the reduced weeks scale
     last_placed = ctx.km0
@@ -1541,6 +1542,8 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                         "detail": f"weekly km held at {km(ceiling)} km: {ctx.ceiling_note}"
                                   + (f", never under the start {km(ctx.km0)} km" if ceiling <= ctx.km0 + EPS_M
                                      else "") + "; deloads still apply"})
+                    if ceiling <= ctx.km0 + EPS_M:
+                        held = ctx.warnings[-1]
                 if not capped_warned:
                     capped_warned = True
                     pc = by_distance(r, ctx.inputs.rules_distance, "peak_ceiling")
@@ -1642,6 +1645,26 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                 last_long = Meters(placed)
             peak_long = Meters(max(peak_long, placed))
             ctx.peak_long = peak_long
+    if held is not None:
+        _held_under(held, weeks, ceiling)
+
+
+def _held_under(held: Dict[str, Any], weeks: Sequence[Week], ceiling: float) -> None:
+    """The peak_capped warning of a ceiling held at the start (a triathlon's split under the history) says
+    "never under the start", which reads as the weekly km never going under it. When later normal weeks target
+    less, following earlier weeks that ended short of their target (volume_capped: the week layout or the run
+    days keep them under it, and the weeks after grow from what they placed), the warning names those weeks
+    (release review RL-4: a sprint's brick weeks placed 35.5 km, the targets fell to 38.4 km, and the warning
+    still said "held at 40.1 km, never under the start 40.1 km")."""
+    after = held["dates"][0]
+    under = [w for w in weeks if w.kind == "normal" and not w.history and w.start.isoformat() > after
+             and w.target < ceiling - 100.0]
+    if not under:
+        return
+    held["detail"] = (str(held["detail"]).replace("; deloads still apply", "")
+                      + f" as a ceiling; {len(under)} normal week(s) from {under[0].start.isoformat()} target less "
+                        f"(down to {km(min(w.target for w in under))} km): they grow from the weeks before them "
+                        f"as placed, which ended short of their target (volume_capped); deloads still apply")
 
 
 def quality_base(q: str) -> str:

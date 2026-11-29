@@ -367,6 +367,11 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     leg, runs beside a ride or swim race) now names that band by the standalone distance it comes from
     (`half-marathon pace`, `10K pace`, `5K pace`, `standalone race pace`; a full keeps `mp`), and so does its
     Garmin workout ("Half-marathon pace"). G14 and G16 change only in that text.
+  - A triathlon whose run share held the run's ceiling at the start said "weekly km held at 40.1 km ..., never
+    under the start 40.1 km" while its later weeks targeted down to 38.4 km (weeks that end short, `volume_capped`,
+    set the weeks after them, as documented). The warning now says the start holds the ceiling and names the
+    normal weeks that target less and how low. The weeks themselves are unchanged (the brick weeks' run quality
+    session is the open owner decision). No golden plan has such weeks.
 
 ## [1.1.3] - 2026-11-29
 
