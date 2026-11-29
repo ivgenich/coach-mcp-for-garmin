@@ -151,10 +151,17 @@ class GoldenBikePlans(unittest.TestCase):
         self.assertEqual(g10["race"]["event_minutes"], 225)
 
     def test_long_rides_stay_under_the_cap(self):
-        for name, cap_min in (("G9", 300), ("G10", 240)):
+        # the event's cap (6 h past 150 km, 5 h under), and since the 1.2.0 app test the long ride may build toward
+        # the event's duration (G9's 160 km takes about 5:30 at its ride speed) within 0.60 of the week
+        for name, cap_min in (("G9", 360), ("G10", 300)):
             plan = build(name)
             longest = max(s["minutes"] for s in rides(plan) if s["role"] == "long")
             self.assertLessEqual(longest, cap_min, name)
+            self.assertEqual(cap_min * 60, pb.long_cap_s(GOLDEN[name]["inputs"], plan["race"]["event_minutes"] * 60))
+            for w in plan["weeks"]:
+                long_min = (w.get("sports") or {}).get("bike", {}).get("long_min")
+                if long_min and w["phase"] not in ("taper", "race"):
+                    self.assertLessEqual(long_min, max(0.60 * w["sports"]["bike"]["target_min"], 210) + 1, name)
 
     def test_quality_only_from_the_library(self):
         plan = build("G9")

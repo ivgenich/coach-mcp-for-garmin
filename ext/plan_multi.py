@@ -276,10 +276,21 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any],
 
 # --- weekly targets (assign_targets_for) -----------------------------------------------------------------------
 
+def long_room(bp: BikePlan, target: float) -> float:
+    """Rule 3's share part of a normal week's long ride: the larger of long_share x the week's ride time, the
+    longest ride of the last 8 weeks and (1.2.0 app test) the event's expected duration within the event's cap
+    and long_event_share x the week. Without the event's part a rider whose longest ride was already more than
+    0.45 of the week never rode longer, however far the event (the long ride held at the longest recent one for
+    the whole plan); the 20 min step still limits it."""
+    br = pb.RULES
+    event = (min(float(bp.event_s), bp.cap, float(br["long_event_share"]) * target) if bp.event_s else 0.0)
+    return max(float(br["long_share"]) * target, bp.longest, event)
+
+
 def long_cap(bp: BikePlan, target: float, last_long: float) -> float:
     """Rule 3 for a normal week's long ride."""
     br = pb.RULES
-    return min(max(float(br["long_share"]) * target, bp.longest), last_long + float(br["long_step_s"]), bp.cap)
+    return min(long_room(bp, target), last_long + float(br["long_step_s"]), bp.cap)
 
 
 def late_long_limit(bp: BikePlan, day: dt.date, weeks: Sequence[pe.Week]) -> Optional[float]:
@@ -855,7 +866,7 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             allowed = min(growth_limit(bp, last_normal), bp.ceiling)
             if p > allowed + EPS_S:
                 probs["growth_cap"].append(f"week {w.number}: {pb.minutes(p)} min > {pb.minutes(allowed)} min")
-            limit = min(max(float(br["long_share"]) * v.target, bp.longest), last_long + float(br["long_step_s"]),
+            limit = min(long_room(bp, v.target), last_long + float(br["long_step_s"]),
                         bp.cap) + EPS_S
             if lmax > limit:
                 probs["long_cap"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min > {pb.minutes(limit)} min")

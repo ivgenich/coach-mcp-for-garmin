@@ -382,11 +382,14 @@ class SportAccept(unittest.TestCase):
                 self.assertLessEqual({r["rule"] for r in refused},
                                      {f"{sport}_easy_share", f"{sport}_long_min", f"{sport}_long_step"})
                 long_min = 1500 if sport == "swim" else 45
-                if amount >= long_min + 1:
+                # a week of only quality rides and the long ride (G9 since its long ride builds toward the event,
+                # 1.2.0 app test) is refused by the easy share, the rule a shorter long ride would break
+                easy_refused = any(r["change_id"] == "c%016x" % 1 and r["rule"] == f"{sport}_easy_share" for r in refused)
+                if amount >= long_min + 1 and not easy_refused:
                     self.assertIn("c%016x" % 1, applied)
                     new_long = next(s for s in week_of(new, start)["sessions"] if s["role"] == "long")
                     self.assertLessEqual(pr.amount_of(new_long, sport), amount)
-                else:
+                elif not easy_refused:
                     self.assertEqual([r["rule"] for r in refused if r["change_id"] == "c%016x" % 1], ["swim_long_min"])
                 applied_any.update((name, c) for c in applied)
                 self.assert_safe(plan, new, today)

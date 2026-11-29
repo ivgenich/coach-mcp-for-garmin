@@ -161,9 +161,10 @@ class BRacesPerSport(unittest.TestCase):
     def test_bike_long_ride_around_a_b_race(self):
         plan = g9(b_races=(pe.BRace(D(2028, 2, 6), "bike"),))
         longs = {s["date"]: s["minutes"] for s in sessions(plan) if s["role"] == "long"}
-        self.assertLessEqual(longs["2028-01-29"], 0.70 * 240)   # 8 days before: 0.70 x the peak long ride
+        # (G9's peak long ride before the window: 320 min since its long ride builds toward the event, 1.2.0 app test)
+        self.assertLessEqual(longs["2028-01-29"], 0.70 * 320)   # 8 days before: 0.70 x the peak long ride
         self.assertIn("2028-01-29", [d for w in plan["warnings"] if w["id"] == "b_race_capped" for d in w["dates"]])
-        self.assertLessEqual(longs["2028-02-12"], 0.75 * 240)   # the first one after a bike B race: 0.75 x
+        self.assertLessEqual(longs["2028-02-12"], 0.75 * 320)   # the first one after a bike B race: 0.75 x
         full = g9(b_races=(pe.BRace(D(2028, 2, 6), "tri_full"),))
         after = [d for d in (s["date"] for s in sessions(full) if s["role"] == "long") if "2028-02-06" < d < "2028-02-16"]
         self.assertEqual(after, [])   # a full-distance triathlon: no long ride within 10 days
@@ -229,9 +230,10 @@ class BikeOverrides(unittest.TestCase):
              lambda w: any(s["date"] == "2028-02-01" and s["role"] == "easy" for s in w["sessions"])),
             (O("rest", date=D(2028, 2, 2)), "2028-01-31",
              lambda w: not any(s["date"] == "2028-02-02" for s in w["sessions"])),
-            (O("move", key="20280206-bike", date=D(2028, 2, 2)), "2028-01-31", None),
-            (O("swap", date=D(2028, 2, 2), date_b=D(2028, 2, 6)), "2028-01-31",
-             lambda w: [s["minutes"] for s in w["sessions"] if s["date"] in ("2028-02-02", "2028-02-06")] == [65, 65]),
+            # (1.2.0 app test: G9's long ride builds toward its event, so that week holds one easy ride, not two)
+            (O("move", key="20280202-bike", date=D(2028, 2, 1)), "2028-01-31", None),
+            (O("swap", date=D(2028, 1, 19), date_b=D(2028, 1, 20)), "2028-01-17",
+             lambda w: [s["minutes"] for s in w["sessions"] if s["date"] in ("2028-01-19", "2028-01-20")] == [50, 50]),
             (O("long_run_day", week_start=D(2028, 1, 17), weekday=6), "2028-01-17",
              lambda w: any(s["date"] == "2028-01-23" and s["role"] == "long" for s in w["sessions"])),
         ]
