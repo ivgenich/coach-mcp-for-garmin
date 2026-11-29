@@ -17,6 +17,9 @@ From the 1.2.0 release-candidate review (2026-11-29):
 6. A 5K or 10K race week: the 80%-easy check counted the A race's time while the invariant easy_share leaves
    the races out, so a race week whose only other run was the short sharpener (a blocked day took the easy
    run) failed easy_share and the plan got no commit token.
+7. Rule 11's ceiling (a free day runs no more than without the blocked dates) removed the strides run that
+   place_week's Q1-as-strides fallback put on a day the unblocked week leaves empty, and the warning
+   q1_to_strides still named it.
 """
 
 from __future__ import annotations
@@ -389,6 +392,44 @@ class RaceWeekEasyShare(unittest.TestCase):
         race_week = _week_of(plan, D(2027, 2, 28))
         self.assertIn("threshold", [s["role"] for s in race_week["sessions"]])
         self.assertNotIn("quality_dropped_easy_share", [w["id"] for w in plan["warnings"]])
+
+
+# --- 7. q1_to_strides names only a strides run the plan has ------------------------------------------------------
+
+class QualityToStridesWarningIsTruthful(unittest.TestCase):
+    TRIP = tuple(D(2027, 1, 20) + dt.timedelta(days=k) for k in range(10))   # Wed 20 to Fri 29 January
+    RACE = D(2027, 3, 7)
+
+    def _plan(self, race=RACE, week_km=30):
+        snap = _snap(D(2026, 11, 25), (week_km,) * 8, 0.4 * week_km, lt=3.4,
+                     predictions=(("half", 6300), ("marathon", 13200)), runs=5)
+        inp = pe.PlanInputs(race_date=race, race_distance="half", run_days=(1, 2, 3, 5, 6), rest_days=(0, 4),
+                            long_run_day=6, blocked_dates=self.TRIP)
+        return pe.build_plan(inp, snap, what_if_runs=False)
+
+    def test_the_week_after_a_trip_warns_q1_dropped(self):
+        # the week of 25 January runs only on Saturday and Sunday: the long run on Sunday, Q1 as strides on
+        # Saturday, which runs nothing without the trip, so rule 11 leaves it empty
+        plan = self._plan()
+        week = _week_of(plan, D(2027, 1, 25))
+        self.assertEqual([s["role"] for s in week["sessions"]], ["long"])
+        dates = [week["start"], week["end"]]
+        ids = [w["id"] for w in plan["warnings"] if w["dates"] == dates]
+        self.assertIn("q1_dropped", ids)
+        self.assertNotIn("q1_to_strides", ids)
+
+    def test_every_q1_to_strides_week_has_a_strides_run(self):
+        for race in (D(2027, 3, 7), D(2027, 3, 21), D(2027, 4, 11)):
+            for week_km in (28, 34, 40):
+                with self.subTest(race=race, week_km=week_km):
+                    plan = self._plan(race, week_km)
+                    for w in plan["warnings"]:
+                        if w["id"] == "q1_to_strides":
+                            week = _week_of(plan, D.fromisoformat(w["dates"][0]))
+                            self.assertIn("strides", [s["role"] for s in week["sessions"]], w)
+                        elif w["id"] == "q1_dropped":
+                            week = _week_of(plan, D.fromisoformat(w["dates"][0]))
+                            self.assertNotIn("strides", [s["role"] for s in week["sessions"]], w)
 
 
 if __name__ == "__main__":

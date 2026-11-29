@@ -1616,6 +1616,8 @@ _FALLBACK_TEXT = {
     "q2_dropped": "the second quality session did not fit without two hard days in a row",
     "long_moved": "the long run moved one day to keep hard days apart",
     "q1_to_strides": "the quality session became strides to keep hard days apart",
+    "q1_dropped": "the quality session did not fit without two hard days in a row, and no strides run took its "
+                  "place",
     "long_dropped": "no day for the long run without two hard days in a row (or the days are blocked)",
 }
 
@@ -1652,6 +1654,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         if any(s.role == "long" for s in fixed):
             w.long_target = Meters(0.0)
     w.sessions = list(fixed)
+    n_warn = len(ctx.warnings)
     try:
         long_day, placed = place_week(w, ctx, hard_before)
     finally:
@@ -1744,6 +1747,14 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         _cap_week(w, w.target, ctx, frozen=fixed)
     _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed)
     _easy_run_on_spare_day(w, ctx, easy_max)
+    carried_ids = {id(s) for s in fixed}
+    if not any(s.role == "strides" and id(s) not in carried_ids for s in w.sessions):
+        # Q1 turned into strides, but no strides run was planned (no free run day for it, rule 11's ceiling on
+        # a day the week leaves without a run when nothing is blocked, or a week too small): say so
+        for k in range(n_warn, len(ctx.warnings)):
+            if ctx.warnings[k]["id"] == "q1_to_strides":
+                ctx.warnings[k] = {"id": "q1_dropped", "dates": ctx.warnings[k]["dates"],
+                                   "detail": _FALLBACK_TEXT["q1_dropped"]}
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
