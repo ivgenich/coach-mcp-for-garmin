@@ -8,6 +8,9 @@ kept as a regression test. Standard library only; fictional numbers.
 3. A sprint triathlon's 750 m swim leg was shown as 0.8 km (the race block's legs_km, the race session's text,
    plan_assess).
 4. Long swims had no warm-up or cool-down, and an easy swim just over 8 x 200 became 4 x 400.
+5. A swim plan's week 1 had no Tuesday or Thursday swim: the athlete's club swims were on the Garmin calendar
+   those days (fixed sessions the plan keeps and plans around, as documented), but the warning that dropped the
+   threshold swim did not say so. It now names the calendar's swims.
 """
 
 from __future__ import annotations
@@ -182,6 +185,22 @@ class SwimLibrary(unittest.TestCase):
             self.assertEqual([st["type"] for st in s["steps"]], ["warmup", "interval", "cooldown"], s["structure"])
             self.assertEqual(sum(st["distance_m"] for st in s["steps"]), s["m"])
         self.assertFalse([s["structure"] for s in _sessions(plan) if s["role"] == "easy" and "4 x (400" in s["structure"]])
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
+
+
+class CalendarSwimsTakeTheirDays(unittest.TestCase):
+    def test_week_1_swims_keep_off_the_calendar_swims_and_the_warning_says_so(self):
+        case = SWIM["G11"]
+        week1 = pe.week1_start(case["snapshot"].today)
+        tue, thu = week1 + dt.timedelta(days=1), week1 + dt.timedelta(days=3)
+        snap = dataclasses.replace(case["snapshot"], fixed=(pe.FixedSession(tue, "swim", hard=False, minutes=70.0),
+                                                            pe.FixedSession(thu, "swim", hard=True, minutes=70.0)))
+        plan = pe.build_plan(case["inputs"], snap, what_if_runs=False)
+        days = {s["date"] for s in plan["weeks"][1]["sessions"]}
+        self.assertFalse(days & {tue.isoformat(), thu.isoformat()})
+        dropped = [w for w in plan["warnings"] if w["id"] == "swim_quality_dropped" and w["dates"] == [week1.isoformat()]]
+        self.assertTrue(dropped)
+        self.assertIn(f"swims on the calendar on {tue.isoformat()}, {thu.isoformat()} take those days", dropped[0]["detail"])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
 
 

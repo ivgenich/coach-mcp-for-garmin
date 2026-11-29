@@ -294,7 +294,8 @@ byte for byte the same).
   easy swimming at least 70%. A set that does not fit falls back to technique or easy (warning
   `swim_quality_downgraded`), and so does a quality swim whose work would leave the week under 70% easy (its
   week's other swim day blocked or taken; the last quality swim first); a long swim or quality swim with no open day is dropped with a warning
-  (`long_swim_dropped`, `swim_quality_dropped`). Paces are given per 100 m (`pace_100m`, `/100 m` in the
+  (`long_swim_dropped`, `swim_quality_dropped`; its detail names the week's swim days that hold a swim on the
+  Garmin calendar, which the plan keeps and plans around: a calendar swim's day gets no planned swim). Paces are given per 100 m (`pace_100m`, `/100 m` in the
   structure) in every pool. The rest of this week (week 0) has easy swims only, on its open swim days: each the
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
   start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day

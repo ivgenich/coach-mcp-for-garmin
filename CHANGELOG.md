@@ -288,6 +288,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     easy swim whose main set was just over 8 x 200 became 4 x 400 (2300-2500 m swims); 400s are now for a main
     set of at least 5 x 400 that 8 x 200 and 300 more warm-up cannot hold. G11, G12, G15 and G16 change only in
     those swims' steps, structure and minutes.
+  - A swim plan whose week 1 had no Tuesday or Thursday swim (the athlete's club swims were on the Garmin calendar
+    those days: fixed sessions the plan keeps, as documented) said only "no open swim day" when it dropped the
+    threshold swim. `long_swim_dropped` and `swim_quality_dropped` now name the calendar's swims that take the
+    week's swim days. No golden plan has either warning.
 
 ## [1.1.3] - 2026-11-29
 

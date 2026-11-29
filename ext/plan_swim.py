@@ -476,6 +476,16 @@ def _fixed_swim(ctx: pe.Context, day: dt.date) -> bool:
     return any(f.sport == SPORT for f in ctx.fixed.get(day, ()))
 
 
+def calendar_swims_text(ctx: pe.Context, w: pe.Week) -> str:
+    """For a dropped swim's warning: the week's swim days that hold a swim on the Garmin calendar (a fixed session
+    the plan keeps and plans around), or "". 1.2.0 app test: week 1's Tuesday and Thursday swims were dropped
+    because the club's swims were on the calendar those days, and the warning did not say so."""
+    days = [d for d in w.days() if d.weekday() in ctx.inputs.swim_days and _fixed_swim(ctx, d)]
+    if not days:
+        return ""
+    return "; swims on the calendar on " + ", ".join(d.isoformat() for d in days) + " take those days (kept as they are)"
+
+
 def open_day(ctx: pe.Context, day: dt.date, after: Optional[dt.date] = None) -> bool:
     """A swim day of the plan, blocked or not: a swim day that is not a rest day, the race day, a B race day or a
     day with a fixed swim or with two fixed sessions (at most two sessions a day), after `after` (default today)
@@ -596,7 +606,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         if long_day is None and days:
             ctx.warnings.append({"id": "long_swim_dropped", "dates": [w.start.isoformat()],
                                  "detail": f"week {w.number}: no open swim day for the long swim (next to another "
-                                           f"hard swim, blocked or in a B window)"})
+                                           f"hard swim, blocked or in a B window)" + calendar_swims_text(ctx, w)})
     plan: Dict[dt.date, str] = {}
     if long_day is not None:
         plan[long_day] = "long"
@@ -629,7 +639,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         if day is None:
             ctx.warnings.append({"id": "swim_quality_dropped", "dates": [w.start.isoformat()],
                                  "detail": f"week {w.number}: no open swim day for the {role} swim (next to a hard "
-                                           f"swim, blocked, in a B window or too close to the race)"})
+                                           f"swim, blocked, in a B window or too close to the race)"
+                                           + calendar_swims_text(ctx, w)})
             continue
         plan[day] = q
         if is_hard:
