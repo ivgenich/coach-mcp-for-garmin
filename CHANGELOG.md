@@ -344,6 +344,16 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     layout quality day a planner still cannot take (too close to the race) warns `quality_dropped`, and a
     quality swim a week is too small for beside its long swim warns `swim_quality_dropped`. No golden plan has
     a blocked date.
+  - The long ride's event part (up to 0.60 of the week) left a small week's leftover under one easy ride, so the
+    week held only its long ride and the leftover counted as ridden: a 1 h/week rider planned 30-45% under
+    target in normal weeks, with deloads and tapers bigger than the build weeks around them, and a 3 h/week
+    70.3 lost its midweek easy ride all plan. Such a long ride is now shortened so one easy ride fits (never
+    under its room without the event's part), or, in a reduced week or when that room is under one easy ride,
+    gives way to easy rides. G9, G10, G14 and G16 change in those weeks (G9 weeks 5-6, G10 week 4, G14 and G16
+    weeks 1, 4 and 8: the week now holds its target with an easy ride, or three easy rides in a deload).
+  - A bike plan rebuilt once a ride of the current week was past failed `growth_cap` and `a_taper` on weeks
+    the builder placed unchanged (no commit token): the check took the week's carried rides off its credit
+    twice.
 
 ## [1.1.3] - 2026-11-29
 

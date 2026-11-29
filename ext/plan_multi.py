@@ -562,6 +562,7 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         bp.ctx.warnings.append({"id": "quality_dropped", "dates": [drop.date.isoformat()],
                                 "detail": "a quality ride would take the week under 80% of its time easy"})
         easy = _easy_rides(bp, w, rides, carried, target)
+    easy = _event_long_yields(bp, w, rides, carried, target, easy)
     rides += easy
     v.credit = week_credit(bp, w, target, rides, carried)
     for d in w.days():
@@ -575,6 +576,42 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
+
+
+def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carried: Sequence[pe.Session],
+                       target: float, easy: List[pe.Session]) -> List[pe.Session]:
+    """The easy rides of week w once the long ride gives up what keeps one easy ride out (release review F2).
+    The event's part of the long ride (long_room: up to long_event_share x the week) can leave a small week a
+    leftover under one easy ride (easy_min_s) beside its long and quality rides; with a ride day still free the
+    week then held its long ride only, short of its target by up to 44 min that rule 2's credit counted as ridden
+    (a 1 h/week rider's normal weeks 30-45% under target, the deloads bigger than the weeks around them). Then the
+    long ride is shortened so that one easy ride fits, never under its room without the event's part (long_share
+    x the week, the longest recent ride); when that room is under one easy ride (no long ride without the
+    event's part) or the week is a reduced one (deload, taper, race week), the long ride goes and easy rides fill
+    the week (a reduced week's long ride follows its factor, so the event's part is what kept it). A normal week's
+    long ride the event's part did not raise keeps rule 2's credit as before. `rides` changes in place."""
+    br = pb.RULES
+    easy_min = float(br["easy_min_s"])
+    longs = [s for s in rides if s.role == "long"]
+    if easy or not longs:
+        return easy
+    left = target - sum(pb.ride_seconds(s) for s in rides)
+    used = {s.date for s in rides} | {s.date for s in carried}
+    if not (EPS_S < left < easy_min - EPS_S and any(bp.rideable(d) and d not in used for d in w.days())):
+        return easy
+    long_ride = longs[0]
+    own = max(float(br["long_share"]) * target, bp.longest)   # the long ride's room without the event's part
+    raised = pb.ride_seconds(long_ride) > pb.floor_s(own) + EPS_S
+    if not bp.event_s or (not raised and w.kind == "normal"):
+        return easy
+    cut = pb.floor_s(pb.ride_seconds(long_ride) - (easy_min - left))
+    if raised and cut >= max(pb.floor_s(own), easy_min):
+        rides[rides.index(long_ride)] = pb.make_ride(long_ride.key, long_ride.date, "long", cut)
+    elif own < easy_min or w.kind != "normal":
+        rides.remove(long_ride)
+    else:
+        return easy
+    return _easy_rides(bp, w, rides, carried, target)
 
 
 def calendar_share(bp: BikePlan, w: pe.Week) -> float:

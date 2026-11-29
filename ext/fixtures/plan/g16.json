@@ -36,80 +36,90 @@
    ],
    "cuts": [
     {
+     "date": "2027-12-05",
+     "detail": "swim technique 2027-12-02 1800 -> 1600 m",
+     "ratio": 1.3,
+     "sport": "swim",
+     "week": 1
+    },
+    {
      "date": "2027-12-09",
      "detail": "swim technique 2027-12-09 1800 -> 1500 m",
-     "ratio": 1.37,
+     "ratio": 1.33,
      "sport": "swim",
      "week": 2
     },
     {
      "date": "2027-12-17",
      "detail": "bike easy 2027-12-15 50 -> 45 min",
-     "ratio": 1.39,
+     "ratio": 1.37,
      "sport": "bike",
      "week": 3
     },
     {
+     "date": "2027-12-05",
+     "detail": "run easy 2027-12-02 4100 -> 4000 m, run easy 2027-12-03 4100 -> 4000 m, run easy 2027-12-04 4100 -> 4000 m",
+     "ratio": 1.31,
+     "sport": "run",
+     "week": 1
+    },
+    {
      "date": "2027-12-09",
-     "detail": "run easy 2027-12-09 4300 -> 4000 m, run easy 2027-12-10 4300 -> 4000 m, run easy 2027-12-11 4300 -> 4000 m",
-     "ratio": 1.37,
+     "detail": "run easy 2027-12-09 4300 -> 4000 m, run easy 2027-12-10 4300 -> 4000 m",
+     "ratio": 1.33,
      "sport": "run",
      "week": 2
     },
     {
      "date": "2027-12-17",
      "detail": "run easy 2027-12-16 6000 -> 4000 m, run easy 2027-12-17 6000 -> 4000 m",
-     "ratio": 1.42,
+     "ratio": 1.4,
      "sport": "run",
      "week": 3
     }
    ],
-   "days_over": 11,
+   "days_over": 10,
    "enforced": true,
    "held": [
     {
+     "date": "2027-12-06",
+     "ratio": 1.32
+    },
+    {
+     "date": "2027-12-07",
+     "ratio": 1.3
+    },
+    {
      "date": "2027-12-08",
-     "ratio": 1.37
+     "ratio": 1.32
     },
     {
      "date": "2027-12-09",
-     "ratio": 1.36
+     "ratio": 1.32
     },
     {
      "date": "2027-12-10",
-     "ratio": 1.35
-    },
-    {
-     "date": "2027-12-11",
-     "ratio": 1.31
-    },
-    {
-     "date": "2027-12-12",
      "ratio": 1.31
     },
     {
      "date": "2027-12-13",
-     "ratio": 1.34
-    },
-    {
-     "date": "2027-12-14",
      "ratio": 1.32
     },
     {
+     "date": "2027-12-14",
+     "ratio": 1.31
+    },
+    {
      "date": "2027-12-15",
-     "ratio": 1.37
+     "ratio": 1.35
     },
     {
      "date": "2027-12-16",
-     "ratio": 1.37
+     "ratio": 1.35
     },
     {
      "date": "2027-12-17",
-     "ratio": 1.36
-    },
-    {
-     "date": "2027-12-18",
-     "ratio": 1.31
+     "ratio": 1.34
     }
    ],
    "load_per_min": {
@@ -119,8 +129,8 @@
     "swim": 0.9
    },
    "planned_max": {
-    "date": "2027-12-08",
-    "ratio": 1.37
+    "date": "2027-12-15",
+    "ratio": 1.35
    },
    "reason": null,
    "rules": {
@@ -173,7 +183,7 @@
     ]
    }
   ],
-  "content_hash": "93b090a4641d7d6ca538ad486cbf6f21e1c71a4fd61ea4577b38e451d562e3d9",
+  "content_hash": "f1f17018f8d1badc5e5e85df69fc12ce1901b231d731b31d8d34bb1aa41afb30",
   "feasibility": {
    "checks": [
     {
@@ -274,8 +284,8 @@
    "failed": [],
    "held": [
     {
-     "days": 11,
-     "detail": "above the limit with nothing left to cut: 2027-12-08: ratio 1.37; 2027-12-09: ratio 1.36; 2027-12-10: ratio 1.35; 2027-12-11: ratio 1.31; 2027-12-12: ratio 1.31",
+     "days": 10,
+     "detail": "above the limit with nothing left to cut: 2027-12-06: ratio 1.32; 2027-12-07: ratio 1.3; 2027-12-08: ratio 1.32; 2027-12-09: ratio 1.32; 2027-12-10: ratio 1.31",
      "id": "acwr_cap"
     }
    ],
@@ -323,10 +333,10 @@
   "summary": {
    "by_sport": {
     "bike": {
-     "hard_or_long": 47,
+     "hard_or_long": 46,
      "peak": 312,
      "peak_long": 185,
-     "sessions": 80,
+     "sessions": 84,
      "unit": "min"
     },
     "brick": {
@@ -496,41 +506,55 @@
    },
    {
     "dates": [
-     "2027-12-06"
+     "2027-11-29"
     ],
-    "detail": "week 2: swim technique 2027-12-09 1800 -> 1500 m: the planned acute:chronic ratio reached 1.37 on 2027-12-09 (limit 1.3)",
-    "id": "acwr_cut"
-   },
-   {
-    "dates": [
-     "2027-12-13"
-    ],
-    "detail": "week 3: bike easy 2027-12-15 50 -> 45 min: the planned acute:chronic ratio reached 1.39 on 2027-12-17 (limit 1.3)",
+    "detail": "week 1: swim technique 2027-12-02 1800 -> 1600 m: the planned acute:chronic ratio reached 1.3 on 2027-12-05 (limit 1.3)",
     "id": "acwr_cut"
    },
    {
     "dates": [
      "2027-12-06"
     ],
-    "detail": "week 2: run easy 2027-12-09 4300 -> 4000 m, run easy 2027-12-10 4300 -> 4000 m, run easy 2027-12-11 4300 -> 4000 m: the planned acute:chronic ratio reached 1.37 on 2027-12-09 (limit 1.3)",
+    "detail": "week 2: swim technique 2027-12-09 1800 -> 1500 m: the planned acute:chronic ratio reached 1.33 on 2027-12-09 (limit 1.3)",
     "id": "acwr_cut"
    },
    {
     "dates": [
      "2027-12-13"
     ],
-    "detail": "week 3: run easy 2027-12-16 6000 -> 4000 m, run easy 2027-12-17 6000 -> 4000 m: the planned acute:chronic ratio reached 1.42 on 2027-12-17 (limit 1.3)",
+    "detail": "week 3: bike easy 2027-12-15 50 -> 45 min: the planned acute:chronic ratio reached 1.37 on 2027-12-17 (limit 1.3)",
     "id": "acwr_cut"
    },
    {
     "dates": [
+     "2027-11-29"
+    ],
+    "detail": "week 1: run easy 2027-12-02 4100 -> 4000 m, run easy 2027-12-03 4100 -> 4000 m, run easy 2027-12-04 4100 -> 4000 m: the planned acute:chronic ratio reached 1.31 on 2027-12-05 (limit 1.3)",
+    "id": "acwr_cut"
+   },
+   {
+    "dates": [
+     "2027-12-06"
+    ],
+    "detail": "week 2: run easy 2027-12-09 4300 -> 4000 m, run easy 2027-12-10 4300 -> 4000 m: the planned acute:chronic ratio reached 1.33 on 2027-12-09 (limit 1.3)",
+    "id": "acwr_cut"
+   },
+   {
+    "dates": [
+     "2027-12-13"
+    ],
+    "detail": "week 3: run easy 2027-12-16 6000 -> 4000 m, run easy 2027-12-17 6000 -> 4000 m: the planned acute:chronic ratio reached 1.4 on 2027-12-17 (limit 1.3)",
+    "id": "acwr_cut"
+   },
+   {
+    "dates": [
+     "2027-12-06",
+     "2027-12-07",
      "2027-12-08",
      "2027-12-09",
-     "2027-12-10",
-     "2027-12-11",
-     "2027-12-12"
+     "2027-12-10"
     ],
-    "detail": "the planned acute:chronic ratio stays above 1.3 (up to 1.37) with nothing left to cut (easy sessions at their floors, quality at its fewest reps, long sessions at their floors, every sport's week not under 0.6 x its target)",
+    "detail": "the planned acute:chronic ratio stays above 1.3 (up to 1.35) with nothing left to cut (easy sessions at their floors, quality at its fewest reps, long sessions at their floors, every sport's week not under 0.6 x its target)",
     "id": "acwr_floor"
    }
   ],
@@ -654,7 +678,7 @@
     "kind": "normal",
     "long_km": 14.0,
     "phase": "base",
-    "planned_km": 30.4,
+    "planned_km": 30.1,
     "sessions": [
      {
       "date": "2027-11-30",
@@ -781,16 +805,39 @@
       "weekday": "wed"
      },
      {
+      "date": "2027-12-01",
+      "hard_or_long": false,
+      "key": "20271201-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
       "date": "2027-12-02",
       "hard_or_long": false,
       "key": "20271202-run",
-      "km": 4.1,
+      "km": 4.0,
       "minutes": 27,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 4000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -799,16 +846,16 @@
         "type": "interval"
        }
       ],
-      "structure": "4.1 km easy at 6:15-7:09/km",
+      "structure": "4.0 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
       "date": "2027-12-02",
       "hard_or_long": false,
       "key": "20271202-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 47,
+      "km": 1.6,
+      "m": 1600,
+      "minutes": 42,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -820,7 +867,7 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 300,
+        "distance_m": 200,
         "type": "warmup"
        },
        {
@@ -849,7 +896,7 @@
           "type": "rest"
          }
         ],
-        "times": 9,
+        "times": 8,
         "type": "repeat"
        },
        {
@@ -857,20 +904,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "300 m warm-up, 8 x (50 m drill, 15 s rest), 9 x (100 m easy, 15 s rest), 200 m cool-down",
+      "structure": "200 m warm-up, 8 x (50 m drill, 15 s rest), 8 x (100 m easy, 15 s rest), 200 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2027-12-03",
       "hard_or_long": false,
       "key": "20271203-run",
-      "km": 4.1,
+      "km": 4.0,
       "minutes": 27,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 4000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -879,20 +926,20 @@
         "type": "interval"
        }
       ],
-      "structure": "4.1 km easy at 6:15-7:09/km",
+      "structure": "4.0 km easy at 6:15-7:09/km",
       "weekday": "fri"
      },
      {
       "date": "2027-12-04",
       "hard_or_long": false,
       "key": "20271204-run",
-      "km": 4.1,
+      "km": 4.0,
       "minutes": 27,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 4000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -901,7 +948,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.1 km easy at 6:15-7:09/km",
+      "structure": "4.0 km easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -909,7 +956,7 @@
       "hard_or_long": true,
       "key": "20271204-bike",
       "km": null,
-      "minutes": 140,
+      "minutes": 135,
       "pace": null,
       "role": "long",
       "sport": "bike",
@@ -919,11 +966,11 @@
          56,
          75
         ],
-        "time_s": 8400,
+        "time_s": 8100,
         "type": "interval"
        }
       ],
-      "structure": "140 min long at 56-75% FTP",
+      "structure": "135 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      },
@@ -952,14 +999,14 @@
     ],
     "sports": {
      "bike": {
-      "long": 140,
-      "planned": 199,
+      "long": 135,
+      "planned": 239,
       "target": 243,
       "unit": "min"
      },
      "swim": {
       "long": 1800,
-      "planned": 3600,
+      "planned": 3400,
       "target": 3700,
       "unit": "m"
      }
@@ -973,7 +1020,7 @@
     "kind": "normal",
     "long_km": 16.0,
     "phase": "base",
-    "planned_km": 32.3,
+    "planned_km": 32.6,
     "sessions": [
      {
       "date": "2027-12-07",
@@ -1228,13 +1275,13 @@
       "date": "2027-12-11",
       "hard_or_long": false,
       "key": "20271211-run",
-      "km": 4.0,
-      "minutes": 27,
+      "km": 4.3,
+      "minutes": 29,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4000,
+        "distance_m": 4300,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -1243,7 +1290,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.0 km easy at 6:15-7:09/km",
+      "structure": "4.3 km easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -1916,13 +1963,13 @@
       "weekday": "fri"
      },
      {
-      "date": "2027-12-25",
-      "hard_or_long": true,
-      "key": "20271225-bike",
+      "date": "2027-12-24",
+      "hard_or_long": false,
+      "key": "20271224-bike",
       "km": null,
-      "minutes": 130,
+      "minutes": 50,
       "pace": null,
-      "role": "long",
+      "role": "easy",
       "sport": "bike",
       "steps": [
        {
@@ -1930,11 +1977,34 @@
          56,
          75
         ],
-        "time_s": 7800,
+        "time_s": 3000,
         "type": "interval"
        }
       ],
-      "structure": "130 min long at 56-75% FTP",
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "fri"
+     },
+     {
+      "date": "2027-12-25",
+      "hard_or_long": false,
+      "key": "20271225-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      },
@@ -1959,12 +2029,35 @@
       ],
       "structure": "13.9 km long at 6:15-7:09/km",
       "weekday": "sun"
+     },
+     {
+      "date": "2027-12-26",
+      "hard_or_long": false,
+      "key": "20271226-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long": 130,
-      "planned": 189,
+      "long": null,
+      "planned": 209,
       "target": 221,
       "unit": "min"
      },
@@ -3223,6 +3316,29 @@
       "weekday": "wed"
      },
      {
+      "date": "2028-01-19",
+      "hard_or_long": false,
+      "key": "20280119-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
       "date": "2028-01-20",
       "hard_or_long": true,
       "key": "20280120-run",
@@ -3342,7 +3458,7 @@
       "hard_or_long": true,
       "key": "20280122-bike",
       "km": null,
-      "minutes": 140,
+      "minutes": 135,
       "pace": null,
       "role": "long",
       "sport": "bike",
@@ -3352,11 +3468,11 @@
          56,
          75
         ],
-        "time_s": 8400,
+        "time_s": 8100,
         "type": "interval"
        }
       ],
-      "structure": "140 min long at 56-75% FTP",
+      "structure": "135 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      },
@@ -3385,8 +3501,8 @@
     ],
     "sports": {
      "bike": {
-      "long": 140,
-      "planned": 199,
+      "long": 135,
+      "planned": 239,
       "target": 243,
       "unit": "min"
      },
@@ -10154,9 +10270,9 @@
     "by_sport": {
      "bike": {
       "delta_peak": 0.0,
-      "delta_peak_long": 0.0,
+      "delta_peak_long": -5.0,
       "peak": 312,
-      "peak_long": 185,
+      "peak_long": 180,
       "unit": "min"
      },
      "run": {

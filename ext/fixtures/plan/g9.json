@@ -81,7 +81,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "64947f1fd5241d14a0c98df411084c6386df4d6fcf30f35da9fc1a37c7375c9a",
+  "content_hash": "23afe1b3ba178d0eccbf40f777a5a32a58c365f44085a899948bce47434b65eb",
   "feasibility": {
    "checks": [
     {
@@ -863,6 +863,29 @@
       "weekday": "tue"
      },
      {
+      "date": "2027-12-29",
+      "hard_or_long": false,
+      "key": "20271229-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
       "date": "2027-12-30",
       "hard_or_long": true,
       "key": "20271230-bike",
@@ -916,7 +939,7 @@
       "hard_or_long": true,
       "key": "20280101-bike",
       "km": null,
-      "minutes": 290,
+      "minutes": 280,
       "pace": null,
       "role": "long",
       "sport": "bike",
@@ -926,19 +949,19 @@
          56,
          75
         ],
-        "time_s": 17400,
+        "time_s": 16800,
         "type": "interval"
        }
       ],
-      "structure": "290 min long at 56-75% FTP",
+      "structure": "280 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 290,
-      "planned_min": 453,
+      "long_min": 280,
+      "planned_min": 488,
       "target_min": 490
      }
     },
@@ -1007,7 +1030,7 @@
       "hard_or_long": false,
       "key": "20280105-bike",
       "km": null,
-      "minutes": 55,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -1017,11 +1040,11 @@
          56,
          75
         ],
-        "time_s": 3300,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "55 min easy at 56-75% FTP",
+      "structure": "65 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "wed"
      },
@@ -1079,7 +1102,7 @@
       "hard_or_long": true,
       "key": "20280108-bike",
       "km": null,
-      "minutes": 310,
+      "minutes": 300,
       "pace": null,
       "role": "long",
       "sport": "bike",
@@ -1089,18 +1112,18 @@
          56,
          75
         ],
-        "time_s": 18600,
+        "time_s": 18000,
         "type": "interval"
        }
       ],
-      "structure": "310 min long at 56-75% FTP",
+      "structure": "300 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 310,
+      "long_min": 300,
       "planned_min": 528,
       "target_min": 529
      }

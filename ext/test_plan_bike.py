@@ -577,5 +577,30 @@ class BikeRebuild(unittest.TestCase):
                 self.assertEqual(week["sports"]["bike"]["target_min"], stored[week["start"]])
 
 
+class EventLongRideLeavesRoom(unittest.TestCase):
+    """Release review F2: the long ride's event part (long_event_share 0.60 of the week) left a small week a
+    leftover under one easy ride (45 min) beside it, so the week held its long ride only and rule 2's credit
+    counted the leftover as ridden: a fictional 1 h/week rider's normal weeks 3, 5, 6, 7 and 9 planned 45-60 min
+    of 76-103, deload weeks 4 and 8 more than the normal weeks around them, the taper 50 min."""
+
+    def test_small_weeks_hold_their_target_and_deloads_stay_below(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [0] * 8, [1.0] * 8, [0] * 8)
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 3, 14), sport="bike", race_distance="custom",
+                                           distance_m=40000.0), snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = [w for w in plan["weeks"] if w["kind"] != "week0"]
+        for w in weeks:
+            bike = w["sports"]["bike"]
+            if w["kind"] in ("normal", "deload", "taper"):
+                with self.subTest(week=w["week"]):
+                    self.assertGreaterEqual(bike["planned_min"], 0.9 * bike["target_min"])
+        last_normal = None
+        for w in weeks:
+            if w["kind"] == "normal":
+                last_normal = w["sports"]["bike"]["planned_min"]
+            elif w["kind"] == "deload" and last_normal is not None:
+                self.assertLess(w["sports"]["bike"]["planned_min"], last_normal, w["week"])
+
+
 if __name__ == "__main__":
     unittest.main()

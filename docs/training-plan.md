@@ -215,6 +215,12 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   capped at 4 h for an event under
   100 km (or 3:30), 5 h under 150 km (or 5:30), else 6 h, and at `max_long_ride_min` (60 to 360) when given.
   No long ride above 0.80 of the peak long ride in the last 14 days. On `long_ride_day` (default Saturday).
+  The event's part yields to one easy ride: when a long ride it raised leaves the week, beside its long and
+  quality rides, a leftover under 45 min with a ride day still free, the long ride is shortened so one easy ride
+  fits (never under max(0.45 of the week, the longest ride of 8 weeks)); when that is under 45 min, or the week
+  is a deload, taper or race week, the long ride goes and easy rides fill the week. Before the 1.2.0 release
+  review such a week held its long ride only and the leftover counted as ridden: a 1 h/week rider's normal
+  weeks planned 30-45% under their target, with deloads bigger than the weeks around them.
 - **Rides.** Easy rides 45 to 90 min (5-min steps); quality rides from a fixed library, a 15 min warm-up and
   a 10 min cool-down around: sweet spot (3 or 2 x 20/16/12 min at 88-94% FTP, 5 min easy between), threshold
   (2 x 20/15 min at 95-105%), intervals (5, 4 or 3 x 4 min at 106-120%, 4 min easy between). The work is capped

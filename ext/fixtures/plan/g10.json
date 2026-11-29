@@ -42,7 +42,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "4dd22a2e18de9335cadd838cf0ed4167c6e4531b7d19fca473af027eaac8a7c5",
+  "content_hash": "a9fa3d66aeacaa3e835453cbbc7816ce79f4f0deedecc2ebeb23e5939ee48db1",
   "feasibility": {
    "checks": [
     {
@@ -618,30 +618,70 @@
       "weekday": "tue"
      },
      {
-      "date": "2027-12-25",
-      "hard_or_long": true,
-      "key": "20271225-bike",
+      "date": "2027-12-23",
+      "hard_or_long": false,
+      "key": "20271223-bike",
       "km": null,
-      "minutes": 140,
+      "minutes": 55,
       "pace": null,
-      "role": "long",
+      "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 8400,
+        "time_s": 3300,
         "type": "interval"
        }
       ],
-      "structure": "140 min long at HR zone 2",
+      "structure": "55 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-25",
+      "hard_or_long": false,
+      "key": "20271225-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
+     },
+     {
+      "date": "2027-12-26",
+      "hard_or_long": false,
+      "key": "20271226-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 140,
-      "planned_min": 199,
+      "long_min": null,
+      "planned_min": 224,
       "target_min": 237
      }
     },
@@ -2012,6 +2052,7 @@
     "variant": "bike_quality_2",
     "verdict": "feasible",
     "warnings_added": [
+     "quality_dropped",
      "quality_shortened"
     ],
     "warnings_removed": []
