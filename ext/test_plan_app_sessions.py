@@ -7,6 +7,7 @@ kept as a regression test. Standard library only; fictional numbers.
    session was the Garmin workout "Marathon pace".
 3. A sprint triathlon's 750 m swim leg was shown as 0.8 km (the race block's legs_km, the race session's text,
    plan_assess).
+4. Long swims had no warm-up or cool-down, and an easy swim just over 8 x 200 became 4 x 400.
 """
 
 from __future__ import annotations
@@ -18,9 +19,11 @@ import unittest
 import plan_dto
 import plan_engine as pe
 import plan_multi as pm
+import plan_swim
 import plan_tri
 from test_plan_engine import GOLDEN
 from test_plan_multi import GOLDEN as MULTI
+from test_plan_swim import GOLDEN as SWIM
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -128,6 +131,58 @@ class SwimLegsInMetres(unittest.TestCase):
         legs = pe.PlanInputs(race_date=D(2028, 5, 21), sport="tri", race_distance="custom",
                              legs_m=(1250.0, 30000.0, 7500.0))
         self.assertEqual(plan_tri.legs_text(pm.tri_legs(legs)), "swim 1250 m, bike 30.0 km, run 7.5 km")
+
+
+POOL_25 = plan_swim.SwimSetup(pool_length_m=25.0, threshold_mps=None, threshold_source=None, mean_mps=None)
+
+
+def _leaf_sets(steps):
+    """(kind, metres, times) of each distance step, a repeat's children with its times."""
+    out = []
+    for st in steps:
+        if st.kind == "repeat":
+            out += [(c.kind, c.value, st.times) for c in st.children if c.end == "distance"]
+        elif st.end == "distance":
+            out.append((st.kind, st.value, 1))
+    return out
+
+
+class SwimLibrary(unittest.TestCase):
+    def test_a_long_swim_has_a_warm_up_and_a_cool_down_and_keeps_its_metres(self):
+        steps = plan_swim.long_steps(3400.0, POOL_25)
+        self.assertEqual([(st.kind, st.band, st.value) for st in steps],
+                         [("warmup", "easy", 400.0), ("interval", "long", 2800.0), ("cooldown", "easy", 200.0)])
+        for size in range(1500, 4300, 100):
+            with self.subTest(size=size):
+                steps = plan_swim.long_steps(float(size), POOL_25)
+                self.assertEqual([st.kind for st in steps], ["warmup", "interval", "cooldown"])
+                self.assertEqual(plan_swim.session_m(steps), float(size))
+
+    def test_an_easy_swim_is_200s_unless_it_is_big(self):
+        for size in (2300, 2400, 2500):   # the app test's 4 x 400 swims: 8 x 200 now
+            with self.subTest(size=size):
+                sets = _leaf_sets(plan_swim.easy_steps(float(size), POOL_25, pe.RULES))
+                self.assertIn(("interval", 200.0, 8), sets)
+        self.assertIn(("interval", 400.0, 5), _leaf_sets(plan_swim.easy_steps(2700.0, POOL_25, pe.RULES)))
+        for size in range(1200, 4300, 100):
+            steps = plan_swim.easy_steps(float(size), POOL_25, pe.RULES)
+            if steps is None:
+                continue
+            with self.subTest(size=size):
+                self.assertEqual(plan_swim.session_m(steps), float(size))
+                reps = [(m, n) for kind, m, n in _leaf_sets(steps) if kind == "interval" and n > 1]
+                self.assertTrue(all(4 <= n <= 8 for _m, n in reps), reps)
+                self.assertTrue(all(n >= 5 for m, n in reps if m == 400.0), reps)
+
+    def test_every_long_swim_of_a_plan_has_its_warm_up_and_cool_down(self):
+        plan = pe.build_plan(SWIM["G11"]["inputs"], SWIM["G11"]["snapshot"], what_if_runs=False)
+        longs = [s for s in _sessions(plan) if s["role"] == "long"]
+        self.assertTrue(longs)
+        for s in longs:
+            self.assertEqual([st["type"] for st in s["steps"]], ["warmup", "interval", "cooldown"], s["structure"])
+            self.assertEqual(sum(st["distance_m"] for st in s["steps"]), s["m"])
+        self.assertFalse([s["structure"] for s in _sessions(plan) if s["role"] == "easy" and "4 x (400" in s["structure"]])
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
 
 
 if __name__ == "__main__":

@@ -36,7 +36,7 @@
   },
   "assumptions": [],
   "b_races": [],
-  "content_hash": "2178bdbe1e55b471b89ea59db093d2773f02bf3d11a5c0da5e4d68507d981ad4",
+  "content_hash": "6cba7cf00aee86ba1ff4d3f741d3fef29feb4ce810ea76fb2faeb273149f212d",
   "feasibility": {
    "checks": [
     {
@@ -352,13 +352,23 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 1554.48,
-        "distance_yd": 1700,
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1188.72,
+        "distance_yd": 1300,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "1700 yd long",
+      "structure": "200 yd warm-up, 1300 yd long, 200 yd cool-down",
       "weekday": "sun"
      }
     ],
@@ -553,13 +563,23 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 1554.48,
-        "distance_yd": 1700,
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1188.72,
+        "distance_yd": 1300,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "1700 yd long",
+      "structure": "200 yd warm-up, 1300 yd long, 200 yd cool-down",
       "weekday": "sun"
      }
     ],
@@ -754,13 +774,23 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 1554.48,
-        "distance_yd": 1700,
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1188.72,
+        "distance_yd": 1300,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "1700 yd long",
+      "structure": "200 yd warm-up, 1300 yd long, 200 yd cool-down",
       "weekday": "sun"
      }
     ],
@@ -1109,13 +1139,23 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 1554.48,
-        "distance_yd": 1700,
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1188.72,
+        "distance_yd": 1300,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "1700 yd long",
+      "structure": "200 yd warm-up, 1300 yd long, 200 yd cool-down",
       "weekday": "sun"
      }
     ],
@@ -1300,13 +1340,23 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 1554.48,
-        "distance_yd": 1700,
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1188.72,
+        "distance_yd": 1300,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "1700 yd long",
+      "structure": "200 yd warm-up, 1300 yd long, 200 yd cool-down",
       "weekday": "sun"
      }
     ],
@@ -1491,13 +1541,23 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 1554.48,
-        "distance_yd": 1700,
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1188.72,
+        "distance_yd": 1300,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "1700 yd long",
+      "structure": "200 yd warm-up, 1300 yd long, 200 yd cool-down",
       "weekday": "sun"
      }
     ],

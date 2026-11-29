@@ -277,11 +277,16 @@ byte for byte the same).
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|
-  | easy | 4-8 x 200 (x 400 in a big week), 15 s rest | none | 3-4 |
+  | easy | 4-8 x 200, 15 s rest (5-8 x 400 in a big swim: a main set that 8 x 200 and 300 more warm-up cannot hold) | none | 3-4 |
   | technique | 4-8 x 50 drill, then 100s easy, 15 s rest | none | 3-4 |
   | threshold | 8-15 x 100 at the threshold pace (0.98-1.02 x threshold speed), 15 s rest (10 s from 11 reps) | yes | 7 |
   | intervals | 8-12 x 100 (x 50 in a small week) at 1.03-1.08 x threshold speed, 20 s rest | yes | 8 |
-  | long | continuous, 1.5 km up to the race x 1.1 | none | 4-5 |
+  | long | warm-up, one continuous swim, cool-down; 1.5 km up to the race x 1.1 in all | none | 4-5 |
+
+  The warm-up is 200-400 and the cool-down 100-200 by the swim's size, in every role (the long swim's too: its
+  metres are the same, the continuous part is what the two leave). Before the 1.2.0 app test a long swim was one
+  continuous swim, and an easy swim of 2300-2500 m was 4 x 400 (the metres of 8 x 200) as soon as its main set
+  was 100 over 8 x 200.
 
   Quality kinds: base technique + threshold; build and peak threshold + intervals; taper week a short threshold
   set; race week a short interval set (8 x 50), the last at least 2 days before the race. A deload keeps the

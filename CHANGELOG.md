@@ -283,6 +283,11 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   - A sprint's 750 m swim leg was shown as 0.8 km (`race.legs_km`, the race session's structure). A
     triathlon's `race` (in `plan_preview`, `plan_get` and `plan_assess`) now gives `legs` with `swim_m` in
     whole metres and `bike_km`, `run_km`, and the race session says `swim 750 m`. G13-G16 change only there.
+  - Long swims had no warm-up or cool-down (one continuous swim), though every swim is documented with both;
+    they now have the easy swims' warm-up and cool-down around the continuous swim, the same metres in all. An
+    easy swim whose main set was just over 8 x 200 became 4 x 400 (2300-2500 m swims); 400s are now for a main
+    set of at least 5 x 400 that 8 x 200 and 300 more warm-up cannot hold. G11, G12, G15 and G16 change only in
+    those swims' steps, structure and minutes.
 
 ## [1.1.3] - 2026-11-29
 

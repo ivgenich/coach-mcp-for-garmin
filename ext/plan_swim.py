@@ -324,12 +324,16 @@ def _wrap(size_u: float, main_u: float) -> Tuple[float, float, float]:
 
 
 def easy_steps(size_u: float, setup: SwimSetup, rules: Mapping[str, Any]) -> Optional[Tuple[pe.Step, ...]]:
-    """Warm-up, 4-8 x 200 (x 400 when 8 x 200 cannot fill it) with short rests, cool-down; what the reps leave
-    goes to the warm-up. None when the session is too small for 4 reps."""
+    """Warm-up, 4-8 x 200 with short rests, cool-down; what the reps leave goes to the warm-up (up to 300). x 400
+    only in a big session: when 8 x 200 and the warm-up's 300 cannot hold its main set and it holds at least 5 x
+    400, more than 8 x 200 (1.2.0 app test: a 2300 m easy swim was 4 x 400, the metres of 8 x 200, from 100 more
+    than 8 x 200). None when the session is too small for 4 reps."""
     e = swim_rules(rules)["easy"]
     wu, cd, main = _wrap(size_u, 0.0)
     lo, hi = (int(x) for x in e["reps"])
-    rep = float(e["rep_u"]) if main <= hi * float(e["rep_u"]) else float(e["big_rep_u"])
+    rep, big = float(e["rep_u"]), float(e["big_rep_u"])
+    if main > hi * rep + 300 and int(main // big) * big > hi * rep:
+        rep = big
     n = min(hi, int(main // rep))
     if n < lo:
         return None
@@ -340,6 +344,19 @@ def easy_steps(size_u: float, setup: SwimSetup, rules: Mapping[str, Any]) -> Opt
     if left > 300:   # what 8 reps cannot hold: one continuous easy swim after them
         steps.append(_st("interval", left, setup, "easy"))
     return tuple(steps) + (_st("cooldown", cd, setup, "easy"),)
+
+
+def long_steps(size_u: float, setup: SwimSetup) -> Optional[Tuple[pe.Step, ...]]:
+    """Warm-up, one continuous swim at the long swim's effort, cool-down: every swim has a warm-up and a
+    cool-down (the docs' swim library; 1.2.0 app test: long swims were one continuous swim). The session is
+    `size_u` as before; the warm-up and cool-down are the easy swims' (_wrap), the rest is the continuous swim.
+    None for no metres."""
+    if size_u <= 0:
+        return None
+    wu, cd, main = _wrap(size_u, 0.0)
+    if main <= 0:   # pragma: no cover - a swim is at least 1200 m, its warm-up and cool-down at most 600
+        return (_st("interval", size_u, setup, "long"),)
+    return (_st("warmup", wu, setup, "easy"), _st("interval", main, setup, "long"), _st("cooldown", cd, setup, "easy"))
 
 
 def technique_steps(size_u: float, setup: SwimSetup, rules: Mapping[str, Any]) -> Optional[Tuple[pe.Step, ...]]:
@@ -437,7 +454,7 @@ def build_session(day: dt.date, role: str, size_m: float, ctx: pe.Context, cap_m
     size_u = _units(size_m, setup)
     steps: Optional[Tuple[pe.Step, ...]]
     if role == "long":
-        steps = (_st("interval", size_u, setup, "long"),) if size_u > 0 else None
+        steps = long_steps(size_u, setup)
     elif role == "technique":
         steps = technique_steps(size_u, setup, rules)
     elif role in QUALITY_SWIMS:
@@ -1588,7 +1605,7 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
     add("no_adjacent_hard", [f"{a.isoformat()} and {b.isoformat()}" for a, b in pairs])
     bands: List[str] = []
     lo_lim, hi_lim = (float(x) for x in sr["speed_limits_mps"])
-    allowed_bands = {"easy": {"easy"}, "technique": {"easy", "drill"}, "long": {"long"},
+    allowed_bands = {"easy": {"easy"}, "technique": {"easy", "drill"}, "long": {"easy", "long"},
                      "threshold": {"easy", "threshold"}, "intervals": {"easy", "intervals"}, "race": {"race"}}
     for w in weeks:
         for s in w.sessions:
