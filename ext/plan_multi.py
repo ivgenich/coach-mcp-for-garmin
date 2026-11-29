@@ -900,10 +900,12 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             # rule 2's credit (the calendar's share, a leftover under one easy ride): the planner's, held to what
             # the rule allows: never above the week's shortfall, nor above the calendar's share of its target and
             # one easy ride (whether a ride day was still free is the planner's to know: in a plan of several
-            # sports the runs placed after the rides take those days)
+            # sports the runs placed after the rides take those days). got[0] holds a rebuilt week's carried rides
+            # already, so the shortfall is the target less got[0]; `left` (the target less the carried rides) is
+            # only the calendar share's base (taking the carried rides off twice zeroed a mid-week rebuild's credit)
             carried = [s for s in w.sessions if s.history]
             left = v.target - sum(pb.ride_seconds(s) for s in carried if s.counts)
-            credit = min(v.credit, max(0.0, left - got[0]),
+            credit = min(v.credit, max(0.0, v.target - got[0]),
                          left * calendar_share(bp, w) + float(br["easy_min_s"]))
             base = max(week_base(v.target, got[0] + credit, got[1]), min(v.target, base_floor(bp)))
             last_normal = min(allowed, base)

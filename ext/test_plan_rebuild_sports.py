@@ -179,5 +179,27 @@ class BRaceReference(SportRebuildCase):
                     self.assertEqual(len(on_day), 1)
 
 
+class MidWeekBikeCredit(SportRebuildCase):
+    """A bike plan rebuilt once a ride of the current week is past (release review F3): bike_invariants capped the
+    week's credit at its target less the carried rides less got[0], and got[0] holds the carried rides too, so the
+    credit fell to 0, the checked chain grew from the placed minutes and growth_cap and a_taper failed on weeks the
+    builder placed unchanged (no commit token). A fictional 3 h/week rider, a 90 km ride on 8 Feb 2027."""
+
+    def test_a_mid_week_rebuild_keeps_the_built_weeks_and_passes(self):
+        import plan_multi as pm
+        today = D(2026, 11, 25)
+        snap = pm.sample_snapshot(today, [0] * 8, [3.0] * 8, [0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 2, 8), sport="bike", race_distance="custom", distance_m=90000.0)
+        built = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(built["invariants"]["ok"], built["invariants"]["failed"])
+        prior = pe.plan_answer(built)
+        for later in (D(2026, 12, 2), D(2026, 12, 4)):   # a ride of week 1 (Tue 1 Dec) is past
+            with self.subTest(today=later):
+                plan = pt.build_rebuilt(inputs, dataclasses.replace(snap, today=later), prior)
+                answer = self.assert_ok(plan)
+                self.assertEqual([w["sports"] for w in answer["weeks"] if w["week"] >= 2],
+                                 [w["sports"] for w in prior["weeks"] if w["week"] >= 2])
+
+
 if __name__ == "__main__":
     unittest.main()
