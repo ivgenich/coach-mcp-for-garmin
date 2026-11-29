@@ -96,5 +96,60 @@ class SessionSport(unittest.TestCase):
         self.assertEqual(custom.race_m, 15000.0)
 
 
+class SessionSportHelper(unittest.TestCase):
+    """plan_sports.session_sport is the one session->sport helper; plan_tracking, plan_dto and plan_review keep
+    their own answers through it (each module's helper before the merge, copied here as the reference)."""
+
+    @staticmethod
+    def old_tracking(session, key):
+        sport = session.get("sport")
+        if sport in ("run", "bike", "swim"):
+            return str(sport)
+        if sport in ("tri", "triathlon"):
+            return "tri"
+        slot = key[9:].split("~", 1)[0] if len(key) > 9 and key[8] == "-" else ""
+        return {"bike": "bike", "swim": "swim"}.get(slot, "run")
+
+    @staticmethod
+    def old_dto(session):
+        key = str(session.get("key") or "")
+        slot = key[9:] if len(key) > 9 and key[8] == "-" else ""
+        slot = slot if slot in sp.SLOT_SPORT else "run"
+        sport = session.get("sport")
+        if not isinstance(sport, str) or not sport:
+            sport = sp.SLOT_SPORT.get(slot) or "run"
+        return sport if sport in ("run", "bike", "swim") else "run"
+
+    @staticmethod
+    def old_review(session):
+        sport = session.get("sport")
+        return sport if isinstance(sport, str) and sport else "run"
+
+    def test_each_module_answers_as_before(self):
+        import plan_dto
+        import plan_review
+        import plan_tracking
+
+        keys = ["", "w03-long", "20261204", "20261204-", "20261204-x", "20261204-bikex", "20261204-brick~abcdef12",
+                "20261204-bike~abcdef12-2", "20261204-swim~abcdef12"] + [f"20261204-{s}" for s in sp.SESSION_SLOTS]
+        sports = [None, "", 5, "run", "bike", "swim", "tri", "triathlon", "rowing", "strength"]
+        for key in keys:
+            for sport in sports:
+                session = {"key": key} if sport is None else {"key": key, "sport": sport}
+                with self.subTest(key=key, sport=sport):
+                    self.assertEqual(plan_tracking.session_sport(session, key), self.old_tracking(session, key))
+                    self.assertEqual(plan_dto.session_sport(session), self.old_dto(session))
+                    self.assertEqual(plan_review.session_sport(session), self.old_review(session))
+
+    def test_the_shared_helper(self):
+        self.assertEqual(sp.key_slot("20261206-bike~0123abcd"), "bike")
+        self.assertEqual(sp.key_slot("w03-long"), "")
+        self.assertEqual(sp.session_sport({"key": "20261206-swim"}), "swim")
+        self.assertEqual(sp.session_sport({"key": "20261206-brick"}), "run")
+        self.assertEqual(sp.session_sport({"key": "20261206-race", "sport": "tri"}), "tri")
+        self.assertEqual(sp.session_sport({"key": "20261206-swim"}, by_slot=False), "run")
+        self.assertEqual(sp.session_sport({"key": "20261206-run"}, "bike"), "bike")
+
+
 if __name__ == "__main__":
     unittest.main()

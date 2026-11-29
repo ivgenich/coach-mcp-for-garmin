@@ -48,6 +48,7 @@ import hashlib
 from typing import Any, Dict, Iterable, List, Mapping, NewType, Optional, Sequence, Set, Tuple
 
 import plan_engine as pe
+import plan_sports
 
 Km = NewType("Km", float)
 Pct = NewType("Pct", float)
@@ -1015,9 +1016,8 @@ ADVICE_RETEST_SPORT: Dict[str, str] = {
 
 
 def session_sport(s: Mapping[str, Any]) -> str:
-    """A stored session's sport: its "sport" (v4), else run."""
-    sport = s.get("sport")
-    return sport if isinstance(sport, str) and sport else "run"
+    """A stored session's sport: its "sport" (v4), else run (plan_sports.session_sport, not by its key's slot)."""
+    return plan_sports.session_sport(s, by_slot=False)
 
 
 def plan_sports_of(body: Any) -> List[str]:

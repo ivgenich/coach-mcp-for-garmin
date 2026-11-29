@@ -158,9 +158,7 @@ def session_slot(session: Mapping[str, Any]) -> str:
 def session_sport(session: Mapping[str, Any]) -> str:
     """The sport of a plan session: its "sport" (written only when it is not run), else its key's slot's sport (a
     "-bike" key is a ride, "-swim" a swim, "-brick" a run), else run. A sport this module does not know is run."""
-    sport = session.get("sport")
-    if not isinstance(sport, str) or not sport:
-        sport = SLOT_SPORTS.get(session_slot(session)) or "run"
+    sport = plan_sports.session_sport(session, session_slot(session))
     return sport if sport in SPORTS else "run"
 
 

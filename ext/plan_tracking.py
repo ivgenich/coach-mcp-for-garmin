@@ -48,6 +48,7 @@ import logging
 import threading
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
+import plan_sports
 import plan_store as ps
 import status_common as sc
 
@@ -61,9 +62,9 @@ REPLACED_SHARE = 0.80
 UNTRACKED_ROLES = frozenset({"b_race"})
 SPORT = "run"   # a session without a sport (every session of a run plan); v4: a session's own "sport" wins
 SPORTS = ("run", "bike", "swim")
-# v4: a session without a "sport" takes it from its key's slot: -bike rides, -swim swims; -run, -race, -b and the
-# brick run (-brick) are runs. A triathlon race (sport "tri" or "triathlon") pairs with Garmin's multisport activity.
-SLOT_SPORT = {"bike": "bike", "swim": "swim"}
+# v4: a session without a "sport" takes it from its key's slot (plan_sports.session_sport): -bike rides, -swim
+# swims; -run, -race, -b and the brick run (-brick) are runs. A triathlon race (sport "tri" or "triathlon") pairs
+# with Garmin's multisport activity.
 TRI = "tri"
 TRI_SPORTS = frozenset({"tri", "triathlon"})
 TRI_TYPE_KEYS = frozenset({"multi_sport", "multisport", "triathlon"})
@@ -143,14 +144,14 @@ def plan_sessions(body: Any) -> List[Dict[str, Any]]:
 
 def session_sport(session: Mapping[str, Any], key: str) -> str:
     """A stored session's sport: its own "sport" (run, bike, swim; tri or triathlon: TRI), else its key's slot
-    (SLOT_SPORT; any other slot, the brick run's included, is a run)."""
-    sport = session.get("sport")
+    (plan_sports.SLOT_SPORT; any other slot, the brick run's included, is a run)."""
+    slot = plan_sports.key_slot(key)
+    sport = plan_sports.session_sport(session, slot)
     if sport in SPORTS:
-        return str(sport)
+        return sport
     if sport in TRI_SPORTS:
         return TRI
-    slot = key[9:].split("~", 1)[0] if len(key) > 9 and key[8] == "-" else ""
-    return SLOT_SPORT.get(slot, SPORT)
+    return plan_sports.session_sport({}, slot)   # a sport this module does not track: its key's slot
 
 
 def _activity_sport(type_key: Any) -> str:

@@ -15,7 +15,7 @@ Run plans read only the run entry and the slots. Later steps add their sports' r
 from __future__ import annotations
 
 import dataclasses
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 
 @dataclasses.dataclass(frozen=True)
@@ -65,3 +65,25 @@ def spaced_together(a: str, b: str) -> bool:
     """True when hard or long sessions of sports `a` and `b` count against each other for the hard-day
     spacing (the same group)."""
     return spec(a).group == spec(b).group
+
+
+def key_slot(key: str) -> str:
+    """The slot of a session key or a retired row's key ("20261206-bike~0123abcd" -> "bike"); "" for any other
+    text. Not checked against SESSION_SLOTS: an unknown slot reads as a run in session_sport."""
+    return key[9:].split("~", 1)[0] if len(key) > 9 and key[8] == "-" else ""
+
+
+def session_sport(session: Mapping[str, Any], slot: Optional[str] = None, *, by_slot: bool = True) -> str:
+    """A stored plan session's sport, the one helper the tracking, the writes and the weekly review share.
+
+    Its own "sport" (written only when it is not a run) when that is non-empty text, as stored (a tri race's
+    "tri" too; callers narrow it to the sports they handle). Else, with `by_slot`, the sport of its key's slot
+    (`slot`, default key_slot of its "key"; a race slot, the brick's or an unknown one: run), else run."""
+    sport = session.get("sport")
+    if isinstance(sport, str) and sport:
+        return sport
+    if not by_slot:
+        return "run"
+    if slot is None:
+        slot = key_slot(str(session.get("key") or ""))
+    return SLOT_SPORT.get(slot) or "run"
