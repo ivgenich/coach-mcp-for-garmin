@@ -1220,14 +1220,16 @@ class BRaceWindow(unittest.TestCase):
     def test_rules_are_in_rules(self):
         self.assertEqual(pe.RULES["b_race"], {
             "long_before_days": [5, 13], "long_before_of_peak": 0.70, "mini_taper_max_km": 8.0,
-            "long_after_of_peak": {"tri_full": 0.60, "tri_half": 0.70, "run": 0.70},
-            "long_after_min_days": {"tri_full": 10, "tri_half": 0, "run": 0},
+            "long_after_of_peak": {"tri_full": 0.60, "tri_half": 0.70, "run": 0.70, "tri_sprint": 0.80,
+                                   "tri_olympic": 0.75, "bike": 0.75, "swim": 0.85},
+            "long_after_min_days": {"tri_full": 10, "tri_half": 0, "run": 0, "tri_sprint": 0, "tri_olympic": 0,
+                                    "bike": 0, "swim": 0},
             "long_after_of_last": {"tri_half": 0.75}, "long_after_fallback_of_cap": [0.65, 0.75]})
         self.assertEqual(pe.RULES_VERSION, 4)
 
     def test_long_run_before_a_b_race_is_held_and_not_made_up(self):
         b_day, long_day = D(2028, 1, 28), "2028-01-21"   # a Friday B race: the long run 7 days before it
-        for kind in pe.B_RACE_KINDS:
+        for kind in [k for k in pe.B_RACE_KINDS if pe.b_race_blocks(k, "run")]:   # a swim B race: not (D5)
             with self.subTest(kind=kind):
                 inputs = _shape_inputs(pe.BRace(b_day, kind))
                 before, plan = self.build(inputs, rules=NO_B_LIMITS), self.build(inputs)
@@ -1255,7 +1257,7 @@ class BRaceWindow(unittest.TestCase):
                                           rules=NO_B_LIMITS))["2028-01-14"]["km"])
 
     def test_race_week_runs_are_at_most_8_km(self):
-        for kind in pe.B_RACE_KINDS:
+        for kind in ("tri_full", "tri_half", "run", "tri_olympic"):   # the kinds with a 4-day mini-taper
             with self.subTest(kind=kind):
                 inputs = _shape_inputs(pe.BRace(D(2028, 1, 28), kind))
                 before, plan = _runs(self.build(inputs, rules=NO_B_LIMITS)), self.build(inputs)

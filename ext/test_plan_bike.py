@@ -209,7 +209,7 @@ class BikeInputChecks(unittest.TestCase):
             dataclasses.replace(base, distance_m=None),
             dataclasses.replace(base, distance_m=5000.0),
             dataclasses.replace(base, plan_sports=("bike", "run")),
-            dataclasses.replace(base, b_races=(pe.BRace(D(2028, 2, 1), "run"),)),
+            dataclasses.replace(base, b_races=(pe.BRace(D(2028, 2, 1), "ironman"),)),
             dataclasses.replace(base, bike_quality=3),
             dataclasses.replace(base, max_long_ride_min=20.0),
             dataclasses.replace(base, long_ride_day=9),

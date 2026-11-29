@@ -78,6 +78,8 @@ RULES: Dict[str, Any] = {
     # the inputs: a bike event of 20 to 400 km, or a duration from 0:30 to 17:00; a long-ride limit of 1 to 6 h
     "event_km": [20.0, 400.0], "event_s": [1800, 61200], "max_long_ride_min": [60, 360],
     "acwr_cut_step": 0.05,
+    # v4 (step E): an easy ride inside a B race's window (its mini-taper and recovery days) is at most 60 min
+    "b_window_easy_max_s": 3600,
 }
 
 
@@ -278,6 +280,9 @@ def session_json(s: pe.Session, targets: Targets, race_km: Optional[float] = Non
     from the steps, "target" the main step's target text, and sport "bike"."""
     if s.raw is not None:
         return copy.deepcopy(dict(s.raw))
+    if s.role == "b_race":   # v4 (step E): a B race of any sport, as the run and swim plans show it
+        return {"key": s.key, "date": s.date.isoformat(), "weekday": pe.WEEKDAYS[s.date.weekday()], "role": s.role,
+                "km": 0.0, "minutes": None, "pace": None, "hard_or_long": True, "structure": s.note, "steps": []}
     secs = ride_seconds(s)
     main = next((st for st in pe._leaves(s.steps) if st.kind == "interval"), None)
     out: Dict[str, Any] = {
@@ -288,6 +293,83 @@ def session_json(s: pe.Session, targets: Targets, race_km: Optional[float] = Non
         "steps": [step_json(st, targets) for st in s.steps], "sport": SPORT}
     if s.advice:
         out["note"] = s.advice
+    return out
+
+
+# --- B races (v4, step E) ----------------------------------------------------------------------------------------
+# A B race the rides are planned around (plan_engine.b_race_blocks: a run, bike or triathlon B race) has the run
+# plan's window (plan_engine.b_windows: its mini-taper days before it, its recovery days after it): no long or
+# quality ride inside it, easy rides there at most b_window_easy_max_s, no ride on the race day; a B week's ride
+# time is the window factors' share of the last normal week (as a run plan's B week). Rule 7 for the long ride: one
+# 5-13 days before a B race at most 0.70 x the peak long ride so far; the first one after it at most the kind's
+# long_after_of_peak (0.60 after a full-distance triathlon, which also waits 10 days).
+
+def b_ref_s(weeks: Sequence[pe.Week], day: dt.date, race_date: dt.date, longest: float) -> float:
+    """Rule 7's reference for a long ride on `day`: the longest long ride of a normal week dated before `day` and
+    at least late_long_days before the A race; before one, the longest of the 8 weeks' longest ride and the long
+    rides before `day`."""
+    longs = [(s, w.kind) for w in weeks for s in w.sessions if s.role == "long" and s.sport == SPORT and s.date < day]
+    peak = [ride_seconds(s) for s, kind in longs if kind == "normal"
+            and (race_date - s.date).days >= int(RULES["late_long_days"])]
+    if peak:
+        return max(peak)
+    return max([float(longest)] + [ride_seconds(s) for s, _k in longs])
+
+
+def b_long_limit_s(ctx: pe.Context, day: dt.date, weeks: Sequence[pe.Week], ref: float,
+                   skip: Optional[pe.Session] = None) -> Tuple[Optional[float], Optional[pe.BRace]]:
+    """(the longest the long ride on `day` may be, or None; the B race it is too soon after, or None)."""
+    br = ctx.rules["b_race"]
+    lo, hi = (int(x) for x in br["long_before_days"])
+    limit: Optional[float] = None
+    soon: Optional[pe.BRace] = None
+    for bw in ctx.windows:
+        b = bw.race
+        before = (b.date - day).days
+        if lo <= before <= hi:
+            f = float(br["long_before_of_peak"])
+        elif before < 0 and not any(s.role == "long" and s.sport == SPORT and b.date < s.date < day and s is not skip
+                                    for w in weeks for s in w.sessions):
+            f = float(br["long_after_of_peak"][b.kind])
+            if soon is None and -before < int(br["long_after_min_days"][b.kind]):
+                soon = b
+        else:
+            continue
+        if ref > 0:
+            limit = ref * f if limit is None else min(limit, ref * f)
+    return limit, soon
+
+
+def b_window_problems(ctx: pe.Context, weeks: Sequence[pe.Week], longest: float, last_normal_of: Mapping[int, float],
+                      eps: float) -> List[str]:
+    """The b_windows invariant of a bike plan: no ride on a B race day, only easy rides (at most
+    b_window_easy_max_s) in a window, rule 7's long rides, and a B week's ride time at most its factor x the last
+    normal week (last_normal_of: week number -> the last normal week's base before it)."""
+    out: List[str] = []
+    race_date = ctx.inputs.race_date
+    for w in weeks:
+        for s in w.sessions:
+            if s.history or s.sport != SPORT or s.role in ("race", "b_race"):
+                continue
+            if ctx.b_race_on(s.date) is not None:
+                out.append(f"{s.date.isoformat()}: a ride on a B race day")
+            elif ctx.window_factor(s.date) is not None:
+                if s.role != "easy":
+                    out.append(f"{s.date.isoformat()}: {s.role} ride in a B window")
+                elif ride_seconds(s) > float(RULES["b_window_easy_max_s"]) + eps:
+                    out.append(f"{s.date.isoformat()}: {minutes(ride_seconds(s))} min in a B window > "
+                               f"{minutes(float(RULES['b_window_easy_max_s']))} min")
+            if s.role == "long":
+                limit, soon = b_long_limit_s(ctx, s.date, weeks, b_ref_s(weeks, s.date, race_date, longest), skip=s)
+                if soon is not None:
+                    out.append(f"{s.date.isoformat()}: a long ride {(s.date - soon.date).days} days after a {soon.kind}")
+                if limit is not None and ride_seconds(s) > limit + eps:
+                    out.append(f"{s.date.isoformat()}: long ride {minutes(ride_seconds(s))} min around a B race > "
+                               f"{minutes(limit)} min")
+        if w.kind == "b_race" and not w.history and w.number in last_normal_of:
+            planned = sum(ride_seconds(s) for s in w.sessions if s.counts and s.sport == SPORT)
+            if planned > last_normal_of[w.number] * w.factor + eps:
+                out.append(f"week {w.number}: {minutes(planned)} min")
     return out
 
 

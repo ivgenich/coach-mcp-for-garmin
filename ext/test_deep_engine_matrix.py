@@ -263,7 +263,8 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
                     out.append(f"{d}: long {k} km {(bd - d).days} days before a B race")
             if after:
                 d, k = after[0]
-                f = 0.6 if b["kind"] == "tri_full" else 0.7
+                # v4 (step E): 0.80 after a sprint triathlon, 0.75 after an olympic one or a bike race
+                f = {"tri_full": 0.6, "tri_sprint": 0.8, "tri_olympic": 0.75, "bike": 0.75}.get(b["kind"], 0.7)
                 if top_before(d) and k > f * top_before(d) + 0.1:   # no reference (as rule 3): no limit
                     out.append(f"{d}: first long {k} km after a B race")
                 if b["kind"] == "tri_full" and (d - bd).days < 10:
@@ -647,7 +648,7 @@ class BRaces(Oracle):
                   "taper": _day(next(w for w in weeks if w["phase"] == "taper")["start"]) + dt.timedelta(days=0),
                   "week_before_a_saturday": self.RACE - dt.timedelta(days=8)}
         for where, day in places.items():
-            for kind in pe.B_RACE_KINDS:
+            for kind in ("tri_full", "tri_half", "run"):   # the kinds added in 1.2: test_plan_braces
                 for loads in (None, {}):
                     with self.subTest(where=where, kind=kind, loads=loads):
                         _i, _s, plan = self.plan(pe.BRace(day, kind), loads=loads)
@@ -683,7 +684,7 @@ class BRaces(Oracle):
         # Rule 7 per day: a mini-taper day runs 0.6 and a recovery day 0.5 of a full easy day of the same week,
         # also where the recovery reaches into the next week (a Wednesday B race: recovery to Tuesday).
         for day in (D(2027, 1, 13), D(2027, 1, 16)):
-            for kind in pe.B_RACE_KINDS:
+            for kind in ("tri_full", "tri_half", "run", "tri_olympic"):   # a 4-day mini-taper: no full day before it
                 with self.subTest(day=day, kind=kind):
                     _i, _s, plan = self.plan(pe.BRace(day, kind))
                     b = plan["b_races"][0]
@@ -822,7 +823,7 @@ class Inputs(Oracle):
                (dict(long_share=0.61), "long_share must be from 0.2 to 0.6"),
                (dict(goal_time_s=3599), "goal_time must be from 1:00:00 to 8:00:00"),
                (dict(goal_time_s=8 * 3600 + 1), "goal_time must be from 1:00:00 to 8:00:00"),
-               (dict(b_races=(pe.BRace(D(2027, 1, 9), "ironman"),)), "a B race kind must be tri_full, tri_half or run"),
+               (dict(b_races=(pe.BRace(D(2027, 1, 9), "ironman"),)), pe.TEXT_B_RACE_KIND),
                (dict(overrides=(pe.Override("delete"),)), "unknown override kind"),
                (dict(easy_band_slowdown=0.11), "easy_band_slowdown must be from 0 to 0.1"),
                (dict(easy_band_slowdown=-0.01), "easy_band_slowdown must be from 0 to 0.1")]

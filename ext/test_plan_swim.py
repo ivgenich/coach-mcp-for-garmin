@@ -311,9 +311,13 @@ class Rules(unittest.TestCase):
         with self.assertRaises(pe.PlanError):
             pe.check_inputs(dataclasses.replace(base, sport="rowing"))
 
-    def test_overrides_are_refused_for_swim_plans(self):
-        plan = self.plan(overrides=(pe.Override("rest", date=D(2027, 12, 14)),))
+    def test_overrides_apply_to_swim_plans(self):
+        # v4 (step E): the move and reduce edits work on a swim plan; an edit for another sport is refused
+        plan = self.plan(overrides=(pe.Override("rest", date=D(2027, 12, 14)),
+                                    pe.Override("rest", date=D(2027, 12, 16), sport="run")))
         self.assertEqual([r["rule"] for r in plan["overrides"]["refused"]], ["not_for_sport"])
+        self.assertEqual([a["date"] for a in plan["overrides"]["applied"]], ["2027-12-14"])
+        self.assertFalse([s for w in plan["weeks"] for s in w["sessions"] if s["date"] == "2027-12-14"])
         self.assert_ok(plan)
 
     def test_assess(self):

@@ -38,6 +38,7 @@ import statistics
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 import plan_engine as pe
+import plan_sport_overrides as pso
 import plan_sports
 
 SPORT = "swim"
@@ -284,7 +285,7 @@ def check_inputs(i: pe.PlanInputs, rules: Mapping[str, Any] = pe.RULES) -> None:
         raise pe.PlanError(f"goal_time must be from {pe.hms(lo)} to {pe.hms(hi)}")
     for b in i.b_races:
         if b.kind not in pe.B_RACE_KINDS:
-            raise pe.PlanError("a B race kind must be tri_full, tri_half or run")
+            raise pe.PlanError(pe.TEXT_B_RACE_KIND)
     for o in i.overrides:
         if o.kind not in pe.OVERRIDE_KINDS:
             raise pe.PlanError("unknown override kind")
@@ -1071,12 +1072,8 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
             f"m, at most {pc['of_race']} x the race distance; deloads still apply")})
     for w in all_weeks:   # week 0 too: it owns the days after it until week 1's first swim
         enforce(w, ctx, built=True)
-    refused = [{"override": o.echo(), "rule": "not_for_sport", "value": SPORT, "limit": "run plans"}
-               for o in inputs.overrides]
-    if refused:
-        warnings.append({"id": "overrides_not_for_swim", "dates": [], "detail": (
-            "overrides change run plans only so far; a swim plan's sessions change with other inputs")})
-    return answer(inputs, snap, rules, ctx, all_weeks, start, setup, assumptions, refused)
+    applied, refused = pso.apply(all_weeks, ctx, swim_ops(ctx, start)) if inputs.overrides else ([], [])
+    return answer(inputs, snap, rules, ctx, all_weeks, start, setup, assumptions, refused, applied)
 
 
 def summary(weeks: Sequence[pe.Week]) -> Dict[str, Any]:
@@ -1215,7 +1212,7 @@ def basis_of(ctx: pe.Context, weeks: Sequence[pe.Week], start: _Start) -> Dict[s
 
 def answer(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any], ctx: pe.Context,
            weeks: List[pe.Week], start: _Start, setup: SwimSetup, assumptions: List[Dict[str, Any]],
-           refused: List[Dict[str, Any]]) -> Dict[str, Any]:
+           refused: List[Dict[str, Any]], applied: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
     week_list = [week_json(w, setup, rules) for w in weeks]
     echo = inputs.echo()
     summ = summary(weeks)
@@ -1243,12 +1240,12 @@ def answer(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any], c
         "assumptions": assumptions,
         "feasibility": feas,
         "missing": sorted(set(ctx.missing)),
-        "overrides": {"applied": [], "refused": refused},
+        "overrides": {"applied": list(applied), "refused": refused},
         "acwr": acwr,
         "inputs": echo,
         "content_hash": pe.content_hash(pe.RULES_VERSION, echo, week_list),
         "_check": {"weeks": weeks, "ctx": ctx, "sport": SPORT,
-                   "invariants": lambda p, r, a: invariant_problems(p, r, as_built=a),
+                   "invariants": invariants_built,
                    "basis": lambda: basis_of(ctx, weeks, start)},
     }
     inv = pe.check_invariants(plan, rules)
@@ -1495,3 +1492,63 @@ def assess(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = 
         "feasibility": feas,
         "missing": sorted(set(missing + feas["missing"])),
     }
+
+
+# --- overrides (v4, step E: plan_sport_overrides) ------------------------------------------------------------------
+
+def invariants_built(plan: Mapping[str, Any], rules: Mapping[str, Any], as_built: bool = True) -> List[Dict[str, Any]]:
+    """invariant_problems with the rules that compare weeks counted on the plan as built (a reduce-only override's
+    swims as they were, plan_sport_overrides.merged); as_built False: the plan exactly as it is."""
+    if not as_built:
+        return invariant_problems(plan, rules)
+    chk = plan["_check"]
+    return pso.merged(chk["weeks"], chk["ctx"],
+                      lambda ws: invariant_problems({**plan, "_check": {**chk, "weeks": ws}}, rules))
+
+
+def swim_ops(ctx: pe.Context, start: _Start) -> pso.SportOps:
+    """What plan_sport_overrides needs to edit a swim plan: sizes in metres (m), the swims rebuilt at a size."""
+    sr = swim_rules(ctx.rules)
+
+    def size(s: pe.Session) -> float:
+        return float(s.distance)
+
+    def at_most(day: dt.date, role: str, meters: float, key: str) -> Optional[pe.Session]:
+        for k in range(20):   # the session's own rounding: the largest one not over `meters`
+            new = build_session(day, role, meters - 50.0 * k, ctx, key=key)
+            if new is not None and float(new.distance) <= meters + EPS:
+                return new
+        return None
+
+    def resize(s: pe.Session, meters: float) -> Optional[pe.Session]:
+        if s.role in QUALITY_SWIMS or meters < float(sr["session_min_m"]) - EPS:
+            return None
+        return at_most(s.date, s.role, meters, s.key)
+
+    def easy(s: pe.Session) -> Optional[pe.Session]:
+        return at_most(s.date, "easy", float(s.distance), s.key)
+
+    def day_ok(s: pe.Session, day: dt.date, w: pe.Week, ignore: Sequence[pe.Session]) -> Optional[pso.Refusal]:
+        if not w.start <= day <= w.end:
+            return ("move_within_week", day.isoformat(), f"{w.start.isoformat()}..{w.end.isoformat()}")
+        if day <= ctx.snapshot.today:
+            return ("past_day", day.isoformat(), ctx.snapshot.today.isoformat())
+        if not swimmable(ctx, day):
+            return ("not_a_swim_day", day.isoformat(),
+                    "a swim day that is not a rest day, a blocked date, a race day or a day with a fixed swim")
+        if any(x is not s and all(x is not y for y in ignore) and x.date == day and pso.mine(x, ops)
+               for x in w.sessions):
+            return ("one_session_per_sport_per_day", day.isoformat(), "one swim a day")
+        return None
+
+    def problems(weeks: List[pe.Week]) -> List[Dict[str, Any]]:
+        return invariant_problems({"_check": {"weeks": weeks, "ctx": ctx, "basis": lambda: basis_of(ctx, weeks, start)}},
+                                  ctx.rules)
+
+    def reenforce(weeks: List[pe.Week]) -> None:
+        for w in weeks:
+            enforce(w, ctx, built=True)
+
+    ops = pso.SportOps(SPORT, "m", size, resize, easy, float(sr["session_min_m"]), day_ok, problems, QUALITY_SWIMS,
+                       ("easy", "long", "technique"), reenforce)
+    return ops
