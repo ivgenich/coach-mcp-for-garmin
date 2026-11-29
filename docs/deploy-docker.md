@@ -164,7 +164,9 @@ and generates your owner secret. For choice 2 it adds three lines to `.env`:
 folder start the Caddy edge in `compose.caddy.yaml` instead of the tunnel, `DOMAIN` (your host name)
 and `ACME_EMAIL`. Only these two reach the edge container, never your secrets. With
 `COMPOSE_FILE` set, Compose no longer reads a `compose.override.yaml` on its own: if you keep one,
-add it to the line (`COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml`). A
+add it to the line (`COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml`). setup.sh
+never rewrites a `COMPOSE_FILE` line of your own: when a choice needs another one, it stops, changes
+nothing and prints the line to put in `.env`. A
 `COMPOSE_FILE` or `DOMAIN` set in your shell wins over `.env`, so don't export them. Before it starts the
 server, it checks that the host name points at one of this machine's addresses, and warns if not
 (it asks no outside service for your public address, so behind a router or a cloud's NAT the
@@ -251,7 +253,8 @@ setup.sh writes these lines to `.env` (mode 600) and never shows a secret:
 The worker and the scheduler get only the settings they need, never the owner secret or the
 bearer token. After the first start, in claude.ai choose **Refresh tools list** on the connector.
 `./scripts/setup.sh --check` then also reports the three new containers: whether `db` is healthy,
-whether the worker took jobs and what the scheduler's last run added.
+the worker's job queue (how many jobs are queued, running, done and failed, read from the
+database; a failed job is a problem) and what the scheduler's last run added.
 
 Run the scheduler once now, for example after a restore: `docker compose exec scheduler /entrypoint.sh`.
 Adding the same jobs twice changes nothing.
@@ -264,7 +267,8 @@ so turning it on again finds your history. To delete the history for good after 
 start with your Compose project's name; setup.sh prints the exact command). If you turned
 `PLAN_WRITES` on yourself, setup.sh refuses to turn history off until you delete the plan's
 workouts (`docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup`) and remove
-that line.
+that line. For the same reason it refuses to switch to `key` mode while `PLAN_WRITES=on` is there:
+run the cleanup in `full` mode first. Every refusal comes before setup.sh writes anything.
 
 ## Backup and restore
 
@@ -506,7 +510,8 @@ none of the server's settings or secrets. Last, in a Compose project of its own,
 `compose.history.yaml` in `full` mode with `PLAN_TOOLS=on` (as setup.sh writes it) and checks: the
 build with the history packages, the sign-in with the history and plan tools in the tool list, that
 the database is healthy, publishes no port and shares no network with the edge, that the worker
-takes jobs and the scheduler runs at start and once more on demand, the database tables, that
+starts and connects to the database, that the scheduler runs at start and once more on demand and
+puts jobs in the queue, the database tables, that
 the worker and the scheduler get none of the app's own settings, that a `down` and `up` keeps the
 data, and that no secret reaches a log. It never runs the real tunnel, never asks Let's Encrypt for
 a certificate and never calls Garmin.

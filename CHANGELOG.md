@@ -22,13 +22,19 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `HISTORY_SEARCH=on`, and `PLAN_TOOLS=on` in `full` mode only (Garmin's Personal API key does not
   serve the plan's sources); it never sets `PLAN_WRITES`. The worker and the scheduler get only the
   settings they need, never the owner secret. Answering no later removes the lines and keeps the
-  database volume. `--check` reports the database, the worker and the scheduler; `--backup` also
-  writes a `pg_dump` of the database (mode 600), `--restore` puts the volume back and then the
-  database, and `--upgrade` backs up the database first. Nothing changes for a setup that does not
-  turn it on. [Docker](docs/deploy-docker.md#history-search-and-training-plans)
+  database volume. It refuses, before it changes anything, to switch to `key` mode while `.env` has
+  `PLAN_WRITES=on` (`--plan-cleanup` needs `full` mode). `--check` reports the database, the
+  worker's job queue (jobs by status, read from the database; a failed job is a problem) and the
+  scheduler; `--backup` also writes a `pg_dump` of the database (mode 600), `--restore` puts the
+  volume back and then the database, and `--upgrade` backs up the database first. Nothing changes
+  for a setup that does not turn it on. [Docker](docs/deploy-docker.md#history-search-and-training-plans)
 
 ### Changed
 
+- Docker: `scripts/setup.sh` never rewrites a `COMPOSE_FILE` line of your own in `.env` (one it did
+  not write, such as `compose.yaml:compose.caddy.yaml:compose.override.yaml`). When a choice needs
+  another line, it stops, changes nothing and prints the line to use. Before, switching to a domain
+  replaced it. [Docker](docs/deploy-docker.md)
 - CI: `scripts/ci-compose.sh` has a fifth leg that runs `compose.history.yaml` in `full` mode with
   `PLAN_TOOLS=on` behind the test edge, and `scripts/ci-checks.py compose` checks its rules in both
   HTTPS modes; `pin-drift` keeps its pgvector tag equal to CI's Postgres tests. The Compose job's

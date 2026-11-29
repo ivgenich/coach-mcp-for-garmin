@@ -50,7 +50,8 @@ import auth_config  # noqa: E402
 # FAKE_EDGE_LOG (what docker compose logs edge prints). History search: FAKE_DB,
 # FAKE_WORKER, FAKE_SCHEDULER (each "state health", default "none": no container),
 # FAKE_WORKER_LOG, FAKE_SCHEDULER_LOG, FAKE_DB_VOLUME=1 (the database volume
-# exists), FAKE_PGDUMP_FAIL=1.
+# exists), FAKE_PGDUMP_FAIL=1, FAKE_JOBS (what psql prints for the job queue, one
+# "status|count" per line separated by ";", default "done|12;queued|3"), FAKE_PSQL_FAIL=1.
 FAKE_DOCKER = r"""#!{python}
 import io, os, sys, tarfile
 
@@ -108,6 +109,12 @@ elif a[:1] == ["exec"]:
         sys.stdout.buffer.write(b"PGDMP fake custom-format dump")
     elif "pg_restore" in a:
         log("pg_restore stdin len=%d" % len(sys.stdin.buffer.read()))
+    elif "psql" in a:
+        if env("FAKE_PSQL_FAIL"):
+            sys.exit(2)
+        for line in env("FAKE_JOBS", "done|12;queued|3").split(";"):
+            if line:
+                print(line)
     elif "python" in a:
         print(env("FAKE_READYZ", "200"))
 elif a[:1] == ["stop"]:
@@ -1050,8 +1057,11 @@ class SetupScript(unittest.TestCase):
         rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
         for line in ("History search: on (COMPOSE_FILE adds compose.history.yaml)", "HISTORY_SEARCH: on",
                      "POSTGRES_PASSWORD: set", "HISTORY_TOKEN_KEY: set", "PLAN_TOOLS: on", "db: running, healthy",
-                     "worker: running, taking jobs", "scheduler: running; last run: enqueue: 12 job(s) planned, 3 new"):
+                     "worker: running; job queue: 12 done, 3 queued",
+                     "scheduler: running; last run: enqueue: 12 job(s) planned, 3 new"):
             self.assertIn(line, out)
+        self.assertIn('docker compose exec -T db psql -U coach -d coach -Atc select status, count(*) from history.jobs'
+                      ' group by 1 order by 1', log)
         self.assert_no_values(out + log, values["POSTGRES_PASSWORD"], values["HISTORY_TOKEN_KEY"])
         rc, out, log = self.box.run({"FAKE_DB": "exited", "FAKE_WORKER": "restarting", "FAKE_SCHEDULER": "none"},
                                     args=("--check",))
@@ -1059,6 +1069,148 @@ class SetupScript(unittest.TestCase):
                    and "scheduler: no container." in out, out, log)
         for verb in ("compose up", "compose stop", "pg_dump"):
             self.assertNotIn(verb, log)
+
+    def test_check_reads_the_job_queue(self):
+        self.check(self.history("full")[0] == 0, "")
+        self.box.clear_log()
+        # A failed job is a problem; the counts come from the database, not the worker's log.
+        rc, out, log = self.box.run(dict(self.HISTORY_UP, FAKE_JOBS="done|40;failed|2;running|1",
+                                         FAKE_WORKER_LOG=""), args=("--check",))
+        self.check("worker: running; job queue: 40 done, 2 failed, 1 running" in out
+                   and "worker: 2 failed job(s) in the queue." in out and "docs/history-worker.md" in out, out, log)
+        self.assertEqual(rc, 1)
+        # A queue it cannot read, or an answer it does not know: said so, and never a problem.
+        for extra in ({"FAKE_PSQL_FAIL": "1"}, {"FAKE_JOBS": "ERROR:  relation does not exist"}):
+            with self.subTest(extra=extra):
+                rc, out, log = self.box.run(dict(self.HISTORY_UP, **extra), args=("--check",))
+                self.check("worker: running (job queue not readable)" in out and "failed job" not in out, out, log)
+                self.assertNotIn("worker: running;", out)
+        rc, out, log = self.box.run(dict(self.HISTORY_UP, FAKE_JOBS=""), args=("--check",))
+        self.check("worker: running; job queue: empty" in out, out, log)
+        # The same problems as with a readable queue: only the fake curl's unreachable URL.
+        rc, out, log = self.box.run(dict(self.HISTORY_UP, FAKE_PSQL_FAIL="1"), args=("--check",))
+        rc2, out2, log2 = self.box.run(dict(self.HISTORY_UP), args=("--check",))
+        self.check(rc == rc2 and out.count("!!") == out2.count("!!"), out + out2, log)
+        self.assertNotIn("taking jobs", out2)
+
+    def test_history_never_rewrites_your_own_compose_file(self):
+        self.check(self.install()[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("COMPOSE_FILE=compose.yaml:compose.local.yaml\n")
+        # A plain re-run keeps the line, and so does --check.
+        before = self.read_env()
+        rc, out, log = self.install()
+        self.check(rc == 0 and self.read_env() == before, out, log)
+        # History on: refused, with the line to use, before anything changes.
+        self.box.clear_log()
+        rc, out, log = self.history()
+        self.check(rc == 1 and "COMPOSE_FILE=compose.yaml:compose.local.yaml:compose.history.yaml" in out
+                   and "Nothing was changed" in out and self.read_env() == before and "compose up" not in log, out, log)
+        # With that line it goes on, and keeps the line as it is.
+        env = before.replace("compose.local.yaml", "compose.local.yaml:compose.history.yaml")
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        rc, out, log = self.history()
+        self.check(rc == 0 and "Kept your own COMPOSE_FILE line" in out, out, log)
+        values = env_values(self.box.path(".env"))
+        self.assertEqual((values["COMPOSE_FILE"], values["HISTORY_SEARCH"]),
+                         ("compose.yaml:compose.local.yaml:compose.history.yaml", "on"))
+        # The order of your files is yours: a re-run takes it as it is.
+        env = self.read_env().replace("compose.yaml:compose.local.yaml:compose.history.yaml",
+                                      "compose.yaml:compose.history.yaml:compose.local.yaml")
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        rc, out, log = self.history()
+        self.check(rc == 0 and self.read_env() == env, out, log)
+        # History off: refused too, with the line without compose.history.yaml.
+        rc, out, log = self.history(SETUP_HISTORY="no")
+        self.check(rc == 1 and "COMPOSE_FILE=compose.yaml:compose.local.yaml and run this again" in out
+                   and self.read_env() == env, out, log)
+
+    def test_domain_keeps_your_own_compose_file(self):
+        self.check(self.box.run(self.domain())[0] == 0, "")
+        # The line docs/deploy-docker.md suggests for a compose.override.yaml of your own.
+        env = self.read_env().replace("COMPOSE_FILE=compose.yaml:compose.caddy.yaml",
+                                      "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml")
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        rc, out, log = self.box.run(self.domain())
+        self.check(rc == 0 and self.read_env() == env, out, log)
+        machine = {"FAKE_TUNNEL": "none", "FAKE_EDGE": "running", "FAKE_EDGE_LOG": self.OBTAINED,
+                   "FAKE_DNS": "203.0.113.5", "FAKE_LOCAL_ADDRS": "203.0.113.5"}
+        rc, out, log = self.box.run(machine, args=("--check",))
+        self.check("COMPOSE_FILE: your own line (compose.yaml:compose.caddy.yaml:compose.override.yaml)" in out
+                   and "COMPOSE_FILE is" not in out, out, log)
+        rc, out, log = self.box.run(self.domain(SETUP_HISTORY="yes", **self.HISTORY_UP))
+        self.check(rc == 1 and "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml:compose.history.yaml"
+                   in out and self.read_env() == env, out, log)
+
+    @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
+    def test_interactive_switch_to_a_domain_keeps_your_own_compose_file(self):
+        self.check(self.install()[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("COMPOSE_FILE=compose.yaml:compose.local.yaml\n")
+        before = self.read_env()
+        machine = {k: v for k, v in self.domain().items() if k.startswith("FAKE_")}
+        answers = [(b"HTTPS, 1 or 2 [1]", "2"), (b"Fill in those settings in .env", ""),
+                   (b"Domain name for the server", ""), (b"Email for Let's Encrypt", ""),
+                   (b"Garmin mode, key or full [key]", ""), (b"Time zone, an IANA name such as Europe/London", ""),
+                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+                   (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "")]
+        self.box.clear_log()
+        rc, out, log, left = self.box.run_pty(machine, answers)
+        self.check(rc == 1 and not left and "COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.local.yaml" in out
+                   and "Nothing was changed" in out, out, log)
+        self.assertEqual(self.read_env(), before)
+        self.assertNotIn("compose up", log)
+
+    def test_key_mode_refuses_plan_writes_on(self):
+        self.check(self.history("full")[0] == 0, "")
+        env = self.read_env().replace("GARMIN_AUTH=full", "GARMIN_AUTH=key")
+        env += "GARMIN_PERSONAL_API_KEY='%s'\nPLAN_WRITES=on\n" % self.key
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        self.box.clear_log()
+        rc, out, log = self.history("key")
+        self.check(rc == 1 and "PLAN_WRITES=on in .env: key mode would leave the plan's workouts" in out
+                   and "--plan-cleanup" in out and "Nothing was changed" in out, out, log)
+        self.assertEqual(self.read_env(), env)
+        self.assertNotIn("compose up", log)
+
+    @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
+    def test_interactive_refusals_come_before_any_change(self):
+        # Full to key with PLAN_WRITES=on: refused after the questions, before .env changes.
+        self.check(self.history("full")[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("PLAN_WRITES=on\n")
+        before = self.read_env()
+        answers = [(b"HTTPS, 1 or 2 [1]", ""), (b"Keep the settings in .env as they are?", "n"),
+                   (b"Public host name", ""), (b"Garmin mode, key or full [full]", "key"),
+                   (b"Time zone, an IANA name such as Europe/London", "UTC"),
+                   (b"Garmin Personal API key (not shown)", self.key),
+                   (b"History search and training plans? (needs about 1 GB more RAM) [Y/n]", "")]
+        self.box.clear_log()
+        rc, out, log, left = self.box.run_pty(dict(self.HISTORY_UP), answers)
+        self.check(rc == 1 and not left and "key mode would leave the plan's workouts" in out
+                   and "Nothing was changed" in out, out, log)
+        self.assertEqual(self.read_env(), before)
+        self.assert_no_values(out + log)
+        # history_precheck too: a new time zone and history on, with a database volume and no password.
+        other = Sandbox()
+        self.addCleanup(other.close)
+        self.check(other.run(self.answers)[0] == 0, "")
+        with open(other.path(".env"), encoding="utf-8") as f:
+            before = f.read()
+        answers = [(b"HTTPS, 1 or 2 [1]", ""), (b"Keep the settings in .env as they are?", "n"),
+                   (b"Public host name", ""), (b"Garmin mode, key or full [key]", ""),
+                   (b"Time zone, an IANA name such as Europe/London", "UTC"),
+                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+                   (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "y")]
+        rc, out, log, left = other.run_pty(dict(self.HISTORY_UP, FAKE_DB_VOLUME="1"), answers)
+        self.check(rc == 1 and not left and "exists, but .env has no POSTGRES_PASSWORD" in out
+                   and "Nothing was changed" in out, out, log)
+        with open(other.path(".env"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), before)
 
     def test_check_history_search_without_the_compose_file(self):
         self.check(self.install()[0] == 0, "")

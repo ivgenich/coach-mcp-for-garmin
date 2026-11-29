@@ -33,9 +33,10 @@
 #      (app and worker on internal networks only). Full mode with PLAN_TOOLS=on,
 #      as scripts/setup.sh writes it, and no Garmin login: the HISTORY=1 build,
 #      /readyz, the sign-in with the history and plan tools in the tool list,
-#      the database's health, networks and unpublished port, the worker taking
-#      jobs, the scheduler's run at start and a forced run, the database
-#      tables, what each service gets in its environment, that a down and up
+#      the database's health, networks and unpublished port, the worker's
+#      start (it connects to the database), the scheduler's run at start and a
+#      forced run, the database tables and the queued jobs, what each service
+#      gets in its environment, that a down and up
 #      keeps the data, and that no secret reaches a log.
 # Needs docker with Compose 2.24.4 or newer, curl, openssl, a system that
 # resolves *.localhost names to 127.0.0.1 (macOS, systemd-resolved), and a Python with
@@ -516,7 +517,8 @@ for target in (("connectapi.garmin.com", 443), ("1.1.1.1", 443)):
         pass' 2>&1 || echo "exec failed")
 check history/scheduler-no-network "$(yes_if test -z "$out")" "the scheduler (compose.history.yaml's internal network only) reaches nothing outside: ${out:-none reached}"
 
-# The worker takes jobs; the scheduler ran once at start, and a forced run works too.
+# The worker started and connected to the database; the scheduler ran once at start, and a forced
+# run works too. The jobs it queued are counted below (history.jobs).
 for i in $(seq 1 60); do
 	hlog worker scheduler >"$WORK/history-jobs.log"
 	grep -q 'worker: on,' "$WORK/history-jobs.log" && grep -q 'enqueue: [0-9]* job(s) planned' "$WORK/history-jobs.log" && break

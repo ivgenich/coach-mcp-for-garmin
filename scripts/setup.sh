@@ -295,6 +295,68 @@ compose_file_for() {
 	if [[ $2 == yes ]]; then f="${f:-compose.yaml}:$HISTORY_FILE"; fi
 	printf '%s' "$f"
 }
+# compose_file_ours VALUE: true when VALUE is a COMPOSE_FILE line setup.sh writes (or none).
+compose_file_ours() {
+	case "$1" in
+	"" | "compose.yaml:$HISTORY_FILE" | "$CADDY_COMPOSE_FILE" | "$CADDY_COMPOSE_FILE:$HISTORY_FILE") return 0 ;;
+	esac
+	return 1
+}
+# compose_file_line CURRENT HTTPS HISTORY: the COMPOSE_FILE line that choice needs. For a line of
+# setup.sh's own, compose_file_for; for one of your own, the same files with compose.caddy.yaml
+# second (domain only) and compose.history.yaml last (history only).
+compose_file_line() {
+	local f out="" parts=() rest=() IFS=:
+	if compose_file_ours "$1"; then
+		compose_file_for "$2" "$3"
+		return 0
+	fi
+	read -ra parts <<<"$1"
+	for f in ${parts[@]+"${parts[@]}"}; do
+		[[ -z $f || $f == compose.caddy.yaml || $f == "$HISTORY_FILE" ]] || rest+=("$f")
+	done
+	if ((${#rest[@]} > 0)); then
+		out=${rest[0]}
+		[[ $2 == domain ]] && out="$out:compose.caddy.yaml"
+		((${#rest[@]} > 1)) && out="$out:${rest[*]:1}"
+	elif [[ $2 == domain ]]; then
+		out=compose.caddy.yaml
+	fi
+	if [[ $3 == yes ]]; then out="${out:+$out:}$HISTORY_FILE"; fi
+	printf '%s' "$out"
+}
+# compose_file_fits LINE HTTPS HISTORY: true when LINE adds compose.caddy.yaml for a domain only and
+# compose.history.yaml for history only (the order of the files is yours).
+compose_file_fits() {
+	local caddy=no hist=no want_caddy=no
+	[[ $1 == *compose.caddy.yaml* ]] && caddy=yes
+	[[ $1 == *"$HISTORY_FILE"* ]] && hist=yes
+	[[ $2 == domain ]] && want_caddy=yes
+	[[ $caddy == "$want_caddy" && $hist == "$3" ]]
+}
+# compose_file_precheck HTTPS HISTORY: refuses when .env has a COMPOSE_FILE line of your own that does
+# not fit the choice. setup.sh never rewrites such a line; it names the one to use.
+compose_file_precheck() {
+	local cur want
+	cur="$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
+	compose_file_ours "$cur" && return 0
+	compose_file_fits "$cur" "$1" "$2" && return 0
+	want="$(compose_file_line "$cur" "$1" "$2")"
+	if [[ -z $want ]]; then
+		die "COMPOSE_FILE in .env is your own line ($cur), and setup.sh does not change it. This choice needs no COMPOSE_FILE: remove the line from .env and run this again. Nothing was changed."
+	fi
+	die "COMPOSE_FILE in .env is your own line ($cur), and setup.sh does not change it. For this choice, change it in .env to: COMPOSE_FILE=$want and run this again. Nothing was changed."
+}
+# plan_writes_precheck AUTH: key mode with PLAN_WRITES=on would leave the plan's workouts on the Garmin
+# calendar: --plan-cleanup needs full mode.
+plan_writes_precheck() {
+	local writes
+	writes="$(lower "$(trim "$(env_get .env PLAN_WRITES 2>/dev/null || true)")")"
+	if [[ $1 == key && $writes == on ]]; then
+		die "PLAN_WRITES=on in .env: key mode would leave the plan's workouts on your Garmin calendar (the plan tools need full mode). First delete them, still in full mode: docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup; then remove the PLAN_WRITES line from .env and run this again. Nothing was changed."
+	fi
+	return 0
+}
 # env_history FILE: "yes" when FILE's COMPOSE_FILE adds compose.history.yaml or it sets HISTORY_SEARCH=on.
 env_history() {
 	local cf hs
@@ -722,7 +784,7 @@ write_new_env() {
 
 do_install() {
 	local e_secret="" e_auth="" e_tz="" e_url="" e_key="" e_host="" missing=() keep_env=0 change=0 t_token="" def_tz=""
-	local e_mode="" e_domain="" e_cf="" e_email="" h_want=""
+	local e_mode="" e_domain="" e_cf="" e_email="" h_want="" cf_own=0
 	say "Checks"
 	check_docker
 	info "docker compose: OK"
@@ -774,11 +836,13 @@ do_install() {
 		e_cf="$(trim "$(env_get .env COMPOSE_FILE || true)")"
 		e_domain="$(lower "$(trim "$(env_get .env DOMAIN || true)")")"
 		e_email="$(trim "$(env_get .env ACME_EMAIL || true)")"
+		# A COMPOSE_FILE line of your own is never rewritten: compose_file_precheck (below) names the one to use.
+		if compose_file_ours "$e_cf"; then cf_own=0; else cf_own=1; fi
 		if [[ $HTTPS == domain ]]; then
-			[[ $e_cf == "$CADDY_COMPOSE_FILE" || $e_cf == "$CADDY_COMPOSE_FILE:$HISTORY_FILE" ]] || missing+=(COMPOSE_FILE)
+			[[ $cf_own == 1 || $e_cf == "$CADDY_COMPOSE_FILE" || $e_cf == "$CADDY_COMPOSE_FILE:$HISTORY_FILE" ]] || missing+=(COMPOSE_FILE)
 			[[ -n $e_host && $e_domain == "$e_host" ]] || missing+=("DOMAIN (the host name in PUBLIC_URL)")
 			[[ -z $e_email ]] || email_ok "$e_email" || { e_email=""; missing+=(ACME_EMAIL); }
-		elif [[ $e_mode == domain ]]; then
+		elif [[ $e_mode == domain && $cf_own == 0 ]]; then
 			missing+=("COMPOSE_FILE (it adds compose.caddy.yaml, for a domain on this server; the tunnel needs it gone)")
 		fi
 		if ((${#missing[@]} == 0)); then
@@ -831,6 +895,15 @@ do_install() {
 		if [[ $HTTPS == tunnel ]] && ((${#dots} > 2)); then
 			warn "$HOST is deeper than a first-level subdomain: Cloudflare's free certificate does not cover it (it needs an Advanced Certificate)."
 		fi
+	fi
+	# Every refusal comes before the first write to .env, so a refused run changes nothing.
+	if [[ $NONINTERACTIVE != 1 ]]; then
+		h_want="$(ask_history)"
+		history_precheck "$h_want"
+	fi
+	plan_writes_precheck "$AUTH"
+	compose_file_precheck "$HTTPS" "${h_want:-$(env_history .env)}"
+	if [[ $keep_env != 1 ]]; then
 		if [[ $change == 1 ]]; then
 			secret_ok "$e_secret" || { NEW_SECRET="$(new_owner_secret)" || die "Could not make an owner secret (/dev/urandom)."; env_set .env OWNER_SECRET "$NEW_SECRET"; }
 			env_set .env GARMIN_AUTH "$AUTH"
@@ -839,10 +912,10 @@ do_install() {
 			if [[ $AUTH == key && -n $KEY ]]; then env_set .env GARMIN_PERSONAL_API_KEY "'$KEY'"; fi
 			if [[ $AUTH == full && -n ${e_key:-} ]]; then env_unset .env GARMIN_PERSONAL_API_KEY; info "Removed GARMIN_PERSONAL_API_KEY: full mode does not start with it."; fi
 			if [[ $HTTPS == domain ]]; then
-				env_set .env COMPOSE_FILE "$CADDY_COMPOSE_FILE"
+				[[ $cf_own == 1 ]] || env_set .env COMPOSE_FILE "$CADDY_COMPOSE_FILE"
 				env_set .env DOMAIN "$HOST"
 				env_set .env ACME_EMAIL "$EMAIL"
-			elif [[ $e_mode == domain ]]; then
+			elif [[ $e_mode == domain && $cf_own == 0 ]]; then
 				env_unset .env COMPOSE_FILE
 				env_unset .env DOMAIN
 				env_unset .env ACME_EMAIL
@@ -856,7 +929,7 @@ do_install() {
 		fi
 		KEY=""
 	fi
-	do_history "$h_want" "$keep_env"
+	do_history "$h_want" "$keep_env" "$cf_own"
 
 	if [[ $HTTPS == domain ]]; then
 		say "DNS and ports"
@@ -912,29 +985,31 @@ do_tunnel_env() {
 	t_token=""
 }
 
-# do_history WANT(yes|no|""; "" asks, or keeps it as it is without a terminal) KEEP(1: .env was kept):
-# writes the history lines of .env and sets HISTORY.
+# ask_history: the history question in a terminal; prints yes or no. The default is what .env has now.
+ask_history() {
+	local def=n
+	echo "History search finds past weeks like this one (search_history, find_similar_weeks); in full mode it also" >&2
+	echo "adds training plans you preview with Claude (nothing is written to Garmin). It adds a Postgres database," >&2
+	echo "a worker that indexes your Garmin history in the background, and a daily scheduler. docs/deploy-docker.md" >&2
+	[[ $(env_history .env) == yes ]] && def=y
+	if yes_no "History search and training plans? (needs about 1 GB more RAM)" "$def"; then echo yes; else echo no; fi
+}
+
+# do_history WANT(yes|no|""; "" keeps it as it is, without a terminal) KEEP(1: .env was kept)
+# OWN(1: COMPOSE_FILE is your own line, never rewritten): writes the history lines of .env and sets
+# HISTORY. do_install has run the refusals (history_precheck and the rest) before any write.
 do_history() {
-	local want=$1 cur def=n pw key cf plan writes
+	local want=$1 cur pw key cf plan writes
 	say "History search and training plans (preview)"
 	cur="$(env_history .env)"
 	if [[ -z $want ]]; then
-		if [[ $NONINTERACTIVE == 1 ]]; then
-			want=$cur
-			if [[ $2 == 1 ]]; then
-				HISTORY=$cur
-				if [[ $cur == yes ]]; then info "On, as in .env (SETUP_HISTORY=no turns it off)."; else info "Off (SETUP_HISTORY=yes turns it on)."; fi
-				return 0
-			fi
-		else
-			echo "History search finds past weeks like this one (search_history, find_similar_weeks); in full mode it also" >&2
-			echo "adds training plans you preview with Claude (nothing is written to Garmin). It adds a Postgres database," >&2
-			echo "a worker that indexes your Garmin history in the background, and a daily scheduler. docs/deploy-docker.md" >&2
-			[[ $cur == yes ]] && def=y
-			if yes_no "History search and training plans? (needs about 1 GB more RAM)" "$def"; then want=yes; else want=no; fi
+		want=$cur
+		if [[ $2 == 1 ]]; then
+			HISTORY=$cur
+			if [[ $cur == yes ]]; then info "On, as in .env (SETUP_HISTORY=no turns it off)."; else info "Off (SETUP_HISTORY=yes turns it on)."; fi
+			return 0
 		fi
 	fi
-	history_precheck "$want"
 	HISTORY=$want
 	if [[ $want == yes ]]; then
 		if ! env_has .env HISTORY_SEARCH && ! env_has .env POSTGRES_PASSWORD; then
@@ -992,6 +1067,10 @@ do_history() {
 		else
 			info "Off. Turn it on later: run scripts/setup.sh again and answer yes."
 		fi
+	fi
+	if [[ $3 == 1 ]]; then
+		info "Kept your own COMPOSE_FILE line in .env."
+		return 0
 	fi
 	cf="$(compose_file_for "$HTTPS" "$HISTORY")"
 	if [[ -n $cf ]]; then
@@ -1133,9 +1212,41 @@ check_history_settings() {
 	if [[ $v == on ]]; then info "PLAN_WRITES: on (set by you; scripts/setup.sh never turns it on)"; fi
 	return 0
 }
+# check_job_queue: --check's look at the worker's queue (history.jobs) through the db container:
+# the jobs by status, and failed jobs as a problem. A queue it cannot read is not a problem.
+check_job_queue() {
+	local out line st n counts="" failed=0 ok=1
+	out="$(docker compose exec -T db psql -U coach -d coach -Atc \
+		"select status, count(*) from history.jobs group by 1 order by 1" 2>/dev/null)" || ok=0
+	if [[ $ok == 1 ]]; then
+		while IFS= read -r line; do
+			line="${line%$'\r'}"
+			[[ -z $line ]] && continue
+			st="${line%%|*}" n="${line#*|}"
+			if [[ $st =~ ^(queued|running|done|failed)$ && $n =~ ^[0-9]+$ ]]; then
+				counts="${counts:+$counts, }$n $st"
+				[[ $st == failed ]] && failed=$n
+			else
+				ok=0
+			fi
+		done <<<"$out"
+	fi
+	if [[ $ok != 1 ]]; then
+		info "worker: running (job queue not readable)"
+	elif [[ -z $counts ]]; then
+		info "worker: running; job queue: empty (the scheduler adds the day's jobs)"
+	else
+		info "worker: running; job queue: $counts"
+	fi
+	if ((failed > 0)); then
+		problem "worker: $failed failed job(s) in the queue." \
+			"docker compose logs worker shows why; docs/history-worker.md (Watching it) shows how to list them and run one again."
+	fi
+	return 0
+}
 # check_history_state: --check's read-only look at db, worker and scheduler.
 check_history_state() {
-	local s n log
+	local s log
 	s="$(service_state db)"
 	case "$s" in
 	"running healthy") info "db: running, healthy" ;;
@@ -1143,8 +1254,7 @@ check_history_state() {
 	esac
 	s="$(service_state worker)"
 	if [[ $s == running* ]]; then
-		n="$(docker compose logs --no-color --tail 2000 worker 2>/dev/null | grep -c 'worker: on,' || true)"
-		if [[ ${n:-0} -gt 0 ]]; then info "worker: running, taking jobs"; else warn "worker: running; its log does not show 'worker: on' yet (docker compose logs worker)."; fi
+		check_job_queue
 	else
 		problem "worker: ${s:-no container}." "docker compose logs worker (a launch: config error line names the setting to fix in .env); then docker compose up -d."
 	fi
@@ -1185,7 +1295,11 @@ do_check() {
 	if [[ $HTTPS == domain ]]; then
 		info "HTTPS: a domain pointed at this server (COMPOSE_FILE adds compose.caddy.yaml)"
 		v="$(trim "$(env_get .env COMPOSE_FILE || true)")"
-		[[ $v == "$(compose_file_for domain "$HISTORY")" ]] || problem "COMPOSE_FILE is $v, not $(compose_file_for domain "$HISTORY")." "Run scripts/setup.sh and let it fill it in."
+		if ! compose_file_ours "$v"; then
+			info "COMPOSE_FILE: your own line ($v)"
+		elif [[ $v != "$(compose_file_for domain "$HISTORY")" ]]; then
+			problem "COMPOSE_FILE is $v, not $(compose_file_for domain "$HISTORY")." "Run scripts/setup.sh and let it fill it in."
+		fi
 		v="$(lower "$(trim "$(env_get .env DOMAIN || true)")")"
 		if [[ -n $host && $v == "$host" ]]; then info "DOMAIN: set, the host name in PUBLIC_URL"; else problem "DOMAIN: missing or not the host name in PUBLIC_URL." "Set DOMAIN=<the host name in PUBLIC_URL> in .env, then docker compose up -d."; fi
 		v="$(trim "$(env_get .env ACME_EMAIL || true)")"
