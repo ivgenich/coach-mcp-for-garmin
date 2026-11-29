@@ -378,6 +378,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   - `plan_preview(accept_changes=...)` left out the new `calendar` field that `plan_preview` answers, so a week
     the calendar fills looked gutted again with no reason shown; the accepted version answers it too (never
     stored).
+  - A half marathon with rides whose weeks had no room for a quality ride got its only one, 3 x 3 min at
+    106-120% FTP, on the Thursday of the A race week: the short quality ride now fits there. A supporting sport
+    (not the race's own, outside a triathlon) plans no quality session in the A race week. No golden plan has a
+    supporting sport.
 
 ## [1.1.3] - 2026-11-29
 

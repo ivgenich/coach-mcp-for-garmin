@@ -1792,6 +1792,10 @@ class MultiLayout:
             kind = self.week_of(s, w).kind
             if kind == "b_race":
                 n = 0
+            elif kind == "race" and self.inputs.sport != "tri" and s != self.inputs.sport:
+                # release review RL-1: a supporting sport plans no quality session in the A race week (a half
+                # with rides got its first hard ride of the plan, 3 x 3 min at 106-120% FTP, 3 days before the race)
+                n = 0
             elif kind != "normal" and not (kind == "taper" and s == self.inputs.sport):
                 n = min(1, n)   # the race's own sport (not a triathlon) keeps its count in the taper, as alone
             if brick and s == "run" and _defaulted(self.inputs)["run"]:

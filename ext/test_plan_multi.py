@@ -1193,6 +1193,25 @@ class QualityDaysLost(unittest.TestCase):
         self.assertNotIn("ride", lost["detail"])   # quality_said tells the run's from the rides' by the text
 
 
+class SupportingSportInRaceWeek(unittest.TestCase):
+    """Release review RL-1: a half marathon with rides got its only quality ride of the plan, 3 x 3 min at 106-120%
+    FTP, on the Thursday of the A race week (the supporting sport's one non-normal-week session, now that a short
+    quality ride fits). A supporting sport plans no quality session in the A race week. A fictional runner who
+    rides."""
+
+    def test_no_supporting_quality_in_the_race_week(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40] * 8, [3.0] * 8, [0] * 8)
+        for sports, other in ((("run", "bike"), "bike"), (("run", "swim"), "swim")):
+            with self.subTest(sports=sports):
+                plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 3, 14), race_distance="half",
+                                                   plan_sports=sports), snap, what_if_runs=False)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                race = next(w for w in plan["weeks"] if w["kind"] == "race")
+                roles = pm.QUALITY_OF[other]
+                self.assertFalse([s for s in race["sessions"] if s.get("sport") == other and s["role"] in roles])
+                self.assertTrue([s for s in race["sessions"] if s.get("sport") is None and s["role"] != "race"])
+
+
 class RunCeilingHeldAtTheStart(unittest.TestCase):
     """Release review RL-4: a sprint's run share holds the run's ceiling at the start (40 km), and its weeks end
     short of their target (volume_capped: three run days, the easy runs at their cap), so the weeks after grow
