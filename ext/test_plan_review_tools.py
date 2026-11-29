@@ -210,6 +210,9 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.store.tracked_plan(self.store.history_account())["current_version"], 2)
         self.assertEqual(sorted(acc["changes"]["accepted"]), sorted(ids))
         self.assertEqual(acc["changes"]["refused"][-1]["rule"], "unknown_change")
+        # release review T6: the accepted version answers the calendar's next 14 days as plan_preview does
+        self.assertIsInstance(acc["calendar"], list)
+        self.assertNotIn("calendar", self.store.get_plan(self.store.history_account(), self.pid)["version_row"]["body"])
         statuses = {r["change_id"]: r["status"] for r in self.store.changes_of(self.pid)}
         self.assertEqual(set(statuses.values()), {"approved"})
         self.assertTrue(run(self.plans.preview(plan_id="", accept_changes=ids[0])).startswith("Error: Invalid"))

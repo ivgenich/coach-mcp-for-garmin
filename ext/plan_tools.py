@@ -1349,6 +1349,8 @@ class PlanService:
         if self.commit_hook is not None:
             answer["commit"] = await asyncio.to_thread(self._commit, answer, snap, saved, today, days, profile)
         answer = _slim(answer)
+        # answered, never stored, as plan_preview's own (release review T6: the accepted version left it out)
+        answer["calendar"] = calendar_window(snap, today)
         answer["note"] = NOTE + " " + NOTE_ACCEPT + (" " + NOTE_NOT_SAVED.format(why=saved["why"])
                                                      if saved.get("why") else "")
         return sc.compact_json(answer)
