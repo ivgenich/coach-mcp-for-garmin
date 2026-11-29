@@ -907,6 +907,34 @@ class ReReviewRepros120(unittest.TestCase):
         self.assertIn("long_day_moved", {w["id"] for w in plan["warnings"]})
         self.assertTrue(any(s["key"].endswith("-brick") for s in sessions(plan)))
 
+    def test_a_long_run_the_day_before_the_long_ride_when_asked(self):
+        # MS-3: long_run_day sat with long_ride_day sun (or brick_day sun) failed no_week_layout after the long pair
+        # became one-way. The days the athlete chose are kept, with a plain warning; the default stays a ride, then
+        # a run (test_the_long_pair_is_a_ride_then_a_run)
+        snap = pm.sample_snapshot(D(2026, 11, 25), RUN_KM, BIKE_H, [3000] * 8)
+        for preset, kw in (("70.3", {"long_ride_day": 6, "rest_days": (0,)}),
+                           ("olympic", {"brick_day": 6, "rest_days": (0, 4)})):
+            with self.subTest(preset=preset, kw=kw):
+                rest = kw["rest_days"]
+                inputs = pe.PlanInputs(race_date=D(2027, 5, 16), sport="tri", race_distance=preset, tri_preset=preset,
+                                       long_run_day=5, run_days=tuple(d for d in range(7) if d not in rest), **kw)
+                plan = pe.build_plan(inputs, snap, what_if_runs=False)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                warned = [w for w in plan["warnings"] if w["id"] == "long_run_before_ride"]
+                self.assertEqual(len(warned), 1)
+                week = next(w for w in plan["weeks"] if w["start"] == warned[0]["dates"][0])
+                longs = {_sport(s): s["weekday"] for s in week["sessions"] if s["role"] == "long"}
+                self.assertEqual((longs["run"], longs["bike"]), ("sat", "sun"))
+        spec = plan_tri.WeekSpec(D(2028, 1, 3), ("bike", "run"), long_pair=True, run_ride_pair=True)
+        self.assertEqual(plan_tri.layout_problems(spec, plan_tri.WeekLayout({"run": 5, "bike": 6}, {}, None)), [])
+        given = pe.PlanInputs(race_date=D(2028, 6, 1), sport="tri", race_distance="70.3", tri_preset="70.3",
+                              long_run_day=4, long_ride_day=5)
+        fri, sat = D(2028, 1, 7), D(2028, 1, 8)
+        run = pe.Session(pe.session_key(fri), fri, "long", pe.Meters(18000.0), ())
+        ride = pb.make_ride(pe.session_key(sat, "bike"), sat, "long", 10800.0)
+        self.assertEqual(pm._long_pairs(given, [run, ride], {}), {(fri, sat)})
+        self.assertEqual(pm._long_pairs(dataclasses.replace(given, long_ride_day=None), [run, ride], {}), set())
+
 
 if __name__ == "__main__":
     unittest.main()

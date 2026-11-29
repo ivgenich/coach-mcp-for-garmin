@@ -447,7 +447,11 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
     block (a big ride, then a long run on tired legs, as most triathlon plans put them). Only in that order: the
     long run on the day after the long ride, never the day before it (a long run, then a long ride with its brick
     run the next day, is two days of running load in a row; the layout, the overrides and the invariant
-    `no_adjacent_hard` all refuse it). Each of the two days
+    `no_adjacent_hard` all refuse it), unless the athlete chose those days: a `long_run_day` the day before the
+    `long_ride_day` (or the `brick_day` in a brick week) they gave keeps the long run there and the long ride the
+    day after (`plan_tri.WeekSpec.run_ride_pair`, warning `long_run_before_ride`, with the weeks; 1.2.0 re-review
+    MS-3: long run Saturday and a group ride Sunday failed `no_week_layout` once the pair became one-way). Each
+    of the two days
     holds that long session as its only hard one; a quality session, a long swim, a brick on a day of its own
     and a hard calendar session keep D5 and the brick rule, and the day before the long ride and the day after
     the long run stay free of hard land sessions.
