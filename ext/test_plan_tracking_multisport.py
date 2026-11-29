@@ -161,9 +161,23 @@ class Matching(unittest.TestCase):
         legs = dict(act(990, "2026-12-05", "multi_sport", 175), childIds=[1, 2, 3],
                     childTypes=["cycling", "transition_v2", "running"])
         self.assertEqual(links(tri_week(), [legs])["20261205-brick"], ("done", 990))
+        # Re-review 1.2.0 TRACK-1: legs without the run pair the ride alone (judged on its 150 minutes) and leave
+        # the brick run missed; it was ride `replaced` by the activity that holds it.
         swim_bike = dict(legs, childTypes=["open_water_swimming", "transition_v2", "cycling"])
         out = links(tri_week(), [swim_bike])
-        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("replaced", 990), ("missed", None)))
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("done", 990), ("missed", None)))
+        ride_only = dict(act(990, "2026-12-05", "multi_sport", 150, 70.0), childTypes=["cycling"])
+        out = links(tri_week(), [ride_only])
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("done", 990), ("missed", None)))
+        out = links(tri_week(), [dict(ride_only, duration=119 * 60.0)])   # under 80% of the ride's 150
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("partial", 990), ("missed", None)))
+        # A run leg only: the brick run; legs of neither sport pair with nothing (another sport's activity, as
+        # any: it may replace a session it covers 80% of).
+        out = links(tri_week(), [dict(act(990, "2026-12-05", "multi_sport", 20), childTypes=["running"])])
+        self.assertEqual(out["20261205-brick"], ("done", 990))
+        self.assertNotEqual(out["20261205-bike"][1], 990)
+        out = links(tri_week(), [dict(act(990, "2026-12-05", "multi_sport", 40), childTypes=["lap_swimming"])])
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("missed", None), ("replaced", 990)))
 
     def test_a_multisport_activity_takes_only_the_brick_part_left_without_an_activity(self):
         # The ride recorded on its own, the run with the multisport profile: the ride keeps its ride.

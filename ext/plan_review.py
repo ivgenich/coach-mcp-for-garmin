@@ -25,8 +25,9 @@ The rules (REVIEW_RULES; one week Monday to Sunday, "next week" the week after i
      week's mean easy RPE of 6 or more), never alone;
   A3 the week's long run missed -> next week's long run at most the missed length (the plan's cap and its
      2 km step still hold: the run only gets shorter);
-  A4 mean easy-run RPE of 6 or more in this week and the week before -> the easy and long bands 3% slower,
-     and next week's km 10% lower;
+  A4 mean easy-run RPE of 6 or more in this week and the week before -> the easy and long bands 3% slower
+     (only in a plan of runs only, runs_only: easy_band_slowdown is a running plan's input), and next week's
+     km 10% lower;
   A5 a quality session run at 2% or more above its planned average speed with RPE 5 or less -> suggest a
      threshold retest (advice: changes no session);
   A6 pain of 4 or more, or sharp pain, in the week -> next week holds this week's km and its quality sessions
@@ -322,7 +323,7 @@ def review_week(plan_id: str, body: Mapping[str, Any], week_start: dt.date, toda
         ev = ("easy_rpe_mean", this.easy_rpe, rules["easy_rpe"])
         lead = (f"Your easy runs averaged RPE {_fmt(this.easy_rpe)} this week and {_fmt(prev.easy_rpe)} last week "
                 f"(threshold {rules['easy_rpe']})")
-        if target > current + 1e-9:
+        if target > current + 1e-9 and runs_only(body):
             changes.append(_change(plan_id, week_start, "A4", "easy_band", {"slowdown": current},
                                    {"slowdown": target},
                                    lead + f", so the easy and long paces become {round(slow * 100)}% slower.",
@@ -1037,6 +1038,18 @@ ADVICE_RETEST_SPORT: Dict[str, str] = {
 def session_sport(s: Mapping[str, Any]) -> str:
     """A stored session's sport: its "sport" (v4), else run (plan_sports.session_sport, not by its key's slot)."""
     return plan_sports.session_sport(s, by_slot=False)
+
+
+def runs_only(body: Mapping[str, Any]) -> bool:
+    """True for a plan of runs only: its stored inputs name no other sport (sport run, plan_sports at most run)
+    and it schedules no ride or swim. A4's slower bands (easy_band_slowdown) are only for such a plan:
+    plan_multi.check_inputs refuses easy_band_slowdown in a triathlon or a plan of several sports, whose run
+    planner never reads it, so a version storing it could not be checked again."""
+    raw = body.get("inputs")
+    inputs: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    given = inputs.get("plan_sports")
+    listed = {str(x) for x in given} if isinstance(given, list) else set()
+    return inputs.get("sport") in (None, "run") and listed <= {"run"} and plan_sports_of(body) in ([], ["run"])
 
 
 def plan_sports_of(body: Any) -> List[str]:

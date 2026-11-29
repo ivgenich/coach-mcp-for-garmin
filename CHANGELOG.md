@@ -124,7 +124,7 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   sessions that week (`swim`, `bike`, `run`; `tri` for a triathlon race), and the text names the done
   sessions per sport. A plan of one sport answers as before ([Weekly status](docs/weekly-status.md)).
 - Garmin writes for multisport plans: `plan_commit`, `plan_apply_changes` and `plan_cancel` write rides
-  (cycling, % FTP targets), swims (pool length, freestyle) and brick runs (a running workout "Brick run" after
+  (cycling, % FTP targets), swims (pool length, freestyle) and brick runs (a running workout "Coach Brick run" after
   its day's ride) through one workout path. A day's sessions are written swim, then ride, then run; only the
   sports the plan schedules (`plan_sports`; all three for a triathlon) are written, and another app's workout
   blocks a session only when it is the same sport. A plan body with more than two sessions on a day, two runs on
@@ -212,15 +212,20 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     `distance_km`; such a leg follows a 20 km ride's rules. Legs in km stay whole metres (`1.001` was
     1000.9999999999999 m).
   - A stored multisport plan previewed again (`plan_preview` with `plan_id`) failed `one_run_per_day` on its
-    legal swim+run and ride+brick days (every session counted as a run), so no commit token; and on a Thursday
+    legal swim+run and ride+brick days, and on a swim B race day that also holds a run (every session counted
+    as a run; a B race now counts as one only when it is a run or a triathlon), so no commit token; and on a Thursday
     to Saturday it failed with `no_week_layout` ("Invalid input"). The current week now plans what still fits
     after today (warnings `quality_reduced` and `long_dropped`, "this week").
   - The combined load cap could cut a long run under the run's own floor (a 10K's 6 km long run to 3.6 km, under
     the 4 km easy minimum); it keeps the distance's smallest long run, as in a plan of runs only.
   - `plan_preview(accept_changes)` on a triathlon stored inputs without `tri_preset`, `legs` and `brick_day`
     (the version's inputs could not be checked again); every input now reads back as it was stored.
+  - `plan_review_week` proposed A4's slower pace bands for the runs of a triathlon or a plan of several sports;
+    accepting it stored `easy_band_slowdown`, which such a plan refuses (its inputs could not be checked again).
+    There A4 now only cuts next week's runs, as for rides and swims.
   - A brick recorded as one Garmin multisport activity was tracked as ride `replaced` and brick run `missed`;
-    it now settles both (partial under 80% of their planned minutes together).
+    it now settles both (partial under 80% of their planned minutes together). One whose legs Garmin lists
+    without the run (stopped after the ride) settles the ride by its own minutes, and the brick run is missed.
   - The `plan_preview` description and the docs said B races are not for a plan of several sports and listed
     three kinds; all seven are accepted.
 

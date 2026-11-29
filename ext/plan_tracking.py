@@ -366,10 +366,11 @@ def _multisport_bricks(candidates: Sequence[Mapping[str, Any]], pairs: Sequence[
     """v4: a brick recorded as one Garmin multisport activity (the watch's multisport or triathlon profile).
     The day's brick run (-brick) and its ride (the day's -bike session), those of them the matcher left without
     an activity, pair together with one unused multisport activity from a day before to a day after (the
-    nearest day first, then the longest): `partial` when it lasted under PARTIAL_SHARE of their planned minutes
-    together, else `done`, with `_early` / `_late` as any match. When Garmin lists the activity's legs
-    (childTypes) they must include each paired session's sport. Session key -> (status, activity id); the
-    activities paired are added to `used`."""
+    nearest day first, then the one holding more of them, then the longest): `partial` when it lasted under
+    PARTIAL_SHARE of their planned minutes together, else `done`, with `_early` / `_late` as any match. When
+    Garmin lists the activity's legs (childTypes) it pairs only the sessions whose sport is among them (a brick
+    stopped after the ride: the ride, judged on its own minutes; the run stays unpaired, so missed) and none
+    when it holds neither. Session key -> (status, activity id); the activities paired are added to `used`."""
     out: Dict[str, Tuple[str, int]] = {}
     for n, brick in enumerate(candidates):
         if plan_sports.key_slot(brick["key"]) != "brick":
@@ -379,20 +380,26 @@ def _multisport_bricks(candidates: Sequence[Mapping[str, Any]], pairs: Sequence[
                  and (m == n or (s.get("sport", SPORT) == "bike" and plan_sports.key_slot(s["key"]) == "bike"))]
         if not group:
             continue
-        need = {candidates[m].get("sport", SPORT) for m in group}
-        fits = [a for a in acts
-                if a["sport"] == TRI and a["id"] not in used
-                and -MAX_EARLY_DAYS <= (a["date"] - brick["date"]).days <= MAX_LATE_DAYS
-                and (a.get("parts") is None or need <= a["parts"])
-                and (not_before is None or _start_of(a) >= not_before)]
+        fits = []
+        for a in acts:
+            if a["sport"] != TRI or a["id"] in used \
+                    or not -MAX_EARLY_DAYS <= (a["date"] - brick["date"]).days <= MAX_LATE_DAYS \
+                    or (not_before is not None and _start_of(a) < not_before):
+                continue
+            # its legs, when Garmin lists them, pick the sessions it holds: a brick stopped after the ride
+            # (childTypes cycling only) pairs with the ride, and the run is left to the missed path
+            held = [m for m in group if a.get("parts") is None or candidates[m].get("sport", SPORT) in a["parts"]]
+            if held:
+                fits.append((a, held))
         if not fits:
             continue
-        act = min(fits, key=lambda a: (abs((a["date"] - brick["date"]).days), -(a["duration_s"] or 0.0), a["id"]))
-        planned = sum(float(candidates[m].get("minutes") or 0.0) for m in group)
+        act, held = min(fits, key=lambda f: (abs((f[0]["date"] - brick["date"]).days), -len(f[1]),
+                                             -(f[0]["duration_s"] or 0.0), f[0]["id"]))
+        planned = sum(float(candidates[m].get("minutes") or 0.0) for m in held)
         short = bool(planned and act["duration_s"] is not None
                      and _under_share(act["duration_s"], planned * 60, PARTIAL_SHARE))
         status = _shifted("partial" if short else "done", (act["date"] - brick["date"]).days)
-        for m in group:
+        for m in held:
             out[candidates[m]["key"]] = (status, act["id"])
         used.add(act["id"])
     return out

@@ -87,3 +87,19 @@ def session_sport(session: Mapping[str, Any], slot: Optional[str] = None, *, by_
     if slot is None:
         slot = key_slot(str(session.get("key") or ""))
     return SLOT_SPORT.get(slot) or "run"
+
+
+# The sport each B race kind (plan_engine.B_RACE_KINDS) is raced in, "tri" for a triathlon. A stored B race session
+# (role b_race, slot "b") carries no "sport": the engine stores its kind in "structure".
+B_RACE_KIND_SPORT: Dict[str, str] = {"run": "run", "bike": "bike", "swim": "swim", "tri_full": "tri",
+                                     "tri_half": "tri", "tri_olympic": "tri", "tri_sprint": "tri"}
+
+
+def b_race_sport(session: Mapping[str, Any]) -> str:
+    """A stored B race session's sport: its own "sport" when it is non-empty text, else its kind's (its
+    "structure", B_RACE_KIND_SPORT): run, bike, swim, or tri for a triathlon. An unknown or missing kind reads as
+    a run, as the B race slot does in session_sport."""
+    sport = session.get("sport")
+    if isinstance(sport, str) and sport:
+        return sport
+    return B_RACE_KIND_SPORT.get(str(session.get("structure") or ""), "run")
