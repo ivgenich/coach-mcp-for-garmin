@@ -621,6 +621,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     others = room - (long_m if long_day is not None else 0.0)
     keep = sorted(plan.items())
     n_max = max(0, int(others // float(sr["session_min_m"])))
+    # rule 2 (1.2.0 app test): a leftover under the shortest swim, with a swim day still free, is no shortfall
+    slack = others if n_max == 0 and 0 < others and rest else 0.0
     extra = [k for k in keep if k[1] != "long"]
     while len(extra) > n_max and extra:   # too small a week for every quality swim: the last ones go
         drop = extra.pop()
@@ -677,7 +679,23 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
                              "detail": f"week {w.number}: swims stop at {int(top)} m ({why}), so the week ends "
                                        f"below its target"})
-    return got + withheld, n_got, placed_long
+    sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
+    return got + withheld + sw.credit, n_got, placed_long
+
+
+def calendar_share(w: pe.Week, ctx: pe.Context) -> float:
+    """The share of week w's swim days the calendar takes beyond its blocked dates (1.2.0 app test, rule 2): a
+    swim day of the plan (not a rest day, before the race, not a B race day) that holds a fixed swim of the
+    calendar or two fixed sessions. What the week loses to them is no shortfall, as a run week's calendar items
+    are not (plan_engine.calendar_week); a blocked date's share is fill_week's `lost`."""
+    i = ctx.inputs
+    bound = ctx.opens_after or ctx.snapshot.today
+    nominal = [d for d in w.days() if d.weekday() in i.swim_days and d.weekday() not in i.rest_days
+               and bound < d < i.race_date and ctx.b_race_on(d) is None]
+    lost = [d for d in nominal if d not in i.blocked_dates
+            and (any(f.sport == SPORT and not f.own for f in ctx.fixed.get(d, ()))
+                 or sum(1 for f in ctx.fixed.get(d, ()) if not f.own) >= 2)]
+    return len(lost) / len(nominal) if nominal else 0.0
 
 
 def _keep_easy_share(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], each: float,
@@ -1178,7 +1196,10 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
     assumptions: List[Dict[str, Any]] = []
     past, carried, basis = _history_weeks(history, today)
     start = _start(inputs, snap, rules, basis)
+    note: Optional[str] = None   # 1.2.0 app test: what holds a ceiling a triathlon's peak split lowered
     if layout is not None and layout.ceiling_cap(SPORT) is not None:
+        if float(layout.ceiling_cap(SPORT)) < start.ceiling:
+            note = layout.ceiling_notes.get(SPORT)
         start.ceiling = float(pe._floor_m(max(start.v0, min(start.ceiling, float(layout.ceiling_cap(SPORT))))))
     setup = setup_of(inputs, snap, rules, warnings, missing, assumptions)
     fixed: Dict[dt.date, List[pe.FixedSession]] = {}
@@ -1243,7 +1264,8 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
         mine = [s for s in carried if w.start <= s.date <= w.end]
         got, n_got, _long = fill_week(w, ctx, hard, mine, start.longest)
         if w.volumes[SPORT].review_cap is not None:   # plan_review's cap: the weeks after grow from the week as cut
-            got = max(0.0, got - pso.apply_review_cap(w, ctx, swim_ops(ctx, start)))
+            got = max(0.0, got - w.volumes[SPORT].credit - pso.apply_review_cap(w, ctx, swim_ops(ctx, start)))
+            w.volumes[SPORT].credit = 0.0   # the cap is the week's size, not a shortfall rule 2 forgives
         enforce(w, ctx)   # rule 12: an ACWR cut is no shortfall, the weeks after grow from the volume before it
         longs = [float(s.distance) for s in w.sessions if s.role == "long" and s.sport == SPORT]
         return got, n_got, max(longs, default=0.0)
@@ -1254,8 +1276,14 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
         long_day=lambda w: planned_long_day(w, ctx, hard, [s for s in carried if w.start <= s.date <= w.end]),
         long_limit=long_limit(ctx, start), window_factor=ctx.window_factor, place=place,
         late_days=int(sr["late_long_days"]), late_of_peak=float(sr["late_long_of_peak"]),
-        new_step=float(sr["new_step_m"]) if start.new else None)
-    if capped is not None:
+        new_step=float(sr["new_step_m"]) if start.new else None,
+        floor=float(rules.get("base_floor_of_km0", 0.0)) * start.v0)
+    if capped is not None and note is not None:
+        warnings.append({"id": "peak_capped", "dates": [capped.isoformat()], "detail": (
+            f"weekly swim volume held at {int(start.ceiling)} m: {note}"
+            + (f", never under the start {int(pe._floor_m(start.v0))} m" if start.ceiling <= start.v0 + EPS else "")
+            + "; deloads still apply")})
+    elif capped is not None:
         pc = sr["peak_ceiling"]
         warnings.append({"id": "peak_capped", "dates": [capped.isoformat()], "detail": (
             f"weekly swim volume held at {int(start.ceiling)} m: the larger of {pc['of_max_week']} x the biggest week "
