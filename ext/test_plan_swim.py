@@ -437,7 +437,7 @@ class ToolInputs(unittest.TestCase):
             pt.plan_inputs(TODAY, "2028-03-19", swim_days="mon")   # a run plan takes no swim argument
         with self.assertRaises(pt.BadInput) as cm:
             pt.plan_inputs(TODAY, "2028-03-19", sport="rowing")
-        self.assertEqual(str(cm.exception), "sport must be run, bike or swim")
+        self.assertEqual(str(cm.exception), "sport must be run, bike, swim or tri")
 
     def test_swim_and_bike_inputs_stay_with_their_sport(self):
         # the integration of steps B and C: each sport's own inputs are refused by the other planners
@@ -450,18 +450,16 @@ class ToolInputs(unittest.TestCase):
                 (dataclasses.replace(g11, bike_quality=1), "bike_days, long_ride_day, bike_quality and "
                                                            "max_long_ride_min are for a plan that schedules rides "
                                                            "(plan_sports bike)"),
-                (dataclasses.replace(g11, plan_sports=("swim", "bike")), "a swim race's plan schedules swims only "
-                                                                         "so far: plan_sports swim (runs and rides "
-                                                                         "on the Garmin calendar count as fixed "
-                                                                         "sessions)")):
+                (dataclasses.replace(g11, plan_sports=("run", "bike")), "plan_sports must include the race's own "
+                                                                        "sport")):
             with self.subTest(text=text):
                 with self.assertRaises(pe.PlanError) as cm:
                     pe.check_inputs(inputs)
                 self.assertEqual(str(cm.exception), text)
         with self.assertRaises(pt.BadInput):
             pt.plan_inputs(TODAY, "2028-03-19", sport="swim", distance_km="3.8", bike_quality=1)
-        with self.assertRaises(pt.BadInput):
-            pt.plan_inputs(TODAY, "2028-03-19", sport="swim", distance_km="3.8", plan_sports="swim,run")
+        both = pt.plan_inputs(TODAY, "2028-03-19", sport="swim", distance_km="3.8", plan_sports="swim,run")
+        self.assertEqual(both.sports, ("swim", "run"))   # step D: a swim race may schedule runs too
         self.assertEqual(pt.plan_inputs(TODAY, "2028-03-19", sport="swim", distance_km="3.8",
                                         plan_sports="swim").sports, ("swim",))
         self.assertEqual(pt.parse_sport("swimming"), "swim")

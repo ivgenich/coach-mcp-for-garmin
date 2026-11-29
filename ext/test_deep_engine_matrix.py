@@ -806,7 +806,7 @@ class Inputs(Oracle):
                (dict(race_distance="custom", distance_m=2999.0), "distance_km must be from 3.0 to 42.195"),
                (dict(distance_m=10000.0), "distance_km is only for race_distance custom"),
                (dict(sport="swim"), "a swim A race needs its distance (distance_km)"),
-               (dict(sport="rowing"), "sport must be run, bike or swim"),
+               (dict(sport="rowing"), "sport must be run, bike, swim or tri"),
                (dict(race_distance="5k", goal_time_s=599), "goal_time must be from 0:10:00 to 1:30:00"),
                (dict(race_distance="10k", goal_time_s=3 * 3600 + 1), "goal_time must be from 0:20:00 to 3:00:00"),
                (dict(race_distance="custom", distance_m=15000.0, goal_time_s=1799),

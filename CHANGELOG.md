@@ -53,6 +53,24 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
 - The shared pieces the bike, swim and triathlon plans build on: `ext/plan_sports.py` (a sport registry),
   a `sport` on each planned session (written only when it is not a run) and the session-key slots
   `-bike`, `-swim` and `-brick` (stored rows need no migration).
+- Triathlon plans: `sport` `tri` (or `triathlon`) with `tri_preset` (`sprint`, `olympic`, `70.3`, `full`) or
+  `legs` (`swim,bike,run` in km), `brick_day`, and every sport's day and quality arguments. Each week gets a
+  layout with one hard session a day, at most two sessions a day and the hard-day spacing across runs and rides;
+  a defaulted quality session steps down when a week does not fit (warning `quality_reduced`), a count the
+  athlete gave never does (`no_week_layout`). Bricks (the long ride, then a 15-45 minute run) in build and peak
+  weeks; each sport's peak from the preset's hours and its own history; the race time estimated with the
+  fallback speeds named; one combined load cap with each sport's load rate
+  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports-step-d)).
+- Any race can schedule other sports beside its own: `plan_sports` takes any set that includes the race's sport
+  (for example a half marathon with rides, or a swim race with runs); the sports left out stay fixed sessions
+  from the calendar. Week answers carry a `sports` block per planned sport other than the run (`unit`, `target`,
+  `planned`, `long`) and the summary `by_sport`. Golden plans G13 (sprint), G14 (70.3 with `plan_sports`
+  `run,bike`) and G15 (full); multisport property tests; eval cases L27-L29.
+
+### Changed
+
+- The bike, swim and run planners share one weekly-volume chain (`plan_engine.assign_targets_for`) and a
+  per-sport planner interface in `plan_multi`; plans of one sport are unchanged (G1-G12 byte for byte).
 
 ## [1.1.3] - 2026-11-29
 

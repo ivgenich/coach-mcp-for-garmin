@@ -465,7 +465,8 @@ def open_day(ctx: pe.Context, day: dt.date, after: Optional[dt.date] = None) -> 
     i = ctx.inputs
     return (day.weekday() in i.swim_days and day.weekday() not in i.rest_days and not _fixed_swim(ctx, day)
             and len(ctx.fixed.get(day, ())) < 2 and day != i.race_date and ctx.b_race_on(day) is None
-            and (after or ctx.opens_after or ctx.snapshot.today) < day < i.race_date)
+            and (after or ctx.opens_after or ctx.snapshot.today) < day < i.race_date
+            and (ctx.layout is None or ctx.layout.easy_ok(SPORT, day)))
 
 
 def swimmable(ctx: pe.Context, day: dt.date) -> bool:
@@ -541,9 +542,13 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     room = target - lost
     long_m = float(sw.long_target)
     long_day: Optional[dt.date] = None
+    laid_q: Optional[List[dt.date]] = None   # a multisport plan's week layout: the hard swims' days
+    if ctx.layout is not None:
+        laid_long, laid_q = ctx.layout.swim_days(w)
     if long_m >= float(sr["long_min_m"]):
         long_day = next((d for d in long_day_options(w, ctx) if d in days and not _window(ctx, d)
-                         and pe._adjacent_ok(d, hard)), None)
+                         and pe._adjacent_ok(d, hard)), None) if laid_q is None else (
+            laid_long if laid_long in days else None)
         if long_day is None and days:
             ctx.warnings.append({"id": "long_swim_dropped", "dates": [w.start.isoformat()],
                                  "detail": f"week {w.number}: no open swim day for the long swim (next to another "
@@ -553,10 +558,24 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         plan[long_day] = "long"
         hard.add(long_day)
     race_gap = int(sr["last_quality_days_before_race"])
-    for q in w.quality:
+    quality = list(w.quality)
+    if laid_q is not None:   # the layout's hard swims: the first of the week's hard kinds, as many as it has days
+        slots = len(laid_q)
+        kept: List[str] = []
+        for q in quality:
+            if (q[:-len("_short")] if q.endswith("_short") else q) in QUALITY_SWIMS:
+                if slots <= 0:
+                    continue
+                slots -= 1
+            kept.append(q)
+        quality = kept
+    for q in quality:
         role = q[:-len("_short")] if q.endswith("_short") else q
         is_hard = role in QUALITY_SWIMS
-        day = next((d for d in days if d not in plan and not _window(ctx, d)
+        pool = days if laid_q is None or not is_hard else [d for d in laid_q if d in days]
+        if laid_q is not None and not is_hard:
+            pool = [d for d in days if d not in laid_q]
+        day = next((d for d in pool if d not in plan and not _window(ctx, d)
                     and (not is_hard or (pe._adjacent_ok(d, hard) and d not in hard
                                          and (ctx.inputs.race_date - d).days >= race_gap))), None)
         if day is None:
@@ -995,6 +1014,32 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     rebuilt plan keeps its week grid, its stored weeks that ended by today and today's swims up to today, and its
     volume chain goes on from its stored start (basis)."""
     check_inputs(inputs, rules)
+    parts = swim_weeks(inputs, snap, rules, born=born, history=history)
+    del what_if_runs
+    refused = [{"override": o.echo(), "rule": "not_for_sport", "value": SPORT, "limit": "run plans"}
+               for o in inputs.overrides]
+    if refused:
+        parts.ctx.warnings.append({"id": "overrides_not_for_swim", "dates": [], "detail": (
+            "overrides change run plans only so far; a swim plan's sessions change with other inputs")})
+    return answer(inputs, snap, rules, parts.ctx, parts.weeks, parts.start, parts.setup, parts.assumptions, refused)
+
+
+@dataclasses.dataclass
+class SwimParts:
+    """The swim planner's result (swim_weeks): its context, every week placed and capped, its start, pool and
+    threshold setup and assumptions."""
+    ctx: pe.Context
+    weeks: List[pe.Week]
+    start: "_Start"
+    setup: SwimSetup
+    assumptions: List[Dict[str, Any]]
+
+
+def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
+               born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
+               layout: Optional[Any] = None) -> SwimParts:
+    """The swim planner: a swim plan's weeks, or the swims of a multisport plan (layout: plan_multi's week
+    layout; its ceiling cap and the combined load cap then apply instead of the swim's own)."""
     sr = swim_rules(rules)
     today = snap.today
     warnings: List[Dict[str, Any]] = []
@@ -1002,6 +1047,8 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     assumptions: List[Dict[str, Any]] = []
     past, carried, basis = _history_weeks(history, today)
     start = _start(inputs, snap, rules, basis)
+    if layout is not None and layout.ceiling_cap(SPORT) is not None:
+        start.ceiling = float(pe._floor_m(max(start.v0, min(start.ceiling, float(layout.ceiling_cap(SPORT))))))
     setup = setup_of(inputs, snap, rules, warnings, missing, assumptions)
     fixed: Dict[dt.date, List[pe.FixedSession]] = {}
     for f in snap.fixed:
@@ -1009,6 +1056,7 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     ctx = pe.Context(inputs, snap, rules, pe.Paces(None, None, rules), pe.Meters(start.v0), pe.Meters(start.longest),
                      [], fixed, warnings, missing)
     ctx.swim = setup
+    ctx.layout = layout
     if start.new:
         warnings.append({"id": "sport_new", "dates": [], "detail": (
             f"under {int(sr['min_v0_m'])} m of swimming a week recently ({int(round(start.v0_raw))} m): the plan "
@@ -1037,6 +1085,8 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     all_weeks = ([w0] if w0 is not None else []) + weeks
     ctx.all_weeks = all_weeks
     ctx.load = load_model(snap, ctx)
+    if layout is not None:
+        ctx.load.enforced = False
     if SPORT not in ctx.load.lpm and "all" in ctx.load.lpm:
         warnings.append({"id": "load_rate_fallback", "dates": [], "detail": (
             "no recorded swim with a Garmin training load: planned swims count at the all-sport load per minute")})
@@ -1071,12 +1121,7 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
             f"m, at most {pc['of_race']} x the race distance; deloads still apply")})
     for w in all_weeks:   # week 0 too: it owns the days after it until week 1's first swim
         enforce(w, ctx, built=True)
-    refused = [{"override": o.echo(), "rule": "not_for_sport", "value": SPORT, "limit": "run plans"}
-               for o in inputs.overrides]
-    if refused:
-        warnings.append({"id": "overrides_not_for_swim", "dates": [], "detail": (
-            "overrides change run plans only so far; a swim plan's sessions change with other inputs")})
-    return answer(inputs, snap, rules, ctx, all_weeks, start, setup, assumptions, refused)
+    return SwimParts(ctx, all_weeks, start, setup, assumptions)
 
 
 def summary(weeks: Sequence[pe.Week]) -> Dict[str, Any]:

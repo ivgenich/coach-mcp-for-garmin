@@ -315,11 +315,18 @@ class PlanInputs:
     max_long_swim_m: float = 4200.0
     swim_threshold_s: Optional[float] = None
     pool_length_m: Optional[float] = None
+    # v4 triathlon (step D, sport "tri"; plan_multi, plan_tri): a preset (sprint, olympic, 70.3, full) or custom
+    # legs in metres (swim, bike, run), and the brick's weekday (None: the long ride's day); echoed only when given
+    tri_preset: Optional[str] = None
+    legs_m: Optional[Tuple[float, float, float]] = None
+    brick_day: Optional[int] = None
 
     @property
     def sports(self) -> Tuple[str, ...]:
-        """The sports the plan schedules: plan_sports, or the race's own sport."""
-        return self.plan_sports or (self.sport,)
+        """The sports the plan schedules: plan_sports, or the race's own sport (all three for a triathlon)."""
+        if self.plan_sports:
+            return self.plan_sports
+        return ("swim", "bike", "run") if self.sport == "tri" else (self.sport,)
 
     @property
     def race_m(self) -> Meters:
@@ -371,6 +378,12 @@ class PlanInputs:
         if self.max_long_ride_min is not None:
             out["max_long_ride_min"] = self.max_long_ride_min
         out.update(self._swim_echo())
+        if self.tri_preset is not None:
+            out["tri_preset"] = self.tri_preset
+        if self.legs_m is not None:
+            out["legs_m"] = [float(x) for x in self.legs_m]
+        if self.brick_day is not None:
+            out["brick_day"] = WEEKDAYS[self.brick_day]
         return out
 
     def _swim_echo(self) -> Dict[str, Any]:
@@ -400,6 +413,9 @@ class FixedSession:
     hard: bool = False
     long: bool = False
     minutes: Optional[float] = None   # the workout's estimated duration (None: the sport's mean session)
+    # v4 multisport (plan_multi): a session of another sport the plan itself schedules, handed to the planner
+    # placing after it. It is the plan's own: its load counts from the plan's weeks, not as a calendar session.
+    own: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -784,7 +800,7 @@ def make_session(key: str, date: dt.date, role: str, distance: Meters, paces: Pa
 
 # --- multisport: one sport's weekly volume (v4) ---------------------------------------------------------------
 # The shared weekly-volume pieces of the sports the run planner does not plan: SportWeek (Week.volumes) and
-# assign_targets_for (plan_swim's weekly volumes; plan_multi's bike coordinator has its own, ride-time version).
+# assign_targets_for (the one weekly-volume chain of plan_swim's swims and plan_multi's rides).
 
 @dataclasses.dataclass
 class SportWeek:
@@ -806,7 +822,11 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
                        window_factor: Callable[[dt.date], Optional[float]],
                        place: Callable[["Week"], Tuple[float, int, float]],
                        late_days: int, late_of_peak: float, new_step: Optional[float] = None,
-                       rounding: float = 100.0) -> Optional[dt.date]:
+                       rounding: float = 100.0,
+                       round_target: Optional[Callable[[float], float]] = None,
+                       round_long: Optional[Callable[[float], float]] = None,
+                       late_cap: Optional[Callable[["Week"], Optional[float]]] = None,
+                       on_capped: Optional[Callable[["Week"], None]] = None) -> Optional[dt.date]:
     """Rule 2's weekly volumes and rule 3's long-session targets for one sport (Week.volumes[spec.sport]), with
     the same growth, deload, B-week, taper and race-week factors as the run's (assign_targets): a normal week
     grows from the last normal week's base by growth_max (a new sport: by new_step instead), never above
@@ -815,7 +835,13 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
     step_ref) caps a normal week's long session; a reduced week scales the peak long session so far; within
     late_days of the race no long session above late_of_peak x the peak one. place(week) fills the week and
     gives (the volume it counts as placed, its sessions, its long session or 0). Returns the first week the
-    ceiling held, or None."""
+    ceiling held, or None.
+
+    The one generic chain of every sport but the run (plan_swim, plan_bike through plan_multi). Hooks for a
+    sport whose numbers round differently: round_target and round_long (default: down to `rounding` metres for
+    a sport counted in metres, to the second otherwise), late_cap(week) (the late-long limit of the week, in
+    place of late_of_peak x the peak long session; place() then gives 0 for a long session that must not move
+    the step) and on_capped(week) (called on the first week the ceiling holds)."""
     growth = 1 + float(rules["growth_max"])
     last, peak, last_long, peak_long = float(start), 0.0, float(longest), 0.0
     capped: Optional[dt.date] = None
@@ -823,19 +849,26 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
     def rounded(value: float) -> float:
         return float(_floor_m(value, rounding)) if spec.unit == "m" else float(round(value))
 
+    r_target = round_target or rounded
+    r_long = round_long or rounded
     for w in weeks:
         sw = w.volumes.setdefault(spec.sport, SportWeek(unit=spec.unit))
         ref_long = peak_long if peak_long > 0 else float(long_limit(w, last, last_long))
-        late = (race_date - long_day(w)).days < late_days
-        top = peak_long if peak_long > 0 else max(last_long, float(longest))
-        late_cap = top * late_of_peak if late and top > 0 else None
+        if late_cap is not None:
+            late, cap_late = False, late_cap(w)
+        else:
+            late = (race_date - long_day(w)).days < late_days
+            top = peak_long if peak_long > 0 else max(last_long, float(longest))
+            cap_late = top * late_of_peak if late and top > 0 else None
         sw.long_ref = last_long if w.kind == "normal" else ref_long
         if w.kind == "normal":
             target = last + float(new_step) if new_step else last * growth
             if target > ceiling:
                 target = ceiling
+                if capped is None and on_capped is not None:
+                    on_capped(w)
                 capped = capped or w.start
-            target = rounded(target)
+            target = r_target(target)
             long_t = float(long_limit(w, target, last_long))
         elif w.kind == "deload":
             w.factor = float(rules["deload_factor"])
@@ -851,9 +884,9 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
             w.factor = float(rules["race_week_factor"])
             target, long_t = (peak or last) * w.factor * (race_date - w.start).days / 7.0, 0.0
         long_t = min(long_t, target)
-        if late_cap is not None:
-            long_t = min(long_t, late_cap)
-        sw.target, sw.long_target = rounded(target), rounded(long_t)
+        if cap_late is not None:
+            long_t = min(long_t, cap_late)
+        sw.target, sw.long_target = r_target(target), r_long(long_t)
         got, n_got, placed_long = place(w)
         if w.kind == "normal":
             if not (w.history and sw.base > 0):
@@ -1045,6 +1078,10 @@ class Context:
     born: Optional[dt.date] = None   # the day the plan counts as first built (its week grid; plan_basis stores it)
     rebuilt: bool = False            # build_plan(history=...): invariants are merged_invariants'
     swim: Optional[Any] = None       # v4 (step C): a swim plan's plan_swim.SwimSetup (pool, threshold, speeds)
+    # v4 multisport (step D): plan_multi's week layout when another sport shares the days (None: a single-sport
+    # plan, every rule as before). It fixes the long and quality days per week (place_week) and which days are
+    # still free for an easy session (open_day: at most 2 sessions a day, one per sport).
+    layout: Optional[Any] = None
 
     def window_factor(self, day: dt.date) -> Optional[float]:
         for w in self.windows:
@@ -1067,7 +1104,8 @@ class Context:
         i = self.inputs
         return (day.weekday() in i.run_days and day.weekday() not in i.rest_days
                 and not self.fixed_run(day) and day != i.race_date and self.b_race_on(day) is None
-                and (self.opens_after or self.snapshot.today) < day < i.race_date)
+                and (self.opens_after or self.snapshot.today) < day < i.race_date
+                and (self.layout is None or self.layout.easy_ok("run", day)))
 
     def runnable(self, day: dt.date) -> bool:
         return self.open_day(day) and day not in self.inputs.blocked_dates
@@ -1421,7 +1459,11 @@ def long_day_options(w: Week, ctx: Context) -> List[dt.date]:
 def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Optional[dt.date], List[Tuple[str, dt.date]]]:
     """(long run day, [(quality role, day)]) for week `w`: no two hard-or-long days touch, counting fixed
     sessions, the races and `hard_before` (the plan's hard days so far). Fallbacks, in order: drop Q2, move the
-    long run one day, turn Q1 into strides, drop the long run; each adds a warning with dates."""
+    long run one day, turn Q1 into strides, drop the long run; each adds a warning with dates. A multisport plan
+    (ctx.layout) takes its days from the week layout instead (plan_multi.MultiLayout.place)."""
+    if ctx.layout is not None:
+        placed_days: Tuple[Optional[dt.date], List[Tuple[str, dt.date]]] = ctx.layout.place("run", w, ctx)
+        return placed_days
     days = [d for d in w.days() if ctx.runnable(d)]
     if not days and any(ctx.open_day(d) for d in w.days()):
         # every run day of the week is blocked: one warning, not the fallbacks of a week that has days
@@ -2050,6 +2092,8 @@ def check_inputs(i: PlanInputs) -> None:
         import plan_multi   # lazily: the run planner stays free of the multisport modules
         plan_multi.check_inputs(i)
         return
+    if i.tri_preset is not None or i.legs_m is not None or i.brick_day is not None:
+        raise PlanError("tri_preset, legs and brick_day are for a triathlon (sport tri)")
     if i.bike_days or i.long_ride_day is not None or i.bike_quality is not None or i.max_long_ride_min is not None:
         raise PlanError("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a plan that schedules "
                         "rides (plan_sports bike)")
@@ -2532,8 +2576,15 @@ def _review_cap(w: Week, ctx: Context, frozen: Sequence[Session] = ()) -> None:
 
 def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
                 born: Optional[dt.date] = None,
-                history: Optional[Mapping[str, Any]] = None) -> Tuple[List[Week], Context]:
+                history: Optional[Mapping[str, Any]] = None, layout: Optional[Any] = None
+                ) -> Tuple[List[Week], Context]:
     ctx = context(inputs, snap, rules)
+    if layout is not None:   # v4 multisport: plan_multi's week layout, ceiling and combined load cap
+        ctx.layout = layout
+        cap = layout.ceiling_cap("run")
+        if cap is not None:
+            ceiling, biggest = plan_ceiling(ctx)
+            ctx.ceiling = (Meters(max(float(ctx.km0), min(float(ceiling), float(cap)))), biggest)
     today = snap.today
     # An existing plan first built on `born` keeps its week grid once its week 1 has begun: the weeks, phases,
     # deloads and quality kinds of the plan built then. This week is planned as a week of that grid (not a
@@ -2586,6 +2637,8 @@ def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
         _own_keys(w0, ctx)
         hard |= {s.date for s in carried if s.hard_or_long}
     ctx.load = load_model(snap, ctx)
+    if layout is not None:   # the coordinator caps the load of every sport together (plan_multi.combined_cap)
+        ctx.load.enforced = False
     if w0 is not None:
         enforce_acwr(w0, ctx)
 
@@ -2679,7 +2732,7 @@ def load_model(snap: Snapshot, ctx: Context, plan_sport: str = "run") -> LoadMod
     fixed: Dict[dt.date, float] = {}
     for f in snap.fixed:
         # a session today counts while nothing is recorded today (not done yet)
-        if f.date < snap.today or (f.date == snap.today and snap.today in actual):
+        if f.own or f.date < snap.today or (f.date == snap.today and snap.today in actual):
             continue
         rate = lpm.get(f.sport, lpm.get("all"))
         mins = f.minutes if f.minutes is not None and f.minutes > 0 else mean_min.get(f.sport, mean_min.get("all"))
