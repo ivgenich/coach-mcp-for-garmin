@@ -152,11 +152,13 @@ class Sandbox:
         self.write_exe("curl", '#!/bin/sh\necho "curl $*" >>"$FAKE_LOG"\n[ "$FAKE_CURL_OK" = 1 ]\n')
         # A timedatectl that knows nothing, so the host's own never answers.
         self.write_exe("timedatectl", "#!/bin/sh\nexit 1\n")
-        # A getent that never asks DNS (setup.sh tries it first): FAKE_DNS lists the host's
-        # addresses; empty, the name does not resolve. An ip that lists FAKE_LOCAL_ADDRS.
-        self.write_exe("getent", '#!/bin/sh\necho "getent $*" >>"$FAKE_LOG"\n[ -n "$FAKE_DNS" ] || exit 2\n'
-                                 'for a in $FAKE_DNS; do echo "$a STREAM $2"; done\n')
-        self.write_exe("ip", '#!/bin/sh\nfor a in $FAKE_LOCAL_ADDRS; do echo "2: eth0    inet $a/24 scope global eth0"; done\n')
+        # A dig that never asks DNS (setup.sh tries it first): FAKE_DNS lists the host's
+        # addresses, answered for the A query only; empty, the name does not resolve.
+        # An ip that lists FAKE_LOCAL_ADDRS, or fails when FAKE_IP_FAIL=1.
+        self.write_exe("dig", '#!/bin/sh\necho "dig $*" >>"$FAKE_LOG"\n'
+                              'case "$*" in *" A "*) for a in $FAKE_DNS; do echo "$a"; done ;; esac\n')
+        self.write_exe("ip", '#!/bin/sh\n[ "$FAKE_IP_FAIL" = 1 ] && exit 1\n'
+                             'for a in $FAKE_LOCAL_ADDRS; do echo "2: eth0    inet $a/24 scope global eth0"; done\n')
         self.zoneinfo = os.path.join(self.root, "zoneinfo")
         for zone in ZONES:
             path = os.path.join(self.zoneinfo, zone)
@@ -669,8 +671,8 @@ class SetupScript(unittest.TestCase):
         self.assertNotIn("Tunnel token", out)
         self.assertIn("docker compose up -d --build --remove-orphans", log)
         self.assertIn("docker compose rm -sf tunnel", log)  # a tunnel from before the switch stops
-        self.assertIn("getent ahosts coach.example.com", log)
-        self.assertLess(log.index("getent"), log.index("compose up"))  # the DNS check comes before the start
+        self.assertIn("dig +short +time=3 +tries=1 A coach.example.com", log)
+        self.assertLess(log.index("dig "), log.index("compose up"))  # the DNS check comes before the start
         for text in ("coach.example.com points at this machine.", "Open ports 80 and 443",
                      "edge: running; HTTPS certificate for coach.example.com obtained", "edge-certs",
                      "Connector URL (exactly, no trailing slash): https://coach.example.com/mcp", WANT_PREFILL):
@@ -727,6 +729,22 @@ class SetupScript(unittest.TestCase):
         os.remove(self.box.path(".env"))
         rc, out, log = self.box.run(self.domain(FAKE_DNS=""))
         self.check(rc == 0 and "does not resolve yet" in out and "A record" in out and "compose up" in log, out, log)
+
+    def test_a_loopback_answer_is_not_taken_for_dns(self):
+        # /etc/hosts on many VPS images names the machine 127.0.1.1: that is not what Let's Encrypt sees.
+        rc, out, log = self.box.run(self.domain(FAKE_DNS="127.0.1.1"))
+        self.check(rc == 0 and "does not resolve yet" in out and "127.0.1.1" not in out
+                   and "compose up" in log, out, log)
+
+    def test_an_ipv6_record_warns(self):
+        rc, out, log = self.box.run(self.domain(FAKE_DNS="203.0.113.5 2001:db8::5"))
+        self.check(rc == 0 and "has an IPv6 (AAAA) record" in out and "compose up" in log, out, log)
+
+    def test_a_failing_ip_command_does_not_stop_the_dns_check(self):
+        # Under pipefail a failing `ip` once ended setup.sh silently in the middle of the check.
+        rc, out, log = self.box.run(self.domain(FAKE_IP_FAIL="1"))
+        self.check(rc == 0 and "points at 203.0.113.5; make sure that is this server." in out
+                   and "compose up" in log, out, log)
 
     def test_certificate_failure_is_reported_and_the_rest_still_shown(self):
         rc, out, log = self.box.run(self.domain(FAKE_EDGE_LOG=self.FAILED))
@@ -826,7 +844,7 @@ class SetupScript(unittest.TestCase):
         secret = self.secret()
         machine = {k: v for k, v in self.domain().items() if k.startswith("FAKE_")}
         answers = [(b"HTTPS, 1 or 2 [1]", "2"), (b"Fill in those settings in .env", ""),
-                   (b"Domain name for the server (its DNS A/AAAA record points at this machine, e.g. coach.example.com)"
+                   (b"Domain name for the server (its DNS A record points at this machine, e.g. coach.example.com)"
                     b" [coach.example.com]", ""),
                    (b"Email for Let's Encrypt (Enter for none, - to clear)", ""), (b"Garmin mode, key or full [key]", ""),
                    (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),

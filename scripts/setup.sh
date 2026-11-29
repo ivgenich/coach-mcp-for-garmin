@@ -366,33 +366,38 @@ env_mode() {
 	cf="$(trim "$(env_get "$1" COMPOSE_FILE 2>/dev/null || true)")"
 	if [[ $cf == *compose.caddy.yaml* ]]; then echo domain; else echo tunnel; fi
 }
-# The addresses HOST resolves to, one per line, with whatever this machine has
-# (getent, dig, host or python3). Returns 2 when it has none of them.
+# The addresses HOST resolves to, one per line, with whatever this machine has.
+# DNS-only resolvers (dig, host) go first: getent and python3 also read
+# /etc/hosts, which on many VPS images maps the machine's own name to 127.0.1.1.
+# Loopback answers are dropped. Returns 2 when it has no resolver at all.
 resolve_addrs() {
-	local h=$1 ip='^[0-9a-fA-F:.]+$'
-	if command -v getent >/dev/null 2>&1; then
-		{ getent ahosts "$h" 2>/dev/null || true; } | awk '{ print $1 }' | sort -u
-	elif command -v dig >/dev/null 2>&1; then
-		{ dig +short +time=3 +tries=1 A "$h"; dig +short +time=3 +tries=1 AAAA "$h"; } 2>/dev/null | { grep -E "$ip" || true; } | sort -u
-	elif command -v host >/dev/null 2>&1; then
-		{ host -W 3 "$h" 2>/dev/null || true; } | awk '/has (IPv6 )?address/ { print $NF }' | sort -u
-	elif command -v python3 >/dev/null 2>&1; then
-		python3 -c 'import socket, sys
+	local h=$1 ip='^[0-9a-fA-F:.]+$' t found=0
+	for t in dig host getent python3; do command -v "$t" >/dev/null 2>&1 && found=1; done
+	((found)) || return 2
+	{
+		if command -v dig >/dev/null 2>&1; then
+			{ dig +short +time=3 +tries=1 A "$h"; dig +short +time=3 +tries=1 AAAA "$h"; } 2>/dev/null | { grep -E "$ip" || true; }
+		elif command -v host >/dev/null 2>&1; then
+			{ host -W 3 "$h" 2>/dev/null || true; } | awk '/has (IPv6 )?address/ { print $NF }'
+		elif command -v getent >/dev/null 2>&1; then
+			{ getent ahosts "$h" 2>/dev/null || true; } | awk '{ print $1 }'
+		elif command -v python3 >/dev/null 2>&1; then
+			python3 -c 'import socket, sys
 try:
-    print("\n".join(sorted({a[4][0] for a in socket.getaddrinfo(sys.argv[1], 443, proto=socket.IPPROTO_TCP)})))
+    print("\n".join({a[4][0] for a in socket.getaddrinfo(sys.argv[1], 443, proto=socket.IPPROTO_TCP)}))
 except OSError:
     pass' "$h" 2>/dev/null || true
-	else
-		return 2
-	fi
+		fi
+	} | { grep -Ev '^(127\.|::1$)' || true; } | sort -u
 }
 # This machine's own addresses, one per line (ip or ifconfig); nothing when it has neither.
 local_addrs() {
 	if command -v ip >/dev/null 2>&1; then
-		ip -o addr show 2>/dev/null | awk '{ sub(/\/.*/, "", $4); print $4 }'
+		{ ip -o addr show 2>/dev/null || true; } | awk '{ sub(/\/.*/, "", $4); print $4 }'
 	elif command -v ifconfig >/dev/null 2>&1; then
-		ifconfig 2>/dev/null | awk '$1 == "inet" || $1 == "inet6" { sub(/%.*/, "", $2); print $2 }'
+		{ ifconfig 2>/dev/null || true; } | awk '$1 == "inet" || $1 == "inet6" { sub(/%.*/, "", $2); print $2 }'
 	fi
+	return 0
 }
 # joined LINES: the non-empty lines, joined with ", ".
 joined() { awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }' <<<"$1"; }
@@ -404,10 +409,13 @@ check_dns() {
 	addrs="$(resolve_addrs "$h")" || rc=$?
 	if ((rc == 2)); then return 0; fi
 	if [[ -z $addrs ]]; then
-		warn "$h does not resolve yet. Add a DNS A record (and AAAA for IPv6) for it that names this server's public address; until then no certificate can be issued."
+		warn "$h does not resolve yet. Add a DNS A record for it with this server's public IPv4 address; until then no certificate can be issued."
 		return 0
 	fi
-	mine="$(local_addrs)"
+	if grep -q ':' <<<"$addrs"; then
+		warn "$h has an IPv6 (AAAA) record. Docker's default network is IPv4 only, so IPv6 visitors would share one sign-in rate limit. Remove the AAAA record."
+	fi
+	mine="$(local_addrs || true)"
 	if [[ -z $mine ]]; then
 		info "$h points at $(joined "$addrs"); make sure that is this server."
 		return 0
@@ -525,7 +533,7 @@ ask_host() {
 	local def=$1 h
 	while :; do
 		if [[ $HTTPS == domain ]]; then
-			ask "Domain name for the server (its DNS A/AAAA record points at this machine, e.g. coach.example.com)" "$def"
+			ask "Domain name for the server (its DNS A record points at this machine, e.g. coach.example.com)" "$def"
 		else
 			ask "Public host name for the server (a subdomain of your domain on Cloudflare, e.g. coach.example.com)" "$def"
 		fi

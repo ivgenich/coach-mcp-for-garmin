@@ -42,8 +42,10 @@ image to download.
     open them in its firewall (for example `sudo ufw allow 80,443/tcp`) and in the cloud's firewall
     or security group. At home, your router must forward both ports to this computer, and your
     provider must give you a public address that does not change (many home connections don't);
-  - a domain or subdomain whose DNS has an A record with this machine's public IPv4 address (and an
-    AAAA record for its IPv6 address, if it has one). Any DNS provider works. With Cloudflare's DNS,
+  - a domain or subdomain whose DNS has an A record with this machine's public IPv4 address. Add no
+    AAAA (IPv6) record: Docker's default network is IPv4 only, so IPv6 visitors would all reach the
+    server from one Docker address and share one sign-in rate limit. Rootless Docker does the same
+    for every visitor, so use the normal (rootful) Docker. Any DNS provider works. With Cloudflare's DNS,
     keep the record **DNS only** (grey cloud), or Cloudflare's proxy stands in front again;
   - nothing else on this machine using ports 80 and 443 (another web server);
   - Docker Compose 2.24 or newer.
@@ -126,8 +128,8 @@ only for the token), or use the command in [Tunnel token by hand](#tunnel-token-
 ## 2b. Point your domain at this server
 
 Choice 2 only. Choose the server's host name, such as `coach.example.com`. At your DNS provider,
-add an A record for it with this machine's public IPv4 address, and an AAAA record with its IPv6
-address if it has one. Then open ports 80 and 443 to the machine ([Requirements](#requirements)).
+add an A record for it with this machine's public IPv4 address (no AAAA record:
+[Requirements](#requirements) says why). Then open ports 80 and 443 to the machine ([Requirements](#requirements)).
 
 Caddy asks Let's Encrypt for the certificate as soon as the server starts. Let's Encrypt checks
 that the name points at this machine by connecting to it on port 80, so the record and the ports
@@ -156,7 +158,10 @@ It writes `.env` (only you may read it: mode 600) and, for choice 1, `tunnel.env
 and generates your owner secret. For choice 2 it adds three lines to `.env`:
 `COMPOSE_FILE=compose.yaml:compose.caddy.yaml`, which makes every `docker compose` command in this
 folder start the Caddy edge in `compose.caddy.yaml` instead of the tunnel, `DOMAIN` (your host name)
-and `ACME_EMAIL`. Only these two reach the edge container, never your secrets. Before it starts the
+and `ACME_EMAIL`. Only these two reach the edge container, never your secrets. With
+`COMPOSE_FILE` set, Compose no longer reads a `compose.override.yaml` on its own: if you keep one,
+add it to the line (`COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml`). A
+`COMPOSE_FILE` or `DOMAIN` set in your shell wins over `.env`, so don't export them. Before it starts the
 server, it checks that the host name points at one of this machine's addresses, and warns if not
 (it asks no outside service for your public address, so behind a router or a cloud's NAT the
 warning can be wrong), and reminds you to open ports 80 and 443.
