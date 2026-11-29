@@ -624,9 +624,33 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         if s.role == "long":
             placed_long = float(s.distance)
         w.sessions.append(s)
+    _keep_easy_share(w, ctx, hard, each, carried)
     w.sessions.sort(key=lambda s: (s.date, s.key))
     got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost
     return got, sum(1 for s in w.sessions if s.counts and s.sport == SPORT), placed_long
+
+
+def _keep_easy_share(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], each: float,
+                     carried: Sequence[pe.Session]) -> None:
+    """Rule 4 in a week too small for its quality swims' work (a blocked or taken day leaves a quality swim
+    nearly alone, so its threshold or interval metres pass 1 - easy_share_min of the week): the week's own
+    quality swims become technique swims (else easy) at their size, the last first, until the share holds
+    (warning swim_quality_downgraded). The carried swims (stored, today and earlier) never change."""
+    sr = swim_rules(ctx.rules)
+    while not _hard_share_ok(w.sessions, ctx.rules):
+        own = [s for s in w.sessions if s.sport == SPORT and s.role in QUALITY_SWIMS
+               and all(s is not c for c in carried)]
+        if not own:
+            return
+        s = own[-1]
+        new = build_session(s.date, "technique", each, ctx, key=s.key) or build_session(s.date, "easy", each, ctx,
+                                                                                           key=s.key)
+        w.sessions = [x for x in w.sessions if x is not s] + ([new] if new is not None else [])
+        hard.discard(s.date)
+        ctx.warnings.append({"id": "swim_quality_downgraded", "dates": [s.date.isoformat()], "detail": (
+            f"week {w.number}: its {s.role} work would be over {int(round(100 * (1 - float(sr['easy_share_min']))))}% "
+            f"of the week's metres (a blocked or taken swim day): " +
+            (f"a {new.role} swim instead" if new is not None else "no swim"))})
 
 
 def week0(ctx: pe.Context, v0: float) -> Optional[pe.Week]:

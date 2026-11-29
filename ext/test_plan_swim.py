@@ -285,6 +285,25 @@ class Rules(unittest.TestCase):
         self.assertIn("2028-02-06-b".replace("-b", ""), [s["date"] for w in ans["weeks"] for s in w["sessions"]
                                                          if s["role"] == "b_race"])
 
+    def test_a_quality_swim_left_alone_by_a_blocked_day_keeps_the_easy_share(self):
+        # Hypothesis found it: a 400 m race, swims Monday and Saturday, one quality swim a week; the taper week's
+        # Saturday is blocked, so its threshold swim (800 m of work in 2300 m) would be the week's only swim, 65%
+        # easy. It becomes a technique swim instead (warning swim_quality_downgraded).
+        swims_done = tuple(pe.SwimActivity(D(2026, 9, 29) + dt.timedelta(days=7 * k + d), m, m * 0.8, True, 25.0)
+                           for k in range(8) for d, m in ((0, 1500.0), (2, 2000.0), (5, 2500.0)))
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(), week_runs=(), longest_run_8w_m=None, lt_speed_mps=None,
+                           vo2max=None, prediction_s=(), acwr=None, swims=swims_done)
+        inputs = pe.PlanInputs(race_date=D(2027, 1, 25), sport="swim", race_distance="custom", distance_m=400.0,
+                               run_days=(0, 5), rest_days=(1, 2, 3, 4, 6), swim_days=(0, 5), long_swim_day=0,
+                               swim_quality=1, max_long_swim_m=1500.0, blocked_dates=(D(2027, 1, 23),))
+        plan = self.plan(inputs=inputs, snap=snap)
+        self.assert_ok(plan)
+        week = next(w for w in pe.plan_answer(plan)["weeks"] if w["start"] == "2027-01-18")
+        self.assertEqual([(s["date"], s["role"]) for s in week["sessions"]], [("2027-01-18", "technique")])
+        warned = [x for x in plan["warnings"] if x["id"] == "swim_quality_downgraded"]
+        self.assertEqual([x["dates"] for x in warned], [["2027-01-18"]])
+        self.assertIn("threshold work would be over 30%", warned[0]["detail"])
+
     def test_every_mutated_invariant_fails(self):
         plan = self.plan()
         weeks = plan["_check"]["weeks"]
