@@ -27,6 +27,9 @@ From the 1.2.0 release-candidate review (2026-11-29):
    (the longest run of 8 weeks over long_share x target) got the long run dropped for a threshold session,
    which rule 4 then dropped (all hard time). The empty week grew the next ones from 0: 0 km normal weeks
    with every invariant passing; with B races and blocked dates only long_cap noticed.
+10. A plan built on a Monday plans nothing on today, and the run today would have had counted as a shortfall:
+    the weeks after grew from the smaller week 1 (a half on Mon/Wed/Sat at 30 km a week: week 2 at 30.2 km
+    instead of 35.0), and with Monday the only run day every week after week 1 had a 0 km target.
 """
 
 from __future__ import annotations
@@ -529,6 +532,42 @@ class SmallWeekNeverEndsEmpty(unittest.TestCase):
         long_cap = next(i for i in pe._invariant_problems(plan) if i["id"] == "long_cap")
         self.assertFalse(long_cap["ok"])
         self.assertIn("no long run in any normal week 14 or more days before the race", long_cap["detail"])
+
+
+# --- 10. today's run day is not a shortfall -----------------------------------------------------------------------
+
+class TodayIsNotAShortfall(unittest.TestCase):
+    MONDAY = D(2026, 11, 23)
+    SNAP = pe.Snapshot(today=MONDAY, week_m=(30000.0,) * 8, week_runs=(3,) * 8, longest_run_8w_m=14000.0,
+                       lt_speed_mps=pe.MetersPerSecond(3.4), prediction_s=(("half", 6300),))
+
+    def _inputs(self, run_days, long_day):
+        return pe.PlanInputs(race_date=D(2027, 3, 7), race_distance="half", run_days=run_days,
+                             rest_days=tuple(d for d in range(7) if d not in run_days), long_run_day=long_day)
+
+    def _targets(self, plan):
+        return [round(float(w.target) / 1000, 1) for w in plan["_check"]["weeks"]]
+
+    def test_week_2_grows_from_the_whole_week_1(self):
+        plan = pe.build_plan(self._inputs((0, 2, 5), 5), self.SNAP, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertFalse([s for w in plan["weeks"] for s in w["sessions"] if s["date"] == self.MONDAY.isoformat()])
+        self.assertEqual(self._targets(plan)[:3], [32.4, 35.0, 37.8])   # rc-1.2.0: 32.4, 30.2, 32.6
+
+    def test_a_monday_only_plan_is_not_zero(self):
+        plan = pe.build_plan(self._inputs((0,), 0), self.SNAP, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        normal = [w for w in plan["_check"]["weeks"] if w.kind == "normal"]
+        self.assertGreater(min(float(w.target) for w in normal), 10000.0)   # rc-1.2.0: 0 km from week 2
+
+    def test_a_rebuild_the_next_day_keeps_the_weeks(self):
+        import plan_tools as pt
+        inputs = self._inputs((0, 2, 5), 5)
+        plan = pe.build_plan(inputs, self.SNAP, what_if_runs=False)
+        body = dict(pe.plan_answer(plan), basis=pe.plan_basis(plan))
+        again = pt.build_rebuilt(inputs, dataclasses.replace(self.SNAP, today=self.MONDAY + dt.timedelta(days=1)),
+                                 body)
+        self.assertEqual(pe.plan_answer(again)["weeks"], body["weeks"])
 
 
 if __name__ == "__main__":

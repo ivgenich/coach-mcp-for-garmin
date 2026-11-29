@@ -701,7 +701,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    sessions alone pass its target is cut easy runs first, then the long run, then quality; but when the cut
    would drop the long run whole while a quality session is left, the last one goes first (warning
    `quality_too_small`), so a small week keeps its long run (a quality session alone is all hard time, and
-   rule 4 would drop it too, leaving the week empty and the weeks after it growing from 0). Days lost to blocked dates and fixed
+   rule 4 would drop it too, leaving the week empty and the weeks after it growing from 0). Days lost to
+   today and the days before it (a plan built on a Monday plans nothing on today), blocked dates and fixed
    calendar sessions are not a shortfall (the week counts what it would have had without them), nor is the
    100 m rounding of each session. No weekly target goes above the peak ceiling, max(1.3 x the biggest full
    week of the last 8 weeks, km0 + 25 km); once reached it holds, deloads still apply, and the warning

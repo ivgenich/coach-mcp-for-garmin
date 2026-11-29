@@ -1324,6 +1324,14 @@ def calendar_week(w: Week, ctx: Context) -> bool:
     return any(d in ctx.inputs.blocked_dates or d in ctx.fixed for d in w.days())
 
 
+def closed_days(w: Week, ctx: Context) -> bool:
+    """A week with a run day on or before the day the plan opens (today, or a rebuilt plan's opens_after): the
+    plan puts no run on it, and like a blocked date what the week loses to it is not a shortfall (rule 2)."""
+    bound = ctx.opens_after or ctx.snapshot.today
+    run_days = set(ctx.inputs.run_days) - set(ctx.inputs.rest_days)
+    return w.start <= bound and any(d <= bound and d.weekday() in run_days for d in w.days())
+
+
 def step_counts(ctx: Context, s: Session, weeks: Sequence[Week]) -> bool:
     """Rule 3: a normal week's long run (21+ days out) the next +2 km step counts from, unless rule 7 limits
     it (5-13 days before a B race, or the first after one)."""
@@ -1419,7 +1427,8 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             w.long_target = _floor_m(min(w.long_target, late_cap))
         cap_km: Optional[float] = None
         cap_n = 0
-        if w.kind == "normal" and capacity is not None and calendar_week(w, ctx) and not w.history:
+        if w.kind == "normal" and capacity is not None and not w.history \
+                and (calendar_week(w, ctx) or closed_days(w, ctx)):
             cap_km, cap_n = capacity(w)
         place(w)
         if not w.history:
@@ -2769,10 +2778,14 @@ def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
 
 
 def _capacity(w: Week, ctx: Context, hard: Set[dt.date], index: Dict[str, int]) -> Tuple[float, int]:
-    """(km, sessions) week `w` would get with no blocked dates and no fixed calendar sessions; a dry run that
-    changes nothing (its warnings are dropped)."""
+    """(km, sessions) week `w` would get with no blocked dates, no fixed calendar sessions and every day open
+    (closed_days: none of its days on or before today); a dry run that changes nothing (its warnings are
+    dropped)."""
+    opens = ctx.opens_after
+    if closed_days(w, ctx):
+        opens = min(ctx.opens_after or ctx.snapshot.today, w.start - dt.timedelta(days=1))
     dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), fixed={},
-                                  warnings=[])
+                                  warnings=[], opens_after=opens)
     dry = dataclasses.replace(w, sessions=[])
     fill_week(dry, dry_ctx, set(hard), dict(index))
     counted = [s for s in dry.sessions if s.counts]
@@ -3910,7 +3923,7 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
             target = min(last_normal * growth, float(ceiling))
             # (what rule 7 took off a long run around a B race is no shortfall either)
             got = w.acwr_from if w.acwr_from[0] > p else (p, sum(1 for s in w_now.sessions if s.counts))
-            if not ctx.inputs.overrides and not calendar_week(w, ctx) and not w.history \
+            if not ctx.inputs.overrides and not calendar_week(w, ctx) and not closed_days(w, ctx) and not w.history \
                     and w.base > week_base(float(w.target), got[0] + w.b_cut + w.review_cut, got[1], None) \
                     - w.review_cut + EPS_M:
                 probs["growth_cap"].append(f"week {w.number}: grows from {km(w.base)} km, placed {km(p)} km")
