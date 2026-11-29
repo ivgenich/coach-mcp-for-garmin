@@ -49,7 +49,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "1248425c5be4bf921cc694127f45d4b648fac56b0a0cda59f2503aafd556de2d",
+  "content_hash": "2c9938a50908632f9cd29d7f8e0317ef3a3f78cfc1d651743d0c0305ceb3b734",
   "feasibility": {
    "checks": [
     {
@@ -196,10 +196,10 @@
      "sessions": 14
     },
     "run": {
-     "hard_or_long": 42,
+     "hard_or_long": 56,
      "peak": 43.8,
      "peak_long": 21.9,
-     "sessions": 115,
+     "sessions": 111,
      "unit": "km"
     },
     "swim": {
@@ -225,17 +225,6 @@
     ],
     "detail": "14 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
     "id": "quality_reduced"
-   },
-   {
-    "dates": [
-     "2028-02-21",
-     "2028-02-28",
-     "2028-03-06",
-     "2028-03-20",
-     "2028-03-27"
-    ],
-    "detail": "14 brick week(s) plan no run quality session: the brick run off the long ride stands for it (one hard session a day leaves no other day for it)",
-    "id": "brick_run_quality"
    },
    {
     "dates": [
@@ -271,6 +260,97 @@
     ],
     "detail": "weekly km held at 43.8 km: the full preset's run share of its peak week (4.2 h of 14.0 h); deloads still apply",
     "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2028-02-21"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-02-28"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-03-06"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-03-20"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-03-27"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-04-03"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-04-17"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-04-24"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-05-01"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-05-15"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-05-22"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-05-29"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-06-12"
+    ],
+    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "id": "volume_capped"
    },
    {
     "dates": [
@@ -5453,19 +5533,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-02-22",
       "hard_or_long": false,
       "key": "20280222-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -5474,7 +5554,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -5585,24 +5665,52 @@
      },
      {
       "date": "2028-02-24",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280224-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -5829,19 +5937,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-02-29",
       "hard_or_long": false,
       "key": "20280229-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -5850,7 +5958,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -5961,24 +6069,52 @@
      },
      {
       "date": "2028-03-02",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280302-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -6205,19 +6341,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-03-07",
       "hard_or_long": false,
       "key": "20280307-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -6226,7 +6362,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -6337,24 +6473,52 @@
      },
      {
       "date": "2028-03-09",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280309-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -6581,19 +6745,19 @@
     "kind": "deload",
     "long_km": 17.0,
     "phase": "build",
-    "planned_km": 34.1,
+    "planned_km": 32.3,
     "sessions": [
      {
       "date": "2028-03-14",
       "hard_or_long": false,
       "key": "20280314-run",
-      "km": 4.7,
-      "minutes": 31,
+      "km": 7.6,
+      "minutes": 51,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4700,
+        "distance_m": 7600,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -6602,7 +6766,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.7 km easy at 6:15-7:09/km",
+      "structure": "7.6 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -6861,28 +7025,6 @@
      },
      {
       "date": "2028-03-18",
-      "hard_or_long": false,
-      "key": "20280318-run",
-      "km": 4.7,
-      "minutes": 31,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 4700,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "4.7 km easy at 6:15-7:09/km",
-      "weekday": "sat"
-     },
-     {
-      "date": "2028-03-18",
       "hard_or_long": true,
       "key": "20280318-bike",
       "km": null,
@@ -6985,7 +7127,7 @@
      }
     },
     "start": "2028-03-13",
-    "target_km": 34.2,
+    "target_km": 32.3,
     "week": 16
    },
    {
@@ -6993,19 +7135,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-03-21",
       "hard_or_long": false,
       "key": "20280321-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -7014,7 +7156,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -7125,24 +7267,52 @@
      },
      {
       "date": "2028-03-23",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280323-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -7369,19 +7539,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-03-28",
       "hard_or_long": false,
       "key": "20280328-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -7390,7 +7560,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -7501,24 +7671,52 @@
      },
      {
       "date": "2028-03-30",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280330-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -7745,19 +7943,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-04-04",
       "hard_or_long": false,
       "key": "20280404-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -7766,7 +7964,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -7877,24 +8075,52 @@
      },
      {
       "date": "2028-04-06",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280406-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -8121,19 +8347,19 @@
     "kind": "deload",
     "long_km": 17.0,
     "phase": "build",
-    "planned_km": 34.1,
+    "planned_km": 32.3,
     "sessions": [
      {
       "date": "2028-04-11",
       "hard_or_long": false,
       "key": "20280411-run",
-      "km": 4.7,
-      "minutes": 31,
+      "km": 7.6,
+      "minutes": 51,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4700,
+        "distance_m": 7600,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -8142,7 +8368,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.7 km easy at 6:15-7:09/km",
+      "structure": "7.6 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -8401,28 +8627,6 @@
      },
      {
       "date": "2028-04-15",
-      "hard_or_long": false,
-      "key": "20280415-run",
-      "km": 4.7,
-      "minutes": 31,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 4700,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "4.7 km easy at 6:15-7:09/km",
-      "weekday": "sat"
-     },
-     {
-      "date": "2028-04-15",
       "hard_or_long": true,
       "key": "20280415-bike",
       "km": null,
@@ -8525,7 +8729,7 @@
      }
     },
     "start": "2028-04-10",
-    "target_km": 34.2,
+    "target_km": 32.3,
     "week": 20
    },
    {
@@ -8533,19 +8737,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-04-18",
       "hard_or_long": false,
       "key": "20280418-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -8554,7 +8758,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -8665,24 +8869,52 @@
      },
      {
       "date": "2028-04-20",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280420-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -8909,19 +9141,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-04-25",
       "hard_or_long": false,
       "key": "20280425-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -8930,7 +9162,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -9041,24 +9273,52 @@
      },
      {
       "date": "2028-04-27",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280427-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -9285,19 +9545,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-05-02",
       "hard_or_long": false,
       "key": "20280502-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -9306,7 +9566,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -9417,24 +9677,52 @@
      },
      {
       "date": "2028-05-04",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280504-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -9661,19 +9949,19 @@
     "kind": "deload",
     "long_km": 17.0,
     "phase": "build",
-    "planned_km": 34.1,
+    "planned_km": 32.3,
     "sessions": [
      {
       "date": "2028-05-09",
       "hard_or_long": false,
       "key": "20280509-run",
-      "km": 4.7,
-      "minutes": 31,
+      "km": 7.6,
+      "minutes": 51,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4700,
+        "distance_m": 7600,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -9682,7 +9970,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.7 km easy at 6:15-7:09/km",
+      "structure": "7.6 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -9941,28 +10229,6 @@
      },
      {
       "date": "2028-05-13",
-      "hard_or_long": false,
-      "key": "20280513-run",
-      "km": 4.7,
-      "minutes": 31,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 4700,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "4.7 km easy at 6:15-7:09/km",
-      "weekday": "sat"
-     },
-     {
-      "date": "2028-05-13",
       "hard_or_long": true,
       "key": "20280513-bike",
       "km": null,
@@ -10065,7 +10331,7 @@
      }
     },
     "start": "2028-05-08",
-    "target_km": 34.2,
+    "target_km": 32.3,
     "week": 24
    },
    {
@@ -10073,19 +10339,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-05-16",
       "hard_or_long": false,
       "key": "20280516-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -10094,7 +10360,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -10205,24 +10471,52 @@
      },
      {
       "date": "2028-05-18",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280518-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -10449,19 +10743,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-05-23",
       "hard_or_long": false,
       "key": "20280523-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -10470,7 +10764,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -10581,24 +10875,52 @@
      },
      {
       "date": "2028-05-25",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280525-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -10825,19 +11147,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "build",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-05-30",
       "hard_or_long": false,
       "key": "20280530-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -10846,7 +11168,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -10957,24 +11279,52 @@
      },
      {
       "date": "2028-06-01",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280601-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -11201,19 +11551,19 @@
     "kind": "deload",
     "long_km": 17.0,
     "phase": "build",
-    "planned_km": 34.1,
+    "planned_km": 32.3,
     "sessions": [
      {
       "date": "2028-06-06",
       "hard_or_long": false,
       "key": "20280606-run",
-      "km": 4.7,
-      "minutes": 31,
+      "km": 7.6,
+      "minutes": 51,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4700,
+        "distance_m": 7600,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -11222,7 +11572,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.7 km easy at 6:15-7:09/km",
+      "structure": "7.6 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -11481,28 +11831,6 @@
      },
      {
       "date": "2028-06-10",
-      "hard_or_long": false,
-      "key": "20280610-run",
-      "km": 4.7,
-      "minutes": 31,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 4700,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "4.7 km easy at 6:15-7:09/km",
-      "weekday": "sat"
-     },
-     {
-      "date": "2028-06-10",
       "hard_or_long": true,
       "key": "20280610-bike",
       "km": null,
@@ -11605,7 +11933,7 @@
      }
     },
     "start": "2028-06-05",
-    "target_km": 34.2,
+    "target_km": 32.3,
     "week": 28
    },
    {
@@ -11613,19 +11941,19 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "peak",
-    "planned_km": 43.7,
+    "planned_km": 41.5,
     "sessions": [
      {
       "date": "2028-06-13",
       "hard_or_long": false,
       "key": "20280613-run",
-      "km": 10.9,
-      "minutes": 73,
+      "km": 11.1,
+      "minutes": 74,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 11100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -11634,7 +11962,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "11.1 km easy at 6:15-7:09/km",
       "weekday": "tue"
      },
      {
@@ -11745,24 +12073,52 @@
      },
      {
       "date": "2028-06-15",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280615-run",
-      "km": 10.9,
-      "minutes": 73,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 10900,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "10.9 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -11989,7 +12345,7 @@
     "kind": "normal",
     "long_km": 17.5,
     "phase": "peak",
-    "planned_km": 39.7,
+    "planned_km": 37.0,
     "sessions": [
      {
       "date": "2028-06-20",
@@ -12121,24 +12477,52 @@
      },
      {
       "date": "2028-06-22",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280622-run",
-      "km": 11.1,
-      "minutes": 74,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 8.4,
+      "minutes": 50,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 11100,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 2000,
+          "pace": "4:51-5:09",
+          "speed_mps": [
+           3.233,
+           3.433
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
        }
       ],
-      "structure": "11.1 km easy at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 2 x (2.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -13081,9 +13465,7 @@
     "variant": "quality_per_week_0",
     "verdict": "feasible",
     "warnings_added": [],
-    "warnings_removed": [
-     "brick_run_quality"
-    ]
+    "warnings_removed": []
    },
    {
     "by_sport": {
@@ -13120,7 +13502,6 @@
     "verdict": "feasible",
     "warnings_added": [],
     "warnings_removed": [
-     "brick_run_quality",
      "volume_capped"
     ]
    },
@@ -13193,7 +13574,9 @@
     },
     "variant": "bike_quality_2",
     "verdict": "feasible",
-    "warnings_added": [],
+    "warnings_added": [
+     "brick_run_quality"
+    ],
     "warnings_removed": []
    },
    {

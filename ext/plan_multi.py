@@ -1430,10 +1430,12 @@ def bike_ops(bp: BikePlan) -> pso.SportOps:
 MULTI_RULES: Dict[str, Any] = {
     # quality sessions a week per sport when the input is its default (quality_per_week 2, bike_quality None,
     # swim_quality 2). A triathlon: one per sport (all presets), since one hard session a day and D5 never fit
-    # 2/2/2 with three long sessions; in a brick week the brick run stands for the run's quality session.
+    # 2/2/2 with three long sessions. A brick week keeps one run quality session when a layout fits it (one hard
+    # session a day, D5, nothing hard the day before or after the brick); when none fits, its defaulted count steps
+    # down as any other (the ladder) and the brick run stands for it (warning brick_run_quality).
     "tri_quality": {"sprint": {"swim": 1, "bike": 1, "run": 1}, "olympic": {"swim": 1, "bike": 1, "run": 1},
                     "70.3": {"swim": 1, "bike": 1, "run": 1}, "full": {"swim": 1, "bike": 1, "run": 1}},
-    "brick_week_run_quality": 0,
+    "brick_week_run_quality": 1,
     # another multisport plan: the race's sport keeps its own default (2), each other sport 1
     "race_quality": 2, "support_quality": 1,
     # the defaults step down in this order, one session at a time, when a week has no layout
@@ -1690,8 +1692,8 @@ class MultiLayout:
         self.ceilings: Dict[str, float] = {}
         self.long_caps: Dict[str, float] = {}
         self.run_keep: Set[dt.date] = set()   # days the swims and rides leave a slot on for an easy run
-        # 1.2.0 app test: the brick weeks whose run quality the brick run stands for (MULTI_RULES
-        # brick_week_run_quality), told in a warning instead of weeks without a hard run and no word
+        # 1.2.0 app test: the brick weeks no layout fit a run quality session in (the defaulted run count stepped
+        # down in _search), told in a warning (brick_run_quality) instead of weeks without a hard run and no word
         self.brick_weeks: List[str] = []
         # the triathlon preset's peak split per sport (build_combined): what a capped ceiling's warning says
         self.ceiling_notes: Dict[str, str] = {}
@@ -1744,8 +1746,6 @@ class MultiLayout:
             elif kind != "normal" and not (kind == "taper" and s == self.inputs.sport):
                 n = min(1, n)   # the race's own sport (not a triathlon) keeps its count in the taper, as alone
             if brick and s == "run" and _defaulted(self.inputs)["run"]:
-                if n > int(MULTI_RULES["brick_week_run_quality"]) and w.start.isoformat() not in self.brick_weeks:
-                    self.brick_weeks.append(w.start.isoformat())   # said in the answer (brick_run_quality)
                 n = min(n, int(MULTI_RULES["brick_week_run_quality"]))
             q[s] = min(n, int(plan_tri.RULES["triathlon"]["layout"]["max_quality_per_sport"]))
         return q
@@ -1860,6 +1860,7 @@ class MultiLayout:
         base = self._counts(w, brick)
         tri = i.sport == "tri"
         order = [s for s in MULTI_RULES["ladder"] if tri or s != i.sport] + ([] if tri else [i.sport])
+        brick_run = brick and bool(defaulted.get("run"))   # a brick week whose run count is the default
         # an anchored rebuild's current week, open only after today: what is left of it holds what fits (every
         # count may step down there and every long session drop: the week's first days are already past)
         partial = w.start <= self.opens_after
@@ -1940,7 +1941,9 @@ class MultiLayout:
                 res = shared if shared.layout is not None else res
             if res.layout is not None:
                 for sport, n in zip(ladder, cut):
-                    if n:
+                    if n and sport == "run" and brick_run and not partial and res.layout.brick_day is not None:
+                        self.brick_weeks.append(w.start.isoformat())   # said in the answer (brick_run_quality)
+                    elif n:
                         (self.partial_reduced if partial else self.reduced).setdefault(sport, []).append(
                             w.start.isoformat())
                 for sport in drop:
@@ -2709,8 +2712,9 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
     if bricks:
         warnings.append({"id": "brick_run_quality", "dates": bricks[:5], "detail": (
-            f"{len(bricks)} brick week(s) plan no run quality session: the brick run off the long ride stands for "
-            f"it (one hard session a day leaves no other day for it)")})
+            f"{len(bricks)} brick week(s) plan no run quality session: no week layout fit one beside the brick (one "
+            f"hard session a day, nothing hard the day before or after the brick, the hard-day spacing), so the "
+            f"brick run off the long ride stands for it")})
     classes = {"run": RunPlanner, "bike": BikePlanner, "swim": SwimPlanner}
     planners: Dict[str, SportPlanner] = {s: classes[s](sub_inputs(inputs, s, quality), snap, rules)
                                          for s in PLACE_ORDER if s in inputs.sports}
@@ -3034,18 +3038,35 @@ def _says_quality_gone(x: Mapping[str, Any], sport: str) -> bool:
     return True
 
 
+def _edited_days(mp: MultiPlan, sport: str) -> Set[dt.date]:
+    """The days an applied rest or easy override (the athlete's own edit, in overrides.applied) took `sport`'s
+    session of: the override's sport, or every sport when it names none."""
+    out: Set[dt.date] = set()
+    for o in mp.applied_overrides:
+        if o.kind not in ("rest", "easy") or o.sport not in (None, sport):
+            continue
+        day = o.date
+        if day is None and len(o.key) >= 8 and o.key[:8].isdigit():
+            day = dt.date(int(o.key[:4]), int(o.key[4:6]), int(o.key[6:8]))
+        if day is not None:
+            out.add(day)
+    return out
+
+
 def quality_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mapping[str, Any]]
                  ) -> Dict[str, Any]:
     """The plan-wide rule quality_said (1.2.0 app test): a normal build or peak week without a quality session of
     a sport the plan gives quality sessions to is said: a warning dated in the week (QUALITY_GONE_WARNINGS), the
     layout's brick week or reduced week, a hard calendar session of that sport or a B race in the week. A
-    triathlon's brick weeks lost their run quality with no word before."""
+    triathlon's brick weeks lost their run quality with no word before. A week where an applied rest or easy
+    override took a session of the sport is said by that override (overrides.applied)."""
     layout = mp.layout
     problems: List[str] = []
     for sport in SPORT_ORDER:
         if sport not in mp.planners:
             continue
         roles = QUALITY_OF[sport]
+        edited = _edited_days(mp, sport)
         said = {str(d) for x in warnings if _says_quality_gone(x, sport) for d in x.get("dates") or []}
         if not any(s.sport == sport and s.role in roles for w in merged for s in w.sessions):
             continue   # no quality asked of the sport (bike_quality 0, a sport left easy)
@@ -3059,6 +3080,7 @@ def quality_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Ma
             if (any(d in said for d in days)
                     or (sport == "run" and w.start.isoformat() in layout.brick_weeks)
                     or any(d in layout.reduced.get(sport, ()) for d in days)
+                    or any(d in edited for d in w.days())
                     or any(f.sport == sport and f.hard and not f.own for d in w.days()
                            for f in mp.snap.fixed if f.date == d)
                     or any(b.date in w.days() for b in mp.inputs.b_races)):

@@ -1000,11 +1000,11 @@ class AppTest120(unittest.TestCase):
                                   fixed=self.CAL)
         return pe.build_plan(dataclasses.replace(self.BIKE, **kw), snap, what_if_runs=False)
 
-    def tri_plan(self):
+    def tri_plan(self, **kw):
         cal = _w1_calendar((1, "swim", None, True, True), (3, "swim", None, False, True), (2, "run", 80.0, False, True))
         snap = pm.sample_snapshot(self.TODAY, [30, 34, 29, 36, 25, 33, 37, 32], [4.0, 4.6, 3.4, 5.0, 2.7, 4.1, 4.3, 3.9],
                                   [3000, 4200, 5200, 4400, 3600, 4900, 5100, 4600], fixed=cal)
-        inputs = pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3")
+        inputs = pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3", **kw)
         return pe.build_plan(inputs, snap, what_if_runs=False)
 
     def test_a_week_one_the_calendar_fills_does_not_set_every_week_after(self):
@@ -1043,25 +1043,66 @@ class AppTest120(unittest.TestCase):
         v0 = plan["start"]["swim_m0"]
         normal = [w for w in plan["weeks"] if w["kind"] == "normal"][1:]
         self.assertGreaterEqual(min(w["sports"]["swim"]["planned"] for w in normal), 0.78 * v0)
-        builds = [w for w in normal if w["phase"] in ("build", "peak")]
-        self.assertTrue(any(s.get("sport") == "swim" and s["role"] == "threshold" for w in builds for s in w["sessions"]))
+        # the default swim days hold no day for a quality swim beside the long swim, a quality ride and run and the
+        # brick (one hard session a day): it steps down first (the ladder), said by quality_reduced
+        reduced = next(w for w in plan["warnings"] if w["id"] == "quality_reduced" and " swim " in w["detail"])
+        self.assertTrue(reduced["dates"])
 
-    def test_a_triathlon_says_what_holds_its_ceilings_and_its_brick_weeks(self):
+    def test_a_triathlon_says_what_holds_its_ceilings(self):
         plan = self.tri_plan()
         capped = {w["detail"].split(" held")[0]: w["detail"] for w in plan["warnings"] if w["id"] == "peak_capped"}
         self.assertTrue(capped)
         for detail in capped.values():
             self.assertIn("70.3 preset", detail)
             self.assertNotIn("the larger of", detail)
-        bricks = next(w for w in plan["warnings"] if w["id"] == "brick_run_quality")
+
+    def test_a_brick_week_keeps_one_run_quality_session(self):
+        # the app test's 70.3 had no hard run in 13 weeks: every brick week gave its run quality to the brick run.
+        # With the default days a quality run fits Thursday (the quality ride Tuesday, nothing hard Friday before
+        # Saturday's brick), so every brick week keeps one
+        plan = self.tri_plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         mp = plan["_check"]["multi"]
-        for start in bricks["dates"]:
+        bricks = [w for w in plan["weeks"] if D.fromisoformat(w["start"]) in mp.layout.brick_min]
+        self.assertGreaterEqual(len(bricks), 10)
+        for week in bricks:
+            runs = [s for s in week["sessions"] if s.get("sport") is None and s["role"] in pe.QUALITY_ROLES]
+            self.assertEqual(len(runs), 1, week["start"])
+        self.assertNotIn("brick_run_quality", {w["id"] for w in plan["warnings"]})
+
+    def test_a_brick_week_with_no_day_for_run_quality_says_so(self):
+        # the brick on Thursday (with the long ride there): Wednesday and Friday are next to the brick, Saturday is
+        # next to Sunday's long run (D5) and Tuesday holds the quality ride, so no day is left for a quality run
+        plan = self.tri_plan(brick_day=3)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        mp = plan["_check"]["multi"]
+        bricks = next(w for w in plan["warnings"] if w["id"] == "brick_run_quality")
+        self.assertIn("nothing hard the day before or after the brick", bricks["detail"])
+        self.assertEqual(len(mp.layout.brick_weeks), int(bricks["detail"].split()[0]))
+        self.assertEqual(bricks["dates"], mp.layout.brick_weeks[:5])
+        for start in mp.layout.brick_weeks:
             week = next(w for w in plan["weeks"] if w["start"] == start)
-            self.assertFalse(any(s.get("sport") == "run" and s["role"] in pe.QUALITY_ROLES for s in week["sessions"]))
+            self.assertFalse(any(s.get("sport") is None and s["role"] in pe.QUALITY_ROLES for s in week["sessions"]))
             self.assertIn(D.fromisoformat(start), mp.layout.brick_min)
+        # a brick week's run quality is said there, not again in quality_reduced
+        run_reduced = [d for w in plan["warnings"] if w["id"] == "quality_reduced" and " run " in w["detail"]
+                       for d in w["dates"]]
+        self.assertFalse(set(run_reduced) & set(mp.layout.brick_weeks))
+
+    def test_quality_said_takes_a_rest_the_athlete_gave_as_the_reason(self):
+        # G16's rest on a Tuesday took the week's quality ride once the brick week kept its quality run: the
+        # applied override (overrides.applied) says why the week has no quality ride
+        plan = self.tri_plan()
+        week = next(w for w in plan["weeks"] if w["phase"] == "build" and w["kind"] == "normal")
+        ride = next(s for s in week["sessions"] if s.get("sport") == "bike" and s["role"] in pb.QUALITY_ROLES)
+        rested = self.tri_plan(overrides=(pe.Override("rest", date=D.fromisoformat(ride["date"])),))
+        self.assertEqual(rested["overrides"]["applied"], [{"kind": "rest", "date": ride["date"]}])
+        again = next(w for w in rested["weeks"] if w["start"] == week["start"])
+        self.assertFalse(any(s.get("sport") == "bike" and s["role"] in pb.QUALITY_ROLES for s in again["sessions"]))
+        self.assertTrue(rested["invariants"]["ok"], rested["invariants"]["failed"])
 
     def test_quality_said_fails_a_week_without_quality_and_no_word(self):
-        plan = self.tri_plan()
+        plan = self.tri_plan(brick_day=3)
         mp = plan["_check"]["multi"]
         self.assertTrue(pm.quality_said(mp, plan["_check"]["weeks"], plan["warnings"])["ok"])
         mp.layout.brick_weeks.clear()

@@ -173,7 +173,7 @@
     ]
    }
   ],
-  "content_hash": "728cb4b0df4eab8d83886a897789271b4c3d786abb05e201850563eb255a4b39",
+  "content_hash": "93b090a4641d7d6ca538ad486cbf6f21e1c71a4fd61ea4577b38e451d562e3d9",
   "feasibility": {
    "checks": [
     {
@@ -323,7 +323,7 @@
   "summary": {
    "by_sport": {
     "bike": {
-     "hard_or_long": 48,
+     "hard_or_long": 47,
      "peak": 312,
      "peak_long": 185,
      "sessions": 80,
@@ -333,14 +333,14 @@
      "sessions": 11
     },
     "run": {
-     "hard_or_long": 33,
+     "hard_or_long": 44,
      "peak": 38.3,
      "peak_long": 19.1,
-     "sessions": 103,
+     "sessions": 106,
      "unit": "km"
     },
     "swim": {
-     "hard_or_long": 29,
+     "hard_or_long": 18,
      "peak": 4600,
      "peak_long": 1800,
      "sessions": 69,
@@ -374,19 +374,8 @@
      "2027-12-20",
      "2027-12-27"
     ],
-    "detail": "13 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "detail": "24 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
     "id": "quality_reduced"
-   },
-   {
-    "dates": [
-     "2028-02-07",
-     "2028-02-21",
-     "2028-02-28",
-     "2028-03-06",
-     "2028-03-20"
-    ],
-    "detail": "11 brick week(s) plan no run quality session: the brick run off the long ride stands for it (one hard session a day leaves no other day for it)",
-    "id": "brick_run_quality"
    },
    {
     "dates": [
@@ -425,7 +414,7 @@
    },
    {
     "dates": [
-     "2028-03-01"
+     "2028-02-29"
     ],
     "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
     "id": "quality_shortened"
@@ -439,7 +428,7 @@
    },
    {
     "dates": [
-     "2028-03-29"
+     "2028-03-28"
     ],
     "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
     "id": "quality_shortened"
@@ -453,21 +442,21 @@
    },
    {
     "dates": [
-     "2028-04-12"
+     "2028-04-11"
     ],
     "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
     "id": "quality_shortened"
    },
    {
     "dates": [
-     "2028-05-10"
+     "2028-05-09"
     ],
     "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
     "id": "quality_shortened"
    },
    {
     "dates": [
-     "2028-05-17"
+     "2028-05-16"
     ],
     "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
     "id": "quality_shortened"
@@ -488,7 +477,7 @@
    },
    {
     "dates": [],
-    "detail": "rest below the plan's rules, as the plan now is: b_windows: week 21: 180 min; b_windows: week 22: 220 min; growth_cap: week 20: 310 min > 272 min",
+    "detail": "rest below the plan's rules, as the plan now is: b_windows: week 21: 180 min; b_windows: week 22: 220 min; growth_cap: week 20: 310 min > 265 min",
     "id": "override_relaxed"
    },
    {
@@ -4161,91 +4150,12 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "build",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-02-08",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280208-bike",
-      "km": null,
-      "minutes": 60,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 3600,
-        "type": "interval"
-       }
-      ],
-      "structure": "60 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-02-08",
-      "hard_or_long": true,
-      "key": "20280208-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-02-09",
-      "hard_or_long": false,
-      "key": "20280209-run",
-      "km": 6.4,
-      "minutes": 43,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 6400,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-02-09",
-      "hard_or_long": true,
-      "key": "20280209-bike",
       "km": null,
       "minutes": 67,
       "pace": null,
@@ -4289,19 +4199,53 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "88-94% FTP",
-      "weekday": "wed"
+      "weekday": "tue"
      },
      {
-      "date": "2028-02-10",
+      "date": "2028-02-08",
+      "hard_or_long": true,
+      "key": "20280208-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-09",
       "hard_or_long": false,
-      "key": "20280210-run",
-      "km": 6.4,
-      "minutes": 43,
+      "key": "20280209-run",
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -4310,43 +4254,107 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "thu"
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-09",
+      "hard_or_long": false,
+      "key": "20280209-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
      },
      {
       "date": "2028-02-10",
       "hard_or_long": true,
-      "key": "20280210-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280210-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-10",
+      "hard_or_long": false,
+      "key": "20280210-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -4354,7 +4362,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -4362,20 +4370,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-02-11",
       "hard_or_long": false,
       "key": "20280211-run",
-      "km": 6.4,
-      "minutes": 43,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -4384,7 +4392,7 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "fri"
      },
      {
@@ -4845,91 +4853,12 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "build",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-02-22",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280222-bike",
-      "km": null,
-      "minutes": 60,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 3600,
-        "type": "interval"
-       }
-      ],
-      "structure": "60 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-02-22",
-      "hard_or_long": true,
-      "key": "20280222-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-02-23",
-      "hard_or_long": false,
-      "key": "20280223-run",
-      "km": 6.4,
-      "minutes": 43,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 6400,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-02-23",
-      "hard_or_long": true,
-      "key": "20280223-bike",
       "km": null,
       "minutes": 67,
       "pace": null,
@@ -4973,19 +4902,53 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "88-94% FTP",
-      "weekday": "wed"
+      "weekday": "tue"
      },
      {
-      "date": "2028-02-24",
+      "date": "2028-02-22",
+      "hard_or_long": true,
+      "key": "20280222-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-23",
       "hard_or_long": false,
-      "key": "20280224-run",
-      "km": 6.4,
-      "minutes": 43,
+      "key": "20280223-run",
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -4994,43 +4957,107 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "thu"
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-23",
+      "hard_or_long": false,
+      "key": "20280223-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
      },
      {
       "date": "2028-02-24",
       "hard_or_long": true,
-      "key": "20280224-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280224-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-24",
+      "hard_or_long": false,
+      "key": "20280224-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -5038,7 +5065,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -5046,20 +5073,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-02-25",
       "hard_or_long": false,
       "key": "20280225-run",
-      "km": 6.4,
-      "minutes": 43,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -5068,7 +5095,7 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "fri"
      },
      {
@@ -5206,91 +5233,12 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "build",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-02-29",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280229-bike",
-      "km": null,
-      "minutes": 70,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 4200,
-        "type": "interval"
-       }
-      ],
-      "structure": "70 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-02-29",
-      "hard_or_long": true,
-      "key": "20280229-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-03-01",
-      "hard_or_long": false,
-      "key": "20280301-run",
-      "km": 6.4,
-      "minutes": 43,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 6400,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-03-01",
-      "hard_or_long": true,
-      "key": "20280301-bike",
       "km": null,
       "minutes": 55,
       "pace": null,
@@ -5334,19 +5282,53 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "95-105% FTP",
-      "weekday": "wed"
+      "weekday": "tue"
      },
      {
-      "date": "2028-03-02",
+      "date": "2028-02-29",
+      "hard_or_long": true,
+      "key": "20280229-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-01",
       "hard_or_long": false,
-      "key": "20280302-run",
-      "km": 6.4,
-      "minutes": 43,
+      "key": "20280301-run",
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -5355,43 +5337,107 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "thu"
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-01",
+      "hard_or_long": false,
+      "key": "20280301-bike",
+      "km": null,
+      "minutes": 70,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 4200,
+        "type": "interval"
+       }
+      ],
+      "structure": "70 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
      },
      {
       "date": "2028-03-02",
       "hard_or_long": true,
-      "key": "20280302-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280302-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-02",
+      "hard_or_long": false,
+      "key": "20280302-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -5399,7 +5445,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -5407,20 +5453,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-03-03",
       "hard_or_long": false,
       "key": "20280303-run",
-      "km": 6.4,
-      "minutes": 43,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -5429,7 +5475,7 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "fri"
      },
      {
@@ -5567,91 +5613,12 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "build",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-03-07",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280307-bike",
-      "km": null,
-      "minutes": 60,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 3600,
-        "type": "interval"
-       }
-      ],
-      "structure": "60 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-03-07",
-      "hard_or_long": true,
-      "key": "20280307-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-03-08",
-      "hard_or_long": false,
-      "key": "20280308-run",
-      "km": 6.4,
-      "minutes": 43,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 6400,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-03-08",
-      "hard_or_long": true,
-      "key": "20280308-bike",
       "km": null,
       "minutes": 67,
       "pace": null,
@@ -5695,19 +5662,53 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "88-94% FTP",
-      "weekday": "wed"
+      "weekday": "tue"
      },
      {
-      "date": "2028-03-09",
+      "date": "2028-03-07",
+      "hard_or_long": true,
+      "key": "20280307-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-08",
       "hard_or_long": false,
-      "key": "20280309-run",
-      "km": 6.4,
-      "minutes": 43,
+      "key": "20280308-run",
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -5716,43 +5717,107 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "thu"
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-08",
+      "hard_or_long": false,
+      "key": "20280308-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
      },
      {
       "date": "2028-03-09",
       "hard_or_long": true,
-      "key": "20280309-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280309-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-09",
+      "hard_or_long": false,
+      "key": "20280309-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -5760,7 +5825,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -5768,20 +5833,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-03-10",
       "hard_or_long": false,
       "key": "20280310-run",
-      "km": 6.4,
-      "minutes": 43,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -5790,7 +5855,7 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "fri"
      },
      {
@@ -6251,91 +6316,12 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "build",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-03-21",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280321-bike",
-      "km": null,
-      "minutes": 60,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 3600,
-        "type": "interval"
-       }
-      ],
-      "structure": "60 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-03-21",
-      "hard_or_long": true,
-      "key": "20280321-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-03-22",
-      "hard_or_long": false,
-      "key": "20280322-run",
-      "km": 6.4,
-      "minutes": 43,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 6400,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-03-22",
-      "hard_or_long": true,
-      "key": "20280322-bike",
       "km": null,
       "minutes": 67,
       "pace": null,
@@ -6379,19 +6365,53 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "88-94% FTP",
-      "weekday": "wed"
+      "weekday": "tue"
      },
      {
-      "date": "2028-03-23",
+      "date": "2028-03-21",
+      "hard_or_long": true,
+      "key": "20280321-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-22",
       "hard_or_long": false,
-      "key": "20280323-run",
-      "km": 6.4,
-      "minutes": 43,
+      "key": "20280322-run",
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -6400,43 +6420,107 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "thu"
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-22",
+      "hard_or_long": false,
+      "key": "20280322-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
      },
      {
       "date": "2028-03-23",
       "hard_or_long": true,
-      "key": "20280323-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280323-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-23",
+      "hard_or_long": false,
+      "key": "20280323-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -6444,7 +6528,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -6452,20 +6536,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-03-24",
       "hard_or_long": false,
       "key": "20280324-run",
-      "km": 6.4,
-      "minutes": 43,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -6474,7 +6558,7 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "fri"
      },
      {
@@ -6612,91 +6696,12 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "build",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-03-28",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280328-bike",
-      "km": null,
-      "minutes": 70,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 4200,
-        "type": "interval"
-       }
-      ],
-      "structure": "70 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-03-28",
-      "hard_or_long": true,
-      "key": "20280328-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-03-29",
-      "hard_or_long": false,
-      "key": "20280329-run",
-      "km": 6.4,
-      "minutes": 43,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 6400,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-03-29",
-      "hard_or_long": true,
-      "key": "20280329-bike",
       "km": null,
       "minutes": 55,
       "pace": null,
@@ -6740,19 +6745,53 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "95-105% FTP",
-      "weekday": "wed"
+      "weekday": "tue"
      },
      {
-      "date": "2028-03-30",
+      "date": "2028-03-28",
+      "hard_or_long": true,
+      "key": "20280328-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-29",
       "hard_or_long": false,
-      "key": "20280330-run",
-      "km": 6.4,
-      "minutes": 43,
+      "key": "20280329-run",
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -6761,43 +6800,107 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "thu"
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-29",
+      "hard_or_long": false,
+      "key": "20280329-bike",
+      "km": null,
+      "minutes": 70,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 4200,
+        "type": "interval"
+       }
+      ],
+      "structure": "70 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
      },
      {
       "date": "2028-03-30",
       "hard_or_long": true,
-      "key": "20280330-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280330-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-30",
+      "hard_or_long": false,
+      "key": "20280330-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -6805,7 +6908,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -6813,20 +6916,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-03-31",
       "hard_or_long": false,
       "key": "20280331-run",
-      "km": 6.4,
-      "minutes": 43,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -6835,7 +6938,7 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "fri"
      },
      {
@@ -6973,19 +7076,19 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "build",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-04-05",
       "hard_or_long": false,
       "key": "20280405-run",
-      "km": 6.4,
-      "minutes": 43,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -6994,17 +7097,17 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
       "date": "2028-04-05",
-      "hard_or_long": true,
+      "hard_or_long": false,
       "key": "20280405-bike",
       "km": null,
-      "minutes": 67,
+      "minutes": 60,
       "pace": null,
-      "role": "sweetspot",
+      "role": "easy",
       "sport": "bike",
       "steps": [
        {
@@ -7012,96 +7115,89 @@
          56,
          75
         ],
-        "time_s": 900,
-        "type": "warmup"
-       },
-       {
-        "steps": [
-         {
-          "power_pct": [
-           88,
-           94
-          ],
-          "time_s": 960,
-          "type": "interval"
-         },
-         {
-          "time_s": 300,
-          "type": "recovery"
-         }
-        ],
-        "times": 2,
-        "type": "repeat"
-       },
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 600,
-        "type": "cooldown"
+        "time_s": 3600,
+        "type": "interval"
        }
       ],
-      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
-      "target": "88-94% FTP",
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
       "weekday": "wed"
      },
      {
       "date": "2028-04-06",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280406-run",
-      "km": 6.4,
-      "minutes": 43,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
-       }
-      ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
-      "weekday": "thu"
-     },
-     {
-      "date": "2028-04-06",
-      "hard_or_long": true,
-      "key": "20280406-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 200,
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-06",
+      "hard_or_long": false,
+      "key": "20280406-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -7109,7 +7205,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -7117,20 +7213,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-04-07",
       "hard_or_long": false,
       "key": "20280407-run",
-      "km": 6.4,
-      "minutes": 43,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 6400,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -7139,7 +7235,7 @@
         "type": "interval"
        }
       ],
-      "structure": "6.4 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "fri"
      },
      {
@@ -7257,7 +7353,7 @@
     "sports": {
      "bike": {
       "long": 185,
-      "planned": 252,
+      "planned": 245,
       "target": 312,
       "unit": "min"
      },
@@ -7277,91 +7373,12 @@
     "kind": "normal",
     "long_km": 13.3,
     "phase": "build",
-    "planned_km": 32.5,
+    "planned_km": 32.4,
     "sessions": [
      {
       "date": "2028-04-11",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280411-bike",
-      "km": null,
-      "minutes": 65,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 3900,
-        "type": "interval"
-       }
-      ],
-      "structure": "65 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-04-11",
-      "hard_or_long": true,
-      "key": "20280411-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-04-12",
-      "hard_or_long": false,
-      "key": "20280412-run",
-      "km": 9.6,
-      "minutes": 64,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 9600,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "9.6 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-04-12",
-      "hard_or_long": true,
-      "key": "20280412-bike",
       "km": null,
       "minutes": 55,
       "pace": null,
@@ -7405,12 +7422,68 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "95-105% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-11",
+      "hard_or_long": true,
+      "key": "20280411-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-12",
+      "hard_or_long": false,
+      "key": "20280412-run",
+      "km": 5.7,
+      "minutes": 38,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
-      "date": "2028-04-13",
+      "date": "2028-04-12",
       "hard_or_long": false,
-      "key": "20280413-bike",
+      "key": "20280412-bike",
       "km": null,
       "minutes": 65,
       "pace": null,
@@ -7428,42 +7501,83 @@
       ],
       "structure": "65 min easy at 56-75% FTP",
       "target": "56-75% FTP",
-      "weekday": "thu"
+      "weekday": "wed"
      },
      {
       "date": "2028-04-13",
       "hard_or_long": true,
-      "key": "20280413-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280413-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-13",
+      "hard_or_long": false,
+      "key": "20280413-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -7471,7 +7585,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -7479,20 +7593,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-04-14",
       "hard_or_long": false,
       "key": "20280414-run",
-      "km": 9.6,
-      "minutes": 64,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 9600,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -7501,7 +7615,30 @@
         "type": "interval"
        }
       ],
-      "structure": "9.6 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-04-14",
+      "hard_or_long": false,
+      "key": "20280414-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
       "weekday": "fri"
      },
      {
@@ -8225,91 +8362,12 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "build",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-05-02",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280502-bike",
-      "km": null,
-      "minutes": 50,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 3000,
-        "type": "interval"
-       }
-      ],
-      "structure": "50 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-05-02",
-      "hard_or_long": true,
-      "key": "20280502-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-05-03",
-      "hard_or_long": false,
-      "key": "20280503-run",
-      "km": 9.6,
-      "minutes": 64,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 9600,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "9.6 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-05-03",
-      "hard_or_long": true,
-      "key": "20280503-bike",
       "km": null,
       "minutes": 67,
       "pace": null,
@@ -8353,12 +8411,68 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "88-94% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-02",
+      "hard_or_long": true,
+      "key": "20280502-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-03",
+      "hard_or_long": false,
+      "key": "20280503-run",
+      "km": 5.7,
+      "minutes": 38,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
-      "date": "2028-05-04",
+      "date": "2028-05-03",
       "hard_or_long": false,
-      "key": "20280504-bike",
+      "key": "20280503-bike",
       "km": null,
       "minutes": 50,
       "pace": null,
@@ -8376,42 +8490,83 @@
       ],
       "structure": "50 min easy at 56-75% FTP",
       "target": "56-75% FTP",
-      "weekday": "thu"
+      "weekday": "wed"
      },
      {
       "date": "2028-05-04",
       "hard_or_long": true,
-      "key": "20280504-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280504-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-04",
+      "hard_or_long": false,
+      "key": "20280504-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -8419,7 +8574,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -8427,20 +8582,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-05-05",
       "hard_or_long": false,
       "key": "20280505-run",
-      "km": 9.6,
-      "minutes": 64,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 9600,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -8449,7 +8604,30 @@
         "type": "interval"
        }
       ],
-      "structure": "9.6 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-05-05",
+      "hard_or_long": false,
+      "key": "20280505-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
       "weekday": "fri"
      },
      {
@@ -8587,91 +8765,12 @@
     "kind": "normal",
     "long_km": 19.1,
     "phase": "peak",
-    "planned_km": 38.3,
+    "planned_km": 38.2,
     "sessions": [
      {
       "date": "2028-05-09",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280509-bike",
-      "km": null,
-      "minutes": 45,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 2700,
-        "type": "interval"
-       }
-      ],
-      "structure": "45 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-05-09",
-      "hard_or_long": true,
-      "key": "20280509-swim",
-      "km": 1.8,
-      "m": 1800,
-      "minutes": 40,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "long",
-      "rpe": "4-5",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "distance_m": 1300,
-        "target": "long",
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-05-10",
-      "hard_or_long": false,
-      "key": "20280510-run",
-      "km": 9.6,
-      "minutes": 64,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 9600,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "9.6 km easy at 6:15-7:09/km",
-      "weekday": "wed"
-     },
-     {
-      "date": "2028-05-10",
-      "hard_or_long": true,
-      "key": "20280510-bike",
       "km": null,
       "minutes": 55,
       "pace": null,
@@ -8715,12 +8814,68 @@
       ],
       "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
       "target": "95-105% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-09",
+      "hard_or_long": true,
+      "key": "20280509-swim",
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 40,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1300,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 1300 m long, 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-10",
+      "hard_or_long": false,
+      "key": "20280510-run",
+      "km": 5.7,
+      "minutes": 38,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.7 km easy at 6:15-7:09/km",
       "weekday": "wed"
      },
      {
-      "date": "2028-05-11",
+      "date": "2028-05-10",
       "hard_or_long": false,
-      "key": "20280511-bike",
+      "key": "20280510-bike",
       "km": null,
       "minutes": 45,
       "pace": null,
@@ -8738,42 +8893,83 @@
       ],
       "structure": "45 min easy at 56-75% FTP",
       "target": "56-75% FTP",
-      "weekday": "thu"
+      "weekday": "wed"
      },
      {
       "date": "2028-05-11",
       "hard_or_long": true,
-      "key": "20280511-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
+      "key": "20280511-run",
+      "km": 7.7,
+      "minutes": 46,
+      "pace": "4:51-5:09",
       "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-11",
+      "hard_or_long": false,
+      "key": "20280511-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -8781,7 +8977,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -8789,20 +8985,20 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
       "date": "2028-05-12",
       "hard_or_long": false,
       "key": "20280512-run",
-      "km": 9.6,
-      "minutes": 64,
+      "km": 5.7,
+      "minutes": 38,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 9600,
+        "distance_m": 5700,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -8811,7 +9007,30 @@
         "type": "interval"
        }
       ],
-      "structure": "9.6 km easy at 6:15-7:09/km",
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-05-12",
+      "hard_or_long": false,
+      "key": "20280512-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
       "weekday": "fri"
      },
      {
@@ -8953,12 +9172,12 @@
     "sessions": [
      {
       "date": "2028-05-16",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280516-bike",
       "km": null,
-      "minutes": 70,
+      "minutes": 55,
       "pace": null,
-      "role": "easy",
+      "role": "threshold",
       "sport": "bike",
       "steps": [
        {
@@ -8966,12 +9185,38 @@
          56,
          75
         ],
-        "time_s": 4200,
-        "type": "interval"
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           95,
+           105
+          ],
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
        }
       ],
-      "structure": "70 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "95-105% FTP",
       "weekday": "tue"
      },
      {
@@ -9032,12 +9277,12 @@
      },
      {
       "date": "2028-05-17",
-      "hard_or_long": true,
+      "hard_or_long": false,
       "key": "20280517-bike",
       "km": null,
-      "minutes": 55,
+      "minutes": 70,
       "pace": null,
-      "role": "threshold",
+      "role": "easy",
       "sport": "bike",
       "steps": [
        {
@@ -9045,96 +9290,89 @@
          56,
          75
         ],
-        "time_s": 900,
-        "type": "warmup"
-       },
-       {
-        "steps": [
-         {
-          "power_pct": [
-           95,
-           105
-          ],
-          "time_s": 600,
-          "type": "interval"
-         },
-         {
-          "time_s": 300,
-          "type": "recovery"
-         }
-        ],
-        "times": 2,
-        "type": "repeat"
-       },
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 600,
-        "type": "cooldown"
+        "time_s": 4200,
+        "type": "interval"
        }
       ],
-      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
-      "target": "95-105% FTP",
+      "structure": "70 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
       "weekday": "wed"
      },
      {
       "date": "2028-05-18",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280518-run",
       "km": 7.7,
-      "minutes": 51,
-      "pace": "6:15-7:09",
-      "role": "easy",
+      "minutes": 46,
+      "pace": "4:51-5:09",
+      "role": "threshold",
       "steps": [
        {
-        "distance_m": 7700,
+        "distance_m": 2000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
          2.667
         ],
-        "type": "interval"
-       }
-      ],
-      "structure": "7.7 km easy at 6:15-7:09/km",
-      "weekday": "thu"
-     },
-     {
-      "date": "2028-05-18",
-      "hard_or_long": true,
-      "key": "20280518-swim",
-      "km": 1.4,
-      "m": 1400,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": "1:54-1:58",
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "threshold",
-      "rpe": "7",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 200,
         "type": "warmup"
-       },
-       {
-        "distance_m": 300,
-        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 1000,
+          "pace": "4:51-5:09",
           "speed_mps": [
-           0.845,
-           0.879
+           3.233,
+           3.433
           ],
+          "type": "interval"
+         },
+         {
+          "time_s": 90,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 2000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "cooldown"
+       }
+      ],
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 3 x (1.0 km threshold at 4:51-5:09/km, 90 s jog), 2.0 km cool-down at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-18",
+      "hard_or_long": false,
+      "key": "20280518-swim",
+      "km": 1.4,
+      "m": 1400,
+      "minutes": 33,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -9142,7 +9380,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -9150,7 +9388,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
@@ -9831,7 +10069,6 @@
     "verdict": "feasible",
     "warnings_added": [],
     "warnings_removed": [
-     "brick_run_quality",
      "quality_reduced"
     ]
    },
@@ -9870,7 +10107,6 @@
     "verdict": "feasible",
     "warnings_added": [],
     "warnings_removed": [
-     "brick_run_quality",
      "override_relaxed"
     ]
    },
@@ -9947,7 +10183,9 @@
     },
     "variant": "bike_quality_2",
     "verdict": "feasible",
-    "warnings_added": [],
+    "warnings_added": [
+     "brick_run_quality"
+    ],
     "warnings_removed": []
    },
    {

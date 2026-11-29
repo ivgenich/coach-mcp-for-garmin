@@ -469,8 +469,11 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   a week). A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race). A sprint's
   long-swim cap is under the long-swim minimum, so its plan has no long swim.
 - **Quality sessions.** The defaults are one quality session per sport per week in a triathlon (beside another
-  race: two for the race's own sport, one for each other). In a brick week the runs have no quality session
-  (default runs only; the brick run stands for it, warning `brick_run_quality` with the weeks). When a week's sessions do not fit (below), a defaulted count steps down: the fewest
+  race: two for the race's own sport, one for each other). A brick week keeps one run quality session when a
+  layout fits it (one hard session a day, D5, nothing hard the day before or after the brick); when none fits,
+  the defaulted run count steps down as below and the brick run off the long ride stands for it (warning
+  `brick_run_quality` with the weeks, instead of `quality_reduced`). Until the 1.2.0 app test a brick week never
+  planned a run quality session, and a real 70.3 had 13 weeks without a hard run. When a week's sessions do not fit (below), a defaulted count steps down: the fewest
   sessions fewer first, and among as few, swim, then run, then bike (warning `quality_reduced`, with the weeks).
   Beside another race the race's own sport steps down last: the supporting sports' defaulted quality sessions go
   first, then their long sessions (warning `long_dropped`), and only then the race's own (below). The race's own
@@ -517,8 +520,9 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   down, warning `quality_reduced`). With a long swim (olympic, 70.3 and full) and the default swim days (Tuesday,
   Thursday and the weekend) the long swim goes Tuesday with the quality ride (`swim_share`) and the quality swim
   steps down; before that exception the long swim took Tuesday or Thursday and the quality run stepped down in
-  every week that was not a brick week (a 70.3 or full had no quality run at all). In a brick week the runs have
-  no quality session, so the long swim keeps a day of its own and the quality swim its day. The rest days stay the plans' usual Monday and Friday: it was the spacing,
+  every week that was not a brick week (a 70.3 or full had no quality run at all). A brick week keeps its quality
+  run on Thursday too, so there the quality swim steps down as well (warning `quality_reduced`; before the 1.2.0
+  app test a brick week had no quality run and kept the quality swim). The rest days stay the plans' usual Monday and Friday: it was the spacing,
   not the rest days, that pushed the long run off Sunday (with Monday alone as a rest day it still landed on
   Tuesday). Before this exception the long run usually went to Tuesday, and one land quality session a week did
   not fit. A plan of several sports that is not a triathlon (a run race with rides, `plan_sports`) keeps D5 with
@@ -570,7 +574,8 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   long run as above), `acwr_cap` and `quality_said` (a normal build or peak week without a quality session of a
   sport the plan gives quality sessions to has a warning that says why: that sport's `quality_too_small`,
   `quality_dropped`, `quality_reduced`, `q1_dropped`, `brick_run_quality`, a week without swims, the load
-  cap; or a hard calendar session of the sport, or a B race in the week); then each sport's
+  cap; or a hard calendar session of the sport, a B race in the week, or an applied `rest` or `easy` override
+  that took a session of the sport that week); then each sport's
   own set, prefixed (`run.growth_cap`, `bike.long_cap`, `swim.easy_share`, ...).
 
 **Answer shapes.** A plan of several sports keeps the run plan's week keys (`target_km`, `planned_km`, `long_km`

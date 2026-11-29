@@ -279,14 +279,24 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     the event's expected duration (within 0.60 of the week, the event's cap and the 20 min step), and
     `plan_assess` projects it. G9, G10, G14 and G16 change with it.
   - A bike week too small for a full quality set gets the short set (`quality_shortened`) instead of none;
-    a quality ride trimmed for the long ride says `quality_too_small`; a triathlon's brick weeks say they plan
-    no run quality (`brick_run_quality`); full ride days and a week without swims say `volume_capped`; a
+    a quality ride trimmed for the long ride says `quality_too_small`; a triathlon's brick week that has no
+    day for a run quality session says so (`brick_run_quality`, below); full ride days and a week without swims say `volume_capped`; a
     triathlon's `peak_capped` names the preset's split that holds it instead of the sport's own rule.
   - `plan_preview` answers `calendar`, the calendar's own sessions of the next 14 days, which the plan works
     around and its load cap counts.
   - New checks: `growth_cap` (each ride and swim plan) fails a plan whose normal weeks never reach 0.9 x the
     start with no warning that says why, and `quality_said` (a plan of several sports) a build or peak week
-    without a quality session of a sport that has them, with no warning.
+    without a quality session of a sport that has them, with no warning (an applied `rest` or `easy` override
+    that took the week's session of the sport says why too).
+  - A triathlon's brick weeks planned no run quality session at all (the brick run stood for it), so a real
+    70.3 had 13 build and peak weeks without a hard run. A brick week now keeps one run quality session when a
+    layout fits it (one hard session a day, D5, nothing hard the day before or after the brick); only when none
+    fits does the defaulted run count step down, with `brick_run_quality` naming the weeks. With the default
+    days the quality run goes Thursday, so the quality swim steps down in those weeks too (`quality_reduced`),
+    as in the other weeks. G13-G16 change with it: each brick week gains a threshold or interval run (G13 6,
+    G14 11, G15 14, G16 11 weeks); G13 and G16 lose the brick weeks' quality swim, G15's runs end under target
+    in those weeks (`volume_capped`: the quality run is shorter than the easy run it replaces), and G16's
+    Tuesday rest now takes a quality ride.
 - From the Claude app test of the 1.2.0 release candidate (session content and labels):
   - A 10K long run of 17.7 km came with a pace band whose slow edge (6:04/km) made it 1:47, over the 10K's
     1:45 cap: the cap read 0.70 x LT (5:57/km), not the band the marathon prediction anchors. The cap now
