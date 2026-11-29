@@ -3762,9 +3762,11 @@ def _cap_week(w: Week, limit: Meters, ctx: Context, frozen: Sequence[Session] = 
     """Cut the week to `limit` metres: easy runs first (shortest dropped below the easy minimum), then the long
     run (not below the longest run of 8 weeks... unless needed), then the quality sessions from the last. The
     `frozen` sessions (a rebuilt week's days up to today) count but are never cut. keep_long (a small week as
-    built, fill_week): when cutting would drop the long run whole while two quality sessions are left, the
-    last quality session goes first (warning quality_too_small). The cap_week_km override and plan_review's
-    cap keep the plain order, which plan_review's own cap of a stored week follows."""
+    built, fill_week): when cutting would drop the long run whole while a quality session is left, the last
+    quality session goes first (warning quality_too_small): a lone quality session, with no long or easy run
+    beside it, is all hard time and rule 4 drops it next, which left the week empty and the weeks after it
+    growing from 0. The cap_week_km override and plan_review's cap keep the plain order, which plan_review's
+    own cap of a stored week follows."""
     paces, r = ctx.paces, ctx.rules
     keep = {id(s) for s in frozen} | {id(s) for s in w.sessions if s.history}
 
@@ -3787,11 +3789,11 @@ def _cap_week(w: Week, limit: Meters, ctx: Context, frozen: Sequence[Session] = 
         if long_s is not None:
             new_d = _floor_m(long_s.distance - excess)
             qual = [s for s in w.sessions if s.role in QUALITY_ROLES and id(s) not in keep]
-            if new_d < easy_min and keep_long and len(qual) > 1:
+            if new_d < easy_min and keep_long and qual:
                 w.sessions.remove(qual[-1])
                 ctx.warnings.append({"id": "quality_too_small", "dates": [qual[-1].date.isoformat()],
-                                     "detail": "the week is too small for a second quality session beside "
-                                               "the long run"})
+                                     "detail": "the week is too small for this quality session beside the "
+                                               "long run"})
                 continue
             if new_d < easy_min:
                 w.sessions.remove(long_s)
@@ -3972,8 +3974,10 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                 and any(ctx.runnable(d) and d not in used and ctx.window_factor(d) is None for d in w.days()):
             probs["easy_share"].append(f"week {w.number}: no easy run")
     if early_clean and not early_long:
-        # rule 3: a marathon or half plan needs long runs; their fallbacks may drop some, never every one
-        probs["long_cap"].append(f"no long run in any normal week 21 or more days before the race "
+        # rule 3: a plan needs long runs (a 5K's and 10K's too: the v4 table gives them long runs and feasibility
+        # a longest long run); their fallbacks may drop some, never every one (days_late: the distance's
+        # late_long_days, 21 for a marathon or half, 14 for a 5K or 10K)
+        probs["long_cap"].append(f"no long run in any normal week {days_late} or more days before the race "
                                  f"({early_normal} weeks)")
     for k in ("growth_cap", "no_makeup"):
         add(k, probs[k])

@@ -699,8 +699,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    the last normal week, counted as planned: when the easy-run cap (or the run days) holds a week below its
    target, the next weeks grow from the km it got, not from the target. A week whose long run and quality
    sessions alone pass its target is cut easy runs first, then the long run, then quality; but when the cut
-   would drop the long run whole while two quality sessions are left, the second goes first (warning
-   `quality_too_small`), so a small 5K week keeps its long run. Days lost to blocked dates and fixed
+   would drop the long run whole while a quality session is left, the last one goes first (warning
+   `quality_too_small`), so a small week keeps its long run (a quality session alone is all hard time, and
+   rule 4 would drop it too, leaving the week empty and the weeks after it growing from 0). Days lost to blocked dates and fixed
    calendar sessions are not a shortfall (the week counts what it would have had without them), nor is the
    100 m rounding of each session. No weekly target goes above the peak ceiling, max(1.3 x the biggest full
    week of the last 8 weeks, km0 + 25 km); once reached it holds, deloads still apply, and the warning
@@ -728,8 +729,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    checks the same sequence on the finished plan. A long run that a reduce-only override (`rest`, `easy`,
    `cap_km`, `cap_long`, `cap_week_km`) shortened or removed is not the step reference and a week such an
    override emptied is not a gap: the step, the cap and the 80% easy check (rule 4) count those sessions as
-   built, so the next long run keeps its planned km (see [Overrides](#overrides)). A marathon or half plan
-   needs long runs: `long_cap` fails when no normal week 21 or more days out has one while one of them had
+   built, so the next long run keeps its planned km (see [Overrides](#overrides)). Every plan needs long runs
+   (a 5K or 10K too, counted 14 or more days out, its `late_long_days`): `long_cap` fails when no normal week
+   21 or more days out has one while one of them had
    no blocked date, fixed session or B window and its long-run day was still to come (a plan built on its
    long-run day plans nothing on today), no fixed hard session or race next to every day its long run may go
    on, and no full-distance triathlon under 10 days before it (rule 7 makes that long run easy).

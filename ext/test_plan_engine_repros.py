@@ -23,6 +23,10 @@ From the 1.2.0 release-candidate review (2026-11-29):
 8. A small 5K week (12 km a week, the default two quality sessions, each with 4 km of warm-up and cool-down)
    passed its target with the long run and both sessions; the week's cap dropped the long run whole before a
    quality session, and the weeks after grew from the smaller week, down to a peak under the athlete's km0.
+9. The same cap with one quality session left: a 10K runner at 7-9 km a week whose long run is the whole week
+   (the longest run of 8 weeks over long_share x target) got the long run dropped for a threshold session,
+   which rule 4 then dropped (all hard time). The empty week grew the next ones from 0: 0 km normal weeks
+   with every invariant passing; with B races and blocked dates only long_cap noticed.
 """
 
 from __future__ import annotations
@@ -474,6 +478,57 @@ class SmallWeekKeepsItsLongRun(unittest.TestCase):
             week = dataclasses.replace(built, sessions=list(sessions))
             pe._cap_week(week, limit, ctx, keep_long=keep_long)
             self.assertEqual([s.role for s in week.sessions], roles, keep_long)
+
+
+# --- 9. a small week never ends empty, nor the weeks after it ------------------------------------------------------
+
+class SmallWeekNeverEndsEmpty(unittest.TestCase):
+    TODAY = D(2026, 12, 1)
+
+    def _snap(self, weeks_km, predictions=(("half", 8515),)):
+        return pe.Snapshot(today=self.TODAY, week_m=tuple(k * 1000.0 for k in weeks_km), week_runs=(5,) * 8,
+                           longest_run_8w_m=12000.0, lt_speed_mps=None, prediction_s=predictions)
+
+    def _low_volume_10k(self):
+        inp = pe.PlanInputs(race_date=D(2027, 1, 26), race_distance="10k", run_days=(1, 2, 4, 5, 6),
+                            rest_days=(0, 3), long_run_day=1, quality_per_week=1, long_share=0.6)
+        return pe.build_plan(inp, self._snap((7,) * 8), what_if_runs=False)
+
+    def test_a_low_volume_10k_keeps_its_weeks(self):
+        plan = self._low_volume_10k()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = [w for w in plan["_check"]["weeks"] if w.kind != "week0"]
+        # rc-1.2.0: weeks 3-6 empty, targets 8.8, 0, 0, 0 km
+        for w in weeks[:-1]:
+            self.assertGreater(float(w.target), 6000.0, w.number)
+            self.assertIn("long", [s.role for s in w.sessions], w.number)
+        self.assertEqual([(s.date, s.role) for s in weeks[2].sessions], [(D(2026, 12, 22), "long")])
+        self.assertIn(["2026-12-25"], [w["dates"] for w in plan["warnings"] if w["id"] == "quality_too_small"])
+
+    def test_fuzz_case_with_b_races_and_blocked_days(self):
+        # review fuzz seed 17 case 920: long_cap "no long run in any normal week ... (2 weeks)", weeks 4-6 at 0 km
+        inp = pe.PlanInputs(race_date=D(2027, 1, 12), race_distance="10k", goal_time_s=4354,
+                            b_races=(pe.BRace(D(2026, 12, 5), "tri_olympic"), pe.BRace(D(2026, 12, 15), "bike")),
+                            run_days=(1, 2, 4, 5, 6), rest_days=(0, 3), long_run_day=1, quality_per_week=2,
+                            max_long_km=16.0, long_share=0.6,
+                            blocked_dates=tuple(D(2026, 12, d) for d in (2, 3, 9, 11, 13, 15)))
+        snap = self._snap((8.7, 9.9, 9.6, 9.6, 8.5, 9.1, 7.9, 6.1), (("half", 8515), ("marathon", 9067)))
+        plan = pe.build_plan(inp, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        later = [w for w in plan["_check"]["weeks"] if w.kind in ("normal", "taper")]
+        self.assertEqual(len(later), 3)
+        for w in later:
+            self.assertGreater(float(w.target), 6000.0, w.number)
+            self.assertIn("long", [s.role for s in w.sessions], w.number)
+
+    def test_long_cap_names_the_distance_s_own_window(self):
+        # a 10K counts its normal weeks 14 or more days out (late_long_days), and the problem text says so
+        plan = self._low_volume_10k()
+        for w in plan["_check"]["weeks"]:
+            w.sessions = [s for s in w.sessions if s.role != "long"]
+        long_cap = next(i for i in pe._invariant_problems(plan) if i["id"] == "long_cap")
+        self.assertFalse(long_cap["ok"])
+        self.assertIn("no long run in any normal week 14 or more days before the race", long_cap["detail"])
 
 
 if __name__ == "__main__":
