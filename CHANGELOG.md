@@ -270,6 +270,23 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     without the run (stopped after the ride) settles the ride by its own minutes, and the brick run is missed.
   - The `plan_preview` description and the docs said B races are not for a plan of several sports and listed
     three kinds; all seven are accepted.
+- Bike and triathlon plans that never built up, found testing 1.2.0 on a real account
+  ([Plan rules v4](docs/training-plan.md#plan-rules-v4)):
+  - A week 1 the calendar filled set every ride and swim week after it: the ride and swim chains now count
+    the calendar's share of a week and a leftover under one session as placed, and never grow from under
+    0.78 x the start, as the runs do. A plan_review cap still sets the weeks after.
+  - A long ride whose rider's longest recent ride was past 0.45 of the week never grew; it now builds toward
+    the event's expected duration (within 0.60 of the week, the event's cap and the 20 min step), and
+    `plan_assess` projects it. G9, G10, G14 and G16 change with it.
+  - A bike week too small for a full quality set gets the short set (`quality_shortened`) instead of none;
+    a quality ride trimmed for the long ride says `quality_too_small`; a triathlon's brick weeks say they plan
+    no run quality (`brick_run_quality`); full ride days and a week without swims say `volume_capped`; a
+    triathlon's `peak_capped` names the preset's split that holds it instead of the sport's own rule.
+  - `plan_preview` answers `calendar`, the calendar's own sessions of the next 14 days, which the plan works
+    around and its load cap counts.
+  - New checks: `growth_cap` (each ride and swim plan) fails a plan whose normal weeks never reach 0.9 x the
+    start with no warning that says why, and `quality_said` (a plan of several sports) a build or peak week
+    without a quality session of a sport that has them, with no warning.
 
 ## [1.1.3] - 2026-11-29
 

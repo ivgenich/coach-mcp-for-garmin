@@ -63,6 +63,9 @@ The answer is compact JSON: `weeks` (each with `kind`, `phase`, `target_km`, `pl
 with `key`, `date`, `role`, `km`, `pace` and a `structure` text), `warnings` (ids with dates), `feasibility`,
 `what_if`, `invariants` (`ok`, `failed`, `checked`), `missing`, `overrides` (`applied`, `refused`),
 `window` (the next 7 days rendered from the exact Garmin workout JSON `plan_commit` sends),
+`calendar` (the calendar's own sessions of the next 14 days: date, sport, minutes, hard, long; the plan works
+around them and the load cap counts them, but the weeks list only the plan's sessions, so a week the calendar
+already fills shows few of the plan's own; answered, never stored),
 `acwr` (the planned load, see rule 12), `race_pacing` (only with a `course_id`, rule 13),
 `stored` (`plan_id`, `version`, `changed`) and `content_hash`.
 
@@ -188,14 +191,24 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   The start is the average of the last 4 full weeks of riding (indoor and virtual rides count).
   The weekly growth, the deload cadence and depth, the taper and race-week factors are the run rules' (v3).
   A rider under 1 h a week starts at 1:30 a week and grows at most 30 min a week (warning `sport_new`). Peak ceiling: max(1.3 x the biggest week of 8, start + 3 h).
-- **The long ride.** At most max(0.45 of the week, the longest ride of 8 weeks), from 1 h, growing at most
-  20 min a week, capped at 4 h for an event under
+  As in the run rule 2, the calendar's share of a week's ride days (a blocked date, a ride of the calendar) and
+  a leftover under one easy ride with a ride day still free are no shortfall, and the weeks never grow from
+  under 0.78 x the start (`base_floor_of_km0`): before 1.2.0's app test a week 1 the calendar filled (one ride
+  placed, far under its target) set every later week to its one long ride. A week whose ride days all hold a long
+  or quality ride and still end short warns `volume_capped`. In a triathlon the preset's peak split may hold
+  the ceiling lower: `peak_capped` then names the split.
+- **The long ride.** At most max(0.45 of the week, the longest ride of 8 weeks, the event's expected duration
+  up to 0.60 of the week (`long_event_share`)), from 1 h, growing at most
+  20 min a week (so a rider whose longest ride is already past 0.45 of the week still builds toward the event),
+  capped at 4 h for an event under
   100 km (or 3:30), 5 h under 150 km (or 5:30), else 6 h, and at `max_long_ride_min` (60 to 360) when given.
   No long ride above 0.80 of the peak long ride in the last 14 days. On `long_ride_day` (default Saturday).
 - **Rides.** Easy rides 45 to 90 min (5-min steps); quality rides from a fixed library, a 15 min warm-up and
   a 10 min cool-down around: sweet spot (3 or 2 x 20/16/12 min at 88-94% FTP, 5 min easy between), threshold
   (2 x 20/15 min at 95-105%), intervals (5, 4 or 3 x 4 min at 106-120%, 4 min easy between). The work is capped
-  at 11%, 9% and 7% of the week. Base: sweet spot, then sweet spot and threshold; build: sweet spot + threshold
+  at 11%, 9% and 7% of the week; a week too small for the full set gets the short one (2 x 10 min, 3 x 3 min of
+  intervals; warning `quality_shortened`), and one too small for the long ride and a quality ride drops the
+  quality ride (`quality_too_small`). Base: sweet spot, then sweet spot and threshold; build: sweet spot + threshold
   and threshold + intervals in turn; peak: threshold + sweet spot; taper: one short threshold ride; race week:
   short intervals, the last quality ride at least 3 days before the event. `bike_quality` 0, 1 or 2 a week
   (default 2). At least 80% of the week's time is easy (warning `quality_dropped` when a quality ride gives way).
@@ -208,7 +221,9 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   ride counted as hard.
 - **Load.** The planned-load cap is the run rules', with the rides' own load per minute (`load_per_min.bike`),
   else the all-sport rate (warning `load_rate_fallback`).
-- **Invariants.** `growth_cap`, `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`,
+- **Invariants.** `growth_cap` (also: with 4 normal weeks or more, at least one places 0.9 x the start, or each
+  normal week short of its target is a calendar week, a load-cap week or has a warning that says why:
+  `volume_capped`, `acwr_cut`, `long_dropped`, ...), `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`,
   `easy_share`, `peak_ceiling`, `no_adjacent_hard`, `bands_match_roles`, `a_taper`, `last_quality`, `rest_days`,
   `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport` and `acwr_cap`, each on the
   ride numbers above.
@@ -238,7 +253,10 @@ byte for byte the same).
   week), deload (x0.78), taper (x0.70) and race-week (x0.45, pro rata) factors. Volume is metres a week, from
   every recorded swim of the last 4 full weeks (pool and open water). A swimmer under 2000 m a week starts at
   2000 m and grows by 500 m a week (warning `sport_new`). Peak ceiling: the larger of 1.3 x the biggest week of
-  the last 8 and the start + 6 km, at most 4 x the race distance (warning `peak_capped`). Each week's answer
+  the last 8 and the start + 6 km, at most 4 x the race distance (warning `peak_capped`). The calendar's share
+  of the swim days, a leftover under the shortest swim with a swim day free and 0.78 x the start as the floor
+  of the chain are the rides' (above); a week whose swim days the week layout gives to other sessions warns
+  `volume_capped`, and `growth_cap` checks the build-up as the rides' does. Each week's answer
   carries `sports.swim` (`unit`, `target`, `planned`, `long`); its `target_km` and `planned_km` stay 0.
 - **Long swim.** One continuous swim on `long_swim_day` (default Sunday; another swim day when it is not one).
   In a normal week at most the larger of 0.40 x the week and the longest swim of the last 8 weeks, the last
@@ -428,7 +446,7 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   long-swim cap is under the long-swim minimum, so its plan has no long swim.
 - **Quality sessions.** The defaults are one quality session per sport per week in a triathlon (beside another
   race: two for the race's own sport, one for each other). In a brick week the runs have no quality session
-  (default runs only). When a week's sessions do not fit (below), a defaulted count steps down: the fewest
+  (default runs only; the brick run stands for it, warning `brick_run_quality` with the weeks). When a week's sessions do not fit (below), a defaulted count steps down: the fewest
   sessions fewer first, and among as few, swim, then run, then bike (warning `quality_reduced`, with the weeks).
   Beside another race the race's own sport steps down last: the supporting sports' defaulted quality sessions go
   first, then their long sessions (warning `long_dropped`), and only then the race's own (below). The race's own
@@ -523,7 +541,10 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   `swim_share` day), `brick_shape` (a brick run on a day with a ride, the day's only
   run), `one_run_per_day` (a brick run counts), `slot_matches_sport` (each key's slot is its sport's),
   `no_adjacent_hard` (D5 across the sports, and nothing hard next to a brick, but a triathlon's long ride and
-  long run as above) and `acwr_cap`; then each sport's
+  long run as above), `acwr_cap` and `quality_said` (a normal build or peak week without a quality session of a
+  sport the plan gives quality sessions to has a warning that says why: that sport's `quality_too_small`,
+  `quality_dropped`, `quality_reduced`, `q1_dropped`, `brick_run_quality`, a week without swims, the load
+  cap; or a hard calendar session of the sport, or a B race in the week); then each sport's
   own set, prefixed (`run.growth_cap`, `bike.long_cap`, `swim.easy_share`, ...).
 
 **Answer shapes.** A plan of several sports keeps the run plan's week keys (`target_km`, `planned_km`, `long_km`

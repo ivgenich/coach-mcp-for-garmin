@@ -46,8 +46,9 @@ RULES: Dict[str, Any] = {
     # a new sport: under 1 h a week, the plan starts at 1:30 and grows by 30 min a normal week (warning sport_new)
     "min_v0_s": 3600, "start_v0_s": 5400, "new_step_s": 1800,
     # the long ride: <= min(max(0.45 x the week, the longest ride of the last 8 weeks), the last normal week's
-    # long ride + 20 min, the event's cap, max_long_ride_min); with no ride of 45 min or more, it steps from 1 h
-    "long_share": 0.45, "long_step_s": 1200, "long_start_s": 3600,
+    # long ride + 20 min, the event's cap, max_long_ride_min); with no ride of 45 min or more, it steps from 1 h;
+    # long_event_share (1.2.0 app test): the event's duration counts in the first part up to this share of the week
+    "long_share": 0.45, "long_event_share": 0.60, "long_step_s": 1200, "long_start_s": 3600,
     # the event's long-ride cap: a distance under 100 km 4 h, under 150 km 5 h, else 6 h; an event given by its
     # duration only (no distance): under 3:30 4 h, under 5:30 5 h, else 6 h
     "long_cap_by_km": [[100.0, 14400], [150.0, 18000]], "long_cap_by_s": [[12600, 14400], [19800, 18000]],

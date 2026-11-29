@@ -853,7 +853,13 @@ class SportWeek:
     step counts from (normal week) or it scales (reduced week), and the base the next weeks grow from.
     review_cap, review_from: plan_review's accepted cap of the week in the review's unit (minutes for a ride,
     metres for a swim) and the review day: a rebuilt plan cuts the week's days after it to the cap
-    (plan_sport_overrides.apply_review_cap), as Week.review_cap does for the runs."""
+    (plan_sport_overrides.apply_review_cap), as Week.review_cap does for the runs.
+    credit (1.2.0 app test): volume the week counts as placed though it is not (rule 2, no shortfall), as the
+    run counts a calendar week's capacity: the share of the sport's days of the week the calendar took (a blocked
+    date, a fixed session of the sport, a day on or before the day the plan opens) and a leftover under the
+    sport's shortest session with a day of the sport still free. Without it one week the calendar emptied, or one
+    leftover too small for another session, held every later week at what that week placed (its one long ride
+    and nothing else, week after week)."""
 
     unit: str = "m"
     target: float = 0.0
@@ -862,6 +868,7 @@ class SportWeek:
     base: float = 0.0
     review_cap: Optional[float] = None
     review_from: Optional[dt.date] = None
+    credit: float = 0.0
 
 
 def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rules: Mapping[str, Any], *,
@@ -875,7 +882,8 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
                        round_target: Optional[Callable[[float], float]] = None,
                        round_long: Optional[Callable[[float], float]] = None,
                        late_cap: Optional[Callable[["Week"], Optional[float]]] = None,
-                       on_capped: Optional[Callable[["Week"], None]] = None) -> Optional[dt.date]:
+                       on_capped: Optional[Callable[["Week"], None]] = None,
+                       floor: float = 0.0) -> Optional[dt.date]:
     """Rule 2's weekly volumes and rule 3's long-session targets for one sport (Week.volumes[spec.sport]), with
     the same growth, deload, B-week, taper and race-week factors as the run's (assign_targets): a normal week
     grows from the last normal week's base by growth_max (a new sport: by new_step instead), never above
@@ -890,7 +898,11 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
     sport whose numbers round differently: round_target and round_long (default: down to `rounding` metres for
     a sport counted in metres, to the second otherwise), late_cap(week) (the late-long limit of the week, in
     place of late_of_peak x the peak long session; place() then gives 0 for a long session that must not move
-    the step) and on_capped(week) (called on the first week the ceiling holds)."""
+    the step) and on_capped(week) (called on the first week the ceiling holds).
+
+    floor (1.2.0 app test): rule 2's floor of the run (base_floor): a normal week's base is never under `floor`
+    (at most the week's own target), so one week the calendar or a fallback emptied does not hold every later
+    week far under the athlete's recent volume. The sports pass base_floor_of_km0 x their start."""
     growth = 1 + float(rules["growth_max"])
     last, peak, last_long, peak_long = float(start), 0.0, float(longest), 0.0
     capped: Optional[dt.date] = None
@@ -940,6 +952,7 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
         if w.kind == "normal":
             if not (w.history and sw.base > 0):
                 sw.base = sw.target if got >= sw.target - rounding * max(1, n_got) else min(sw.target, got)
+                sw.base = max(sw.base, min(sw.target, float(floor)))
             last = sw.base
             peak = max(peak, sw.base)
             if placed_long > 0 and not late:
@@ -1154,6 +1167,9 @@ class Context:
     # an existing plan rebuilt (build_plan(history=...)): the peak ceiling and biggest week of the plan as first
     # built (plan_ceiling; None: from this snapshot), and the stored version's session key of each day after today
     ceiling: Optional[Tuple[Meters, Meters]] = None
+    # 1.2.0 app test: a multisport plan whose triathlon peak split lowered the run ceiling: what holds it (the
+    # peak_capped warning says it instead of the run's own rule, which it does not apply)
+    ceiling_note: Optional[str] = None
     keys_after: Dict[dt.date, str] = dataclasses.field(default_factory=dict)
     # a plan stored before plan_basis: the stored version's (kind, target km) of each week, which a past week's
     # base is derived from (_derived_base), and the first week plan_review changed (no derivation from it on)
@@ -1390,6 +1406,38 @@ def base_floor(ctx: Context) -> float:
     return float(ctx.rules.get("base_floor_of_km0", 0.0)) * float(ctx.km0)
 
 
+# warnings that say why a normal week is held under the start (stalled_weeks): the cap on one session, the load
+# cap, a dropped long session, blocked days
+HOLD_WARNINGS = frozenset({"volume_capped", "acwr_cut", "acwr_floor", "acwr_cap", "long_dropped",
+                           "long_swim_dropped", "no_runs_blocked", "no_rides_blocked", "no_swims_blocked"})
+
+
+def stalled_weeks(normals: Sequence[Tuple["Week", float, bool]], v0: float, ceiling: float,
+                  warnings: Sequence[Mapping[str, Any]], unit: str, exempt: Callable[["Week"], bool]) -> List[str]:
+    """growth_cap's build-up check (1.2.0 app test): normals are (week, placed, short of its target beyond the
+    rounding). A plan of 4 normal weeks or more whose normal weeks all place under 0.9 x the start (never above
+    the ceiling) fails, unless each such week that is short of its target is a calendar week (exempt) or carries
+    a warning that says why (HOLD_WARNINGS, dated in the week). A plan that never grows from a start below its
+    history (a collapsed week 1 every week after followed) cannot pass silently."""
+    if len(normals) < 4:
+        return []
+    need = 0.9 * min(v0, ceiling)
+    if max(v for _w, v, _s in normals) >= need - 1e-6:
+        return []
+    said = {(str(x.get("id")), str(d)) for x in warnings for d in x.get("dates") or []}
+
+    def explained(w: "Week") -> bool:
+        days = {d.isoformat() for d in w.days()}
+        return exempt(w) or any((h, d) in said for h in HOLD_WARNINGS for d in days)
+
+    silent = [w for w, _v, short in normals if short and not explained(w)]
+    if not silent:
+        return []
+    return [f"the normal weeks never reach the start: the biggest places {round(max(v for _w, v, _s in normals))} "
+            f"{unit} < 0.9 x {round(min(v0, ceiling))} {unit}, with no warning in week(s) "
+            + ", ".join(str(w.number) for w in silent[:5])]
+
+
 def week_base(target: float, placed: float, n_sessions: int, capacity: Optional[float]) -> Meters:
     """The km the weeks after a normal week grow from: min(target, what the plan placed), where a week with
     calendar items counts what it would have placed without them, and the 100 m rounding of each session is
@@ -1439,6 +1487,13 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             w.target = Meters(last_normal * (1 + float(r["growth_max"])))
             if w.target > ceiling:
                 w.target = ceiling
+                if not capped_warned and ctx.ceiling_note is not None:
+                    capped_warned = True
+                    ctx.warnings.append({
+                        "id": "peak_capped", "dates": [w.start.isoformat()],
+                        "detail": f"weekly km held at {km(ceiling)} km: {ctx.ceiling_note}"
+                                  + (f", never under the start {km(ctx.km0)} km" if ceiling <= ctx.km0 + EPS_M
+                                     else "") + "; deloads still apply"})
                 if not capped_warned:
                     capped_warned = True
                     pc = by_distance(r, ctx.inputs.rules_distance, "peak_ceiling")
@@ -2811,6 +2866,8 @@ def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
         cap = layout.ceiling_cap("run")
         if cap is not None:
             ceiling, biggest = plan_ceiling(ctx)
+            if float(cap) < float(ceiling):   # 1.2.0 app test: the capped warning says what holds the runs
+                ctx.ceiling_note = getattr(layout, "ceiling_notes", {}).get("run")
             ctx.ceiling = (Meters(max(float(ctx.km0), min(float(ceiling), float(cap)))), biggest)
     today = snap.today
     # An existing plan first built on `born` keeps its week grid once its week 1 has begun: the weeks, phases,

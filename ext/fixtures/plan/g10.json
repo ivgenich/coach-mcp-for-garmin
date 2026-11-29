@@ -42,7 +42,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "c086e6fed85b0d292daf1d57e8d0e490a2c84cc4a10b8566cbb8439500ee0c9e",
+  "content_hash": "4dd22a2e18de9335cadd838cf0ed4167c6e4531b7d19fca473af027eaac8a7c5",
   "feasibility": {
    "checks": [
     {
@@ -64,7 +64,7 @@
      "level": "warn",
      "limit": 135,
      "ok": true,
-     "value": 185
+     "value": 225
     },
     {
      "id": "peak_min",
@@ -170,7 +170,7 @@
   "summary": {
    "peak_km": null,
    "peak_long_km": null,
-   "peak_long_min": 185.0,
+   "peak_long_min": 225.0,
    "peak_min": 420.0,
    "weeks": 16.0
   },
@@ -325,18 +325,18 @@
       "hard_or_long": false,
       "key": "20271202-bike",
       "km": null,
-      "minutes": 50,
+      "minutes": 45,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3000,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "50 min easy at HR zone 2",
+      "structure": "45 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -345,25 +345,25 @@
       "hard_or_long": true,
       "key": "20271204-bike",
       "km": null,
-      "minutes": 150,
+      "minutes": 155,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 9000,
+        "time_s": 9300,
         "type": "interval"
        }
       ],
-      "structure": "150 min long at HR zone 2",
+      "structure": "155 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 150,
+      "long_min": 155,
       "planned_min": 259,
       "target_min": 261
      }
@@ -424,18 +424,18 @@
       "hard_or_long": false,
       "key": "20271209-bike",
       "km": null,
-      "minutes": 70,
+      "minutes": 55,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 4200,
+        "time_s": 3300,
         "type": "interval"
        }
       ],
-      "structure": "70 min easy at HR zone 2",
+      "structure": "55 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -444,25 +444,25 @@
       "hard_or_long": true,
       "key": "20271211-bike",
       "km": null,
-      "minutes": 150,
+      "minutes": 165,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 9000,
+        "time_s": 9900,
         "type": "interval"
        }
       ],
-      "structure": "150 min long at HR zone 2",
+      "structure": "165 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 150,
+      "long_min": 165,
       "planned_min": 279,
       "target_min": 282
      }
@@ -523,18 +523,18 @@
       "hard_or_long": false,
       "key": "20271216-bike",
       "km": null,
-      "minutes": 85,
+      "minutes": 55,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 5100,
+        "time_s": 3300,
         "type": "interval"
        }
       ],
-      "structure": "85 min easy at HR zone 2",
+      "structure": "55 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -543,25 +543,25 @@
       "hard_or_long": true,
       "key": "20271218-bike",
       "km": null,
-      "minutes": 150,
+      "minutes": 180,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 9000,
+        "time_s": 10800,
         "type": "interval"
        }
       ],
-      "structure": "150 min long at HR zone 2",
+      "structure": "180 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 150,
+      "long_min": 180,
       "planned_min": 302,
       "target_min": 304
      }
@@ -618,50 +618,30 @@
       "weekday": "tue"
      },
      {
-      "date": "2027-12-23",
-      "hard_or_long": false,
-      "key": "20271223-bike",
-      "km": null,
-      "minutes": 60,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "hr_zone": 2,
-        "time_s": 3600,
-        "type": "interval"
-       }
-      ],
-      "structure": "60 min easy at HR zone 2",
-      "target": "HR zone 2",
-      "weekday": "thu"
-     },
-     {
       "date": "2027-12-25",
       "hard_or_long": true,
       "key": "20271225-bike",
       "km": null,
-      "minutes": 115,
+      "minutes": 140,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 6900,
+        "time_s": 8400,
         "type": "interval"
        }
       ],
-      "structure": "115 min long at HR zone 2",
+      "structure": "140 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 115,
-      "planned_min": 234,
+      "long_min": 140,
+      "planned_min": 199,
       "target_min": 237
      }
     },
@@ -721,18 +701,18 @@
       "hard_or_long": false,
       "key": "20271230-bike",
       "km": null,
-      "minutes": 50,
+      "minutes": 55,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3000,
+        "time_s": 3300,
         "type": "interval"
        }
       ],
-      "structure": "50 min easy at HR zone 2",
+      "structure": "55 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -741,45 +721,25 @@
       "hard_or_long": true,
       "key": "20280101-bike",
       "km": null,
-      "minutes": 150,
+      "minutes": 195,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 9000,
+        "time_s": 11700,
         "type": "interval"
        }
       ],
-      "structure": "150 min long at HR zone 2",
+      "structure": "195 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
-     },
-     {
-      "date": "2028-01-02",
-      "hard_or_long": false,
-      "key": "20280102-bike",
-      "km": null,
-      "minutes": 50,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "hr_zone": 2,
-        "time_s": 3000,
-        "type": "interval"
-       }
-      ],
-      "structure": "50 min easy at HR zone 2",
-      "target": "HR zone 2",
-      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 150,
+      "long_min": 195,
       "planned_min": 326,
       "target_min": 329
      }
@@ -840,18 +800,18 @@
       "hard_or_long": false,
       "key": "20280106-bike",
       "km": null,
-      "minutes": 60,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3600,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "60 min easy at HR zone 2",
+      "structure": "65 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -860,45 +820,25 @@
       "hard_or_long": true,
       "key": "20280108-bike",
       "km": null,
-      "minutes": 155,
+      "minutes": 210,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 9300,
+        "time_s": 12600,
         "type": "interval"
        }
       ],
-      "structure": "155 min long at HR zone 2",
+      "structure": "210 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
-     },
-     {
-      "date": "2028-01-09",
-      "hard_or_long": false,
-      "key": "20280109-bike",
-      "km": null,
-      "minutes": 60,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "hr_zone": 2,
-        "time_s": 3600,
-        "type": "interval"
-       }
-      ],
-      "structure": "60 min easy at HR zone 2",
-      "target": "HR zone 2",
-      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 155,
+      "long_min": 210,
       "planned_min": 351,
       "target_min": 355
      }
@@ -959,18 +899,18 @@
       "hard_or_long": false,
       "key": "20280113-bike",
       "km": null,
-      "minutes": 70,
+      "minutes": 45,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 4200,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "70 min easy at HR zone 2",
+      "structure": "45 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -979,18 +919,18 @@
       "hard_or_long": true,
       "key": "20280115-bike",
       "km": null,
-      "minutes": 170,
+      "minutes": 225,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 10200,
+        "time_s": 13500,
         "type": "interval"
        }
       ],
-      "structure": "170 min long at HR zone 2",
+      "structure": "225 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      },
@@ -999,26 +939,26 @@
       "hard_or_long": false,
       "key": "20280116-bike",
       "km": null,
-      "minutes": 70,
+      "minutes": 45,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 4200,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "70 min easy at HR zone 2",
+      "structure": "45 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 170,
-      "planned_min": 375,
+      "long_min": 225,
+      "planned_min": 380,
       "target_min": 383
      }
     },
@@ -1078,18 +1018,18 @@
       "hard_or_long": false,
       "key": "20280120-bike",
       "km": null,
-      "minutes": 50,
+      "minutes": 55,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3000,
+        "time_s": 3300,
         "type": "interval"
        }
       ],
-      "structure": "50 min easy at HR zone 2",
+      "structure": "55 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -1098,45 +1038,25 @@
       "hard_or_long": true,
       "key": "20280122-bike",
       "km": null,
-      "minutes": 130,
+      "minutes": 175,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 7800,
+        "time_s": 10500,
         "type": "interval"
        }
       ],
-      "structure": "130 min long at HR zone 2",
+      "structure": "175 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
-     },
-     {
-      "date": "2028-01-23",
-      "hard_or_long": false,
-      "key": "20280123-bike",
-      "km": null,
-      "minutes": 50,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "hr_zone": 2,
-        "time_s": 3000,
-        "type": "interval"
-       }
-      ],
-      "structure": "50 min easy at HR zone 2",
-      "target": "HR zone 2",
-      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 130,
+      "long_min": 175,
       "planned_min": 297,
       "target_min": 299
      }
@@ -1197,18 +1117,18 @@
       "hard_or_long": false,
       "key": "20280127-bike",
       "km": null,
-      "minutes": 80,
+      "minutes": 60,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 4800,
+        "time_s": 3600,
         "type": "interval"
        }
       ],
-      "structure": "80 min easy at HR zone 2",
+      "structure": "60 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -1217,18 +1137,18 @@
       "hard_or_long": true,
       "key": "20280129-bike",
       "km": null,
-      "minutes": 185,
+      "minutes": 225,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 11100,
+        "time_s": 13500,
         "type": "interval"
        }
       ],
-      "structure": "185 min long at HR zone 2",
+      "structure": "225 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      },
@@ -1237,25 +1157,25 @@
       "hard_or_long": false,
       "key": "20280130-bike",
       "km": null,
-      "minutes": 80,
+      "minutes": 60,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 4800,
+        "time_s": 3600,
         "type": "interval"
        }
       ],
-      "structure": "80 min easy at HR zone 2",
+      "structure": "60 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 185,
+      "long_min": 225,
       "planned_min": 410,
       "target_min": 414
      }
@@ -1316,18 +1236,18 @@
       "hard_or_long": false,
       "key": "20280203-bike",
       "km": null,
-      "minutes": 80,
+      "minutes": 60,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 4800,
+        "time_s": 3600,
         "type": "interval"
        }
       ],
-      "structure": "80 min easy at HR zone 2",
+      "structure": "60 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -1336,18 +1256,18 @@
       "hard_or_long": true,
       "key": "20280205-bike",
       "km": null,
-      "minutes": 185,
+      "minutes": 225,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 11100,
+        "time_s": 13500,
         "type": "interval"
        }
       ],
-      "structure": "185 min long at HR zone 2",
+      "structure": "225 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      },
@@ -1356,25 +1276,25 @@
       "hard_or_long": false,
       "key": "20280206-bike",
       "km": null,
-      "minutes": 80,
+      "minutes": 60,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 4800,
+        "time_s": 3600,
         "type": "interval"
        }
       ],
-      "structure": "80 min easy at HR zone 2",
+      "structure": "60 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 185,
+      "long_min": 225,
       "planned_min": 420,
       "target_min": 422
      }
@@ -1435,18 +1355,18 @@
       "hard_or_long": false,
       "key": "20280210-bike",
       "km": null,
-      "minutes": 85,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 5100,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "85 min easy at HR zone 2",
+      "structure": "65 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -1455,18 +1375,18 @@
       "hard_or_long": true,
       "key": "20280212-bike",
       "km": null,
-      "minutes": 185,
+      "minutes": 225,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 11100,
+        "time_s": 13500,
         "type": "interval"
        }
       ],
-      "structure": "185 min long at HR zone 2",
+      "structure": "225 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      },
@@ -1475,25 +1395,25 @@
       "hard_or_long": false,
       "key": "20280213-bike",
       "km": null,
-      "minutes": 85,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 5100,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "85 min easy at HR zone 2",
+      "structure": "65 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 185,
+      "long_min": 225,
       "planned_min": 420,
       "target_min": 422
      }
@@ -1554,18 +1474,18 @@
       "hard_or_long": false,
       "key": "20280217-bike",
       "km": null,
-      "minutes": 55,
+      "minutes": 75,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3300,
+        "time_s": 4500,
         "type": "interval"
        }
       ],
-      "structure": "55 min easy at HR zone 2",
+      "structure": "75 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -1574,45 +1494,25 @@
       "hard_or_long": true,
       "key": "20280219-bike",
       "km": null,
-      "minutes": 140,
+      "minutes": 175,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 8400,
+        "time_s": 10500,
         "type": "interval"
        }
       ],
-      "structure": "140 min long at HR zone 2",
+      "structure": "175 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
-     },
-     {
-      "date": "2028-02-20",
-      "hard_or_long": false,
-      "key": "20280220-bike",
-      "km": null,
-      "minutes": 55,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "hr_zone": 2,
-        "time_s": 3300,
-        "type": "interval"
-       }
-      ],
-      "structure": "55 min easy at HR zone 2",
-      "target": "HR zone 2",
-      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 140,
+      "long_min": 175,
       "planned_min": 326,
       "target_min": 329
      }
@@ -1673,18 +1573,18 @@
       "hard_or_long": false,
       "key": "20280224-bike",
       "km": null,
-      "minutes": 85,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 5100,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "85 min easy at HR zone 2",
+      "structure": "65 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -1693,18 +1593,18 @@
       "hard_or_long": true,
       "key": "20280226-bike",
       "km": null,
-      "minutes": 185,
+      "minutes": 225,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 11100,
+        "time_s": 13500,
         "type": "interval"
        }
       ],
-      "structure": "185 min long at HR zone 2",
+      "structure": "225 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      },
@@ -1713,25 +1613,25 @@
       "hard_or_long": false,
       "key": "20280227-bike",
       "km": null,
-      "minutes": 85,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 5100,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "85 min easy at HR zone 2",
+      "structure": "65 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 185,
+      "long_min": 225,
       "planned_min": 420,
       "target_min": 422
      }
@@ -1792,18 +1692,18 @@
       "hard_or_long": false,
       "key": "20280302-bike",
       "km": null,
-      "minutes": 85,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 5100,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "85 min easy at HR zone 2",
+      "structure": "65 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -1812,18 +1712,18 @@
       "hard_or_long": true,
       "key": "20280304-bike",
       "km": null,
-      "minutes": 185,
+      "minutes": 225,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 11100,
+        "time_s": 13500,
         "type": "interval"
        }
       ],
-      "structure": "185 min long at HR zone 2",
+      "structure": "225 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
      },
@@ -1832,25 +1732,25 @@
       "hard_or_long": false,
       "key": "20280305-bike",
       "km": null,
-      "minutes": 85,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 5100,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "85 min easy at HR zone 2",
+      "structure": "65 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 185,
+      "long_min": 225,
       "planned_min": 420,
       "target_min": 422
      }
@@ -1911,18 +1811,18 @@
       "hard_or_long": false,
       "key": "20280309-bike",
       "km": null,
-      "minutes": 55,
+      "minutes": 85,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3300,
+        "time_s": 5100,
         "type": "interval"
        }
       ],
-      "structure": "55 min easy at HR zone 2",
+      "structure": "85 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
@@ -1931,46 +1831,26 @@
       "hard_or_long": true,
       "key": "20280311-bike",
       "km": null,
-      "minutes": 125,
+      "minutes": 155,
       "pace": null,
       "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 7500,
+        "time_s": 9300,
         "type": "interval"
        }
       ],
-      "structure": "125 min long at HR zone 2",
+      "structure": "155 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
-     },
-     {
-      "date": "2028-03-12",
-      "hard_or_long": false,
-      "key": "20280312-bike",
-      "km": null,
-      "minutes": 55,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "hr_zone": 2,
-        "time_s": 3300,
-        "type": "interval"
-       }
-      ],
-      "structure": "55 min easy at HR zone 2",
-      "target": "HR zone 2",
-      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": 125,
-      "planned_min": 290,
+      "long_min": 155,
+      "planned_min": 295,
       "target_min": 295
      }
     },
@@ -2079,12 +1959,12 @@
   ],
   "what_if": [
    {
-    "delta_peak": 0.0,
-    "delta_peak_long": 0.0,
+    "delta_peak": -5.0,
+    "delta_peak_long": -15.0,
     "goal_time": "3:33:45",
     "invariants_ok": true,
-    "peak": 420.0,
-    "peak_long": 185.0,
+    "peak": 415.0,
+    "peak_long": 210.0,
     "quality": 1,
     "unit": "min",
     "variant": "goal_minus_5pct",
@@ -2094,11 +1974,11 @@
    },
    {
     "delta_peak": 0.0,
-    "delta_peak_long": 0.0,
+    "delta_peak_long": 10.0,
     "goal_time": "3:56:15",
     "invariants_ok": true,
     "peak": 420.0,
-    "peak_long": 185.0,
+    "peak_long": 235.0,
     "quality": 1,
     "unit": "min",
     "variant": "goal_plus_5pct",
@@ -2107,12 +1987,12 @@
     "warnings_removed": []
    },
    {
-    "delta_peak": -10.0,
+    "delta_peak": 0.0,
     "delta_peak_long": 0.0,
     "goal_time": "3:45:00",
     "invariants_ok": true,
-    "peak": 410.0,
-    "peak_long": 185.0,
+    "peak": 420.0,
+    "peak_long": 225.0,
     "quality": 0,
     "unit": "min",
     "variant": "bike_quality_0",
@@ -2121,19 +2001,18 @@
     "warnings_removed": []
    },
    {
-    "delta_peak": -5.0,
+    "delta_peak": 0.0,
     "delta_peak_long": 0.0,
     "goal_time": "3:45:00",
     "invariants_ok": true,
-    "peak": 415.0,
-    "peak_long": 185.0,
+    "peak": 420.0,
+    "peak_long": 225.0,
     "quality": 2,
     "unit": "min",
     "variant": "bike_quality_2",
     "verdict": "feasible",
     "warnings_added": [
-     "quality_too_small",
-     "volume_capped"
+     "quality_shortened"
     ],
     "warnings_removed": []
    }

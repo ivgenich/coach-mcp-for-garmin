@@ -955,5 +955,122 @@ class ReReviewRepros120(unittest.TestCase):
         self.assertGreaterEqual(longest, 3000)   # the long swims still grow to the peak (no collapse)
 
 
+
+# --- 1.2.0 app test: bike and triathlon plans that never built up --------------------------------------------
+
+APP_TODAY = D(2027, 11, 28)   # a Sunday: week 1 starts tomorrow
+
+
+def _w1_calendar(*items):
+    """Calendar sessions of the week after APP_TODAY: (weekday, sport, minutes, hard, long)."""
+    w1 = APP_TODAY + dt.timedelta(days=1)
+    return tuple(pe.FixedSession(w1 + dt.timedelta(days=d), sp, hard, long, mins) for d, sp, mins, hard, long in items)
+
+
+class AppTest120(unittest.TestCase):
+    """Fictional athletes with the shapes the 1.2.0 app test found on a real account: a week 1 the calendar fills
+    (four runs, a ride and two swims), a longest ride already past 0.45 of the week, swims of about 5 km a week."""
+    TODAY = APP_TODAY
+    CAL = _w1_calendar((0, "run", 95.0, False, True), (1, "bike", 60.0, False, False), (1, "swim", None, False, True),
+                       (2, "run", 85.0, False, True), (3, "swim", None, False, True), (4, "run", 150.0, False, True),
+                       (5, "run", 40.0, False, False))
+    BIKE = pe.PlanInputs(race_date=D(2028, 4, 30), sport="bike", race_distance="custom", distance_m=110000.0,
+                         plan_sports=("bike",), bike_days=(1, 3, 5), long_ride_day=5)
+
+    def bike_plan(self, **kw):
+        snap = pb.sample_snapshot(self.TODAY, [0.0, 4.6, 5.2, 3.6, 5.3, 2.8, 4.3, 4.0], 3.0, ftp_w=230, loads={},
+                                  fixed=self.CAL)
+        return pe.build_plan(dataclasses.replace(self.BIKE, **kw), snap, what_if_runs=False)
+
+    def tri_plan(self):
+        cal = _w1_calendar((1, "swim", None, True, True), (3, "swim", None, False, True), (2, "run", 80.0, False, True))
+        snap = pm.sample_snapshot(self.TODAY, [30, 34, 29, 36, 25, 33, 37, 32], [4.0, 4.6, 3.4, 5.0, 2.7, 4.1, 4.3, 3.9],
+                                  [3000, 4200, 5200, 4400, 3600, 4900, 5100, 4600], fixed=cal)
+        inputs = pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3")
+        return pe.build_plan(inputs, snap, what_if_runs=False)
+
+    def test_a_week_one_the_calendar_fills_does_not_set_every_week_after(self):
+        # the calendar took a ride day and left less than one easy ride: week 1 placed well under its target, and
+        # every week after grew from it (one long ride a week for the whole plan, no quality ride)
+        plan = self.bike_plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        normal = [w["sports"]["bike"] for w in plan["weeks"] if w["kind"] == "normal"]
+        v0 = plan["start"]["bike_min0"]
+        self.assertGreater(max(b["planned_min"] for b in normal), 1.3 * v0)
+        self.assertLess(normal[0]["planned_min"], 0.7 * normal[0]["target_min"])   # the gutted week 1 stays
+        builds = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] == "build"]
+        self.assertTrue(all(any(s["role"] in pb.QUALITY_ROLES for s in w["sessions"]) for w in builds))
+
+    def test_the_long_ride_builds_toward_the_event(self):
+        plan = self.bike_plan()
+        longest = plan["start"]["longest_ride_8w_min"]
+        longs = [w["sports"]["bike"]["long_min"] for w in plan["weeks"] if w["kind"] == "normal"]
+        self.assertGreaterEqual(max(x for x in longs if x), longest + 40)
+        self.assertLessEqual(max(x for x in longs if x), plan["race"]["event_minutes"])
+        for w in plan["weeks"]:   # rule 3: 20 min a week at most, and within 0.60 of the week
+            b = w["sports"]["bike"]
+            if w["kind"] == "normal" and b["long_min"]:
+                self.assertLessEqual(b["long_min"], max(0.60 * b["target_min"], longest) + 5)
+
+    def test_three_ride_days_full_of_hard_rides_say_so(self):
+        plan = self.bike_plan()
+        capped = [w for w in plan["warnings"] if w["id"] == "volume_capped" and "every ride day" in w["detail"]]
+        self.assertTrue(capped)
+        self.assertIn("quality_shortened", {w["id"] for w in plan["warnings"]})
+
+    def test_a_triathlon_swims_near_its_history_with_quality(self):
+        plan = self.tri_plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertIn("quality_said", plan["invariants"]["checked"])
+        v0 = plan["start"]["swim_m0"]
+        normal = [w for w in plan["weeks"] if w["kind"] == "normal"][1:]
+        self.assertGreaterEqual(min(w["sports"]["swim"]["planned"] for w in normal), 0.78 * v0)
+        builds = [w for w in normal if w["phase"] in ("build", "peak")]
+        self.assertTrue(any(s.get("sport") == "swim" and s["role"] == "threshold" for w in builds for s in w["sessions"]))
+
+    def test_a_triathlon_says_what_holds_its_ceilings_and_its_brick_weeks(self):
+        plan = self.tri_plan()
+        capped = {w["detail"].split(" held")[0]: w["detail"] for w in plan["warnings"] if w["id"] == "peak_capped"}
+        self.assertTrue(capped)
+        for detail in capped.values():
+            self.assertIn("70.3 preset", detail)
+            self.assertNotIn("the larger of", detail)
+        bricks = next(w for w in plan["warnings"] if w["id"] == "brick_run_quality")
+        mp = plan["_check"]["multi"]
+        for start in bricks["dates"]:
+            week = next(w for w in plan["weeks"] if w["start"] == start)
+            self.assertFalse(any(s.get("sport") == "run" and s["role"] in pe.QUALITY_ROLES for s in week["sessions"]))
+            self.assertIn(D.fromisoformat(start), mp.layout.brick_min)
+
+    def test_quality_said_fails_a_week_without_quality_and_no_word(self):
+        plan = self.tri_plan()
+        mp = plan["_check"]["multi"]
+        self.assertTrue(pm.quality_said(mp, plan["_check"]["weeks"], plan["warnings"])["ok"])
+        mp.layout.brick_weeks.clear()
+        silent = pm.quality_said(mp, plan["_check"]["weeks"],
+                                 [w for w in plan["warnings"] if w["id"] != "brick_run_quality"])
+        self.assertFalse(silent["ok"])
+        self.assertIn("no run quality session", silent["detail"])
+
+    def test_growth_cap_fails_a_plan_that_never_reaches_its_start(self):
+        weeks = [pe.Week(n, D(2028, 1, 3) + dt.timedelta(days=7 * n), "build", "normal") for n in range(1, 7)]
+        normals = [(w, 180.0, True) for w in weeks]
+        problems = pe.stalled_weeks(normals, 240.0, 420.0, [], "min", lambda w: False)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("never reach the start", problems[0])
+        said = [{"id": "volume_capped", "dates": [w.start.isoformat()]} for w in weeks]
+        self.assertEqual(pe.stalled_weeks(normals, 240.0, 420.0, said, "min", lambda w: False), [])
+        self.assertEqual(pe.stalled_weeks([(w, 220.0, True) for w in weeks], 240.0, 420.0, [], "min",
+                                          lambda w: False), [])   # 0.9 x the start reached
+        self.assertEqual(pe.stalled_weeks(normals[:3], 240.0, 420.0, [], "min", lambda w: False), [])
+
+    def test_the_calendar_shows_in_the_preview(self):
+        snap = pb.sample_snapshot(self.TODAY, [4.0] * 8, 2.5, ftp_w=210, fixed=self.CAL)
+        rows = pt.calendar_window(snap, self.TODAY)
+        self.assertEqual(len(rows), len(self.CAL))
+        self.assertEqual(rows[0], {"date": "2027-11-29", "sport": "run", "minutes": 95, "hard": False, "long": True})
+        self.assertEqual(pt.calendar_window(snap, self.TODAY + dt.timedelta(days=14)), [])
+
+
 if __name__ == "__main__":
     unittest.main()
