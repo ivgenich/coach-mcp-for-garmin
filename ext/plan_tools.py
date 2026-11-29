@@ -1009,6 +1009,16 @@ def window(plan: Mapping[str, Any], today: dt.date) -> List[Dict[str, Any]]:
     return out
 
 
+def calendar_window(snap: pe.Snapshot, today: dt.date) -> List[Dict[str, Any]]:
+    """The calendar's own sessions of the next 2 x WINDOW_DAYS days (1.2.0 app test): the plan works around them
+    and its load cap counts them, but its weeks list only its own sessions, so a week the calendar fills looked
+    gutted with no reason shown. Date, sport, minutes (null: unknown), hard, long; never a workout name."""
+    last = today + dt.timedelta(days=2 * WINDOW_DAYS - 1)
+    return [{"date": f.date.isoformat(), "sport": f.sport,
+             "minutes": int(round(f.minutes)) if f.minutes is not None else None, "hard": f.hard, "long": f.long}
+            for f in sorted(snap.fixed, key=lambda f: (f.date, f.sport)) if not f.own and today <= f.date <= last]
+
+
 def with_dto_checks(answer: Dict[str, Any], lt_speed: Optional[float], ftp_w: Optional[int] = None) -> Dict[str, Any]:
     checks = plan_dto.check_plan(answer, lt_speed, ftp_w)
     inv = dict(answer.get("invariants") or {})
@@ -1216,6 +1226,7 @@ class PlanService:
         if self.commit_hook is not None:
             answer["commit"] = await asyncio.to_thread(self._commit, answer, snap, saved, today, days, profile)
         answer = _slim(answer)
+        answer["calendar"] = calendar_window(snap, today)   # answered, never stored
         answer["note"] = NOTE + (" " + NOTE_NOT_SAVED.format(why=saved["why"]) if saved.get("why") else "")
         if saved.get("proposed"):
             answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
