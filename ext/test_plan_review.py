@@ -397,6 +397,13 @@ class Accept(unittest.TestCase):
         for key, s in old.items():
             if s["date"] <= today.isoformat() or s["role"] not in ("easy", "long", "strides"):
                 self.assertEqual(now[key], s)
+            elif s["role"] == "long":
+                # the km stay unless the long run no longer fits 3 h at the slower band's slow edge: then it fits
+                edge = now[key]["steps"][0]["speed_mps"][0]
+                pace = max(1000 / edge, round(1000 / edge))
+                self.assertLessEqual(now[key]["km"] * pace, 10800 + 1e-6)
+                self.assertEqual(now[key]["km"], s["km"] if s["km"] * pace <= 10800 else int(10800 / pace * 10) / 10)
+                self.assertLess(now[key]["steps"][0]["speed_mps"][1], s["steps"][0]["speed_mps"][1])
             else:
                 # strides: the jog between them is shorter at the slower easy pace
                 self.assertLessEqual(now[key]["km"], s["km"])
@@ -419,6 +426,24 @@ class Accept(unittest.TestCase):
                 mid = sum(s["steps"][0]["speed_mps"]) / 2
                 self.assertLessEqual(s["km"] * 1000 / mid, pe.RULES["easy_max_min"] * 60 + 1e-6, s)
         self.assertLess(self.sessions(new)[later[0]["key"]]["km"], 14.0)
+        self.assertEqual(pr.no_raise(stored, new, today), [])
+
+    def test_a_slower_band_keeps_the_long_run_within_its_time_cap(self):
+        # 1.2.0 app test: A4 kept the long run's km, so at the slower band's slow edge it could run over long_max_s
+        # (3 h for a marathon): a long run that fit 3 h at the stored band is shortened to fit at the slower one
+        today = dt.date(2027, 12, 8)
+        stored = copy.deepcopy(self.stored)
+        later = [s for w in stored["weeks"] for s in w["sessions"] if s["role"] == "long" and s["date"] > today.isoformat()]
+        slow = pr._bands(stored)["long"][0]
+        later[0]["km"] = int(10800 * slow / 100) / 10   # 3 h at the stored slow edge, 100 m down
+        new, _acc, _ref, applied = pr.apply_changes(
+            stored, [self.change("c" + "4" * 16, {"op": "easy_band", "slowdown": 0.05}, kind="easy_band")], today)
+        self.assertEqual(applied, ["c" + "4" * 16])
+        for s in self.sessions(new).values():
+            if s["role"] == "long" and s["date"] > today.isoformat():
+                edge = s["steps"][0]["speed_mps"][0]
+                self.assertLessEqual(s["km"] * max(1000 / edge, round(1000 / edge)), 10800 + 1e-6, s)
+        self.assertLess(self.sessions(new)[later[0]["key"]]["km"], later[0]["km"])
         self.assertEqual(pr.no_raise(stored, new, today), [])
 
     def test_a_shorter_long_run_keeps_the_step_and_too_short_is_refused(self):

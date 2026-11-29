@@ -1219,17 +1219,22 @@ class Context:
         return self.fixed_hard(day) or day == self.inputs.race_date or self.b_race_on(day) is not None
 
 
-def long_time_cap(paces: Paces, rules: Mapping[str, Any]) -> Optional[Meters]:
+def long_time_cap(paces: Paces, rules: Mapping[str, Any], slowdown: float = 0.0) -> Optional[Meters]:
     """long_max_s (3 h; a 10K 1:45, a 5K 1:30) at the long band's slow edge: the slower of 0.70 x LT and the
     slow edge of the band the plan shows (the marathon prediction may anchor it, MP may hold its fast end), at
     that pace or at the pace as shown (whole seconds per km), whichever is slower. So a long run fits its cap
     when run at the slow edge the answer shows (1.2.0 app test: a 10K's 17.7 km at an anchored 6:04/km was
     1:47, over 1:45, as the cap read 0.70 x LT, 5:57/km). From the LT speed even when the band itself is
-    outside the speed limits (a slow runner keeps the cap). None without an LT speed. (plan_review's A4
-    slowdown slows a plan's bands later and keeps its distances.)"""
-    if paces.lt is None:
+    outside the speed limits (a slow runner keeps the cap). None without an LT speed. `slowdown`: the plan's
+    easy_band_slowdown (plan_review A4), whose long band the answer shows that much slower: the cap reads that
+    slow edge, so a long run fits long_max_s at the band shown (1.2.0 app test: A4 kept the long run's km and
+    its minutes at the slower band's slow edge went over the cap)."""
+    lt = paces.lt
+    if lt is None:
         return None
-    slow = paces.lt * float(rules["bands_of_lt"]["long"][0])
+    if slowdown:
+        paces = Paces(lt, paces.mp, paces.rules, slowdown, paces.anchored, paces.mp_estimate)
+    slow = lt * float(rules["bands_of_lt"]["long"][0])
     raw = paces.raw_band("long")
     if raw is not None:
         slow = min(slow, raw[0])
@@ -1250,7 +1255,7 @@ def long_cap(ctx: Context, target: Meters, last_long: Meters, step: Optional[flo
     step_m = float(r["long_step_m"]) if step is None else step
     caps = [max(ctx.inputs.long_share * target, ctx.longest), last_long + step_m,
             max_long_m(ctx)]
-    t = long_time_cap(ctx.paces, r)
+    t = long_time_cap(ctx.paces, r, ctx.inputs.easy_band_slowdown)
     if t is not None:
         caps.append(t)
     return Meters(min(caps))
@@ -4124,7 +4129,7 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
     ceiling, _biggest = plan_ceiling(ctx, rules)
     step = float(rules["long_step_m"])
     days_late = int(rules["late_long_days"])
-    t_cap = long_time_cap(paces, rules)
+    t_cap = long_time_cap(paces, rules, ctx.inputs.easy_band_slowdown)
     # Recomputed here, not taken from the engine's own bookkeeping: the km the weeks grow from (min of the
     # target and what was placed plus the blocked days' share), and the long run the 2 km step counts from.
     last_normal = float(ctx.km0)
@@ -4559,7 +4564,8 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     paces = ctx.paces
     if inputs.easy_band_slowdown:
         # Stage 4 (plan_review A4): the easy and long runs keep their planned distances, only their pace band
-        # (and so their minutes) is slower in the answer and the workouts; every rule above ran on the plan's bands.
+        # (and so their minutes) is slower in the answer and the workouts; every rule above ran on the plan's bands,
+        # but the long run's time cap (long_time_cap) on the slower band's slow edge.
         paces = Paces(ctx.paces.lt, ctx.paces.mp, rules, inputs.easy_band_slowdown, ctx.paces.anchored,
                       ctx.paces.mp_estimate)
         paces.mp_label = ctx.paces.mp_label

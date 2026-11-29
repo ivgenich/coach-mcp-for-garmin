@@ -328,6 +328,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     names every speed and its source (recent activities or assumed). A swim plan with no threshold and no
     recorded swim time (minutes at an assumed 2:23/100 m) has the assumption `swim_speed_assumed`, and brick runs
     measured at the fallback jog pace `brick_pace_assumed`. G13-G16 change only in the `race_estimate` text.
+  - `plan_review` A4 (easy and long bands 3% slower) kept every long run's km, so a long run that fit its time
+    cap at the plan's band ran over it at the slower one (a marathon's 26.8 km at 7:04/km: 3:09 for a 3 h cap).
+    A4 now shortens such a long run to fit `long_max_s` at the slower band's slow edge, and a plan rebuilt with
+    `easy_band_slowdown` caps its long runs there too (`long_time_cap`). No golden plan has a slowdown.
 
 ## [1.1.3] - 2026-11-29
 

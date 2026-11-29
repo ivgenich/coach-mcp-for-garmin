@@ -715,6 +715,22 @@ def _make_easy(body: Dict[str, Any], week: Dict[str, Any], s: Dict[str, Any]) ->
     _totals(week)
 
 
+def _long_time_cap(body: Mapping[str, Any], paces: pe.Paces) -> Optional[float]:
+    """The longest long run (m, 100 m down) whose minutes at the slow edge of `paces`' long band, as the answer
+    shows it (whole seconds per km), stay within the plan's long_max_s (3 h; a 10K 1:45, a 5K 1:30): plan_engine's
+    long_time_cap on the stored bands. None without a long band."""
+    band = paces.band("long")
+    if band is None or band[0] <= 0:
+        return None
+    try:
+        rules = pe.rules_for(pe.RULES, inputs_from_echo(body.get("inputs") or {}))
+    except (KeyError, TypeError, ValueError):
+        rules = pe.RULES
+    slow = float(band[0])
+    pace_s = max(1000.0 / slow, float(round(1000.0 / slow)))
+    return _floor_m(float(rules["long_max_s"]) * 1000.0 / pace_s)
+
+
 def _slow_down(body: Dict[str, Any], slowdown: float, today: dt.date) -> bool:
     inputs = body.setdefault("inputs", {})
     current = float(inputs.get("easy_band_slowdown") or 0.0)
@@ -726,12 +742,15 @@ def _slow_down(body: Dict[str, Any], slowdown: float, today: dt.date) -> bool:
     # An easy run stays under easy_max_min at the slower band (plan_engine's own cap), so the daily report
     # still reads it as easy, not long.
     cap = _floor_m(mid * float(pe.RULES["easy_max_min"]) * 60.0) if mid is not None else None
+    long_cap = _long_time_cap(body, paces)
     for w in _weeks(body):
         for s in _runs(w):
             if str(s["date"]) > today.isoformat() and s.get("role") in ("easy", "strides", "long"):
                 meters = float(s.get("km") or 0.0) * 1000.0
                 if s.get("role") == "easy" and cap is not None and meters > cap:
                     meters = cap
+                if s.get("role") == "long" and long_cap is not None and meters > long_cap:
+                    meters = long_cap
                 new = _remake(s, str(s["role"]), meters, paces)
                 if s.get("role") == "strides":
                     # the timed jogs cover less ground at the slower band and the easy part is rounded down to

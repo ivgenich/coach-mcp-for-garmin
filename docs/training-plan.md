@@ -1195,7 +1195,7 @@ km.
 | A2 | HRV down (7-day average 5 ms or more under the 28-day) or 3 or more nights under 6 h (`get_weekly_status` flags) | next week becomes a deload: 0.78 x this week's planned km |
 | A2 | Garmin's ACWR above 1.3 together with a mean easy-run RPE of 6 or more | the same deload; ACWR alone never triggers a change, and beside HRV or nights it is listed in `evidence.also` |
 | A3 | the week's long run missed | next week's long run at most the missed length; later long runs keep the 2 km step from it |
-| A4 | mean easy-run RPE 6 or more in this week and the week before | easy and long pace bands 3% slower (strides keep their distance; a plan of runs only), and next week's km 10% lower than in the version reviewed |
+| A4 | mean easy-run RPE 6 or more in this week and the week before | easy and long pace bands 3% slower (strides keep their distance; a long run that no longer fits `long_max_s` at the slower band's slow edge is shortened to fit, as a plan rebuilt with `easy_band_slowdown` caps it; a plan of runs only), and next week's km 10% lower than in the version reviewed |
 | A5 | a quality session run 2% or more above its planned average speed at RPE 5 or less | advice only: a threshold retest (no session changes) |
 | A6 | pain 4 or more, or sharp pain | next week holds this week's km and its quality sessions become easy runs, with the fixed text "see a physiotherapist or doctor"; when there is nothing to hold or drop (or no next week), that advice alone (`pain_advice`, no edit) |
 | A7 | a missed week (no due km done) | next week at most 1.10 x the km of the last week that was done |

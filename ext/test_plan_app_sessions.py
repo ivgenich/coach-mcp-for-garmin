@@ -93,6 +93,21 @@ class LongRunFitsItsTimeCapAtTheSlowEdge(unittest.TestCase):
         self.assertAlmostEqual(float(pe.long_time_cap(paces, pe.RULES)), 10800 * 4.0 * 0.70, delta=1.0)
         self.assertIsNone(pe.long_time_cap(pe.Paces(None, None, pe.RULES), pe.RULES))
 
+    def test_a_slower_band_from_plan_review_a4_shortens_the_long_run_to_the_cap(self):
+        # plan_review A4 (easy_band_slowdown) shows the long band 5% slower and kept the long run's km: the 10K's
+        # 17.3 km at the slower slow edge (6:23/km) was 1:50, over 1:45. The rebuild caps it at that edge.
+        snap = _runner((50, 54, 52, 56, 53, 55, 54, 56), 18.0, 4.0,
+                       (("marathon", 3 * 3600 + 30 * 60), ("10k", 42 * 60 + 30), ("5k", 20 * 60 + 30)))
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="10k", goal_time_s=42 * 60)
+        plain = _long_runs(pe.build_plan(inputs, snap, what_if_runs=False))
+        plan = pe.build_plan(dataclasses.replace(inputs, easy_band_slowdown=0.05), snap, what_if_runs=False)
+        longs = _long_runs(plan)
+        self.assertEqual({s["pace"].split("-")[1] for s in longs}, {"6:23"})
+        for s in longs:
+            self.assertLessEqual(_slow_edge_s(s), 6300, s)
+        self.assertLess(max(s["km"] for s in longs), max(s["km"] for s in plain))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
+
 
 def _golden(name):
     return pe.build_plan(GOLDEN[name]["inputs"], GOLDEN[name]["snapshot"], what_if_runs=False)
