@@ -260,7 +260,7 @@
     "dates": [
      "2028-01-16"
     ],
-    "detail": "the long run is held at 18.3 km around a B race; the km are not made up",
+    "detail": "the long run is held at 18.3 km, 12 days before the half-distance triathlon B race on 2028-01-28; the km are not made up",
     "id": "b_race_capped"
    },
    {
@@ -274,14 +274,14 @@
     "dates": [
      "2028-01-23"
     ],
-    "detail": "the long run is held at 18.3 km around a B race; the km are not made up",
+    "detail": "the long run is held at 18.3 km, 5 days before the half-distance triathlon B race on 2028-01-28; the km are not made up",
     "id": "b_race_capped"
    },
    {
     "dates": [
      "2028-02-06"
     ],
-    "detail": "the long run is held at 13.7 km around a B race; the km are not made up",
+    "detail": "the long run is held at 13.7 km, the first long run after the half-distance triathlon B race on 2028-01-28; the km are not made up",
     "id": "b_race_capped"
    },
    {

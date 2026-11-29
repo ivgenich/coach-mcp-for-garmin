@@ -11,6 +11,9 @@ kept as a regression test. Standard library only; fictional numbers.
 5. A swim plan's week 1 had no Tuesday or Thursday swim: the athlete's club swims were on the Garmin calendar
    those days (fixed sessions the plan keeps and plans around, as documented), but the warning that dropped the
    threshold swim did not say so. It now names the calendar's swims.
+6. A 10K plan with a bike B race (13 Feb) and a swim B race (31 Jan) held its long runs of 31 Jan and 7 Feb
+   "around a B race": the bike race's rule 7 (5-13 days before it), correct, since a swim B race shapes no run
+   (D5); the warning now names the B race it holds the long run for.
 """
 
 from __future__ import annotations
@@ -202,6 +205,34 @@ class CalendarSwimsTakeTheirDays(unittest.TestCase):
         self.assertTrue(dropped)
         self.assertIn(f"swims on the calendar on {tue.isoformat()}, {thu.isoformat()} take those days", dropped[0]["detail"])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
+
+
+class BRaceCapNamesItsRace(unittest.TestCase):
+    def _plan(self, b_races):
+        case = GOLDEN["G7"]
+        return pe.build_plan(dataclasses.replace(case["inputs"], b_races=b_races), case["snapshot"],
+                             what_if_runs=False)
+
+    def test_a_swim_b_race_never_holds_a_long_run_and_the_bike_race_is_named(self):
+        bike, swim = pe.BRace(D(2028, 2, 6), "bike"), pe.BRace(D(2028, 1, 23), "swim")
+        both = self._plan((bike, swim))
+        capped = [w for w in both["warnings"] if w["id"] == "b_race_capped"]
+        self.assertTrue(capped)
+        for w in capped:
+            self.assertIn("bike B race on 2028-02-06", w["detail"])
+            self.assertNotIn("swim", w["detail"])
+        before = [w for w in capped if "days before" in w["detail"]]
+        self.assertTrue(before)
+        for w in before:
+            days = (D(2028, 2, 6) - D.fromisoformat(w["dates"][0])).days
+            self.assertTrue(5 <= days <= 13)
+            self.assertIn(f", {days} days before the bike B race", w["detail"])
+        # the swim B race alone shapes no run: the long runs are the plan's without a B race
+        alone, none = self._plan((swim,)), self._plan(())
+        self.assertNotIn("b_race_capped", [w["id"] for w in alone["warnings"]])
+        self.assertIn("b_race_other_sport", [w["id"] for w in alone["warnings"]])
+        self.assertEqual([(s["date"], s["km"]) for s in _long_runs(alone)],
+                         [(s["date"], s["km"]) for s in _long_runs(none)])
 
 
 if __name__ == "__main__":

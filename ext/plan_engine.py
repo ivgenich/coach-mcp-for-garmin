@@ -1339,6 +1339,35 @@ def b_long_limit(ctx: Context, day: dt.date, weeks: Optional[Sequence[Week]] = N
     return limit, soon
 
 
+B_KIND_TEXT = {"tri_full": "full-distance triathlon", "tri_half": "half-distance triathlon",
+               "tri_olympic": "olympic triathlon", "tri_sprint": "sprint triathlon", "run": "run", "bike": "bike",
+               "swim": "swim"}
+
+
+def b_long_reason(ctx: Context, day: dt.date) -> str:
+    """The B race rule 7 holds a long run on `day` for, as warning text ("6 days before the bike B race on
+    2027-02-13", "the first long run after the run B race on 2028-02-06"): of the B races that limit the day
+    (b_long_limit's windows), the one with the smaller share of the peak; "" when none does. 1.2.0 app test: a 10K
+    plan's long runs 13 and 6 days before its bike B race read "held around a B race" beside a swim B race (not
+    planned around, D5), and were taken for the swim race's."""
+    br = ctx.rules["b_race"]
+    lo, hi = (int(x) for x in br["long_before_days"])
+    best: Optional[Tuple[float, str]] = None
+    for bw in ctx.windows:
+        b = bw.race
+        before = (b.date - day).days
+        what = f"{B_KIND_TEXT.get(b.kind, b.kind)} B race on {b.date.isoformat()}"
+        if lo <= before <= hi:
+            f, text = float(br["long_before_of_peak"]), f"{before} days before the {what}"
+        elif before < 0 and day <= b_first_long_day(ctx, bw) + dt.timedelta(days=1):
+            f, text = float(br["long_after_of_peak"][b.kind]), f"the first long run after the {what}"
+        else:
+            continue
+        if best is None or f < best[0]:
+            best = (f, text)
+    return best[1] if best is not None else ""
+
+
 def easy_cap(paces: Paces, rules: Mapping[str, Any]) -> Meters:
     """The longest easy run: 14 km, or 74 minutes at the middle of the easy band when that is shorter."""
     cap = float(rules["easy_max_km"]) * 1000.0
@@ -1783,7 +1812,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
                 "id": "b_race_capped", "dates": [long_day.isoformat()],
                 "detail": (f"the long run is an easy run: under {r['b_race']['long_after_min_days'][soon.kind]} days "
                            f"after the B race on {soon.date.isoformat()}") if soon is not None and not dropped else
-                          f"the long run is held at {km(new_m)} km around a B race; the km are not made up"
+                          f"the long run is held at {km(new_m)} km, "
+                          f"{b_long_reason(ctx, long_day) or 'around a B race'}; the km are not made up"
                           if not dropped else
                           f"no long run: around the B race it would be under {km(r['easy_min_km'] * 1000.0)} km; "
                           f"the km it loses are not made up"})

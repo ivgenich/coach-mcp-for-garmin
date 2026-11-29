@@ -292,6 +292,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     those days: fixed sessions the plan keeps, as documented) said only "no open swim day" when it dropped the
     threshold swim. `long_swim_dropped` and `swim_quality_dropped` now name the calendar's swims that take the
     week's swim days. No golden plan has either warning.
+  - A 10K plan with a bike B race on 13 Feb and a swim B race on 31 Jan held its long runs of 31 Jan and 7 Feb at
+    12.3 km "around a B race". That was the bike race's rule 7 (5-13 days before it), as documented: a swim B
+    race shapes no run. The run's `b_race_capped` warning now names the B race and how ("13 days before the bike
+    B race on 2027-02-13"). G1, G7 and G16 change only in that text.
 
 ## [1.1.3] - 2026-11-29
 
