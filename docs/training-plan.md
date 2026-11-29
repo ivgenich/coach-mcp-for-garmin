@@ -39,9 +39,9 @@ yes to its history question ([Docker](deploy-docker.md#history-search-and-traini
 
 The arguments are plain text: `race_date` (YYYY-MM-DD), `race_distance` (`5k`, `10k`, `half`, `marathon`,
 `custom`; [Plan rules v4](#plan-rules-v4)), `distance_km` (only for `custom`: 3 to 42.195), `goal_time`
-(H:MM:SS), `b_races` (`2027-02-05:tri_half,...`; kinds `tri_full`, `tri_half`, `run`), `run_days` and
-`rest_days` (`mon,tue,...`), `long_run_day`, `quality_per_week` (0-2), `max_long_km` (10-32; from 6 for a 5K,
-8 for a 10K; the distance's own cap also holds) and
+(H:MM:SS), `b_races` (`2027-02-05:tri_half,...`; kinds `tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`,
+`run`, `bike`, `swim`), `run_days` and `rest_days` (`mon,tue,...`), `long_run_day`, `quality_per_week` (0-2),
+`max_long_km` (10-32; from 6 for a 5K, 8 for a 10K; the distance's own cap also holds) and
 `blocked_dates` (YYYY-MM-DD dates with no run, separated by commas; a trip changes the verdict);
 `plan_preview` also takes `overrides` (a JSON list, see [Overrides](#overrides)),
 `plan_id` and `course_id` (the A race's course from `get_courses`, for [race pacing](#plan-rules-v3)). A bad
@@ -243,13 +243,20 @@ byte for byte the same).
 - **Long swim.** One continuous swim on `long_swim_day` (default Sunday; another swim day when it is not one).
   In a normal week at most the larger of 0.40 x the week and the longest swim of the last 8 weeks, the last
   normal week's long swim + 400 m, the race distance x 1.1, 4200 m and `max_long_swim_m` (1500-4200); never under
-  1500 m (a smaller week has none). Within 14 days of the race no long swim above 0.80 x the peak one.
+  1500 m (a smaller week has none). Within 14 days of the race no long swim above 0.80 x the peak one (judged
+  on the day the long swim is planned on: in a plan of several sports, its week layout's day).
 - **Pool.** `pool_length` is `25m`, `50m` or `25yd`; the default is the most common pool length of the recent
   pool swims, else 25 m (assumption `pool_length`). A 25 yd pool's sets are in yards (`structure` says `yd`) and
   each step's `distance_m` is metres, a multiple of 22.86 m per 25 yd, as Garmin takes them (step `distance_yd`
   too).
 - **Sessions** (`swim_days`, default Tuesday, Thursday, Saturday and Sunday minus the rest days; `swim_quality`
-  0-2 quality swims a week, default 2). Every swim is at least 1200 m with a warm-up and a cool-down:
+  0-2 quality swims a week, default 2). Every swim is at least 1200 m with a warm-up and a cool-down. The
+  week's metres are split evenly over its other swims (the long one at its target), but no easy, technique or
+  quality swim is longer than the long-swim cap (the race distance x 1.1, 4200 m and `max_long_swim_m`) or the
+  longest swim of the last 8 weeks, whichever is longer, and at least 1500 m, as easy runs stop at their limit:
+  with few swim days (a plan of several sports, a blocked day) the rest is not placed, and the week ends below
+  its target (warning `volume_capped`; its quality swims' dose caps are then shares of the metres it holds),
+  instead of one easy swim of up to three times the long swim:
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|
@@ -880,7 +887,7 @@ session's Garmin workout id (`plan_commit`) is only an extra link. Rules
   It completes as many sessions as it can and, among those ways, has as many on their
   own day as it can (same-day matches first), so a moved session never takes the run of a session done on its
   day when another run keeps the count. Each activity completes at most one session (an activity listed twice
-  counts once). On one day
+  counts once; a brick's multisport activity completes its ride and its run, below). On one day
   the bigger run (distance, then time) is offered first, so a warm-up jog before the long run does not make
   it partial; with two sessions on one day the long or quality one gets the run first, unless it is too
   short for it and a full run for the other (the two swap runs when each is a full run for the other's
@@ -904,6 +911,12 @@ session's Garmin workout id (`plan_commit`) is only an extra link. Rules
   settled each on its own; an activity of the sport of another session planned that day is that
   session's, never counted toward another session's `replaced`. A triathlon A race (sport `tri`) pairs
   with Garmin's multisport activity.
+- A brick recorded as one multisport activity (the watch's multisport or triathlon profile) settles the
+  brick's ride (`-bike`) and its run (`-brick`) together, those of them still without an activity of their
+  own: both link to that activity (from a day before to a day after, as any match), `partial` when it
+  lasted under 80% of their planned minutes together, otherwise `done`. When Garmin lists the activity's
+  legs (`childTypes`) they must include a ride for the ride and a run for the run. The weekly review counts
+  such a brick run as a run without a distance (its planned km when `done`, nothing when `partial`).
 
 ### Starting and stopping: plan_activate
 

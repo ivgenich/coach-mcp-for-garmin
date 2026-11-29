@@ -288,9 +288,10 @@ class Rules(unittest.TestCase):
     def test_a_quality_swim_left_alone_by_a_blocked_day_keeps_the_easy_share(self):
         # Hypothesis found it: a 400 m race, swims Monday and Saturday, one quality swim a week; the taper week's
         # Saturday is blocked, so its threshold swim (800 m of work in 2300 m) would be the week's only swim, 65%
-        # easy. It becomes a technique swim instead (warning swim_quality_downgraded).
+        # easy. It becomes a technique swim instead (warning swim_quality_downgraded). The longest recent swim is
+        # 3000 m, so the easy-swim cap (easy_cap_m) leaves the weeks' two 3000 m swims as they were.
         swims_done = tuple(pe.SwimActivity(D(2026, 9, 29) + dt.timedelta(days=7 * k + d), m, m * 0.8, True, 25.0)
-                           for k in range(8) for d, m in ((0, 1500.0), (2, 2000.0), (5, 2500.0)))
+                           for k in range(8) for d, m in ((0, 1500.0), (2, 1500.0), (5, 3000.0)))
         snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(), week_runs=(), longest_run_8w_m=None, lt_speed_mps=None,
                            vo2max=None, prediction_s=(), acwr=None, swims=swims_done)
         inputs = pe.PlanInputs(race_date=D(2027, 1, 25), sport="swim", race_distance="custom", distance_m=400.0,
@@ -303,6 +304,51 @@ class Rules(unittest.TestCase):
         warned = [x for x in plan["warnings"] if x["id"] == "swim_quality_downgraded"]
         self.assertEqual([x["dates"] for x in warned], [["2027-01-18"]])
         self.assertIn("threshold work would be over 30%", warned[0]["detail"])
+
+    def test_no_swim_longer_than_the_long_swim_cap_or_the_longest_recent_swim(self):
+        """Review 1.2.0 F2: with few swim days the rest of the week's metres went into one easy swim (4400 m beside a
+        1600 m long swim, longer than any recent swim) on the day of the long run. Swims now stop at easy_cap_m (the
+        long-swim cap or the longest recent swim, at least 1500 m); the rest is not placed (volume_capped)."""
+        import plan_multi as pm
+        snap = pm.sample_snapshot(D(2026, 11, 25), [35, 38, 36, 40, 37, 39, 38, 40], [6] * 8, [6000] * 8)
+        for preset in ("olympic", "70.3"):
+            with self.subTest(preset=preset):
+                inputs = pe.PlanInputs(race_date=D(2027, 6, 27), sport="tri", race_distance=preset, tri_preset=preset,
+                                       rest_days=(1,), run_days=(0, 2, 3, 4, 5, 6))
+                plan = pe.build_plan(inputs, snap, what_if_runs=False)
+                self.assert_ok(plan)
+                swims = [s for w in pe.plan_answer(plan)["weeks"] for s in w["sessions"] if s.get("sport") == "swim"]
+                longest = max(s["m"] for s in swims if s["role"] == "long")
+                others = [s for s in swims if s["role"] not in ("long", "race", "b_race")]
+                self.assertLessEqual(max(s["m"] for s in others), max(longest, 3000.0))   # recent swims: 3000 m
+                self.assertIn("volume_capped", {x["id"] for x in plan["warnings"]})
+        # A first-timer (no swim history) in a sprint: no swim over 1500 m in any week (a deload had one of 2300 m).
+        snap = pm.sample_snapshot(D(2026, 11, 25), [25] * 8, [3] * 8, [0] * 8)
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 6, 27), sport="tri", race_distance="sprint",
+                                           tri_preset="sprint", rest_days=(1,), run_days=(0, 2, 3, 4, 5, 6)),
+                             snap, what_if_runs=False)
+        self.assert_ok(plan)
+        swims = [s for w in pe.plan_answer(plan)["weeks"] for s in w["sessions"]
+                 if s.get("sport") == "swim" and s["role"] not in ("race", "b_race")]
+        self.assertLessEqual(max(s["m"] for s in swims), 1500)
+
+    def test_a_short_triathlon_plan_without_swim_history_holds_peak_long_timing(self):
+        """Review 1.2.0 F7: a 70.3 seven weeks out, no recorded swims: the long swim laid on a Tuesday 17 days out
+        is the peak, and the next 1500 m long swim, 10 days out, failed swim.peak_long_timing (no token): the planner
+        judged lateness on the preferred Sunday. It now judges it on the layout's day (planned_long_day)."""
+        import plan_multi as pm
+        snap = pm.sample_snapshot(D(2026, 11, 25), [25] * 8, [3] * 8, [0] * 8)
+        for preset in ("olympic", "70.3", "full"):
+            with self.subTest(preset=preset):
+                inputs = pe.PlanInputs(race_date=D(2027, 1, 15), sport="tri", race_distance=preset, tri_preset=preset)
+                plan = pe.build_plan(inputs, snap, what_if_runs=False)
+                self.assert_ok(plan)   # swim.peak_long_timing among them
+
+    def test_the_easy_swim_cap(self):
+        ctx = pe.build_plan(GOLDEN["G11"]["inputs"], GOLDEN["G11"]["snapshot"], what_if_runs=False)["_check"]["ctx"]
+        cap = plan_swim.long_cap_m(ctx)
+        self.assertEqual(plan_swim.easy_cap_m(ctx), max(cap, 1500.0))
+        self.assertEqual(plan_swim.easy_cap_m(ctx, cap + 700.0), cap + 700.0)
 
     def test_every_mutated_invariant_fails(self):
         plan = self.plan()

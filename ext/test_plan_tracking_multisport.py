@@ -143,6 +143,39 @@ class Matching(unittest.TestCase):
         out = links(sessions, [act(950, "2026-12-06", "running", 40, 10.0), act(951, "2026-12-06", "multi_sport", 155, 51.5)])
         self.assertEqual(out["20261206-race"], ("done", 951))
 
+    def test_a_brick_recorded_as_one_multisport_activity_settles_its_ride_and_run(self):
+        """Review 1.2.0 TW-3: it was ride `replaced` and brick run `missed`."""
+        for type_key in ("multi_sport", "multisport", "triathlon"):
+            with self.subTest(type_key=type_key):
+                out = links(tri_week(), [act(990, "2026-12-05", type_key, 175, 74.0)])
+                self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("done", 990), ("done", 990)))
+        # Partial by the two sessions' minutes together (170): under 80% (136) is partial, exactly 80% done.
+        out = links(tri_week(), [act(990, "2026-12-05", "multi_sport", 135)])
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("partial", 990), ("partial", 990)))
+        out = links(tri_week(), [act(990, "2026-12-05", "multi_sport", 136)])
+        self.assertEqual(out["20261205-brick"], ("done", 990))
+        # A day late, as any match.
+        out = links(tri_week(), [act(990, "2026-12-06", "multi_sport", 175)])
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("done_late", 990), ("done_late", 990)))
+        # Garmin's legs (childTypes) must hold a ride and a run; transitions are left out.
+        legs = dict(act(990, "2026-12-05", "multi_sport", 175), childIds=[1, 2, 3],
+                    childTypes=["cycling", "transition_v2", "running"])
+        self.assertEqual(links(tri_week(), [legs])["20261205-brick"], ("done", 990))
+        swim_bike = dict(legs, childTypes=["open_water_swimming", "transition_v2", "cycling"])
+        out = links(tri_week(), [swim_bike])
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("replaced", 990), ("missed", None)))
+
+    def test_a_multisport_activity_takes_only_the_brick_part_left_without_an_activity(self):
+        # The ride recorded on its own, the run with the multisport profile: the ride keeps its ride.
+        out = links(tri_week(), [act(505, "2026-12-05", "cycling", 150), act(990, "2026-12-05", "multi_sport", 20)])
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("done", 505), ("done", 990)))
+        # Both recorded on their own: the multisport activity (a second one that day) pairs with nothing.
+        out = links(tri_week(), tri_acts() + [act(990, "2026-12-05", "multi_sport", 175)])
+        self.assertEqual((out["20261205-bike"], out["20261205-brick"]), (("done", 505), ("done", 506)))
+        # A day without a brick: a multisport activity is not a ride or a run.
+        out = links([ses("20261201-run", "easy", 8.0, 48)], [act(990, "2026-12-01", "multi_sport", 60)])
+        self.assertEqual(out["20261201-run"], ("replaced", 990))
+
 
 class Clock:
     def __init__(self, now):

@@ -208,7 +208,8 @@ def week_facts(sessions: Sequence[Session], start: dt.date, links: Mapping[str, 
             counts["done" if status in DONE else "partial"] += 1
             aid = linked.get(s.key)
             run = runs.get(aid) if aid is not None else None
-            got = run.km if run is not None and run.km is not None else (s.km if status in DONE else 0.0)
+            km = _run_km(run)
+            got = km if km is not None else (s.km if status in DONE else 0.0)
             done += min(float(got), float(s.km))
         else:
             counts["missed" if status == "missed" else "replaced"] += 1
@@ -459,6 +460,12 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         swim["swim_threshold_s"] = float(echo["swim_threshold_s"])
     if echo.get("pool_length_m") is not None:
         swim["pool_length_m"] = float(echo["pool_length_m"])
+    # v4 (step D): the triathlon inputs, each echoed only when given
+    legs = echo.get("legs_m")
+    tri: Dict[str, Any] = {
+        "tri_preset": str(echo["tri_preset"]) if echo.get("tri_preset") is not None else None,
+        "legs_m": (float(legs[0]), float(legs[1]), float(legs[2])) if legs is not None else None,
+        "brick_day": pe.WEEKDAYS.index(str(echo["brick_day"])) if echo.get("brick_day") is not None else None}
     return pe.PlanInputs(
         race_date=dt.date.fromisoformat(str(echo["race_date"])), race_distance=str(echo["race_distance"]),
         goal_time_s=int(goal) if goal is not None else None,
@@ -478,7 +485,7 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         long_ride_day=pe.WEEKDAYS.index(str(echo["long_ride_day"])) if echo.get("long_ride_day") else None,
         bike_quality=int(echo["bike_quality"]) if echo.get("bike_quality") is not None else None,
         max_long_ride_min=float(echo["max_long_ride_min"]) if echo.get("max_long_ride_min") is not None else None,
-        **swim)
+        **swim, **tri)
 
 
 def _weeks(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -489,6 +496,14 @@ def _weeks(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:
 def _week_of(plan: Mapping[str, Any], start: str) -> Optional[Dict[str, Any]]:
     return next((w for w in _weeks(plan) if w.get("start") == start
                  or (str(w.get("start")) <= start <= str(w.get("end")) and w.get("kind") == "week0")), None)
+
+
+def _run_km(run: Optional[Run]) -> Optional[float]:
+    """A linked activity's km for a run session: None when not given or when the activity is not a run (v4: a
+    brick run linked to the multisport activity of its whole brick counts as a run without a distance)."""
+    if run is None or run.km is None or run.sport not in (None, "run"):
+        return None
+    return float(run.km)
 
 
 def _runs(week: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -508,7 +523,8 @@ def done_km(body: Mapping[str, Any], links: Mapping[str, Optional[str]],
             continue
         aid = (linked or {}).get(s.key)
         run = (runs or {}).get(aid) if aid is not None else None
-        got = run.km if run is not None and run.km is not None else (s.km if status in DONE else 0.0)
+        km = _run_km(run)
+        got = km if km is not None else (s.km if status in DONE else 0.0)
         out[s.key] = min(float(got), float(s.km))
     out.update(done_sport(body, links, linked, runs))   # v4: a ride's minutes, a swim's metres
     return out

@@ -494,6 +494,16 @@ def long_day_options(w: pe.Week, ctx: pe.Context) -> List[dt.date]:
     return sorted(days, key=lambda d: (abs((d - pref).days), -d.toordinal()))
 
 
+def planned_long_day(w: pe.Week, ctx: pe.Context) -> dt.date:
+    """The day week w's long swim is planned on, which decides whether it is late (within late_long_days of the
+    race): a multisport plan's layout day (fill_week places it there), else the first of long_day_options. With
+    the preferred day in its place, a 70.3 first-timer's long swim laid on a Tuesday 17 days out did not count
+    as the peak (its Sunday was 12 days out), and the next week's 1500 m long swim 10 days out was not held to
+    0.80 x that peak: swim.peak_long_timing failed and the plan got no token (review 1.2.0 F7)."""
+    laid: Optional[dt.date] = ctx.layout.swim_days(w)[0] if ctx.layout is not None else None
+    return laid if laid is not None else long_day_options(w, ctx)[0]
+
+
 def quality_kinds(weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
     """Each week's quality kinds (SWIM_RULES quality_mix, as the run's assign_quality)."""
     mix = swim_rules(ctx.rules)["quality_mix"]
@@ -517,14 +527,15 @@ def _window(ctx: pe.Context, day: dt.date) -> bool:
     return ctx.window_factor(day) is not None
 
 
-def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence[pe.Session] = ()
-              ) -> Tuple[float, int, float]:
+def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence[pe.Session] = (),
+              longest: float = 0.0) -> Tuple[float, int, float]:
     """Places week w's swims (its SportWeek's target and long target): the long swim on the first of its days that
     is open, outside a B window and not next to another hard swim; the quality swims on open days, earliest first,
     not next to a hard swim and at least last_quality_days_before_race before the race; easy swims on the other
     days. The week's volume is split evenly over its swims (the long one at its target), each at least
-    session_min_m (fewer swims in a small week: the easy ones go first). (volume counted as placed with the
-    blocked days' share, sessions, long swim metres) for assign_targets_for."""
+    session_min_m (fewer swims in a small week: the easy ones go first) and at most easy_cap_m(ctx, longest) (the
+    rest is not placed: warning volume_capped when the week ends short of its target). (volume counted as placed
+    with the blocked days' share, sessions, long swim metres) for assign_targets_for."""
     sr = swim_rules(ctx.rules)
     sw = w.volumes[SPORT]
     w.sessions = sorted(list(carried), key=lambda s: (s.date, s.key))
@@ -605,6 +616,14 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         plan[d] = "easy"
     n_other = sum(1 for r in plan.values() if r != "long")
     each = others / n_other if n_other else 0.0
+    # Few swim days: no swim longer than the plan's long swim may be (easy_cap_m); the rest is not placed, and the
+    # quality swims' dose caps are shares of the metres the week can hold instead of its target.
+    top = easy_cap_m(ctx, longest)
+    dose_of = float(sw.target)
+    capped = each > top + EPS
+    if capped:
+        each = top
+        dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + each * n_other)
     placed_long = 0.0
     for d in sorted(plan):
         q = plan[d]
@@ -612,14 +631,14 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         if role == "long":
             s = build_session(d, "long", long_m, ctx)
         else:
-            s = build_session(d, role, each, ctx, cap_m=float(sw.target) * float(sr["dose_caps"].get(role, 0.0)),
+            s = build_session(d, role, each, ctx, cap_m=dose_of * float(sr["dose_caps"].get(role, 0.0)),
                               short=q.endswith("_short"))
             if s is None and role in QUALITY_SWIMS:   # too small for the set: technique, else easy
                 hard.discard(d)
                 s = build_session(d, "technique", each, ctx) or build_session(d, "easy", each, ctx)
                 ctx.warnings.append({"id": "swim_quality_downgraded", "dates": [d.isoformat()], "detail": (
                     f"week {w.number}: the week is too small for the smallest {role} set (its dose cap "
-                    f"{int(float(sr['dose_caps'][role]) * 100)}% of {int(sw.target)} m, or the swim's "
+                    f"{int(float(sr['dose_caps'][role]) * 100)}% of {int(dose_of)} m, or the swim's "
                     f"{int(each)} m): " + (f"a {s.role} swim instead" if s is not None else "no swim"))})
             elif s is None:
                 s = build_session(d, "easy", each, ctx)
@@ -631,7 +650,12 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     _keep_easy_share(w, ctx, hard, each, carried)
     w.sessions.sort(key=lambda s: (s.date, s.key))
     got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost
-    return got, sum(1 for s in w.sessions if s.counts and s.sport == SPORT), placed_long
+    n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
+    if capped and got < float(sw.target) - 100.0 * max(1, n_got):   # short of the target beyond the rounding
+        ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
+                             "detail": f"week {w.number}: swims stop at {int(top)} m (the long-swim cap or the "
+                                       f"longest recent swim), so the week ends below its target"})
+    return got, n_got, placed_long
 
 
 def _keep_easy_share(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], each: float,
@@ -1011,6 +1035,14 @@ def long_cap_m(ctx: pe.Context) -> float:
                float(ctx.inputs.max_long_swim_m))
 
 
+def easy_cap_m(ctx: pe.Context, longest: float = 0.0) -> float:
+    """The longest easy, technique or quality swim of a planned week, as the run's easy runs stop at easy_max: the
+    long-swim cap (long_cap_m) or the longest recent swim (`longest`, the basis's longest_m), whichever is longer,
+    and at least long_min_m. Without it a week with few swim days put its metres into one easy swim longer than
+    any recent swim and up to three times the long swim (review 1.2.0 F2)."""
+    return max(long_cap_m(ctx), float(longest), float(swim_rules(ctx.rules)["long_min_m"]))
+
+
 def _history_weeks(history: Optional[Mapping[str, Any]], today: dt.date
                    ) -> Tuple[Dict[dt.date, pe.Week], List[pe.Session], Optional[Mapping[str, Any]]]:
     """A rebuilt plan's stored weeks that ended by today (start -> history Week), its sessions of today's week up to
@@ -1142,7 +1174,7 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             longs = [float(s.distance) for s in w.sessions if s.role == "long" and s.sport == SPORT]
             return got, len(w.sessions), max(longs, default=0.0)
         mine = [s for s in carried if w.start <= s.date <= w.end]
-        got, n_got, _long = fill_week(w, ctx, hard, mine)
+        got, n_got, _long = fill_week(w, ctx, hard, mine, start.longest)
         if w.volumes[SPORT].review_cap is not None:   # plan_review's cap: the weeks after grow from the week as cut
             got = max(0.0, got - pso.apply_review_cap(w, ctx, swim_ops(ctx, start)))
         enforce(w, ctx)   # rule 12: an ACWR cut is no shortfall, the weeks after grow from the volume before it
@@ -1151,7 +1183,7 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
 
     capped = pe.assign_targets_for(
         SPEC, weeks, rules, start=start.v0, ceiling=start.ceiling, longest=start.longest,
-        race_date=inputs.race_date, long_day=lambda w: long_day_options(w, ctx)[0],
+        race_date=inputs.race_date, long_day=lambda w: planned_long_day(w, ctx),
         long_limit=long_limit(ctx, start), window_factor=ctx.window_factor, place=place,
         late_days=int(sr["late_long_days"]), late_of_peak=float(sr["late_long_of_peak"]),
         new_step=float(sr["new_step_m"]) if start.new else None)
