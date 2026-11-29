@@ -1,0 +1,121 @@
+{
+ "_note": "Synthetic, in the shape of spike S1's read-back: a ride posted with % FTP targets and read back by id unchanged. Fictional ids and name.",
+ "estimatedDurationInSecs": 4500,
+ "sportType": {
+  "sportTypeId": 2,
+  "sportTypeKey": "cycling"
+ },
+ "workoutId": 900000001,
+ "workoutName": "Coach Sweet spot",
+ "workoutSegments": [
+  {
+   "segmentOrder": 1,
+   "sportType": {
+    "sportTypeId": 2,
+    "sportTypeKey": "cycling"
+   },
+   "workoutSteps": [
+    {
+     "endCondition": {
+      "conditionTypeId": 2,
+      "conditionTypeKey": "time"
+     },
+     "endConditionValue": 900.0,
+     "stepOrder": 1,
+     "stepType": {
+      "stepTypeId": 1,
+      "stepTypeKey": "warmup"
+     },
+     "targetType": {
+      "workoutTargetTypeId": 2,
+      "workoutTargetTypeKey": "power.zone"
+     },
+     "targetValueOne": 56.0,
+     "targetValueTwo": 75.0,
+     "targetValueUnit": {
+      "unitKey": "percent"
+     },
+     "type": "ExecutableStepDTO"
+    },
+    {
+     "endCondition": {
+      "conditionTypeId": 7,
+      "conditionTypeKey": "iterations"
+     },
+     "endConditionValue": 2.0,
+     "numberOfIterations": 2,
+     "smartRepeat": false,
+     "stepOrder": 2,
+     "stepType": {
+      "stepTypeId": 6,
+      "stepTypeKey": "repeat"
+     },
+     "type": "RepeatGroupDTO",
+     "workoutSteps": [
+      {
+       "endCondition": {
+        "conditionTypeId": 2,
+        "conditionTypeKey": "time"
+       },
+       "endConditionValue": 1200.0,
+       "stepOrder": 3,
+       "stepType": {
+        "stepTypeId": 3,
+        "stepTypeKey": "interval"
+       },
+       "targetType": {
+        "workoutTargetTypeId": 2,
+        "workoutTargetTypeKey": "power.zone"
+       },
+       "targetValueOne": 88.0,
+       "targetValueTwo": 94.0,
+       "targetValueUnit": {
+        "unitKey": "percent"
+       },
+       "type": "ExecutableStepDTO"
+      },
+      {
+       "endCondition": {
+        "conditionTypeId": 2,
+        "conditionTypeKey": "time"
+       },
+       "endConditionValue": 300.0,
+       "stepOrder": 4,
+       "stepType": {
+        "stepTypeId": 4,
+        "stepTypeKey": "recovery"
+       },
+       "targetType": {
+        "workoutTargetTypeId": 1,
+        "workoutTargetTypeKey": "no.target"
+       },
+       "type": "ExecutableStepDTO"
+      }
+     ]
+    },
+    {
+     "endCondition": {
+      "conditionTypeId": 2,
+      "conditionTypeKey": "time"
+     },
+     "endConditionValue": 600.0,
+     "stepOrder": 5,
+     "stepType": {
+      "stepTypeId": 2,
+      "stepTypeKey": "cooldown"
+     },
+     "targetType": {
+      "workoutTargetTypeId": 2,
+      "workoutTargetTypeKey": "power.zone"
+     },
+     "targetValueOne": 56.0,
+     "targetValueTwo": 75.0,
+     "targetValueUnit": {
+      "unitKey": "percent"
+     },
+     "type": "ExecutableStepDTO"
+    }
+   ]
+  }
+ ]
+}

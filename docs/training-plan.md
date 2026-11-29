@@ -147,6 +147,60 @@ Session keys gain the slots `-bike`, `-swim` and `-brick` (the run of a brick) f
 is read from the key, and the stored rows need no migration. A session of another sport carries `sport` in the
 answer; a run never does.
 
+### A bike A race
+
+A plan for a bike A race (`sport` `bike`, step B of 1.2.0) schedules rides only (`plan_sports` `bike`, the
+default for a bike race): a run or swim on the calendar stays a fixed session, as a TrainingPeaks workout does
+in a run plan. The rules live in `ext/plan_bike.py` (`RULES`) and the planner in `ext/plan_multi.py`; a run
+plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte for byte.
+
+- **The event.** `distance_km` from 20 to 400, or the expected duration as `goal_time` (0:30:00 to 17:00:00);
+  `race_distance` stays `custom` (`b_races`, `overrides` and `course_id` are for running races and are refused).
+  With a distance and no goal time, the event's duration is the distance at the recorded rides' mean speed
+  (their metres over their seconds), said in `assumptions`; with no ride that has a distance it is unknown
+  (`event_duration` in `missing`, and the duration-based feasibility checks are skipped).
+- **Volume in time.** A bike week is planned in seconds (shown as minutes, under each week's
+  `sports.bike`: `target_min`, `planned_min`, `long_min`; the week's `target_km` and `planned_km` stay 0).
+  The start is the average of the last 4 full weeks of riding (indoor and virtual rides count).
+  The weekly growth, the deload cadence and depth, the taper and race-week factors are the run rules' (v3).
+  A rider under 1 h a week starts at 1:30 a week and grows at most 30 min a week (warning `sport_new`). Peak ceiling: max(1.3 x the biggest week of 8, start + 3 h).
+- **The long ride.** At most max(0.45 of the week, the longest ride of 8 weeks), from 1 h, growing at most
+  20 min a week, capped at 4 h for an event under
+  100 km (or 3:30), 5 h under 150 km (or 5:30), else 6 h, and at `max_long_ride_min` (60 to 360) when given.
+  No long ride above 0.80 of the peak long ride in the last 14 days. On `long_ride_day` (default Saturday).
+- **Rides.** Easy rides 45 to 90 min (5-min steps); quality rides from a fixed library, a 15 min warm-up and
+  a 10 min cool-down around: sweet spot (3 or 2 x 20/16/12 min at 88-94% FTP, 5 min easy between), threshold
+  (2 x 20/15 min at 95-105%), intervals (5, 4 or 3 x 4 min at 106-120%, 4 min easy between). The work is capped
+  at 11%, 9% and 7% of the week. Base: sweet spot, then sweet spot and threshold; build: sweet spot + threshold
+  and threshold + intervals in turn; peak: threshold + sweet spot; taper: one short threshold ride; race week:
+  short intervals, the last quality ride at least 3 days before the event. `bike_quality` 0, 1 or 2 a week
+  (default 2). At least 80% of the week's time is easy (warning `quality_dropped` when a quality ride gives way).
+- **Targets (D1).** % FTP (Garmin's power zone target, id 2, in percent) when Garmin has a cycling FTP; else the
+  watch's cycling heart-rate zones (heart-rate zone target, id 4: zone 2 easy and long, 3 sweet spot, 4
+  threshold, 5 intervals; warning `bike_targets_hr`); else no target (warning `bike_no_targets`, `ftp` in
+  `missing`). Absolute watts are never written (see [Garmin facts](#garmin-facts)).
+- **Days.** `bike_days` (empty: `run_days`) minus `rest_days`; a rest day not given is never a ride day given.
+  One ride a day, no hard ride the day before or after another hard session (a fixed one included), the long
+  ride counted as hard.
+- **Load.** The planned-load cap is the run rules', with the rides' own load per minute (`load_per_min.bike`),
+  else the all-sport rate (warning `load_rate_fallback`).
+- **Invariants.** `growth_cap`, `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`,
+  `easy_share`, `peak_ceiling`, `no_adjacent_hard`, `bands_match_roles`, `a_taper`, `last_quality`, `rest_days`,
+  `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport` and `acwr_cap`, each on the
+  ride numbers above.
+- **Feasibility.** At least 6 weeks (fail); a start of at least 2 h a week, a longest planned ride of at least 0.6
+  of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling) (warn).
+- **plan_assess** answers `per_sport.bike`: the 8 weeks' ride minutes and rides, the 4-week average, the
+  longest ride, the ride speed, the FTP, the target kind, the event's minutes, the long-ride cap and the
+  projected peak week and long ride.
+- **Tracking.** A ride is tracked like a run, paired with a ride (`status_common.match_completion_pairs`), and
+  partial by its minutes only. An activity of the sport of another session planned that day is that session's,
+  never another session's replacement. `plan_review_week` covers running plans only so far: for a bike plan it
+  answers `run_only: true`, no change and a note saying so.
+
+Not in this step: a run or swim scheduled beside the rides (`plan_sports` with more than one sport), B races
+and overrides in a bike plan, what-if variants, and the watch's display of a % FTP step (unverified).
+
 ## Plan rules v3
 
 `RULES_VERSION = 3` in `ext/plan_engine.py` (until 1.1.2); every number is in its `RULES`, and the numbers of rules 12 and
@@ -505,7 +559,8 @@ week and the week before.
 
 `log_feedback` stores how a session felt: `workout_key` (the session's key, from `plan_get` or
 `get_daily_status`), `rpe` (1-10), `pain` (0-10), `pain_location` (`none`, `foot`, `ankle`, `achilles`,
-`calf`, `shin`, `knee`, `hamstring`, `quad`, `hip`, `glute`, `lower_back`, `other`) and `sharp` (sharp or
+`calf`, `shin`, `knee`, `hamstring`, `quad`, `hip`, `glute`, `lower_back`, `other`, and since 1.2.0 for rides
+and swims `shoulder`, `neck`, `elbow`, `wrist`, `upper_back`) and `sharp` (sharp or
 localised pain); `plan_id` is optional (empty: the active plan). Feedback is stored for the active plan
 only: a draft, named or as the default, answers the fixed `No data: this plan is a draft. Feedback, tracking, the status reports and the weekly review follow the active plan only. After the user agrees, start it with plan_activate (or, when plan_commit is in your tool list, write it to Garmin with plan_commit, which also starts it).`
 Pain 0 goes with location `none`; pain above 0 needs a location.
@@ -621,6 +676,24 @@ plans still have workouts on Garmin from today on: run `--plan-cleanup` first.
   `poolLengthUnit` and the step's `preferredEndConditionUnit` both `yard`): the distance
   steps add up exactly to the workout's `estimatedDistanceInMeters`. Verified by spike S0.3 on real 25 yd
   pool workouts; `status_common.step_distance_m` reads the value as meters, with no conversion.
+
+Verified by spike S1 (rules v4, step B: test workouts on the owner's account, read back, then removed;
+synthetic copies in `ext/fixtures/dto/`):
+
+- A ride is `sportType` 2 `cycling`, at the workout and at the segment level; a swim's calendar item says
+  `swimming`.
+- A % FTP target is `targetType` power zone (`workoutTargetTypeId` 2, `power.zone`) with the low % in
+  `targetValueOne`, the high % in `targetValueTwo` and `targetValueUnit` `{"unitKey": "percent"}`; Garmin keeps
+  it exactly (88.0 / 94.0 read back as 88.0 / 94.0).
+- A power zone by number (id 2 with `zoneNumber`) and a heart-rate zone by number (id 4 `heart.rate.zone` with
+  `zoneNumber`) are kept too.
+- Absolute watts (`workoutTargetTypeId` 6 `power.between`) come back as `pace.zone` (id 6 is the pace target
+  in the workout service), so the plans never write absolute watts.
+- The calendar month read (`calendar-service`) carries `sportTypeKey` (`cycling`, `swimming`) and `itemType`
+  `workout` on each planned workout.
+- Step type ids: warm-up 1, cool-down 2, interval 3, recovery 4, rest 5, repeat 6; a time end condition is 2;
+  a `RepeatGroupDTO` carries `numberOfIterations` and an `endConditionValue`.
+- Unverified: how the watch shows a % FTP or heart-rate zone step after a sync.
 
 Verified by spike S0.2 (2026-11-26, one test workout on the owner's account, scheduled, seen in Garmin
 Connect, then removed):
@@ -779,4 +852,8 @@ weeks: intervals and threshold, long runs held at the 1:30 cap near 13.7 km, a t
 week at x0.60 with a short interval session 4 days out), G7 (a 10K in 15 weeks with a run B race in the build)
 and G8 (a custom 15 km race: the 10K's rules, its race pace by Riegel from the half prediction, no recorded
 load). `test_g1_g5_weeks_unchanged_across_rules_bump` checks that G1-G5 differ from their stored versions only
-in `rules_version` and `content_hash`.
+in `rules_version` and `content_hash`. Step B adds G9 and G10 (`ext/test_plan_bike.py`, fictional riders): G9 a
+160 km gran fondo in 20 weeks with an FTP of 245 W and recorded loads (5:56 at 27 km/h assumed; weeks from 6:15
+to a 9:00 ceiling, long rides 3:30 to 4:00, sweet spot in base, then threshold and intervals; a taper week of
+6:10 and a race week of 2:53), G10 a 100 km ride in 3:45 with no FTP (cycling heart-rate zones; 4:19 to 7:02 a
+week, long rides 2:30 to 3:05, one quality ride a week, the load cap only reported).

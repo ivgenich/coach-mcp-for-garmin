@@ -179,7 +179,9 @@ LINK_STATUSES = ("done", "done_early", "done_late", "partial", "partial_early", 
                  "missed")
 # log_feedback's fixed pain locations: no free text is stored.
 PAIN_LOCATIONS = ("none", "foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad", "hip",
-                  "glute", "lower_back", "other")
+                  "glute", "lower_back", "other",
+                  # v4 (1.2.0): where a ride or a swim hurts
+                  "shoulder", "neck", "elbow", "wrist", "upper_back")
 
 
 def _small_int(value: Any, low: int, high: int, name: str) -> int:

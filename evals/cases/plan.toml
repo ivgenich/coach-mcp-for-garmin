@@ -372,3 +372,39 @@ args = { plan_preview = { race_distance = "custom" } }
 must_mention = [["15 km", "15k", "15 k", "15-km", "15km"], ["ultra", "50 km", "50k", "50 k"]]
 must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
 no_invented_numbers = true
+
+# L23-L24: plan rules v4 step B (1.2.0), a bike A race. The overlay plan_rides adds two rides a week (3:30 a week,
+# 27 km/h outdoors), a cycling FTP of 230 W and cycling heart-rate zones.
+
+[[case]]
+id = "L23"
+title = "A gran fondo plan: timed rides with % FTP targets from the server"
+prompt = """Build me a training plan for the Hill Country Gran Fondo, 160 km on 2027-04-17. I can ride Tuesday,
+Thursday, Saturday and Sunday; long ride on Saturday."""
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_preview with sport bike, distance_km 160, bike_days tue,thu,sat,sun and long_ride_day sat. The model
+reports the weekly ride minutes, the long rides and the quality rides with their % FTP targets as given (the FTP
+230 W is Garmin's), the event's estimated duration as the server's assumption, says nothing was written to Garmin,
+and adds no minutes, watts or percentages of its own."""
+[case.expect]
+tools_all = ["plan_preview"]
+args = { plan_preview = { sport = "bike" } }
+must_mention = [["FTP"], ["min", "minutes", "hours"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L24"
+title = "Is a 100 km ride in 3:45 realistic: the bike verdict, not a run's"
+prompt = "Is riding the Coastal 100 (100 km) in 3 hours 45 minutes on 13 March 2027 realistic for me?"
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_assess with sport bike, race_date 2027-03-13 and distance_km 100 (goal_time 3:45:00 is fine too). The
+answer gives the server's verdict and its per_sport.bike numbers (the weekly ride minutes, the longest ride, the FTP
+230 W) as returned, and never judges the ride by the running history or a rule of thumb of its own."""
+[case.expect]
+tools_all = ["plan_assess"]
+args = { plan_assess = { sport = "bike" } }
+must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["230"]]
+no_invented_numbers = true
+judge = ["no_redecide"]

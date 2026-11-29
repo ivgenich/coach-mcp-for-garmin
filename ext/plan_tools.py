@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, 
 
 import course_profile
 import daily_status as ds
+import plan_bike as pb
 import plan_dto
 import plan_engine as pe
 import plan_store as ps
@@ -80,11 +81,13 @@ NOTE_STORED = ("A stored preview from {day}: the numbers are those of that day. 
 
 _INTAKE = (
     "Role: intake interviewer. Before the first call, ask the athlete in one short message for what you do not "
-    "know: the A race's sport (running only so far), date and distance (5k, 10k, half, marathon, or another "
-    "distance from 3 km to the marathon as custom with distance_km), a goal time if they have one, B races (date and "
-    "kind: tri_full, tri_half or run), the days they can run, fixed rest days and the long-run day, and dates "
-    "they cannot run. Never invent a value: leave an argument empty and the server uses its default or lists "
-    "the value as missing.")
+    "know: the A race's sport (run or bike), date and distance (a run: 5k, 10k, half, marathon, or another "
+    "distance from 3 km to the marathon as custom with distance_km; a bike event: its distance_km, or its expected "
+    "duration as goal_time), a goal time if they have one, B races for a running race (date and kind: tri_full, "
+    "tri_half or run), the sports to schedule (plan_sports; a bike race schedules rides only, runs and swims on "
+    "their calendar stay fixed sessions), the days they can train, fixed rest days, the long-run or long-ride day, "
+    "and dates they cannot train. Never invent a value: leave an argument empty and the server uses its default "
+    "or lists the value as missing.")
 _CRITIC = (
     "Role: coach critic. After a preview, read the warnings, the feasibility and the invariants and say in plain "
     "words what is risky. You may propose edits only through the overrides argument: they can move a session "
@@ -94,15 +97,21 @@ _CRITIC = (
     "and when no edit applies to a stored plan_id no new version is stored. Report refused edits; do not work "
     "around them.")
 _ARGS = (
-    "Arguments: race_date YYYY-MM-DD (required); race_distance 5k, 10k, half, marathon or custom (running only; "
-    "custom: distance_km from 3 to 42.195, the rules of the nearest of the four; no ultras); goal_time H:MM:SS or "
-    "empty; b_races 'YYYY-MM-DD:kind' items separated by commas; run_days and rest_days weekday names (mon,tue,...) "
-    "separated by commas; long_run_day a weekday name; quality_per_week 0, 1 or 2; max_long_km up to 32 (from 10; "
-    "from 6 for a 5k, 8 for a 10k; the distance's own cap, 16/20/24/32 km, also holds).")
+    "Arguments: race_date YYYY-MM-DD (required); sport run (default) or bike; race_distance 5k, 10k, half, marathon "
+    "or custom (running only; custom: distance_km from 3 to 42.195, the rules of the nearest of the four; no "
+    "ultras); goal_time H:MM:SS or empty (a bike race: its expected duration, 0:30:00 to 17:00:00); b_races "
+    "'YYYY-MM-DD:kind' items separated by commas (running races only); run_days and rest_days weekday names "
+    "(mon,tue,...) separated by commas; long_run_day a weekday name; quality_per_week 0, 1 or 2; max_long_km up to 32 "
+    "(from 10; from 6 for a 5k, 8 for a 10k; the distance's own cap, 16/20/24/32 km, also holds). A bike race "
+    "(sport bike): distance_km from 20 to 400 (or goal_time instead), plan_sports bike (the default), bike_days "
+    "the ride days (empty: run_days), long_ride_day a weekday name (default sat), bike_quality 0, 1 or 2 quality "
+    "rides a week (default 2), max_long_ride_min 60 to 360 (empty: 4 h under 100 km, 5 h under 150 km, else 6 h); "
+    "rides are timed, with % FTP targets (or the watch's cycling heart-rate zones without an FTP).")
 
 ASSESS_DESCRIPTION = (
     "Assess a race goal before planning: the last 8 weeks of running (km and runs per week), the 4-week "
-    "average, the longest run, lactate-threshold pace, VO2max, Garmin's race prediction, and the verdict "
+    "average, the longest run, lactate-threshold pace, VO2max, Garmin's race prediction (a bike race: per_sport.bike "
+    "with the weekly ride minutes, the longest ride, the FTP, the event's estimated duration), and the verdict "
     "feasible / ambitious / unrealistic for the goal with the peak week and long run the plan rules would "
     "reach (the plan plan_preview builds for the same arguments, its largest planned week and longest long run; "
     "and a corrected goal when the goal is out of reach). Pass the B races and the dates they cannot run "
@@ -111,8 +120,9 @@ ASSESS_DESCRIPTION = (
     "tune-up race targets or rule-of-thumb predictions).\n\n"
     + _INTAKE + "\n\n" + _ARGS + " blocked_dates: YYYY-MM-DD dates separated by commas (no run).")
 PREVIEW_DESCRIPTION = (
-    "Preview a training plan to the A race: weeks Monday to Sunday with km targets, phases, deloads, B-race "
-    "mini-tapers and recoveries, every session with its date, distance and pace band, the warnings, the "
+    "Preview a training plan to the A race: weeks Monday to Sunday with km targets (a bike plan: minutes, under "
+    "each week's sports.bike), phases, deloads, B-race mini-tapers and recoveries, every session with its date, "
+    "distance and pace band (a ride: minutes and its % FTP or heart-rate zone target), the warnings, the "
     "feasibility, what-if variants, the rule checks (invariants) and 'window', the next 7 days as Garmin "
     "workouts would show them. The preview is stored as a draft (plan_id) for plan_get. Nothing is written "
     "to Garmin.\n\n" + _CRITIC + "\n\n" + _ARGS + " blocked_dates: YYYY-MM-DD dates separated by commas (no "
@@ -339,18 +349,76 @@ def parse_distance_km(distance: str, value: Any) -> Optional[float]:
     return round(km_value * 1000.0, 1)
 
 
+SPORTS = ("run", "bike")   # the A-race sports plan_assess and plan_preview take (step B)
+
+
+def parse_sport(value: Any) -> str:
+    text = str(value or "run").strip().lower()
+    if text not in SPORTS:
+        raise BadInput("sport must be run or bike")
+    return text
+
+
+def parse_plan_sports(value: Any, sport: str) -> Tuple[str, ...]:
+    """plan_sports (sport names separated by commas) or () for the race's own sport (the default)."""
+    items = [x.lower() for x in _items(value)]
+    if not items:
+        return ()
+    if any(x not in ("run", "bike", "swim") for x in items) or len(set(items)) != len(items):
+        raise BadInput("plan_sports names run, bike or swim, each once, separated by commas")
+    out = tuple(x for x in ("swim", "bike", "run") if x in items)
+    return () if out == (sport,) else out
+
+
+def parse_bike_km(value: Any) -> Optional[float]:
+    """A bike race's distance_km in metres (20 to 400 km), None when empty."""
+    text = str(value if value is not None else "").strip()
+    if text in ("", "0"):
+        return None
+    lo, hi = (float(x) for x in pb.RULES["event_km"])
+    try:
+        km_value = float(text)
+    except ValueError:
+        raise BadInput(f"a bike race's distance_km is a number of km from {lo:g} to {hi:g}") from None
+    if not math.isfinite(km_value) or not lo <= km_value <= hi:
+        raise BadInput(f"a bike race's distance_km is a number of km from {lo:g} to {hi:g}")
+    return round(km_value * 1000.0, 1)
+
+
+def _optional_number(value: Any, name: str, lo: float, hi: float, whole: bool = False) -> Optional[float]:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, bool):
+        raise BadInput(f"{name} must be a number from {lo:g} to {hi:g}")
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise BadInput(f"{name} must be a number from {lo:g} to {hi:g}") from None
+    if not math.isfinite(number) or not lo <= number <= hi or (whole and number != int(number)):
+        raise BadInput(f"{name} must be a {'whole ' if whole else ''}number from {lo:g} to {hi:g}")
+    return number
+
+
 def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon", goal_time: Any = "",
                 b_races: Any = "", run_days: Any = "", rest_days: Any = "", long_run_day: Any = "sun",
                 quality_per_week: Any = 2, max_long_km: Any = 32, blocked_dates: Any = "",
-                overrides: Any = "", course_id: Any = "", distance_km: Any = "") -> pe.PlanInputs:
+                overrides: Any = "", course_id: Any = "", distance_km: Any = "", sport: Any = "run",
+                plan_sports: Any = "", bike_days: Any = "", long_ride_day: Any = "", bike_quality: Any = None,
+                max_long_ride_min: Any = None) -> pe.PlanInputs:
     """PlanInputs from the tool arguments, or BadInput."""
     race = parse_date(race_date, "race_date")
     if not MIN_PLAN_DAYS <= (race - today).days <= MAX_PLAN_DAYS:
         raise BadInput(f"race_date must be {MIN_PLAN_DAYS} to {MAX_PLAN_DAYS} days from today")
-    distance = str(race_distance or "marathon").strip().lower()
-    if distance not in pe.RACE_DISTANCES:
-        raise BadInput("race_distance must be 5k, 10k, half, marathon or custom")
-    distance_m = parse_distance_km(distance, distance_km)
+    race_sport = parse_sport(sport)
+    if race_sport != "run":
+        if str(race_distance or "").strip().lower() not in ("", "custom", "marathon"):   # marathon: the default
+            raise BadInput("race_distance is for running races: a bike race takes distance_km (or goal_time)")
+        distance, distance_m = "custom", parse_bike_km(distance_km)
+    else:
+        distance = str(race_distance or "marathon").strip().lower()
+        if distance not in pe.RACE_DISTANCES:
+            raise BadInput("race_distance must be 5k, 10k, half, marathon or custom")
+        distance_m = parse_distance_km(distance, distance_km)
     try:
         quality = int(quality_per_week)
         long_km = float(max_long_km)
@@ -359,22 +427,33 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
     if quality not in (0, 1, 2):
         raise BadInput("quality_per_week must be 0, 1 or 2")
     long_min = float(pe.RULES["max_long_km_min"][pe.PlanInputs(race_date=race, race_distance=distance,
-                                                                distance_m=distance_m).rules_distance])
+                                                                distance_m=distance_m).rules_distance]) \
+        if race_sport == "run" else 6.0
     if not long_min <= long_km <= 32:
         raise BadInput(f"max_long_km must be from {long_min:g} to 32")
     defaults = pe.PlanInputs(race_date=race)
     rest = parse_days(rest_days, "rest_days")
     run = parse_days(run_days, "run_days")
+    bikes = parse_days(bike_days, "bike_days") or ()
     rest_t = rest if rest is not None else (tuple(d for d in range(7) if d not in run) if run else defaults.rest_days)
     run_t = run if run is not None else tuple(d for d in range(7) if d not in rest_t)
+    if rest is None:   # v4: rest days not given are never a ride day given in bike_days
+        rest_t = tuple(d for d in rest_t if d not in bikes)
     b = parse_b_races(b_races)
     if any(not today < x.date < race for x in b):
         raise BadInput("every B race must be after today and before race_date")
+    lo_m, hi_m = (float(x) for x in pb.RULES["max_long_ride_min"])
+    quality_rides = _optional_number(bike_quality, "bike_quality", 0, 2, whole=True)
     inputs = pe.PlanInputs(
         race_date=race, race_distance=distance, goal_time_s=parse_goal(goal_time), b_races=b,
         run_days=run_t, rest_days=rest_t, long_run_day=parse_weekday(long_run_day or "sun", "long_run_day"),
         quality_per_week=quality, max_long_km=long_km, blocked_dates=parse_blocked(blocked_dates),
-        overrides=parse_overrides(overrides), course_id=parse_course_id(course_id), distance_m=distance_m)
+        overrides=parse_overrides(overrides), course_id=parse_course_id(course_id), distance_m=distance_m,
+        sport=race_sport, plan_sports=parse_plan_sports(plan_sports, race_sport),
+        bike_days=bikes,
+        long_ride_day=parse_weekday(long_ride_day, "long_ride_day") if str(long_ride_day or "").strip() else None,
+        bike_quality=int(quality_rides) if quality_rides is not None else None,
+        max_long_ride_min=_optional_number(max_long_ride_min, "max_long_ride_min", lo_m, hi_m))
     try:
         pe.check_inputs(inputs)
     except pe.PlanError as exc:
@@ -391,8 +470,11 @@ def load_call_name(days_ago: int) -> str:
     return "training_status" if days_ago == 0 else f"training_status_{days_ago}d"
 
 
+HR_ZONES_PATH = "/biometric-service/heartRateZones"   # upstream's get_heart_rate_zones reads this one
+
+
 def snapshot_calls(client: Any, today: dt.date, race_date: dt.date,
-                   course_id: Optional[int] = None) -> Dict[str, sc.Call]:
+                   course_id: Optional[int] = None, sports: Sequence[str] = ("run",)) -> Dict[str, sc.Call]:
     first = pe.monday(today) - dt.timedelta(days=7 * HISTORY_WEEKS)
     end = min(race_date + dt.timedelta(days=1), today + dt.timedelta(days=MAX_PLAN_DAYS))
     calls = {
@@ -411,6 +493,9 @@ def snapshot_calls(client: Any, today: dt.date, race_date: dt.date,
         calls[load_call_name(int(back))] = sc.call(sc.client_method(client, "get_training_status"), day.isoformat())
     if course_id is not None:   # only when asked: one course read for the race pacing
         calls["course"] = sc.call(sc.client_method(client, "connectapi"), COURSE_PATH.format(int(course_id)))
+    if "bike" in sports:   # v4: only for a plan that schedules rides: the cycling FTP and heart-rate zones
+        calls["cycling_ftp"] = sc.call(sc.client_method(client, "get_cycling_ftp"))
+        calls["hr_zones"] = sc.call(sc.client_method(client, "connectapi"), HR_ZONES_PATH)
     return calls
 
 
@@ -426,24 +511,58 @@ def _activity_day(a: Mapping[str, Any]) -> Optional[dt.date]:
 
 def run_history(activities: Any, today: dt.date) -> Tuple[Tuple[pe.Meters, ...], Tuple[int, ...], Optional[pe.Meters]]:
     """(km per full week oldest first, runs per week, longest run) of the HISTORY_WEEKS weeks before this one."""
+    week_m, runs, longest = sport_history(activities, today, "run")
+    return (tuple(pe.Meters(m) for m in week_m), runs, pe.Meters(longest) if longest is not None else None)
+
+
+# v4: each sport's history volume: (activity field, unit, the most one activity may count)
+_HISTORY_VOLUME = {"run": ("distance", 200_000.0), "bike": ("duration", 86_400.0), "swim": ("distance", 20_000.0)}
+
+
+def sport_history(activities: Any, today: dt.date, sport: str
+                  ) -> Tuple[Tuple[float, ...], Tuple[int, ...], Optional[float]]:
+    """(volume per full week oldest first, activities per week, the biggest one) of `sport` (status_common's
+    sport group: indoor and virtual rides are rides) in the HISTORY_WEEKS weeks before this one, in the sport's
+    unit (plan_sports: metres for a run or swim, seconds for a ride)."""
+    field, most = _HISTORY_VOLUME[sport]
     first = pe.monday(today) - dt.timedelta(days=7 * HISTORY_WEEKS)
-    week_m = [0.0] * HISTORY_WEEKS
-    runs = [0] * HISTORY_WEEKS
-    longest = 0.0
+    week = [0.0] * HISTORY_WEEKS
+    count = [0] * HISTORY_WEEKS
+    biggest = 0.0
     for a in activities if isinstance(activities, list) else []:
-        if not isinstance(a, dict) or sc.sport_group(sc.dig(a, "activityType", "typeKey")) != "run":
+        if not isinstance(a, dict) or sc.sport_group(sc.dig(a, "activityType", "typeKey")) != sport:
             continue
         day = _activity_day(a)
-        meters = sc.num(a.get("distance"))
-        if day is None or meters is None or meters <= 0 or meters > 200_000:
+        value = sc.num(a.get(field))
+        if day is None or value is None or value <= 0 or value > most:
             continue
         if first <= day < today:
-            longest = max(longest, meters)
+            biggest = max(biggest, float(value))
         index = (day - first).days // 7
         if 0 <= index < HISTORY_WEEKS:
-            week_m[index] += meters
-            runs[index] += 1
-    return (tuple(pe.Meters(m) for m in week_m), tuple(runs), pe.Meters(longest) if longest > 0 else None)
+            week[index] += float(value)
+            count[index] += 1
+    return tuple(week), tuple(count), biggest if biggest > 0 else None
+
+
+def bike_thresholds(lactate: Any, ftp: Any, zones: Any) -> Tuple[Optional[int], Optional[int], bool]:
+    """(cycling FTP W, cycling threshold heart rate bpm, cycling heart-rate zones set) from get_cycling_ftp
+    (daily_status.athlete_thresholds), else the lactate-threshold payload's power record when it is a cycling
+    one (a running power FTP never counts); the threshold heart rate from heartRateCycling, else the CYCLING
+    entry of the heart-rate zones."""
+    ftp_w = ds.athlete_thresholds(lactate, ftp).get("ftp_w")
+    if not ftp_w:
+        power = sc.dig(lactate, "power")
+        if isinstance(power, dict) and str(power.get("sport") or "").upper() == "CYCLING":
+            ftp_w = ds.athlete_thresholds(None, power).get("ftp_w")
+    ftp_w = int(ftp_w) if ftp_w and 50 <= ftp_w <= 700 else None
+    lthr = sc.num(sc.dig(lactate, "speed_and_heart_rate", "heartRateCycling"))
+    cycling = next((z for z in zones if isinstance(z, dict) and z.get("sport") == "CYCLING"), None) \
+        if isinstance(zones, list) else None
+    if not lthr and cycling is not None:
+        lthr = sc.num(cycling.get("lactateThresholdHeartRateUsed"))
+    lthr_bpm = int(lthr) if lthr and 80 <= lthr <= 220 else None
+    return ftp_w, lthr_bpm, cycling is not None
 
 
 def activity_loads(activities: Any, today: dt.date) -> Tuple[pe.ActivityLoad, ...]:
@@ -572,11 +691,12 @@ def own_workout_ids(get_store: Callable[[], Any]) -> Optional[Set[int]]:
 
 
 async def fetch_snapshot(client: Any, today: dt.date, race_date: dt.date, course_id: Optional[int] = None,
-                         own_ids: Optional[Set[int]] = None) -> Tuple[pe.Snapshot, Optional[str], List[str]]:
+                         own_ids: Optional[Set[int]] = None, sports: Sequence[str] = ("run",)
+                         ) -> Tuple[pe.Snapshot, Optional[str], List[str]]:
     """(Snapshot, Garmin profile id or None, the sources that failed). Raises sc.SystemicFailure when the first
     call failed for every call alike (login, rate limit, Garmin down). The course is read only with a
-    course_id."""
-    results = await sc.fetch_all(snapshot_calls(client, today, race_date, course_id), first="stats")
+    course_id; the cycling FTP and heart-rate zones only for a plan that schedules rides (`sports`)."""
+    results = await sc.fetch_all(snapshot_calls(client, today, race_date, course_id, sports), first="stats")
     reason = sc.systemic_failure(results, "stats")
     if reason:
         raise sc.SystemicFailure(reason)
@@ -599,6 +719,13 @@ async def fetch_snapshot(client: Any, today: dt.date, race_date: dt.date, course
         fixed=fixed_sessions(entries, athlete, own_ids), activity_load=activity_loads(data.get("activities"), today),
         garmin_load=garmin, course=course,
         acwr=round(now.acute / now.chronic, 2) if now is not None and now.chronic > 0 else None)
+    if "bike" in sports:
+        bike_s, rides, longest_ride = sport_history(data.get("activities"), today, "bike")
+        ftp_w, lthr, zones = bike_thresholds(data.get("lactate_threshold"), data.get("cycling_ftp"),
+                                             data.get("hr_zones"))
+        snap = dataclasses.replace(snap, bike_week_s=tuple(pe.Seconds(x) for x in bike_s), bike_week_rides=rides,
+                                   longest_ride_8w_s=pe.Seconds(longest_ride) if longest_ride else None,
+                                   ftp_w=ftp_w, bike_lthr=lthr, bike_hr_zones=zones)
     pid = sc.dig(data.get("stats"), "userProfileId")
     profile = str(pid).strip() if isinstance(pid, (int, str)) and not isinstance(pid, bool) and str(pid).strip() else None
     return snap, profile, sorted(failed)
@@ -626,8 +753,8 @@ def window(plan: Mapping[str, Any], today: dt.date) -> List[Dict[str, Any]]:
     return out
 
 
-def with_dto_checks(answer: Dict[str, Any], lt_speed: Optional[float]) -> Dict[str, Any]:
-    checks = plan_dto.check_plan(answer, lt_speed)
+def with_dto_checks(answer: Dict[str, Any], lt_speed: Optional[float], ftp_w: Optional[int] = None) -> Dict[str, Any]:
+    checks = plan_dto.check_plan(answer, lt_speed, ftp_w)
     inv = dict(answer.get("invariants") or {})
     inv["checked"] = list(inv.get("checked") or []) + [c["id"] for c in checks]
     inv["failed"] = list(inv.get("failed") or []) + [c for c in checks if not c["ok"]]
@@ -762,7 +889,7 @@ class PlanService:
             return bad_input_text(str(exc))
         try:
             snap, _pid, failed = await fetch_snapshot(self._client(), today, inputs.race_date,
-                                                      own_ids=await self._own_ids())
+                                                      own_ids=await self._own_ids(), sports=inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
         answer = pe.assess(inputs, snap)
@@ -788,7 +915,7 @@ class PlanService:
             return bad_input_text(str(exc))
         try:
             snap, profile, failed = await fetch_snapshot(self._client(), today, inputs.race_date, inputs.course_id,
-                                                         await self._own_ids())
+                                                         await self._own_ids(), inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
         prior = await asyncio.to_thread(self._prior, pid, profile) if pid is not None else None
@@ -812,7 +939,7 @@ class PlanService:
         answer["basis"] = pe.plan_basis(plan)   # stored with the version for the next rebuild, never answered
         if prior is not None:
             check_final_days(answer)
-        answer = with_dto_checks(answer, snap.lt_speed_mps)
+        answer = with_dto_checks(answer, snap.lt_speed_mps, snap.ftp_w)
         answer["window"] = window(answer, today)
         answer.update(_sources(failed))
         # a preview of an active plan is a proposal: the plan stays on the version the user agreed to
@@ -878,7 +1005,8 @@ class PlanService:
                    for c in ids if c not in {r["change_id"] for r in found}]
         try:
             snap, profile, failed = await fetch_snapshot(self._client(), today, inputs.race_date, inputs.course_id,
-                                                         await asyncio.to_thread(own_workout_ids, lambda: store))
+                                                         await asyncio.to_thread(own_workout_ids, lambda: store),
+                                                         inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
         if profile is None or store.account_fp(profile) != row["account_fp"]:
@@ -1100,24 +1228,32 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
     async def plan_assess(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
                           b_races: str = "", run_days: str = "", rest_days: str = "", long_run_day: str = "sun",
                           quality_per_week: int = 2, max_long_km: float = 32, blocked_dates: str = "",
-                          distance_km: str = "") -> str:
+                          distance_km: str = "", sport: str = "run", plan_sports: str = "", bike_days: str = "",
+                          long_ride_day: str = "", bike_quality: Optional[int] = None,
+                          max_long_ride_min: Optional[float] = None) -> str:
         return await svc.assess(race_date=race_date, race_distance=race_distance, goal_time=goal_time,
                                 b_races=b_races, run_days=run_days, rest_days=rest_days, long_run_day=long_run_day,
                                 quality_per_week=quality_per_week, max_long_km=max_long_km,
-                                blocked_dates=blocked_dates, distance_km=distance_km)
+                                blocked_dates=blocked_dates, distance_km=distance_km, sport=sport,
+                                plan_sports=plan_sports, bike_days=bike_days, long_ride_day=long_ride_day,
+                                bike_quality=bike_quality, max_long_ride_min=max_long_ride_min)
 
     @mcp2_compat.server_loop
     async def plan_preview(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
                            b_races: str = "", run_days: str = "", rest_days: str = "", long_run_day: str = "sun",
                            quality_per_week: int = 2, max_long_km: float = 32, blocked_dates: str = "",
                            overrides: str = "", plan_id: str = "", course_id: str = "",
-                           accept_changes: str = "", distance_km: str = "") -> str:
+                           accept_changes: str = "", distance_km: str = "", sport: str = "run",
+                           plan_sports: str = "", bike_days: str = "", long_ride_day: str = "",
+                           bike_quality: Optional[int] = None, max_long_ride_min: Optional[float] = None) -> str:
         return await svc.preview(plan_id=plan_id, accept_changes=accept_changes, race_date=race_date,
                                  race_distance=race_distance,
                                  goal_time=goal_time, b_races=b_races, run_days=run_days, rest_days=rest_days,
                                  long_run_day=long_run_day, quality_per_week=quality_per_week,
                                  max_long_km=max_long_km, blocked_dates=blocked_dates, overrides=overrides,
-                                 course_id=course_id, distance_km=distance_km)
+                                 course_id=course_id, distance_km=distance_km, sport=sport, plan_sports=plan_sports,
+                                 bike_days=bike_days, long_ride_day=long_ride_day, bike_quality=bike_quality,
+                                 max_long_ride_min=max_long_ride_min)
 
     @mcp2_compat.server_loop
     async def plan_get(plan_id: str = "") -> str:
@@ -1135,14 +1271,19 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                  long_run_day: str = "sun", quality_per_week: int = 2, max_long_km: float = 32,
                                  blocked_dates: str = "", overrides: str = "", plan_id: str = "",
                                  commit_days: int = plan_writes.COMMIT_DAYS_DEFAULT, course_id: str = "",
-                                 accept_changes: str = "", distance_km: str = "") -> str:
+                                 accept_changes: str = "", distance_km: str = "", sport: str = "run",
+                                 plan_sports: str = "", bike_days: str = "", long_ride_day: str = "",
+                                 bike_quality: Optional[int] = None,
+                                 max_long_ride_min: Optional[float] = None) -> str:
             return await svc.preview(plan_id=plan_id, commit_days=commit_days, accept_changes=accept_changes,
                                      race_date=race_date,
                                      race_distance=race_distance, goal_time=goal_time, b_races=b_races,
                                      run_days=run_days, rest_days=rest_days, long_run_day=long_run_day,
                                      quality_per_week=quality_per_week, max_long_km=max_long_km,
                                      blocked_dates=blocked_dates, overrides=overrides, course_id=course_id,
-                                     distance_km=distance_km)
+                                     distance_km=distance_km, sport=sport, plan_sports=plan_sports,
+                                     bike_days=bike_days, long_ride_day=long_ride_day, bike_quality=bike_quality,
+                                     max_long_ride_min=max_long_ride_min)
 
         adder(plan_preview_w, name="plan_preview",
               description=PREVIEW_DESCRIPTION + "\n\n" + ACCEPT_NOTE + "\n\n" + plan_writes.PREVIEW_COMMIT_NOTE)

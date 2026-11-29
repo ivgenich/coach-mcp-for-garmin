@@ -713,7 +713,7 @@ class Executor:
                               "garmin_workout_id": None, "garmin_schedule_id": None, "linked_activity_id": None}
             row = self._save(key)
         if row["state"] in CREATE_STATES:
-            if self._conflict(day):
+            if self._conflict(day, sc.sport_group((op["dto"].get("sportType") or {}).get("sportTypeKey"))):
                 self._save(key, state="conflict")
                 self.out["conflicts"].append({"key": key, "date": day})
                 return
@@ -743,11 +743,13 @@ class Executor:
         if row["state"] == "uploaded":
             self._schedule(key, day)
 
-    def _conflict(self, day: str) -> bool:
+    def _conflict(self, day: str, sport: str = "run") -> bool:
+        """Another workout of the session's own sport (v4: a ride for a ride) on its day, not one of ours."""
         for e in self.entries:
             if str(e.get("scheduleDate") or "")[:10] != day or _pos_int(e.get("workoutId")) in self.our_ids:
                 continue
-            if sc.sport_group(e.get("workoutType")) == "run" or str(e.get("workoutType") or "") == "running":
+            if sc.sport_group(e.get("workoutType")) == sport \
+                    or (sport == "run" and str(e.get("workoutType") or "") == "running"):
                 return True
         return False
 

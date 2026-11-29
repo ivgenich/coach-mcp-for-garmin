@@ -82,9 +82,10 @@ PREDICTION_DISTANCES: Dict[str, Meters] = {"5k": Meters(5000.0), "10k": Meters(1
                                            "half": Meters(21097.5), "marathon": Meters(42195.0)}
 B_RACE_KINDS = ("tri_full", "tri_half", "run")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
-ROLES = ("easy", "strides", "long", "threshold", "intervals", "mp", "race", "b_race")
+# v4: "sweetspot" is a bike quality role (plan_bike); the run plans never use it
+ROLES = ("easy", "strides", "long", "threshold", "intervals", "mp", "race", "b_race", "sweetspot")
 QUALITY_ROLES = ("threshold", "intervals", "mp")
-HARD_ROLES = frozenset({"long", "threshold", "intervals", "mp", "race", "b_race"})
+HARD_ROLES = frozenset({"long", "threshold", "intervals", "mp", "race", "b_race", "sweetspot"})
 OVERRIDE_KINDS = ("move", "swap", "rest", "easy", "cap_week_km", "long_run_day", "cap_km", "cap_long")
 REDUCE_ONLY_OVERRIDES = ("rest", "easy", "cap_week_km", "cap_km", "cap_long")   # the others move sessions
 # The weekly review (plan_review, Stage 4) may slow the easy and long bands by at most this share.
@@ -293,6 +294,19 @@ class PlanInputs:
     # v4: the A race's sport (run only so far) and a custom race's length in metres (race_distance "custom")
     sport: str = "run"
     distance_m: Optional[float] = None
+    # v4 bike (plan_multi, plan_bike): the sports the plan schedules (empty: the race's own sport), the ride days
+    # (empty: the days that are not rest days), the long-ride day (None: Saturday), quality rides a week (None: 2)
+    # and the longest long ride in minutes (None: the event's own cap); each echoed only when given
+    plan_sports: Tuple[str, ...] = ()
+    bike_days: Tuple[int, ...] = ()
+    long_ride_day: Optional[int] = None
+    bike_quality: Optional[int] = None
+    max_long_ride_min: Optional[float] = None
+
+    @property
+    def sports(self) -> Tuple[str, ...]:
+        """The sports the plan schedules: plan_sports, or the race's own sport."""
+        return self.plan_sports or (self.sport,)
 
     @property
     def race_m(self) -> Meters:
@@ -333,6 +347,16 @@ class PlanInputs:
             out["sport"] = self.sport
         if self.distance_m is not None:
             out["distance_m"] = self.distance_m
+        if self.plan_sports:
+            out["plan_sports"] = list(self.plan_sports)
+        if self.bike_days:
+            out["bike_days"] = [WEEKDAYS[d] for d in sorted(set(self.bike_days))]
+        if self.long_ride_day is not None:
+            out["long_ride_day"] = WEEKDAYS[self.long_ride_day]
+        if self.bike_quality is not None:
+            out["bike_quality"] = self.bike_quality
+        if self.max_long_ride_min is not None:
+            out["max_long_ride_min"] = self.max_long_ride_min
         return out
 
 
@@ -399,6 +423,15 @@ class Snapshot:
     activity_load: Tuple[ActivityLoad, ...] = ()    # every sport, the history weeks up to today
     garmin_load: Tuple[GarminLoad, ...] = ()        # Garmin's acute/chronic on the check days
     course: Optional[Course] = None                 # the A race's course (plan_preview course_id)
+    # v4 bike (read only when a plan schedules rides): ride seconds of the last full weeks (oldest first), rides
+    # per week, the longest ride of the last 8 weeks (s), the cycling FTP (W) and the cycling threshold heart rate
+    # (bpm) or whether cycling heart-rate zones are set (the watch's own zones are the targets then)
+    bike_week_s: Tuple[Seconds, ...] = ()
+    bike_week_rides: Tuple[int, ...] = ()
+    longest_ride_8w_s: Optional[Seconds] = None
+    ftp_w: Optional[int] = None
+    bike_lthr: Optional[int] = None
+    bike_hr_zones: bool = False
 
     def prediction(self, distance: str) -> Optional[int]:
         return next((s for d, s in self.prediction_s if d == distance), None)
@@ -707,6 +740,19 @@ def make_session(key: str, date: dt.date, role: str, distance: Meters, paces: Pa
 # --- the plan's skeleton: weeks, phases, B windows ------------------------------------------------------------
 
 @dataclasses.dataclass
+class SportWeek:
+    """v4: one week's volume of a sport other than the run planner's (plan_multi), in the sport's unit
+    (plan_sports: "s" for a bike, "m" for a swim): the target, the long session's target, the long session the
+    step counts from (normal week) or it scales (reduced week), and the base the next weeks grow from."""
+
+    unit: str
+    target: float = 0.0
+    long_target: float = 0.0
+    long_ref: float = 0.0
+    base: float = 0.0
+
+
+@dataclasses.dataclass
 class Week:
     number: int
     start: dt.date
@@ -737,6 +783,8 @@ class Week:
     review_cap: Optional[Meters] = None
     review_from: Optional[dt.date] = None
     review_cut: float = 0.0
+    # v4: the other sports' volumes (plan_multi), sport -> SportWeek; written as "sports" only when not empty
+    volumes: Dict[str, "SportWeek"] = dataclasses.field(default_factory=dict)
 
     @property
     def end(self) -> dt.date:
@@ -1864,9 +1912,19 @@ TEXT_ULTRA = ("distance_km above 42.195 is an ultra: the plan rules cover runnin
               "marathon")
 
 
+def multisport(i: PlanInputs) -> bool:
+    """v4: a plan another planner builds (plan_multi): a race of another sport, or other sports scheduled."""
+    return i.sport != "run" or i.sports != ("run",)
+
+
 def check_inputs(i: PlanInputs) -> None:
-    if i.sport != "run":
-        raise PlanError("sport must be run")
+    if multisport(i):
+        import plan_multi   # lazily: the run planner stays free of the multisport modules
+        plan_multi.check_inputs(i)
+        return
+    if i.bike_days or i.long_ride_day is not None or i.bike_quality is not None or i.max_long_ride_min is not None:
+        raise PlanError("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a plan that schedules "
+                        "rides (plan_sports bike)")
     if i.race_distance not in RACE_DISTANCES:
         raise PlanError("race_distance must be 5k, 10k, half, marathon or custom")
     cd = RULES["custom_distance"]
@@ -2232,6 +2290,8 @@ def plan_basis(plan: Mapping[str, Any]) -> Dict[str, Any]:
     run and the peak ceiling it was first built with, the day it counts as first built (born: a plan built on
     a Sunday whose week 1 has no Monday session is not one built on that Monday), and each week's base (normal weeks), rule-7 cut and the
     km of its ACWR-cut sessions before the cut. plan_tools stores it with the version, outside the answer."""
+    if "basis" in plan["_check"]:   # v4: a multisport plan (plan_multi) carries its own
+        return copy.deepcopy(plan["_check"]["basis"])
     ctx: Context = plan["_check"]["ctx"]
     ceiling, biggest = plan_ceiling(ctx)
     weeks: Dict[str, Any] = {}
@@ -2460,8 +2520,10 @@ def acwr_on(day: dt.date, loads: Mapping[dt.date, float], rules: Mapping[str, An
     return _ratio(acute, chronic)
 
 
-def load_model(snap: Snapshot, ctx: Context) -> LoadModel:
-    """The planned-load model of this snapshot and whether it is enforced (see LoadModel)."""
+def load_model(snap: Snapshot, ctx: Context, plan_sport: str = "run") -> LoadModel:
+    """The planned-load model of this snapshot and whether it is enforced (see LoadModel). v4: `plan_sport` is the
+    sport of the plan's own sessions; another sport than run without a load rate of its own takes the all-sport
+    rate (session_load; plan_multi warns load_rate_fallback)."""
     rules = ctx.rules
     a = rules["acwr"]
     minutes: Dict[str, float] = {}
@@ -2505,8 +2567,10 @@ def load_model(snap: Snapshot, ctx: Context) -> LoadModel:
     need = int(a["min_checks"])
     reason: Optional[str] = None
     close = sum(1 for gap in gaps if gap <= tol + 1e-9)
-    if "run" not in lpm:
-        reason = "no recorded run with a Garmin training load, so planned runs have no load"
+    rated = plan_sport in lpm or (plan_sport != "run" and "all" in lpm)
+    if not rated:
+        reason = ("no recorded run with a Garmin training load, so planned runs have no load" if plan_sport == "run" else
+                  "no recorded activity with a Garmin training load, so planned sessions have no load")
     elif len(checks) < need:
         reason = (f"Garmin's acute and chronic load were read on {len(checks)} of the check days (at least "
                   f"{need} needed), so the model could not be compared with Garmin's")
@@ -2514,7 +2578,7 @@ def load_model(snap: Snapshot, ctx: Context) -> LoadModel:
         reason = (f"the model is within {tol} of Garmin's ratio on {close} of {len(checks)} check days (at least "
                   f"{need} needed), so the planned ratio is only reported")
     run_mps = run_m / run_s if run_s > 0 else None
-    deciding = sorted(gaps)[need - 1] if "run" in lpm and len(gaps) >= need else None
+    deciding = sorted(gaps)[need - 1] if rated and len(gaps) >= need else None
     return LoadModel(lpm, run_mps, actual, fixed, checks, reason is None, reason, deciding_gap=deciding)
 
 
@@ -2538,6 +2602,12 @@ def session_load(s: Session, ctx: Context) -> float:
         b = ctx.b_race_on(s.date)
         rate = model.lpm.get("all")
         return b_race_minutes(b, model, ctx.rules) * rate if b is not None and rate is not None else 0.0
+    if s.counts and s.sport != "run":
+        # v4: another sport's session (plan_multi): its timed steps' minutes x its sport's load per minute, the
+        # all-sport rate without one
+        rate = model.lpm.get(s.sport, model.lpm.get("all"))
+        other = session_seconds(s, ctx.paces)
+        return float(other) / 60.0 * rate if other is not None and rate is not None else 0.0
     if not s.counts or "run" not in model.lpm:
         return 0.0
     secs = session_seconds(s, ctx.paces)
@@ -3847,6 +3917,9 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     today and today's sessions up to today are kept as stored and the rest is planned around them (rule 1);
     its B races up to today still count (rule 7); the merged plan is checked whole, and a rule only the kept
     days break is a warning (history_rule), not a failed invariant."""
+    if multisport(inputs):
+        import plan_multi   # lazily, as check_inputs
+        return plan_multi.build_multi(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
     rules = rules_for(rules, inputs)
     engine_inputs = inputs
     if history is not None:
@@ -4030,6 +4103,9 @@ def what_if(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
 def assess(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RULES) -> Dict[str, Any]:
     """plan_assess' numbers: the history, the start values and the feasibility of the goal (with the peak
     and longest run the engine would plan), and what is missing."""
+    if multisport(inputs):
+        import plan_multi   # lazily, as check_inputs
+        return plan_multi.assess_multi(inputs, snap, rules)
     check_inputs(inputs)
     weeks_m = list(snap.week_m)
     recent = weeks_m[-int(rules["km0_weeks"]):]

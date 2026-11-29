@@ -90,7 +90,7 @@ def _course_id_ok(value):
 _WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
 # plan_store.PAIN_LOCATIONS (test_plan_tracking checks they agree); "" means none.
 PAIN_LOCATIONS = frozenset({"", "none", "foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad",
-                            "hip", "glute", "lower_back", "other"})
+                            "hip", "glute", "lower_back", "other", "shoulder", "neck", "elbow", "wrist", "upper_back"})
 
 
 def _workout_key_ok(value):

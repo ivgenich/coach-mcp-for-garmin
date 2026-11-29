@@ -25,6 +25,17 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   take `distance_km`; `max_long_km` goes down to 6 km for a 5K and 8 km for a 10K.
 - Golden plans G6 (5K), G7 (10K with a B race) and G8 (custom 15 km); a test that G1-G5 keep their weeks
   across the rules bump; property tests at random distances; eval cases L20-L22.
+- Bike plans: `plan_assess` and `plan_preview` take `sport` `bike` with `distance_km` from 20 to 400 (or the
+  expected duration as `goal_time`), `bike_days`, `long_ride_day`, `bike_quality`, `max_long_ride_min` and
+  `plan_sports`. Rides are planned in time: the run rules' growth, deloads and taper on weekly minutes, a long
+  ride capped at 4, 5 or 6 h by the event, quality rides from a fixed library (sweet spot, threshold,
+  intervals) with % FTP targets, else the watch's cycling heart-rate zones, else none (FTP listed as missing).
+  The event's duration from the recent ride speed is reported as an assumption. `plan_assess` answers
+  `per_sport.bike`. Rides are tracked by their own sport and minutes; the weekly review says it covers running
+  plans only. `log_feedback` takes `shoulder`, `neck`, `elbow`, `wrist` and `upper_back`
+  ([A bike A race](docs/training-plan.md#a-bike-a-race)). Garmin facts from spike S1 (cycling workouts, % FTP
+  targets kept exactly, absolute watts never written). Golden plans G9 and G10, bike property tests, eval cases
+  L23-L24.
 - The shared pieces the bike, swim and triathlon plans build on: `ext/plan_sports.py` (a sport registry),
   a `sport` on each planned session (written only when it is not a run) and the session-key slots
   `-bike`, `-swim` and `-brick` (stored rows need no migration).
