@@ -738,9 +738,17 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    plans of 10 weeks or more), peak (1 week from 8 weeks, 2 from 11), then base (4/9 of the rest) and build.
 2. Weekly km: the start (km0) is the mean of the last 4 full weeks. A normal week grows by at most 8% on
    the last normal week, counted as planned: when the easy-run cap (or the run days) holds a week below its
-   target, the next weeks grow from the km it got, not from the target. Days lost to blocked dates and fixed
+   target, the next weeks grow from the km it got, not from the target. A week whose long run and quality
+   sessions alone pass its target is cut easy runs first, then the long run, then quality; but when the cut
+   would drop the long run whole while a quality session is left, the last one goes first (warning
+   `quality_too_small`), so a small week keeps its long run (a quality session alone is all hard time, and
+   rule 4 would drop it too, leaving the week empty and the weeks after it growing from 0). Days lost to
+   today and the days before it (a plan built on a Monday plans nothing on today), blocked dates and fixed
    calendar sessions are not a shortfall (the week counts what it would have had without them), nor is the
-   100 m rounding of each session. No weekly target goes above the peak ceiling, max(1.3 x the biggest full
+   100 m rounding of each session. A shortfall never takes the km the weeks grow from under 0.78 x km0
+   (`base_floor_of_km0`, at most the week's own target), so a week a fallback leaves near empty does not
+   collapse the plan; `growth_cap` fails a normal week after week 1 with a 0 km target. No weekly target goes
+   above the peak ceiling, max(1.3 x the biggest full
    week of the last 8 weeks, km0 + 25 km); once reached it holds, deloads still apply, and the warning
    `peak_capped` gives the numbers. After every 3 normal weeks comes a deload at 0.78 x the last normal
    week. A reduced week is never made up afterwards. Taper: 0.70 x the peak week; race week: 0.45 x the
@@ -752,8 +760,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    included, ratio cuts too, so a week cut to 23 km is followed by at most 25 km (a ratio cut never takes a
    normal week's long run below the last normal week's, rule 12, so it can only take back the +2 km); one
    rule 7 holds around a
-   B race does not count; before any, the longest run of the last 8 weeks), `max_long_km`, 32 km; 24 km for a
-   half marathon).
+   B race does not count; before any, the longest run of the last 8 weeks, never under the easy minimum of
+   4 km), `max_long_km`, 32 km; 24 km for a half marathon). No long run is under the easy minimum: a week
+   whose long run would be (a small week, a reduced week, rule 7's cap around a B race) has none, and its
+   easy runs take the km (rule 7's cut stays off); `long_cap` fails a long run under it.
    Reduced weeks scale it. Within 21 days of the A race no long run is longer than 0.80 x the peak long run
    (the longest long run of a normal week 21 days or more out; before there is one, the longest run so far:
    the longest of the last 8 weeks or a long run placed before it). The cap applies on the day the long run
@@ -766,8 +776,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    checks the same sequence on the finished plan. A long run that a reduce-only override (`rest`, `easy`,
    `cap_km`, `cap_long`, `cap_week_km`) shortened or removed is not the step reference and a week such an
    override emptied is not a gap: the step, the cap and the 80% easy check (rule 4) count those sessions as
-   built, so the next long run keeps its planned km (see [Overrides](#overrides)). A marathon or half plan
-   needs long runs: `long_cap` fails when no normal week 21 or more days out has one while one of them had
+   built, so the next long run keeps its planned km (see [Overrides](#overrides)). Every plan needs long runs
+   (a 5K or 10K too, counted 14 or more days out, its `late_long_days`): `long_cap` fails when no normal week
+   21 or more days out has one while one of them had
    no blocked date, fixed session or B window and its long-run day was still to come (a plan built on its
    long-run day plans nothing on today), no fixed hard session or race next to every day its long run may go
    on, and no full-distance triathlon under 10 days before it (rule 7 makes that long run easy).
@@ -775,7 +786,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    marathon pace 20% of the week's km) and at least 80% of the week's time easy. A week with a quality session
    or a long run has an easy run (or strides run) when a run day is free and its target leaves the easy
    minimum beside them (not in a week with a blocked date or a fixed session): when rule 4 drops a quality
-   session after the easy runs were sized, an easy run takes its km. Strides stay at 6 x 100 m, which
+   session after the easy runs were sized, an easy run takes its km. The races are not counted in the 80%; in
+   the race week the quality session rule 4 would drop becomes a strides run of its km instead, and one that
+   is the week's only run an easy run of its km (dropped, it would leave the week empty). Strides stay at
+   6 x 100 m, which
    `get_daily_status` classifies as easy.
 5. Pace bands are fractions of the lactate-threshold speed: easy and long 0.70-0.80, threshold 0.97-1.03,
    intervals and strides 1.05-1.10. Without an LT speed the steps have no pace target and `lt_speed` is
@@ -808,8 +822,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      targets (`marathon_pace` missing).
 6. Placement: long run first, then Q1 and Q2, so that no two hard-or-long days touch, counting fixed
    calendar sessions, the races and the weeks before and after. When a session does not fit, a fallback
-   (Q2 dropped, long run moved, Q1 as strides, long run dropped) warns with its dates; a long run off its
-   long-run day for any reason (a blocked day, a B window, hard days) warns `long_moved`. The long run tries
+   (Q2 dropped, long run moved, Q1 as strides, long run dropped) warns with its dates (`q1_dropped` instead
+   of `q1_to_strides` when no strides run took Q1's place: no free run day, rule 11, or a week too small); a
+   long run off its long-run day for any reason (a blocked day, a B window, hard days) warns `long_moved`. The long run tries
    its day, the day before, then the day after. A long-run day that is a rest day or not a run day (runs
    Monday to Friday, the long run left on Sunday) moves the long runs to the run day nearest to it in the
    week (the later of two equally near: Friday), with one warning, `long_run_day_not_a_run_day`; that week's

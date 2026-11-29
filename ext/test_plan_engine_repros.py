@@ -11,6 +11,29 @@ Standard library only. One class per defect:
 4. Reduce-only overrides on long-run days were refused (long_cap, long_step, easy_share): a sick athlete could
    not rest.
 5. MP sessions without a pace target counted metres as seconds in the 80%-easy check.
+
+From the 1.2.0 release-candidate review (2026-11-29):
+
+6. A 5K or 10K race week: the 80%-easy check counted the A race's time while the invariant easy_share leaves
+   the races out, so a race week whose only other run was the short sharpener (a blocked day took the easy
+   run) failed easy_share and the plan got no commit token.
+7. Rule 11's ceiling (a free day runs no more than without the blocked dates) removed the strides run that
+   place_week's Q1-as-strides fallback put on a day the unblocked week leaves empty, and the warning
+   q1_to_strides still named it.
+8. A small 5K week (12 km a week, the default two quality sessions, each with 4 km of warm-up and cool-down)
+   passed its target with the long run and both sessions; the week's cap dropped the long run whole before a
+   quality session, and the weeks after grew from the smaller week, down to a peak under the athlete's km0.
+9. The same cap with one quality session left: a 10K runner at 7-9 km a week whose long run is the whole week
+   (the longest run of 8 weeks over long_share x target) got the long run dropped for a threshold session,
+   which rule 4 then dropped (all hard time). The empty week grew the next ones from 0: 0 km normal weeks
+   with every invariant passing; with B races and blocked dates only long_cap noticed.
+10. A plan built on a Monday plans nothing on today, and the run today would have had counted as a shortfall:
+    the weeks after grew from the smaller week 1 (a half on Mon/Wed/Sat at 30 km a week: week 2 at 30.2 km
+    instead of 35.0), and with Monday the only run day every week after week 1 had a 0 km target.
+11. Without a recorded long run (longest 0) the long runs started at 2 km (the +2 km step from 0) and stayed
+    under the easy minimum; a week whose tiny long run left less than an easy run's minimum placed only that,
+    a week whose only run was a quality session lost it to rule 4, and each such week grew the next ones from
+    almost nothing: weekly km sank to 0 with every invariant passing.
 """
 
 from __future__ import annotations
@@ -342,6 +365,272 @@ class MarathonPaceSessionsWithoutATarget(unittest.TestCase):
         self.assertTrue(works)
         self.assertGreater(max(works), 3000.0)
         self.assertTrue(self.plan["invariants"]["ok"], self.plan["invariants"]["failed"])
+
+
+# --- 6. the 80%-easy check in a 5K or 10K race week ----------------------------------------------------------------
+
+class RaceWeekEasyShare(unittest.TestCase):
+    SNAP = _snap(D(2026, 11, 25), (25,) * 8, 8.75, lt=3.4, predictions=(("5k", 1440), ("10k", 3000)), runs=3)
+
+    def _plan(self, blocked=(), distance="10k", run_days=(1, 3, 6)):
+        inp = pe.PlanInputs(race_date=D(2027, 2, 28), race_distance=distance, run_days=run_days,
+                            rest_days=tuple(d for d in range(7) if d not in run_days), long_run_day=6,
+                            quality_per_week=1, blocked_dates=blocked)
+        return pe.build_plan(inp, self.SNAP, what_if_runs=False)
+
+    def test_a_blocked_day_in_race_week_keeps_the_plan_committable(self):
+        # Tue/Thu/Sun, the race on Sunday and Thursday blocked: the race week was a 6.5 km threshold_short and
+        # the race, 74% easy without the race, so invariants.ok was false
+        plan = self._plan(blocked=(D(2027, 2, 25),))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        race_week = _week_of(plan, D(2027, 2, 28))
+        self.assertEqual([(s["date"], s["role"]) for s in race_week["sessions"]],
+                         [("2027-02-23", "strides"), ("2027-02-28", "race")])
+        warn = [w for w in plan["warnings"] if w["id"] == "quality_dropped_easy_share"]
+        self.assertEqual([w["dates"] for w in warn], [["2027-02-23"]])
+        self.assertIn("became strides", warn[0]["detail"])
+
+    def test_engine_and_invariant_count_the_same_sessions(self):
+        for blocked in ((), (D(2027, 2, 23),), (D(2027, 2, 25),)):
+            for distance in ("5k", "10k"):
+                for run_days in ((1, 3, 6), (1, 5), (2, 6)):
+                    with self.subTest(blocked=blocked, distance=distance, run_days=run_days):
+                        plan = self._plan(blocked, distance, run_days)
+                        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                        ctx = plan["_check"]["ctx"]
+                        for w in plan["_check"]["weeks"]:
+                            self.assertTrue(pe._easy_share_ok(w.sessions, ctx), w.number)
+
+    def test_without_the_blocked_day_the_sharpener_stays(self):
+        plan = self._plan()
+        race_week = _week_of(plan, D(2027, 2, 28))
+        self.assertIn("threshold", [s["role"] for s in race_week["sessions"]])
+        self.assertNotIn("quality_dropped_easy_share", [w["id"] for w in plan["warnings"]])
+
+
+# --- 7. q1_to_strides names only a strides run the plan has ------------------------------------------------------
+
+class QualityToStridesWarningIsTruthful(unittest.TestCase):
+    TRIP = tuple(D(2027, 1, 20) + dt.timedelta(days=k) for k in range(10))   # Wed 20 to Fri 29 January
+    RACE = D(2027, 3, 7)
+
+    def _plan(self, race=RACE, week_km=30):
+        snap = _snap(D(2026, 11, 25), (week_km,) * 8, 0.4 * week_km, lt=3.4,
+                     predictions=(("half", 6300), ("marathon", 13200)), runs=5)
+        inp = pe.PlanInputs(race_date=race, race_distance="half", run_days=(1, 2, 3, 5, 6), rest_days=(0, 4),
+                            long_run_day=6, blocked_dates=self.TRIP)
+        return pe.build_plan(inp, snap, what_if_runs=False)
+
+    def test_the_week_after_a_trip_warns_q1_dropped(self):
+        # the week of 25 January runs only on Saturday and Sunday: the long run on Sunday, Q1 as strides on
+        # Saturday, which runs nothing without the trip, so rule 11 leaves it empty
+        plan = self._plan()
+        week = _week_of(plan, D(2027, 1, 25))
+        self.assertEqual([s["role"] for s in week["sessions"]], ["long"])
+        dates = [week["start"], week["end"]]
+        ids = [w["id"] for w in plan["warnings"] if w["dates"] == dates]
+        self.assertIn("q1_dropped", ids)
+        self.assertNotIn("q1_to_strides", ids)
+
+    def test_every_q1_to_strides_week_has_a_strides_run(self):
+        for race in (D(2027, 3, 7), D(2027, 3, 21), D(2027, 4, 11)):
+            for week_km in (28, 34, 40):
+                with self.subTest(race=race, week_km=week_km):
+                    plan = self._plan(race, week_km)
+                    for w in plan["warnings"]:
+                        if w["id"] == "q1_to_strides":
+                            week = _week_of(plan, D.fromisoformat(w["dates"][0]))
+                            self.assertIn("strides", [s["role"] for s in week["sessions"]], w)
+                        elif w["id"] == "q1_dropped":
+                            week = _week_of(plan, D.fromisoformat(w["dates"][0]))
+                            self.assertNotIn("strides", [s["role"] for s in week["sessions"]], w)
+
+
+# --- 8. a small 5K week keeps its long run -------------------------------------------------------------------------
+
+class SmallWeekKeepsItsLongRun(unittest.TestCase):
+    SNAP = _snap(D(2026, 11, 29), (12,) * 8, 4.8, lt=3.0, predictions=(("5k", 1680),), runs=4)
+
+    def _plan(self, quality):
+        inp = pe.PlanInputs(race_date=D(2027, 1, 31), race_distance="5k", run_days=(1, 3, 5, 6),
+                            rest_days=(0, 2, 4), long_run_day=6, quality_per_week=quality)
+        return pe.build_plan(inp, self.SNAP, what_if_runs=False)
+
+    def test_the_second_quality_session_goes_before_the_long_run(self):
+        plan = self._plan(2)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = _week_of(plan, D(2026, 12, 28))   # target 13.5 km: was intervals + threshold, no long run
+        self.assertEqual([s["role"] for s in week["sessions"]], ["intervals", "long"])
+        self.assertIn(["2026-12-31"], [w["dates"] for w in plan["warnings"] if w["id"] == "quality_too_small"])
+
+    def test_the_weeks_after_do_not_shrink_below_km0(self):
+        two, one = self._plan(2), self._plan(1)
+        normal = [w for w in two["_check"]["weeks"] if w.kind == "normal"]
+        self.assertGreaterEqual(min(float(w.target) for w in normal), 12000.0)
+        # with room for one session only, the default two plan the weeks the one-session plan does
+        self.assertEqual([w["target_km"] for w in two["weeks"]], [w["target_km"] for w in one["weeks"]])
+
+    def test_only_the_small_week_as_built_changes_the_order(self):
+        # the cap_week_km override and plan_review's cap (which a rebuild repeats) still cut the long run first
+        plan = self._plan(2)
+        ctx = plan["_check"]["ctx"]
+        built = next(w for w in plan["_check"]["weeks"] if w.start == D(2026, 12, 28))
+        day = D(2026, 12, 31)
+        threshold = pe.make_session(pe.session_key(day), day, "threshold", pe.Meters(0.0), ctx.paces, ctx.rules,
+                                    pe.quality_work("threshold", built.target, ctx.rules))
+        sessions = sorted(built.sessions + [threshold], key=lambda s: s.date)
+        self.assertEqual([s.role for s in sessions], ["intervals", "threshold", "long"])
+        limit = pe.Meters(sum(s.distance for s in sessions if s.role != "long"))
+        for keep_long, roles in ((False, ["intervals", "threshold"]), (True, ["intervals", "long"])):
+            week = dataclasses.replace(built, sessions=list(sessions))
+            pe._cap_week(week, limit, ctx, keep_long=keep_long)
+            self.assertEqual([s.role for s in week.sessions], roles, keep_long)
+
+
+# --- 9. a small week never ends empty, nor the weeks after it ------------------------------------------------------
+
+class SmallWeekNeverEndsEmpty(unittest.TestCase):
+    TODAY = D(2026, 12, 1)
+
+    def _snap(self, weeks_km, predictions=(("half", 8515),)):
+        return pe.Snapshot(today=self.TODAY, week_m=tuple(k * 1000.0 for k in weeks_km), week_runs=(5,) * 8,
+                           longest_run_8w_m=12000.0, lt_speed_mps=None, prediction_s=predictions)
+
+    def _low_volume_10k(self):
+        inp = pe.PlanInputs(race_date=D(2027, 1, 26), race_distance="10k", run_days=(1, 2, 4, 5, 6),
+                            rest_days=(0, 3), long_run_day=1, quality_per_week=1, long_share=0.6)
+        return pe.build_plan(inp, self._snap((7,) * 8), what_if_runs=False)
+
+    def test_a_low_volume_10k_keeps_its_weeks(self):
+        plan = self._low_volume_10k()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = [w for w in plan["_check"]["weeks"] if w.kind != "week0"]
+        # rc-1.2.0: weeks 3-6 empty, targets 8.8, 0, 0, 0 km
+        for w in weeks[:-1]:
+            self.assertGreater(float(w.target), 6000.0, w.number)
+            self.assertIn("long", [s.role for s in w.sessions], w.number)
+        self.assertEqual([(s.date, s.role) for s in weeks[2].sessions], [(D(2026, 12, 22), "long")])
+        self.assertIn(["2026-12-25"], [w["dates"] for w in plan["warnings"] if w["id"] == "quality_too_small"])
+
+    def test_fuzz_case_with_b_races_and_blocked_days(self):
+        # review fuzz seed 17 case 920: long_cap "no long run in any normal week ... (2 weeks)", weeks 4-6 at 0 km
+        inp = pe.PlanInputs(race_date=D(2027, 1, 12), race_distance="10k", goal_time_s=4354,
+                            b_races=(pe.BRace(D(2026, 12, 5), "tri_olympic"), pe.BRace(D(2026, 12, 15), "bike")),
+                            run_days=(1, 2, 4, 5, 6), rest_days=(0, 3), long_run_day=1, quality_per_week=2,
+                            max_long_km=16.0, long_share=0.6,
+                            blocked_dates=tuple(D(2026, 12, d) for d in (2, 3, 9, 11, 13, 15)))
+        snap = self._snap((8.7, 9.9, 9.6, 9.6, 8.5, 9.1, 7.9, 6.1), (("half", 8515), ("marathon", 9067)))
+        plan = pe.build_plan(inp, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        later = [w for w in plan["_check"]["weeks"] if w.kind in ("normal", "taper")]
+        self.assertEqual(len(later), 3)
+        for w in later:
+            self.assertGreater(float(w.target), 6000.0, w.number)
+            self.assertIn("long", [s.role for s in w.sessions], w.number)
+
+    def test_long_cap_names_the_distance_s_own_window(self):
+        # a 10K counts its normal weeks 14 or more days out (late_long_days), and the problem text says so
+        plan = self._low_volume_10k()
+        for w in plan["_check"]["weeks"]:
+            w.sessions = [s for s in w.sessions if s.role != "long"]
+        long_cap = next(i for i in pe._invariant_problems(plan) if i["id"] == "long_cap")
+        self.assertFalse(long_cap["ok"])
+        self.assertIn("no long run in any normal week 14 or more days before the race", long_cap["detail"])
+
+
+# --- 10. today's run day is not a shortfall -----------------------------------------------------------------------
+
+class TodayIsNotAShortfall(unittest.TestCase):
+    MONDAY = D(2026, 11, 23)
+    SNAP = pe.Snapshot(today=MONDAY, week_m=(30000.0,) * 8, week_runs=(3,) * 8, longest_run_8w_m=14000.0,
+                       lt_speed_mps=pe.MetersPerSecond(3.4), prediction_s=(("half", 6300),))
+
+    def _inputs(self, run_days, long_day):
+        return pe.PlanInputs(race_date=D(2027, 3, 7), race_distance="half", run_days=run_days,
+                             rest_days=tuple(d for d in range(7) if d not in run_days), long_run_day=long_day)
+
+    def _targets(self, plan):
+        return [round(float(w.target) / 1000, 1) for w in plan["_check"]["weeks"]]
+
+    def test_week_2_grows_from_the_whole_week_1(self):
+        plan = pe.build_plan(self._inputs((0, 2, 5), 5), self.SNAP, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertFalse([s for w in plan["weeks"] for s in w["sessions"] if s["date"] == self.MONDAY.isoformat()])
+        self.assertEqual(self._targets(plan)[:3], [32.4, 35.0, 37.8])   # rc-1.2.0: 32.4, 30.2, 32.6
+
+    def test_a_monday_only_plan_is_not_zero(self):
+        plan = pe.build_plan(self._inputs((0,), 0), self.SNAP, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        normal = [w for w in plan["_check"]["weeks"] if w.kind == "normal"]
+        self.assertGreater(min(float(w.target) for w in normal), 10000.0)   # rc-1.2.0: 0 km from week 2
+
+    def test_a_rebuild_the_next_day_keeps_the_weeks(self):
+        import plan_tools as pt
+        inputs = self._inputs((0, 2, 5), 5)
+        plan = pe.build_plan(inputs, self.SNAP, what_if_runs=False)
+        body = dict(pe.plan_answer(plan), basis=pe.plan_basis(plan))
+        again = pt.build_rebuilt(inputs, dataclasses.replace(self.SNAP, today=self.MONDAY + dt.timedelta(days=1)),
+                                 body)
+        self.assertEqual(pe.plan_answer(again)["weeks"], body["weeks"])
+
+
+# --- 11. the weekly km and the long runs never collapse -------------------------------------------------------------
+
+class WeeklyKmNeverCollapse(unittest.TestCase):
+    def _check(self, plan):
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        ctx = plan["_check"]["ctx"]
+        weeks = plan["_check"]["weeks"]
+        for w in weeks:
+            if w.kind == "normal":
+                self.assertGreaterEqual(float(w.target), 0.78 * float(ctx.km0) - 1.0, w.number)
+            for s in w.sessions:
+                if s.role == "long":
+                    self.assertGreaterEqual(float(s.distance), 4000.0, (w.number, s.date))
+        return weeks
+
+    def test_no_recorded_long_run(self):
+        # review fuzz 11:115 (no load data): rc-1.2.0 planned long runs of 2.0, 1.4, ... 0.1 km and targets to 0
+        snap = pe.Snapshot(today=D(2026, 11, 29), week_m=(5484.0, 5753.0, 7175.0, 5672.0, 7645.0, 0.0, 5983.0, 8976.0),
+                           week_runs=(1,) * 8, longest_run_8w_m=0.0, lt_speed_mps=pe.MetersPerSecond(3.0),
+                           prediction_s=(("5k", 1087), ("10k", 3275), ("marathon", 8889)))
+        inp = pe.PlanInputs(race_date=D(2027, 5, 10), race_distance="custom", distance_m=30000.0,
+                            b_races=(pe.BRace(D(2026, 12, 21), "bike"), pe.BRace(D(2027, 3, 1), "bike")),
+                            run_days=(0, 1, 3, 4, 5, 6), rest_days=(2,), long_run_day=4, quality_per_week=1,
+                            max_long_km=10.0, long_share=0.5)
+        weeks = self._check(pe.build_plan(inp, snap, what_if_runs=False))
+        self.assertTrue(any(s.role == "long" for w in weeks for s in w.sessions))
+
+    def test_a_week_whose_only_run_is_a_quality_session_keeps_a_run(self):
+        # review fuzz 11:641 (no load data): Monday the only run day; rc-1.2.0 dropped the week's only run (a
+        # quality session, all hard time) and the targets sank to 0
+        snap = pe.Snapshot(today=D(2026, 11, 30),
+                           week_m=(13837.0, 13121.0, 15131.0, 14828.0, 13883.0, 0.0, 7977.0, 12585.0),
+                           week_runs=(1,) * 8, longest_run_8w_m=0.0, prediction_s=(("5k", 1875), ("half", 4867)))
+        inp = pe.PlanInputs(race_date=D(2027, 1, 23), race_distance="custom", distance_m=42195.0,
+                            b_races=(pe.BRace(D(2026, 12, 11), "tri_olympic"), pe.BRace(D(2026, 12, 14), "tri_sprint")),
+                            run_days=(0,), rest_days=(1, 2, 3, 4, 5, 6), long_run_day=0, quality_per_week=2,
+                            max_long_km=16.0, long_share=0.35, blocked_dates=(D(2027, 1, 20),))
+        plan = pe.build_plan(inp, snap, what_if_runs=False)
+        weeks = self._check(plan)
+        ctx = plan["_check"]["ctx"]
+        for w in weeks:
+            if w.kind == "normal" and not pe.closed_days(w, ctx):   # week 1 starts today, its only run day
+                self.assertTrue([s for s in w.sessions if s.counts], w.number)
+
+    def test_the_invariants_catch_a_collapse(self):
+        snap = TodayIsNotAShortfall.SNAP
+        inp = pe.PlanInputs(race_date=D(2027, 3, 7), race_distance="half", run_days=(1, 3, 5, 6),
+                            rest_days=(0, 2, 4), long_run_day=6)
+        plan = pe.build_plan(inp, dataclasses.replace(snap, today=D(2026, 11, 25)), what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        normal = [w for w in plan["_check"]["weeks"] if w.kind == "normal"]
+        normal[2].target = pe.Meters(0.0)
+        long_s = next(s for s in normal[1].sessions if s.role == "long")
+        normal[1].sessions[normal[1].sessions.index(long_s)] = dataclasses.replace(long_s, distance=pe.Meters(3000.0))
+        found = {i["id"]: i.get("problems", []) for i in pe._invariant_problems(plan)}
+        self.assertIn(f"week {normal[2].number}: a 0 km target (the weekly km collapsed)", found["growth_cap"])
+        self.assertIn(f"week {normal[1].number}: long 3.0 km under the easy minimum 4.0 km", found["long_cap"])
 
 
 if __name__ == "__main__":
