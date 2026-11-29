@@ -1089,6 +1089,7 @@ def _history_weeks(history: Optional[Mapping[str, Any]], today: dt.date
         w = pe.history_week(raw, None)
         if w is None:
             continue
+        w.sessions = [stored_swim(x) for x in w.sessions]
         own = basis_weeks.get(w.start.isoformat()) if isinstance(basis_weeks, Mapping) else None
         sw = pe.SportWeek(unit=SPEC.unit)
         sports = raw.get("sports") if isinstance(raw, Mapping) else None
@@ -1103,6 +1104,40 @@ def _history_weeks(history: Optional[Mapping[str, Any]], today: dt.date
         else:
             carried += [s for s in w.sessions if s.date <= today]
     return past, carried, basis if isinstance(basis, Mapping) else None
+
+
+def stored_swim(s: pe.Session) -> pe.Session:
+    """A stored quality swim (pe.history_session) with its steps' bands as planned. The stored JSON gives a pace
+    target only to the work (step_json: an easy step has neither speed_mps nor target), and history_session bands
+    an untargeted interval step by the session's role, so a stored intervals swim's 600 m easy part read as
+    intervals work: a rebuild after it doubled the week's hard metres and failed easy_share (review 1.2.0
+    TOOLS-3). An interval step with no speed_mps and no target is easy again; any other swim is unchanged."""
+    raw = s.raw.get("steps") if isinstance(s.raw, Mapping) else None
+    if s.sport != SPORT or s.role not in QUALITY_SWIMS or not isinstance(raw, list):
+        return s
+    steps = _rebanded(s.steps, raw)
+    return dataclasses.replace(s, steps=steps) if steps is not None else s
+
+
+def _rebanded(steps: Sequence[pe.Step], raw: Sequence[Any]) -> Optional[Tuple[pe.Step, ...]]:
+    """`steps` (read from `raw` by pe.history_session) with an untargeted interval step easy; None when the two
+    do not line up (then nothing changes)."""
+    entries = [r for r in raw if isinstance(r, Mapping)]
+    if len(entries) != len(steps):
+        return None
+    out: List[pe.Step] = []
+    for st, r in zip(steps, entries):
+        if st.kind == "repeat":
+            inner = r.get("steps")
+            kids = _rebanded(st.children, inner if isinstance(inner, list) else [])
+            if kids is None:
+                return None
+            out.append(dataclasses.replace(st, children=kids))
+        elif st.kind == "interval" and st.band in QUALITY_SWIMS and "speed_mps" not in r and "target" not in r:
+            out.append(dataclasses.replace(st, band="easy"))
+        else:
+            out.append(st)
+    return tuple(out)
 
 
 def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,

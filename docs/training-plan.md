@@ -345,7 +345,9 @@ on from the stored start and the stored weeks that ended by today (`plan_basis`:
 week's `base_m`, a bike plan's `v0_s`, `v0_raw_s` and each week's `base_s`), so the current week keeps the
 target its stored rides were planned for. Before (1.2.0 re-review TOOLS-2) a bike rebuild restarted its chain
 from today's snapshot: rebuilt on its long-ride day, the stored long ride of today was judged against a smaller
-target and the plan failed `growth_cap` or `long_cap` (no commit token on most Saturdays).
+target and the plan failed `growth_cap` or `long_cap` (no commit token on most Saturdays). A stored quality swim
+reads its easy parts back as easy (a step with no pace target), so a rebuild after it counts the week's 80% easy
+as the first build did (TOOLS-3: a rebuild on a Thursday to Saturday failed `easy_share`).
 
 **In a bike plan** a B race the rides are planned around works as in a run plan: no ride on its day; inside its
 window only easy rides, at most 60 min each (warning `b_race_capped`, the minutes not made up); a B week's ride
