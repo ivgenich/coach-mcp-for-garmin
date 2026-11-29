@@ -583,8 +583,10 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   week, the first such week going to the one that had none the week before (else to the run, the ladder's
   order). Only the run and the swim take turns: the quality ride keeps its place, last (a turn it gave away
   cost a week on two ride days its only day for a second ride, and the ride chain then fell week after week). A
-  deload, taper or race week keeps the ladder's order (its quality swim is a short or technique one). A rebuild
-  lays out the weeks over by today again, as the plan first built them, only to know whose turn it is, so the
+  deload, taper or race week keeps the ladder's order (its quality swim is a short or technique one), on the
+  layout's grid or on the run's or the swim's own grid (a one-sport B race moves that sport's deload). A rebuild
+  lays out the weeks over by today again, as the plan first built them, only to know whose turn it is (its
+  current week after the last past week's Sunday, so a hard session there still keeps Monday free), so the
   weeks left keep their turns.
   A quality swim that is no hard session (a base week's technique swim, or one whose smallest set is over its
   dose cap even at the swim's peak week: threshold 8 x 100 m at 18% needs about 4450 m a week) never takes a

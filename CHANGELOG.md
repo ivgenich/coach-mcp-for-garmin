@@ -497,6 +497,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     got it. The swims are now placed first and a normal week whose swim slot holds no threshold or interval set
     is laid out again with the run kept (its quality swim counts as soft); a rebuild's stored weeks with no hard
     swim count the same in its turns' replay. No golden plan changes.
+  - The quality run and swim's turns ran in a week the layout's grid has as normal but the run's or the swim's
+    own grid as a deload (a one-sport B race moves that sport's deload), although deload, taper and race weeks
+    keep the ladder's order: a fictional olympic with a swim B race gave such a week's run quality session to
+    the swim. Those weeks now keep the ladder. No golden plan changes.
+  - A rebuild with Monday a training day did not keep the quality run and swim's turns: the replay of its
+    current week started with no hard session the Sunday before (the last past week's was computed and dropped),
+    so it got a free hard Monday the stored plan did not have, its turn flipped, and the weeks left swapped the
+    quality run and swim (a fictional sprint with no rest day: 4 of 8 weeks). No golden plan changes.
   - `quality_reduced` counted a triathlon's base weeks whose swim slot stepped down as "one swim quality
     session fewer", although each still swam its technique swim (the swim planner places it on any free swim
     day), like the base weeks it did not count. Such weeks are no longer counted, and the warning says in how
