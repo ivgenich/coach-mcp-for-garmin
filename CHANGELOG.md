@@ -185,6 +185,26 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     a long run under 4 km, for every distance.
   - `q1_to_strides` warned about a strides run that the blocked-date ceiling had removed; such a week now says
     `q1_dropped`.
+- From the re-review of the 1.2.0 fixes, in running plans (G1-G16 unchanged):
+  - The 0.78 x starting-volume floor lifted weeks above what their run days hold when the shortfall was the
+    easy-run cap or the run days, every week: a 10K runner at 61 km a week on 3 days lost every quality
+    session of the build to the 80%-easy check, and each deload (30.7 km, with a threshold session) was
+    heavier than the build weeks around it (25.4 km). The floor is now at most what a clean week of the run
+    days places, so it still lifts a week a fallback emptied, and the deload, B-race, taper and race weeks
+    scale the normal weeks as placed (a taper never above the last one). The invariants say so: `deload_depth`
+    and `a_taper` fail a deload or taper week above the normal week before it as placed.
+  - A long run rule 7 holds under the 4 km easy minimum around a B race no longer leaves its week short or
+    empty: the week keeps one easy run of the minimum and the rest counts as the B-race cut.
+  - `q1_to_strides` no longer names a strides run that the ACWR cap dropped afterwards; such a week says
+    `q1_dropped`.
+  - The first long run after a B race goes by dates: it is the long run of the first long-run day after the
+    race's recovery days (or the day before or after it), whether or not a long run is planned that day. It
+    was "the next long run placed", so a runner of 5 km long runs, whose held long run fell under 4 km and was
+    not planned, had no long run for the rest of the plan (42 of 2,000 low-volume plans with a B race), and a
+    rebuild could hold a different one.
+  - A blocked date no longer gives a later week more km when rule 7 holds that week's long run: the cut counts
+    from the long run the week would have without rule 3's gap after the blocked week (a marathoner at 15 km a
+    week planned 20.6 km instead of 18.9 km three weeks after a blocked long-run day).
 - From the 1.2.0 review, in triathlons and plans of several sports:
   - A run race with rides (`plan_sports` `run,bike`) lost every quality run and ran long on Tuesday all plan:
     the long ride took Saturday first and the step-down cut the race's quality runs before the supporting
