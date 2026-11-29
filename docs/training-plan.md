@@ -704,7 +704,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    rule 4 would drop it too, leaving the week empty and the weeks after it growing from 0). Days lost to
    today and the days before it (a plan built on a Monday plans nothing on today), blocked dates and fixed
    calendar sessions are not a shortfall (the week counts what it would have had without them), nor is the
-   100 m rounding of each session. No weekly target goes above the peak ceiling, max(1.3 x the biggest full
+   100 m rounding of each session. A shortfall never takes the km the weeks grow from under 0.78 x km0
+   (`base_floor_of_km0`, at most the week's own target), so a week a fallback leaves near empty does not
+   collapse the plan; `growth_cap` fails a normal week after week 1 with a 0 km target. No weekly target goes
+   above the peak ceiling, max(1.3 x the biggest full
    week of the last 8 weeks, km0 + 25 km); once reached it holds, deloads still apply, and the warning
    `peak_capped` gives the numbers. After every 3 normal weeks comes a deload at 0.78 x the last normal
    week. A reduced week is never made up afterwards. Taper: 0.70 x the peak week; race week: 0.45 x the
@@ -716,8 +719,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    included, ratio cuts too, so a week cut to 23 km is followed by at most 25 km (a ratio cut never takes a
    normal week's long run below the last normal week's, rule 12, so it can only take back the +2 km); one
    rule 7 holds around a
-   B race does not count; before any, the longest run of the last 8 weeks), `max_long_km`, 32 km; 24 km for a
-   half marathon).
+   B race does not count; before any, the longest run of the last 8 weeks, never under the easy minimum of
+   4 km), `max_long_km`, 32 km; 24 km for a half marathon). No long run is under the easy minimum: a week
+   whose long run would be (a small week, a reduced week, rule 7's cap around a B race) has none, and its
+   easy runs take the km (rule 7's cut stays off); `long_cap` fails a long run under it.
    Reduced weeks scale it. Within 21 days of the A race no long run is longer than 0.80 x the peak long run
    (the longest long run of a normal week 21 days or more out; before there is one, the longest run so far:
    the longest of the last 8 weeks or a long run placed before it). The cap applies on the day the long run
@@ -741,7 +746,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    or a long run has an easy run (or strides run) when a run day is free and its target leaves the easy
    minimum beside them (not in a week with a blocked date or a fixed session): when rule 4 drops a quality
    session after the easy runs were sized, an easy run takes its km. The races are not counted in the 80%; in
-   the race week the quality session rule 4 would drop becomes a strides run of its km instead. Strides stay at 6 x 100 m, which
+   the race week the quality session rule 4 would drop becomes a strides run of its km instead, and one that
+   is the week's only run an easy run of its km (dropped, it would leave the week empty). Strides stay at
+   6 x 100 m, which
    `get_daily_status` classifies as easy.
 5. Pace bands are fractions of the lactate-threshold speed: easy and long 0.70-0.80, threshold 0.97-1.03,
    intervals and strides 1.05-1.10. Without an LT speed the steps have no pace target and `lt_speed` is
