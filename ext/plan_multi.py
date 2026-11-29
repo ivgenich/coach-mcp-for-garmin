@@ -2367,7 +2367,8 @@ class MultiPlan:
         """The cut for `day` (in its week, rule 12's order): an easy session shorter, the largest load first
         (ties: run, bike, swim); then a quality session one rep shorter (runs and rides); then a reduced week's
         long session 5% of its week's target shorter. Each keeps its sport's floors, its week at least
-        min_keep_of_target x its target and its easy share."""
+        min_keep_of_target x its target and its easy share. A strides run is never cut, so a run week's
+        q1_to_strides warning still names a strides run the plan has (pe.q1_strides_after_cuts is not needed here)."""
         a = self.rules["acwr"]
         cut_rules = MULTI_RULES["cut"]
         lo = day - dt.timedelta(days=int(a["acute_days"]) - 1)

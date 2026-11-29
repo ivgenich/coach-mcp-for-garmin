@@ -173,7 +173,7 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   was judged against a smaller target (`growth_cap` or `long_cap`, no commit token on most Saturdays). A stored
   quality swim reads its easy parts back as easy, so a swim plan rebuilt on the Thursday to Saturday of a week
   after its quality swims no longer fails `easy_share`.
-- From the 1.2.0 review, in running plans (G1-G16 unchanged):
+- From the 1.2.0 review and its re-review, in running plans (G1-G16 unchanged):
   - A 5K or 10K race week whose only other run was the short sharpener failed `easy_share` (no commit token):
     the engine counted the A race's own time in the 80% easy share, the invariant did not. Both leave races out
     now, and a race-week quality session that would break the share becomes strides of its km.
@@ -186,11 +186,11 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     km weeks that passed every check. Long runs now step from at least the 4 km easy minimum (none under it, also
     around a B race: warning `b_race_capped` "no long run"), a lone quality session becomes an easy run, today
     and the days before it are capacity, and the weeks grow from at least 0.78 x the starting volume (rules key
-    `base_floor_of_km0`). The invariants say so: `growth_cap` fails a normal week with a 0 km target, `long_cap`
+    `base_floor_of_km0`), never above what a clean week of the run days places (below). The invariants say so: `growth_cap` fails a normal week with a 0 km target, `long_cap`
     a long run under 4 km, for every distance.
-  - `q1_to_strides` warned about a strides run that the blocked-date ceiling had removed; such a week now says
-    `q1_dropped`.
-- From the re-review of the 1.2.0 fixes, in running plans (G1-G16 unchanged):
+  - `q1_to_strides` warned about a strides run that the blocked-date ceiling or, afterwards, the ACWR cap had
+    removed; such a week now says `q1_dropped` (the combined load cap of a plan of several sports never cuts a
+    strides run).
   - The 0.78 x starting-volume floor lifted weeks above what their run days hold when the shortfall was the
     easy-run cap or the run days, every week: a 10K runner at 61 km a week on 3 days lost every quality
     session of the build to the 80%-easy check, and each deload (30.7 km, with a threshold session) was
@@ -200,8 +200,6 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     and `a_taper` fail a deload or taper week above the normal week before it as placed.
   - A long run rule 7 holds under the 4 km easy minimum around a B race no longer leaves its week short or
     empty: the week keeps one easy run of the minimum and the rest counts as the B-race cut.
-  - `q1_to_strides` no longer names a strides run that the ACWR cap dropped afterwards; such a week says
-    `q1_dropped`.
   - The first long run after a B race goes by dates: it is the long run of the first long-run day after the
     race's recovery days (or the day before or after it), whether or not a long run is planned that day. It
     was "the next long run placed", so a runner of 5 km long runs, whose held long run fell under 4 km and was
@@ -211,7 +209,7 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   - A blocked date no longer gives a later week more km when rule 7 holds that week's long run: the cut counts
     from the long run the week would have without rule 3's gap after the blocked week (a marathoner at 15 km a
     week planned 20.6 km instead of 18.9 km three weeks after a blocked long-run day).
-- From the 1.2.0 review, in triathlons and plans of several sports:
+- From the 1.2.0 review and its re-review, in triathlons and plans of several sports:
   - A run race with rides (`plan_sports` `run,bike`) lost every quality run and ran long on Tuesday all plan:
     the long ride took Saturday first and the step-down cut the race's quality runs before the supporting
     ride's. The race's own sport now comes first: its long session keeps its own day and the supporting
