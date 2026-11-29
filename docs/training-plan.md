@@ -270,8 +270,8 @@ byte for byte the same).
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
   `one_session_per_sport_per_day`, `max_sessions_per_day` (2) and `acwr_cap`.
 - Not yet for swim plans: overrides (refused with rule `not_for_sport`, warning `overrides_not_for_swim`), the
-  what-if runs (`what_if` is empty), `easy_band_slowdown`, a course, and the per-sport tracking and weekly review
-  (later steps). A B race (`run`, `tri_half`, `tri_full`) keeps its window as in a run plan.
+  what-if runs (`what_if` is empty), `easy_band_slowdown`, a course, and the weekly review (later steps).
+  Swims are tracked like runs, paired with a pool or open-water swim ([Tracking](#tracking)). A B race (`run`, `tri_half`, `tri_full`) keeps its window as in a run plan.
 
 ### Triathlon (step D, draft)
 
@@ -617,6 +617,13 @@ session's Garmin workout id (`plan_commit`) is only an extra link. Rules
   a full page of 100 activities may lack (only from the day after its oldest activity). A later run can
   still turn `missed` into done.
 - B races (triathlons) are not tracked.
+- Each session pairs only with activities of its own sport: a run (the run of a brick, key `-brick`,
+  included) with a run, a ride (`-bike`) with a ride, indoor and virtual rides included, and a swim
+  (`-swim`) with a pool or open-water swim; a session without a `sport` takes it from its key. A ride is
+  partial by its minutes only. Two sessions on one day (a swim and a run, a brick's ride and run) are
+  settled each on its own; an activity of the sport of another session planned that day is that
+  session's, never counted toward another session's `replaced`. A triathlon A race (sport `tri`) pairs
+  with Garmin's multisport activity.
 
 ### Starting and stopping: plan_activate
 
