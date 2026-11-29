@@ -1891,8 +1891,9 @@ NOTE_FIRST_LONG = ("Run up to {cap} km only if your legs feel normal and your HR
 def b_notes(weeks: Sequence[Week], ctx: Context) -> None:
     """Rule 7's fixed notes after a half-distance triathlon (long_after_of_last), set on the finished plan
     (after the overrides, so they name the distances as planned): the first run after the race "skip it if
-    you're still sore"; the first long run after it "up to <its km> only if legs and HRV are back, otherwise
-    <0.65-0.75 x its km, whole km> easy". Server text only; the athlete's words never reach it."""
+    you're still sore"; the first long run after it (rule 7's, by dates) "up to <its km> only if legs and HRV
+    are back, otherwise <0.65-0.75 x its km, whole km> easy". Server text only; the athlete's words never
+    reach it."""
     for w in weeks:
         for s in w.sessions:
             s.advice = ""
@@ -1906,7 +1907,10 @@ def b_notes(weeks: Sequence[Week], ctx: Context) -> None:
         first = next(iter(after), None)
         if first is not None and first.role in ("easy", "strides") and not first.advice:
             first.advice = NOTE_SORE
-        long_s = next((s for s in after if s.role == "long"), None)
+        # the first long run goes by dates (rule 7, b_long_limit): the one of the first long-run day after the
+        # recovery days (or the day after it); none when no long run is planned there
+        last = b_first_long_day(ctx, bw) + dt.timedelta(days=1)
+        long_s = next((s for s in after if s.role == "long" and s.date <= last), None)
         if long_s is not None:
             long_s.advice = first_long_note(long_s.distance, ctx.rules)
 

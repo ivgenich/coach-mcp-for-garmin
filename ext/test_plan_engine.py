@@ -1459,15 +1459,29 @@ def long_step_problems(plan, step_km=2.0):
     return out
 
 
+def b_first_long_day(plan, b):
+    """Rule 7 from the answer alone: the first long-run day (inputs.long_run_day) after B race `b` (an entry of
+    plan["b_races"]) past its recovery days, and long_after_min_days after it (10 after a full triathlon)."""
+    bd = D.fromisoformat(b["date"])
+    first = max(bd + dt.timedelta(days=max(1, int(pe.RULES["b_race"]["long_after_min_days"][b["kind"]]))),
+                D.fromisoformat(b["recovery"][-1]) + dt.timedelta(days=1) if b.get("recovery") else bd)
+    weekday = pe.WEEKDAYS.index(plan["inputs"]["long_run_day"])
+    return first + dt.timedelta(days=(weekday - first.weekday()) % 7)
+
+
+def b_first_long(plan, b, day):
+    """True when a long run on `day` (ISO) is the first long run after B race `b`: rule 7 limits a long run
+    after the race up to the day after its first long-run day (a long run moved one day), by dates."""
+    d = D.fromisoformat(day)
+    return D.fromisoformat(b["date"]) < d <= b_first_long_day(plan, b) + dt.timedelta(days=1)
+
+
 def _b_held(plan, day):
     """True when rule 7 holds a long run on `day`: 5-13 days before a B race, or the first long run after one."""
     d = D.fromisoformat(day)
-    longs = sorted(s["date"] for w in plan["weeks"] for s in w["sessions"] if s["role"] == "long")
     for b in plan["b_races"]:
         bd = D.fromisoformat(b["date"])
-        if 5 <= (bd - d).days <= 13:
-            return True
-        if d > bd and not any(b["date"] < x < day for x in longs):
+        if 5 <= (bd - d).days <= 13 or b_first_long(plan, b, day):
             return True
     return False
 

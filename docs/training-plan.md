@@ -871,7 +871,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    After a half-distance triathlon (`tri_half`) the first long run is also at most 0.75 x the last long run
    before the race (`long_after_of_last`; the longest run of the last 8 weeks before any), a ceiling in 100 m
    steps: 20.8 km before gives at most 15.6 km. Two fixed notes (server text, the session's `note`): that long
-   run says "Run up to <its km> km only if your legs feel normal and your HRV is back in its usual range;
+   run (by dates, as above: none when no long run is planned on its day) says "Run up to <its km> km only if your legs feel normal and your HRV is back in its usual range;
    otherwise run <lo>-<hi> km easy.", lo and hi being 0.65 and 0.75 x its km in whole km
    (`long_after_fallback_of_cap`; 15.6 km gives 10-12 km); the first run after the race says "Skip it if
    you're still sore." `tri_full` and `run` B races keep the limits above and get no notes.

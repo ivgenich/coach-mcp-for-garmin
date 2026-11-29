@@ -758,6 +758,22 @@ class FirstLongRunAfterABRaceByDate(unittest.TestCase):
         self.assertNotIn(["2027-01-05"], held)
 
 
+    def test_the_tri_half_note_names_the_first_long_run_by_date(self):
+        # the long run of 21 December (the first long-run day after the recovery) is held under 4 km and not
+        # planned: 28 December's 4.0 km long run is not limited, and carries no first-long-run note
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 8, week_runs=(4,) * 8, longest_run_8w_m=5000.0,
+                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        inp = pe.PlanInputs(race_date=D(2027, 1, 4), race_distance="marathon",
+                            b_races=(pe.BRace(D(2026, 12, 14), "tri_half"),), run_days=(0, 1, 2),
+                            rest_days=(3, 4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0,
+                            blocked_dates=(D(2026, 11, 30),))
+        plan = pe.build_plan(inp, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        runs = {s["date"]: s for w in pe.plan_answer(plan)["weeks"] for s in w["sessions"]}
+        self.assertNotEqual(runs["2026-12-21"]["role"], "long")
+        self.assertEqual((runs["2026-12-28"]["role"], runs["2026-12-28"]["km"]), ("long", 4.0))
+        self.assertNotIn("note", runs["2026-12-28"])
+
 
 # --- 15. a blocked date never raises the week rule 7 holds -----------------------------------------------------------
 
