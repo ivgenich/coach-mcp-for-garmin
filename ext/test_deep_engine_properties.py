@@ -92,7 +92,7 @@ def plan_case(draw: Any) -> Tuple[pe.PlanInputs, pe.Snapshot]:
         wk = first + dt.timedelta(days=7 * draw(st.integers(0, weeks - 1)))
         blocked += tuple(wk + dt.timedelta(days=i) for i in range(7))
     b_races = tuple(pe.BRace(first + dt.timedelta(days=draw(st.integers(-4, 7 * weeks + 1))),
-                             draw(st.sampled_from(pe.B_RACE_KINDS[:3]))) for _ in range(draw(st.integers(0, 2))))
+                             draw(st.sampled_from(pe.B_RACE_KINDS))) for _ in range(draw(st.integers(0, 2))))
     fixed = tuple(pe.FixedSession(today + dt.timedelta(days=draw(st.integers(0, 7 * weeks + 7))),
                                   draw(st.sampled_from(("run", "bike", "swim", "strength"))), draw(st.booleans()),
                                   draw(st.booleans()), draw(st.sampled_from((None, 30.0, 90.0, 300.0))))

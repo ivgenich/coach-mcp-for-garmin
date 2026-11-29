@@ -76,8 +76,7 @@ def plan_case(draw):
     b_races = ()
     if draw(st.booleans()) and weeks >= 4:
         b_day = first + dt.timedelta(days=draw(st.integers(7, 7 * (weeks - 2))))
-        # the 1.0 kinds: test_plan_braces covers the 1.2 ones (a longer list shifts every derandomized draw)
-        b_races = (pe.BRace(b_day, draw(st.sampled_from(pe.B_RACE_KINDS[:3]))),)
+        b_races = (pe.BRace(b_day, draw(st.sampled_from(pe.B_RACE_KINDS))),)
     blocked = tuple(first + dt.timedelta(days=draw(st.integers(0, 7 * weeks)))
                     for _ in range(draw(st.integers(0, 4))))
     fixed = tuple(pe.FixedSession(first + dt.timedelta(days=draw(st.integers(0, 7 * weeks))),
