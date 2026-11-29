@@ -364,7 +364,10 @@ it at 0.5), long-session limit after it, and estimated minutes for the load cap 
 
 A run plan's warning `b_race_capped` names the B race that holds the long run and how ("6 days before the bike
 B race on 2027-02-13", "the first long run after the run B race on ..."; 1.2.0 app test: "around a B race" beside
-a swim B race, which shapes no run, read as the swim race's). The values are conservative defaults: a B race's input has no duration, so the recovery follows the kind's usual
+a swim B race, which shapes no run, read as the swim race's). The rides' do too, in a bike plan and in a plan of
+several sports: the long ride's hold ("held at 125 min, 8 days before the olympic triathlon B race on
+2028-04-23 (rule 7)", "the first long ride after the ..."), a long ride too soon after a B race and the
+window's 60 min easy rides each name the race and its date. The values are conservative defaults: a B race's input has no duration, so the recovery follows the kind's usual
 length. The long session 5-13 days before any B race is at most 0.70 x the peak long session so far (rule 7).
 The numbers of the kinds added in 1.2 are in `RULES` `b_recovery_days`, `b_race` and `b_race_v4` (their minutes
 are kept out of `acwr.b_race_minutes`, so every plan's `acwr.rules` echo stays as it was).

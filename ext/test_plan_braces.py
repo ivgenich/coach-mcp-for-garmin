@@ -169,6 +169,19 @@ class BRacesPerSport(unittest.TestCase):
         after = [d for d in (s["date"] for s in sessions(full) if s["role"] == "long") if "2028-02-06" < d < "2028-02-16"]
         self.assertEqual(after, [])   # a full-distance triathlon: no long ride within 10 days
 
+    def test_the_bike_hold_names_its_b_race(self):
+        # 1.2.0 app test: the ride's b_race_capped said only "around a B race"; it names the race and how, as the
+        # run's does (plan_engine.b_long_reason)
+        full = g9(b_races=(pe.BRace(D(2028, 2, 6), "tri_full"),))
+        texts = {d: w["detail"] for w in full["warnings"] if w["id"] == "b_race_capped" for d in w["dates"]}
+        self.assertEqual(texts["2028-01-29"], "the long ride is held at 220 min, 8 days before the full-distance "
+                                              "triathlon B race on 2028-02-06 (rule 7); the minutes taken off are "
+                                              "not made up")
+        self.assertIn("the first long ride after the full-distance triathlon B race on 2028-02-06", texts["2028-02-19"])
+        self.assertEqual(texts["2028-02-03"], "easy rides around the full-distance triathlon B race on 2028-02-06 "
+                                              "are at most 60 min")
+        self.assertFalse([t for t in texts.values() if "around a B race" in t])
+
     def test_swim_plan(self):
         base = g11()
         for kind in pe.B_RACE_KINDS:

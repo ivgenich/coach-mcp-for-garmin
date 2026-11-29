@@ -341,6 +341,30 @@ def b_long_limit_s(ctx: pe.Context, day: dt.date, weeks: Sequence[pe.Week], ref:
     return limit, soon
 
 
+def b_long_reason_s(ctx: pe.Context, day: dt.date, weeks: Sequence[pe.Week]) -> str:
+    """The B race rule 7 holds the long ride on `day` for, as warning text ("6 days before the run B race on
+    2028-04-23", "the first long ride after the olympic triathlon B race on ..."): of the B races b_long_limit_s
+    reads for the day, the one with the smaller share of the peak; "" when none does. As the run's
+    plan_engine.b_long_reason (1.2.0 app test: "held around a B race" named neither the race nor the rule)."""
+    br = ctx.rules["b_race"]
+    lo, hi = (int(x) for x in br["long_before_days"])
+    best: Optional[Tuple[float, str]] = None
+    for bw in ctx.windows:
+        b = bw.race
+        before = (b.date - day).days
+        what = f"{pe.B_KIND_TEXT.get(b.kind, b.kind)} B race on {b.date.isoformat()}"
+        if lo <= before <= hi:
+            f, text = float(br["long_before_of_peak"]), f"{before} days before the {what}"
+        elif before < 0 and not any(s.role == "long" and s.sport == SPORT and b.date < s.date < day
+                                    for w in weeks for s in w.sessions):
+            f, text = float(br["long_after_of_peak"][b.kind]), f"the first long ride after the {what}"
+        else:
+            continue
+        if best is None or f < best[0]:
+            best = (f, text)
+    return best[1] if best is not None else ""
+
+
 def b_window_problems(ctx: pe.Context, weeks: Sequence[pe.Week], longest: float, last_normal_of: Mapping[int, float],
                       eps: float) -> List[str]:
     """The b_windows invariant of a bike plan: no ride on a B race day, only easy rides (at most

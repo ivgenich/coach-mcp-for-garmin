@@ -1338,11 +1338,13 @@ def b_long_capped(bp: BikePlan, day: dt.date, long_s: float) -> float:
     if soon is not None:
         bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
                                 "detail": f"no long ride: under {br['long_after_min_days'][soon.kind]} days after the "
-                                          f"{soon.kind} B race"})
+                                          f"{pe.B_KIND_TEXT.get(soon.kind, soon.kind)} B race on "
+                                          f"{soon.date.isoformat()}"})
         return 0.0
     if limit is not None and long_s > limit + EPS_S:
+        why = pb.b_long_reason_s(bp.ctx, day, weeks) or "around a B race"
         bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
-                                "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min around a B race "
+                                "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min, {why} "
                                           f"(rule 7); the minutes taken off are not made up"})
         return pb.floor_s(limit)
     return long_s
@@ -1353,8 +1355,11 @@ def b_easy_capped(bp: BikePlan, day: dt.date, secs: float) -> float:
     cap = float(pb.RULES["b_window_easy_max_s"])
     if bp.ctx.window_factor(day) is None or secs <= cap:
         return secs
+    race = next((bw.race for bw in bp.ctx.windows if bw.factor(day, bp.ctx.rules) is not None), None)
+    what = (f"the {pe.B_KIND_TEXT.get(race.kind, race.kind)} B race on {race.date.isoformat()}" if race is not None
+            else "a B race")
     bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
-                            "detail": f"easy rides around a B race are at most {pb.minutes(cap)} min"})
+                            "detail": f"easy rides around {what} are at most {pb.minutes(cap)} min"})
     return cap
 
 
