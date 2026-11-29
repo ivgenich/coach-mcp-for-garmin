@@ -147,6 +147,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
 - A swim plan's quality swim left alone in its week (the other swim day blocked or taken) could break the
   easy-share rule (at least 70% of the week's metres easy, `easy_share`): it becomes a technique swim, else an
   easy one (warning `swim_quality_downgraded`).
+- With one open swim day this week, a swim, triathlon or multisport plan put the week's whole start volume into
+  one easy swim the day after today (3.5 km, 81 minutes from about 3.5 km a week), and the planned-ratio cap
+  failed in week 0 with no B race or override. Week 0's easy swims are now never longer than a week's long swim
+  (0.40 x the start volume, at least 1200 m). G1-G15 are unchanged.
 
 ## [1.1.3] - 2026-11-29
 

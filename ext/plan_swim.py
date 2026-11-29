@@ -655,15 +655,20 @@ def _keep_easy_share(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], each: floa
 
 def week0(ctx: pe.Context, v0: float) -> Optional[pe.Week]:
     """The rest of this week (no week 0 on a Sunday or when week 1 starts today): easy swims on its open swim days,
-    each the start volume's share of one swim day (at least session_min_m)."""
+    each the start volume's share of one swim day (at least session_min_m), and never longer than a week's long
+    swim (long_share of the start volume, at least session_min_m), as the run's week 0 keeps its easy runs under
+    easy_max: with one open swim day the whole week's metres went into one easy swim the day after today, and
+    its load broke the cap (rule 12) where no cut could reach it."""
     today = ctx.snapshot.today
     if today.weekday() == 6 or pe.week1_start(today) == today:
         return None
     w = pe.Week(0, pe.monday(today), "base", "week0")
     w.volumes[SPORT] = pe.SportWeek(unit=SPEC.unit)
     days = [d for d in w.days() if swimmable(ctx, d)]
+    sr = swim_rules(ctx.rules)
     per = v0 / max(1, len(set(ctx.inputs.swim_days) - set(ctx.inputs.rest_days)))
-    if days and per >= float(swim_rules(ctx.rules)["session_min_m"]):
+    per = min(per, max(float(sr["long_share"]) * v0, float(sr["session_min_m"])))
+    if days and per >= float(sr["session_min_m"]):
         w.sessions = [s for s in (build_session(d, "easy", per, ctx) for d in days) if s is not None]
     w.volumes[SPORT].target = math.fsum(float(s.distance) for s in w.sessions)
     return w

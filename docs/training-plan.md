@@ -266,7 +266,10 @@ byte for byte the same).
   `swim_quality_downgraded`), and so does a quality swim whose work would leave the week under 70% easy (its
   week's other swim day blocked or taken; the last quality swim first); a long swim or quality swim with no open day is dropped with a warning
   (`long_swim_dropped`, `swim_quality_dropped`). Paces are given per 100 m (`pace_100m`, `/100 m` in the
-  structure) in every pool.
+  structure) in every pool. The rest of this week (week 0) has easy swims only, on its open swim days: each the
+  start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
+  start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
+  the whole week's metres used to go into one easy swim the day after today, and its load broke the cap.
 - **Threshold pace.** The median of the three fastest paces per 100 m (moving time) of the pool swims of at
   least 800 m in the last 8 weeks, x 0.97, rounded to the second (assumption `swim_threshold_estimated`). With
   fewer than two such swims `swim_threshold` is in `missing` and no session has a pace target (distance,

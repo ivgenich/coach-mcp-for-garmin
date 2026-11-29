@@ -351,5 +351,37 @@ class TriathlonWeekend(unittest.TestCase):
         self.assertEqual(pm._long_pairs(tri, [ride, run], {sat: [pe.FixedSession(sat, "swim", hard=True)]}), set())
 
 
+class WeekZeroSwim(unittest.TestCase):
+    """Week 0's easy swims never longer than a week's long swim (plan_swim.week0): with one open swim day the
+    whole week's metres went into one easy swim (3.5 km, 81 minutes) the day after today, and the combined cap
+    (rule 12) failed in week 0, with no B race and no override (found by a property test on the 1.2 base)."""
+
+    def plan(self, run_km, swim_m, **kw):
+        rest = kw.pop("rest_days", (0,))
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 12), rest_days=rest,
+                               run_days=tuple(d for d in range(7) if d not in rest), **kw)
+        return pe.build_plan(inputs, pm.sample_snapshot(TODAY, run_km, [0] * 8, swim_m), what_if_runs=False)
+
+    def week0_swims(self, plan):
+        return [s for s in plan["weeks"][0]["sessions"] if s.get("sport") == "swim"]
+
+    def test_one_open_swim_day_with_a_swim_history(self):
+        swims = [3000, 3500, 3200, 3600, 3400, 3500, 3600, 3800]
+        plan = self.plan([0] * 8, swims, sport="tri", race_distance="sprint", tri_preset="sprint",
+                         swim_days=(0, 3))   # Monday rests: Thursday, the day after today, is the only swim day
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        (swim,) = self.week0_swims(plan)
+        self.assertEqual(swim["date"], "2027-11-25")
+        self.assertLessEqual(swim["km"] * 1000, 0.4 * sum(swims[-4:]) / 4 + 100)   # was 3.5 km
+
+    def test_one_open_swim_day_without_a_swim_history(self):
+        for kw in (dict(sport="swim", race_distance="custom", distance_m=1500.0, plan_sports=("swim", "run")),
+                   dict(sport="tri", race_distance="sprint", tri_preset="sprint", plan_sports=("swim", "bike", "run"))):
+            with self.subTest(sport=kw["sport"]):
+                plan = self.plan([20, 22, 21, 24, 22, 25, 23, 24], [0] * 8, rest_days=(1, 6), swim_days=(5, 6), **kw)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                self.assertEqual([(s["date"], s["km"]) for s in self.week0_swims(plan)], [("2027-11-27", 1.2)])
+
+
 if __name__ == "__main__":
     unittest.main()
