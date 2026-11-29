@@ -534,7 +534,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         w.sessions.append(race_session(ctx.inputs))
     for d in w.days():
         b = ctx.b_race_on(d)
-        if b is not None:
+        if b is not None and not any(s.role == "b_race" and s.date == d for s in carried):   # a rebuild after it
             w.sessions.append(pe.Session(pe.session_key(d, "b"), d, "b_race", pe.Meters(0.0), (), b.kind))
     nominal = [d for d in w.days() if open_day(ctx, d) and d not in used]
     days = [d for d in nominal if d not in ctx.inputs.blocked_dates]
@@ -560,6 +560,10 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         hard.add(long_day)
     race_gap = int(sr["last_quality_days_before_race"])
     quality = list(w.quality)
+    for c in carried:   # a rebuild in the week: a kind swum already (up to today) is not planned again
+        done = next((q for q in quality if c.role in (q, q[:-len("_short")] if q.endswith("_short") else q)), None)
+        if done is not None:
+            quality.remove(done)
     if laid_q is not None:   # the layout's hard swims: the first of the week's hard kinds, as many as it has days
         slots = len(laid_q)
         kept: List[str] = []
@@ -1096,7 +1100,9 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
     ctx.born = min(born, today) if born is not None else today
-    weeks, windows, sk_warn = pe.skeleton(inputs, today, rules, first=first if anchored else None)
+    # a rebuild keeps the stored plan's B races up to today (plan_preview takes only later ones), as a run plan's
+    weeks, windows, sk_warn = pe.skeleton(pe.with_history_b_races(inputs, history, today), today, rules,
+                                          first=first if anchored else None)
     ctx.windows = windows
     warnings.extend(sk_warn)
     quality_kinds(weeks, ctx)
@@ -1109,6 +1115,12 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             old.number, old.phase, old.kind = w.number, w.phase, w.kind
         elif w.end <= today:
             w.history = True
+    if anchored:   # plan_review's accepted swim caps (place() cuts a rebuilt week to its cap)
+        caps = pso.review_caps(history, SPORT)
+        for w in weeks:
+            if w.start in caps:
+                own = w.volumes.setdefault(SPORT, pe.SportWeek(unit=SPEC.unit))
+                own.review_cap, own.review_from = caps[w.start]
     w0 = None if anchored else week0(ctx, start.v0)
     all_weeks = ([w0] if w0 is not None else []) + weeks
     ctx.all_weeks = all_weeks
@@ -1131,6 +1143,8 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             return got, len(w.sessions), max(longs, default=0.0)
         mine = [s for s in carried if w.start <= s.date <= w.end]
         got, n_got, _long = fill_week(w, ctx, hard, mine)
+        if w.volumes[SPORT].review_cap is not None:   # plan_review's cap: the weeks after grow from the week as cut
+            got = max(0.0, got - pso.apply_review_cap(w, ctx, swim_ops(ctx, start)))
         enforce(w, ctx)   # rule 12: an ACWR cut is no shortfall, the weeks after grow from the volume before it
         longs = [float(s.distance) for s in w.sessions if s.role == "long" and s.sport == SPORT]
         return got, n_got, max(longs, default=0.0)
@@ -1280,6 +1294,8 @@ def basis_of(ctx: pe.Context, weeks: Sequence[pe.Week], start: _Start) -> Dict[s
         sw = w.volumes.get(SPORT)
         if w.kind == "normal" and sw is not None:
             out_weeks[w.start.isoformat()] = {"base_m": float(sw.base)}
+    for key, caps in pso.basis_caps(weeks, SPORT).items():   # plan_review's caps, for the next rebuild
+        out_weeks.setdefault(key, {}).update(caps)
     born = ctx.born or ctx.snapshot.today
     return {"born": born.isoformat(), "sport": SPORT, "v0_m": float(start.v0), "v0_raw_m": float(start.v0_raw),
             "longest_m": float(start.longest), "biggest_m": float(start.biggest), "ceiling_m": float(start.ceiling),
@@ -1378,6 +1394,12 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
             if w.kind == "normal" and sw.base > 0:
                 last_normal = min(last_normal + float(sr["new_step_m"]) if new else last_normal * growth, sw.base)
                 peak = max(peak, last_normal)
+            if w.kind == "normal":   # a rebuilt plan's ended week: the next long swim steps from its long swim,
+                # as the planner's chain does (else a rebuild after week 3 failed long_step from the start's longest)
+                past = [s for s in swims(w) if s.role == "long"]
+                if past and (ctx.inputs.race_date - min(s.date for s in past)).days >= int(sr["late_long_days"]):
+                    run_long = max(float(s.distance) for s in past)
+                    peak_long = max(peak_long, run_long)
             prev_reduced = w.kind != "normal"
             continue
         v = planned(w)
@@ -1425,7 +1447,7 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
         if total > 0 and hard_m / total > 1 - float(sr["easy_share_min"]) + 1e-6:
             p["easy_share"].append(f"week {w.number}: {round(100 * (1 - hard_m / total))}% easy")
         for s in swims(w):
-            if s.role in QUALITY_SWIMS:
+            if s.role in QUALITY_SWIMS and not s.history:   # a carried swim was checked against its own week
                 work = math.fsum(st.value * t for st, t in _leaves(s.steps) if st.kind == "interval" and st.band == s.role)
                 capped = float(sw.target) * float(sr["dose_caps"][s.role])
                 if work > capped + EPS:

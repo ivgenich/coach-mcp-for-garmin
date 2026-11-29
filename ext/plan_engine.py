@@ -840,13 +840,18 @@ def make_session(key: str, date: dt.date, role: str, distance: Meters, paces: Pa
 class SportWeek:
     """v4: one week's volume of a sport other than the run planner's (plan_multi), in the sport's unit
     (plan_sports: "s" for a bike, "m" for a swim): the target, the long session's target, the long session the
-    step counts from (normal week) or it scales (reduced week), and the base the next weeks grow from."""
+    step counts from (normal week) or it scales (reduced week), and the base the next weeks grow from.
+    review_cap, review_from: plan_review's accepted cap of the week in the review's unit (minutes for a ride,
+    metres for a swim) and the review day: a rebuilt plan cuts the week's days after it to the cap
+    (plan_sport_overrides.apply_review_cap), as Week.review_cap does for the runs."""
 
     unit: str = "m"
     target: float = 0.0
     long_target: float = 0.0
     long_ref: float = 0.0
     base: float = 0.0
+    review_cap: Optional[float] = None
+    review_from: Optional[dt.date] = None
 
 
 def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rules: Mapping[str, Any], *,
@@ -2374,6 +2379,18 @@ def history_b_races(body: Mapping[str, Any], today: dt.date, inputs: PlanInputs)
     """A rebuilt plan's B races up to today, from its stored version (plan_preview takes only B races after
     today): rule 7 and the B weeks around them still hold."""
     return _history_of(body, today, inputs).b_races
+
+
+def with_history_b_races(inputs: PlanInputs, history: Optional[Mapping[str, Any]], today: dt.date) -> PlanInputs:
+    """`inputs` with the stored plan's B races up to today added (history_b_races), as build_plan plans a rebuilt
+    run plan: the bike and swim planners build their week grid and B windows from it (their answer's `inputs`
+    echo stays the inputs' own)."""
+    if history is None:
+        return inputs
+    past_b = history_b_races(history, today, inputs)
+    if not past_b:
+        return inputs
+    return dataclasses.replace(inputs, b_races=tuple(sorted(inputs.b_races + past_b, key=lambda b: b.date)))
 
 
 def _chain_factor(ctx: Context, kind: str, start: dt.date) -> Optional[float]:

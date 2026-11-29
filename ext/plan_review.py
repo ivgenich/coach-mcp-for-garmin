@@ -48,6 +48,7 @@ import hashlib
 from typing import Any, Dict, Iterable, List, Mapping, NewType, Optional, Sequence, Set, Tuple
 
 import plan_engine as pe
+import plan_sport_overrides as pso
 import plan_sports
 
 Km = NewType("Km", float)
@@ -736,7 +737,7 @@ def _apply_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date,
     in either order. caps: week start -> the km a cap_week or cut_week that changed the week cut it to."""
     op = e.get("op")
     if e.get("sport") not in (None, "run"):   # v4: an edit of the rides or the swims, in their own unit
-        return _apply_sport_edit(body, e, today, done, stored)
+        return _apply_sport_edit(body, e, today, done, stored, caps)
     if op == "easy_band":
         return _slow_down(body, float(e["slowdown"]), today)
     if op == "easy_day":
@@ -919,6 +920,7 @@ def _review_basis(work: Dict[str, Any], stored: Mapping[str, Any], caps: Mapping
             if isinstance(old_cap, (int, float)) and not isinstance(old_cap, bool):
                 cap = min(cap, float(old_cap))
             entry.update(cap_m=cap, cap_from=today.isoformat())
+        _review_basis_sport(entry, basis, old, w, caps, today)
         if entry:
             weeks[start] = entry
     if weeks:
@@ -1647,8 +1649,10 @@ def _sport_easy(body: Dict[str, Any], week: Dict[str, Any], s: Dict[str, Any], s
 
 
 def _apply_sport_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date,
-                      done: Optional[Mapping[str, float]], stored: Optional[Mapping[str, Any]] = None) -> bool:
-    """_apply_edit for an edit of the rides or the swims (its "sport"; amounts in that sport's unit)."""
+                      done: Optional[Mapping[str, float]], stored: Optional[Mapping[str, Any]] = None,
+                      caps: Optional[Dict[str, float]] = None) -> bool:
+    """_apply_edit for an edit of the rides or the swims (its "sport"; amounts in that sport's unit). caps: a
+    cap_week or cut_week that changed the week records its cap under sport_cap_key (_review_basis stores it)."""
     sport = str(e.get("sport"))
     if sport not in SPORT_UNITS:
         raise _Refused("unknown_sport", sport, None)
@@ -1675,6 +1679,9 @@ def _apply_sport_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date
             limit = sum(amount_of(s, sport) for s in _sport_sessions(base or week, sport)) * (1 - float(e["share"]))
         longs_before = [s for s in _sport_sessions(week, sport) if s.get("role") == "long"]
         changed = _sport_cap_week(body, week, sport, limit, today, done)
+        if changed and caps is not None:
+            key = sport_cap_key(sport, str(week.get("start")))
+            caps[key] = min(caps.get(key, limit), limit)
         if changed and longs_before != [s for s in _sport_sessions(week, sport) if s.get("role") == "long"]:
             _sport_long_steps(body, sport, today, fix=True)
         return changed
@@ -1697,6 +1704,38 @@ def _apply_sport_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date
             _sport_easy(body, week, s, sport)
             changed = True
     return changed
+
+
+def sport_cap_key(sport: str, start: str) -> str:
+    """apply_changes' caps key of a ride or swim cap of the week starting `start` (a run cap's key is `start`)."""
+    return f"{sport}@{start}"
+
+
+def _review_basis_sport(entry: Dict[str, Any], basis: Mapping[str, Any], old: Mapping[str, Any],
+                        week: Mapping[str, Any], caps: Mapping[str, float], today: dt.date) -> None:
+    """_review_basis for a bike or swim plan (a plan_basis of that sport alone): the week's accepted cap of the
+    rides or swims (pso.review_cap_keys: the cap in minutes or metres, the review day; the lower of an earlier
+    cap and this one), so a rebuild keeps it on the days after the review day; and a swim week's base at its cut
+    size (base_m less the metres the review took off, at most the metres left), so the weeks after it grow from
+    the week as cut (a bike plan's rebuilt weeks grow from the recorded rides)."""
+    sport = basis.get("sport")
+    if sport not in SPORT_UNITS or "by_sport" in basis:
+        return
+    key = sport_cap_key(str(sport), str(week.get("start")))
+    if key in caps:
+        cap_key, from_key = pso.review_cap_keys(str(sport))
+        cap = float(caps[key])
+        old_cap = entry.get(cap_key)
+        if isinstance(old_cap, (int, float)) and not isinstance(old_cap, bool):
+            cap = min(cap, float(old_cap))
+        entry.update({cap_key: cap, from_key: today.isoformat()})
+    base = entry.get("base_m")
+    if sport == "swim" and week.get("kind") == "normal" and isinstance(base, (int, float)) \
+            and not isinstance(base, bool):
+        after = sum(amount_of(s, "swim") for s in _sport_sessions(week, "swim"))
+        removed = sum(amount_of(s, "swim") for s in _sport_sessions(old, "swim")) - after
+        if removed > EPS_KM * 1000.0:   # as a run week's: at most the metres it has after the cut
+            entry["base_m"] = max(0.0, min(float(base) - removed, after))
 
 
 def _sport_hard_work(s: Mapping[str, Any], sport: str) -> Tuple[float, float]:

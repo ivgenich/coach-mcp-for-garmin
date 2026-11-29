@@ -313,6 +313,8 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
     def place(w: pe.Week) -> Tuple[float, int, float]:
         if not w.history:
             fill_week(bp, w, hard)
+            if sw(w).review_cap is not None:   # a rebuilt week keeps plan_review's cap: the weeks after grow from it
+                pso.apply_review_cap(w, bp.ctx, bike_ops(bp))
             enforce_acwr(bp, w)
         longs = [s for s in w.sessions if s.role == "long" and s.sport == pb.SPORT]
         placed_long = max((pb.ride_seconds(s) for s in longs), default=0.0)
@@ -1022,7 +1024,9 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
     ctx.born = min(born, today) if born is not None else today
-    weeks, windows, warns = pe.skeleton(inputs, today, rules, first=first if anchored else None)
+    # a rebuild keeps the stored plan's B races up to today (plan_preview takes only later ones), as a run plan's
+    weeks, windows, warns = pe.skeleton(pe.with_history_b_races(inputs, history, today), today, rules,
+                                        first=first if anchored else None)
     ctx.windows = windows   # v4 (step E): the B races the rides are planned around
     ctx.warnings.extend(warns)
     assign_quality(bp, weeks)
@@ -1048,6 +1052,11 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             holder.sessions = list(carried)
     all_weeks = sorted(past + ([w0] if w0 is not None else []) + weeks, key=lambda w: w.start)
     ctx.all_weeks = all_weeks
+    if history is not None and anchored:   # plan_review's accepted ride caps (assign_targets_for cuts to them)
+        caps = pso.review_caps(history, pb.SPORT)
+        for w in all_weeks:
+            if w.start in caps:
+                sw(w).review_cap, sw(w).review_from = caps[w.start]
     hard: Set[dt.date] = {s.date for w in past for s in w.sessions if s.hard_or_long}
     hard |= {s.date for s in carried if s.hard_or_long}
     ctx.load = pe.load_model(snap, ctx, pb.SPORT)
@@ -1084,9 +1093,12 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
         ctx.missing.append("training_load")
     elif ctx.load is not None and not ctx.load.checks:
         ctx.missing.append("garmin_load")
+    basis_weeks: Dict[str, Dict[str, Any]] = {w.start.isoformat(): {"base_s": sw(w).base} for w in real
+                                              if w.kind == "normal"}
+    for start, caps in pso.basis_caps(all_weeks, pb.SPORT).items():   # plan_review's caps, for the next rebuild
+        basis_weeks.setdefault(start, {}).update(caps)
     basis = {"born": (ctx.born or today).isoformat(), "sport": pb.SPORT, "v0_s": bp.v0, "longest_s": bp.longest,
-             "ceiling_s": bp.ceiling, "biggest_s": bp.biggest,
-             "weeks": {w.start.isoformat(): {"base_s": sw(w).base} for w in real if w.kind == "normal"}}
+             "ceiling_s": bp.ceiling, "biggest_s": bp.biggest, "weeks": basis_weeks}
     plan: Dict[str, Any] = {
         "kind": "training_plan", "rules_version": pe.RULES_VERSION,
         "race": race_block(inputs, bp.event_s),
