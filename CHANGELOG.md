@@ -201,7 +201,8 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     race's recovery days (or the day before or after it), whether or not a long run is planned that day. It
     was "the next long run placed", so a runner of 5 km long runs, whose held long run fell under 4 km and was
     not planned, had no long run for the rest of the plan (42 of 2,000 low-volume plans with a B race), and a
-    rebuild could hold a different one.
+    rebuild could hold a different one. The half-distance triathlon's "Run up to" note goes on that long run
+    too (none when no long run is planned on its day).
   - A blocked date no longer gives a later week more km when rule 7 holds that week's long run: the cut counts
     from the long run the week would have without rule 3's gap after the blocked week (a marathoner at 15 km a
     week planned 20.6 km instead of 18.9 km three weeks after a blocked long-run day).
