@@ -80,8 +80,9 @@ def week_specs(draw, max_items=None):
     fixed = tuple(tri.FixedSession(W + dt.timedelta(days=draw(st.integers(min_value=-1, max_value=7))),
                                    draw(st.sampled_from(("run", "bike", "swim", "other"))), draw(st.booleans()))
                   for _ in range(draw(st.integers(min_value=0, max_value=3))))
+    pair = draw(st.booleans())   # a triathlon's long ride and long run may be on adjacent days
     spec = tri.WeekSpec(W, sports, quality=quality, long_sports=long_sports, long_day=long_day, brick=brick,
-                        brick_day=brick_day, rest_days=rest, allowed_days=allowed, fixed=fixed)
+                        brick_day=brick_day, rest_days=rest, allowed_days=allowed, fixed=fixed, long_pair=pair)
     if max_items is not None:
         while len(tri._items(spec)) > max_items:   # trim quality sessions, then long sessions
             q = {s: n for s, n in spec.quality.items()}
@@ -90,10 +91,10 @@ def week_specs(draw, max_items=None):
                 q[busy[-1]] -= 1
                 spec = tri.WeekSpec(W, sports, quality=q, long_sports=spec.long_sports, long_day=spec.long_day,
                                     brick=spec.brick, brick_day=spec.brick_day, rest_days=rest,
-                                    allowed_days=allowed, fixed=fixed)
+                                    allowed_days=allowed, fixed=fixed, long_pair=pair)
             else:
                 spec = tri.WeekSpec(W, sports, quality=q, long_sports=(), brick=False, rest_days=rest,
-                                    allowed_days=allowed, fixed=fixed)
+                                    allowed_days=allowed, fixed=fixed, long_pair=pair)
     return spec
 
 

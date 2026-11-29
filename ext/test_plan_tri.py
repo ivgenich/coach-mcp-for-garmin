@@ -6,6 +6,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import itertools
 import math
@@ -319,7 +320,10 @@ class Layout(unittest.TestCase):
                  tri.WeekSpec(W, ("bike", "run"), quality={"bike": 2}, brick=True, brick_day=TUE),
                  tri.WeekSpec(W, ("bike", "run"), quality={"bike": 1, "run": 1},
                               fixed=(tri.FixedSession(day(THU), "swim", True),
-                                     tri.FixedSession(day(SAT), "run", False)))]
+                                     tri.FixedSession(day(SAT), "run", False))),
+                 tri.WeekSpec(W, ("bike", "run"), quality={"bike": 1, "run": 1}, brick=True, long_pair=True),
+                 tri.WeekSpec(W, ("bike", "run"), quality={"bike": 1}, brick=True, brick_day=WED, long_pair=True,
+                              long_day={"bike": SAT}, fixed=(tri.FixedSession(day(SUN), "swim", False),))]
         for spec in specs:
             with self.subTest(spec=spec):
                 brute = brute_force_layouts(spec)
@@ -331,7 +335,7 @@ class Layout(unittest.TestCase):
                dict(sports=("row",)), dict(quality={"run": 4}), dict(quality={"bike": 1}),
                dict(long_sports=("bike",)), dict(long_day={"run": 7}), dict(long_day={"run": True}),
                dict(allowed_days={"run": (8,)}), dict(rest_days=(-1,)), dict(brick=True),
-               dict(brick_day=9), dict(fixed=(tri.FixedSession(W, "rowing", True),))]
+               dict(brick_day=9), dict(fixed=(tri.FixedSession(W, "rowing", True),)), dict(long_pair="yes")]
         for change in bad:
             args = dict(week_start=W, sports=("run",))
             args.update(change)
@@ -350,6 +354,55 @@ class Layout(unittest.TestCase):
         self.assertEqual(problems, ["days 0 and 1: hard swims adjacent"])
         problems = tri.layout_problems(spec, tri.WeekLayout({}, {}, None))
         self.assertEqual(problems, ["long sessions do not match long_sports", "swim: wrong number of quality sessions"])
+
+
+class LongPair(unittest.TestCase):
+    """long_pair (a triathlon's weekend): the long ride, with its brick, and the long run may be on adjacent days;
+    nothing else is: D5 and the brick rule hold for every other hard session."""
+
+    check = Layout.check
+
+    def test_the_long_run_goes_on_sunday_after_the_long_ride(self):
+        layout = self.check(tri.WeekSpec(W, ("bike", "run"), long_pair=True))
+        self.assertEqual(dict(layout.long_days), {"bike": SAT, "run": SUN})
+        # the default rest days (Monday and Friday), one quality session per sport and the brick with the long ride
+        spec = tri.WeekSpec(W, SPORTS3, quality={"swim": 1, "bike": 1, "run": 1}, long_sports=("bike", "run"),
+                            brick=True, rest_days=(MON, FRI), long_pair=True)
+        layout = self.check(spec)
+        self.assertEqual((layout.long_days["bike"], layout.brick_day, layout.long_days["run"]), (SAT, SAT, SUN))
+        self.assertEqual((layout.quality_days["bike"], layout.quality_days["run"]), ((TUE,), (THU,)))
+        # without long_pair the long run moves into the week (the old Tuesday)
+        layout = self.check(dataclasses.replace(spec, long_pair=False, quality={"swim": 1, "bike": 1}))
+        self.assertEqual((layout.long_days["bike"], layout.long_days["run"]), (SAT, TUE))
+
+    def test_only_the_two_long_sessions_pair(self):
+        # a quality ride is never next to the long run
+        layout = self.check(tri.WeekSpec(W, ("bike", "run"), quality={"bike": 2}, long_sports=("run",),
+                                         long_day={"run": SUN}, long_pair=True))
+        self.assertNotIn(SAT, layout.quality_days["bike"])
+        # a brick on a day of its own keeps the brick rule: no long run the day after it
+        result = tri.week_layout_candidates(tri.WeekSpec(W, ("bike", "run"), long_sports=("run",), brick=True,
+                                                         brick_day=SAT, long_day={"run": SUN}, long_pair=True))
+        self.assertIsNone(result.layout)
+        # a hard ride on the calendar is no long ride of the plan
+        fixed = (tri.FixedSession(day(SAT), "bike", True),)
+        result = tri.week_layout_candidates(tri.WeekSpec(W, ("run",), long_day={"run": SUN}, fixed=fixed,
+                                                         long_pair=True))
+        self.assertIsNone(result.layout)
+        # the long swim is not part of the pair
+        layout = self.check(tri.WeekSpec(W, ("swim", "run"), long_day={"swim": SAT, "run": SUN}, long_pair=True))
+        self.assertEqual(dict(layout.long_days), {"swim": SAT, "run": SUN})   # water and land: D5 allows it anyway
+
+    def test_layout_problems_knows_the_pair(self):
+        pair = tri.WeekLayout({"bike": SAT, "run": SUN}, {}, SAT)
+        spec = tri.WeekSpec(W, ("bike", "run"), brick=True, long_pair=True)
+        self.assertEqual(tri.layout_problems(spec, pair), [])
+        self.assertEqual(tri.layout_problems(dataclasses.replace(spec, long_pair=False), pair),
+                         ["days 5 and 6: hard run or bike days adjacent"])
+        # a hard calendar session on the long run's day breaks the pair
+        spec = dataclasses.replace(spec, fixed=(tri.FixedSession(day(SUN), "swim", True),))
+        self.assertIn("sun: more than one hard session", tri.layout_problems(spec, pair))
+        self.assertIn("days 5 and 6: hard run or bike days adjacent", tri.layout_problems(spec, pair))
 
 
 class LayoutSpeed(unittest.TestCase):

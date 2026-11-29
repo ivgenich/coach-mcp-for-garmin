@@ -145,7 +145,7 @@ class WritesOnGarmin(tpw.Base):
         snap = types.SimpleNamespace(fixed=(), lt_speed_mps=None)
         commit = pw.commit_section(self.store, plan, snap, {"plan_id": pid, "version": version}, self.day, 5,
                                    tpw.PROFILE)
-        want = ["20280105-bike", "20280105-run", "20280106-swim", "20280106-bike", "20280108-bike",
+        want = ["20280105-bike", "20280105-run", "20280106-swim", "20280106-run", "20280108-bike",
                 "20280108-brick", "20280109-run"]
         self.assertEqual([o["key"] for o in commit["ops"]], want)
         written = []
@@ -157,7 +157,7 @@ class WritesOnGarmin(tpw.Base):
         self.assertEqual(out["status"], "done", out)
         self.assertEqual(written, want)
         created = [self.garmin.library[w]["dto"]["sportType"]["sportTypeKey"] for w in sorted(self.garmin.library)]
-        self.assertEqual(created, ["cycling", "running", "swimming", "cycling", "cycling", "running", "running"])
+        self.assertEqual(created, ["cycling", "running", "swimming", "running", "cycling", "running", "running"])
         self.assertEqual([c[1].split("/")[1] for c in self.garmin.writes()], ["workout", "schedule"] * 7)
         self.assertEqual(sorted((e["scheduleDate"], e["workoutType"]) for e in self.garmin.calendar),
                          sorted((k[:4] + "-" + k[4:6] + "-" + k[6:8], SPORT_TYPE[SLOT_SPORT[slot(k)]]) for k in want))
@@ -201,14 +201,14 @@ def act(aid, day, type_key, minutes, km=None, hour=7):
 
 BRICK_WEEK = D(2028, 1, 3)
 RACE_WEEK = D(2028, 3, 6)
-# G13's first brick week (Monday 2028-01-03): a long run and a short swim on Tuesday, an easy run (no ride) on
-# Wednesday, the sweet-spot ride (no swim) on Thursday, the long ride and its brick run on Saturday, Sunday's run
-# not done; and the race as Garmin's multisport activity
+# G13's first brick week (Monday 2028-01-03): the sweet-spot ride and a short swim on Tuesday, an easy run (no
+# ride) on Wednesday, an easy run (no swim) on Thursday, the long ride and its brick run on Saturday, Sunday's
+# long run not done; and the race as Garmin's multisport activity
 ACTIVITIES = [
-    act(1001, "2028-01-04", "running", 85, 12.7, hour=7),
+    act(1001, "2028-01-04", "virtual_ride", 60, hour=7),
     act(1002, "2028-01-04", "lap_swimming", 25, 1.0, hour=18),
     act(1003, "2028-01-05", "running", 54, 8.0),
-    act(1004, "2028-01-06", "virtual_ride", 60),
+    act(1004, "2028-01-06", "running", 54, 8.0),
     act(1005, "2028-01-08", "road_biking", 122, 55.0, hour=8),
     act(1006, "2028-01-08", "running", 16, 2.3, hour=10),
     act(1100, "2028-03-12", "multi_sport", 95, 25.8, hour=8),
@@ -236,8 +236,8 @@ class Tracking(unittest.TestCase):
     def test_each_session_is_matched_with_its_own_sport(self):
         links = self.links()
         self.assertEqual({k: v for k, v in links.items() if k.startswith("202801")}, {
-            "20280104-run": "done", "20280104-swim": "partial", "20280105-run": "done", "20280105-bike": "missed",
-            "20280106-bike": "done", "20280106-swim": "missed", "20280108-bike": "done", "20280108-brick": "done",
+            "20280104-bike": "done", "20280104-swim": "partial", "20280105-run": "done", "20280105-bike": "missed",
+            "20280106-run": "done", "20280106-swim": "missed", "20280108-bike": "done", "20280108-brick": "done",
             "20280109-run": "missed"})
         self.assertEqual(links["20280312-race"], "done")
         linked = {r["workout_key"]: r["linked_activity_id"] for r in self.store.write_rows(self.pid)}
@@ -250,13 +250,15 @@ class Tracking(unittest.TestCase):
         self.assertEqual([(p["workout_key"], p["sport"], p["role"], p["link_status"]) for p in brick["plans"]],
                          [("20280108-bike", "bike", "long", "done"), ("20280108-brick", "run", "easy", "done")])
         tuesday = tr.today_plan(self.store, self.fp, D(2028, 1, 4))
-        self.assertEqual(tuesday["workout_key"], "20280104-run")   # the long run, not the swim
+        self.assertEqual(tuesday["workout_key"], "20280104-bike")   # the sweet-spot ride, hard, not the swim
         self.assertEqual([(p["workout_key"], p["sport"], p["link_status"]) for p in tuesday["plans"]],
-                         [("20280104-run", "run", "done"), ("20280104-swim", "swim", "partial")])
+                         [("20280104-bike", "bike", "done"), ("20280104-swim", "swim", "partial")])
         thursday = tr.today_plan(self.store, self.fp, D(2028, 1, 6))
-        self.assertEqual(thursday["workout_key"], "20280106-bike")   # the sweet-spot ride, hard
-        self.assertEqual([p["sport"] for p in thursday["plans"]], ["bike", "swim"])
+        self.assertEqual([(p["workout_key"], p["sport"], p["link_status"]) for p in thursday["plans"]],
+                         [("20280106-run", "run", "done"), ("20280106-swim", "swim", "missed")])
         sunday = tr.today_plan(self.store, self.fp, D(2028, 1, 9))
+        self.assertEqual((sunday["workout_key"], sunday["role"], sunday["link_status"]), ("20280109-run", "long",
+                                                                                          "missed"))
         self.assertNotIn("plans", sunday)
         race = tr.today_plan(self.store, self.fp, D(2028, 3, 12))
         self.assertEqual((race["workout_key"], race["sport"], race["link_status"]), ("20280312-race", "tri", "done"))

@@ -1267,7 +1267,8 @@ def bike_ops(bp: BikePlan) -> pso.SportOps:
 #  1. one week grid (pe.skeleton: every planner's weeks are the same weeks);
 #  2. a week layout per week (plan_tri.week_layout_candidates): the long session of each sport, its quality days
 #     and the brick, under the rest days, each sport's days, at most 2 sessions a day, at most 1 hard session a
-#     day (a brick's ride and run are one), D5 and nothing hard next to a brick; the previous week's hard days
+#     day (a brick's ride and run are one), D5 and nothing hard next to a brick (a triathlon's long ride and long
+#     run may still be on adjacent days: plan_tri's long_pair); the previous week's hard days
 #     count as fixed on its day -1; the defaults' quality steps down (MULTI_RULES ladder) when a week has no
 #     layout, else the plan fails plainly (no_week_layout);
 #  3. the planners place their sessions on those days in a fixed order: rides, then the brick runs, then swims,
@@ -1570,7 +1571,8 @@ class MultiLayout:
         return plan_tri.WeekSpec(
             week_start=w.start, sports=self.sports, quality={s: n for s, n in q.items() if n and allowed[s]},
             long_sports=longs, long_day=long_day, brick=brick and "bike" in longs and "run" in longs,
-            rest_days=tuple(i.rest_days), allowed_days={s: allowed[s] for s in self.sports}, fixed=tuple(fixed))
+            rest_days=tuple(i.rest_days), allowed_days={s: allowed[s] for s in self.sports}, fixed=tuple(fixed),
+            long_pair=i.sport == "tri")
 
     def _search(self, w: pe.Week, brick: bool, prev_hard: Tuple[plan_tri.FixedSession, ...]
                 ) -> Tuple[plan_tri.WeekLayout, Dict[str, int]]:
@@ -2505,6 +2507,34 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
             "days_over": len(over), "held": [{"date": d.isoformat(), "ratio": round(r, 2)} for d, r in mp.held]}
 
 
+def _long_pairs(i: pe.PlanInputs, planned: Sequence[pe.Session], cal: Mapping[dt.date, Sequence[pe.FixedSession]]
+                ) -> Set[Tuple[dt.date, dt.date]]:
+    """A triathlon's (day, next day) pairs that hold the long ride (its brick run with it) and the long run, each
+    day's only hard sessions, with no hard calendar session or race there: plan_tri's long_pair, the one
+    exception to D5 and the brick rule."""
+    if i.sport != "tri":
+        return set()
+    hard: Dict[dt.date, List[pe.Session]] = {}
+    for s in planned:
+        if s.hard_or_long:
+            hard.setdefault(s.date, []).append(s)
+
+    def only(day: dt.date, sport: str) -> bool:
+        xs = hard.get(day, [])
+        longs = [s for s in xs if s.role == "long" and s.sport == sport and not s.key.endswith("-brick")]
+        bricks = [s for s in xs if s.key.endswith("-brick")]
+        return (len(longs) == 1 and len(xs) == 1 + (len(bricks) if sport == "bike" else 0)
+                and day != i.race_date and not any(f.hard or f.long for f in cal.get(day, ())))
+
+    one = dt.timedelta(days=1)
+    out: Set[Tuple[dt.date, dt.date]] = set()
+    for d in sorted(hard):
+        for a, b in (("bike", "run"), ("run", "bike")):
+            if only(d, a) and only(d + one, b):
+                out.add((d, d + one))
+    return out
+
+
 def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """Every rule of a multisport plan, recomputed from the sessions: each sport's own loop ("<sport>.<id>"),
     then the plan-wide ones."""
@@ -2589,13 +2619,14 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
         bricks = bricks | {i.race_date}
     adj: List[str] = []
     one = dt.timedelta(days=1)
+    pairs = _long_pairs(i, planned, cal)
     for group, name in ((land, "hard run or bike days"), (water, "hard swims")):
         for d in sorted(group):
-            if d + one in group and (d in mine or d + one in mine):
+            if d + one in group and (d in mine or d + one in mine) and (d, d + one) not in pairs:
                 adj.append(f"{d.isoformat()} and {(d + one).isoformat()}: {name} adjacent")
     for d in sorted(bricks):
         for near in (d - one, d + one):
-            if near in any_hard and (near in mine or d in mine):
+            if near in any_hard and (near in mine or d in mine) and (min(d, near), max(d, near)) not in pairs:
                 first, second = (d, near) if d < near else (near, d)
                 adj.append(f"{first.isoformat()} and {second.isoformat()}: a hard session next to a brick")
     add("no_adjacent_hard", sorted(set(adj)))
