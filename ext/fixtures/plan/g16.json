@@ -173,7 +173,7 @@
     ]
    }
   ],
-  "content_hash": "f79f467896a4369928483dfa42877f4b93379685ba5aab7999e7852c6f46f990",
+  "content_hash": "b3d2c0674a3aaa6c160d73790908ca7fd75171682db1f43fdb43b4438ce47b64",
   "feasibility": {
    "checks": [
     {
@@ -322,10 +322,10 @@
   "summary": {
    "by_sport": {
     "bike": {
-     "hard_or_long": 41,
+     "hard_or_long": 48,
      "peak": 312,
      "peak_long": 185,
-     "sessions": 81,
+     "sessions": 80,
      "unit": "min"
     },
     "brick": {
@@ -378,6 +378,17 @@
    },
    {
     "dates": [
+     "2028-02-07",
+     "2028-02-21",
+     "2028-02-28",
+     "2028-03-06",
+     "2028-03-20"
+    ],
+    "detail": "11 brick week(s) plan no run quality session: the brick run off the long ride stands for it (one hard session a day leaves no other day for it)",
+    "id": "brick_run_quality"
+   },
+   {
+    "dates": [
      "2027-12-06"
     ],
     "detail": "week 2: swims stop at 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends below its target",
@@ -408,29 +419,29 @@
     "dates": [
      "2028-02-15"
     ],
-    "detail": "the week is too small for a threshold ride",
-    "id": "quality_too_small"
+    "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
+    "id": "quality_shortened"
    },
    {
     "dates": [
      "2028-03-01"
     ],
-    "detail": "the week is too small for a threshold ride",
-    "id": "quality_too_small"
+    "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
+    "id": "quality_shortened"
    },
    {
     "dates": [
      "2028-03-14"
     ],
-    "detail": "the week is too small for a threshold ride",
-    "id": "quality_too_small"
+    "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
+    "id": "quality_shortened"
    },
    {
     "dates": [
      "2028-03-29"
     ],
-    "detail": "the week is too small for a threshold ride",
-    "id": "quality_too_small"
+    "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
+    "id": "quality_shortened"
    },
    {
     "dates": [
@@ -443,22 +454,22 @@
     "dates": [
      "2028-04-12"
     ],
-    "detail": "the week is too small for a threshold ride",
-    "id": "quality_too_small"
+    "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
+    "id": "quality_shortened"
    },
    {
     "dates": [
      "2028-05-10"
     ],
-    "detail": "the week is too small for a threshold ride",
-    "id": "quality_too_small"
+    "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
+    "id": "quality_shortened"
    },
    {
     "dates": [
      "2028-05-17"
     ],
-    "detail": "the week is too small for a threshold ride",
-    "id": "quality_too_small"
+    "detail": "the week is too small for a full threshold ride: its short set (2 x 10 min) instead",
+    "id": "quality_shortened"
    },
    {
     "dates": [
@@ -476,7 +487,7 @@
    },
    {
     "dates": [],
-    "detail": "rest below the plan's rules, as the plan now is: b_windows: week 21: 180 min; b_windows: week 22: 220 min; growth_cap: week 20: 305 min > 272 min",
+    "detail": "rest below the plan's rules, as the plan now is: b_windows: week 21: 180 min; b_windows: week 22: 220 min; growth_cap: week 20: 310 min > 272 min",
     "id": "override_relaxed"
    },
    {
@@ -4442,12 +4453,12 @@
     "sessions": [
      {
       "date": "2028-02-15",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280215-bike",
       "km": null,
-      "minutes": 50,
+      "minutes": 55,
       "pace": null,
-      "role": "easy",
+      "role": "threshold",
       "sport": "bike",
       "steps": [
        {
@@ -4455,12 +4466,38 @@
          56,
          75
         ],
-        "time_s": 3000,
-        "type": "interval"
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           95,
+           105
+          ],
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
        }
       ],
-      "structure": "50 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "95-105% FTP",
       "weekday": "tue"
      },
      {
@@ -4533,7 +4570,7 @@
       "hard_or_long": false,
       "key": "20280216-bike",
       "km": null,
-      "minutes": 50,
+      "minutes": 45,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -4543,11 +4580,11 @@
          56,
          75
         ],
-        "time_s": 3000,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "50 min easy at 56-75% FTP",
+      "structure": "45 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "wed"
      },
@@ -5095,7 +5132,7 @@
       "hard_or_long": false,
       "key": "20280229-bike",
       "km": null,
-      "minutes": 60,
+      "minutes": 70,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -5105,11 +5142,11 @@
          56,
          75
         ],
-        "time_s": 3600,
+        "time_s": 4200,
         "type": "interval"
        }
       ],
-      "structure": "60 min easy at 56-75% FTP",
+      "structure": "70 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "tue"
      },
@@ -5163,12 +5200,12 @@
      },
      {
       "date": "2028-03-01",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280301-bike",
       "km": null,
-      "minutes": 60,
+      "minutes": 55,
       "pace": null,
-      "role": "easy",
+      "role": "threshold",
       "sport": "bike",
       "steps": [
        {
@@ -5176,12 +5213,38 @@
          56,
          75
         ],
-        "time_s": 3600,
-        "type": "interval"
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           95,
+           105
+          ],
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
        }
       ],
-      "structure": "60 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "95-105% FTP",
       "weekday": "wed"
      },
      {
@@ -5395,7 +5458,7 @@
     "sports": {
      "bike": {
       "long": 185,
-      "planned": 305,
+      "planned": 310,
       "target": 312,
       "unit": "min"
      },
@@ -5772,12 +5835,12 @@
     "sessions": [
      {
       "date": "2028-03-14",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280314-bike",
       "km": null,
-      "minutes": 50,
+      "minutes": 55,
       "pace": null,
-      "role": "easy",
+      "role": "threshold",
       "sport": "bike",
       "steps": [
        {
@@ -5785,12 +5848,38 @@
          56,
          75
         ],
-        "time_s": 3000,
-        "type": "interval"
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           95,
+           105
+          ],
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
        }
       ],
-      "structure": "50 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "95-105% FTP",
       "weekday": "tue"
      },
      {
@@ -5863,7 +5952,7 @@
       "hard_or_long": false,
       "key": "20280315-bike",
       "km": null,
-      "minutes": 50,
+      "minutes": 45,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -5873,11 +5962,11 @@
          56,
          75
         ],
-        "time_s": 3000,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "50 min easy at 56-75% FTP",
+      "structure": "45 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "wed"
      },
@@ -6425,7 +6514,7 @@
       "hard_or_long": false,
       "key": "20280328-bike",
       "km": null,
-      "minutes": 60,
+      "minutes": 70,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -6435,11 +6524,11 @@
          56,
          75
         ],
-        "time_s": 3600,
+        "time_s": 4200,
         "type": "interval"
        }
       ],
-      "structure": "60 min easy at 56-75% FTP",
+      "structure": "70 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "tue"
      },
@@ -6493,12 +6582,12 @@
      },
      {
       "date": "2028-03-29",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280329-bike",
       "km": null,
-      "minutes": 60,
+      "minutes": 55,
       "pace": null,
-      "role": "easy",
+      "role": "threshold",
       "sport": "bike",
       "steps": [
        {
@@ -6506,12 +6595,38 @@
          56,
          75
         ],
-        "time_s": 3600,
-        "type": "interval"
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           95,
+           105
+          ],
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
        }
       ],
-      "structure": "60 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "95-105% FTP",
       "weekday": "wed"
      },
      {
@@ -6725,7 +6840,7 @@
     "sports": {
      "bike": {
       "long": 185,
-      "planned": 305,
+      "planned": 310,
       "target": 312,
       "unit": "min"
      },
@@ -7056,7 +7171,7 @@
       "hard_or_long": false,
       "key": "20280411-bike",
       "km": null,
-      "minutes": 45,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -7066,11 +7181,11 @@
          56,
          75
         ],
-        "time_s": 2700,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "45 min easy at 56-75% FTP",
+      "structure": "65 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "tue"
      },
@@ -7124,12 +7239,12 @@
      },
      {
       "date": "2028-04-12",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280412-bike",
       "km": null,
-      "minutes": 45,
+      "minutes": 55,
       "pace": null,
-      "role": "easy",
+      "role": "threshold",
       "sport": "bike",
       "steps": [
        {
@@ -7137,12 +7252,38 @@
          56,
          75
         ],
-        "time_s": 2700,
-        "type": "interval"
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           95,
+           105
+          ],
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
        }
       ],
-      "structure": "45 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "95-105% FTP",
       "weekday": "wed"
      },
      {
@@ -7150,7 +7291,7 @@
       "hard_or_long": false,
       "key": "20280413-bike",
       "km": null,
-      "minutes": 45,
+      "minutes": 65,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -7160,11 +7301,11 @@
          56,
          75
         ],
-        "time_s": 2700,
+        "time_s": 3900,
         "type": "interval"
        }
       ],
-      "structure": "45 min easy at 56-75% FTP",
+      "structure": "65 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "thu"
      },
@@ -7240,29 +7381,6 @@
        }
       ],
       "structure": "9.6 km easy at 6:15-7:09/km",
-      "weekday": "fri"
-     },
-     {
-      "date": "2028-04-14",
-      "hard_or_long": false,
-      "key": "20280414-bike",
-      "km": null,
-      "minutes": 45,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 2700,
-        "type": "interval"
-       }
-      ],
-      "structure": "45 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
       "weekday": "fri"
      },
      {
@@ -7380,7 +7498,7 @@
     "sports": {
      "bike": {
       "long": 125,
-      "planned": 305,
+      "planned": 310,
       "target": 312,
       "unit": "min"
      },
@@ -8415,12 +8533,12 @@
      },
      {
       "date": "2028-05-10",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280510-bike",
       "km": null,
-      "minutes": 45,
+      "minutes": 55,
       "pace": null,
-      "role": "easy",
+      "role": "threshold",
       "sport": "bike",
       "steps": [
        {
@@ -8428,12 +8546,38 @@
          56,
          75
         ],
-        "time_s": 2700,
-        "type": "interval"
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           95,
+           105
+          ],
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
        }
       ],
-      "structure": "45 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "95-105% FTP",
       "weekday": "wed"
      },
      {
@@ -8648,7 +8792,7 @@
     "sports": {
      "bike": {
       "long": 165,
-      "planned": 300,
+      "planned": 310,
       "target": 312,
       "unit": "min"
      },
@@ -8675,7 +8819,7 @@
       "hard_or_long": false,
       "key": "20280516-bike",
       "km": null,
-      "minutes": 60,
+      "minutes": 70,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -8685,11 +8829,11 @@
          56,
          75
         ],
-        "time_s": 3600,
+        "time_s": 4200,
         "type": "interval"
        }
       ],
-      "structure": "60 min easy at 56-75% FTP",
+      "structure": "70 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "tue"
      },
@@ -8743,12 +8887,12 @@
      },
      {
       "date": "2028-05-17",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280517-bike",
       "km": null,
-      "minutes": 60,
+      "minutes": 55,
       "pace": null,
-      "role": "easy",
+      "role": "threshold",
       "sport": "bike",
       "steps": [
        {
@@ -8756,12 +8900,38 @@
          56,
          75
         ],
-        "time_s": 3600,
-        "type": "interval"
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           95,
+           105
+          ],
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
        }
       ],
-      "structure": "60 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (10 min threshold at 95-105% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "95-105% FTP",
       "weekday": "wed"
      },
      {
@@ -8975,7 +9145,7 @@
     "sports": {
      "bike": {
       "long": 185,
-      "planned": 305,
+      "planned": 310,
       "target": 312,
       "unit": "min"
      },
@@ -9516,6 +9686,7 @@
     "verdict": "feasible",
     "warnings_added": [],
     "warnings_removed": [
+     "brick_run_quality",
      "quality_reduced"
     ]
    },
@@ -9554,6 +9725,7 @@
     "verdict": "feasible",
     "warnings_added": [],
     "warnings_removed": [
+     "brick_run_quality",
      "override_relaxed"
     ]
    },
@@ -9593,6 +9765,7 @@
     "warnings_added": [],
     "warnings_removed": [
      "quality_reduced",
+     "quality_shortened",
      "quality_too_small"
     ]
    },

@@ -523,10 +523,19 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         long_s = b_long_capped(bp, long_day, long_s)
         if long_s >= float(br["easy_min_s"]):
             rides.append(pb.make_ride(pe.session_key(long_day, "bike"), long_day, "long", long_s))
+    shortened: Dict[dt.date, Dict[str, Any]] = {}   # quality_shortened, said for the rides the week keeps
     for kind, day in placed:
         short = kind.endswith("_short")
         role = kind[:-len("_short")] if short else kind
         work = pb.quality_work(role, v.target, short=short)
+        if work is None and not short:
+            # 1.2.0 app test: a week too small for the full set (a 2 x 15 min threshold ride needs 333 min a week
+            # under its 9% cap) gets the role's short set instead of no quality ride at all
+            work = pb.quality_work(role, v.target, short=True)
+            if work is not None:
+                shortened[day] = {"id": "quality_shortened", "dates": [day.isoformat()], "detail": (
+                    f"the week is too small for a full {role} ride: its short set ({work[0]} x "
+                    f"{int(work[1] // 60)} min) instead")}
         if work is None:
             bp.ctx.warnings.append({"id": "quality_too_small", "dates": [day.isoformat()],
                                     "detail": f"the week is too small for a {role} ride"})
@@ -534,7 +543,13 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         rides.append(pb.make_ride(pe.session_key(day, "bike"), day, role, work=work))
     # the fixed parts past the week's target (a small week): quality rides off from the last, then the long ride
     while sum(pb.ride_seconds(s) for s in rides) > target + EPS_S and any(s.role in pb.QUALITY_ROLES for s in rides):
-        rides.remove([s for s in rides if s.role in pb.QUALITY_ROLES][-1])
+        drop = [s for s in rides if s.role in pb.QUALITY_ROLES][-1]
+        rides.remove(drop)
+        shortened.pop(drop.date, None)
+        # 1.2.0 app test: said, as rule 2's run cut is (a week of only its long ride had no quality and no word)
+        bp.ctx.warnings.append({"id": "quality_too_small", "dates": [drop.date.isoformat()], "detail": (
+            f"the week is too small for its long ride and a {drop.role} ride")})
+    bp.ctx.warnings.extend(shortened[d] for d in sorted(shortened))
     for s in [s for s in rides if s.role == "long"]:
         if pb.ride_seconds(s) > target + EPS_S:
             rides.remove(s)
@@ -600,6 +615,13 @@ def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: 
     left = target - sum(pb.ride_seconds(s) for s in rides)
     easy_min, easy_max = float(br["easy_min_s"]), float(br["easy_max_s"])
     easy_days = [d for d in w.days() if bp.rideable(d) and d not in used]
+    if (not easy_days and left > float(br["round_s"]) * max(1, len(rides)) and calendar_share(bp, w) == 0
+            and w.kind == "normal"):
+        # 1.2.0 app test: three ride days that hold a long ride and two quality rides end every week short, and
+        # the weeks after grow from what it got: said, not silent
+        bp.ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
+            "every ride day holds a long or quality ride, so the week ends below its target (another ride day "
+            "or bike_quality 1 leaves room for easy rides)")})
     if not easy_days or left < easy_min:
         return []
     k = min(len(easy_days), int(left // easy_min))
@@ -1717,6 +1739,8 @@ class MultiLayout:
             elif kind != "normal" and not (kind == "taper" and s == self.inputs.sport):
                 n = min(1, n)   # the race's own sport (not a triathlon) keeps its count in the taper, as alone
             if brick and s == "run" and _defaulted(self.inputs)["run"]:
+                if n > int(MULTI_RULES["brick_week_run_quality"]) and w.start.isoformat() not in self.brick_weeks:
+                    self.brick_weeks.append(w.start.isoformat())   # said in the answer (brick_run_quality)
                 n = min(n, int(MULTI_RULES["brick_week_run_quality"]))
             q[s] = min(n, int(plan_tri.RULES["triathlon"]["layout"]["max_quality_per_sport"]))
         return q
@@ -2684,6 +2708,11 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
             f"with one hard session a day and the hard-day spacing")})
+    bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
+    if bricks:
+        warnings.append({"id": "brick_run_quality", "dates": bricks[:5], "detail": (
+            f"{len(bricks)} brick week(s) plan no run quality session: the brick run off the long ride stands for "
+            f"it (one hard session a day leaves no other day for it)")})
     classes = {"run": RunPlanner, "bike": BikePlanner, "swim": SwimPlanner}
     planners: Dict[str, SportPlanner] = {s: classes[s](sub_inputs(inputs, s, quality), snap, rules)
                                          for s in PLACE_ORDER if s in inputs.sports}

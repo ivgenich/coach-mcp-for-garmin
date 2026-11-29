@@ -566,6 +566,15 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     nominal = [d for d in w.days() if open_day(ctx, d) and d not in used]
     days = [d for d in nominal if d not in ctx.inputs.blocked_dates]
     target = float(sw.target) - taken
+    if not nominal and target > 0 and w.kind == "normal" and ctx.layout is not None and any(
+            d.weekday() in ctx.inputs.swim_days and d.weekday() not in ctx.inputs.rest_days
+            and (ctx.opens_after or ctx.snapshot.today) < d < ctx.inputs.race_date and not _fixed_swim(ctx, d)
+            for d in w.days()):
+        # 1.2.0 app test: the week layout gave every swim day to another sport (a brick week's long ride on the
+        # one swim day): said, not a week without swims and no word
+        ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
+            f"week {w.number}: no swim this week: the week's other sessions take its swim days (one session "
+            f"of each kind a day, the hard-day spacing); another swim day leaves room")})
     lost = target * (len(nominal) - len(days)) / len(nominal) if nominal else 0.0
     room = target - lost
     long_m = float(sw.long_target)

@@ -2012,7 +2012,7 @@
     "variant": "bike_quality_2",
     "verdict": "feasible",
     "warnings_added": [
-     "quality_too_small"
+     "quality_shortened"
     ],
     "warnings_removed": []
    }

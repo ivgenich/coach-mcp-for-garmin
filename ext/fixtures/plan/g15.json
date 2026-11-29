@@ -227,6 +227,17 @@
    },
    {
     "dates": [
+     "2028-02-21",
+     "2028-02-28",
+     "2028-03-06",
+     "2028-03-20",
+     "2028-03-27"
+    ],
+    "detail": "14 brick week(s) plan no run quality session: the brick run off the long ride stands for it (one hard session a day leaves no other day for it)",
+    "id": "brick_run_quality"
+   },
+   {
+    "dates": [
      "2028-06-30"
     ],
     "detail": "week 31: the week is too small for the smallest threshold set (its dose cap 18% of 4300 m, or the swim's 1200 m): a technique swim instead",
@@ -12821,7 +12832,9 @@
     "variant": "quality_per_week_0",
     "verdict": "feasible",
     "warnings_added": [],
-    "warnings_removed": []
+    "warnings_removed": [
+     "brick_run_quality"
+    ]
    },
    {
     "by_sport": {
@@ -12858,6 +12871,7 @@
     "verdict": "feasible",
     "warnings_added": [],
     "warnings_removed": [
+     "brick_run_quality",
      "volume_capped"
     ]
    },
