@@ -99,6 +99,8 @@ class FakeClient:
     def connectapi(self, path, params=None):
         if path.startswith("/course-service/course/"):
             return self._serve("course:" + path.rsplit("/", 1)[1], {})
+        if path == pt.HR_ZONES_PATH:   # v4: a bike plan's cycling heart-rate zones
+            return self._serve("hr_zones", [])
         assert path == ACTIVITIES_PATH, path
         self.params.append(params)
         return self._serve("activities", [])
@@ -111,6 +113,9 @@ class FakeClient:
 
     def get_race_predictions(self):
         return self._serve("race_predictions", {})
+
+    def get_cycling_ftp(self):
+        return self._serve("cycling_ftp", {})
 
     def get_max_metrics(self, d):
         return self._serve(f"max_metrics:{d}", [])

@@ -427,7 +427,7 @@ CASES = {
     "rpe": ((1, 5, 10), (0, 11, -1, True, False, 5.0, "5", None, 10 ** 30)),
     "pain": ((0, 5, 10), (-1, 11, True, 0.0, "0", None)),
     "pain_location": (("", "none", "knee", "lower_back", "other"),
-                      ("Knee", "knee ", " knee", "lower back", "lower-back", "kne", "elbow", "\u043a", 1, None)),
+                      ("Knee", "knee ", " knee", "lower back", "lower-back", "kne", "forearm", "\u043a", 1, None)),
     "sharp": ((True, False), (0, 1, "true", "false", None, "")),
     "week_start": (("", "2026-11-02"), ("2026-02-30", "2026-11-02T00:00", "x", 0)),
     "version": ((0, 1, 7, 1_000_000), (-1, 1_000_001, True, False, 1.0, "1", None, 10 ** 30)),

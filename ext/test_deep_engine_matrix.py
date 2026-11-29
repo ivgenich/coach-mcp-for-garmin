@@ -805,7 +805,7 @@ class Inputs(Oracle):
                 "distance_km above 42.195 is an ultra: the plan rules cover running races from 3 km to the marathon"),
                (dict(race_distance="custom", distance_m=2999.0), "distance_km must be from 3.0 to 42.195"),
                (dict(distance_m=10000.0), "distance_km is only for race_distance custom"),
-               (dict(sport="swim"), "sport must be run"),
+               (dict(sport="swim"), "sport must be run or bike"),
                (dict(race_distance="5k", goal_time_s=599), "goal_time must be from 0:10:00 to 1:30:00"),
                (dict(race_distance="10k", goal_time_s=3 * 3600 + 1), "goal_time must be from 0:20:00 to 3:00:00"),
                (dict(race_distance="custom", distance_m=15000.0, goal_time_s=1799),

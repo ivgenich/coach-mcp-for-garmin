@@ -45,6 +45,10 @@ NOTE = ("Every metric, change, reason and number was computed by the server's fi
         "Explain each change with its reason as given and change no number. Nothing in the plan has changed: "
         "only after the user approves a change, call plan_preview with plan_id and accept_changes (its "
         "change_id) to build a new plan version. Training guidance, not medical advice.")
+# v4: the weekly review's rules (A1-A8) work on running plans only so far (a later step makes them per sport)
+NOTE_RUN_ONLY = ("The weekly review covers running plans only so far: this plan's {sport} sessions are tracked (done, "
+                 "partial, missed in get_daily_status, get_weekly_status and plan_get), but no change is proposed "
+                 "for them. Nothing was stored or changed.")
 NOTE_APPLY = (" With the user's approval of the apply.change_ids listed, plan_apply_changes(plan_id, apply_token, "
               "change_ids) writes that version to the Garmin calendar; never call it without that approval.")
 DESCRIPTION = (
@@ -252,8 +256,15 @@ class ReviewService:
         if isinstance(loaded, str):
             return loaded
         plan, links, linked, feedback = loaded
-        runs = runs_of(data.get("activities"))
         body = plan["version_row"]["body"]
+        sport = str((body.get("inputs") or plan["version_row"].get("inputs") or {}).get("sport") or "run")
+        if sport != "run":
+            return sc.compact_json({
+                "kind": "plan_review", "rules_version": pr.REVIEW_RULES_VERSION, "plan_id": plan["plan_id"],
+                "version": plan["current_version"], "week_start": week.isoformat(), "metrics": None,
+                "changes": [], "run_only": True, "sources_failed": failed,
+                "note": NOTE_RUN_ONLY.format(sport=sport)})
+        runs = runs_of(data.get("activities"))
         health = health_of(data, week, today)
         sessions = pr.sessions_of(body)
         if any(s.date == today and s.role in pe.QUALITY_ROLES for s in sessions):

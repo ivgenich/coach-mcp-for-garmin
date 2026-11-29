@@ -101,11 +101,31 @@ def _json(outcome):
 class LiveCaseFixtures(unittest.TestCase):
     """The plan tools through the real server, no model: what each case relies on."""
 
-    def start(self, plan="memory", mode="full"):
+    def start(self, plan="memory", mode="full", overlays=()):
         from evals import harness
 
-        state = harness.load_state("plan_2026_11_23", [], {})
+        state = harness.load_state("plan_2026_11_23", list(overlays), {})
         return harness.start_server(mode, state, NOW, TZ, plan=plan)
+
+    def test_bike_cases_get_rides_and_the_ftp(self):
+        """L23/L24 (overlay plan_rides): a bike plan of timed rides with % FTP targets, and the bike assessment."""
+        with self.start(overlays=["plan_rides"]) as srv:
+            l24 = _json(srv.call("plan_assess", {"race_date": "2027-03-13", "sport": "bike", "distance_km": "100",
+                                                 "goal_time": "3:45:00"}))
+            bike = l24["per_sport"]["bike"]
+            self.assertEqual((bike["ftp_w"], bike["targets"]), (230, "power"))
+            self.assertEqual(bike["history"][-1]["minutes"], 210)
+            self.assertIn(l24["feasibility"]["verdict"], ("feasible", "ambitious", "unrealistic"))
+            l23 = _json(srv.call("plan_preview", {"race_date": "2027-04-17", "sport": "bike", "distance_km": "160",
+                                                  "bike_days": "tue,thu,sat,sun", "long_ride_day": "sat"}))
+            self.assertTrue(l23["invariants"]["ok"], l23["invariants"]["failed"])
+            sessions = [s for w in l23["weeks"] for s in w["sessions"]]
+            self.assertTrue(sessions and all(s["sport"] == "bike" for s in sessions))
+            self.assertTrue(any("% FTP" in (s.get("target") or "") for s in sessions))
+            self.assertIn("get_cycling_ftp", {c["method"] for c in srv.calls})
+        with self.start() as srv:   # a run plan never reads the cycling FTP
+            srv.call("plan_assess", {"race_date": "2027-03-05", "goal_time": "3:52:00"})
+            self.assertNotIn("get_cycling_ftp", {c["method"] for c in srv.calls})
 
     def test_tools_listed_only_with_plan_on_and_read_only(self):
         with self.start() as srv:

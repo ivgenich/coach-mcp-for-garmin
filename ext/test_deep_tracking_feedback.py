@@ -105,13 +105,13 @@ class Bounds(Base):
             with self.subTest(location=location):
                 pain = 0 if location == "none" else 2
                 self.assertEqual(self.ok(pain=pain, pain_location=location)["pain_location"], location)
-        self.assertEqual(len(ps.PAIN_LOCATIONS), 13)
+        self.assertEqual(len(ps.PAIN_LOCATIONS), 18)   # 13, and five for rides and swims (1.2.0)
         self.assertEqual(self.ok(pain=0, pain_location="")["pain_location"], "none")
         self.assertEqual(self.ok(pain=0, pain_location=None)["pain_location"], "none")
         self.assertEqual(self.ok(pain=2, pain_location=" Lower_Back ")["pain_location"], "lower_back")
 
     def test_invalid_pain_locations(self):
-        for location in ("elbow", "lower back", "lowerback", "knee,calf", FREE_TEXT, "kn ee", "none;drop", 5, ["knee"]):
+        for location in ("forearm", "lower back", "lowerback", "knee,calf", FREE_TEXT, "kn ee", "none;drop", 5, ["knee"]):
             with self.subTest(location=location):
                 text = self.refused(pain=2, pain_location=location)
                 self.assertIn("pain_location must be one of: none, foot", text)
@@ -155,7 +155,7 @@ class Bounds(Base):
     def test_the_server_guard_agrees(self):
         ok = {"workout_key": "20261202-run", "rpe": 5, "pain": 0, "pain_location": "none", "sharp": False, "plan_id": ""}
         self.assertIsNone(garmin_paths.refused_argument("log_feedback", ok))
-        for name, value in (("rpe", 0), ("rpe", 11), ("pain", -1), ("pain", 11), ("pain_location", "elbow"),
+        for name, value in (("rpe", 0), ("rpe", 11), ("pain", -1), ("pain", 11), ("pain_location", "forearm"),
                             ("sharp", 1), ("sharp", "true"), ("workout_key", FREE_TEXT), ("plan_id", FREE_TEXT)):
             with self.subTest(name=name, value=value):
                 refused = garmin_paths.refused_argument("log_feedback", {**ok, name: value})

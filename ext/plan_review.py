@@ -438,7 +438,12 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         course_id=int(course) if course is not None else None,
         easy_band_slowdown=float(echo.get("easy_band_slowdown") or 0.0),
         sport=str(echo.get("sport") or "run"),
-        distance_m=float(echo["distance_m"]) if echo.get("distance_m") is not None else None)
+        distance_m=float(echo["distance_m"]) if echo.get("distance_m") is not None else None,
+        plan_sports=tuple(str(x) for x in echo.get("plan_sports") or ()),
+        bike_days=tuple(pe.WEEKDAYS.index(d) for d in echo.get("bike_days") or ()),
+        long_ride_day=pe.WEEKDAYS.index(str(echo["long_ride_day"])) if echo.get("long_ride_day") else None,
+        bike_quality=int(echo["bike_quality"]) if echo.get("bike_quality") is not None else None,
+        max_long_ride_min=float(echo["max_long_ride_min"]) if echo.get("max_long_ride_min") is not None else None)
 
 
 def _weeks(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:

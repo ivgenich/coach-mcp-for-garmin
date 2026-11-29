@@ -52,9 +52,9 @@ MAX_EARLY_DAYS = 1
 MAX_LATE_DAYS = 1
 PARTIAL_SHARE = 0.80
 REPLACED_SHARE = 0.80
-# Sessions tracked: every run role. A B race (a triathlon) is not a run the matcher could pair.
+# Sessions tracked: every role of the plan's own sessions. A B race (a triathlon) is not one the matcher could pair.
 UNTRACKED_ROLES = frozenset({"b_race"})
-SPORT = "run"
+SPORT = "run"   # a session without a sport (every session of a run plan); v4: a session's own "sport" wins
 DONE = ("done", "done_early", "done_late")
 PARTIAL = ("partial", "partial_early", "partial_late")
 SETTLED_POSITIVE = DONE + PARTIAL + ("replaced",)
@@ -123,8 +123,9 @@ def plan_sessions(body: Any) -> List[Dict[str, Any]]:
             km = sc.num(s.get("km"))
             minutes = sc.num(s.get("minutes"))
             text = json.dumps(s, sort_keys=True, separators=(",", ":"), default=str)
+            sport = s.get("sport") if s.get("sport") in ("run", "bike", "swim") else SPORT
             out.append({"key": key, "date": day, "role": role, "km": km, "minutes": minutes,
-                        "dto_hash": hashlib.sha256(text.encode("utf-8")).hexdigest()})
+                        "dto_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(), "sport": sport})
     return sorted(out, key=lambda x: (x["date"], x["key"]))
 
 
@@ -191,7 +192,10 @@ def _under_share(done: float, planned: float, share: float) -> bool:
 
 
 def _partial(session: Mapping[str, Any], act: Mapping[str, Any]) -> bool:
+    """Under PARTIAL_SHARE of the planned distance or of the planned time; a ride (v4) by its minutes only."""
     km, minutes = session.get("km"), session.get("minutes")
+    if session.get("sport", SPORT) == "bike":
+        km = None
     if km and act.get("distance_m") is not None and _under_share(act["distance_m"], km * 1000, PARTIAL_SHARE):
         return True
     return bool(minutes and act.get("duration_s") is not None
@@ -261,7 +265,7 @@ def compute_links(sessions: Sequence[Mapping[str, Any]], rows: Iterable[Mapping[
     sched = []
     for s in candidates:
         wid = (stored.get(s["key"]) or {}).get("garmin_workout_id")
-        sched.append({"date": s["date"].isoformat(), "sport": SPORT,
+        sched.append({"date": s["date"].isoformat(), "sport": s.get("sport", SPORT),
                       "activity_id": garmin.get(wid) if wid is not None else None})
     pairs = sc.match_completion_pairs(
         sched, [{"date": a["date"].isoformat(), "start": a["start"], "sport": a["sport"], "id": a["id"]}
@@ -282,8 +286,13 @@ def compute_links(sessions: Sequence[Mapping[str, Any]], rows: Iterable[Mapping[
             status = base if item["activity_id"] is not None else _shifted(base, pair[1])
             linked = act["id"]
         elif _settles(s, settle_first, last, today):
-            others = [a for a in acts if a["date"] == s["date"] and a["sport"] != SPORT and a["id"] not in used
-                      and a["duration_s"] and (not_before is None or _start_of(a) >= not_before)]
+            # v4: of another sport than the session's, and not the sport of another planned session that day (a
+            # ride on a day with a run and a planned ride is that ride's, not the run's replacement)
+            mine = s.get("sport", SPORT)
+            planned = {x.get("sport", SPORT) for x in sessions if x["date"] == s["date"] and x["key"] != s["key"]}
+            others = [a for a in acts if a["date"] == s["date"] and a["sport"] != mine and a["sport"] not in planned
+                      and a["id"] not in used and a["duration_s"]
+                      and (not_before is None or _start_of(a) >= not_before)]
             total = sum(a["duration_s"] for a in others)
             if s.get("minutes") and others and not _under_share(total, s["minutes"] * 60, REPLACED_SHARE):
                 best = max(others, key=lambda a: (a["duration_s"], -a["id"]))
@@ -454,7 +463,8 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
         out: Dict[str, Any] = {"workout_key": None, "date": day.isoformat(), "role": "rest", "sport": None,
                                "planned_km": None, "planned_min": None, "link_status": None}
         if today is not None:
-            out.update(workout_key=today["key"], role=today["role"], sport=SPORT, planned_km=today["km"],
+            out.update(workout_key=today["key"], role=today["role"], sport=today.get("sport", SPORT),
+                       planned_km=today["km"],
                        planned_min=int(today["minutes"]) if today["minutes"] is not None else None,
                        link_status=(rows.get(today["key"]) or {}).get("link_status"))
         out["feedback_due"] = bool(due)
