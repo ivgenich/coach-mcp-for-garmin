@@ -39,9 +39,9 @@ yes to its history question ([Docker](deploy-docker.md#history-search-and-traini
 
 The arguments are plain text: `race_date` (YYYY-MM-DD), `race_distance` (`5k`, `10k`, `half`, `marathon`,
 `custom`; [Plan rules v4](#plan-rules-v4)), `distance_km` (only for `custom`: 3 to 42.195), `goal_time`
-(H:MM:SS), `b_races` (`2027-02-05:tri_half,...`; kinds `tri_full`, `tri_half`, `run`), `run_days` and
-`rest_days` (`mon,tue,...`), `long_run_day`, `quality_per_week` (0-2), `max_long_km` (10-32; from 6 for a 5K,
-8 for a 10K; the distance's own cap also holds) and
+(H:MM:SS), `b_races` (`2027-02-05:tri_half,...`; kinds `tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`,
+`run`, `bike`, `swim`), `run_days` and `rest_days` (`mon,tue,...`), `long_run_day`, `quality_per_week` (0-2),
+`max_long_km` (10-32; from 6 for a 5K, 8 for a 10K; the distance's own cap also holds) and
 `blocked_dates` (YYYY-MM-DD dates with no run, separated by commas; a trip changes the verdict);
 `plan_preview` also takes `overrides` (a JSON list, see [Overrides](#overrides)),
 `plan_id` and `course_id` (the A race's course from `get_courses`, for [race pacing](#plan-rules-v3)). A bad

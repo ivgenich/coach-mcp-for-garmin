@@ -87,7 +87,7 @@ _INTAKE = (
     "another distance from 3 km to the marathon as custom with distance_km; a bike event: its distance_km, or its "
     "expected duration as goal_time; a swim: its distance_km and the training pool; a triathlon: sprint, olympic, "
     "70.3 or full, or its legs), a goal time if they have one, B races (date and kind: tri_full, tri_half, "
-    "tri_olympic, tri_sprint, run, bike or swim; not for a plan of several sports), the sports to schedule "
+    "tri_olympic, tri_sprint, run, bike or swim; in a plan of several sports too), the sports to schedule "
     "(plan_sports, with the race's own; a triathlon schedules all three by default; the sports left out stay fixed "
     "sessions from their calendar), the days they can train, fixed rest days, the long-run, long-ride or long-swim "
     "day, and dates they "
