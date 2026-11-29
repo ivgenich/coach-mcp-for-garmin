@@ -880,7 +880,7 @@ session's Garmin workout id (`plan_commit`) is only an extra link. Rules
   It completes as many sessions as it can and, among those ways, has as many on their
   own day as it can (same-day matches first), so a moved session never takes the run of a session done on its
   day when another run keeps the count. Each activity completes at most one session (an activity listed twice
-  counts once). On one day
+  counts once; a brick's multisport activity completes its ride and its run, below). On one day
   the bigger run (distance, then time) is offered first, so a warm-up jog before the long run does not make
   it partial; with two sessions on one day the long or quality one gets the run first, unless it is too
   short for it and a full run for the other (the two swap runs when each is a full run for the other's
@@ -904,6 +904,12 @@ session's Garmin workout id (`plan_commit`) is only an extra link. Rules
   settled each on its own; an activity of the sport of another session planned that day is that
   session's, never counted toward another session's `replaced`. A triathlon A race (sport `tri`) pairs
   with Garmin's multisport activity.
+- A brick recorded as one multisport activity (the watch's multisport or triathlon profile) settles the
+  brick's ride (`-bike`) and its run (`-brick`) together, those of them still without an activity of their
+  own: both link to that activity (from a day before to a day after, as any match), `partial` when it
+  lasted under 80% of their planned minutes together, otherwise `done`. When Garmin lists the activity's
+  legs (`childTypes`) they must include a ride for the ride and a run for the run. The weekly review counts
+  such a brick run as a run without a distance (its planned km when `done`, nothing when `partial`).
 
 ### Starting and stopping: plan_activate
 

@@ -208,7 +208,8 @@ def week_facts(sessions: Sequence[Session], start: dt.date, links: Mapping[str, 
             counts["done" if status in DONE else "partial"] += 1
             aid = linked.get(s.key)
             run = runs.get(aid) if aid is not None else None
-            got = run.km if run is not None and run.km is not None else (s.km if status in DONE else 0.0)
+            km = _run_km(run)
+            got = km if km is not None else (s.km if status in DONE else 0.0)
             done += min(float(got), float(s.km))
         else:
             counts["missed" if status == "missed" else "replaced"] += 1
@@ -497,6 +498,14 @@ def _week_of(plan: Mapping[str, Any], start: str) -> Optional[Dict[str, Any]]:
                  or (str(w.get("start")) <= start <= str(w.get("end")) and w.get("kind") == "week0")), None)
 
 
+def _run_km(run: Optional[Run]) -> Optional[float]:
+    """A linked activity's km for a run session: None when not given or when the activity is not a run (v4: a
+    brick run linked to the multisport activity of its whole brick counts as a run without a distance)."""
+    if run is None or run.km is None or run.sport not in (None, "run"):
+        return None
+    return float(run.km)
+
+
 def _runs(week: Mapping[str, Any]) -> List[Dict[str, Any]]:
     return [s for s in week.get("sessions") or [] if isinstance(s, dict) and s.get("role") not in ("race", "b_race")
             and session_sport(s) == "run"]
@@ -514,7 +523,8 @@ def done_km(body: Mapping[str, Any], links: Mapping[str, Optional[str]],
             continue
         aid = (linked or {}).get(s.key)
         run = (runs or {}).get(aid) if aid is not None else None
-        got = run.km if run is not None and run.km is not None else (s.km if status in DONE else 0.0)
+        km = _run_km(run)
+        got = km if km is not None else (s.km if status in DONE else 0.0)
         out[s.key] = min(float(got), float(s.km))
     out.update(done_sport(body, links, linked, runs))   # v4: a ride's minutes, a swim's metres
     return out

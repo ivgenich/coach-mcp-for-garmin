@@ -256,6 +256,16 @@ class Accept(unittest.TestCase):
         self.assertEqual(pr.no_raise(self.stored, new, today), [])
         self.assertEqual(set(pr.patch_problems(new, today)) - set(pr.patch_problems(self.stored, today)), set())
 
+    def test_a_run_linked_to_a_multisport_activity_counts_no_distance(self):
+        """A brick run tracked with the multisport activity of its whole brick (review 1.2.0 TW-3): its km is
+        the brick's, not the run's, so done counts the planned km and partial nothing, as without a distance."""
+        key = _k(W, 1)
+        brick = {9: pr.Run(pr.Km(74.0), None, sport="other")}
+        self.assertEqual(pr.done_km(body(), {key: "done"}, {key: 9}, brick)[key], 10.0)
+        self.assertEqual(pr.done_km(body(), {key: "partial"}, {key: 9}, brick)[key], 0.0)
+        run = {9: pr.Run(pr.Km(6.5), None, sport="run")}
+        self.assertEqual(pr.done_km(body(), {key: "partial"}, {key: 9}, run)[key], 6.5)
+
     def test_inputs_round_trip(self):
         full = dataclasses.replace(INPUTS, overrides=(pe.Override("cap_week_km", week_start=W, km=30.0),
                                                       pe.Override("long_run_day", week_start=W, weekday=5)),
