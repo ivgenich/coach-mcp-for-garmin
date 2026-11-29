@@ -14,6 +14,7 @@ import json
 import os
 import unittest
 
+import plan_bike as pb
 import plan_engine as pe
 import plan_multi as pm
 import plan_tools as pt
@@ -214,7 +215,9 @@ class Inputs(unittest.TestCase):
                 self.assertEqual(planned, set(inputs.sports))
 
     def test_explicit_quality_that_never_fits_fails_plainly(self):
-        inputs = dataclasses.replace(GOLDEN["G13"]["inputs"], bike_quality=2)
+        # Tuesday and Thursday are the only land days left beside the weekend's long ride and long run (Monday and
+        # Friday rest): two quality rides and a quality run never fit
+        inputs = dataclasses.replace(GOLDEN["G13"]["inputs"], bike_quality=2, quality_per_week=1)
         with self.assertRaises(pe.PlanError) as cm:
             pe.build_plan(inputs, GOLDEN["G13"]["snapshot"], what_if_runs=False)
         self.assertTrue(str(cm.exception).startswith("no_week_layout: "))
@@ -265,7 +268,7 @@ class Coordinator(unittest.TestCase):
         self.assertIn("pe.assign_targets_for(", inspect.getsource(pm.assign_targets_for))
 
     def test_load_cap_cuts_and_holds_with_a_sudden_drop(self):
-        snap = pm.sample_snapshot(TODAY, [40, 42, 40, 44, 20, 10, 10, 8], [5, 5, 5, 5, 2, 1, 1, 1],
+        snap = pm.sample_snapshot(TODAY, [40, 42, 40, 44, 30, 20, 15, 10], [5, 5, 5, 5, 2, 1, 1, 1],
                                   [3000, 3500, 3000, 3500, 1000, 800, 800, 800])
         inputs = pe.PlanInputs(race_date=D(2028, 4, 23), sport="tri", race_distance="olympic", tri_preset="olympic")
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
@@ -302,6 +305,82 @@ class Coordinator(unittest.TestCase):
         first = build("G13")
         self.assertEqual(again["weeks"][0]["week"], next(w["week"] for w in first["weeks"]
                                                          if w["start"] == again["weeks"][0]["start"]))
+
+
+class TriathlonWeekend(unittest.TestCase):
+    """A triathlon's long ride (with the brick in build and peak weeks) on Saturday and its long run on Sunday,
+    with the default rest days (Monday and Friday) too: plan_tri's long_pair, the one exception to D5 and the brick
+    rule. Before it, Sunday sat next to the long ride and the long run went to Tuesday."""
+
+    def test_long_ride_saturday_long_run_sunday(self):
+        for name in ("G13", "G14", "G15"):
+            with self.subTest(plan=name):
+                plan = build(name)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                pairs = 0
+                for w in plan["weeks"]:
+                    longs = {s.get("sport", "run"): D.fromisoformat(s["date"]).weekday() for s in w["sessions"]
+                             if s["role"] == "long" and s.get("sport", "run") in ("run", "bike")}
+                    if len(longs) == 2:
+                        self.assertEqual(longs, {"bike": 5, "run": 6}, w["start"])
+                        pairs += 1
+                    bricks = [s for s in w["sessions"] if s["key"].endswith("-brick")]
+                    self.assertTrue(all(D.fromisoformat(s["date"]).weekday() == 5 for s in bricks), w["start"])
+                self.assertGreater(pairs, 10)
+
+    def test_another_multisport_plan_keeps_d5(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 4, 23), race_distance="half", plan_sports=("run", "bike"))
+        plan = pe.build_plan(inputs, GOLDEN["G13"]["snapshot"], what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        hard = sorted(D.fromisoformat(s["date"]) for s in sessions(plan) if s["hard_or_long"] and s["role"] != "race")
+        self.assertTrue(all((b - a).days > 1 for a, b in zip(hard, hard[1:])), hard)
+
+    def test_the_invariant_pairs_only_the_two_long_sessions(self):
+        sat, sun = D(2028, 1, 8), D(2028, 1, 9)
+        tri = GOLDEN["G13"]["inputs"]
+        ride = pb.make_ride(pe.session_key(sat, "bike"), sat, "long", 7200.0)
+        run = pe.Session(pe.session_key(sun), sun, "long", pe.Meters(12000.0), ())
+        self.assertEqual(pm._long_pairs(tri, [ride, run], {}), {(sat, sun)})
+        self.assertEqual(pm._long_pairs(dataclasses.replace(tri, sport="run", plan_sports=("run", "bike"),
+                                                            tri_preset=None, race_distance="half"),
+                                        [ride, run], {}), set())
+        quality = pb.make_ride(pe.session_key(sat, "bike"), sat, "sweetspot", 3600.0)
+        self.assertEqual(pm._long_pairs(tri, [quality, run], {}), set())
+        swim = pe.Session(pe.session_key(sun, "swim"), sun, "threshold", pe.Meters(2000.0), (), sport="swim")
+        self.assertEqual(pm._long_pairs(tri, [ride, run, swim], {}), set())
+        self.assertEqual(pm._long_pairs(tri, [ride, run], {sat: [pe.FixedSession(sat, "swim", hard=True)]}), set())
+
+
+class WeekZeroSwim(unittest.TestCase):
+    """Week 0's easy swims never longer than a week's long swim (plan_swim.week0): with one open swim day the
+    whole week's metres went into one easy swim (3.5 km, 81 minutes) the day after today, and the combined cap
+    (rule 12) failed in week 0, with no B race and no override (found by a property test on the 1.2 base)."""
+
+    def plan(self, run_km, swim_m, **kw):
+        rest = kw.pop("rest_days", (0,))
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 12), rest_days=rest,
+                               run_days=tuple(d for d in range(7) if d not in rest), **kw)
+        return pe.build_plan(inputs, pm.sample_snapshot(TODAY, run_km, [0] * 8, swim_m), what_if_runs=False)
+
+    def week0_swims(self, plan):
+        return [s for s in plan["weeks"][0]["sessions"] if s.get("sport") == "swim"]
+
+    def test_one_open_swim_day_with_a_swim_history(self):
+        swims = [3000, 3500, 3200, 3600, 3400, 3500, 3600, 3800]
+        plan = self.plan([0] * 8, swims, sport="tri", race_distance="sprint", tri_preset="sprint",
+                         swim_days=(0, 3))   # Monday rests: Thursday, the day after today, is the only swim day
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        (swim,) = self.week0_swims(plan)
+        self.assertEqual(swim["date"], "2027-11-25")
+        self.assertLessEqual(swim["km"] * 1000, 0.4 * sum(swims[-4:]) / 4 + 100)   # was 3.5 km
+
+    def test_one_open_swim_day_without_a_swim_history(self):
+        for kw in (dict(sport="swim", race_distance="custom", distance_m=1500.0, plan_sports=("swim", "run")),
+                   dict(sport="tri", race_distance="sprint", tri_preset="sprint", plan_sports=("swim", "bike", "run"))):
+            with self.subTest(sport=kw["sport"]):
+                plan = self.plan([20, 22, 21, 24, 22, 25, 23, 24], [0] * 8, rest_days=(1, 6), swim_days=(5, 6), **kw)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                self.assertEqual([(s["date"], s["km"]) for s in self.week0_swims(plan)], [("2027-11-27", 1.2)])
 
 
 if __name__ == "__main__":

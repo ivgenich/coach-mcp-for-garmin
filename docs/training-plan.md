@@ -266,7 +266,10 @@ byte for byte the same).
   `swim_quality_downgraded`), and so does a quality swim whose work would leave the week under 70% easy (its
   week's other swim day blocked or taken; the last quality swim first); a long swim or quality swim with no open day is dropped with a warning
   (`long_swim_dropped`, `swim_quality_dropped`). Paces are given per 100 m (`pace_100m`, `/100 m` in the
-  structure) in every pool.
+  structure) in every pool. The rest of this week (week 0) has easy swims only, on its open swim days: each the
+  start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
+  start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
+  the whole week's metres used to go into one easy swim the day after today, and its load broke the cap.
 - **Threshold pace.** The median of the three fastest paces per 100 m (moving time) of the pool swims of at
   least 800 m in the last 8 weeks, x 0.97, rounded to the second (assumption `swim_threshold_estimated`). With
   fewer than two such swims `swim_threshold` is in `missing` and no session has a pace target (distance,
@@ -320,6 +323,10 @@ the swims, a triathlon all three. A B race that shapes none of the plan's sports
 plan, a run or bike race in a swim plan) is not planned around: warning `b_race_other_sport`, no window, no
 session on its day and no load in the planned ratio (block its date with `blocked_dates` to keep that day free).
 A triathlon plan reads each sport's windows with `plan_engine.windows_for`.
+
+**A rebuilt bike or swim plan** keeps its B races up to today from the stored version, as a run plan does
+(`plan_preview` takes only B races after today): its B weeks and windows stay, the answer's `b_races` lists
+them, and the `inputs` echo holds the B races given (`plan_engine.with_history_b_races`).
 
 **In a bike plan** a B race the rides are planned around works as in a run plan: no ride on its day; inside its
 window only easy rides, at most 60 min each (warning `b_race_capped`, the minutes not made up); a B week's ride
@@ -410,10 +417,22 @@ apply. Refused in a plan of several sports: `b_races`, `overrides`, `course_id` 
   - at most one hard or long session a day (a brick's ride and run count as one);
   - D5: hard or long run and bike days are never adjacent, and hard or long swims are never adjacent to each
     other;
-  - no hard session the day before or after a brick.
+  - no hard session the day before or after a brick;
+  - the one exception, in a triathlon only (`plan_tri.WeekSpec.long_pair`): the long ride, with the brick when
+    the brick is on the long ride's day, and the long run may be on adjacent days, the triathlete's weekend
+    block (a big ride, then a long run on tired legs, as most triathlon plans put them). Each of the two days
+    holds that long session as its only hard one; a quality session, a long swim, a brick on a day of its own
+    and a hard calendar session keep D5 and the brick rule, and the day before the long ride and the day after
+    the long run stay free of hard land sessions.
 
-  With the default rest days (Monday and Friday) the long run usually lands on Tuesday: Sunday is next to the
-  Saturday long ride. In a week with calendar sessions where nothing fits, the layout drops one long session
+  So with the defaults (rest days Monday and Friday, the long ride Saturday, the long run Sunday) a triathlon
+  week is: the long ride Saturday (with the brick run in build and peak weeks), the long run Sunday, the quality
+  ride Tuesday, the quality run Thursday, and the quality swim on a swim day with no hard session (else it steps
+  down, warning `quality_reduced`). The rest days stay the plans' usual Monday and Friday: it was the spacing,
+  not the rest days, that pushed the long run off Sunday (with Monday alone as a rest day it still landed on
+  Tuesday). Before this exception the long run usually went to Tuesday, and one land quality session a week did
+  not fit. A plan of several sports that is not a triathlon (a run race with rides, `plan_sports`) keeps D5 with
+  no exception. In a week with calendar sessions where nothing fits, the layout drops one long session
   (swim, then run, then bike; then all of them; warning `long_dropped`). Otherwise the plan fails plainly with
   `no_week_layout` and the session that could not be placed. The search stops after 20,000 placements; for 7
   days, 3 sports and up to 2 quality sessions each the worst case tries 499 placements (about 8 ms on a laptop;
@@ -440,7 +459,8 @@ apply. Refused in a plan of several sports: `b_races`, `overrides`, `course_id` 
 - **Invariants.** Plan-wide: `one_session_per_sport_per_day`, `max_sessions_per_day` (2, calendar sessions
   included), `one_hard_per_day` (a brick is one), `brick_shape` (a brick run on a day with a ride, the day's only
   run), `one_run_per_day` (a brick run counts), `slot_matches_sport` (each key's slot is its sport's),
-  `no_adjacent_hard` (D5 across the sports, and nothing hard next to a brick) and `acwr_cap`; then each sport's
+  `no_adjacent_hard` (D5 across the sports, and nothing hard next to a brick, but a triathlon's long ride and
+  long run as above) and `acwr_cap`; then each sport's
   own set, prefixed (`run.growth_cap`, `bike.long_cap`, `swim.easy_share`, ...).
 
 **Answer shapes.** A plan of several sports keeps the run plan's week keys (`target_km`, `planned_km`, `long_km`
@@ -500,8 +520,15 @@ numbers as [Plan review rules v1](#plan-review-rules-v1) (`REVIEW_RULES_VERSION`
   share is a fixed rule of its sport. Each variant: `variant`, `goal_time`, `quality`, `unit` (`min` or `m`),
   `peak`, `peak_long`, `delta_peak`, `delta_peak_long`, `verdict`, `warnings_added`, `warnings_removed` and
   `invariants_ok`. A variant the planner refuses is left out. `what_if` is not part of `content_hash`.
-- **Not yet:** a rebuild's `plan_basis` does not carry a ride or swim cut forward (a run cut it does); the
-  rebuilt weeks after today follow the bike or swim planner's own targets.
+- **A rebuild keeps an accepted cut.** As a run cut's `cap_m` and `cap_from`, an accepted `cap_week` or
+  `cut_week` of a bike or swim plan stores its cap and the review day in the patched version's `plan_basis`
+  (the week's `bike_cap_min` and `bike_cap_from`, or `swim_cap_m` and `swim_cap_from`; the lower of an earlier
+  cap and this one). A rebuild (`plan_preview` with the plan's `plan_id`) cuts that week's days after the
+  review day to the cap in the review's order (the longest easy sessions first, then the long one, then the
+  quality ones from the last) and stores the cap again in its own `plan_basis`, so every later rebuild keeps
+  it too. A swim week's `base_m` is stored at its cut size, so the weeks after it grow from the week as cut;
+  a bike plan's rebuilt weeks grow from the rides recorded by then (its volume chain restarts from the new
+  snapshot, as before). A plan of several sports does not carry a review cut into a rebuild yet.
 
 ## Plan rules v3
 
@@ -1205,7 +1232,7 @@ intervals in build and peak, the ratio enforced with no cut) and G12 (a 1.5 km s
 week, 1700 yd long swims, one quality swim a week, no recorded load). Step D adds three multisport plans (`ext/test_plan_multi.py`,
 fictional triathletes): G13 (a sprint in 16 weeks, all three sports, recorded loads: about 28 km of running,
 3:45 of riding and 3.4 km of swimming a week, no long swim, one quality session per sport stepping down where the
-week does not fit, bricks of 2-5 km on the Saturday long ride in build and peak), G14 (a 70.3 with `plan_sports`
+week does not fit, bricks of 2-5 km on the Saturday long ride in build and peak, the long run on Sunday), G14 (a 70.3 with `plan_sports`
 `run,bike`: no swim planned, a club's swims on the calendar planned around, weeks up to 38 km and 5:07 of
 riding) and G15 (a full distance in 33 weeks, swims Monday, Wednesday, Friday and Sunday, no recorded load:
 44 km, 7:40 and 6.2 km at the peak, 3:25 long rides, 2.8 km long swims, bricks up to 6 km).

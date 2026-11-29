@@ -301,10 +301,11 @@ def _refusal(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, o: pe.Overrid
     return None
 
 
-def _cap_week(w: pe.Week, limit: float, ctx: pe.Context, ops: SportOps) -> Optional[Refusal]:
+def _cap_week(w: pe.Week, limit: float, ctx: pe.Context, ops: SportOps,
+              until: Optional[dt.date] = None) -> Optional[Refusal]:
     """Week w's sessions of the sport cut to `limit`: the easy ones first (the longest first; one that would go
     under min_size is dropped), then the long one (dropped under min_size), then the quality ones from the last.
-    The sessions up to today count but are never cut."""
+    The sessions up to today (and up to `until`) count but are never cut."""
     def total() -> float:
         return sum(ops.size(s) for s in w.sessions if mine(s, ops))
 
@@ -315,7 +316,7 @@ def _cap_week(w: pe.Week, limit: float, ctx: pe.Context, ops: SportOps) -> Optio
         excess = total() - limit
         if excess <= 1e-6:
             return None
-        free = [s for s in w.sessions if mine(s, ops) and not _past(s, ctx)]
+        free = [s for s in w.sessions if mine(s, ops) and not _past(s, ctx) and (until is None or s.date > until)]
         easies = [s for s in free if s.role not in ops.quality_roles and s.role != "long"]
         longs = [s for s in free if s.role == "long"]
         quals = [s for s in free if s.role in ops.quality_roles]
@@ -331,3 +332,64 @@ def _cap_week(w: pe.Week, limit: float, ctx: pe.Context, ops: SportOps) -> Optio
             return None
         w.sessions.remove(quals[-1])
     return None
+
+
+# --- plan_review's accepted caps on a rebuilt bike or swim plan ------------------------------------------------
+#
+# plan_review stores an accepted cap_week or cut_week of the rides or the swims in the patched version's plan_basis
+# (its week's entry: "<sport>_cap_<unit>" and "<sport>_cap_from", the review day), as it stores a run cap in
+# "cap_m" and "cap_from". A rebuild of a bike or swim plan reads them back (review_caps), cuts the week's days
+# after the review day to the cap with the same order as the review's cut (apply_review_cap), counts the week at
+# its cut size in the volume chain, and stores the caps again in its own plan_basis (basis_caps).
+
+REVIEW_UNITS: Dict[str, str] = {"bike": "min", "swim": "m"}   # the review's unit per sport (SportOps.unit's)
+
+
+def review_cap_keys(sport: str) -> Tuple[str, str]:
+    """The plan_basis week-entry keys of a sport's review cap: (the cap in the review's unit, the review day)."""
+    return f"{sport}_cap_{REVIEW_UNITS[sport]}", f"{sport}_cap_from"
+
+
+def review_caps(history: Any, sport: str) -> Dict[dt.date, Tuple[float, dt.date]]:
+    """Week start -> (the cap, the review day) of each week the stored version's plan_basis caps for `sport`."""
+    basis = history.get("basis") if isinstance(history, dict) else None
+    weeks = basis.get("weeks") if isinstance(basis, dict) else None
+    if not isinstance(weeks, dict) or sport not in REVIEW_UNITS:
+        return {}
+    cap_key, from_key = review_cap_keys(sport)
+    out: Dict[dt.date, Tuple[float, dt.date]] = {}
+    for start, entry in weeks.items():
+        if not isinstance(entry, dict):
+            continue
+        cap = pe._number(entry.get(cap_key))
+        try:
+            day, since = dt.date.fromisoformat(str(start)), dt.date.fromisoformat(str(entry.get(from_key)))
+        except ValueError:
+            continue
+        if cap is not None and cap >= 0:
+            out[day] = (float(cap), since)
+    return out
+
+
+def apply_review_cap(w: pe.Week, ctx: pe.Context, ops: SportOps) -> float:
+    """Week w's sessions of the sport after its review day cut to its review cap (pe.SportWeek review_cap and
+    review_from; _cap_week's order, plan_review's): the amount it took off, in the sport's unit (0 without a cap
+    or when the week is already under it)."""
+    sw = w.volumes.get(ops.sport)
+    if sw is None or sw.review_cap is None:
+        return 0.0
+    before = sum(ops.size(s) for s in w.sessions if mine(s, ops))
+    _cap_week(w, float(sw.review_cap), ctx, ops, until=sw.review_from)
+    w.sessions.sort(key=lambda s: (s.date, s.key))
+    return max(0.0, before - sum(ops.size(s) for s in w.sessions if mine(s, ops)))
+
+
+def basis_caps(weeks: Sequence[pe.Week], sport: str) -> Dict[str, Dict[str, Any]]:
+    """Week start -> the plan_basis keys of its review cap, for every week with one (a later rebuild keeps them)."""
+    cap_key, from_key = review_cap_keys(sport)
+    out: Dict[str, Dict[str, Any]] = {}
+    for w in weeks:
+        sw = w.volumes.get(sport)
+        if sw is not None and sw.review_cap is not None and sw.review_from is not None:
+            out[w.start.isoformat()] = {cap_key: float(sw.review_cap), from_key: sw.review_from.isoformat()}
+    return out

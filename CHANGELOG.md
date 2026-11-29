@@ -91,7 +91,8 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   for a setup that does not turn it on. [Docker](docs/deploy-docker.md#history-search-and-training-plans)
 - Triathlon plans: `sport` `tri` (or `triathlon`) with `tri_preset` (`sprint`, `olympic`, `70.3`, `full`) or
   `legs` (`swim,bike,run` in km), `brick_day`, and every sport's day and quality arguments. Each week gets a
-  layout with one hard session a day, at most two sessions a day and the hard-day spacing across runs and rides;
+  layout with one hard session a day, at most two sessions a day and the hard-day spacing across runs and rides,
+  except the triathlete's weekend: the long ride (with its brick) on Saturday and the long run on Sunday;
   a defaulted quality session steps down when a week does not fit (warning `quality_reduced`), a count the
   athlete gave never does (`no_week_layout`). Bricks (the long ride, then a 15-45 minute run) in build and peak
   weeks; each sport's peak from the preset's hours and its own history; the race time estimated with the
@@ -146,6 +147,18 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
 - A swim plan's quality swim left alone in its week (the other swim day blocked or taken) could break the
   easy-share rule (at least 70% of the week's metres easy, `easy_share`): it becomes a technique swim, else an
   easy one (warning `swim_quality_downgraded`).
+- With one open swim day this week, a swim, triathlon or multisport plan put the week's whole start volume into
+  one easy swim the day after today (3.5 km, 81 minutes from about 3.5 km a week), and the planned-ratio cap
+  failed in week 0 with no B race or override. Week 0's easy swims are now never longer than a week's long swim
+  (0.40 x the start volume, at least 1200 m). G1-G15 are unchanged.
+- A rebuilt bike or swim plan (`plan_preview` with a `plan_id`) dropped the weekly review's accepted cut (the
+  week went back to its size before the cut, and a swim plan's next weeks grew from it) and the B races that
+  had passed (its B weeks became normal or deload weeks). Both are kept now, as in a run plan: the cut through
+  `plan_basis` (`bike_cap_min`/`swim_cap_m` and the review day), the B races from the stored version
+  ([rebuilds](docs/training-plan.md#weekly-review-and-what-if-in-every-sport)). Swim rebuilds also no longer
+  fail `long_cap` and `long_step` after week 3 (the long-swim step counted from the start's longest swim, not
+  the last ended week's), no longer plan a quality kind swum earlier that week again, and keep one B race
+  session on a B race's day.
 
 ## [1.1.3] - 2026-11-29
 
