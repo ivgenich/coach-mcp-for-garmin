@@ -344,6 +344,26 @@ class Rules(unittest.TestCase):
                 plan = pe.build_plan(inputs, snap, what_if_runs=False)
                 self.assert_ok(plan)   # swim.peak_long_timing among them
 
+    def test_a_long_swim_moved_off_its_day_is_judged_late_on_the_day_it_is_swum(self):
+        """Found at 10x Hypothesis examples (an olympic triathlon, swims Mon/Tue, a B race; on 51fa578): the planner
+        judged a long swim's lateness on one day and fill_week swam it on another, so the planned peak and the
+        invariant's differed and swim.peak_long_timing failed. The layout case was fixed with F7; a swim plan's long
+        swim moved by a blocked day still failed both ways: judged late on Wednesday 13 days out but swum Tuesday 14
+        days out (the peak, then a second 1500 m long swim 6 days out), and judged on time on Monday 14 days out
+        but swum Tuesday 13 days out at 1600 m. planned_long_day now gives fill_week's own day (free_long_day)."""
+        import plan_multi as pm
+        snap = pm.sample_snapshot(D(2027, 11, 24), [0] * 8, [0] * 8, [0] * 8, loads=False)
+        for race, long_day, blocked in ((D(2028, 1, 18), 6, D(2028, 1, 5)), (D(2028, 1, 24), 0, D(2028, 1, 10))):
+            with self.subTest(race=race):
+                inputs = pe.PlanInputs(race_date=race, sport="swim", race_distance="custom", distance_m=1500.0,
+                                       swim_days=(0, 1, 2), rest_days=(), run_days=tuple(range(7)),
+                                       long_swim_day=long_day, blocked_dates=(blocked,))
+                self.assert_ok(pe.build_plan(inputs, snap, what_if_runs=False))
+        tri = pe.PlanInputs(race_date=D(2028, 1, 17), sport="tri", race_distance="olympic", tri_preset="olympic",
+                            run_days=tuple(range(7)), rest_days=(), swim_days=(0, 1),
+                            b_races=(pe.BRace(D(2027, 12, 2), "tri_sprint"),))
+        self.assert_ok(pe.build_plan(tri, snap, what_if_runs=False))   # the Hypothesis example
+
     def test_the_easy_swim_cap(self):
         ctx = pe.build_plan(GOLDEN["G11"]["inputs"], GOLDEN["G11"]["snapshot"], what_if_runs=False)["_check"]["ctx"]
         cap = plan_swim.long_cap_m(ctx)

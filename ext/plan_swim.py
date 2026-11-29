@@ -494,14 +494,30 @@ def long_day_options(w: pe.Week, ctx: pe.Context) -> List[dt.date]:
     return sorted(days, key=lambda d: (abs((d - pref).days), -d.toordinal()))
 
 
-def planned_long_day(w: pe.Week, ctx: pe.Context) -> dt.date:
+def free_long_day(w: pe.Week, ctx: pe.Context, hard: Set[dt.date],
+                  carried: Sequence[pe.Session] = ()) -> Optional[dt.date]:
+    """The day fill_week puts week w's long swim on without a week layout: the first of long_day_options that is
+    open, not blocked, not taken by a carried session, outside a B window and not next to a hard swim."""
+    used = {s.date for s in carried}
+    return next((d for d in long_day_options(w, ctx) if open_day(ctx, d) and d not in used
+                 and d not in ctx.inputs.blocked_dates and not _window(ctx, d) and pe._adjacent_ok(d, hard)), None)
+
+
+def planned_long_day(w: pe.Week, ctx: pe.Context, hard: Optional[Set[dt.date]] = None,
+                     carried: Sequence[pe.Session] = ()) -> dt.date:
     """The day week w's long swim is planned on, which decides whether it is late (within late_long_days of the
-    race): a multisport plan's layout day (fill_week places it there), else the first of long_day_options. With
-    the preferred day in its place, a 70.3 first-timer's long swim laid on a Tuesday 17 days out did not count
-    as the peak (its Sunday was 12 days out), and the next week's 1500 m long swim 10 days out was not held to
-    0.80 x that peak: swim.peak_long_timing failed and the plan got no token (review 1.2.0 F7)."""
+    race): a multisport plan's layout day (fill_week places it there), else the day fill_week picks
+    (free_long_day, with the hard days so far), else the first of long_day_options. With the preferred day in
+    its place, a 70.3 first-timer's long swim laid on a Tuesday 17 days out did not count as the peak (its Sunday
+    was 12 days out), and the next week's 1500 m long swim 10 days out was not held to 0.80 x that peak:
+    swim.peak_long_timing failed and the plan got no token (review 1.2.0 F7). A swim plan's long swim moved off
+    its preferred day by a blocked day or a hard swim next to it failed the same way (both directions: judged
+    late on a day 13 days out, swum 14 days out and the peak; or judged on time, swum 13 days out)."""
     laid: Optional[dt.date] = ctx.layout.swim_days(w)[0] if ctx.layout is not None else None
-    return laid if laid is not None else long_day_options(w, ctx)[0]
+    if laid is not None:
+        return laid
+    free = free_long_day(w, ctx, hard, carried) if hard is not None and ctx.layout is None else None
+    return free if free is not None else long_day_options(w, ctx)[0]
 
 
 def quality_kinds(weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
@@ -558,8 +574,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if ctx.layout is not None:
         laid_long, laid_q = ctx.layout.swim_days(w)
     if long_m >= float(sr["long_min_m"]):
-        long_day = next((d for d in long_day_options(w, ctx) if d in days and not _window(ctx, d)
-                         and pe._adjacent_ok(d, hard)), None) if laid_q is None else (
+        long_day = free_long_day(w, ctx, hard, carried) if laid_q is None else (
             laid_long if laid_long in days else None)
         if long_day is None and days:
             ctx.warnings.append({"id": "long_swim_dropped", "dates": [w.start.isoformat()],
@@ -1183,7 +1198,8 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
 
     capped = pe.assign_targets_for(
         SPEC, weeks, rules, start=start.v0, ceiling=start.ceiling, longest=start.longest,
-        race_date=inputs.race_date, long_day=lambda w: planned_long_day(w, ctx),
+        race_date=inputs.race_date,
+        long_day=lambda w: planned_long_day(w, ctx, hard, [s for s in carried if w.start <= s.date <= w.end]),
         long_limit=long_limit(ctx, start), window_factor=ctx.window_factor, place=place,
         late_days=int(sr["late_long_days"]), late_of_peak=float(sr["late_long_of_peak"]),
         new_step=float(sr["new_step_m"]) if start.new else None)
