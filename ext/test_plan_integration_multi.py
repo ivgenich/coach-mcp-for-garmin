@@ -1,4 +1,4 @@
-"""Multisport plans end to end (rules v4, 1.2.0): the golden plans G13-G15 as plan_multi builds them, through the
+"""Multisport plans end to end (rules v4, 1.2.0): the golden plans G13-G16 as plan_multi builds them, through the
 stores' sessions-per-day check, the Garmin writes (plan_writes on a fake Garmin), the workout DTOs and upstream's
 checks (plan_dto) and tracking (plan_tracking: links, the daily `plans` and the weekly `by_sport`). Each module has
 its own tests on hand-made sessions; these feed them what the engine really builds. Synthetic plans and
@@ -28,7 +28,7 @@ HAVE_UPSTREAM = importlib.util.find_spec("garmin_mcp") is not None and mcp2_comp
 UPSTREAM_SKIP = "needs upstream garmin_mcp on mcp 2.x"
 UTC = dt.timezone.utc
 D = dt.date
-NAMES = ("G13", "G14", "G15")
+NAMES = ("G13", "G14", "G15", "G16")   # G16 (1.2): a B race session and an override
 SLOT_SPORT = {"swim": "swim", "bike": "bike", "run": "run", "brick": "run"}
 SPORT_TYPE = {"swim": "swimming", "bike": "cycling", "run": "running"}
 
@@ -86,6 +86,7 @@ class Writes(unittest.TestCase):
         self.assertEqual(pw.written_sports(answer("G13")), ("swim", "bike", "run"))
         self.assertEqual(pw.written_sports(answer("G14")), ("bike", "run"))
         self.assertEqual(pw.written_sports(answer("G15")), ("swim", "bike", "run"))
+        self.assertEqual(pw.written_sports(answer("G16")), ("swim", "bike", "run"))
 
     def test_a_triathlons_race_is_one_tri_session_and_never_a_workout(self):
         for name in NAMES:

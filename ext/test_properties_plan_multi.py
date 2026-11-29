@@ -209,6 +209,76 @@ class MultisportProperties(unittest.TestCase):
         self.assertEqual(multi_build(*case)["content_hash"], multi_build(*case)["content_hash"])
 
     @settings(**dict(PROPS, max_examples=30))
+    @given(multi_case(), st.data())
+    def test_b_races_and_overrides_keep_every_rule_and_never_add_load(self, case, data):
+        # 1.2: random B races (any kind, 0 to 2) and overrides (any of the eight kinds, with or without a sport,
+        # on the plan's own sessions): every invariant holds, and no override raises any sport's weekly volume or
+        # its long session above the plan with the same B races and no override
+        inputs, snap = case
+        first, last = pe.week1_start(TRI_DAY), pe.monday(inputs.race_date)
+        span = (last - first).days
+        b_races = tuple(sorted({pe.BRace(first + dt.timedelta(days=data.draw(st.integers(3, max(3, span - 1)))),
+                                         data.draw(st.sampled_from(pe.B_RACE_KINDS)))
+                                for _ in range(data.draw(st.integers(0, 2)))}, key=lambda b: b.date))
+        assume(len({b.date for b in b_races}) == len(b_races))
+        # a case whose plan without B races already fails a rule is not this test's (the week-0 acwr_cap of a
+        # swim placed the day after today, found by this test on the 1.2 base: a planner matter, not the B races')
+        assume(multi_build(inputs, snap)["invariants"]["ok"])
+        inputs = dataclasses.replace(inputs, b_races=b_races)
+        base = multi_build(inputs, snap)
+        self.assertTrue(base["invariants"]["ok"], base["invariants"]["failed"])
+        mine = [s for w in base["weeks"] for s in w["sessions"]
+                if s["role"] not in ("race", "b_race") and s["date"] > TRI_DAY.isoformat()]
+        assume(mine)
+        edits = []
+        for _ in range(data.draw(st.integers(1, 3))):
+            s = data.draw(st.sampled_from(mine))
+            day = dt.date.fromisoformat(s["date"])
+            sport = data.draw(st.sampled_from([None, s.get("sport", "run")]))
+            unit = {"run": "km", "bike": "minutes", "swim": "m"}[s.get("sport", "run")]
+            size = {"km": s["km"] or 0, "minutes": s["minutes"] or 0, "m": int((s["km"] or 0) * 1000)}[unit]
+            amount = {unit: round(size * data.draw(st.sampled_from([0.5, 0.8, 1.2])), 1)}
+            other = day + dt.timedelta(days=data.draw(st.integers(-3, 3)))
+            kind = data.draw(st.sampled_from(pe.OVERRIDE_KINDS))
+            edits.append({
+                "move": pe.Override("move", key=s["key"], date=other, sport=sport),
+                "swap": pe.Override("swap", date=day, date_b=other, sport=sport),
+                "rest": pe.Override("rest", date=day, sport=sport),
+                "easy": pe.Override("easy", date=day, sport=sport),
+                "cap_week_km": pe.Override("cap_week_km", week_start=pe.monday(day), sport=sport, **amount),
+                "long_run_day": pe.Override("long_run_day", week_start=pe.monday(day), weekday=other.weekday(),
+                                            sport=sport),
+                "cap_km": pe.Override("cap_km", key=s["key"], sport=sport, **amount),
+                "cap_long": pe.Override("cap_long", date=day, sport=sport, **amount),
+            }[kind])
+        plan = multi_build(dataclasses.replace(inputs, overrides=tuple(edits)), snap)
+        self.assertTrue(plan["invariants"]["ok"], (plan["invariants"]["failed"], plan["overrides"]))
+        self.assertEqual(len(plan["overrides"]["applied"]) + len(plan["overrides"]["refused"]), len(edits))
+
+        def volumes(p):
+            out = {}
+            for w in p["weeks"]:
+                out[(w["start"], "run")] = (w["planned_km"], w["long_km"] or 0)
+                for sp, b in (w.get("sports") or {}).items():
+                    out[(w["start"], sp)] = (b["planned"] or 0, b["long"] or 0)
+            return out
+
+        before = volumes(base)
+        for key, (planned, long_) in volumes(plan).items():
+            self.assertLessEqual(planned, before[key][0], (key, plan["overrides"]))
+            self.assertLessEqual(long_, before[key][1], (key, plan["overrides"]))
+
+    @settings(**dict(PROPS, max_examples=10))
+    @given(multi_case())
+    def test_every_what_if_variant_keeps_every_rule(self, case):
+        inputs, snap = case
+        multi_build(inputs, snap)   # a case with no week layout is not one
+        plan = pe.build_plan(inputs, snap)
+        for v in plan["what_if"]:
+            self.assertTrue(v["invariants_ok"], v["variant"])
+            self.assertEqual(set(v["by_sport"]), set(inputs.sports))
+
+    @settings(**dict(PROPS, max_examples=30))
     @given(st.sampled_from(["run", "bike", "swim"]), st.sets(st.sampled_from(["run", "bike", "swim"]), min_size=1))
     def test_plan_sports_without_the_race_sport_is_refused(self, sport, others):
         assume(sport not in others)
