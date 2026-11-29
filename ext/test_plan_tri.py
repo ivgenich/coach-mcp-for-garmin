@@ -10,6 +10,7 @@ import dataclasses
 import datetime as dt
 import itertools
 import math
+import sys
 import time
 import unittest
 from typing import Dict, List, Optional
@@ -419,21 +420,34 @@ class LongPair(unittest.TestCase):
 
 class LayoutSpeed(unittest.TestCase):
     """The search is bounded (RULES layout max_nodes) and fast: every spec of 7 days x 3 sports with up to 2
-    quality sessions each, a brick or none, and the long sessions, worst case under 50 ms."""
+    quality sessions each, a brick or none, and the long sessions, worst case 499 placements and under 50 ms.
+
+    The placements are the exact, machine-independent measure (a real slowdown of the search shows there
+    first); the wall clock takes each case's best of 3 runs, so a busy shared runner's one slow run does not
+    count, and allows 5x under a tracer (coverage, a debugger), which slows every Python line alike."""
+
+    WORST_NODES = 499      # the docs' worst case ("Week layout"): more means the search itself got slower
+    BOUND_S = 0.050
 
     def test_worst_case_under_50_ms(self):
+        traced = sys.gettrace() is not None or "coverage" in sys.modules
+        bound = self.BOUND_S * (5 if traced else 1)
         worst, worst_nodes = 0.0, 0
         for qs in itertools.product(range(3), repeat=3):
             for brick in (False, True):
                 spec = tri.WeekSpec(W, SPORTS3, quality=dict(zip(SPORTS3, qs)), brick=brick)
-                start = time.perf_counter()
-                result = tri.week_layout_candidates(spec)
-                worst = max(worst, time.perf_counter() - start)
+                best = math.inf
+                for _ in range(3):
+                    start = time.perf_counter()
+                    result = tri.week_layout_candidates(spec)
+                    best = min(best, time.perf_counter() - start)
+                worst = max(worst, best)
                 worst_nodes = max(worst_nodes, result.nodes)
                 if result.layout is not None:
                     self.assertEqual(tri.layout_problems(spec, result.layout), [])
-        self.assertLess(worst, 0.050)
+        self.assertLessEqual(worst_nodes, self.WORST_NODES)
         self.assertLess(worst_nodes, tri.RULES["triathlon"]["layout"]["max_nodes"])
+        self.assertLess(worst, bound, f"worst case {worst:.4f} s (best of 3), traced={traced}")
 
 
 if __name__ == "__main__":
