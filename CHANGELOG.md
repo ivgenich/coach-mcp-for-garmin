@@ -278,8 +278,8 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     (peak 26.8 -> 26.2 km) and G13's 1:30 at 7:09/km (12.6 -> 12.5 km); the other golden plans fit already.
   - Race-pace steps were labelled `mp` (marathon pace) in plans for other distances (a 10K's race: `10.0 km mp`).
     The structure text now says `race pace` outside a marathon plan, and a half's race-pace session is the
-    Garmin workout "Race pace", not "Marathon pace"; a marathon plan is unchanged. G2, G3, G6-G8 and G14-G16
-    change only in that text.
+    Garmin workout "Race pace", not "Marathon pace"; a race of the marathon's length is unchanged. G2, G3, G6-G8,
+    G14 and G16 change only in that text.
   - A sprint's 750 m swim leg was shown as 0.8 km (`race.legs_km`, the race session's structure). A
     triathlon's `race` (in `plan_preview`, `plan_get` and `plan_assess`) now gives `legs` with `swim_m` in
     whole metres and `bike_km`, `run_km`, and the race session says `swim 750 m`. G13-G16 change only there.

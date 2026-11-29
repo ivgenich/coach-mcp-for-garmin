@@ -49,7 +49,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "2fa20932fc7153da1a15b0d25e485430db4825f7ccef581ed8a622449f551b13",
+  "content_hash": "1248425c5be4bf921cc694127f45d4b648fac56b0a0cda59f2503aafd556de2d",
   "feasibility": {
    "checks": [
     {
@@ -12516,7 +12516,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "2.0 km warm-up at 6:15-7:09/km, 5.0 km race pace, 2.0 km cool-down at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 5.0 km mp, 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {

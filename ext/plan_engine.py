@@ -4395,10 +4395,11 @@ def step_json(st: Step, paces: Paces) -> Dict[str, Any]:
 
 
 def mp_label(inputs: PlanInputs) -> str:
-    """How a plan's structure text names its "mp" band (Paces.mp_label): "mp" (marathon pace) in a marathon
-    plan, "race pace" for any other race distance (a half's, 10K's, 5K's, custom race's or triathlon run's
-    race-pace steps and sessions are at that race's own pace)."""
-    return "mp" if inputs.race_distance == "marathon" else "race pace"
+    """How a plan's structure text names its "mp" band (Paces.mp_label): "mp" (marathon pace) for a race of the
+    marathon's length (the preset, or a custom race of 42.195 km, which plans as the preset does), "race pace" for
+    any other (a half's, 10K's, 5K's, custom race's or shorter triathlon run's race-pace steps and sessions are at
+    that race's own pace)."""
+    return "mp" if abs(float(inputs.race_m) - float(DISTANCES["marathon"])) < 0.5 else "race pace"
 
 
 def structure_text(s: Session, paces: Paces) -> str:
