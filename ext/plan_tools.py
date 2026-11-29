@@ -1045,13 +1045,20 @@ def build_rebuilt(inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any) -> Dict[
 
 def check_final_days(answer: Dict[str, Any]) -> None:
     """one_run_per_day once more on a rebuilt version as it will be stored (its history included): a session key
-    or a day twice fails the invariant, so the preview gets no commit token."""
+    twice, a day with two runs (a run session: no sport or sport run, or the run of a brick, "-brick") or a day
+    with more than ps.MAX_SESSIONS_PER_DAY sessions fails the invariant, so the preview gets no commit token. A
+    swim or ride beside the day's run is legal in a plan of several sports."""
     keys: Dict[str, int] = {}
+    runs: Dict[str, int] = {}
     days: Dict[str, int] = {}
     for s in _all_sessions(answer):
-        keys[str(s.get("key"))] = keys.get(str(s.get("key")), 0) + 1
-        days[str(s.get("date"))] = days.get(str(s.get("date")), 0) + 1
-    problems = ([f"{d}: {n} runs" for d, n in sorted(days.items()) if n > 1]
+        key, day = str(s.get("key")), str(s.get("date"))
+        keys[key] = keys.get(key, 0) + 1
+        days[day] = days.get(day, 0) + 1
+        if s.get("sport") in (None, "run") or key.endswith("-brick"):
+            runs[day] = runs.get(day, 0) + 1
+    problems = ([f"{d}: {n} runs" for d, n in sorted(runs.items()) if n > 1]
+                + [f"{d}: {n} sessions" for d, n in sorted(days.items()) if n > ps.MAX_SESSIONS_PER_DAY]
                 + [f"key {k}: {n} sessions" for k, n in sorted(keys.items()) if n > 1])
     if not problems:
         return

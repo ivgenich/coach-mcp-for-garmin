@@ -614,6 +614,55 @@ class Parsing(unittest.TestCase):
         self.assertIsInstance(sc.compact_json({"x": 1}), str)
 
 
+class FinalDays(unittest.TestCase):
+    """check_final_days on a rebuilt version: one run a day (-run or -brick), at most two sessions, no key twice.
+    Review 1.2.0 TW-1: it counted every session of a day as a run, so every rebuilt multisport plan failed."""
+
+    @staticmethod
+    def answer(*sessions):
+        return {"invariants": {"ok": True, "failed": []},
+                "weeks": [{"week": 1, "sessions": [dict(key=k, date=f"{k[:4]}-{k[4:6]}-{k[6:8]}", **extra)
+                                                   for k, extra in sessions]}]}
+
+    def failed(self, answer):
+        pt.check_final_days(answer)
+        return {i["id"]: i["detail"] for i in answer["invariants"]["failed"]}
+
+    def test_legal_multisport_days_pass(self):
+        a = self.answer(("20271130-run", {}), ("20271130-swim", {"sport": "swim"}),
+                        ("20271201-bike", {"sport": "bike"}), ("20271201-swim", {"sport": "swim"}),
+                        ("20271204-bike", {"sport": "bike"}), ("20271204-brick", {"sport": "run"}),
+                        ("20271205-run", {}))
+        self.assertEqual(self.failed(a), {})
+        self.assertTrue(a["invariants"]["ok"])
+
+    def test_two_runs_three_sessions_or_a_key_twice_fail(self):
+        cases = [((("20271130-run", {}), ("20271130-brick", {"sport": "run"})), "2027-11-30: 2 runs"),
+                 ((("20271130-run", {}), ("20271130-race", {})), "2027-11-30: 2 runs"),
+                 ((("20271130-run", {}), ("20271130-bike", {"sport": "bike"}), ("20271130-swim", {"sport": "swim"})),
+                  "2027-11-30: 3 sessions"),
+                 ((("20271130-swim", {"sport": "swim"}), ("20271130-swim", {"sport": "swim"})),
+                  "key 20271130-swim: 2 sessions")]
+        for sessions, detail in cases:
+            with self.subTest(detail=detail):
+                a = self.answer(*sessions)
+                self.assertIn(detail, self.failed(a).get("one_run_per_day", ""))
+                self.assertFalse(a["invariants"]["ok"])
+
+    def test_a_rebuilt_triathlon_plan_keeps_its_token(self):
+        import plan_multi as pm   # the repro of TW-1: a stored 70.3 plan rebuilt the next day
+        today = dt.date(2026, 11, 25)
+        inputs = pe.PlanInputs(race_date=dt.date(2027, 6, 6), sport="tri", race_distance="70.3", tri_preset="70.3")
+        plan = pt.build_rebuilt(inputs, pm.sample_snapshot(today, [30] * 8, [5] * 8, [4000] * 8), None)
+        prior = pe.plan_answer(plan)
+        prior["basis"] = pe.plan_basis(plan)
+        later = today + dt.timedelta(days=1)
+        again = pe.plan_answer(pt.build_rebuilt(inputs, pm.sample_snapshot(later, [30] * 8, [5] * 8, [4000] * 8),
+                                                prior))
+        self.assertTrue(again["invariants"]["ok"], again["invariants"])
+        pt.check_final_days(again)
+        self.assertTrue(again["invariants"]["ok"], again["invariants"])
+
 
 class LoadsAndPacing(Base):
     """Rules v2: the planned all-sport ACWR's inputs and the race pacing's course read."""
