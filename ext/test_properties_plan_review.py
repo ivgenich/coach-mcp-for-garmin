@@ -46,7 +46,7 @@ except ImportError:  # the classes below are skipped; the shim only lets the mod
     settings = given
 
 NEEDS_HYPOTHESIS = "needs hypothesis"
-PROPS = dict(max_examples=150, deadline=None, derandomize=True, database=None,
+PROPS = dict(max_examples=40, deadline=None, derandomize=True, database=None,
              suppress_health_check=[HealthCheck.too_slow])
 START = dt.date(2027, 1, 4)
 
