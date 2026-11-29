@@ -147,6 +147,42 @@ Session keys gain the slots `-bike`, `-swim` and `-brick` (the run of a brick) f
 is read from the key, and the stored rows need no migration. A session of another sport carries `sport` in the
 answer; a run never does.
 
+### Triathlon (step D, draft)
+
+Draft: `ext/plan_tri.py` holds these rules; the triathlon plan that uses them is not built yet.
+
+| Preset | Legs (swim / bike / run) | Time share (swim / bike / run) | Peak hours a week |
+|---|---|---|---|
+| sprint | 750 m / 20 km / 5 km | 20 / 45 / 35% | 7 |
+| olympic | 1.5 km / 40 km / 10 km | 20 / 45 / 35% | 9 |
+| 70.3 | 1.9 km / 90 km / 21.1 km | 15 / 50 / 35% | 11 |
+| full | 3.8 km / 180 km / 42.2 km | 15 / 55 / 30% | 14 |
+
+- **Custom legs:** `legs` is `swim,bike,run` in km, for example `1.9,90,21.1`. Accepted: swim 0.2-5 km,
+  bike 5-200 km, run 1-42.2 km. A custom race follows the preset nearest to its estimated race time, by time
+  ratio.
+- **Race-time estimate:** each leg at the athlete's swim pace, bike speed and run speed, plus transitions.
+  Fallbacks for a missing value: swim 2:10 per 100 m, bike 28.8 km/h, run 5:45 per km, transitions 5 minutes.
+- **Peak week:** total hours are the smaller of the preset's hours and the all-sport history x
+  `peak_ceiling`. Each sport gets the smaller of its share of that total and its own history x `peak_ceiling`.
+  Share a sport doesn't use is not given to another. A sport with no history gets 0 here and starts by the
+  new-sport rule (`sport_new`).
+- **Brick run:** build weeks 15 minutes, then 5 more a week, up to 30. Peak weeks: up to 45 minutes for 70.3 and
+  full (35, 40, 45), 30 for sprint and olympic. A brick run needs a ride the same day and is that day's only run.
+- **Week layout:** a fixed-order search places the long ride (Saturday first), the brick (on the long ride's day
+  unless `brick_day` says otherwise), the long run (Sunday first), the long swim, then the bike, run and swim
+  quality sessions (Monday first). Every layout keeps these rules:
+  - no session on a rest day or a day its sport isn't allowed;
+  - at most 2 sessions a day and one per sport (a brick run counts as the run), calendar sessions included;
+  - at most one hard or long session a day (a brick's ride and run count as one);
+  - D5: hard or long run and bike days are never adjacent, and hard or long swims are never adjacent to each
+    other;
+  - no hard session the day before or after a brick.
+
+  When nothing fits, the answer is `no_week_layout` with the session that could not be placed. The search
+  stops after 20,000 placements. For 7 days, 3 sports and up to 2 quality sessions each, the worst case tries
+  499 placements and takes about 8 ms on a laptop; a test fails it above 50 ms.
+
 ## Plan rules v3
 
 `RULES_VERSION = 3` in `ext/plan_engine.py` (until 1.1.2); every number is in its `RULES`, and the numbers of rules 12 and
