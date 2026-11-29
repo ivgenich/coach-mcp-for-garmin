@@ -142,13 +142,13 @@ class SameInputs(RebuildCase):
 
 class BRaceReference(RebuildCase):
     """Repro rebuild_b: G1 rebuilt the day after its half-distance triathlon (28 Jan 2028); the long run before
-    it was 18.7 km, so the first one after it is at most 0.75 x 18.7 = 14.0 km."""
+    it was 18.3 km, so the first one after it is at most 0.75 x 18.3 = 13.7 km."""
 
     def test_the_first_long_run_after_the_race_keeps_its_reference(self):
         inputs, snap = g("G1")
         body = stored(pe.build_plan(inputs, snap, what_if_runs=False))
         before = [s for s in runs(body) if s["role"] == "long" and s["date"] < "2028-01-28"][-1]
-        self.assertEqual(before["km"], 18.7)
+        self.assertEqual(before["km"], 18.3)
         # plan_preview takes only B races after today: the stored plan's B race still counts
         for b_races in (inputs.b_races, ()):
             with self.subTest(b_races=b_races):
@@ -156,9 +156,9 @@ class BRaceReference(RebuildCase):
                                         dataclasses.replace(snap, today=D(2028, 1, 29)), body)
                 answer = self.assert_merged_ok(plan)
                 after = next(s for s in runs(answer) if s["role"] == "long" and s["date"] > "2028-01-28")
-                self.assertLessEqual(after["km"], round(0.75 * 18.7, 1))
-                self.assertEqual(after["km"], 14.0)
-                self.assertIn("up to 14.0 km", after["note"])
+                self.assertLessEqual(after["km"], round(0.75 * 18.3, 1))
+                self.assertEqual(after["km"], 13.7)
+                self.assertIn("up to 13.7 km", after["note"])
                 self.assertEqual([b["date"] for b in answer["b_races"]], ["2028-01-28"])
                 self.assertEqual(answer["inputs"]["b_races"], [{"date": b.date.isoformat(), "kind": b.kind}
                                                                for b in b_races])

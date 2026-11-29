@@ -637,6 +637,10 @@ class Paces:
         self.rules = rules
         self.easy_slowdown = easy_slowdown   # the easy and long bands this share slower (Stage 4, rule A4)
         self.anchored: Dict[str, Tuple[float, float]] = dict(anchored or {})   # anchored_bands()
+        # how the structure text names the "mp" band: a marathon's marathon pace; any other race's race pace
+        # (context() sets it; a 5K, 10K, half or triathlon run trains and races at its own race pace, not a
+        # marathon's: 1.2.0 app test, "mp" in a 10K's race step)
+        self.mp_label = "mp"
         lo, hi = rules["speed_limits_mps"]
         self.limits = (float(lo), float(hi))
 
@@ -1216,12 +1220,21 @@ class Context:
 
 
 def long_time_cap(paces: Paces, rules: Mapping[str, Any]) -> Optional[Meters]:
-    """3 h at 0.70 x LT (the LT long band's slow edge, also when the predictions anchor the band); from the LT
-    speed even when the band itself is outside the speed limits (a slow runner keeps the cap). None without an
-    LT speed."""
+    """long_max_s (3 h; a 10K 1:45, a 5K 1:30) at the long band's slow edge: the slower of 0.70 x LT and the
+    slow edge of the band the plan shows (the marathon prediction may anchor it, MP may hold its fast end), at
+    that pace or at the pace as shown (whole seconds per km), whichever is slower. So a long run fits its cap
+    when run at the slow edge the answer shows (1.2.0 app test: a 10K's 17.7 km at an anchored 6:04/km was
+    1:47, over 1:45, as the cap read 0.70 x LT, 5:57/km). From the LT speed even when the band itself is
+    outside the speed limits (a slow runner keeps the cap). None without an LT speed. (plan_review's A4
+    slowdown slows a plan's bands later and keeps its distances.)"""
     if paces.lt is None:
         return None
-    return Meters(float(rules["long_max_s"]) * paces.lt * float(rules["bands_of_lt"]["long"][0]))
+    slow = paces.lt * float(rules["bands_of_lt"]["long"][0])
+    raw = paces.raw_band("long")
+    if raw is not None:
+        slow = min(slow, raw[0])
+    pace_s = max(1000.0 / slow, float(round(1000.0 / round(slow, 3))))
+    return Meters(float(rules["long_max_s"]) * 1000.0 / pace_s)
 
 
 def long_step_start(ctx: Context) -> Meters:
@@ -1340,6 +1353,35 @@ def b_long_limit(ctx: Context, day: dt.date, weeks: Optional[Sequence[Week]] = N
         if ref > 0:
             limit = Meters(ref * f if limit is None else min(limit, ref * f))
     return limit, soon
+
+
+B_KIND_TEXT = {"tri_full": "full-distance triathlon", "tri_half": "half-distance triathlon",
+               "tri_olympic": "olympic triathlon", "tri_sprint": "sprint triathlon", "run": "run", "bike": "bike",
+               "swim": "swim"}
+
+
+def b_long_reason(ctx: Context, day: dt.date) -> str:
+    """The B race rule 7 holds a long run on `day` for, as warning text ("6 days before the bike B race on
+    2027-02-13", "the first long run after the run B race on 2028-02-06"): of the B races that limit the day
+    (b_long_limit's windows), the one with the smaller share of the peak; "" when none does. 1.2.0 app test: a 10K
+    plan's long runs 13 and 6 days before its bike B race read "held around a B race" beside a swim B race (not
+    planned around, D5), and were taken for the swim race's."""
+    br = ctx.rules["b_race"]
+    lo, hi = (int(x) for x in br["long_before_days"])
+    best: Optional[Tuple[float, str]] = None
+    for bw in ctx.windows:
+        b = bw.race
+        before = (b.date - day).days
+        what = f"{B_KIND_TEXT.get(b.kind, b.kind)} B race on {b.date.isoformat()}"
+        if lo <= before <= hi:
+            f, text = float(br["long_before_of_peak"]), f"{before} days before the {what}"
+        elif before < 0 and day <= b_first_long_day(ctx, bw) + dt.timedelta(days=1):
+            f, text = float(br["long_after_of_peak"][b.kind]), f"the first long run after the {what}"
+        else:
+            continue
+        if best is None or f < best[0]:
+            best = (f, text)
+    return best[1] if best is not None else ""
 
 
 def easy_cap(paces: Paces, rules: Mapping[str, Any]) -> Meters:
@@ -1825,7 +1867,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
                 "id": "b_race_capped", "dates": [long_day.isoformat()],
                 "detail": (f"the long run is an easy run: under {r['b_race']['long_after_min_days'][soon.kind]} days "
                            f"after the B race on {soon.date.isoformat()}") if soon is not None and not dropped else
-                          f"the long run is held at {km(new_m)} km around a B race; the km are not made up"
+                          f"the long run is held at {km(new_m)} km, "
+                          f"{b_long_reason(ctx, long_day) or 'around a B race'}; the km are not made up"
                           if not dropped else
                           f"no long run: around the B race it would be under {km(r['easy_min_km'] * 1000.0)} km; "
                           f"the km it loses are not made up"})
@@ -2327,6 +2370,7 @@ def context(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Con
     corrected = corrected_goal_s(inputs, snap, rules)
     paces = Paces(snap.lt_speed_mps, mp, rules, anchored=anchored_bands(snap.lt_speed_mps, snap, rules, warnings),
                   mp_estimate=float(inputs.race_m) / corrected if corrected else None)
+    paces.mp_label = mp_label(inputs)
     report_out_of_limits(paces, warnings, missing)
     long_wd = long_run_weekday(inputs)
     if long_wd != inputs.long_run_day:   # rule 6: a long-run day that is a rest day or not a run day
@@ -4407,13 +4451,22 @@ def step_json(st: Step, paces: Paces) -> Dict[str, Any]:
     return out
 
 
+def mp_label(inputs: PlanInputs) -> str:
+    """How a plan's structure text names its "mp" band (Paces.mp_label): "mp" (marathon pace) for a race of the
+    marathon's length (the preset, or a custom race of 42.195 km, which plans as the preset does), "race pace" for
+    any other (a half's, 10K's, 5K's, custom race's or shorter triathlon run's race-pace steps and sessions are at
+    that race's own pace)."""
+    return "mp" if abs(float(inputs.race_m) - float(DISTANCES["marathon"])) < 0.5 else "race pace"
+
+
 def structure_text(s: Session, paces: Paces) -> str:
     def one(st: Step) -> str:
         if st.kind == "repeat":
             return f"{st.times} x (" + ", ".join(one(c) for c in st.children) + ")"
         size = f"{km(st.value)} km" if st.end == "distance" and st.value >= 1000 else (
             f"{int(st.value)} m" if st.end == "distance" else f"{int(st.value)} s")
-        what = {"warmup": "warm-up", "cooldown": "cool-down", "recovery": "jog"}.get(st.kind, st.band or "run")
+        band = paces.mp_label if st.band == "mp" else st.band
+        what = {"warmup": "warm-up", "cooldown": "cool-down", "recovery": "jog"}.get(st.kind, band or "run")
         pace = band_text(paces.band(st.band))
         return f"{size} {what}" + (f" at {pace}/km" if pace and st.kind != "recovery" else "")
     return ", ".join(one(st) for st in s.steps)
@@ -4509,6 +4562,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
         # (and so their minutes) is slower in the answer and the workouts; every rule above ran on the plan's bands.
         paces = Paces(ctx.paces.lt, ctx.paces.mp, rules, inputs.easy_band_slowdown, ctx.paces.anchored,
                       ctx.paces.mp_estimate)
+        paces.mp_label = ctx.paces.mp_label
         report_out_of_limits(paces, ctx.warnings, ctx.missing)
     week_list = [week_json(w, paces) for w in weeks]
     echo = inputs.echo()

@@ -128,13 +128,13 @@
   },
   "assumptions": [
    {
-    "detail": "the race takes about 6:04:17 with assumed speeds (transitions 5 min)",
+    "detail": "the race takes about 6:04:17: swim 2:00/100 m, bike 27.0 km/h and run 5:45/km from the recent activities; transitions 5 min assumed",
     "id": "race_estimate",
     "minutes": 364
    }
   ],
   "b_races": [],
-  "content_hash": "092383a3031b17728fb831ee4046112c98ce999ae75cba08c4dd881f7bd7d683",
+  "content_hash": "e486209906915c42722aedab15fe3e35e2c81dec7c7acd1adbf2d16bf7fdf180",
   "feasibility": {
    "checks": [
     {
@@ -236,11 +236,11 @@
    "distance": "70.3",
    "event_minutes": 364,
    "goal_time": null,
-   "legs_km": [
-    1.9,
-    90.0,
-    21.1
-   ],
+   "legs": {
+    "bike_km": 90.0,
+    "run_km": 21.1,
+    "swim_m": 1900
+   },
    "plan_sports": [
     "run",
     "bike"
@@ -6567,7 +6567,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "2.0 km warm-up at 6:15-7:09/km, 5.0 km mp, 2.0 km cool-down at 6:15-7:09/km",
+      "structure": "2.0 km warm-up at 6:15-7:09/km, 5.0 km race pace, 2.0 km cool-down at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -6776,7 +6776,7 @@
       "role": "race",
       "sport": "tri",
       "steps": [],
-      "structure": "triathlon: swim 1.9 km, bike 90.0 km, run 21.1 km",
+      "structure": "triathlon: swim 1900 m, bike 90.0 km, run 21.1 km",
       "weekday": "sun"
      }
     ],

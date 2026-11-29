@@ -32,7 +32,7 @@ import math
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 import plan_sports
-from plan_engine import WEEKDAYS, Meters, MetersPerSecond, Seconds
+from plan_engine import WEEKDAYS, Meters, MetersPerSecond, Seconds, hms
 
 TRI_SPORTS: Tuple[str, ...] = ("swim", "bike", "run")   # the race's order; shares and legs follow it
 
@@ -130,6 +130,19 @@ def validate_legs(legs: Legs) -> Legs:
     return legs
 
 
+def legs_json(legs: Legs) -> Dict[str, Any]:
+    """The legs as the answer shows them (the race block of a plan and of plan_assess): the swim in whole metres,
+    the bike and run in km (1.2.0 app test: a sprint's 750 m swim read 0.8 km when every leg was in km)."""
+    return {"swim_m": int(round(float(legs.swim_m))), "bike_km": round(float(legs.bike_m) / 1000.0, 1),
+            "run_km": round(float(legs.run_m) / 1000.0, 1)}
+
+
+def legs_text(legs: Legs) -> str:
+    """The legs as text, the swim in metres: "swim 750 m, bike 20.0 km, run 5.0 km" (the race session)."""
+    j = legs_json(legs)
+    return f"swim {j['swim_m']} m, bike {j['bike_km']} km, run {j['run_km']} km"
+
+
 def parse_legs(text: str) -> Legs:
     """Custom legs from "swim,bike,run" in km (spaces allowed, for example "1.9, 90, 21.1"), validated
     (validate_legs). TriInputError with a fixed text otherwise."""
@@ -193,6 +206,34 @@ def race_estimate(legs: Legs, swim_pace_s_per_100m: Optional[float] = None,
     run_s = float(legs.run_m) / run
     return RaceEstimate(Seconds(swim_s + bike_s + run_s + trans), Seconds(swim_s), Seconds(bike_s),
                         Seconds(run_s), Seconds(trans), tuple(used))
+
+
+def estimate_text(legs: Legs, est: RaceEstimate) -> str:
+    """race_estimate's answer as the plan's assumption text, naming every speed it used and where it came from:
+    "the race takes about 1:33:11: swim 2:00/100 m, bike 27.0 km/h and run 5:45/km from the recent activities;
+    transitions 5 min assumed". A sport with no recorded activity with a distance takes this module's fallback,
+    named as assumed. 1.2.0 app test: the text said "with assumed speeds (transitions 5 min)" and named no speed;
+    with a fallback it named the fallback but never the recorded speeds beside it."""
+    def mmss(seconds: float) -> str:
+        s = int(round(seconds))
+        return f"{s // 60}:{s % 60:02d}"
+
+    def listed(items: List[str]) -> str:
+        return (", ".join(items[:-1]) + " and " if len(items) > 1 else "") + items[-1]
+
+    named = (("swim_pace_s_per_100m", f"swim {mmss(float(est.swim_s) / (float(legs.swim_m) / 100.0))}/100 m"),
+             ("bike_mps", f"bike {round(float(legs.bike_m) / float(est.bike_s) * 3.6, 1)} km/h"),
+             ("run_mps", f"run {mmss(float(est.run_s) / (float(legs.run_m) / 1000.0))}/km"))
+    recorded = [text for name, text in named if name not in est.fallbacks]
+    assumed = [text for name, text in named if name in est.fallbacks]
+    parts = []
+    if recorded:
+        parts.append(f"{listed(recorded)} from the recent activities")
+    if assumed:
+        parts.append(f"{listed(assumed)} assumed, with no recorded activity of the sport")
+    parts.append(f"transitions {int(round(float(est.transitions_s) / 60.0))} min"
+                 + (" assumed" if "transitions_s" in est.fallbacks else ""))
+    return f"the race takes about {hms(int(round(float(est.total_s))))}: " + "; ".join(parts)
 
 
 def estimate_race_s(legs: Legs, swim_pace_s_per_100m: Optional[float] = None,

@@ -11,7 +11,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 1.2.0 in progress: training plans for any sport and any distance. Plan rules version 4 (old: 3), once
 for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a
 marathon or half plan built again has the same weeks as under rules 3 (only `rules_version` and
-`content_hash` change).
+`content_hash` change), unless a long run went over its 3-hour cap at the band's slow edge (G1).
 
 ### Added
 
@@ -287,6 +287,37 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   - New checks: `growth_cap` (each ride and swim plan) fails a plan whose normal weeks never reach 0.9 x the
     start with no warning that says why, and `quality_said` (a plan of several sports) a build or peak week
     without a quality session of a sport that has them, with no warning.
+- From the Claude app test of the 1.2.0 release candidate (session content and labels):
+  - A 10K long run of 17.7 km came with a pace band whose slow edge (6:04/km) made it 1:47, over the 10K's
+    1:45 cap: the cap read 0.70 x LT (5:57/km), not the band the marathon prediction anchors. The cap now
+    reads the band's slow edge as shown (the slower of the two), so km x that pace is within `long_max_s` for
+    every distance, also in the run planner of a plan of several sports. G1's long runs fit 3 h at 6:51/km
+    (peak 26.8 -> 26.2 km) and G13's 1:30 at 7:09/km (12.6 -> 12.5 km); the other golden plans fit already.
+  - Race-pace steps were labelled `mp` (marathon pace) in plans for other distances (a 10K's race: `10.0 km mp`).
+    The structure text now says `race pace` outside a marathon plan, and a half's race-pace session is the
+    Garmin workout "Race pace", not "Marathon pace"; a race of the marathon's length is unchanged. G2, G3, G6-G8,
+    G14 and G16 change only in that text.
+  - A sprint's 750 m swim leg was shown as 0.8 km (`race.legs_km`, the race session's structure). A
+    triathlon's `race` (in `plan_preview`, `plan_get` and `plan_assess`) now gives `legs` with `swim_m` in
+    whole metres and `bike_km`, `run_km`, and the race session says `swim 750 m`. G13-G16 change only there.
+  - Long swims had no warm-up or cool-down (one continuous swim), though every swim is documented with both;
+    they now have the easy swims' warm-up and cool-down around the continuous swim, the same metres in all. An
+    easy swim whose main set was just over 8 x 200 became 4 x 400 (2300-2500 m swims); 400s are now for a main
+    set of at least 5 x 400 that 8 x 200 and 300 more warm-up cannot hold. G11, G12, G15 and G16 change only in
+    those swims' steps, structure and minutes.
+  - A swim plan whose week 1 had no Tuesday or Thursday swim (the athlete's club swims were on the Garmin calendar
+    those days: fixed sessions the plan keeps, as documented) said only "no open swim day" when it dropped the
+    threshold swim. `long_swim_dropped` and `swim_quality_dropped` now name the calendar's swims that take the
+    week's swim days. No golden plan has either warning.
+  - A 10K plan with a bike B race on 13 Feb and a swim B race on 31 Jan held its long runs of 31 Jan and 7 Feb at
+    12.3 km "around a B race". That was the bike race's rule 7 (5-13 days before it), as documented: a swim B
+    race shapes no run. The run's `b_race_capped` warning now names the B race and how ("13 days before the bike
+    B race on 2027-02-13"). G1, G7 and G16 change only in that text.
+  - The speeds a plan assumed were not named: a triathlon's `race_estimate` said "with assumed speeds
+    (transitions 5 min)" and named neither the recorded speeds it used nor, beside a fallback, the others. It now
+    names every speed and its source (recent activities or assumed). A swim plan with no threshold and no
+    recorded swim time (minutes at an assumed 2:23/100 m) has the assumption `swim_speed_assumed`, and brick runs
+    measured at the fallback jog pace `brick_pace_assumed`. G13-G16 change only in the `race_estimate` text.
 
 ## [1.1.3] - 2026-11-29
 

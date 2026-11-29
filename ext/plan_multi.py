@@ -2645,15 +2645,8 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         run_v = _run_speed(snap)
         est = plan_tri.race_estimate(legs, _swim_pace(snap), pe.MetersPerSecond(bike_v) if bike_v else None,
                                      pe.MetersPerSecond(run_v) if run_v else None)
-        fb = plan_tri.RULES["triathlon"]["fallback"]
-        texts = {"swim_pace_s_per_100m": f"swim {pe.hms(int(fb['swim_pace_s_per_100m']))[2:]} per 100 m",
-                 "bike_mps": f"bike {round(float(fb['bike_mps']) * 3.6, 1)} km/h",
-                 "run_mps": f"run {pe.pace_text(float(fb['run_mps']))} per km",
-                 "transitions_s": f"transitions {int(float(fb['transitions_s']) // 60)} min"}
         assumptions.append({"id": "race_estimate", "minutes": int(round(float(est.total_s) / 60.0)),
-                            "detail": f"the race takes about {pe.hms(int(round(float(est.total_s))))}"
-                                      + (" with assumed speeds (" + ", ".join(texts[k] for k in est.fallbacks)
-                                         + ")" if est.fallbacks else " at the recorded speeds")})
+                            "detail": plan_tri.estimate_text(legs, est)})
         if inputs.legs_m is not None:
             assumptions.append({"id": "tri_preset", "detail": f"custom legs follow the {preset_name} preset's rules "
                                                               f"(the nearest by estimated race time)"})
@@ -2775,6 +2768,8 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     for b in mp.bricks:
         speed = run_p.run_ctx.paces.mid("easy") if isinstance(run_p, RunPlanner) else None
         b.distance = pe.Meters(round(float(speed or pe.FALLBACK_JOG_MPS) * pb.ride_seconds(b), 0))
+    if mp.bricks and not (isinstance(run_p, RunPlanner) and run_p.run_ctx.paces.mid("easy")):
+        assumptions.append(brick_pace_assumption())   # 1.2.0 app test: a fallback speed is named
     # rule 12 over every sport
     first_p = next(iter(planners.values()))
     assert first_p.ctx is not None
@@ -2791,6 +2786,13 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     if isinstance(run_p, RunPlanner) and run_p.run_ctx.windows:
         pe.b_notes(run_p.weeks, run_p.run_ctx)   # rule 7's notes after a half-distance triathlon B race
     return multi_answer(mp, grid, anchored, born)
+
+
+def brick_pace_assumption() -> Dict[str, Any]:
+    """The assumption a plan whose brick runs' km come from the fallback jog pace (no easy band: no lactate
+    threshold speed) carries, naming that pace."""
+    return {"id": "brick_pace_assumed", "detail": f"brick runs' km at {pe.pace_text(float(pe.FALLBACK_JOG_MPS))}/km, "
+                                                  f"an assumed pace (no lactate threshold speed for a run pace band)"}
 
 
 def _check_grid(grid: Sequence[pe.Week], weeks: Sequence[pe.Week]) -> None:
@@ -2838,8 +2840,7 @@ def _session_json(mp: MultiPlan, s: pe.Session) -> Dict[str, Any]:
         legs = tri_legs(mp.inputs)
         return {"key": s.key, "date": s.date.isoformat(), "weekday": pe.WEEKDAYS[s.date.weekday()], "role": "race",
                 "km": pe.km(s.distance), "minutes": None, "pace": None, "hard_or_long": True,
-                "structure": f"triathlon: swim {pe.km(legs.swim_m)} km, bike {pe.km(legs.bike_m)} km, run "
-                             f"{pe.km(legs.run_m)} km", "steps": [], "sport": "tri"}
+                "structure": f"triathlon: {plan_tri.legs_text(legs)}", "steps": [], "sport": "tri"}
     if s.key.endswith("-brick"):
         out = mp.planners["run"].session_json(s) if "run" in mp.planners else {}
         out["brick"] = True
@@ -2916,7 +2917,7 @@ def multi_race_block(mp: MultiPlan) -> Dict[str, Any]:
     out: Dict[str, Any] = {"date": i.race_date.isoformat(), "sport": i.sport, "distance": i.race_distance}
     if i.sport == "tri":
         legs = tri_legs(i)
-        out.update(preset=mp.preset, legs_km=[pe.km(legs.swim_m), pe.km(legs.bike_m), pe.km(legs.run_m)])
+        out.update(preset=mp.preset, legs=plan_tri.legs_json(legs))
         est = next((a for a in mp.assumptions if a["id"] == "race_estimate"), None)
         out["event_minutes"] = est["minutes"] if est else None
     elif i.distance_m is not None:

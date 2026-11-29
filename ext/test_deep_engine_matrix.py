@@ -463,7 +463,10 @@ class ProfileMatrix(Oracle):
     EVERY_DAY = dict(run_days=tuple(range(7)), rest_days=())
 
     def test_peak_ceiling_binds_for_a_big_runner(self):
-        snap = snapshot(TODAY, PROFILES["runner90"])
+        # predictions that match the 3:37/km LT: the profile's 3:40 marathon anchors the long band's slow edge at
+        # 6:22/km, so the long run's 3 h cap holds it at 28.2 km and seven easy-capped days cannot reach the ceiling
+        snap = dataclasses.replace(snapshot(TODAY, PROFILES["runner90"]),
+                                   prediction_s=(("marathon", 2 * 3600 + 50 * 60), ("half", 3600 + 21 * 60)))
         plan = self.assertSound(pe.PlanInputs(race_date=race_in(TODAY, 20, 6), **self.EVERY_DAY), snap)
         hist = list(snap.week_m)
         ceiling = max(1.3 * max(hist), sum(hist[-4:]) / 4 + 25000) / 1000

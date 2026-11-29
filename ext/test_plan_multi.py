@@ -173,7 +173,7 @@ class GoldenMultisportPlans(unittest.TestCase):
         races = [s for s in sessions(plan) if s["role"] == "race"]
         self.assertEqual(len(races), 1)
         self.assertEqual(races[0]["sport"], "tri")
-        self.assertEqual(plan["race"]["legs_km"], [0.8, 20.0, 5.0])
+        self.assertEqual(plan["race"]["legs"], {"swim_m": 750, "bike_km": 20.0, "run_km": 5.0})
         self.assertEqual(plan["race"]["preset"], "sprint")
 
     def test_assumptions_name_the_race_estimate(self):
@@ -183,7 +183,7 @@ class GoldenMultisportPlans(unittest.TestCase):
         snap = dataclasses.replace(GOLDEN["G13"]["snapshot"], activity_load=(), swims=())
         bare = pe.build_plan(GOLDEN["G13"]["inputs"], snap, what_if_runs=False)
         text = next(a for a in bare["assumptions"] if a["id"] == "race_estimate")["detail"]
-        self.assertIn("assumed speeds", text)
+        self.assertIn("swim 2:10/100 m, bike 28.8 km/h and run 5:45/km assumed", text)
 
 
 class Inputs(unittest.TestCase):
@@ -713,7 +713,8 @@ class ReviewRepros120(unittest.TestCase):
                 inputs = pe.PlanInputs(race_date=D(2027, 5, 16), sport="tri", race_distance="custom", legs_m=legs)
                 plan = pe.build_plan(inputs, snap, what_if_runs=False)
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-                self.assertEqual(pe.plan_answer(plan)["race"]["legs_km"], [x / 1000.0 for x in legs])
+                self.assertEqual(pe.plan_answer(plan)["race"]["legs"],
+                                 {"swim_m": int(legs[0]), "bike_km": legs[1] / 1000.0, "run_km": legs[2] / 1000.0})
         inputs = pt.plan_inputs(D(2026, 11, 25), "2027-05-16", sport="tri", legs="1,18,4")
         self.assertEqual(inputs.legs_m, (1000.0, 18000.0, 4000.0))
 

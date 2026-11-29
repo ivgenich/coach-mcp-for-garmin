@@ -76,7 +76,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "a4f470b690f8953a995461e22f89b74f3787a0c09cca83c0198fb3287811ce30",
+  "content_hash": "36dff8a9a3e640e590df235571a1e40af1b3afb0e0728a8b4524529c40d52de4",
   "feasibility": {
    "checks": [
     {
@@ -525,7 +525,7 @@
       "key": "20271205-swim",
       "km": 3.4,
       "m": 3400,
-      "minutes": 72,
+      "minutes": 73,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -537,12 +537,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 3400,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 2800,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "3400 m long",
+      "structure": "400 m warm-up, 2800 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -720,7 +728,7 @@
       "key": "20271212-swim",
       "km": 3.6,
       "m": 3600,
-      "minutes": 76,
+      "minutes": 77,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -732,12 +740,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 3600,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3000,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "3600 m long",
+      "structure": "400 m warm-up, 3000 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -927,12 +943,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 3900,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3300,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "3900 m long",
+      "structure": "400 m warm-up, 3300 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -1117,12 +1141,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 3000,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 2400,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "3000 m long",
+      "structure": "400 m warm-up, 2400 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -1316,12 +1348,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "4100 m long",
+      "structure": "400 m warm-up, 3500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -1454,7 +1494,7 @@
       "key": "20280108-swim",
       "km": 2.4,
       "m": 2400,
-      "minutes": 54,
+      "minutes": 55,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -1472,7 +1512,7 @@
        {
         "steps": [
          {
-          "distance_m": 400,
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -1480,7 +1520,7 @@
           "type": "rest"
          }
         ],
-        "times": 4,
+        "times": 8,
         "type": "repeat"
        },
        {
@@ -1488,7 +1528,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "600 m warm-up, 4 x (400 m easy, 15 s rest), 200 m cool-down",
+      "structure": "600 m warm-up, 8 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "sat"
      },
      {
@@ -1509,12 +1549,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "4100 m long",
+      "structure": "400 m warm-up, 3500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -1702,12 +1750,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "4100 m long",
+      "structure": "400 m warm-up, 3500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -1886,12 +1942,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 3100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 2500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "3100 m long",
+      "structure": "400 m warm-up, 2500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -2079,12 +2143,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "4100 m long",
+      "structure": "400 m warm-up, 3500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -2272,12 +2344,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "4100 m long",
+      "structure": "400 m warm-up, 3500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -2465,12 +2545,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "4100 m long",
+      "structure": "400 m warm-up, 3500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -2551,7 +2639,7 @@
       "key": "20280217-swim",
       "km": 2.5,
       "m": 2500,
-      "minutes": 56,
+      "minutes": 57,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -2569,7 +2657,7 @@
        {
         "steps": [
          {
-          "distance_m": 400,
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -2577,7 +2665,7 @@
           "type": "rest"
          }
         ],
-        "times": 4,
+        "times": 8,
         "type": "repeat"
        },
        {
@@ -2585,7 +2673,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "700 m warm-up, 4 x (400 m easy, 15 s rest), 200 m cool-down",
+      "structure": "700 m warm-up, 8 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "thu"
      },
      {
@@ -2594,7 +2682,7 @@
       "key": "20280219-swim",
       "km": 2.5,
       "m": 2500,
-      "minutes": 56,
+      "minutes": 57,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -2612,7 +2700,7 @@
        {
         "steps": [
          {
-          "distance_m": 400,
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -2620,7 +2708,7 @@
           "type": "rest"
          }
         ],
-        "times": 4,
+        "times": 8,
         "type": "repeat"
        },
        {
@@ -2628,7 +2716,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "700 m warm-up, 4 x (400 m easy, 15 s rest), 200 m cool-down",
+      "structure": "700 m warm-up, 8 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "sat"
      },
      {
@@ -2649,12 +2737,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 3100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 2500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "3100 m long",
+      "structure": "400 m warm-up, 2500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -2842,12 +2938,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "4100 m long",
+      "structure": "400 m warm-up, 3500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -3035,12 +3139,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 4100,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 3500,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "4100 m long",
+      "structure": "400 m warm-up, 3500 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],
@@ -3121,7 +3233,7 @@
       "key": "20280309-swim",
       "km": 2.3,
       "m": 2300,
-      "minutes": 52,
+      "minutes": 53,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -3139,7 +3251,7 @@
        {
         "steps": [
          {
-          "distance_m": 400,
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -3147,7 +3259,7 @@
           "type": "rest"
          }
         ],
-        "times": 4,
+        "times": 8,
         "type": "repeat"
        },
        {
@@ -3155,7 +3267,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "500 m warm-up, 4 x (400 m easy, 15 s rest), 200 m cool-down",
+      "structure": "500 m warm-up, 8 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "thu"
      },
      {
@@ -3164,7 +3276,7 @@
       "key": "20280311-swim",
       "km": 2.3,
       "m": 2300,
-      "minutes": 52,
+      "minutes": 53,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -3182,7 +3294,7 @@
        {
         "steps": [
          {
-          "distance_m": 400,
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -3190,7 +3302,7 @@
           "type": "rest"
          }
         ],
-        "times": 4,
+        "times": 8,
         "type": "repeat"
        },
        {
@@ -3198,7 +3310,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "500 m warm-up, 4 x (400 m easy, 15 s rest), 200 m cool-down",
+      "structure": "500 m warm-up, 8 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "sat"
      },
      {
@@ -3207,7 +3319,7 @@
       "key": "20280312-swim",
       "km": 2.8,
       "m": 2800,
-      "minutes": 59,
+      "minutes": 60,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -3219,12 +3331,20 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 2800,
+        "distance_m": 400,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 2200,
         "target": "long",
         "type": "interval"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
        }
       ],
-      "structure": "2800 m long",
+      "structure": "400 m warm-up, 2200 m long, 200 m cool-down",
       "weekday": "sun"
      }
     ],

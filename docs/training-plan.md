@@ -120,7 +120,8 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 
 `RULES_VERSION = 4` in `ext/plan_engine.py` (release 1.2.0, in progress). Rules v4 are [v3](#plan-rules-v3)
 for a run A race at any distance from 3 km to the marathon. A marathon or half plan is the same as under v3,
-byte for byte (G1-G5 keep their weeks); only its `rules_version` and `content_hash` change, so a plan stored
+byte for byte (G2-G5 keep their weeks), unless a long run went over its time cap at the band's slow edge (below;
+G1's peak long run 26.8 -> 26.2 km); only its `rules_version` and `content_hash` change, so a plan stored
 under v3 says `rules_changed` until it is previewed again (`plan_get` shows the server's version beside the
 stored one: `stored.server_rules_version`, 1.2).
 
@@ -152,6 +153,11 @@ and the half. A race distance's own values replace the general ones in every rul
 | Goal time accepted | 0:10:00-1:30:00 | 0:20:00-3:00:00 | 1:00:00-8:00:00 | 1:00:00-8:00:00 |
 | `max_long_km` input | 6-32 | 8-32 | 10-32 | 10-32 |
 
+- The long run's time cap (`long_max_s`) is read at the long band's slow edge as the answer shows it: the
+  slower of 0.70 x LT and the band's own slow edge (the marathon prediction anchors the band, so it is often
+  slower), in whole seconds per km. So km x the slow edge's pace is never over the cap, in a plan of runs and
+  in the run planner of a plan of several sports (1.2.0 app test: a 10K's 17.7 km long run at 6:04/km took
+  1:47, over its 1:45, while the cap read 0.70 x LT, 5:57/km; it is 17.3 km now).
 - The quality kinds come from the distance's `quality_mix`; the marathon and half table is v3's. A short
   session (`<role>_short`) is a shorter one of that role: marathon pace at most 5 km, threshold in 1 km reps
   (at most 3), intervals in 400 m reps (3 to 6). A deload keeps the first kind, a B week none, and
@@ -159,6 +165,11 @@ and the half. A race distance's own values replace the general ones in every rul
 - A 5K or 10K plan plans no marathon-pace session. Its `mp` band is the race pace, used by the race's own step;
   a goal slower than the sanity band's lower end keeps its own pace (it is not raised to the band, as a
   marathon's MP sessions are).
+- Outside a marathon plan the `mp` band is named `race pace` in the structure text (`10.0 km race pace at
+  4:32-4:40/km`; a half's marathon-pace sessions, role `mp`, run at the half's race pace, and their Garmin workout
+  is named "Race pace", not "Marathon pace"); the role and the session keys keep `mp`. A race of the marathon's
+  length keeps `mp`: the marathon, a custom race of 42.195 km (it plans as the marathon does) and a full
+  triathlon's run (1.2.0 app test: a 10K's race step said `mp`).
 - A 5K or 10K without its own Garmin prediction takes the nearest prediction by Riegel's formula, as a custom
   race does (a half or marathon reads only its own).
 - The load cap's long-run cut stops at the distance's smallest long run (feasibility's longest long run: 8 km
@@ -286,11 +297,16 @@ byte for byte the same).
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|
-  | easy | 4-8 x 200 (x 400 in a big week), 15 s rest | none | 3-4 |
+  | easy | 4-8 x 200, 15 s rest (5-8 x 400 in a big swim: a main set that 8 x 200 and 300 more warm-up cannot hold) | none | 3-4 |
   | technique | 4-8 x 50 drill, then 100s easy, 15 s rest | none | 3-4 |
   | threshold | 8-15 x 100 at the threshold pace (0.98-1.02 x threshold speed), 15 s rest (10 s from 11 reps) | yes | 7 |
   | intervals | 8-12 x 100 (x 50 in a small week) at 1.03-1.08 x threshold speed, 20 s rest | yes | 8 |
-  | long | continuous, 1.5 km up to the race x 1.1 | none | 4-5 |
+  | long | warm-up, one continuous swim, cool-down; 1.5 km up to the race x 1.1 in all | none | 4-5 |
+
+  The warm-up is 200-400 and the cool-down 100-200 by the swim's size, in every role (the long swim's too: its
+  metres are the same, the continuous part is what the two leave). Before the 1.2.0 app test a long swim was one
+  continuous swim, and an easy swim of 2300-2500 m was 4 x 400 (the metres of 8 x 200) as soon as its main set
+  was 100 over 8 x 200.
 
   Quality kinds: base technique + threshold; build and peak threshold + intervals; taper week a short threshold
   set; race week a short interval set (8 x 50), the last at least 2 days before the race. A deload keeps the
@@ -298,7 +314,8 @@ byte for byte the same).
   easy swimming at least 70%. A set that does not fit falls back to technique or easy (warning
   `swim_quality_downgraded`), and so does a quality swim whose work would leave the week under 70% easy (its
   week's other swim day blocked or taken; the last quality swim first); a long swim or quality swim with no open day is dropped with a warning
-  (`long_swim_dropped`, `swim_quality_dropped`). Paces are given per 100 m (`pace_100m`, `/100 m` in the
+  (`long_swim_dropped`, `swim_quality_dropped`; its detail names the week's swim days that hold a swim on the
+  Garmin calendar, which the plan keeps and plans around: a calendar swim's day gets no planned swim). Paces are given per 100 m (`pace_100m`, `/100 m` in the
   structure) in every pool. The rest of this week (week 0) has easy swims only, on its open swim days: each the
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
   start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
@@ -312,7 +329,7 @@ byte for byte the same).
 - **Hard days (D5).** A threshold, interval or long swim is never on the day before or after another hard or
   long swim: the plan's, a hard swim on the calendar, the A race. Runs and rides do not count against swims.
 - **Load cap (rule 12).** A planned swim's load is its minutes (from the threshold pace, else the recent mean
-  swim speed) x the swim load per minute from the activity list (else the all-sport rate, warning
+  swim speed, else an assumed 2:23/100 m, named in the assumption `swim_speed_assumed`) x the swim load per minute from the activity list (else the all-sport rate, warning
   `load_rate_fallback`). The cap works as the run's: cuts take an easy swim shorter (not under 1500 m), a quality
   swim's easy part or one rep, the long swim, then drop an easy swim; never the week under 0.6 x its target. The
   cuts give `from_m` and `to_m`.
@@ -345,7 +362,9 @@ it at 0.5), long-session limit after it, and estimated minutes for the load cap 
 | `bike` | 3 | 4 | 0.75 x the peak | 180 (a race of about 3 h) |
 | `swim` | 2 | 2 | 0.85 x the peak | 60 |
 
-The values are conservative defaults: a B race's input has no duration, so the recovery follows the kind's usual
+A run plan's warning `b_race_capped` names the B race that holds the long run and how ("6 days before the bike
+B race on 2027-02-13", "the first long run after the run B race on ..."; 1.2.0 app test: "around a B race" beside
+a swim B race, which shapes no run, read as the swim race's). The values are conservative defaults: a B race's input has no duration, so the recovery follows the kind's usual
 length. The long session 5-13 days before any B race is at most 0.70 x the peak long session so far (rule 7).
 The numbers of the kinds added in 1.2 are in `RULES` `b_recovery_days`, `b_race` and `b_race_v4` (their minutes
 are kept out of `acwr.b_race_minutes`, so every plan's `acwr.rules` echo stays as it was).
@@ -435,8 +454,12 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   shortest race: a swim leg under 400 m as 400 m, a bike leg under 20 km as 20 km, a run leg under 3 km as 3 km
   (the race session keeps the legs given).
 - **Race-time estimate** (assumption `race_estimate`, with the minutes): each leg at the athlete's recent swim
-  pace, ride speed and run speed, plus transitions. A missing value takes a fallback the assumption names: swim
-  2:10 per 100 m, bike 28.8 km/h, run 5:45 per km, transitions 5 minutes.
+  pace, ride speed and run speed, plus transitions. A missing value takes a fallback: swim 2:10 per 100 m, bike
+  28.8 km/h, run 5:45 per km, transitions 5 minutes. The assumption names every speed it used and where it came
+  from ("the race takes about 1:33:11: swim 2:00/100 m, bike 27.0 km/h and run 5:45/km from the recent
+  activities; transitions 5 min assumed"; before the 1.2.0 app test it said "with assumed speeds (transitions 5
+  min)" and named no speed). Brick runs whose km come from the fallback jog pace (no lactate threshold speed,
+  so no easy band) add the assumption `brick_pace_assumed` with that pace (6:40/km).
 - **Weeks.** One week grid for every sport (the run plan's weeks, phases, deloads, taper and race week). Each
   sport's weekly volume follows its own planner (runs in km, rides in minutes, swims in metres) through the
   shared weekly-volume chain (`plan_engine.assign_targets_for`): its growth, deloads, taper and long-session
@@ -527,8 +550,10 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   pace. A brick run counts toward the load, but not toward the run's weekly km (its target and the growth chain
   stay the run's own). A week whose long ride is not a long ride after all (rule 7 made it an easy ride after a
   B race, warning `b_race_capped`) has no brick.
-- **The race** is one session (`sport` `tri`, role race) on the race date. The answer's `race` gives `preset`,
-  `legs_km`, `event_minutes` and `plan_sports`.
+- **The race** is one session (`sport` `tri`, role race) on the race date, its structure the legs (`triathlon:
+  swim 750 m, bike 20.0 km, run 5.0 km`). The answer's `race` (in `plan_assess` too) gives `preset`, `legs`
+  (`swim_m` in whole metres, `bike_km`, `run_km`), `event_minutes` and `plan_sports`. Before the 1.2.0 app test
+  it gave `legs_km`, every leg in km to one decimal, so a sprint's 750 m swim read 0.8 km.
 - **Combined load cap (rule 12).** One load model for all sports: each session's minutes x its sport's load per
   minute from the activity list, else the all-sport rate (warning `load_rate_fallback`). Over the cap a day's
   week is cut: an easy session shorter, the largest load first (ties: run, bike, swim; steps of 1 km, 5 minutes,
@@ -814,7 +839,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    A half marathon has its own, lower ceiling (`rules.by_distance`): max(1.2 x the biggest full week,
    km0 + 18 km).
 3. Long run in a normal week: at most min(max(0.50 x the week's km, the longest run of the last 8 weeks),
-   3 h at 0.70 x LT, the last normal week's long run as placed + 2 km (21 or more days out, a shortened one
+   3 h at the long band's slow edge (v1-v3: 0.70 x LT; v4: the slower of that and the band shown), the last normal week's long run as placed + 2 km (21 or more days out, a shortened one
    included, ratio cuts too, so a week cut to 23 km is followed by at most 25 km (a ratio cut never takes a
    normal week's long run below the last normal week's, rule 12, so it can only take back the +2 km); one
    rule 7 holds around a
@@ -1412,7 +1437,8 @@ weeks: intervals and threshold, long runs held at the 1:30 cap near 13.7 km, a t
 week at x0.60 with a short interval session 4 days out), G7 (a 10K in 15 weeks with a run B race in the build)
 and G8 (a custom 15 km race: the 10K's rules, its race pace by Riegel from the half prediction, no recorded
 load). `test_g1_g5_weeks_unchanged_across_rules_bump` checks that G1-G5 differ from their stored versions only
-in `rules_version` and `content_hash`. Step B adds G9 and G10 (`ext/test_plan_bike.py`, fictional riders): G9 a
+in `rules_version` and `content_hash` (since the 1.2.0 app test, G1's long runs fit 3 h at their band's slow
+edge, 6:51/km: the peak long run is 26.2 km, not 26.8, and the easy runs take the difference). Step B adds G9 and G10 (`ext/test_plan_bike.py`, fictional riders): G9 a
 160 km gran fondo in 20 weeks with an FTP of 245 W and recorded loads (5:56 at 27 km/h assumed; weeks from 6:15
 to a 9:00 ceiling, long rides 3:30 to 4:00, sweet spot in base, then threshold and intervals; a taper week of
 6:10 and a race week of 2:53), G10 a 100 km ride in 3:45 with no FTP (cycling heart-rate zones; 4:19 to 7:02 a
