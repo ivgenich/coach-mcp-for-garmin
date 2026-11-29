@@ -603,15 +603,27 @@ class EventLongRideLeavesRoom(unittest.TestCase):
 
 
 class BRaceMarkerIsTheAthletes(unittest.TestCase):
-    """Fuzz cluster E: the bike checks skipped the A race's marker session but not a B race's (role b_race), so a
-    hard calendar ride the day before a B race failed no_adjacent_hard, though both sessions are the athlete's and
-    nothing planned is involved: no commit token. The run checks skip both markers. Fictional cyclists."""
+    """Fuzz clusters C and E: the bike checks skipped the A race's marker session but not a B race's (role
+    b_race), so a B race on the athlete's rest weekday failed rest_days ("a ride on a rest day") and a hard calendar
+    ride the day before a B race failed no_adjacent_hard, though both sessions are the athlete's and nothing
+    planned is involved: no commit token. The run checks skip both markers. Fictional cyclists."""
 
     SNAP_H = (6.0,) * 8
 
     def plan(self, inputs, hours, fixed=()):
         snap = pm.sample_snapshot(D(2026, 11, 25), [0.0] * 8, list(hours), [0.0] * 8, fixed=tuple(fixed))
         return pe.build_plan(inputs, snap, what_if_runs=False)
+
+    def test_a_b_race_on_a_rest_weekday(self):
+        for kind in ("run", "bike", "tri_sprint"):
+            with self.subTest(kind=kind):
+                plan = self.plan(pe.PlanInputs(
+                    race_date=D(2027, 6, 12), sport="bike", race_distance="custom", distance_m=120000.0,
+                    rest_days=(5,), run_days=(0, 1, 2, 3, 4, 6), long_run_day=6,
+                    b_races=(pe.BRace(D(2027, 4, 17), kind),)), self.SNAP_H)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                on_day = [s for w in plan["weeks"] for s in w["sessions"] if s["date"] == "2027-04-17"]
+                self.assertEqual([s["role"] for s in on_day], ["b_race"])
 
     def test_a_hard_calendar_ride_the_day_before_a_b_race(self):
         plan = self.plan(pe.PlanInputs(

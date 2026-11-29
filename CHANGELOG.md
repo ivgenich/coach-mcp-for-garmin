@@ -467,6 +467,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     bike checks counted the B race's own session as a planned hard ride (the A race's was skipped). The B race
     is now the athlete's session there too, still a hard day no planned hard ride may touch. No golden plan
     changes.
+  - A bike plan with a B race on the athlete's rest weekday or on a blocked date failed `rest_days` ("a ride on
+    a rest day or blocked date") for any kind of B race, and nothing refused the input: the B race's own session
+    counted as a planned ride (the run checks and the A race's session were already skipped). No golden plan
+    changes.
 
 ## [1.1.3] - 2026-11-29
 

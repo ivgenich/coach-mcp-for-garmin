@@ -1035,7 +1035,8 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
           and 0 <= (i.race_date - s.date).days < int(br["last_quality_days_before_race"])]
     add("last_quality", lq)
     rd = [f"{s.date.isoformat()}: a ride on a rest day or blocked date" for w in weeks for s in w.sessions
-          if not s.history and s.role != "race" and (s.date.weekday() in i.rest_days or s.date in i.blocked_dates)]
+          if not s.history and s.role not in races   # a race on its day is the athlete's (fuzz cluster C)
+          and (s.date.weekday() in i.rest_days or s.date in i.blocked_dates)]
     add("rest_days", rd)
     per_day: Dict[Tuple[dt.date, str], int] = {}
     count: Dict[dt.date, int] = {}
