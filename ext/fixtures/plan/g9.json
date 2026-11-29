@@ -3695,6 +3695,21 @@
     "week": 20
    }
   ],
-  "what_if": []
+  "what_if": [
+   {
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": null,
+    "invariants_ok": true,
+    "peak": 540.0,
+    "peak_long": 240.0,
+    "quality": 1,
+    "unit": "min",
+    "variant": "bike_quality_1",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   }
+  ]
  }
 }

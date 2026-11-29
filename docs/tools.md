@@ -124,7 +124,10 @@ conversation. With `PLAN_WRITES=on`, `plan_commit` also starts a plan.
 
 The same switch adds `plan_review_week`, the weekly review: it reads the week from Garmin and the plan database
 and proposes changes for the next week by fixed rules that only hold or reduce load, each with a reason and
-its evidence. It is annotated read-only: it stores its proposals in the app's own database only, the same
+its evidence. Every sport the plan schedules is reviewed in its own unit: runs in km, rides in minutes (indoor
+and virtual rides count), swims in metres (pool and open water); a plan with rides or swims answers `sports`
+and `metrics.by_sport`, and each change names its `sport`
+([in every sport](training-plan.md#weekly-review-and-what-if-in-every-sport)). It is annotated read-only: it stores its proposals in the app's own database only, the same
 bookkeeping as the links. A proposal changes nothing until you approve it: `plan_preview` with
 `accept_changes` patches the stored plan version with them, and with `PLAN_WRITES=on` too `plan_apply_changes`
 (destructive, idempotent; the `plan:write` scope, as `plan_commit`) writes that version's workouts with the

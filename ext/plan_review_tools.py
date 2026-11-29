@@ -45,17 +45,17 @@ NOTE = ("Every metric, change, reason and number was computed by the server's fi
         "Explain each change with its reason as given and change no number. Nothing in the plan has changed: "
         "only after the user approves a change, call plan_preview with plan_id and accept_changes (its "
         "change_id) to build a new plan version. Training guidance, not medical advice.")
-# v4: the weekly review's rules (A1-A8) work on running plans only so far (a later step makes them per sport)
-NOTE_RUN_ONLY = ("The weekly review covers running plans only so far: this plan's {sport} sessions are tracked (done, "
-                 "partial, missed in get_daily_status, get_weekly_status and plan_get), but no change is proposed "
-                 "for them. Nothing was stored or changed.")
+# v4 step E: a plan with rides or swims is reviewed per sport, each in its own unit
+NOTE_SPORTS = (" Each sport is reviewed on its own (metrics.by_sport) and each change names its sport: a run's "
+               "numbers are in km, a ride's in minutes, a swim's in metres.")
 NOTE_APPLY = (" With the user's approval of the apply.change_ids listed, plan_apply_changes(plan_id, apply_token, "
               "change_ids) writes that version to the Garmin calendar; never call it without that approval.")
 DESCRIPTION = (
     "Review one week of the tracked training plan and propose changes for the next week by fixed rules: "
-    "completion of the planned km, HRV and short nights, Garmin's ACWR (never the only reason), a missed long "
-    "run, easy-run RPE, quality sessions run faster than planned, pain, a missed week and a red day. Each "
-    "change has a change_id, a reason sentence with its number, and evidence (metric, value, threshold). "
+    "completion of the planned volume, HRV and short nights, Garmin's ACWR (never the only reason), a missed long "
+    "session, easy-session RPE, quality sessions done faster than planned, pain, a missed week and a red day. "
+    "Every sport the plan schedules is reviewed in its own unit (runs in km, rides in minutes, swims in metres). "
+    "Each change has a change_id, a reason sentence with its number, and evidence (metric, value, threshold). "
     "Changes only hold or reduce load. Nothing changes until the user approves: then call plan_preview with "
     "plan_id and accept_changes. Reads Garmin and the plan database; stores the proposals only.\n\n"
     "Arguments: plan_id (empty: the active plan; a draft is refused); week_start, the Monday of the week to review as YYYY-MM-DD "
@@ -121,17 +121,27 @@ def activities_cut(raw: Any) -> bool:
 
 
 def runs_of(activities: Any) -> Dict[int, pr.Run]:
-    """Activity id -> its km and average speed (Garmin's averageSpeed, else distance over duration)."""
+    """Activity id -> its km and average speed (Garmin's averageSpeed, else distance over duration); v4: its
+    sport group (an indoor or virtual ride is a ride, a pool or open-water swim a swim), minutes (duration, else
+    moving duration, as tracking reads them), moving seconds and average power."""
     out: Dict[int, pr.Run] = {}
     for a in ws._activity_items(activities):
         aid = plan_tracking._int_id(a.get("activityId"))
         if aid is None:
             continue
         meters, secs, speed = sc.num(a.get("distance")), sc.num(a.get("duration")), sc.num(a.get("averageSpeed"))
+        moving, power = sc.num(a.get("movingDuration")), sc.num(a.get("avgPower"))
+        if power is None:
+            power = sc.num(a.get("averagePower"))
         if (speed is None or speed <= 0) and meters and secs and secs > 0:
             speed = meters / secs
+        total = secs if secs and secs > 0 else moving
         out[aid] = pr.Run(pr.Km(round(meters / 1000.0, 2)) if meters and meters > 0 else None,
-                          pe.MetersPerSecond(float(speed)) if speed and 0 < speed < 12 else None)
+                          pe.MetersPerSecond(float(speed)) if speed and 0 < speed < 12 else None,
+                          sport=sc.sport_group(sc.dig(a, "activityType", "typeKey")),
+                          minutes=round(float(total) / 60.0, 1) if total and total > 0 else None,
+                          moving_s=float(moving) if moving and moving > 0 else None,
+                          power_w=float(power) if power and 0 < power < 2500 else None)
     return out
 
 
@@ -142,8 +152,10 @@ def change_rows(review: Mapping[str, Any]) -> List[Dict[str, Any]]:
         to_value: Dict[str, Any] = {"value": c["to"], "edits": c["edits"]}
         if c.get("advice"):
             to_value["advice"] = c["advice"]
-        out.append({"change_id": c["change_id"], "kind": c["kind"], "from_value": {"value": c["from"],
-                                                                                   "rule": c["rule"]},
+        from_value: Dict[str, Any] = {"value": c["from"], "rule": c["rule"]}
+        if c.get("sport"):   # v4: a change of a plan with rides or swims names its sport
+            from_value["sport"] = c["sport"]
+        out.append({"change_id": c["change_id"], "kind": c["kind"], "from_value": from_value,
                     "to_value": to_value, "reason": c["reason"], "evidence": c["evidence"]})
     return out
 
@@ -156,6 +168,8 @@ def change_out(row: Mapping[str, Any]) -> Dict[str, Any]:
            "status": row["status"]}
     if to.get("advice"):
         out["advice"] = to["advice"]
+    if frm.get("sport"):
+        out["sport"] = frm["sport"]
     return out
 
 
@@ -257,20 +271,13 @@ class ReviewService:
             return loaded
         plan, links, linked, feedback = loaded
         body = plan["version_row"]["body"]
-        sport = str((body.get("inputs") or plan["version_row"].get("inputs") or {}).get("sport") or "run")
-        if sport != "run":
-            return sc.compact_json({
-                "kind": "plan_review", "rules_version": pr.REVIEW_RULES_VERSION, "plan_id": plan["plan_id"],
-                "version": plan["current_version"], "week_start": week.isoformat(), "metrics": None,
-                "changes": [], "run_only": True, "sources_failed": failed,
-                "note": NOTE_RUN_ONLY.format(sport=sport)})
         runs = runs_of(data.get("activities"))
         health = health_of(data, week, today)
-        sessions = pr.sessions_of(body)
-        if any(s.date == today and s.role in pe.QUALITY_ROLES for s in sessions):
+        if pr.quality_today(body, today):
             level = await self._daily_level(client, today)
             health = pr.Health(health.flags, health.hrv_7d, health.hrv_28d, health.short_nights, health.acwr, level)
-        review = pr.review_week(plan["plan_id"], body, week, today, links, linked, runs, feedback, health)
+        # v4 step E: every sport the plan schedules (a run-only plan: review_week's answer as before)
+        review = pr.review_plan(plan["plan_id"], body, week, today, links, linked, runs, feedback, health)
         try:
             stored = await asyncio.to_thread(self._save, plan["plan_id"], week, review)
         except (ps.StoreError, ValueError, ps.PlanNotFound) as exc:
@@ -281,6 +288,9 @@ class ReviewService:
             "version": plan["current_version"], "week_start": week.isoformat(), "metrics": review["metrics"],
             "changes": [change_out(r) for r in stored], "rules": pr.REVIEW_RULES, "sources_failed": failed}
         note = NOTE
+        if review.get("sports"):
+            answer["sports"] = review["sports"]
+            note += NOTE_SPORTS
         if self.apply_hook is not None:
             proposed = [r for r in stored if r["status"] == "proposed"]
             answer["apply"] = await self._apply(client, plan, proposed, today, profile,

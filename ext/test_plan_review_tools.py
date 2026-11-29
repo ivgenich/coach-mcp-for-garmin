@@ -58,6 +58,9 @@ class Garmin(tpw.FakeGarmin):
     def get_max_metrics(self, d):
         return self.reads.get_max_metrics(d)
 
+    def get_cycling_ftp(self):
+        return self.reads.get_cycling_ftp()
+
     def get_hrv_data(self, d):
         return {}
 
@@ -333,6 +336,144 @@ class RedDay(Flow):
         body = self.store.get_plan(fp, self.pid)["version_row"]["body"]
         q = next(s for w in body["weeks"] for s in w["sessions"] if s["key"] == "20271214-run")
         self.assertEqual(q["role"], "easy")
+
+
+def _sport_data(sport):
+    """The fake Garmin's reads for a bike or swim plan: 8 weeks of rides (indoor ones included) or pool swims."""
+    import test_plan_bike as tpb
+
+    first = pe.monday(BUILT) - dt.timedelta(days=56)
+    if sport == "bike":
+        data = tpb._bike_data()
+        for week in range(8):   # about 7 h a week, so the weeks hold easy rides beside the quality and long ones
+            for offset, minutes in ((2, 75), (4, 75)):
+                day = first + dt.timedelta(days=7 * week + offset)
+                data["activities"].append({"activityType": {"typeKey": "virtual_ride"}, "duration": minutes * 60.0,
+                                           "distance": minutes * 450.0, "activityTrainingLoad": minutes * 1.2,
+                                           "startTimeLocal": f"{day.isoformat()} 07:00:00"})
+        return data
+    data = tpt.default_data()
+    for week in range(8):
+        for off, m in ((1, 2200), (3, 2600), (6, 3000)):
+            day = first + dt.timedelta(days=7 * week + off)
+            data["activities"].append({"activityType": {"typeKey": "lap_swimming"}, "distance": float(m),
+                                       "duration": m / 100 * 125.0, "movingDuration": m / 100 * 115.0,
+                                       "activityTrainingLoad": m / 100 * 1.8, "poolLength": 2500.0,
+                                       "unitOfPoolLength": {"unitKey": "meter", "factor": 100.0},
+                                       "startTimeLocal": f"{day.isoformat()} 07:00:00"})
+    return data
+
+
+class SportFlow(unittest.TestCase):
+    """v4 step E: a bike plan's and a swim plan's weekly review end to end: the rides reviewed in minutes, the swims
+    in metres, accepted with plan_preview(accept_changes) and written with plan_apply_changes."""
+
+    SPORT = "bike"
+    ARGS = {"bike": {"race_date": "2028-04-15", "sport": "bike", "distance_km": "160", "race_distance": ""},
+            "swim": {"race_date": "2028-03-19", "sport": "swim", "distance_km": "3.8", "race_distance": ""}}
+
+    def setUp(self):
+        garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
+        self.addCleanup(garmin_paths.allow_plan_writes, ())
+        self.garmin = Garmin()
+        self.garmin.reads.data = _sport_data(self.SPORT)
+        self.addCleanup(self._release)
+        self.clock = tpw.Clock(T0)
+        self.today = BUILT
+        self.store = ps.MemoryPlanStore(clock=self.clock)
+        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("123456")
+        self.may_write = True
+        self.confirm_answer = "unsupported"
+        self.confirm_calls = []
+        self.plans = pt.PlanService(lambda: self.garmin, lambda: self.store, lambda: self.today)
+        self.plans.commit_hook = pw.commit_section
+
+        async def confirm(ctx, **summary):
+            return self.confirm_answer
+
+        self.writes = pw.WriteService(lambda: self.garmin, lambda: self.store, lambda: self.today,
+                                      may_write=lambda: self.may_write, confirm=confirm,
+                                      executor_options={"sleep": lambda s: None, "join_s": 0.3})
+        self.review_svc = prt.ReviewService(lambda: self.garmin, lambda: self.store, lambda: self.today,
+                                            daily_level=self._level)
+        self.review_svc.apply_hook = pw.apply_section
+        self.level = None
+        out = json.loads(run(self.plans.preview(**self.ARGS[self.SPORT], commit_days=14)))
+        self.assertTrue(out["invariants"]["ok"], out["invariants"]["failed"])
+        self.pid = out["stored"]["plan_id"]
+        for _ in range(6):
+            done = json.loads(run(self.writes.commit(plan_id=self.pid, commit_token=out["commit"]["token"])))
+            if done["status"] != "partial":
+                break
+        self.assertEqual(done["status"], "done", done)
+        self.stored = out
+        self.today = REVIEW
+        self.clock.advance(days=12)
+        easy = {"bike": ("easy",), "swim": ("easy", "technique")}[self.SPORT]
+        week0, week1 = ([s["key"] for s in w["sessions"] if s["role"] in easy] for w in out["weeks"][:2])
+        self.store.save_feedback(self.pid, week0[0], 6, 0, "none", False)
+        self.store.save_feedback(self.pid, week1[0], 6, 5, "shoulder", False)
+
+    async def _level(self, client, day):
+        return self.level
+
+    def _release(self):
+        self.garmin.blocked.set()
+        self.assertTrue(pw.join_write_threads(10))
+
+    def apply(self, token, ids):
+        for _ in range(6):
+            out = json.loads(run(self.writes.apply(self.pid, token, ids)))
+            if out.get("status") != "partial":
+                return out
+        return out
+
+    def review(self, **kw):
+        return json.loads(run(self.review_svc.review(**{"plan_id": self.pid, **kw})))
+
+    def test_review_accept_and_apply_in_the_sports_unit(self):
+        out = self.review(week_start="2027-11-29")
+        unit = {"bike": "min", "swim": "m"}[self.SPORT]
+        self.assertEqual(out["sports"], [self.SPORT])
+        self.assertNotIn("run_only", out)
+        self.assertEqual(out["metrics"]["by_sport"][self.SPORT]["unit"], unit)
+        self.assertTrue(out["changes"])
+        self.assertTrue(all(c["sport"] == self.SPORT for c in out["changes"]))
+        rules = {c["rule"]: c for c in out["changes"]}
+        self.assertIn("A4", rules)               # easy sessions at RPE 6 two weeks running: next week 10% shorter
+        self.assertIn("A6", rules)               # pain 5 after a session of the sport
+        field = {"bike": "minutes", "swim": "m"}[self.SPORT]
+        for c in out["changes"]:
+            self.assertEqual(set(c["evidence"]) >= {"metric", "value", "threshold"}, True)
+            if c["kind"] in ("cut_week", "repeat_volume", "hold_progression"):
+                self.assertLess(c["to"][field], c["from"][field])
+                self.assertIn(f" {unit}", c["reason"])
+        self.assertTrue(out["apply"]["token"].startswith("at1."), out["apply"])
+        ids = [c["change_id"] for c in out["changes"]]
+        acc = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(ids))))
+        self.assertTrue(acc["invariants"]["ok"], acc["invariants"]["failed"])
+        self.assertEqual(acc["stored"]["version"], 2)
+        self.assertTrue(acc["changes"]["applied"])
+        new = {s["key"]: s for w in acc["weeks"] for s in w["sessions"]}
+        old = {s["key"]: s for w in self.stored["weeks"] for s in w["sessions"]}
+        next_week = [k for k, s in old.items() if "2027-12-07" <= s["date"] <= "2027-12-12" and s["role"] != "race"]
+        self.assertLess(sum(pr.amount_of(new[k], self.SPORT) for k in next_week if k in new),
+                        sum(pr.amount_of(old[k], self.SPORT) for k in next_week))
+        for k, s in old.items():
+            if s["date"] <= REVIEW.isoformat():
+                self.assertEqual(new.get(k), s, k)
+
+    def test_apply_writes_the_patched_sessions(self):
+        apply = self.review(week_start="2027-11-29")["apply"]
+        done = self.apply(apply["token"], ",".join(apply["change_ids"]))
+        self.assertEqual(done["status"], "done", done)
+        self.assertEqual(done["version"], 2)
+        self.assertTrue(all(o["date"] > REVIEW.isoformat() for o in apply["ops"]) if isinstance(apply["ops"], list)
+                        else True)
+
+
+class SwimFlow(SportFlow):
+    SPORT = "swim"
 
 
 class Units(unittest.TestCase):

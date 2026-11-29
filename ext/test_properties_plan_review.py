@@ -104,5 +104,80 @@ class NeverRaises(unittest.TestCase):
             self.assertEqual(plan["weeks"], base["weeks"])
 
 
+# --- v4 step E: rides and swims (the stored bike and swim goldens g9-g12) -----------------------------------------
+
+SPORT_PROPS = dict(PROPS, max_examples=60)
+SPORT_GOLDENS = {"g9": "bike", "g10": "bike", "g11": "swim", "g12": "swim"}
+_GOLDEN = {}
+
+
+def golden(name):
+    if name not in _GOLDEN:
+        import json
+        import os
+
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "plan", f"{name}.json")
+        with open(path, encoding="ascii") as fh:
+            _GOLDEN[name] = json.load(fh)["plan"]
+    return _GOLDEN[name]
+
+
+@st.composite
+def sport_case(draw):
+    name = draw(st.sampled_from(sorted(SPORT_GOLDENS)))
+    sport = SPORT_GOLDENS[name]
+    plan = golden(name)
+    first = dt.date.fromisoformat(plan["weeks"][0]["start"])
+    today = first + dt.timedelta(days=draw(st.integers(0, 70)))
+    monday = pe.monday(today)
+    weeks = [(monday + dt.timedelta(days=7 * k)).isoformat() for k in range(-1, 4)]
+    big = 600 if sport == "bike" else 15000
+    edits = []
+    for _ in range(draw(st.integers(1, 6))):
+        op = draw(st.sampled_from(("cap_week", "cut_week", "cap_long", "easy_quality", "easy_day")))
+        week = draw(st.sampled_from(weeks))
+        if op == "cap_week":
+            edits.append({"op": op, "sport": sport, "week_start": week, "amount": draw(st.floats(0, big))})
+        elif op == "cut_week":
+            edits.append({"op": op, "sport": sport, "week_start": week, "share": draw(st.floats(0.0, 0.4))})
+        elif op == "cap_long":
+            edits.append({"op": op, "sport": sport, "week_start": week, "amount": draw(st.floats(0, big / 2))})
+        elif op == "easy_quality":
+            edits.append({"op": op, "sport": sport, "week_start": week})
+        else:
+            edits.append({"op": op, "sport": sport,
+                          "date": (today + dt.timedelta(days=draw(st.integers(0, 10)))).isoformat()})
+    changes = [{"change_id": "c%016x" % i, "kind": "cut_week", "edits": [e]} for i, e in enumerate(edits)]
+    done = draw(st.one_of(st.none(), st.just({})))
+    return name, today, changes, done
+
+
+@unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
+class SportNeverRaises(unittest.TestCase):
+    """Per-sport review changes only move volume down or hold it: no week with more minutes or metres, no longer
+    long session, no more quality sessions, no new hard day, no plan rule the stored version kept broken, and
+    every session up to today as it was (today's only eased by an easy_day edit of today)."""
+
+    @settings(**SPORT_PROPS)
+    @given(sport_case())
+    def test_accepted_sport_changes_never_raise_load(self, c):
+        name, today, changes, done = c
+        base = golden(name)
+        plan, accepted, refused, applied = pr.apply_changes(base, changes, today, done)
+        self.assertEqual(sorted(accepted + [r["change_id"] for r in refused]),
+                         sorted(ch["change_id"] for ch in changes))
+        self.assertLessEqual(set(applied), set(accepted))
+        self.assertEqual(pr.no_raise_all(base, plan, today), [])
+        self.assertLessEqual(set(pr.all_patch_problems(plan, today)), set(pr.all_patch_problems(base, today)))
+        eased = {e["date"] for ch in changes for e in ch["edits"] if e["op"] == "easy_day"}
+        now = {x["key"]: x for w in plan["weeks"] for x in w["sessions"]}
+        for w in base["weeks"]:
+            for x in w["sessions"]:
+                if x["date"] < today.isoformat() or (x["date"] == today.isoformat() and x["date"] not in eased):
+                    self.assertEqual(now.get(x["key"]), x)
+        if not applied:
+            self.assertEqual(plan["weeks"], base["weeks"])
+
+
 if __name__ == "__main__":
     unittest.main()

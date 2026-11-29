@@ -4065,7 +4065,10 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     days break is a warning (history_rule), not a failed invariant."""
     if multisport(inputs):
         import plan_multi   # lazily, as check_inputs
-        return plan_multi.build_multi(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
+        multi = plan_multi.build_multi(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
+        if what_if_runs and inputs.sport in WHAT_IF_SPORT_UNITS:   # v4 step E: a bike or swim plan's variants
+            multi["what_if"] = what_if_sport(inputs, snap, multi, rules, born, history)
+        return multi
     rules = rules_for(rules, inputs)
     engine_inputs = inputs
     if history is not None:
@@ -4250,6 +4253,80 @@ def what_if(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
             "peak_km": os_["peak_km"], "peak_long_km": os_["peak_long_km"],
             "delta_peak_km": round((os_["peak_km"] or 0) - (bs["peak_km"] or 0), 1),
             "delta_peak_long_km": round((os_["peak_long_km"] or 0) - (bs["peak_long_km"] or 0), 1),
+            "verdict": other["feasibility"]["verdict"],
+            "warnings_added": sorted(ids - base_ids), "warnings_removed": sorted(base_ids - ids),
+            "invariants_ok": other["invariants"]["ok"],
+        })
+    return out
+
+
+# --- what-if for a bike or swim A race (v4 step E) -------------------------------------------------------------
+#
+# The run's variants are its goal +-5 min (5% for a 5K, 10K or custom race) and a long-run share of 0.35 and 0.45.
+# A bike or swim plan takes no long_share (its long session's share is a fixed rule of its sport), so its variants
+# are the goal +-5% (the goal is the event's duration, as for a custom run) when a goal is given, and one quality
+# session a week fewer and one more (bike_quality, swim_quality: 0 to 2). Each variant is the whole plan built
+# again with that one input changed; one the planner refuses (PlanError) is left out. Volume in the sport's unit:
+# minutes for a ride, metres for a swim.
+
+WHAT_IF_SPORT_UNITS: Dict[str, Tuple[str, str, str]] = {"bike": ("min", "peak_min", "peak_long_min"),
+                                                        "swim": ("m", "peak_m", "peak_long_m")}
+
+
+def _sport_goal_bounds(inputs: PlanInputs) -> Tuple[int, int]:
+    if inputs.sport == "swim":
+        import plan_swim
+        return plan_swim.goal_bounds(inputs)
+    import plan_bike
+    lo, hi = (int(x) for x in plan_bike.RULES["event_s"])
+    return lo, hi
+
+
+def _sport_quality(inputs: PlanInputs) -> Tuple[str, int]:
+    if inputs.sport == "swim":
+        return "swim_quality", int(inputs.swim_quality)
+    import plan_multi
+    return "bike_quality", int(plan_multi.bike_quality(inputs))
+
+
+def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
+                  rules: Mapping[str, Any] = RULES, born: Optional[dt.date] = None,
+                  history: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
+    """A bike or swim plan's what-if variants: [{variant, goal_time, quality, unit, peak, peak_long, delta_peak,
+    delta_peak_long, verdict, warnings_added, warnings_removed, invariants_ok}]."""
+    unit, peak_key, long_key = WHAT_IF_SPORT_UNITS[inputs.sport]
+    variants: List[Tuple[str, PlanInputs]] = []
+    delta, names = what_if_goal_delta(inputs, rules)
+    if inputs.goal_time_s:
+        lo, hi = _sport_goal_bounds(inputs)
+        for sign, name in zip((-1, 1), names):
+            g = inputs.goal_time_s + sign * delta
+            if lo <= g <= hi:
+                variants.append((name, dataclasses.replace(inputs, goal_time_s=g)))
+    field, quality = _sport_quality(inputs)
+    for n in (quality - 1, quality + 1):
+        if 0 <= n <= 2:
+            var = (dataclasses.replace(inputs, swim_quality=n) if field == "swim_quality"
+                   else dataclasses.replace(inputs, bike_quality=n))
+            variants.append((f"{field}_{n}", var))
+    base_ids = {w["id"] for w in base["warnings"]}
+    bs = base["summary"]
+    out = []
+    for name, var in variants:
+        try:
+            other = build_plan(var, snap, rules, what_if_runs=False, born=born, history=history)
+        except PlanError:
+            continue
+        ids = {w["id"] for w in other["warnings"]}
+        os_ = other["summary"]
+        out.append({
+            "variant": name,
+            "goal_time": hms(var.goal_time_s) if var.goal_time_s else None,
+            "quality": _sport_quality(var)[1],
+            "unit": unit,
+            "peak": os_.get(peak_key), "peak_long": os_.get(long_key),
+            "delta_peak": round(float(os_.get(peak_key) or 0) - float(bs.get(peak_key) or 0), 1),
+            "delta_peak_long": round(float(os_.get(long_key) or 0) - float(bs.get(long_key) or 0), 1),
             "verdict": other["feasibility"]["verdict"],
             "warnings_added": sorted(ids - base_ids), "warnings_removed": sorted(base_ids - ids),
             "invariants_ok": other["invariants"]["ok"],

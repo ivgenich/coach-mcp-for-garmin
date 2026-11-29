@@ -204,11 +204,12 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   projected peak week and long ride.
 - **Tracking.** A ride is tracked like a run, paired with a ride (`status_common.match_completion_pairs`), and
   partial by its minutes only. An activity of the sport of another session planned that day is that session's,
-  never another session's replacement. `plan_review_week` covers running plans only so far: for a bike plan it
-  answers `run_only: true`, no change and a note saying so.
+  never another session's replacement. `plan_review_week` reviews the rides in minutes (step E, see
+  [Weekly review and what-if in every sport](#weekly-review-and-what-if-in-every-sport)).
 
 Not in this step: a run or swim scheduled beside the rides (`plan_sports` with more than one sport), B races
-and overrides in a bike plan, what-if variants, and the watch's display of a % FTP step (unverified).
+and overrides in a bike plan, and the watch's display of a % FTP step (unverified). What-if variants came in
+step E.
 
 ### A swim A race
 
@@ -269,9 +270,10 @@ byte for byte the same).
   `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
   `one_session_per_sport_per_day`, `max_sessions_per_day` (2) and `acwr_cap`.
-- Not yet for swim plans: overrides (refused with rule `not_for_sport`, warning `overrides_not_for_swim`), the
-  what-if runs (`what_if` is empty), `easy_band_slowdown`, a course, and the per-sport tracking and weekly review
-  (later steps). A B race (`run`, `tri_half`, `tri_full`) keeps its window as in a run plan.
+- Not yet for swim plans: overrides (refused with rule `not_for_sport`, warning `overrides_not_for_swim`),
+  `easy_band_slowdown` and a course. The what-if runs and the weekly review (in metres) came in step E, see
+  [Weekly review and what-if in every sport](#weekly-review-and-what-if-in-every-sport). A B race (`run`,
+  `tri_half`, `tri_full`) keeps its window as in a run plan.
 
 ### Triathlon (step D, draft)
 
@@ -308,6 +310,53 @@ Draft: `ext/plan_tri.py` holds these rules; the triathlon plan that uses them is
   When nothing fits, the answer is `no_week_layout` with the session that could not be placed. The search
   stops after 20,000 placements. For 7 days, 3 sports and up to 2 quality sessions each, the worst case tries
   499 placements and takes about 8 ms on a laptop; a test fails it above 50 ms.
+
+### Weekly review and what-if in every sport
+
+Step E. `plan_review_week` reviews every sport the plan schedules, each in its own unit, by the same rules and
+numbers as [Plan review rules v1](#plan-review-rules-v1) (`REVIEW_RULES_VERSION` stays 1):
+
+| Sport | Unit | Volume read from | Linked activity counted |
+|---|---|---|---|
+| run | km | the session's `km` | a run (as before) |
+| bike | minutes | the session's `minutes` | a ride: road, gravel, indoor, virtual (`status_common.sport_group` bike), by its duration |
+| swim | metres | the session's `m` | a swim: pool or open water, by its distance |
+
+- **The answer.** A run-only plan answers exactly as before (no `sports`, run `metrics`). A plan with rides or
+  swims answers `sports` (the sports it schedules, in the order run, bike, swim), `metrics.by_sport` (per sport:
+  `unit`, `planned`, `due`, `done`, `completion_pct`, `sessions`, `long`, the easy RPE of both weeks, pain,
+  HRV, nights, ACWR, flags, next week's `planned`; a run keeps its km metrics), and each change carries its
+  `sport`. `from` and `to` name the unit (`minutes` for a ride, `m` for a swim). `run_only` is gone: no client
+  of ours read it, and a plan with rides or swims now gets real changes; a client that still checks it reads
+  it as missing (false).
+- **Rules per sport.** A1-A3, A6-A8 as for runs, in the sport's unit. A2's ACWR is backed by the sport's own
+  easy RPE. A3 is `long_ride_min` or `long_swim_m`. A4 only cuts next week by 10% (a ride's % FTP or
+  heart-rate targets and a swim's easy sets have no pace band to slow). A5 compares a ride's average power
+  with the planned time-weighted % FTP of its steps times the plan's FTP (power targets only), and a swim's
+  moving speed with its planned metres over its planned minutes without the rests; its advice is an FTP test
+  or a threshold swim test. A6 counts the pain reported after the sport's own sessions. A linked activity of
+  another sport counts as an unknown volume (done: the planned volume; partial: nothing).
+- **Change ids.** A ride's or swim's change id names its sport; a run's keeps the id it had, so a review of a
+  run-only plan stores the same ids as in 1.1.
+- **Accepting and writing.** `plan_preview(accept_changes)` and `plan_apply_changes` take ride and swim change
+  ids. An edit names its `sport` and `amount` (minutes or metres): a week cap shortens the easy sessions after
+  today first (the longest first, dropped under the planner's smallest: a 45-minute easy ride, a swim's
+  smallest set), then the long one, then drops quality sessions from the last; a quality session becomes an
+  easy one of at most its length. Sessions are rebuilt with the planner's own builders at the stored targets
+  (the ride's % FTP or heart-rate zones, the swim's pool and threshold). The patch is checked as for runs, per
+  sport: the long-session step (+20 minutes, +400 m), the smallest easy or long session, the easy share (80%
+  of a week's ride time, 70% of its swim metres), and no week with more minutes or metres, a longer long
+  session, more quality sessions or a new hard day than the stored version.
+- **A plan with more than one sport** is reviewed sport by sport and each change says its sport; health
+  signals (HRV, nights) propose one change per sport.
+- **What-if.** A bike or swim plan reruns its `what_if` variants: the goal +-5% (as a 5K, 10K or custom run;
+  only with a goal time, the event's duration) and one quality session a week fewer and one more
+  (`bike_quality`, `swim_quality`, 0 to 2). The long-run share variants stay run-only: a ride's and swim's long
+  share is a fixed rule of its sport. Each variant: `variant`, `goal_time`, `quality`, `unit` (`min` or `m`),
+  `peak`, `peak_long`, `delta_peak`, `delta_peak_long`, `verdict`, `warnings_added`, `warnings_removed` and
+  `invariants_ok`. A variant the planner refuses is left out. `what_if` is not part of `content_hash`.
+- **Not yet:** a rebuild's `plan_basis` does not carry a ride or swim cut forward (a run cut it does); the
+  rebuilt weeks after today follow the bike or swim planner's own targets.
 
 ## Plan rules v3
 
