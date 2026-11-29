@@ -398,7 +398,9 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
 | full | 3.8 km / 180 km / 42.2 km | 15 / 55 / 30% | 14 | 6 h | 16 |
 
 - **Custom legs:** accepted swim 0.2-5 km, bike 5-200 km, run 1-42.2 km. A custom race follows the preset nearest
-  to its estimated race time, by time ratio (assumption `tri_preset`).
+  to its estimated race time, by time ratio (assumption `tri_preset`). Each sport's planner follows at least its
+  shortest race: a swim leg under 400 m as 400 m, a bike leg under 20 km as 20 km, a run leg under 3 km as 3 km
+  (the race session keeps the legs given).
 - **Race-time estimate** (assumption `race_estimate`, with the minutes): each leg at the athlete's recent swim
   pace, ride speed and run speed, plus transitions. A missing value takes a fallback the assumption names: swim
   2:10 per 100 m, bike 28.8 km/h, run 5:45 per km, transitions 5 minutes.
@@ -414,20 +416,31 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   race: two for the race's own sport, one for each other). In a brick week the runs have no quality session
   (default runs only). When a week's sessions do not fit (below), a defaulted count steps down: the fewest
   sessions fewer first, and among as few, swim, then run, then bike (warning `quality_reduced`, with the weeks).
-  A count the athlete gave never changes: if it does not fit, the plan fails with `no_week_layout`.
+  Beside another race the race's own sport steps down last: the supporting sports' defaulted quality sessions go
+  first, then their long sessions (warning `long_dropped`), and only then the race's own (below). The race's own
+  sport takes the taper week's quality sessions as it would alone (every other week that is not a normal one
+  plans at most one quality session per sport). A count the athlete gave never changes: if it does not fit, the
+  plan fails with `no_week_layout`.
 - **Week layout** (`plan_tri.week_layout_candidates`, each week with the previous week's last-day hard sessions
   as fixed on day -1): the long ride first on Saturday (or `long_ride_day`, or `brick_day` in a brick week), then
   on any day; the brick on the long ride's day; the long run (Sunday first), the long swim, then the bike, run
   and swim quality sessions. Every layout keeps these rules:
   - no session on a rest day or a day its sport isn't allowed;
   - at most 2 sessions a day and one per sport (a brick run counts as the run), calendar sessions included;
-  - at most one hard or long session a day (a brick's ride and run count as one);
+  - at most one hard or long session a day (a brick's ride and run count as one), with one exception
+    (`plan_tri.WeekSpec.swim_share`): when no layout fits otherwise, before a session steps down or drops, a long
+    swim may share its day with one bike or run quality session (an aerobic swim and a land session of the other
+    D5 group, the day's two sessions), never with a long ride or run, a brick, a quality swim or a hard calendar
+    session;
   - D5: hard or long run and bike days are never adjacent, and hard or long swims are never adjacent to each
     other;
   - no hard session the day before or after a brick;
   - the one exception, in a triathlon only (`plan_tri.WeekSpec.long_pair`): the long ride, with the brick when
     the brick is on the long ride's day, and the long run may be on adjacent days, the triathlete's weekend
-    block (a big ride, then a long run on tired legs, as most triathlon plans put them). Each of the two days
+    block (a big ride, then a long run on tired legs, as most triathlon plans put them). Only in that order: the
+    long run on the day after the long ride, never the day before it (a long run, then a long ride with its brick
+    run the next day, is two days of running load in a row; the layout, the overrides and the invariant
+    `no_adjacent_hard` all refuse it). Each of the two days
     holds that long session as its only hard one; a quality session, a long swim, a brick on a day of its own
     and a hard calendar session keep D5 and the brick rule, and the day before the long ride and the day after
     the long run stay free of hard land sessions.
@@ -435,11 +448,22 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   So with the defaults (rest days Monday and Friday, the long ride Saturday, the long run Sunday) a triathlon
   week is: the long ride Saturday (with the brick run in build and peak weeks), the long run Sunday, the quality
   ride Tuesday, the quality run Thursday, and the quality swim on a swim day with no hard session (else it steps
-  down, warning `quality_reduced`). The rest days stay the plans' usual Monday and Friday: it was the spacing,
+  down, warning `quality_reduced`). With a long swim (olympic, 70.3 and full) and the default swim days (Tuesday,
+  Thursday and the weekend) the long swim goes Tuesday with the quality ride (`swim_share`) and the quality swim
+  steps down; before that exception the long swim took Tuesday or Thursday and the quality run stepped down in
+  every week that was not a brick week (a 70.3 or full had no quality run at all). In a brick week the runs have
+  no quality session, so the long swim keeps a day of its own and the quality swim its day. The rest days stay the plans' usual Monday and Friday: it was the spacing,
   not the rest days, that pushed the long run off Sunday (with Monday alone as a rest day it still landed on
   Tuesday). Before this exception the long run usually went to Tuesday, and one land quality session a week did
   not fit. A plan of several sports that is not a triathlon (a run race with rides, `plan_sports`) keeps D5 with
-  no exception. In a week with calendar sessions where nothing fits, the layout drops one long session
+  no exception, and its race's own sport comes first (`plan_tri.WeekSpec.first`): its long session on its own
+  day (the long run on Sunday or `long_run_day`, the long ride on Saturday or `long_ride_day`, the long swim on
+  Sunday or `long_swim_day`) and its quality sessions are placed before the supporting sports' sessions, which
+  yield first: their defaulted quality sessions step down, then their long sessions drop for the week (warning
+  `long_dropped`). Only then do the race's own defaulted quality sessions step down, and only after that does
+  its long session take another day. So a marathon with `plan_sports` `run,bike` and the default days keeps the
+  runs of the run plan alone (the long run Sunday, the quality runs Tuesday and Thursday) and rides easy; the
+  long ride comes back in the weeks with room (a deload's one quality run leaves a day for it). In a week with calendar sessions where nothing fits, the layout drops one long session
   (swim, then run, then bike; then all of them; warning `long_dropped`). Otherwise the plan fails plainly with
   `no_week_layout` and the session that could not be placed. The search stops after 20,000 placements; for 7
   days, 3 sports and up to 2 quality sessions each the worst case tries 499 placements (about 8 ms on a laptop;
@@ -465,7 +489,8 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
 - **Feasibility.** The weeks to the race against the preset's minimum (fail); a new sport is a warning
   (`base_min`).
 - **Invariants.** Plan-wide: `one_session_per_sport_per_day`, `max_sessions_per_day` (2, calendar sessions
-  included), `one_hard_per_day` (a brick is one), `brick_shape` (a brick run on a day with a ride, the day's only
+  included), `one_hard_per_day` (a brick is one; a long swim with one bike or run quality session is the
+  `swim_share` day), `brick_shape` (a brick run on a day with a ride, the day's only
   run), `one_run_per_day` (a brick run counts), `slot_matches_sport` (each key's slot is its sport's),
   `no_adjacent_hard` (D5 across the sports, and nothing hard next to a brick, but a triathlon's long ride and
   long run as above) and `acwr_cap`; then each sport's
@@ -495,8 +520,9 @@ around (`b_race_other_sport`).
   session of any sport the day before or after; a run B race still leaves room for an easy swim that day, D5).
   In a B week where nothing fits, the layout drops the long session of a sport the race shapes first (then any,
   two, all; warning `long_dropped`, "B race week"). A triathlon's long ride and long run may still be on
-  adjacent days outside the window (`long_pair`, never next to the B race itself: it is a calendar session), in
-  either order (G16's week after the race: the long run Friday, the long ride Saturday).
+  adjacent days outside the window (`long_pair`, never next to the B race itself: it is a calendar session), the
+  ride first as in every week (G16's week after the race: the window keeps Monday to Thursday easy, so the long
+  run goes Friday and the long ride Sunday, not Saturday).
 - **One B race session.** The answer has one session per B race (key slot `-b`, role `b_race`, its kind as the
   structure), `b_races` with each window, and `acwr.b_races` with its minutes and load.
 - **Load.** The combined cap counts each B race at its estimated minutes x the all-sport load per minute, as a
@@ -539,7 +565,11 @@ review and the Garmin writes handle each sport's sessions as in a plan of one sp
 weekly review counts its km in the run's week). A rebuild keeps the week grid of the first build (`born`), not
 the stored history and basis: an accepted review cut and a B race that has passed (its recovery days and the
 limit on the first long session after it) are not carried into a rebuild yet, as they are in a plan of one
-sport.
+sport. In a rebuild's current week the layout has only the days after today: it holds what still fits there,
+every quality count may step down and any long session drop (in the ladder's order, then two, then all;
+warnings `quality_reduced` and `long_dropped`, "this week ..."), so a rebuild on a Thursday to Saturday never
+fails for want of days. Its easy sessions still follow each sport's planner (the runs and rides plan the whole
+current week, the swims the days after today), as before.
 
 ### Weekly review and what-if in every sport
 
@@ -1312,6 +1342,8 @@ long ride Saturday and the long run Sunday, an olympic triathlon B race on Sunda
 `rest 2028-04-04` without a sport. The B race skips the deload before it (week 20), its week (21) holds strides
 runs and easy rides and swims (no long session, no quality, nothing hard on the Saturday before or the Monday
 after), the long ride and run the weekend before are held at 95 minutes and 13.3 km (rule 7), the recovery week
-(22) keeps Monday to Thursday easy and has its first long run on Friday and long ride on Saturday at their
-after-race limits; the override drops week 19's Tuesday easy ride and long swim (307 to 257 minutes, 4600 to
-2800 m), and week 20 still grows from week 19 as built.
+(22) keeps Monday to Thursday easy and has its first long run on Friday and long ride on Sunday at their
+after-race limits (a long run the day before the long ride is never paired); the override drops week 19's Tuesday easy ride and long swim (307 to 257 minutes, 4600 to
+2800 m), and week 20 still grows from week 19 as built. Its base weeks hold the long swim with Tuesday's
+quality ride (`swim_share`) and, from week 6, a quality run on Thursday; the quality swim steps down there (13
+weeks, `quality_reduced`).

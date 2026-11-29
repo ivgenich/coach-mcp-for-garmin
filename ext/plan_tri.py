@@ -146,7 +146,7 @@ def parse_legs(text: str) -> Legs:
             values.append(float(p))
         except ValueError:
             raise TriInputError(_LEGS_TEXT) from None
-    swim, bike, run = (v * 1000.0 for v in values)
+    swim, bike, run = (round(v * 1000.0, 1) for v in values)   # 1.001 km is 1001.0 m, not 1000.9999999999999
     return validate_legs(Legs(Meters(swim), Meters(bike), Meters(run)))
 
 
@@ -362,7 +362,12 @@ class WeekSpec:
     fixed: calendar sessions; those on the day before or after the week count only toward the spacing.
     long_pair: the long ride (with its brick when the brick is on the long ride's day) and the long run may be on
     adjacent days, a triathlon's weekend (Saturday's long ride, Sunday's long run): the one exception to D5 and
-    the brick rule, never for a quality session, a brick on a day of its own or a calendar session."""
+    the brick rule, never for a quality session, a brick on a day of its own or a calendar session. first: the
+    sport whose long session and quality sessions the search places before the other sports' (another plan of
+    several sports: the race's own sport); None: the long ride, long run and long swim, then the bike, run and
+    swim quality sessions. swim_share: a long swim may share its day with one bike or run quality session (the
+    other D5 group: an aerobic swim and a land session, the day's two sessions), never with a long ride or run, a
+    brick, a quality swim or a calendar session; one hard session a day otherwise."""
     week_start: dt.date
     sports: Tuple[str, ...]
     quality: Mapping[str, int] = dataclasses.field(default_factory=dict)
@@ -374,6 +379,8 @@ class WeekSpec:
     allowed_days: Mapping[str, Tuple[int, ...]] = dataclasses.field(default_factory=dict)
     fixed: Tuple[FixedSession, ...] = ()
     long_pair: bool = False
+    first: Optional[str] = None
+    swim_share: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -441,12 +448,14 @@ def _validate_spec(spec: WeekSpec) -> None:
             raise ValueError("plan_tri: allowed_days are weekdays 0-6 of a planned sport")
     if not all(day_ok(d) for d in spec.rest_days):
         raise ValueError("plan_tri: rest_days are weekdays 0-6")
-    if not isinstance(spec.long_pair, bool):
-        raise ValueError("plan_tri: long_pair is true or false")
+    if not isinstance(spec.long_pair, bool) or not isinstance(spec.swim_share, bool):
+        raise ValueError("plan_tri: long_pair and swim_share are true or false")
     if spec.brick_day is not None and not day_ok(spec.brick_day):
         raise ValueError("plan_tri: brick_day is a weekday 0-6")
     if spec.brick and not {"bike", "run"} <= set(spec.sports):
         raise ValueError("plan_tri: a brick needs bike and run planned")
+    if spec.first is not None and spec.first not in spec.sports:
+        raise ValueError("plan_tri: first must be a planned sport")
     for f in spec.fixed:
         if f.sport not in TRI_SPORTS + ("other",):
             raise ValueError("plan_tri: a fixed session's sport is swim, bike, run or other")
@@ -464,6 +473,7 @@ class _Day:
     sports: Set[str] = dataclasses.field(default_factory=set)   # run, bike, swim (a brick run is "run")
     hard: Set[str] = dataclasses.field(default_factory=set)     # its hard sessions' groups (land, water, other, brick)
     long: Optional[str] = None   # the sport of the planned long ride (its brick too) or long run there
+    planned: List["_Item"] = dataclasses.field(default_factory=list)   # the search's sessions placed there
 
 
 def _calendar(spec: WeekSpec) -> Dict[int, _Day]:
@@ -500,9 +510,11 @@ class _Item:
 def _items(spec: WeekSpec) -> List[_Item]:
     """The sessions to place, in the search's fixed order: the long ride (with the brick when the brick has no
     day of its own), the brick on its own day, the long run, the long swim, then the quality sessions of bike,
-    run and swim."""
+    run and swim; with `first`, that sport's long session and quality sessions first, then the others' in that
+    order."""
     longs = spec.sports if spec.long_sports is None else spec.long_sports
     items: List[_Item] = []
+    lead = (spec.first,) if spec.first is not None else ()
 
     def long_days(sport: str) -> Tuple[int, ...]:
         if sport in spec.long_day:
@@ -521,7 +533,14 @@ def _items(spec: WeekSpec) -> List[_Item]:
     for sport in ("run", "swim"):
         if sport in longs:
             items.append(_Item(sport, "long", long_days(sport)))
-    for sport in ("bike", "run", "swim"):
+    later: List[_Item] = []
+    if lead:   # the first sport's long session and quality sessions, then the others' long sessions
+        later = [it for it in items if it.sport not in lead]
+        items = [it for it in items if it.sport in lead]
+    for sport in lead + tuple(x for x in ("bike", "run", "swim") if x not in lead):
+        if sport not in lead and later:
+            items += later
+            later = []
         prev = -1
         for _ in range(int(spec.quality.get(sport, 0))):
             items.append(_Item(sport, "quality", tuple(_WEEK), after=prev))
@@ -539,12 +558,12 @@ def _fits(item: _Item, d: int, days: Mapping[int, _Day], spec: WeekSpec, max_per
         return False
     if day.sessions + need > max_per_day or any(s in day.sports for s in sports):
         return False
-    if day.hard:   # one hard session a day (the brick's ride and run are one)
+    if day.hard and not (spec.swim_share and _shares(item, day)):   # one hard session a day (a brick is one)
         return False
     group = _group(item.sport)
     for n in (d - 1, d + 1):
         nh = days[n].hard
-        if not nh or _long_pair(spec, item, days[n]):
+        if not nh or _long_pair(spec, item, days[n], n > d):
             continue
         if brick or "brick" in nh:   # no other hard session the day before or after a brick
             return False
@@ -553,12 +572,37 @@ def _fits(item: _Item, d: int, days: Mapping[int, _Day], spec: WeekSpec, max_per
     return True
 
 
-def _long_pair(spec: WeekSpec, item: _Item, near: _Day) -> bool:
-    """True when `item` and the planned session on the next day are the long ride and the long run of a spec
-    with long_pair (one hard session a day: that long session is the day's only hard one)."""
+def _long_pair(spec: WeekSpec, item: _Item, near: _Day, near_after: bool) -> bool:
+    """True when `item` and the planned session on the neighbouring day are the long ride, then the long run on
+    the day after, of a spec with long_pair (one hard session a day: that long session is the day's only hard
+    one). Never the other way round: a long run the day before the long ride (and its brick run) is two days of
+    running load in a row."""
     if not spec.long_pair or item.kind not in ("long", "long+brick") or near.long is None:
         return False
-    return {item.sport, near.long} == {"bike", "run"}
+    ride, run = (item.sport, near.long) if near_after else (near.long, item.sport)
+    return (ride, run) == ("bike", "run")
+
+
+def _swim_share_pair(kinds: Iterable[Tuple[str, str]]) -> bool:
+    """True when (sport, kind) of a day's two planned hard sessions are a long swim and one bike or run quality
+    session (WeekSpec.swim_share)."""
+    pair = sorted(kinds)
+    return (len(pair) == 2 and ("swim", "long") in pair
+            and any(k == "quality" and sp in ("bike", "run") for sp, k in pair))
+
+
+def _shares(item: _Item, day: _Day) -> bool:
+    """True when `item` may join the one planned session of `day` under swim_share (the day holds nothing else
+    hard: no calendar session, so its hard groups are that session's)."""
+    if len(day.planned) != 1:
+        return False
+    other = day.planned[0]
+    return day.hard == {_group(other.sport)} and _swim_share_pair([(item.sport, item.kind),
+                                                                  (other.sport, other.kind)])
+
+
+def _hard_of(item: _Item) -> str:
+    return "brick" if item.kind in ("brick", "long+brick") else _group(item.sport) or "other"
 
 
 def _place(item: _Item, d: int, days: Dict[int, _Day]) -> None:
@@ -568,11 +612,11 @@ def _place(item: _Item, d: int, days: Dict[int, _Day]) -> None:
     if item.kind in ("brick", "long+brick"):
         day.sessions += 2
         day.sports |= {"bike", "run"}
-        day.hard = {"brick"}
     else:
         day.sessions += 1
         day.sports.add(item.sport)
-        day.hard = {_group(item.sport) or "other"}
+    day.planned.append(item)
+    day.hard = {_hard_of(x) for x in day.planned}
 
 
 def _unplace(item: _Item, d: int, days: Dict[int, _Day]) -> None:
@@ -583,8 +627,10 @@ def _unplace(item: _Item, d: int, days: Dict[int, _Day]) -> None:
     else:
         day.sessions -= 1
         day.sports.discard(item.sport)
-    day.hard = set()
-    day.long = None
+    day.planned.remove(item)
+    day.hard = {_hard_of(x) for x in day.planned}
+    day.long = next((x.sport for x in day.planned if x.kind in ("long", "long+brick")
+                     and x.sport in ("bike", "run")), None)
 
 
 def _layout_of(items: Sequence[_Item], chosen: Sequence[int]) -> WeekLayout:
@@ -719,6 +765,7 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
             problems.append("brick not on brick_day (or the long ride's day)")
     # day table: (sport, hard group or None, is_planned) per day -1..7
     table: Dict[int, List[Tuple[str, Optional[str], bool]]] = {d: [] for d in range(-1, 8)}
+    kinds: Dict[int, List[Tuple[str, str]]] = {d: [] for d in range(-1, 8)}   # the planned (sport, kind)
     for f in spec.fixed:
         d = (f.date - spec.week_start).days
         if d in table:
@@ -732,6 +779,7 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
         hard = "brick" if kind in ("brick", "brick_ride") or (kind == "long" and d == layout.brick_day
                                                                 and sport == "bike") else _group(sport)
         table[d].append((sport, hard, True))
+        kinds[d].append((sport, kind))
     # Calendar facts alone are never a problem of the layout: a day is checked when it holds a planned
     # session, a pair of days when a planned hard session takes part in the clash.
     rest = set(spec.rest_days)
@@ -754,15 +802,17 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
         if len(spts) != len(set(spts)):
             problems.append(f"{name}: two sessions of one sport")
         hard_count = sum(1 for _, h, _ in entries if h is not None and h != "brick")
-        if hard_count + (1 if "brick" in every[d] else 0) > 1:
+        shared = (spec.swim_share and hard_count == 2 and all(p for _, h, p in entries if h is not None)
+                  and _swim_share_pair(kinds[d]))
+        if hard_count + (1 if "brick" in every[d] else 0) > 1 and not shared:
             problems.append(f"{name}: more than one hard session")
 
     # long_pair: the long ride's day (with its brick) and the long run's day may be adjacent when each holds its
     # long session as its only hard session and no calendar session there is hard
     long_at = {sport: d for sport, d in layout.long_days.items() if sport in ("bike", "run")}
 
-    def paired(a: int, b: int) -> bool:
-        if not spec.long_pair or len(long_at) != 2 or {a, b} != set(long_at.values()):
+    def paired(a: int, b: int) -> bool:   # the long ride on a, the long run on b (the day after)
+        if not spec.long_pair or len(long_at) != 2 or (long_at["bike"], long_at["run"]) != (a, b):
             return False
         return all(sum(1 for _, h, p in table[x] if h is not None and p) == (2 if x == layout.brick_day else 1)
                    and not any(h is not None and not p for _, h, p in table[x]) for x in (a, b))

@@ -10,6 +10,7 @@ import dataclasses
 import datetime as dt
 import itertools
 import math
+import sys
 import time
 import unittest
 from typing import Dict, List, Optional
@@ -72,6 +73,8 @@ class ParseLegs(unittest.TestCase):
         self.assertEqual(tri.parse_legs("1.9,90,21.1"), tri.Legs(Meters(1900.0), Meters(90000.0), Meters(21100.0)))
         self.assertEqual(tri.parse_legs(" 0.75 , 20 , 5 "), tri.TRI_PRESETS["sprint"].legs)
         self.assertEqual(tri.parse_legs("3.8,180,42.195").run_m, 42195.0)
+        # whole metres stay whole (km x 1000 in binary floating point: 1.001 -> 1000.9999999999999 before)
+        self.assertEqual(tri.parse_legs("0.2,5,1.001"), tri.Legs(Meters(200.0), Meters(5000.0), Meters(1001.0)))
 
     def test_bad_shapes_have_one_plain_text(self):
         for text in ("", "1.9,90", "1.9,90,21.1,5", "1.9,,21.1", "a,b,c", "-1.9,90,21.1", "1e3,90,21.1",
@@ -237,6 +240,36 @@ class Layout(unittest.TestCase):
         self.assertEqual(dict(layout.long_days), {"bike": MON, "run": SUN})
         layout = self.check(tri.WeekSpec(W, ("run",), quality={"run": 2}))
         self.assertEqual((layout.long_days["run"], layout.quality_days["run"]), (SUN, (MON, WED)))
+
+    def test_a_long_swim_may_share_a_land_quality_day(self):
+        # the default triathlon week: swims Tuesday, Thursday and the weekend, rest Monday and Friday
+        spec = tri.WeekSpec(W, SPORTS3, quality={"bike": 1, "run": 1}, rest_days=(MON, FRI),
+                            allowed_days={"swim": (TUE, THU, SAT, SUN)}, long_pair=True)
+        self.assertIsNone(tri.week_layout_candidates(spec).layout)   # one hard session a day: no room
+        shared = dataclasses.replace(spec, swim_share=True)
+        layout = self.check(shared)
+        self.assertEqual(dict(layout.long_days), {"bike": SAT, "run": SUN, "swim": TUE})
+        self.assertEqual(dict(layout.quality_days), {"bike": (TUE,), "run": (THU,)})
+        self.assertNotEqual(tri.layout_problems(spec, layout), [])   # only with swim_share
+        # never a quality swim, a long ride or run, or a calendar session beside the long swim
+        swim_q = dataclasses.replace(shared, quality={"swim": 1, "bike": 1, "run": 1})
+        result = tri.week_layout_candidates(swim_q)
+        self.assertIsNone(result.layout, result.reason)
+        busy = dataclasses.replace(shared, fixed=(tri.FixedSession(W + dt.timedelta(days=TUE), "other", True),
+                                                   tri.FixedSession(W + dt.timedelta(days=THU), "other", True)))
+        self.assertIsNone(tri.week_layout_candidates(busy).layout)
+
+    def test_first_places_one_sport_before_the_others(self):
+        # a run race with rides: the run's long session and quality sessions take their days first
+        spec = tri.WeekSpec(W, ("bike", "run"), quality={"run": 1}, rest_days=(MON, FRI), first="run")
+        layout = self.check(spec)
+        self.assertEqual(dict(layout.long_days), {"run": SUN, "bike": THU})
+        self.assertEqual(dict(layout.quality_days), {"run": (TUE,)})
+        plain = self.check(dataclasses.replace(spec, first=None))   # the long ride takes Saturday first
+        self.assertEqual((dict(plain.long_days), dict(plain.quality_days)), ({"bike": SAT, "run": TUE},
+                                                                             {"run": (THU,)}))
+        with self.assertRaises(ValueError):
+            tri.week_layout_candidates(dataclasses.replace(spec, first="swim"))
 
     def test_swims_only_against_swims(self):
         layout = self.check(tri.WeekSpec(W, ("swim", "run"), quality={"swim": 2, "run": 2},
@@ -407,21 +440,34 @@ class LongPair(unittest.TestCase):
 
 class LayoutSpeed(unittest.TestCase):
     """The search is bounded (RULES layout max_nodes) and fast: every spec of 7 days x 3 sports with up to 2
-    quality sessions each, a brick or none, and the long sessions, worst case under 50 ms."""
+    quality sessions each, a brick or none, and the long sessions, worst case 499 placements and under 50 ms.
+
+    The placements are the exact, machine-independent measure (a real slowdown of the search shows there
+    first); the wall clock takes each case's best of 3 runs, so a busy shared runner's one slow run does not
+    count, and allows 5x under a tracer (coverage, a debugger), which slows every Python line alike."""
+
+    WORST_NODES = 499      # the docs' worst case ("Week layout"): more means the search itself got slower
+    BOUND_S = 0.050
 
     def test_worst_case_under_50_ms(self):
+        traced = sys.gettrace() is not None or "coverage" in sys.modules
+        bound = self.BOUND_S * (5 if traced else 1)
         worst, worst_nodes = 0.0, 0
         for qs in itertools.product(range(3), repeat=3):
             for brick in (False, True):
                 spec = tri.WeekSpec(W, SPORTS3, quality=dict(zip(SPORTS3, qs)), brick=brick)
-                start = time.perf_counter()
-                result = tri.week_layout_candidates(spec)
-                worst = max(worst, time.perf_counter() - start)
+                best = math.inf
+                for _ in range(3):
+                    start = time.perf_counter()
+                    result = tri.week_layout_candidates(spec)
+                    best = min(best, time.perf_counter() - start)
+                worst = max(worst, best)
                 worst_nodes = max(worst_nodes, result.nodes)
                 if result.layout is not None:
                     self.assertEqual(tri.layout_problems(spec, result.layout), [])
-        self.assertLess(worst, 0.050)
+        self.assertLessEqual(worst_nodes, self.WORST_NODES)
         self.assertLess(worst_nodes, tri.RULES["triathlon"]["layout"]["max_nodes"])
+        self.assertLess(worst, bound, f"worst case {worst:.4f} s (best of 3), traced={traced}")
 
 
 if __name__ == "__main__":
