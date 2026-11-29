@@ -212,7 +212,8 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     `distance_km`; such a leg follows a 20 km ride's rules. Legs in km stay whole metres (`1.001` was
     1000.9999999999999 m).
   - A stored multisport plan previewed again (`plan_preview` with `plan_id`) failed `one_run_per_day` on its
-    legal swim+run and ride+brick days (every session counted as a run), so no commit token; and on a Thursday
+    legal swim+run and ride+brick days, and on a swim B race day that also holds a run (every session counted
+    as a run; a B race now counts as one only when it is a run or a triathlon), so no commit token; and on a Thursday
     to Saturday it failed with `no_week_layout` ("Invalid input"). The current week now plans what still fits
     after today (warnings `quality_reduced` and `long_dropped`, "this week").
   - The combined load cap could cut a long run under the run's own floor (a 10K's 6 km long run to 3.6 km, under

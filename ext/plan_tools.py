@@ -36,6 +36,7 @@ import daily_status as ds
 import plan_bike as pb
 import plan_dto
 import plan_engine as pe
+import plan_sports as sp
 import plan_swim
 import plan_tri
 import plan_store as ps
@@ -1053,9 +1054,10 @@ def build_rebuilt(inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any) -> Dict[
 
 def check_final_days(answer: Dict[str, Any]) -> None:
     """one_run_per_day once more on a rebuilt version as it will be stored (its history included): a session key
-    twice, a day with two runs (a run session: no sport or sport run, or the run of a brick, "-brick") or a day
-    with more than ps.MAX_SESSIONS_PER_DAY sessions fails the invariant, so the preview gets no commit token. A
-    swim or ride beside the day's run is legal in a plan of several sports."""
+    twice, a day with two runs (a run session: no sport or sport run, or the run of a brick, "-brick"; a B race
+    when it is a run or a triathlon, plan_sports.b_race_sport) or a day with more than ps.MAX_SESSIONS_PER_DAY
+    sessions fails the invariant, so the preview gets no commit token. A swim or ride beside the day's run is legal
+    in a plan of several sports, a swim or bike B race too."""
     keys: Dict[str, int] = {}
     runs: Dict[str, int] = {}
     days: Dict[str, int] = {}
@@ -1063,7 +1065,11 @@ def check_final_days(answer: Dict[str, Any]) -> None:
         key, day = str(s.get("key")), str(s.get("date"))
         keys[key] = keys.get(key, 0) + 1
         days[day] = days.get(day, 0) + 1
-        if s.get("sport") in (None, "run") or key.endswith("-brick"):
+        if s.get("role") == "b_race" or sp.key_slot(key) == "b":
+            run = sp.b_race_sport(s) in ("run", "tri")
+        else:
+            run = s.get("sport") in (None, "run") or key.endswith("-brick")
+        if run:
             runs[day] = runs.get(day, 0) + 1
     problems = ([f"{d}: {n} runs" for d, n in sorted(runs.items()) if n > 1]
                 + [f"{d}: {n} sessions" for d, n in sorted(days.items()) if n > ps.MAX_SESSIONS_PER_DAY]

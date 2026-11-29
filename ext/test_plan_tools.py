@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import dataclasses
 import datetime as dt
 import json
 import threading
@@ -648,6 +649,38 @@ class FinalDays(unittest.TestCase):
                 a = self.answer(*sessions)
                 self.assertIn(detail, self.failed(a).get("one_run_per_day", ""))
                 self.assertFalse(a["invariants"]["ok"])
+
+    def test_a_b_race_counts_as_a_run_only_for_a_run_or_a_triathlon(self):
+        # Re-review 1.2.0 RR-RUN-4/MS-2/TOOLS-1: a B race session is stored with no "sport" (its kind in
+        # "structure"), and a swim B race day that also holds the easy run counted as 2 runs
+        for kind in pe.B_RACE_KINDS:
+            with self.subTest(kind=kind):
+                a = self.answer(("20270206-b", {"role": "b_race", "structure": kind}),
+                                ("20270206-run", {"role": "easy"}))
+                runs = "2027-02-06: 2 runs" in self.failed(a).get("one_run_per_day", "")
+                self.assertEqual(runs, kind == "run" or kind.startswith("tri_"))
+        a = self.answer(("20270206-b", {"role": "b_race", "structure": "bike"}),
+                        ("20270206-swim", {"sport": "swim", "role": "easy"}))
+        self.assertEqual(self.failed(a), {})
+
+    def test_a_rebuilt_plan_with_a_swim_b_race_keeps_its_token(self):
+        # the repro: a half with swims and a swim B race on a run day, rebuilt a week later
+        inputs = pe.PlanInputs(race_date=dt.date(2027, 4, 18), race_distance="half", run_days=(1, 2, 3, 5, 6),
+                               rest_days=(0, 4), long_run_day=6, b_races=(pe.BRace(dt.date(2027, 2, 6), "swim"),),
+                               plan_sports=("run", "swim"))
+        today = dt.date(2026, 11, 25)
+        snap = pe.Snapshot(today=today, week_m=(pe.Meters(40000.0),) * 8, week_runs=(5,) * 8,
+                           longest_run_8w_m=pe.Meters(14000.0), lt_speed_mps=pe.MetersPerSecond(3.4),
+                           prediction_s=(("half", 6300),))
+        plan = pt.build_rebuilt(inputs, snap, None)
+        prior = pe.plan_answer(plan)
+        prior["basis"] = pe.plan_basis(plan)
+        day = sorted(s["key"] for w in prior["weeks"] for s in w["sessions"] if s["date"] == "2027-02-06")
+        self.assertEqual(day, ["20270206-b", "20270206-run"])
+        again = pe.plan_answer(pt.build_rebuilt(inputs, dataclasses.replace(snap, today=dt.date(2026, 12, 2)),
+                                                prior))
+        pt.check_final_days(again)
+        self.assertTrue(again["invariants"]["ok"], again["invariants"])
 
     def test_a_rebuilt_triathlon_plan_keeps_its_token(self):
         import plan_multi as pm   # the repro of TW-1: a stored 70.3 plan rebuilt the next day

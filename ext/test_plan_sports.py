@@ -150,6 +150,17 @@ class SessionSportHelper(unittest.TestCase):
         self.assertEqual(sp.session_sport({"key": "20261206-swim"}, by_slot=False), "run")
         self.assertEqual(sp.session_sport({"key": "20261206-run"}, "bike"), "bike")
 
+    def test_b_race_sport_by_its_kind(self):
+        # every engine kind is mapped, with the sports it is raced in (a triathlon: "tri")
+        self.assertEqual(set(sp.B_RACE_KIND_SPORT), set(pe.B_RACE_KINDS))
+        for kind, sports in pe.B_RACE_SPORTS.items():
+            with self.subTest(kind=kind):
+                want = "tri" if len(sports) > 1 else sports[0]
+                self.assertEqual(sp.b_race_sport({"key": "20270206-b", "role": "b_race", "structure": kind}), want)
+        self.assertEqual(sp.b_race_sport({"key": "20270206-b", "structure": "swim", "sport": "bike"}), "bike")
+        self.assertEqual(sp.b_race_sport({"key": "20270206-b"}), "run")
+        self.assertEqual(sp.b_race_sport({"key": "20270206-b", "structure": "rowing"}), "run")
+
 
 if __name__ == "__main__":
     unittest.main()
