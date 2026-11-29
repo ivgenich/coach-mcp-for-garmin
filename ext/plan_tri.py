@@ -559,7 +559,7 @@ def _fits(item: _Item, d: int, days: Mapping[int, _Day], spec: WeekSpec, max_per
     group = _group(item.sport)
     for n in (d - 1, d + 1):
         nh = days[n].hard
-        if not nh or _long_pair(spec, item, days[n]):
+        if not nh or _long_pair(spec, item, days[n], n > d):
             continue
         if brick or "brick" in nh:   # no other hard session the day before or after a brick
             return False
@@ -568,12 +568,15 @@ def _fits(item: _Item, d: int, days: Mapping[int, _Day], spec: WeekSpec, max_per
     return True
 
 
-def _long_pair(spec: WeekSpec, item: _Item, near: _Day) -> bool:
-    """True when `item` and the planned session on the next day are the long ride and the long run of a spec
-    with long_pair (one hard session a day: that long session is the day's only hard one)."""
+def _long_pair(spec: WeekSpec, item: _Item, near: _Day, near_after: bool) -> bool:
+    """True when `item` and the planned session on the neighbouring day are the long ride, then the long run on
+    the day after, of a spec with long_pair (one hard session a day: that long session is the day's only hard
+    one). Never the other way round: a long run the day before the long ride (and its brick run) is two days of
+    running load in a row."""
     if not spec.long_pair or item.kind not in ("long", "long+brick") or near.long is None:
         return False
-    return {item.sport, near.long} == {"bike", "run"}
+    ride, run = (item.sport, near.long) if near_after else (near.long, item.sport)
+    return (ride, run) == ("bike", "run")
 
 
 def _place(item: _Item, d: int, days: Dict[int, _Day]) -> None:
@@ -776,8 +779,8 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
     # long session as its only hard session and no calendar session there is hard
     long_at = {sport: d for sport, d in layout.long_days.items() if sport in ("bike", "run")}
 
-    def paired(a: int, b: int) -> bool:
-        if not spec.long_pair or len(long_at) != 2 or {a, b} != set(long_at.values()):
+    def paired(a: int, b: int) -> bool:   # the long ride on a, the long run on b (the day after)
+        if not spec.long_pair or len(long_at) != 2 or (long_at["bike"], long_at["run"]) != (a, b):
             return False
         return all(sum(1 for _, h, p in table[x] if h is not None and p) == (2 if x == layout.brick_day else 1)
                    and not any(h is not None and not p for _, h, p in table[x]) for x in (a, b))

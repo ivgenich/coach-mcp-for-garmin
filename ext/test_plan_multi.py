@@ -343,8 +343,8 @@ class TriathlonWeekend(unittest.TestCase):
 
     def test_the_pair_with_a_b_race_and_an_override(self):
         """G16 (1.2): the override's week keeps Saturday's long ride and Sunday's long run; the week after the B
-        race (its window keeps Monday to Thursday easy, swims never on Friday) pairs Friday's long run with
-        Saturday's long ride, and the plan-wide spacing rule accepts both pairs."""
+        race (its window keeps Monday to Thursday easy, swims never on Friday) has Friday's long run and Sunday's
+        long ride: never the long run the day before the long ride (the pair is a ride, then a run)."""
         plan = build("G16", what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         self.assertIn("no_adjacent_hard", plan["invariants"]["checked"])
@@ -357,7 +357,7 @@ class TriathlonWeekend(unittest.TestCase):
         self.assertEqual(plan["overrides"]["applied"], [{"kind": "rest", "date": "2028-04-04"}])
         self.assertEqual(longs(weeks["2028-04-03"]), {"bike": 5, "run": 6})
         self.assertEqual(weeks["2028-04-24"]["kind"], "b_race")
-        self.assertEqual(longs(weeks["2028-04-24"]), {"run": 4, "bike": 5})
+        self.assertEqual(longs(weeks["2028-04-24"]), {"run": 4, "bike": 6})
 
     def test_another_multisport_plan_keeps_d5(self):
         inputs = pe.PlanInputs(race_date=D(2028, 4, 23), race_distance="half", plan_sports=("run", "bike"))
@@ -732,6 +732,30 @@ class ReviewRepros120(unittest.TestCase):
 
         self.assertTrue(b["invariants"]["ok"], b["invariants"]["failed"])
         self.assertEqual(rides(b), rides(a))
+
+    def test_the_long_pair_is_a_ride_then_a_run(self):
+        # F3: the long ride and the long run on adjacent days only as the ride, then the run the day after. Before,
+        # either order passed the layout and the invariant: a 70.3 with Tuesday's rest got Friday's long run, then
+        # Saturday's 3 h long ride (with its brick run in build weeks), two days of running load in a row.
+        snap = pm.sample_snapshot(D(2026, 11, 25), [35, 38, 36, 40, 37, 39, 38, 40], [6] * 8, [6000] * 8)
+        for rest in ((1,), (0, 2), (3,)):
+            with self.subTest(rest=rest):
+                inputs = pe.PlanInputs(race_date=D(2027, 6, 27), sport="tri", race_distance="70.3", tri_preset="70.3",
+                                       rest_days=rest, run_days=tuple(d for d in range(7) if d not in rest))
+                plan = pe.build_plan(inputs, snap, what_if_runs=False)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                longs = {(D.fromisoformat(s["date"]), s.get("sport", "run")) for s in sessions(plan)
+                         if s["role"] == "long"}
+                for day, sport in longs:
+                    if sport == "run":
+                        self.assertNotIn((day + dt.timedelta(days=1), "bike"), longs, day)
+        fri, sat = D(2028, 1, 7), D(2028, 1, 8)
+        run = pe.Session(pe.session_key(fri), fri, "long", pe.Meters(18000.0), ())
+        ride = pb.make_ride(pe.session_key(sat, "bike"), sat, "long", 10800.0)
+        self.assertEqual(pm._long_pairs(GOLDEN["G13"]["inputs"], [run, ride], {}), set())
+        spec = plan_tri.WeekSpec(D(2028, 1, 3), ("bike", "run"), long_pair=True)
+        self.assertNotEqual(plan_tri.layout_problems(spec, plan_tri.WeekLayout({"run": 4, "bike": 5}, {}, None)), [])
+        self.assertEqual(plan_tri.layout_problems(spec, plan_tri.WeekLayout({"bike": 5, "run": 6}, {}, None)), [])
 
     def test_a_stored_plan_rebuilt_late_in_the_week(self):
         # TW-2: a stored multisport plan rebuilt on Thursday to Saturday plans what still fits in the days left

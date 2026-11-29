@@ -153,7 +153,7 @@
     ]
    }
   ],
-  "content_hash": "8316014a6fab67d84af7b2b5dc3ee45b2924f603745a719d810cf8edd6e5b9ae",
+  "content_hash": "1f571784fe827fbbdc009f5a1f96b531ce5c8e73416b207fc7188ce2962fb905",
   "feasibility": {
    "checks": [
     {
@@ -7837,9 +7837,9 @@
       "weekday": "fri"
      },
      {
-      "date": "2028-04-29",
+      "date": "2028-04-30",
       "hard_or_long": false,
-      "key": "20280429-run",
+      "key": "20280430-run",
       "km": 9.1,
       "minutes": 61,
       "pace": "6:15-7:09",
@@ -7856,12 +7856,12 @@
        }
       ],
       "structure": "9.1 km easy at 6:15-7:09/km",
-      "weekday": "sat"
+      "weekday": "sun"
      },
      {
-      "date": "2028-04-29",
+      "date": "2028-04-30",
       "hard_or_long": true,
-      "key": "20280429-bike",
+      "key": "20280430-bike",
       "km": null,
       "minutes": 100,
       "pace": null,
@@ -7879,7 +7879,7 @@
       ],
       "structure": "100 min long at 56-75% FTP",
       "target": "56-75% FTP",
-      "weekday": "sat"
+      "weekday": "sun"
      }
     ],
     "sports": {

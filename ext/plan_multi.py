@@ -2739,10 +2739,9 @@ def _long_pairs(i: pe.PlanInputs, planned: Sequence[pe.Session], cal: Mapping[dt
 
     one = dt.timedelta(days=1)
     out: Set[Tuple[dt.date, dt.date]] = set()
-    for d in sorted(hard):
-        for a, b in (("bike", "run"), ("run", "bike")):
-            if only(d, a) and only(d + one, b):
-                out.add((d, d + one))
+    for d in sorted(hard):   # the long ride, then the long run the day after: never the other way round
+        if only(d, "bike") and only(d + one, "run"):
+            out.add((d, d + one))
     return out
 
 

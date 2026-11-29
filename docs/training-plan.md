@@ -426,7 +426,10 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   - no hard session the day before or after a brick;
   - the one exception, in a triathlon only (`plan_tri.WeekSpec.long_pair`): the long ride, with the brick when
     the brick is on the long ride's day, and the long run may be on adjacent days, the triathlete's weekend
-    block (a big ride, then a long run on tired legs, as most triathlon plans put them). Each of the two days
+    block (a big ride, then a long run on tired legs, as most triathlon plans put them). Only in that order: the
+    long run on the day after the long ride, never the day before it (a long run, then a long ride with its brick
+    run the next day, is two days of running load in a row; the layout, the overrides and the invariant
+    `no_adjacent_hard` all refuse it). Each of the two days
     holds that long session as its only hard one; a quality session, a long swim, a brick on a day of its own
     and a hard calendar session keep D5 and the brick rule, and the day before the long ride and the day after
     the long run stay free of hard land sessions.
@@ -501,8 +504,9 @@ around (`b_race_other_sport`).
   session of any sport the day before or after; a run B race still leaves room for an easy swim that day, D5).
   In a B week where nothing fits, the layout drops the long session of a sport the race shapes first (then any,
   two, all; warning `long_dropped`, "B race week"). A triathlon's long ride and long run may still be on
-  adjacent days outside the window (`long_pair`, never next to the B race itself: it is a calendar session), in
-  either order (G16's week after the race: the long run Friday, the long ride Saturday).
+  adjacent days outside the window (`long_pair`, never next to the B race itself: it is a calendar session), the
+  ride first as in every week (G16's week after the race: the window keeps Monday to Thursday easy, so the long
+  run goes Friday and the long ride Sunday, not Saturday).
 - **One B race session.** The answer has one session per B race (key slot `-b`, role `b_race`, its kind as the
   structure), `b_races` with each window, and `acwr.b_races` with its minutes and load.
 - **Load.** The combined cap counts each B race at its estimated minutes x the all-sport load per minute, as a
@@ -1316,6 +1320,6 @@ long ride Saturday and the long run Sunday, an olympic triathlon B race on Sunda
 `rest 2028-04-04` without a sport. The B race skips the deload before it (week 20), its week (21) holds strides
 runs and easy rides and swims (no long session, no quality, nothing hard on the Saturday before or the Monday
 after), the long ride and run the weekend before are held at 95 minutes and 13.3 km (rule 7), the recovery week
-(22) keeps Monday to Thursday easy and has its first long run on Friday and long ride on Saturday at their
-after-race limits; the override drops week 19's Tuesday easy ride and long swim (307 to 257 minutes, 4600 to
+(22) keeps Monday to Thursday easy and has its first long run on Friday and long ride on Sunday at their
+after-race limits (a long run the day before the long ride is never paired); the override drops week 19's Tuesday easy ride and long swim (307 to 257 minutes, 4600 to
 2800 m), and week 20 still grows from week 19 as built.
