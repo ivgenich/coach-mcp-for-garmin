@@ -678,5 +678,29 @@ class ShortSwimWeekIsSaid(unittest.TestCase):
                             w["start"])
 
 
+class RebuildKeepsOneLongSwim(unittest.TestCase):
+    """Fuzz cluster R1: a swim plan rebuilt on or after its long swim's day carries the long swim, but fill_week
+    picked a long day again for the rest of the week (only the quality kinds were checked against the carried
+    swims): a second long swim, and the week over its growth cap (6200 m > 5052 m; no commit token). The bike and
+    run planners already checked. A fictional 5 km swimmer, rebuilt on the long swim's Wednesday."""
+
+    def test_a_rebuild_after_the_long_swim_plans_no_second_one(self):
+        def snap(day):
+            return pm.sample_snapshot(day, [0.0] * 8, [0.0] * 8, [round(3500 + 1500 * k / 7, 1) for k in range(8)])
+
+        inputs = pe.PlanInputs(race_date=D(2027, 6, 5), sport="swim", race_distance="custom", distance_m=5000.0,
+                               rest_days=(), run_days=tuple(range(7)), swim_days=(0, 1, 2, 5, 6), long_swim_day=2,
+                               pool_length_m=25.0)
+        first = pe.build_plan(inputs, snap(D(2026, 11, 25)), what_if_runs=False)
+        prior = json.loads(json.dumps(dict(pe.plan_answer(first), basis=pe.plan_basis(first)), default=str))
+        for today in (D(2026, 12, 2), D(2026, 12, 3)):
+            with self.subTest(today=today):
+                plan = pt.build_rebuilt(inputs, snap(today), prior)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                week = next(w for w in plan["weeks"] if w["start"] == "2026-11-30")
+                self.assertEqual([s["date"] for s in week["sessions"] if s["role"] == "long"], ["2026-12-02"])
+                self.assertLessEqual(week["sports"]["swim"]["planned"], week["sports"]["swim"]["target"])
+
+
 if __name__ == "__main__":
     unittest.main()

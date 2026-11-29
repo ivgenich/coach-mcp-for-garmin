@@ -471,6 +471,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     a rest day or blocked date") for any kind of B race, and nothing refused the input: the B race's own session
     counted as a planned ride (the run checks and the A race's session were already skipped). No golden plan
     changes.
+  - A swim plan rebuilt on or after the day of the week's long swim planned a second long swim on a later day of
+    the week, and the week went over its growth cap (no commit token): the swim planner checked the swims
+    already done that week for their quality kinds only. It now plans no second long swim, and the week's other
+    swims stop at the long swim done, as they would beside a planned one. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

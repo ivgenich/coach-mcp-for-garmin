@@ -618,7 +618,10 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     laid_q: Optional[List[dt.date]] = None   # a multisport plan's week layout: the hard swims' days
     if ctx.layout is not None:
         laid_long, laid_q = ctx.layout.swim_days(w)
-    if long_m >= float(sr["long_min_m"]):
+    # fuzz cluster R1: a rebuild on or after the long swim's day carries it (swum or due today); the rest of the
+    # week plans no second one (it did: two long swims, the week over its growth cap), as the bike and run planners
+    done_long = next((float(s.distance) for s in carried if s.role == "long" and s.sport == SPORT), None)
+    if long_m >= float(sr["long_min_m"]) and done_long is None:
         long_day = free_long_day(w, ctx, hard, carried) if laid_q is None else (
             laid_long if laid_long in days else None)
         if long_day is None and days:
@@ -690,14 +693,15 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     # swim holds back (`withheld`) counts as placed for the chain, as a blocked day's share does: the long swim's
     # step limits the other swims, not the weeks after (else a week of two swim days shrank every week after it).
     wide = easy_cap_m(ctx, longest)
-    top = week_cap_m(ctx, long_m, longest) if long_day is not None else wide
+    top = (week_cap_m(ctx, long_m, longest) if long_day is not None
+           else week_cap_m(ctx, done_long, longest) if done_long is not None else wide)
     dose_of = float(sw.target)
     capped = each > top + EPS
     withheld = max(0.0, min(each, wide) - top) * n_other if capped else 0.0
     if capped:
         each = top
         dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + each * n_other)
-    placed_long = 0.0
+    placed_long = done_long or 0.0
     for d in sorted(plan):
         q = plan[d]
         role = q[:-len("_short")] if q.endswith("_short") else q
