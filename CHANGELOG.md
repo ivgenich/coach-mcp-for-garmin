@@ -103,16 +103,14 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   from the calendar. Week answers carry a `sports` block per planned sport other than the run (`unit`, `target`,
   `planned`, `long`) and the summary `by_sport`. Golden plans G13 (sprint), G14 (70.3 with `plan_sports`
   `run,bike`) and G15 (full); multisport property tests; eval cases L27-L29.
-- B races, overrides and what-if in triathlons and plans of several sports (they were refused or empty
-  there). Every B race kind: each sport plans around the B races it shares hard-day spacing with (a run or bike
-  B race the runs and rides, a swim B race the swims, a triathlon all three), with its own race-day, window and
-  recovery rules; no hard session of any sport next to a triathlon B race; the combined load cap counts the B
+- B races, overrides and what-if in triathlons and plans of several sports. Every B race kind: each sport
+  plans around the B races it shares hard-day spacing with (a run or bike B race the runs and rides, a swim B
+  race the swims, a triathlon all three), with its own race-day, window and recovery rules; no hard session of any sport next to a triathlon B race; the combined load cap counts the B
   race; one `-b` session per B race. Overrides go to their sport's sessions (the sport read from `sport`, the
   key, the unit or the day; `rest` without a sport rests every sport that day, a brick run with its ride;
   otherwise `sport_required`) and are refused when they break a plan-wide rule or raise any sport's week or
-  long session. `what_if` gains the goal +-5% (not for a triathlon, whose goal shapes no session yet) and a
-  quality session fewer or more per sport. G13-G15 gain their `what_if` only; golden plan G16 (a 70.3 with an
-  olympic B race and an override)
+  long session. `what_if` has the goal +-5% (not for a triathlon, whose goal shapes no session yet) and a
+  quality session fewer or more per sport. Golden plan G16 (a 70.3 with an olympic B race and an override)
   ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports-step-d)).
 - Tracking in every sport: each planned session is matched with activities of its own sport (a ride
   includes indoor and virtual rides, a swim pool and open water; a brick's run, key `-brick`, is a run), and a

@@ -380,8 +380,8 @@ through the coordinator: G1-G12 are byte for byte the same.
 one of the two); `race_distance` echoes the preset, or `custom` for legs. `plan_sports` defaults to all three.
 `brick_day` (default: the long-ride day), `long_ride_day`, `bike_days`, `bike_quality`, `swim_days`,
 `long_swim_day`, `swim_quality`, `quality_per_week` (the runs), `run_days`, `rest_days` and `blocked_dates` all
-apply. Refused in a plan of several sports: `b_races`, `overrides`, `course_id` and `easy_band_slowdown`;
-`tri_preset`, `legs` and `brick_day` are refused outside a triathlon.
+apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of several sports: `course_id` and
+`easy_band_slowdown`; `tri_preset`, `legs` and `brick_day` are refused outside a triathlon.
 
 | Preset | Legs (swim / bike / run) | Time share (swim / bike / run) | Peak hours a week | Longest ride | Weeks at least |
 |---|---|---|---|---|---|
@@ -486,7 +486,9 @@ around (`b_race_other_sport`).
   session, and the B race counts as a hard calendar session of its day (a triathlon B race as a brick: no hard
   session of any sport the day before or after; a run B race still leaves room for an easy swim that day, D5).
   In a B week where nothing fits, the layout drops the long session of a sport the race shapes first (then any,
-  two, all; warning `long_dropped`, "B race week").
+  two, all; warning `long_dropped`, "B race week"). A triathlon's long ride and long run may still be on
+  adjacent days outside the window (`long_pair`, never next to the B race itself: it is a calendar session), in
+  either order (G16's week after the race: the long run Friday, the long ride Saturday).
 - **One B race session.** The answer has one session per B race (key slot `-b`, role `b_race`, its kind as the
   structure), `b_races` with each window, and `acwr.b_races` with its minutes and load.
 - **Load.** The combined cap counts each B race at its estimated minutes x the all-sport load per minute, as a
@@ -527,7 +529,9 @@ laptop). `what_if` is not part of `content_hash`.
 Not yet for plans of several sports: a course. Tracking, the daily `plans`, the weekly `by_sport`, the weekly
 review and the Garmin writes handle each sport's sessions as in a plan of one sport (a brick run is a run; the
 weekly review counts its km in the run's week). A rebuild keeps the week grid of the first build (`born`), not
-the stored history and basis.
+the stored history and basis: an accepted review cut and a B race that has passed (its recovery days and the
+limit on the first long session after it) are not carried into a rebuild yet, as they are in a plan of one
+sport.
 
 ### Weekly review and what-if in every sport
 
@@ -1288,12 +1292,12 @@ fictional triathletes): G13 (a sprint in 16 weeks, all three sports, recorded lo
 week does not fit, bricks of 2-5 km on the Saturday long ride in build and peak, the long run on Sunday), G14 (a 70.3 with `plan_sports`
 `run,bike`: no swim planned, a club's swims on the calendar planned around, weeks up to 38 km and 5:07 of
 riding) and G15 (a full distance in 33 weeks, swims Monday, Wednesday, Friday and Sunday, no recorded load:
-44 km, 7:40 and 6.2 km at the peak, 3:25 long rides, 2.8 km long swims, bricks up to 6 km). In 1.2 G13-G15 gain
-their `what_if` variants only (their weeks and `content_hash` unchanged), and G16 is added: a 70.3 in 28 weeks,
-all three sports, Tuesday to Sunday, an olympic triathlon B race on 2028-04-23 and the override `rest
-2028-04-04` without a sport. The B race skips the deload before it (week 20), its week (21) holds strides runs
-and easy rides and swims (no long session, no quality, nothing hard on the Saturday before or the Monday after),
-the long run and ride the week before are held at 13.3 km and 95 minutes (rule 7), the recovery week (22) has
-its first long run on Friday and long ride on Sunday at their after-race limits; the override drops week 19's
-Tuesday easy ride and long swim (305 to 250 minutes, 4600 to 2800 m), and week 20 still grows from week 19 as
-built.
+44 km, 7:40 and 6.2 km at the peak, 3:25 long rides, 2.8 km long swims, bricks up to 6 km). G13-G15 also carry
+their `what_if` variants (1.2), and G16 is added: a 70.3 in 28 weeks, all three sports, Tuesday to Sunday, the
+long ride Saturday and the long run Sunday, an olympic triathlon B race on Sunday 2028-04-23 and the override
+`rest 2028-04-04` without a sport. The B race skips the deload before it (week 20), its week (21) holds strides
+runs and easy rides and swims (no long session, no quality, nothing hard on the Saturday before or the Monday
+after), the long ride and run the weekend before are held at 95 minutes and 13.3 km (rule 7), the recovery week
+(22) keeps Monday to Thursday easy and has its first long run on Friday and long ride on Saturday at their
+after-race limits; the override drops week 19's Tuesday easy ride and long swim (307 to 257 minutes, 4600 to
+2800 m), and week 20 still grows from week 19 as built.
