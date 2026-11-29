@@ -4684,14 +4684,23 @@ def what_if(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
     return out
 
 
+def what_if_unchanged(base: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """1.2: True when a what-if variant's plan changes nothing the athlete would see: the same weeks, session for
+    session, the same verdict and the same warnings. Such a variant is left out of a bike, swim or multisport
+    plan's what_if (the run plan's variants are unchanged, rules v1)."""
+    return (other["weeks"] == base["weeks"]
+            and other["feasibility"]["verdict"] == base["feasibility"]["verdict"]
+            and {w["id"] for w in other["warnings"]} == {w["id"] for w in base["warnings"]})
+
+
 # --- what-if for a bike or swim A race (v4 step E) -------------------------------------------------------------
 #
 # The run's variants are its goal +-5 min (5% for a 5K, 10K or custom race) and a long-run share of 0.35 and 0.45.
 # A bike or swim plan takes no long_share (its long session's share is a fixed rule of its sport), so its variants
 # are the goal +-5% (the goal is the event's duration, as for a custom run) when a goal is given, and one quality
 # session a week fewer and one more (bike_quality, swim_quality: 0 to 2). Each variant is the whole plan built
-# again with that one input changed; one the planner refuses (PlanError) is left out. Volume in the sport's unit:
-# minutes for a ride, metres for a swim.
+# again with that one input changed; one the planner refuses (PlanError) is left out, and so is one whose plan is the
+# base plan again (what_if_unchanged, 1.2). Volume in the sport's unit: minutes for a ride, metres for a swim.
 
 WHAT_IF_SPORT_UNITS: Dict[str, Tuple[str, str, str]] = {"bike": ("min", "peak_min", "peak_long_min"),
                                                         "swim": ("m", "peak_m", "peak_long_m")}
@@ -4740,6 +4749,8 @@ def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
         try:
             other = build_plan(var, snap, rules, what_if_runs=False, born=born, history=history)
         except PlanError:
+            continue
+        if what_if_unchanged(base, other):
             continue
         ids = {w["id"] for w in other["warnings"]}
         os_ = other["summary"]

@@ -3448,7 +3448,7 @@ def apply_overrides(mp: MultiPlan) -> None:
 # and per scheduled sport one quality session a week fewer and one more (quality_per_week, bike_quality,
 # swim_quality: 0 to 2), each a count the athlete gives (quality_given, so 2 is kept, F5), left out when the
 # quality the plan resolves does not change. Each is the whole plan built again with that one input changed; one the planner
-# refuses (PlanError) is left out. At most 2 + 2 x 3 builds (a triathlon builds in well under 0.1 s).
+# refuses (PlanError) is left out, and so is one whose plan is the base plan again (pe.what_if_unchanged). At most 2 + 2 x 3 builds (a triathlon builds in well under 0.1 s).
 
 QUALITY_FIELDS: Dict[str, str] = {"run": "quality_per_week", "bike": "bike_quality", "swim": "swim_quality"}
 
@@ -3485,6 +3485,8 @@ def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str
         try:
             other = pe.build_plan(var, snap, rules, what_if_runs=False, born=born)
         except pe.PlanError:
+            continue
+        if pe.what_if_unchanged(base, other):   # 1.2: the base plan again, session for session
             continue
         ids = {w["id"] for w in other["warnings"]}
         by: Dict[str, Any] = {}

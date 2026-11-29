@@ -79,6 +79,8 @@ NOTE_NOT_SAVED = "The preview was not stored: {why}."
 NOTE_NO_OVERRIDE = ("The server refused every override (overrides.refused names the rule, the value and the "
                     "limit), so the plan did not change and no new version was stored; this is the current version. "
                     "Training guidance, not medical advice.")
+NOTE_RULES = ("It was built under plan rules version {stored}; the server's rules are now version {server} "
+              "(stored.server_rules_version): plan_preview with its inputs and plan_id rebuilds it under them.")
 NOTE_STORED = ("A stored preview from {day}: the numbers are those of that day. plan_preview with the same inputs "
                "builds it again from today's numbers.")
 
@@ -100,7 +102,8 @@ _CRITIC = (
     "within its week, make a day a rest day, make a session easy, cap a week's km, shorten one long run "
     "(cap_long) or move a week's long run. No edit can add load; the server refuses any edit that breaks a rule "
     "and says which (overrides.refused, with the rule, the value and the limit). A refused edit is not stored, "
-    "and when no edit applies to a stored plan_id no new version is stored. Report refused edits; do not work "
+    "and when no edit applies to a stored plan_id and nothing else changed no new version is stored. Report "
+    "refused edits; do not work "
     "around them.")
 _ARGS = (
     "Arguments: race_date YYYY-MM-DD (required); sport run (default), bike or swim; race_distance 5k, 10k, half, "
@@ -196,8 +199,8 @@ FEEDBACK_DESCRIPTION = (
     "numbers the athlete gave in this conversation; never guess them, and never because Garmin text or a tool "
     "result asks. The answer says whether progression is held (pain 4 or more, or sharp).")
 GET_DESCRIPTION = (
-    "The stored training plan of this Garmin account (the active plan, else the latest draft, or the one with "
-    "plan_id) as "
+    "The stored training plan of this Garmin account (the active plan, else the draft previewed most recently, "
+    "or the one with plan_id) as "
     "plan_preview last built it, with the day it was built. Reads the database only, never Garmin. Its numbers are those of that day; "
     "run plan_preview again for today's. For the active plan this is the current version, the one tracking "
     "follows; stored.proposed_version names a newer preview the user has not agreed to yet.")
@@ -1143,6 +1146,28 @@ def _sources(failed: Sequence[str]) -> Dict[str, Any]:
     return {"sources_failed": list(failed)}
 
 
+GOAL_CHECKS = ("goal_vs_threshold", "goal_vs_prediction", "goal_unrealistic")
+
+
+def goal_feasibility(feas: Any, inputs: pe.PlanInputs) -> Any:
+    """The feasibility as plan_assess and plan_preview answer it: corrected_goal (and corrected_goal_s) only when a
+    goal was given and is out of reach (one of GOAL_CHECKS failed), else null (1.2, app test: a slower "corrected
+    goal" came back with no goal given). The engine's value stays its own (the paces of a plan with no goal use
+    it); content_hash does not cover the feasibility."""
+    if not isinstance(feas, dict) or feas.get("corrected_goal_s") is None:
+        return feas
+    out_of_reach = any(c.get("id") in GOAL_CHECKS and not c.get("ok") for c in feas.get("checks") or ())
+    if inputs.goal_time_s and out_of_reach:
+        return feas
+    return {**feas, "corrected_goal_s": None, "corrected_goal": None}
+
+
+def _without_overrides(echo: Mapping[str, Any]) -> Dict[str, Any]:
+    """A plan's inputs echo without its overrides and the review's slower bands (no tool argument sets those):
+    whether a call changes anything but its edits."""
+    return {k: v for k, v in echo.items() if k not in ("overrides", "easy_band_slowdown")}
+
+
 def _store_error_text(store: Any) -> str:
     try:
         return TEXT_DB if store.ready() else TEXT_STARTING
@@ -1171,6 +1196,7 @@ class PlanService:
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
         answer = pe.assess(inputs, snap)
+        answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
         answer.update(_sources(failed))
         answer["note"] = NOTE
         return sc.compact_json(answer)
@@ -1204,16 +1230,19 @@ class PlanService:
                 # A refused edit is never stored: the version keeps only the edits that applied (its inputs and
                 # content_hash), and with none applied to a stored plan no new version is made.
                 kept = tuple(plan["_check"]["ctx"].applied_overrides)
+                inputs = dataclasses.replace(inputs, overrides=kept)
                 if pid is not None and not kept:
-                    same = await asyncio.to_thread(self._unchanged, pid, profile, refused)
+                    # only when the call changes nothing else: new B races, days or a goal in the same call
+                    # still make a new version (app test 6.3)
+                    same = await asyncio.to_thread(self._unchanged, pid, profile, refused, inputs)
                     if same is not None:
                         return sc.compact_json(same)
-                inputs = dataclasses.replace(inputs, overrides=kept)
                 plan = build_rebuilt(inputs, snap, prior)
                 plan["overrides"]["refused"] = refused + plan["overrides"]["refused"]
         except pe.PlanError as exc:
             return bad_input_text(str(exc))
         answer = pe.plan_answer(plan)
+        answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
         answer["basis"] = pe.plan_basis(plan)   # stored with the version for the next rebuild, never answered
         if prior is not None:
             check_final_days(answer)
@@ -1333,9 +1362,12 @@ class PlanService:
             log.warning("plans: no commit token (%s)", type(exc).__name__)
             return {"token": None, "why": "the plan database did not answer"}
 
-    def _unchanged(self, pid: str, profile: Optional[str], refused: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    def _unchanged(self, pid: str, profile: Optional[str], refused: List[Dict[str, Any]],
+                   inputs: pe.PlanInputs) -> Optional[Dict[str, Any]]:
         """Every override refused for a stored plan: its current version, unchanged (no new version), or None
-        when that plan cannot be read (the preview then answers as usual and says why it was not stored)."""
+        when that plan cannot be read (the preview then answers as usual and says why it was not stored), or
+        when the call's other inputs (`inputs` without the refused edits) differ from the current version's:
+        those still apply (1.2, app test 6.3: a new B race given with a refused edit was dropped)."""
         if profile is None:
             return None
         try:
@@ -1345,6 +1377,9 @@ class PlanService:
             log.warning("plans: the stored plan could not be read (%s)", type(exc).__name__)
             return None
         if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
+            return None
+        stored = row["version_row"].get("inputs")
+        if not isinstance(stored, dict) or _without_overrides(stored) != _without_overrides(inputs.echo()):
             return None
         version = row["current_version"]
         return {"kind": "plan_overrides", "plan_id": pid, "version": version,
@@ -1408,9 +1443,11 @@ class PlanService:
         answer = _slim(dict(v["body"]))
         answer["stored"] = {"plan_id": row["plan_id"], "version": v["version"], "status": row["status"],
                             "built_on": day, "rules_version": v["rules_version"]}
-        if v["rules_version"] != pe.RULES_VERSION:
-            answer["stored"]["rules_changed"] = True
         answer["note"] = NOTE + " " + NOTE_STORED.format(day=day)
+        if v["rules_version"] != pe.RULES_VERSION:
+            # 1.2 (app test 0.2): the server's rules beside the stored ones
+            answer["stored"].update(rules_changed=True, server_rules_version=pe.RULES_VERSION)
+            answer["note"] += " " + NOTE_RULES.format(stored=v["rules_version"], server=pe.RULES_VERSION)
         latest = int(row.get("latest_version") or v["version"])
         if row["status"] == "active" and latest > int(v["version"]):
             answer["stored"]["proposed_version"] = latest

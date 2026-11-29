@@ -35,7 +35,7 @@ yes to its history question ([Docker](deploy-docker.md#history-search-and-traini
 |---|---|---|
 | `plan_assess` | Is the goal realistic? The last 8 weeks, the start values and a verdict for the plan `plan_preview` would build from the same arguments | Garmin |
 | `plan_preview` | The whole plan to race day, stored as a draft | Garmin, then Postgres |
-| `plan_get` | The stored draft again, without Garmin (only this account's plans) | Postgres only |
+| `plan_get` | The stored plan again, without Garmin (only this account's plans): the one with `plan_id`, else the active plan, else the draft previewed most recently | Postgres only |
 
 The arguments are plain text: `race_date` (YYYY-MM-DD), `race_distance` (`5k`, `10k`, `half`, `marathon`,
 `custom`; [Plan rules v4](#plan-rules-v4)), `distance_km` (only for `custom`: 3 to 42.195), `goal_time`
@@ -121,7 +121,8 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 `RULES_VERSION = 4` in `ext/plan_engine.py` (release 1.2.0, in progress). Rules v4 are [v3](#plan-rules-v3)
 for a run A race at any distance from 3 km to the marathon. A marathon or half plan is the same as under v3,
 byte for byte (G1-G5 keep their weeks); only its `rules_version` and `content_hash` change, so a plan stored
-under v3 says `rules_changed` until it is previewed again.
+under v3 says `rules_changed` until it is previewed again (`plan_get` shows the server's version beside the
+stored one: `stored.server_rules_version`, 1.2).
 
 `race_distance` is `5k`, `10k`, `half`, `marathon` or `custom`. A custom race gives `distance_km` from 3 to
 42.195 and follows the rules of the nearest preset: up to 7.5 km the 5K's, up to 15 km the 10K's, up to 30 km the
@@ -606,7 +607,8 @@ the race has a goal and its sport's planner reads it: a triathlon's `goal_time` 
 triathlon has no goal variants. Per scheduled sport one quality session a week fewer and one more
 (`quality_per_week_<n>`, `bike_quality_<n>`, `swim_quality_<n>`, 0 to 2), each a count given (`quality_given`,
 so `quality_per_week_2` and `swim_quality_2` plan two sessions, not the default), left out when the quality the
-plan resolves does not change or when no week layout fits it. Each variant: `variant`, `goal_time`, `quality` (per sport), `by_sport` (per sport `unit`, `peak`,
+plan resolves does not change, when no week layout fits it, or when its plan is the base plan again (the same
+weeks session for session, the same verdict and warnings; 1.2). Each variant: `variant`, `goal_time`, `quality` (per sport), `by_sport` (per sport `unit`, `peak`,
 `peak_long`, `delta_peak`, `delta_peak_long`), `verdict`, `warnings_added`, `warnings_removed`, `invariants_ok`.
 At most 2 + 3 x 2 rebuilds; a triathlon builds in well under a second (G16 with its variants: about 0.4 s on a
 laptop). `what_if` is not part of `content_hash`.
@@ -667,7 +669,10 @@ numbers as [Plan review rules v1](#plan-review-rules-v1) (`REVIEW_RULES_VERSION`
   (`bike_quality`, `swim_quality`, 0 to 2). The long-run share variants stay run-only: a ride's and swim's long
   share is a fixed rule of its sport. Each variant: `variant`, `goal_time`, `quality`, `unit` (`min` or `m`),
   `peak`, `peak_long`, `delta_peak`, `delta_peak_long`, `verdict`, `warnings_added`, `warnings_removed` and
-  `invariants_ok`. A variant the planner refuses is left out. `what_if` is not part of `content_hash`.
+  `invariants_ok`. A variant the planner refuses is left out, and so is one whose plan is the base plan again
+  (the same weeks session for session, the same verdict and warnings; 1.2): with one ride a week there is no
+  quality ride to drop. A quality variant can change sessions but not the volume: its deltas are then 0.
+  `what_if` is not part of `content_hash`.
 - **A rebuild keeps an accepted cut.** As a run cut's `cap_m` and `cap_from`, an accepted `cap_week` or
   `cut_week` of a bike or swim plan stores its cap and the review day in the patched version's `plan_basis`
   (the week's `bike_cap_min` and `bike_cap_from`, or `swim_cap_m` and `swim_cap_from`; the lower of an earlier
@@ -934,7 +939,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
 8. Feasibility: `feasible`, `ambitious` or `unrealistic` from the weeks to race, the start km, the planned
    peak (the largest planned week, `summary.peak_km`, not its target), the longest planned long run and
    Garmin's prediction. The plan never grows faster to meet a goal;
-   `corrected_goal_s` says what is in reach. A plan with no long run at all fails `long_run_km` (not
+   `corrected_goal_s` says what is in reach. `plan_assess` and `plan_preview` answer it (and `corrected_goal`)
+   only when a goal was given and is out of reach (`goal_vs_threshold`, `goal_vs_prediction` or
+   `goal_unrealistic` failed), else null (1.2); a plan without a goal still takes its paces from it. A plan with no long run at all fails `long_run_km` (not
    feasible); a long run under the distance's minimum only warns.
 9. Invariants: every rule above is checked again on the finished plan, from the placed sessions (the
    planned weeks and the long run the 2 km step counts from, recomputed by the check) (`growth_cap`, `no_makeup`,
@@ -960,8 +967,9 @@ value (its new problems) and the limit. Problems are compared, not rules: a rule
 (on a rebuild, one the kept days break) never hides a new break of it, so no stored version fails its
 invariants because of an applied edit. A refused edit
 is never stored: the stored version's inputs, `content_hash` and body keep only the edits that applied. When
-every edit for a stored `plan_id` is refused, no new version is stored and the answer (`kind`
-`plan_overrides`) names the current version with `stored.changed` false. Name a session by its `date` where
+every edit for a stored `plan_id` is refused and the call changes no other input, no new version is stored and
+the answer (`kind` `plan_overrides`) names the current version with `stored.changed` false; other inputs the
+call changes (a new B race, days, a goal) still make a new version, with the refused edits listed (1.2). Name a session by its `date` where
 the edit takes one.
 
 The reduce-only edits (`rest`, `easy`, `cap_km`, `cap_long`, `cap_week_km`) are never refused for the long-run

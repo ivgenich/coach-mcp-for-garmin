@@ -179,6 +179,15 @@ class Assess(Base):
         self.assertIn("fixed plan rules", out["note"])
         self.assertNotIn("IGNORE ME", json.dumps(out))
 
+    def test_a_corrected_goal_only_for_a_goal_out_of_reach(self):
+        # app test: a slower "corrected goal" came back with no goal given. Garmin's prediction here is 3:57:00
+        for goal, corrected in (("", None), ("4:30:00", None), ("3:15:00", "3:57:00")):
+            with self.subTest(goal=goal):
+                feas = json.loads(self.assess(goal_time=goal))["feasibility"]
+                self.assertEqual(feas["corrected_goal"], corrected)
+                self.assertEqual(feas["corrected_goal_s"], 14220 if corrected else None)
+        self.assertIsNone(json.loads(self.preview(goal_time=""))["feasibility"]["corrected_goal"])
+
     def test_activity_query_covers_eight_full_weeks(self):
         self.assess()
         self.assertEqual(self.client.params[0]["startDate"], "2027-09-27")
@@ -302,6 +311,20 @@ class Preview(Base):
         row = self._version_row(pid)
         self.assertEqual(row["current_version"], 1)
         self.assertEqual(row["version_row"]["inputs"]["overrides"], [])
+
+    def test_every_edit_refused_still_applies_the_calls_other_inputs(self):
+        # app test 6.3: with every override refused, a new B race given in the same call was dropped (the stored
+        # version came back unchanged); the call's other inputs now make a new version, the edit is reported
+        first = json.loads(self.preview())
+        pid = first["stored"]["plan_id"]
+        b_races = ARGS["b_races"] + ",2028-02-05:run"
+        out = json.loads(self.preview(plan_id=pid, b_races=b_races,
+                                      overrides=json.dumps([{"kind": "rest", "date": RACE}])))
+        self.assertEqual(out["stored"], {"plan_id": pid, "version": 2, "changed": True})
+        self.assertEqual([r["rule"] for r in out["overrides"]["refused"]], ["race_day"])
+        self.assertIn({"date": "2028-02-05", "kind": "run"}, out["inputs"]["b_races"])
+        self.assertEqual(out["inputs"]["overrides"], [])
+        self.assertEqual(self._version_row(pid)["version_row"]["inputs"]["b_races"], out["inputs"]["b_races"])
 
     def test_only_the_applied_overrides_are_stored(self):
         first = json.loads(self.preview())
@@ -488,8 +511,23 @@ class Get(Base):
 
     def test_older_rules_are_flagged(self):
         stored = json.loads(self.preview())["stored"]
-        self.store.versions[(stored["plan_id"], 1)]["rules_version"] = 0
-        self.assertTrue(json.loads(self.svc.get(""))["stored"]["rules_changed"])
+        self.assertNotIn("server_rules_version", json.loads(self.svc.get(""))["stored"])
+        self.store.versions[(stored["plan_id"], 1)]["rules_version"] = 2
+        out = json.loads(self.svc.get(""))
+        self.assertTrue(out["stored"]["rules_changed"])
+        # app test 0.2: the server's rules version is shown beside the stored one
+        self.assertEqual((out["stored"]["rules_version"], out["stored"]["server_rules_version"]),
+                         (2, pe.RULES_VERSION))
+        self.assertIn(f"version 2; the server's rules are now version {pe.RULES_VERSION}", out["note"])
+
+    def test_without_a_plan_id_the_active_plan_else_the_latest_draft(self):
+        # app test: plan_get() answered the latest draft, which is the documented rule while no plan is active
+        older = json.loads(self.preview())["stored"]["plan_id"]
+        newer = json.loads(self.preview(goal_time="3:58:00"))["stored"]["plan_id"]
+        self.assertNotEqual(older, newer)
+        self.assertEqual(json.loads(self.svc.get(""))["stored"]["plan_id"], newer)
+        self.store.move_plan(older, "active", TODAY)
+        self.assertEqual(json.loads(self.svc.get(""))["stored"]["plan_id"], older)
 
 
 class Registration(unittest.TestCase):

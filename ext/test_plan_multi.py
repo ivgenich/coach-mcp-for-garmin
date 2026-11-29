@@ -674,6 +674,23 @@ class MultisportWhatIf(unittest.TestCase):
         self.assertTrue(all(v["invariants_ok"] for v in plan["what_if"]))
         self.assertEqual(plan["what_if"][0]["goal_time"], "1:40:00")
 
+    def test_a_variant_that_is_the_base_plan_again_is_left_out(self):
+        # app test 6.6: a 70.3 listed variants with no change at all; one whose weeks, verdict and warnings are the
+        # base plan's is left out (pe.what_if_unchanged), one that changes a session stays
+        import copy
+        from unittest import mock
+
+        base = build("G13", what_if_runs=False)
+        inputs, snap = GOLDEN["G13"]["inputs"], GOLDEN["G13"]["snapshot"]
+        with mock.patch.object(pe, "build_plan", return_value=base):
+            self.assertEqual(pm.what_if_combined(inputs, snap, base), [])
+        other = copy.deepcopy(base)
+        other["weeks"][3]["sessions"].pop()
+        with open(golden_path("G13"), encoding="ascii") as fh:
+            names = [v["variant"] for v in json.load(fh)["plan"]["what_if"]]
+        with mock.patch.object(pe, "build_plan", return_value=other):
+            self.assertEqual([v["variant"] for v in pm.what_if_combined(inputs, snap, base)], names)
+
     def test_what_if_is_not_hashed(self):
         for name in GOLDEN:
             with self.subTest(plan=name):
