@@ -1808,8 +1808,10 @@ class MultiLayout:
             self.week_quality[w.start] = q
             if w.start > self.opens_after:
                 self._note_turn(w, q)
-            else:   # a rebuild's current week, open only after today: its turn as the whole week had it
-                self._turn_state(w, brick, prev_hard)
+            else:   # a rebuild's current week, open only after today: its turn as the whole week had it, after
+                # the last week over by today (its Sunday's hard sessions, past_hard: with no Monday rest the
+                # replay got a free hard Monday the stored plan did not have, and the weeks left swapped turns)
+                self._turn_state(w, brick, past_hard)
             if brick and layout.brick_day is not None:
                 self.brick_min[w.start] = brick
             for d, slot, _kind in layout.sessions():

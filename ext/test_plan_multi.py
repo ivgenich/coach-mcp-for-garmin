@@ -1420,6 +1420,28 @@ class QualityTurns(unittest.TestCase):
         self.assertGreaterEqual(len(later), 10)
         self.assertEqual({d: now[d] for d in later}, {d: was[d] for d in later})
 
+    def test_a_rebuild_keeps_the_turns_with_no_monday_rest(self):
+        # the current week's replay starts after the last past week's Sunday (its hard sessions): with Monday a
+        # training day it got a free hard Monday the stored plan did not have, its turn flipped, and the weeks
+        # left swapped the quality run and swim (sprint: 4 of 8 weeks; 70.3 with a Friday rest: 9 of 14)
+        hist = ([30, 34, 29, 36, 25, 33, 37, 32], [4.0, 4.6, 3.4, 5.0, 2.7, 4.1, 4.3, 3.9],
+                [3000, 4200, 5200, 4400, 3600, 4900, 5100, 4600])
+        for preset, days, kw in (("sprint", 52, dict(rest_days=(), run_days=tuple(range(7)))),
+                                 ("70.3", 91, dict(rest_days=(4,), run_days=(0, 1, 2, 3, 5, 6)))):
+            with self.subTest(preset=preset):
+                inputs = pe.PlanInputs(race_date=self.RACES[preset], sport="tri", race_distance=preset,
+                                       tri_preset=preset, **kw)
+                plan = pe.build_plan(inputs, self.SNAP, what_if_runs=False)
+                prior = json.loads(json.dumps(pe.plan_answer(plan), default=str))
+                today = self.SNAP.today + dt.timedelta(days=days)
+                again = pt.build_rebuilt(inputs, pm.sample_snapshot(today, *hist), prior)
+                self.assertTrue(again["invariants"]["ok"], again["invariants"]["failed"])
+                was = plan["_check"]["multi"].layout.week_quality
+                now = again["_check"]["multi"].layout.week_quality
+                later = [d for d in now if d > today]
+                self.assertGreaterEqual(len(later), 8)
+                self.assertEqual({d: now[d] for d in later}, {d: was[d] for d in later})
+
     def test_a_turn_is_said(self):
         plan = self.plan("70.3")
         mp = plan["_check"]["multi"]
