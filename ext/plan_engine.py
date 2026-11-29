@@ -958,6 +958,9 @@ class Week:
     kind: str           # normal, deload, b_race, taper, race, week0
     target: Meters = Meters(0.0)
     long_target: Meters = Meters(0.0)
+    # normal week: its long-run target as it would be without rule 3's gap (no step after a gap week): rule 7's
+    # cut counts from it, so a blocked date that lowers a long run rule 7 holds anyway raises no week
+    long_full: Meters = Meters(0.0)
     factor: float = 1.0
     long_ref: Meters = Meters(0.0)   # normal week: the longest long run before it (the 2 km step); reduced week: the long run it scales
     base: Meters = Meters(0.0)       # normal week: the km the next weeks grow from (assign_targets)
@@ -1445,9 +1448,12 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                                   f"biggest week of the last {r['history_weeks']} ({km(biggest)} km) and the start "
                                   f"{km(ctx.km0)} km + {pc['over_km0_km']} km; deloads still apply"})
             long_m = long_cap(ctx, w.target, step_ref, 0.0 if gap else None)
+            full_m = long_cap(ctx, w.target, step_ref) if gap else long_m
             if late_cap is not None:
                 long_m = Meters(min(long_m, late_cap))
+                full_m = Meters(min(full_m, late_cap))
             w.long_target = _floor_m(long_m)
+            w.long_full = _floor_m(min(full_m, w.target))
         elif w.kind == "deload":
             w.factor = float(r["deload_factor"])
             w.target = Meters(last_placed * w.factor)
@@ -1471,6 +1477,8 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             w.long_target = _floor_m(min(w.long_target, late_cap))
         if w.long_target < float(r["easy_min_km"]) * 1000.0:
             w.long_target = Meters(0.0)   # no long run under the easy minimum: the easy runs take the week
+        if w.kind != "normal":
+            w.long_full = w.long_target
         cap_km: Optional[float] = None
         cap_n = 0
         if w.kind == "normal" and capacity is not None and not w.history \
@@ -1745,16 +1753,19 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         late_cap = late_long_limit(ctx, long_day)
         if late_cap is not None:
             long_m = _floor_m(min(long_m, late_cap))
-        # rule 7 around a B race: the km it takes off stay off (b_cut), the easy runs do not fill them
+        # rule 7 around a B race: the km it takes off stay off (b_cut), the easy runs do not fill them; the cut
+        # counts from the long run the week would have without rule 3's gap (long_full), so a blocked date
+        # that lowers this long run moves no km to the easy runs
+        full_m = Meters(max(long_m, _floor_m(min(w.long_full, late_cap)) if late_cap is not None else w.long_full))
         b_cap, soon = b_long_limit(ctx, long_day)
-        role, new_m = "long", long_m
+        role, new_m, rule7_m = "long", long_m, full_m
         if soon is not None:
-            role, new_m = "easy", Meters(min(long_m, easy_max))
+            role, new_m, rule7_m = "easy", Meters(min(long_m, easy_max)), Meters(min(full_m, easy_max))
         elif b_cap is not None:
-            new_m = Meters(min(long_m, _floor_m(b_cap)))
+            new_m, rule7_m = Meters(min(long_m, _floor_m(b_cap))), Meters(min(full_m, _floor_m(b_cap)))
         dropped = new_m < float(r["easy_min_km"]) * 1000.0   # under the easy minimum: no run that day
+        w.b_cut = float(full_m - rule7_m)
         if new_m < long_m:
-            w.b_cut = float(long_m - new_m)
             ctx.warnings.append({
                 "id": "b_race_capped", "dates": [long_day.isoformat()],
                 "detail": (f"the long run is an easy run: under {r['b_race']['long_after_min_days'][soon.kind]} days "
@@ -1766,7 +1777,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         if not dropped:
             sessions.append(make_session(session_key(long_day), long_day, role, new_m, paces, r))
         else:
-            b_rest = float(new_m)
+            b_rest = float(rule7_m)   # what rule 7 kept of the long run without the gap (new_m with no gap)
     for role, day in placed:
         if role == "strides":
             continue
@@ -2914,7 +2925,7 @@ def _clean_week(w: Week, ctx: Context, hard: Set[dt.date], index: Dict[str, int]
             opens = min(ctx.opens_after or ctx.snapshot.today, w.start - dt.timedelta(days=1))
         dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), fixed={},
                                       warnings=[], opens_after=opens)
-        dry = dataclasses.replace(w, sessions=[], target=target, long_target=long_target)
+        dry = dataclasses.replace(w, sessions=[], target=target, long_target=long_target, long_full=long_target)
         fill_week(dry, dry_ctx, set(hard0), dict(index0))
         return float(sum(s.distance for s in dry.sessions if s.counts)) + dry.b_cut
     return run

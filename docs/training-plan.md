@@ -860,6 +860,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      planned that day: the limit goes by dates, so it always ends, and a rebuild applies it the same way. The
      long runs after it are not limited and step from the last normal week's long run as rule 3 says.
 
+   What a limit takes off a long run is not made up, and it counts from the long run the week would have
+   without rule 3's gap: a blocked date that leaves a week without its long run lowers the next long run, and
+   when rule 7 holds or drops that long run anyway, the week's easy runs do not take what the gap took.
+
    A rebuilt plan (rule 1) keeps its B races up to today from the stored version (`plan_preview` takes only
    B races after today), and its references (the peak long run so far, the last long run before the race)
    come from the stored weeks, never from the 8 weeks' longest run of the new snapshot.

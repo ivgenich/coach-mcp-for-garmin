@@ -45,6 +45,9 @@ From the re-review of the 1.2.0 fixes (2026-11-29):
 14. Rule 7 limited "the first long run after a B race" until a long run came after it; since a long run it holds
     under the 4 km easy minimum is not planned, none came for a runner of 5 km long runs, and the plan had no long
     run after the B race (42 of 2,000 plans of the review's generator, 0 on 51fa578).
+15. A blocked date raised a later week: the week it emptied has no long run, so rule 3's gap held the next long
+    run lower; when rule 7 then held that long run (or dropped it under 4 km) anyway, only the smaller cut was
+    lost and the easy runs got the difference (a marathoner at 15 km a week: 18.9 -> 20.6 km three weeks later).
 """
 
 from __future__ import annotations
@@ -754,6 +757,26 @@ class FirstLongRunAfterABRaceByDate(unittest.TestCase):
         self.assertIn(["2027-03-30"], held)
         self.assertNotIn(["2027-01-05"], held)
 
+
+
+# --- 15. a blocked date never raises the week rule 7 holds -----------------------------------------------------------
+
+class BlockedDateNeverRaisesARule7Week(unittest.TestCase):
+    def test_the_cut_counts_from_the_long_run_without_the_gap(self):
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(15000.0,) * 8, week_runs=(4,) * 8, longest_run_8w_m=10000.0,
+                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        inp = pe.PlanInputs(race_date=D(2027, 3, 14), race_distance="marathon", b_races=(pe.BRace(D(2027, 1, 15), "run"),),
+                            run_days=(0, 2, 4, 6), rest_days=(1, 3, 5), long_run_day=0, quality_per_week=0,
+                            max_long_km=24.0)
+        base = pe.build_plan(inp, snap, what_if_runs=False)
+        blocked = pe.build_plan(dataclasses.replace(inp, blocked_dates=(D(2027, 1, 4),)), snap, what_if_runs=False)
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+        a = next(w for w in base["_check"]["weeks"] if w.start == D(2027, 1, 25))
+        b = next(w for w in blocked["_check"]["weeks"] if w.start == D(2027, 1, 25))
+        self.assertLess(b.long_target, a.long_target)   # rule 3's gap after the emptied week
+        self.assertEqual(b.b_cut, a.b_cut)              # rule 7 takes the same km off
+        planned = [sum(s.distance for s in w.sessions if s.counts) for w in (a, b)]
+        self.assertLessEqual(planned[1], planned[0] + 50.0, planned)   # 20.6 km against 18.9 before
 
 if __name__ == "__main__":
     unittest.main()
