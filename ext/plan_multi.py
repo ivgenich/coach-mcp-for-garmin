@@ -28,6 +28,7 @@ steps): race pacing, what-if variants and the weekly review.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import datetime as dt
 import itertools
@@ -991,7 +992,10 @@ def build_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
     and today's rides up to today as stored; the rest is planned from today's numbers around them."""
     check_inputs(inputs)
     if combined(inputs):   # a triathlon or several sports: the coordinator (a rebuild keeps the week grid only)
-        return build_combined(inputs, snap, rules, born=born)
+        plan = build_combined(inputs, snap, rules, born=born)
+        if what_if_runs:   # 1.2: its what-if variants (what_if_combined)
+            plan["what_if"] = what_if_combined(inputs, snap, plan, rules, born)
+        return plan
     if inputs.sport == "swim":   # a swim A race: plan_swim plans it (the same answer shape, "_check" included)
         swim: Dict[str, Any] = plan_swim.build(inputs, snap, rules, what_if_runs=what_if_runs, born=born,
                                                history=history)
@@ -1370,15 +1374,22 @@ def resolved_quality(i: pe.PlanInputs, preset_name: Optional[str]) -> Dict[str, 
     return out
 
 
+def sport_b_races(i: pe.PlanInputs, sport: str) -> Tuple[pe.BRace, ...]:
+    """The B races one sport's planner plans around in a multisport plan (D5, plan_engine.b_race_blocks): a run
+    or bike B race the runs and rides, a swim B race the swims, a triathlon B race all three."""
+    return tuple(b for b in i.b_races if pe.b_race_blocks(b.kind, sport))
+
+
 def sub_inputs(i: pe.PlanInputs, sport: str, quality: Optional[Mapping[str, int]] = None) -> pe.PlanInputs:
     """The inputs of one sport's planner in a multisport plan: the race (the leg of a triathlon, the A race when
     it is this sport's, else MULTI_RULES' supporting distance), this sport's own days and limits, the shared
-    days, rest days and blocked dates."""
+    days, rest days and blocked dates, and the B races that shape this sport (sport_b_races). The overrides are
+    the coordinator's (apply_overrides below), never a planner's own."""
     legs = tri_legs(i) if i.sport == "tri" else None
     race = i.sport == sport
     q = quality or {}
     base = pe.PlanInputs(race_date=i.race_date, run_days=i.run_days, rest_days=i.rest_days,
-                         blocked_dates=i.blocked_dates)
+                         blocked_dates=i.blocked_dates, b_races=sport_b_races(i, sport))
     goal = i.goal_time_s if race else None
     if sport == "run":
         if legs is not None:
@@ -1417,12 +1428,14 @@ def check_combined(i: pe.PlanInputs) -> None:
                     ("long_swim_day", i.long_swim_day), ("brick_day", i.brick_day)):
         if d is not None and d not in range(7):
             raise pe.PlanError(f"{name} must be a weekday")
-    if i.b_races:
-        raise pe.PlanError("B races are planned around in single-sport plans only so far: leave b_races empty for "
-                           "a multisport plan (a B race on the Garmin calendar still counts as a fixed session)")
-    if i.overrides:
-        raise pe.PlanError("overrides work on single-sport plans only so far: change a multisport plan through its "
-                           "inputs")
+    for b in i.b_races:   # 1.2: every kind; each planner plans around those that shape its sport (D5)
+        if b.kind not in pe.B_RACE_KINDS:
+            raise pe.PlanError(pe.TEXT_B_RACE_KIND)
+    for o in i.overrides:   # 1.2: routed to their sport's planner by the coordinator (apply_overrides)
+        if o.kind not in pe.OVERRIDE_KINDS:
+            raise pe.PlanError("unknown override kind")
+        if o.sport is not None and o.sport not in plan_sports.SPORTS:
+            raise pe.PlanError("an override sport must be run, bike or swim")
     if i.course_id is not None or i.easy_band_slowdown:
         raise pe.PlanError("course_id and easy_band_slowdown are for running plans")
     if "bike" not in sports and (i.bike_days or i.long_ride_day is not None or i.bike_quality is not None
@@ -1471,12 +1484,25 @@ class MultiLayout:
     """The week layouts of a multisport plan and the day book every planner reads while it places (the
     pe.Context.layout / BikePlan / plan_swim hooks): which day holds each sport's long and quality sessions,
     and which days are still free for an easy session of a sport (at most 2 sessions a day counting the
-    calendar, the sessions placed so far and the layout's slots of the sports still to place; one per sport)."""
+    calendar, the sessions placed so far and the layout's slots of the sports still to place; one per sport).
+
+    B races (1.2): sport_weeks holds each sport's own week grid (its B weeks are those of the B races that shape
+    it, D5) and windows each sport's B windows. A sport's long and quality slots never go on its window days,
+    its B weeks plan no quality session, and every B race of the plan is a calendar session on its day (a
+    triathlon one as a brick: no hard session of any sport the day before or after)."""
 
     def __init__(self, inputs: pe.PlanInputs, snap: pe.Snapshot, weeks: Sequence[pe.Week],
                  quality: Mapping[str, int], preset_name: Optional[str], opens_after: dt.date,
-                 no_long: Iterable[str] = ()) -> None:
+                 no_long: Iterable[str] = (), sport_weeks: Optional[Mapping[str, Sequence[pe.Week]]] = None,
+                 windows: Optional[Mapping[str, Sequence[pe.BWindow]]] = None,
+                 b_races: Sequence[pe.BRace] = ()) -> None:
         self.inputs = inputs
+        self.sport_weeks: Dict[str, Dict[dt.date, pe.Week]] = {
+            s: {w.start: w for w in ws} for s, ws in (sport_weeks or {}).items()}
+        self.windows: Dict[str, List[pe.BWindow]] = {s: list(ws) for s, ws in (windows or {}).items()}
+        self.window_days: Dict[str, Set[dt.date]] = {s: {d for bw in ws for d in bw.days()}
+                                                     for s, ws in self.windows.items()}
+        self.b_races = tuple(b_races)
         self.no_long = set(no_long)   # sports whose planner never has a long session (a sprint's swim)
         self.snap = snap
         self.preset = preset_name
@@ -1488,6 +1514,7 @@ class MultiLayout:
         self.week_quality: Dict[dt.date, Dict[str, int]] = {}
         self.reduced: Dict[str, List[str]] = {}
         self.long_dropped: Dict[str, List[str]] = {}
+        self.b_long_dropped: Dict[str, List[str]] = {}   # 1.2: the same in a B race's weeks
         self.reserved: Dict[dt.date, Set[str]] = {}
         self.taken: Dict[dt.date, Dict[str, int]] = {}
         self.done: Set[str] = set()
@@ -1498,17 +1525,20 @@ class MultiLayout:
         for f in snap.fixed:
             if not f.own:
                 self.cal[f.date] = self.cal.get(f.date, 0) + 1
+        for b in self.b_races:   # a B race takes a session of its day (the sports it shapes plan none there)
+            self.cal[b.date] = self.cal.get(b.date, 0) + 1
         phase_index: Dict[str, int] = {}
         prev_hard: Tuple[plan_tri.FixedSession, ...] = ()
         for w in weeks:
             if w.kind == "week0":
                 continue
             brick = 0
+            land = self.week_of("bike", w)   # the brick's week: the rides' (the runs' too: D5 groups them)
             if inputs.sport == "tri" and preset_name is not None and {"bike", "run"} <= set(self.sports) \
-                    and w.kind == "normal":
-                brick = plan_tri.brick_run(w.phase, preset_name, phase_index.get(w.phase, 0))
-            if w.kind == "normal":
-                phase_index[w.phase] = phase_index.get(w.phase, 0) + 1
+                    and land.kind == "normal":
+                brick = plan_tri.brick_run(land.phase, preset_name, phase_index.get(land.phase, 0))
+            if land.kind == "normal":
+                phase_index[land.phase] = phase_index.get(land.phase, 0) + 1
             layout, q = self._search(w, brick > 0, prev_hard)
             self.layouts[w.start] = layout
             self.week_quality[w.start] = q
@@ -1520,14 +1550,19 @@ class MultiLayout:
             sunday = w.start + dt.timedelta(days=6)
             prev_hard = tuple(self._hard_on(layout, 6, sunday))
 
+    def week_of(self, sport: str, w: pe.Week) -> pe.Week:
+        """Grid week w as `sport`'s own grid has it (its kind and phase: the B weeks of its own B races)."""
+        return self.sport_weeks.get(sport, {}).get(w.start, w)
+
     # the search --------------------------------------------------------------------------------------------
     def _counts(self, w: pe.Week, brick: bool) -> Dict[str, int]:
         q: Dict[str, int] = {}
         for s in self.sports:
             n = int(self.quality.get(s, 0))
-            if w.kind == "b_race":
+            kind = self.week_of(s, w).kind
+            if kind == "b_race":
                 n = 0
-            elif w.kind != "normal":
+            elif kind != "normal":
                 n = min(1, n)
             if brick and s == "run" and _defaulted(self.inputs)["run"]:
                 n = min(n, int(MULTI_RULES["brick_week_run_quality"]))
@@ -1535,7 +1570,10 @@ class MultiLayout:
         return q
 
     def _allowed(self, sport: str, w: pe.Week) -> Tuple[int, ...]:
-        return self._allowed_days(sport, w.start)
+        """The weekdays of week w a slot (long or quality session) of `sport` may take: its days, not a day of
+        one of its B windows (rule 7: easy sessions only there)."""
+        bdays = self.window_days.get(sport, set())
+        return tuple(d for d in self._allowed_days(sport, w.start) if w.start + dt.timedelta(days=d) not in bdays)
 
     def _spec(self, w: pe.Week, q: Mapping[str, int], brick: bool,
               prev_hard: Tuple[plan_tri.FixedSession, ...], pin: Mapping[str, int],
@@ -1567,6 +1605,10 @@ class MultiLayout:
         if w.start - dt.timedelta(days=1) <= i.race_date <= w.end + dt.timedelta(days=1):
             race_sport = "bike" if i.sport == "tri" else i.sport
             fixed.append(plan_tri.FixedSession(i.race_date, race_sport, True, brick=i.sport == "tri"))
+        for b in self.b_races:   # 1.2: a B race as the A race is (a triathlon one as a brick)
+            if w.start - dt.timedelta(days=1) <= b.date <= w.end + dt.timedelta(days=1):
+                tri = b.kind not in plan_sports.SPORTS
+                fixed.append(plan_tri.FixedSession(b.date, "bike" if tri else b.kind, True, brick=tri))
         return plan_tri.WeekSpec(
             week_start=w.start, sports=self.sports, quality={s: n for s, n in q.items() if n and allowed[s]},
             long_sports=longs, long_day=long_day, brick=brick and "bike" in longs and "run" in longs,
@@ -1590,7 +1632,14 @@ class MultiLayout:
             pins.append({"bike": DEFAULT_LONG_RIDE_DAY})
         reason = ""
         drops: List[Tuple[str, ...]] = [()]
-        if any(not f.own and w.start <= f.date <= w.end for f in self.snap.fixed):
+        shaped = {s for s in self.sports if self.week_of(s, w).kind == "b_race"
+                  or any(w.start <= d <= w.end for d in self.window_days.get(s, ()))}
+        if shaped:   # 1.2: a B week: without the long sessions of the sports the B race shapes first, then any
+            longs = sorted((s for s in MULTI_RULES["ladder"] if s in self.sports),
+                           key=lambda s: (s not in shaped, MULTI_RULES["ladder"].index(s)))
+            drops += [(s,) for s in longs] + [c for c in itertools.combinations(longs, 2)
+                                              if len(longs) > 2] + [tuple(longs)]
+        elif any(not f.own and w.start <= f.date <= w.end for f in self.snap.fixed):
             longs = [s for s in MULTI_RULES["ladder"] if s in self.sports]
             drops += [(s,) for s in longs] + [tuple(longs)]
         for drop in drops:
@@ -1605,7 +1654,8 @@ class MultiLayout:
                             if n:
                                 self.reduced.setdefault(sport, []).append(w.start.isoformat())
                         for sport in drop:
-                            self.long_dropped.setdefault(sport, []).append(w.start.isoformat())
+                            (self.b_long_dropped if shaped else self.long_dropped).setdefault(sport, []).append(
+                                w.start.isoformat())
                         return res.layout, q
                     reason = reason or str(res.reason)
         raise pe.PlanError(f"{reason} (week {w.number}, starting {w.start.isoformat()})")
@@ -1654,9 +1704,15 @@ class MultiLayout:
             return
         for w in weeks:
             layout = self.layouts.get(w.start)
-            if layout is None or w.kind not in factor:
+            if layout is None or (w.kind not in factor and w.kind != "b_race"):
                 continue
-            est = peak_m * factor[w.kind]
+            if w.kind == "b_race":   # the runs' B week: its days' window factors, as the run planner's target
+                fs = [next((f for bw in self.windows.get("run", ()) for f in [bw.factor(d, rules)] if f is not None),
+                           None) for d in w.days()]
+                fac = sum(1.0 if f is None else f for f in fs) / 7.0
+            else:
+                fac = factor[w.kind]
+            est = peak_m * fac
             if "run" in layout.long_days:
                 est -= est * float(self.inputs.long_share)
             est -= easy_cap_m * len(layout.quality_days.get("run", ()))
@@ -1701,7 +1757,8 @@ class MultiLayout:
         placed: List[Tuple[str, dt.date]] = list(zip(hard_q, days))
         used = {d for _q, d in placed} | ({long_day} if long_day else set())
         for x in [x for x in w.quality if x == "strides"][:1]:
-            spot = next((d for d in w.days() if ctx.runnable(d) and d not in used), None)
+            spot = next((d for d in w.days() if ctx.runnable(d) and d not in used
+                         and ctx.window_factor(d) is None), None)   # not in a B window (rule 7)
             if spot is not None:
                 placed.append((x, spot))
         return long_day, placed
@@ -1798,8 +1855,12 @@ class SportPlanner:
         return low
 
 
-def _filtered(sport: str, inv: Iterable[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    return [dict(x, id=f"{sport}.{x['id']}") for x in inv if x["id"] in SPORT_INVARIANTS]
+def _filtered(sport: str, inv: Iterable[Mapping[str, Any]], ctx: Optional[pe.Context] = None
+              ) -> List[Dict[str, Any]]:
+    """A planner's own invariants named "<sport>.<id>": SPORT_INVARIANTS, and its b_windows when it plans
+    around a B race (1.2; a plan without B races keeps its list)."""
+    ids = set(SPORT_INVARIANTS) | ({"b_windows"} if ctx is not None and ctx.windows else set())
+    return [dict(x, id=f"{sport}.{x['id']}") for x in inv if x["id"] in ids]
 
 
 class BikePlanner(SportPlanner):
@@ -1817,7 +1878,7 @@ class BikePlanner(SportPlanner):
         return pb.ride_seconds(s) / 60.0
 
     def invariants(self) -> List[Dict[str, Any]]:
-        return _filtered(self.sport, bike_invariants(self.bp, self.weeks))
+        return _filtered(self.sport, bike_invariants_built(self.bp, self.weeks), self.bp.ctx)
 
     def session_json(self, s: pe.Session) -> Dict[str, Any]:
         race_km = round(float(self.inputs.distance_m) / 1000.0, 1) if self.inputs.distance_m else None
@@ -1872,7 +1933,7 @@ class SwimPlanner(SportPlanner):
         parts = self.parts
         plan_like = {"_check": {"weeks": parts.weeks, "ctx": parts.ctx,
                                 "basis": lambda: plan_swim.basis_of(parts.ctx, parts.weeks, parts.start)}}
-        return _filtered(self.sport, plan_swim.invariant_problems(plan_like, self.rules))
+        return _filtered(self.sport, plan_swim.invariants_built(plan_like, self.rules), parts.ctx)
 
     def session_json(self, s: pe.Session) -> Dict[str, Any]:
         return plan_swim.session_json(s, self.parts.setup, self.parts.ctx.rules)
@@ -1925,7 +1986,7 @@ class RunPlanner(SportPlanner):
 
     def invariants(self) -> List[Dict[str, Any]]:
         plan_like = {"_check": {"weeks": self.weeks, "ctx": self.run_ctx}}
-        return _filtered(self.sport, pe._invariant_problems(plan_like, self.run_ctx.rules))
+        return _filtered(self.sport, pe._invariant_problems(plan_like, self.run_ctx.rules), self.run_ctx)
 
     def session_json(self, s: pe.Session) -> Dict[str, Any]:
         return pe.session_json(s, self.run_ctx.paces)
@@ -2022,6 +2083,16 @@ class MultiPlan:
         self.held: List[Tuple[dt.date, float]] = []
         self.cuts: List[Dict[str, Any]] = []
         self.race: Optional[pe.Session] = None
+        # 1.2: the plan's B windows (every B race some planned sport plans around) and their sessions, one each
+        self.windows: List[pe.BWindow] = []
+        self.b_sessions: List[pe.Session] = []
+        # 1.2 overrides (apply_overrides): applied and refused, and the brick runs a rest removed (the load cap
+        # still counts them as built, as each planner's cap_ghosts)
+        self.applied: List[Dict[str, Any]] = []
+        self.refused: List[Dict[str, Any]] = []
+        self.applied_overrides: List[pe.Override] = []
+        self.brick_ghosts: List[pe.Session] = []
+        self.grid: List[pe.Week] = []
 
     # loads -------------------------------------------------------------------------------------------------
     def planner_of(self, s: pe.Session) -> SportPlanner:
@@ -2056,12 +2127,24 @@ class MultiPlan:
         for d, v in model.fixed.items():
             loads[d] = loads.get(d, 0.0) + v
         today = self.snap.today
-        for _sport, _w, s in self.all_sessions():
+        counted: List[pe.Session] = []
+        for sport, _w, s in self.all_sessions():
+            # a session a reduce-only override changed counts as it was built (the planner's cap_as), so such an
+            # override never makes the cap cut another session
+            ctx = self.planners[sport].ctx
+            built = ctx.cap_as.get(s.key) if ctx is not None else None
+            counted.append(dataclasses.replace(built, date=s.date) if built is not None else s)
+        for p in self.planners.values():   # and one it removed too (the planner's cap_ghosts)
+            if p.ctx is not None:
+                counted += [g for _gw, g in p.ctx.cap_ghosts.values() if g.sport == p.sport]
+        for s in counted + self.bricks + self.brick_ghosts:
             if s.date > today:
                 loads[s.date] = loads.get(s.date, 0.0) + self.load(s)
-        for s in self.bricks:
-            if s.date > today:
-                loads[s.date] = loads.get(s.date, 0.0) + self.load(s)
+        rate = model.lpm.get("all")
+        for bw in self.windows:   # 1.2: a B race's estimated minutes x the all-sport rate (plan_engine's rule)
+            if bw.race.date > today and rate is not None:
+                loads[bw.race.date] = loads.get(bw.race.date, 0.0) + pe.b_race_minutes(bw.race, model,
+                                                                                       self.rules) * rate
         return loads
 
     # cuts --------------------------------------------------------------------------------------------------
@@ -2116,6 +2199,8 @@ class MultiPlan:
             # a reduced week's long session only: a normal week's is what the next weeks' long-session step counts
             # from, and those weeks are already placed
             if s.role == "long" and w.kind != "normal":
+                if p.ctx is not None and any(bw.race.date > s.date for bw in p.ctx.windows):
+                    continue   # 1.2: a later long session's B-race limit (rule 7) counts from it as placed
                 op = w.acwr_ops.get(s.key)
                 built = float(op[1]) if op is not None else p.measure(s)
                 new = p.shorter(s, float(cut_rules["long_share"]) * p.target(w), p.long_floor(w, s, built))
@@ -2208,7 +2293,8 @@ def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanI
     ceiling, _biggest = pe.plan_ceiling(ctx)
     cap = layout.ceiling_cap("run")
     peak = max(float(ctx.km0), min(float(ceiling), float(cap))) if cap is not None else float(ceiling)
-    layout.keep_run_days(grid, peak, float(pe.easy_cap(ctx.paces, ctx.rules)), ctx.rules)
+    layout.keep_run_days([layout.week_of("run", w) for w in grid], peak, float(pe.easy_cap(ctx.paces, ctx.rules)),
+                         ctx.rules)
 
 
 def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
@@ -2220,9 +2306,19 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     quality = resolved_quality(inputs, preset_name)
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
-    grid, _windows, sk_warn = pe.skeleton(inputs, today, rules, first=first if anchored else None)
+    grid, windows, sk_warn = pe.skeleton(inputs, today, rules, first=first if anchored else None)
     if anchored:
         grid = [w for w in grid if w.end > today]
+    # 1.2: each sport's own week grid and B windows (only the B races that shape it, D5): its planner builds the
+    # same skeleton from its sub_inputs; without B races every sport's grid is this grid
+    sport_weeks: Dict[str, List[pe.Week]] = {}
+    for sp in inputs.sports:
+        own_grid = grid
+        if inputs.b_races:
+            own_grid, _w, _x = pe.skeleton(sub_inputs(inputs, sp, quality), today, rules,
+                                           first=first if anchored else None)
+            own_grid = [w for w in own_grid if not anchored or w.end > today]
+        sport_weeks[sp] = own_grid
     opens_after = today if anchored else max(today, pe.week1_start(today) - dt.timedelta(days=1))
     no_long: List[str] = []
     if "swim" in inputs.sports:
@@ -2231,7 +2327,9 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         if min(float(sub.race_m) * float(sr["long_of_race"]), float(sr["long_max_m"]),
                float(sub.max_long_swim_m)) < float(sr["long_min_m"]):
             no_long.append("swim")
-    layout = MultiLayout(inputs, snap, grid, quality, preset_name, opens_after, no_long)
+    layout = MultiLayout(inputs, snap, grid, quality, preset_name, opens_after, no_long, sport_weeks=sport_weeks,
+                         windows={s: pe.windows_for(windows, s) for s in inputs.sports},
+                         b_races=[bw.race for bw in windows])
     warnings: List[Dict[str, Any]] = list(sk_warn)
     assumptions: List[Dict[str, Any]] = []
     if preset_name is not None:
@@ -2268,6 +2366,10 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
             f"{len(days)} week(s) without a long {sport} session: with the calendar's sessions no week layout fit "
             f"one")})
+    for sport, days in sorted(layout.b_long_dropped.items()):
+        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+            f"{len(days)} B race week(s) without a long {sport} session: no day outside the B race's days fit one "
+            f"with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.reduced.items()):
         warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
@@ -2277,6 +2379,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
                                          for s in PLACE_ORDER if s in inputs.sports}
     mp = MultiPlan(inputs, snap, rules, planners, layout, preset_name)
     mp.warnings, mp.assumptions = warnings, assumptions
+    mp.windows, mp.grid = list(windows), list(grid)
     if "run" in planners and len(planners) > 1:
         _run_room(layout, grid, planners["run"].inputs, snap, rules)
     own: List[pe.FixedSession] = []
@@ -2317,6 +2420,10 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         mp.race = pe.Session(pe.session_key(d, "race"), d, "race",
                              pe.Meters(float(legs.swim_m) + float(legs.bike_m) + float(legs.run_m)), steps,
                              sport="tri")
+    # 1.2: one session per B race (each planner it shapes placed its own; the merged weeks show this one)
+    week_days = {d for p in planners.values() for w in p.weeks if not w.history for d in w.days()}
+    mp.b_sessions = [pe.Session(pe.session_key(bw.race.date, "b"), bw.race.date, "b_race", pe.Meters(0.0), (),
+                                bw.race.kind) for bw in windows if bw.race.date in week_days]
     # the brick runs' km at the run planner's easy pace
     run_p = planners.get("run")
     for b in mp.bricks:
@@ -2332,6 +2439,11 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
                 f"no recorded {sport} with a Garmin training load: planned {sport} sessions count at the all-sport "
                 f"load per minute")})
     mp.combined_cap(grid)
+    if inputs.overrides:
+        apply_overrides(mp)
+    run_p = planners.get("run")
+    if isinstance(run_p, RunPlanner) and run_p.run_ctx.windows:
+        pe.b_notes(run_p.weeks, run_p.run_ctx)   # rule 7's notes after a half-distance triathlon B race
     return multi_answer(mp, grid, anchored, born)
 
 
@@ -2352,7 +2464,9 @@ def merged_weeks(mp: MultiPlan, grid: Sequence[pe.Week]) -> List[pe.Week]:
     for start in starts:
         src = {sport: p for sport, p in mp.planners.items()}
         weeks = {sport: next((w for w in p.weeks if w.start == start), None) for sport, p in src.items()}
-        ref = next(w for w in weeks.values() if w is not None)
+        # the week's phase and kind: the runs' (else the rides', else the swims'); a sport whose own grid differs
+        # (its own B races, D5) says so in its "sports" entry (_week_json)
+        ref = next(w for sport in SPORT_ORDER for w in [weeks.get(sport)] if w is not None)
         mw = pe.Week(ref.number, start, ref.phase, ref.kind)
         run_w = weeks.get("run")
         if run_w is not None:
@@ -2361,10 +2475,10 @@ def merged_weeks(mp: MultiPlan, grid: Sequence[pe.Week]) -> List[pe.Week]:
         for sport, w in weeks.items():
             if w is None:
                 continue
-            sessions += [s for s in w.sessions if s.sport == sport and s.role != "race"]
+            sessions += [s for s in w.sessions if s.sport == sport and s.role not in ("race", "b_race")]
             if sport != "run" and sport in w.volumes:
                 mw.volumes[sport] = w.volumes[sport]
-        sessions += [b for b in mp.bricks if start <= b.date <= start + dt.timedelta(days=6)]
+        sessions += [b for b in mp.bricks + mp.b_sessions if start <= b.date <= start + dt.timedelta(days=6)]
         if mp.race is not None and start <= mp.race.date <= start + dt.timedelta(days=6):
             sessions.append(mp.race)
         order = {slot: i for i, slot in enumerate(plan_sports.SESSION_SLOTS)}
@@ -2384,6 +2498,9 @@ def _session_json(mp: MultiPlan, s: pe.Session) -> Dict[str, Any]:
         out = mp.planners["run"].session_json(s) if "run" in mp.planners else {}
         out["brick"] = True
         return out
+    if s.role == "b_race":   # 1.2: as every single-sport plan shows a B race (its kind as the structure)
+        return {"key": s.key, "date": s.date.isoformat(), "weekday": pe.WEEKDAYS[s.date.weekday()], "role": s.role,
+                "km": 0.0, "minutes": None, "pace": None, "hard_or_long": True, "structure": s.note, "steps": []}
     return mp.planner_of(s).session_json(s)
 
 
@@ -2399,6 +2516,8 @@ def _week_json(mp: MultiPlan, w: pe.Week) -> Dict[str, Any]:
         pw = next((x for x in p.weeks if x.start == w.start), None)
         if pw is not None:
             sports[sport] = p.week_block(pw)
+            if pw.kind != w.kind:   # 1.2: its own grid (a B race that shapes this sport only, D5)
+                sports[sport]["kind"] = pw.kind
     out: Dict[str, Any] = {"week": w.number, "start": w.start.isoformat(), "end": w.end.isoformat(),
                            "phase": w.phase, "kind": w.kind,
                            "target_km": pe.km(w.target) if run is not None else 0.0,
@@ -2500,7 +2619,7 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
                 f"{round(top[1], 2) if top else None}); not enforced")})
     return {"enforced": model.enforced, "reason": model.reason, "rules": rules_echo,
             "load_per_min": {k: round(v, 3) for k, v in model.lpm.items()}, "checks": model.checks,
-            "b_races": [], "cuts": cuts,
+            "b_races": pe.b_race_loads(mp.windows, model, mp.rules), "cuts": cuts,
             "planned_max": {"ratio": round(top[1], 2), "date": top[0].isoformat()} if top else None,
             "days_over": len(over), "held": [{"date": d.isoformat(), "ratio": round(r, 2)} for d, r in mp.held]}
 
@@ -2523,6 +2642,13 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     for f in mp.snap.fixed:
         if not f.own:
             cal.setdefault(f.date, []).append(f)
+    b_tri: Set[dt.date] = set()
+    for bw in mp.windows:   # 1.2: a B race counts as a hard calendar session of its day (a triathlon: a brick)
+        b = bw.race
+        tri = b.kind not in plan_sports.SPORTS
+        cal.setdefault(b.date, []).append(pe.FixedSession(b.date, "bike" if tri else b.kind, True))
+        if tri:
+            b_tri.add(b.date)
     per_sport: Dict[Tuple[dt.date, str], int] = {}
     keys: Dict[str, int] = {}
     for s in sessions:
@@ -2587,6 +2713,7 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     any_hard.add(i.race_date)
     if i.sport == "tri":
         bricks = bricks | {i.race_date}
+    bricks = bricks | b_tri
     adj: List[str] = []
     one = dt.timedelta(days=1)
     for group, name in ((land, "hard run or bike days"), (water, "hard swims")):
@@ -2601,6 +2728,10 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     add("no_adjacent_hard", sorted(set(adj)))
     add("rest_days", [f"{s.date.isoformat()}: a session on a rest day or blocked date" for s in planned
                       if s.date.weekday() in i.rest_days or s.date in i.blocked_dates])
+    if mp.windows:   # 1.2: checked when the plan has B races (a plan without keeps its list)
+        add("b_race_day", [f"{s.date.isoformat()}: a {s.sport} session on the day of a {bw.race.kind} B race"
+                           for bw in mp.windows for s in planned
+                           if s.date == bw.race.date and pe.b_race_blocks(bw.race.kind, s.sport)])
     model = mp.model
     if model is None or not model.enforced:
         out.append({"id": "acwr_cap", "ok": True, "not_enforced": True,
@@ -2638,6 +2769,8 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
     elif mp.model is not None and not mp.model.checks:
         mp.missing.append("garmin_load")
     first_ctx = next(p.ctx for p in mp.planners.values() if p.ctx is not None)
+    # the overrides the coordinator applied, in order (plan_tools stores only these: _check ctx)
+    first_ctx.applied_overrides = list(mp.applied_overrides)
     basis = {"born": (first_ctx.born or snap.today).isoformat(), "sport": inputs.sport,
              "by_sport": {s: p.basis() for s, p in mp.planners.items()}}
     starts = {sport: (p.basis()) for sport, p in mp.planners.items()}
@@ -2652,7 +2785,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
     plan: Dict[str, Any] = {
         "kind": "training_plan", "rules_version": pe.RULES_VERSION,
         "race": multi_race_block(mp),
-        "b_races": [],
+        "b_races": pe.b_races_answer(mp.windows),
         "start": start,
         "summary": summ,
         "weeks": week_list,
@@ -2660,7 +2793,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
         "feasibility": feas,
         "missing": sorted(set(mp.missing)),
         "assumptions": mp.assumptions,
-        "overrides": {"applied": [], "refused": []},
+        "overrides": {"applied": list(mp.applied), "refused": list(mp.refused)},
         "acwr": acwr,
         "inputs": echo,
         "content_hash": pe.content_hash(pe.RULES_VERSION, echo, week_list),
@@ -2679,6 +2812,251 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
     plan["what_if"] = []
     del anchored, born
     return plan
+
+
+# --- overrides in a multisport plan (1.2) --------------------------------------------------------------------------
+#
+# The same eight kinds as a single-sport plan, each routed to the planner of its sport (plan_engine.apply_overrides
+# for the runs, plan_sport_overrides for the rides and swims) with that planner's own checks and unit (km, minutes,
+# m). Then the plan-wide rules (multi_invariants: two sessions and one hard session a day, D5, the bricks, the B
+# races, the combined load cap) and every sport's weekly volume and long session: an edit that adds a problem or
+# raises any of them is undone and refused, so an override only ever moves a session within its week or reduces.
+#
+# Its sport: the override's sport; else the session its key names; else its unit (km a run, minutes a ride, m a
+# swim); else what the day holds: easy {date} takes the day's hard or long session and cap_long {date} its long
+# session (one hard session a day at most, so there is one), cap_km {date} the day's only session; rest {date}
+# rests every sport that day (a brick's run with its ride) and swap {date, date_b} swaps every sport's sessions of
+# the two days; long_run_day moves the runs' long run. Otherwise (several sports that day, cap_week_km with
+# neither sport nor unit) it is refused: sport_required.
+
+UNIT_SPORT: Tuple[Tuple[str, str], ...] = (("km", "run"), ("minutes", "bike"), ("m", "swim"))
+
+
+def _sessions_on(mp: MultiPlan, day: dt.date) -> List[Tuple[str, pe.Session]]:
+    return [(sport, s) for sport, _w, s in mp.all_sessions() if s.date == day and not s.history]
+
+
+def override_sports(mp: MultiPlan, o: pe.Override) -> Tuple[List[str], Optional[pso.Refusal]]:
+    """The sports override `o` edits in multisport plan mp, or why it is refused before any edit."""
+    planned = [s for s in SPORT_ORDER if s in mp.planners]
+    names = ", ".join(planned)
+    if o.sport is not None:
+        if o.sport not in mp.planners:
+            return [], ("not_for_sport", o.sport, names)
+        return [o.sport], None
+    if o.key:
+        slot = plan_sports.key_slot(o.key)
+        if slot == "brick":
+            return [], ("brick_session", o.key, "a brick's run goes with its ride: rest {date} rests both")
+        sport = plan_sports.SLOT_SPORT.get(slot)
+        if sport is None or sport not in mp.planners:
+            return [], ("unknown_session", o.key, f"a session key of this plan ({names})")
+        return [sport], None
+    units = [sport for name, sport in UNIT_SPORT if getattr(o, name) is not None]
+    if units:
+        return ([units[0]], None) if units[0] in mp.planners else ([], ("not_for_sport", units[0], names))
+    if o.kind == "long_run_day":
+        return (["run"], None) if "run" in mp.planners else ([], ("sport_required", None, names))
+    if o.kind in ("rest", "swap"):
+        days = [d for d in (o.date, o.date_b) if d is not None]
+        if not days or (o.kind == "swap" and (len(days) < 2 or o.date == o.date_b)):
+            return planned[:1], None   # its planner refuses it (date_required, two_dates_required)
+        busy = {sport for d in days for sport, _s in _sessions_on(mp, d)}
+        sports = [s for s in planned if s in busy]
+        if not sports and not any(b.date in days for b in mp.bricks):
+            return [], (("no_session_that_day", days[0].isoformat(), names) if o.kind == "rest"
+                        else ("nothing_to_swap", None, None))
+        return sports, None
+    if o.kind in ("easy", "cap_km", "cap_long") and o.date is not None:
+        here = _sessions_on(mp, o.date)
+        if not here:
+            return [], ("unknown_session", o.date.isoformat(), f"a day with a session of this plan ({names})")
+        if o.kind == "easy":
+            hits = sorted({sport for sport, s in here if s.hard_or_long})
+        elif o.kind == "cap_long":
+            hits = sorted({sport for sport, s in here if s.role == "long"})
+        else:
+            hits = []
+        if len(hits) == 1:
+            return hits, None
+        if len({sport for sport, _s in here}) == 1:
+            return [here[0][0]], None
+        return [], ("sport_required", o.date.isoformat(),
+                    f"the sport of the session ({', '.join(sorted({sport for sport, _s in here}))} that day)")
+    if o.kind == "cap_week_km":
+        return [], ("sport_required", None, "sport, or km (runs), minutes (rides) or m (swims)")
+    return [], ("unknown_session", o.key or None, f"a session key of this plan ({names})")
+
+
+def _planner_weeks(p: SportPlanner) -> List[pe.Week]:
+    return p.parts.weeks if isinstance(p, SwimPlanner) else p.weeks
+
+
+def _apply_sport(p: SportPlanner, o: pe.Override) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Override `o` on one sport's planner, by that sport's own rules (applied, refused)."""
+    ctx = p.ctx
+    assert ctx is not None
+    saved = ctx.inputs
+    ctx.inputs = dataclasses.replace(saved, overrides=(o,))
+    try:
+        if isinstance(p, RunPlanner):
+            return pe.apply_overrides(p.weeks, p.run_ctx)
+        if isinstance(p, BikePlanner):
+            return pso.apply(p.weeks, p.bp.ctx, bike_ops(p.bp))
+        assert isinstance(p, SwimPlanner)
+        return pso.apply(p.parts.weeks, p.parts.ctx, plan_swim.swim_ops(p.parts.ctx, p.parts.start))
+    finally:
+        ctx.inputs = saved
+
+
+def _save(mp: MultiPlan) -> Dict[str, Any]:
+    weeks = []
+    for p in mp.planners.values():
+        for w in _planner_weeks(p):
+            weeks.append((w, copy.deepcopy(w.sessions), w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops),
+                          w.acwr_first))
+    ctxs = [(p.ctx, dict(p.ctx.cap_as), dict(p.ctx.cap_ghosts), len(p.ctx.warnings), list(p.ctx.applied_overrides))
+            for p in mp.planners.values() if p.ctx is not None]
+    return {"weeks": weeks, "ctxs": ctxs, "bricks": list(mp.bricks), "ghosts": list(mp.brick_ghosts),
+            "held": list(mp.held)}
+
+
+def _restore(mp: MultiPlan, saved: Mapping[str, Any]) -> None:
+    for w, sessions, a_from, a_held, a_ops, a_first in saved["weeks"]:
+        w.sessions, w.acwr_from, w.acwr_held, w.acwr_ops, w.acwr_first = sessions, a_from, a_held, a_ops, a_first
+    for ctx, cap_as, ghosts, n_warn, applied in saved["ctxs"]:
+        ctx.cap_as, ctx.cap_ghosts, ctx.applied_overrides = cap_as, ghosts, applied
+        del ctx.warnings[n_warn:]
+    mp.bricks, mp.brick_ghosts, mp.held = saved["bricks"], saved["ghosts"], saved["held"]
+
+
+def _plan_problems(mp: MultiPlan) -> Set[Tuple[str, str]]:
+    """(rule, problem) of every failing rule of the plan as it stands, and each day the load cap holds."""
+    inv = multi_invariants(mp, merged_weeks(mp, mp.grid))
+    out = {(i["id"], str(p)) for i in inv if not i["ok"] for p in (i.get("problems") or [i["detail"]])}
+    return out | {("acwr_cap", f"{d.isoformat()}: above the limit with nothing left to cut") for d, _r in mp.held}
+
+
+def _volumes(mp: MultiPlan) -> Dict[Tuple[str, dt.date, str], float]:
+    """Each sport's planned volume and longest long session per week (its unit), and each week's brick minutes."""
+    out: Dict[Tuple[str, dt.date, str], float] = {}
+    for sport, p in mp.planners.items():
+        for w in p.weeks:
+            mine = [s for s in w.sessions if s.sport == sport and s.counts and not s.history]
+            out[(sport, w.start, "week")] = math.fsum(p.measure(s) for s in mine)
+            out[(sport, w.start, "long")] = max((p.measure(s) for s in mine if s.role == "long"), default=0.0)
+    for b in mp.bricks:
+        key = ("brick", pe.monday(b.date), "week")
+        out[key] = out.get(key, 0.0) + pb.ride_seconds(b)
+    return out
+
+
+def apply_overrides(mp: MultiPlan) -> None:
+    """The inputs' overrides on the finished multisport plan, one at a time and in order (mp.applied, mp.refused,
+    mp.applied_overrides)."""
+    for o in mp.inputs.overrides:
+        sports, why = override_sports(mp, o)
+        if why is not None:
+            mp.refused.append(pe._refuse(o, *why))
+            continue
+        bricks = [b for b in mp.bricks if o.kind == "rest" and b.date == o.date and o.sport in (None, "bike", "run")]
+        if o.kind == "rest" and o.sport == "run" and bricks and not any(
+                sp == "run" for sp, _s in _sessions_on(mp, bricks[0].date)):
+            sports = []   # the day's run is the brick's: it goes alone
+        saved = _save(mp)
+        before = _plan_problems(mp)
+        volumes = _volumes(mp)
+        refusal: Optional[Dict[str, Any]] = None
+        for sport in sports:
+            _ok, no = _apply_sport(mp.planners[sport], o)
+            if no:
+                refusal = no[0]
+                break
+        if refusal is None:
+            for b in bricks:   # a rested ride takes its brick run along (the load cap still counts it as built)
+                mp.bricks.remove(b)
+                mp.brick_ghosts.append(b)
+            if o.kind not in pe.REDUCE_ONLY_OVERRIDES:   # a moved session: the load cap again (it only cuts)
+                mp.held = []
+                mp.combined_cap(mp.grid)
+            new = sorted(_plan_problems(mp) - before)
+            raised = sorted(k for k, v in _volumes(mp).items() if v > volumes.get(k, 0.0) + 1e-6)
+            if new:
+                rule = new[0][0]
+                refusal = pe._refuse(o, rule, "; ".join([p for r, p in new if r == rule][:5]), "the plan's rules")
+            elif raised:
+                sport, start, what = raised[0]
+                refusal = pe._refuse(o, "raises_load", f"{sport} {what} of the week of {start.isoformat()}",
+                                     "never above the plan as built")
+        if refusal is not None:
+            _restore(mp, saved)
+            mp.refused.append(refusal)
+            continue
+        mp.applied.append(o.echo())
+        mp.applied_overrides.append(o)
+
+
+# --- what-if for a multisport plan (1.2) ----------------------------------------------------------------------------
+#
+# The variants: the goal +-5% (+-5 min for a half or a marathon run race, plan_engine.what_if_goal_delta) when the
+# race has a goal and its sport's planner reads it (a triathlon's goal_time shapes no session yet, so it has none),
+# and per scheduled sport one quality session a week fewer and one more (quality_per_week, bike_quality,
+# swim_quality: 0 to 2), left out when the quality the plan resolves does not change (an input equal to its default
+# takes the coordinator's default). Each is the whole plan built again with that one input changed; one the planner
+# refuses (PlanError) is left out. At most 2 + 2 x 3 builds (a triathlon builds in well under 0.1 s).
+
+QUALITY_FIELDS: Dict[str, str] = {"run": "quality_per_week", "bike": "bike_quality", "swim": "swim_quality"}
+
+
+def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str, Any],
+                     rules: Mapping[str, Any] = pe.RULES, born: Optional[dt.date] = None) -> List[Dict[str, Any]]:
+    """A multisport plan's what-if variants: [{variant, goal_time, quality {sport: n}, by_sport {sport: {unit,
+    peak, peak_long, delta_peak, delta_peak_long}}, verdict, warnings_added, warnings_removed, invariants_ok}]."""
+    variants: List[Tuple[str, pe.PlanInputs]] = []
+    if inputs.goal_time_s and inputs.sport != "tri":
+        delta, names = pe.what_if_goal_delta(inputs, rules)
+        for sign, name in zip((-1, 1), names):
+            variants.append((name, dataclasses.replace(inputs, goal_time_s=inputs.goal_time_s + sign * delta)))
+    preset_name = tri_preset_of(inputs, snap) if inputs.sport == "tri" else None
+    quality = resolved_quality(inputs, preset_name)
+    for sport in SPORT_ORDER:
+        if sport not in inputs.sports:
+            continue
+        for n in (quality[sport] - 1, quality[sport] + 1):
+            if not 0 <= n <= 2:
+                continue
+            var = (dataclasses.replace(inputs, quality_per_week=n) if sport == "run" else
+                   dataclasses.replace(inputs, bike_quality=n) if sport == "bike" else
+                   dataclasses.replace(inputs, swim_quality=n))
+            if resolved_quality(var, preset_name) != quality:
+                variants.append((f"{QUALITY_FIELDS[sport]}_{n}", var))
+    base_ids = {w["id"] for w in base["warnings"]}
+    base_by = base["summary"]["by_sport"]
+    out: List[Dict[str, Any]] = []
+    for name, var in variants:
+        try:
+            other = pe.build_plan(var, snap, rules, what_if_runs=False, born=born)
+        except pe.PlanError:
+            continue
+        ids = {w["id"] for w in other["warnings"]}
+        by: Dict[str, Any] = {}
+        for sport in SPORT_ORDER:
+            o_s, b_s = other["summary"]["by_sport"].get(sport), base_by.get(sport)
+            if o_s is None or b_s is None:
+                continue
+            by[sport] = {"unit": o_s["unit"], "peak": o_s["peak"], "peak_long": o_s["peak_long"],
+                         "delta_peak": round(float(o_s["peak"] or 0) - float(b_s["peak"] or 0), 1),
+                         "delta_peak_long": round(float(o_s["peak_long"] or 0) - float(b_s["peak_long"] or 0), 1)}
+        out.append({
+            "variant": name,
+            "goal_time": pe.hms(var.goal_time_s) if var.goal_time_s else None,
+            "quality": resolved_quality(var, preset_name),
+            "by_sport": by,
+            "verdict": other["feasibility"]["verdict"],
+            "warnings_added": sorted(ids - base_ids), "warnings_removed": sorted(base_ids - ids),
+            "invariants_ok": other["invariants"]["ok"],
+        })
+    return out
 
 
 def assess_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES) -> Dict[str, Any]:

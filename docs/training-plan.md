@@ -451,10 +451,63 @@ sport keep their shapes: a bike plan's week has `sports.bike` with `target_min`,
 its summary `peak_min` and `peak_long_min` (G9, G10); a swim plan's week has `sports.swim` with `unit`, `target`,
 `planned` and `long` and its summary `peak_m`, `peak_long_m` and `sport` (G11, G12).
 
-Not yet for plans of several sports: B races and overrides (refused), the what-if runs (`what_if` is empty) and
-a course. Tracking, the daily `plans`, the weekly `by_sport`, the weekly review and the Garmin writes handle
-each sport's sessions as in a plan of one sport (a brick run is a run; the weekly review counts its km in the
-run's week). A rebuild keeps the week grid of the first build (`born`), not the stored history and basis.
+**B races in a plan of several sports** (1.2). Every B race kind, as in a plan of one sport. Each sport's planner
+gets only the B races that shape it (D5: a `run` or `bike` B race the runs and rides, a `swim` B race the swims, a
+triathlon all three; `plan_multi.sport_b_races`, `plan_engine.windows_for`), and keeps its own race-day and
+recovery rules: no session of that sport on the race day, only easy sessions in its window (strides on the
+mini-taper days for the runs), its B weeks' volume from the window factors and its long session 5-13 days
+before and first after the race limited (rule 7). A B race no planned sport shares a group with is not planned
+around (`b_race_other_sport`).
+- **One week grid, per-sport kinds.** The weeks are the same for every sport; a week's kind and phase are the
+  runs' (else the rides', else the swims'). When a B race shapes only some sports (a run B race in a triathlon),
+  the other sports keep their own grid (no B week, their own deload) and their `sports` block says so with
+  `kind` (only then, so a plan without B races keeps its bytes).
+- **Week layout.** A sport's long and quality sessions never go on its window days, its B weeks plan no quality
+  session, and the B race counts as a hard calendar session of its day (a triathlon B race as a brick: no hard
+  session of any sport the day before or after; a run B race still leaves room for an easy swim that day, D5).
+  In a B week where nothing fits, the layout drops the long session of a sport the race shapes first (then any,
+  two, all; warning `long_dropped`, "B race week").
+- **One B race session.** The answer has one session per B race (key slot `-b`, role `b_race`, its kind as the
+  structure), `b_races` with each window, and `acwr.b_races` with its minutes and load.
+- **Load.** The combined cap counts each B race at its estimated minutes x the all-sport load per minute, as a
+  run plan does.
+- **Invariants.** With a B race to plan around: each shaped sport's `b_windows` (`run.b_windows`, ...) and
+  `b_race_day` (no session of a sport the race shapes on its day); `no_adjacent_hard` and `one_hard_per_day`
+  count the B race as a hard session (a triathlon one as a brick).
+
+**Overrides in a plan of several sports** (1.2). The eight kinds of a plan of one sport, each routed to the
+planner of its sport (its own checks and unit: `km` for runs, `minutes` for rides, `m` for swims). Which sport:
+- the override's `sport`; else the session its `key` names (a brick run's key is refused, `brick_session`: rest
+  its day instead); else its unit (`km` a run, `minutes` a ride, `m` a swim);
+- else the day: `easy {date}` takes the day's hard or long session and `cap_long {date}` its long session (one
+  hard session a day, so there is one); `cap_km {date}` the day's only session;
+- `rest {date}` without a sport rests **every** sport that day, the brick's run with its ride (`rest` with
+  `sport` run on a brick day drops the brick run only; `sport` bike drops the ride and its brick run);
+  `swap {date, date_b}` without a sport swaps every sport's sessions of the two days; `long_run_day` without a
+  sport moves the long run;
+- anything else on a day with several sports (`cap_km {date}` on a day with a run and a ride, `cap_week_km` with
+  neither a sport nor a unit) is refused: `sport_required`. A sport the plan does not schedule: `not_for_sport`.
+
+After the sport's own checks, the edit must keep every plan-wide rule (two sessions and one hard session a day,
+D5, the bricks, the B races, the combined load cap) and never raise any sport's weekly volume or long session:
+otherwise it is undone and refused with the rule (`raises_load` for a volume). Reduce-only edits count as built
+for the load cap (a dropped brick run too); after a move the combined cap cuts again (only cuts). Only the
+applied edits are stored.
+
+**What-if in a plan of several sports** (1.2). The goal +-5% (+-5 minutes for a half or marathon run race) when
+the race has a goal and its sport's planner reads it: a triathlon's `goal_time` shapes no session yet, so a
+triathlon has no goal variants. Per scheduled sport one quality session a week fewer and one more
+(`quality_per_week_<n>`, `bike_quality_<n>`, `swim_quality_<n>`, 0 to 2), left out when the quality the plan
+resolves does not change (an input equal to its default takes the coordinator's default) or when no week layout
+fits it. Each variant: `variant`, `goal_time`, `quality` (per sport), `by_sport` (per sport `unit`, `peak`,
+`peak_long`, `delta_peak`, `delta_peak_long`), `verdict`, `warnings_added`, `warnings_removed`, `invariants_ok`.
+At most 2 + 3 x 2 rebuilds; a triathlon builds in well under a second (G16 with its variants: about 0.4 s on a
+laptop). `what_if` is not part of `content_hash`.
+
+Not yet for plans of several sports: a course. Tracking, the daily `plans`, the weekly `by_sport`, the weekly
+review and the Garmin writes handle each sport's sessions as in a plan of one sport (a brick run is a run; the
+weekly review counts its km in the run's week). A rebuild keeps the week grid of the first build (`born`), not
+the stored history and basis.
 
 ### Weekly review and what-if in every sport
 
@@ -1208,4 +1261,12 @@ fictional triathletes): G13 (a sprint in 16 weeks, all three sports, recorded lo
 week does not fit, bricks of 2-5 km on the Saturday long ride in build and peak), G14 (a 70.3 with `plan_sports`
 `run,bike`: no swim planned, a club's swims on the calendar planned around, weeks up to 38 km and 5:07 of
 riding) and G15 (a full distance in 33 weeks, swims Monday, Wednesday, Friday and Sunday, no recorded load:
-44 km, 7:40 and 6.2 km at the peak, 3:25 long rides, 2.8 km long swims, bricks up to 6 km).
+44 km, 7:40 and 6.2 km at the peak, 3:25 long rides, 2.8 km long swims, bricks up to 6 km). In 1.2 G13-G15 gain
+their `what_if` variants only (their weeks and `content_hash` unchanged), and G16 is added: a 70.3 in 28 weeks,
+all three sports, Tuesday to Sunday, an olympic triathlon B race on 2028-04-23 and the override `rest
+2028-04-04` without a sport. The B race skips the deload before it (week 20), its week (21) holds strides runs
+and easy rides and swims (no long session, no quality, nothing hard on the Saturday before or the Monday after),
+the long run and ride the week before are held at 13.3 km and 95 minutes (rule 7), the recovery week (22) has
+its first long run on Friday and long ride on Sunday at their after-race limits; the override drops week 19's
+Tuesday easy ride and long swim (305 to 250 minutes, 4600 to 2800 m), and week 20 still grows from week 19 as
+built.

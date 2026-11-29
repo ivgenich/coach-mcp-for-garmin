@@ -87,7 +87,10 @@ timed rides with % FTP or heart-rate zone targets, with `bike_days`, `long_ride_
 `max_long_ride_min` and `plan_sports`; for a swim race pool sets in the pool's unit; B races of any kind,
 `tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`, `run`, `bike` or `swim`, planned around by the sports they
 share hard-day spacing with; `overrides` for every sport, a bike plan's caps in `minutes` and a swim plan's in
-`m`, with an optional `sport`) and `plan_get`
+`m`, with an optional `sport`; a triathlon (`sport` `tri` with `tri_preset` or `legs`) or a race with several
+`plan_sports` takes B races, overrides and what-if variants too: each override goes to its sport's sessions,
+the sport read from `sport`, else the key, the unit or the day, and `rest` without a sport rests every sport that
+day) and `plan_get`
 (the stored draft, without Garmin). They only read: nothing is written to Garmin unless plan writes are
 on too (below). Like the history tools they are not in `config/enabled-tools.txt`.
 [Training plans](training-plan.md).

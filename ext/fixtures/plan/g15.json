@@ -12569,6 +12569,117 @@
     "week": 32
    }
   ],
-  "what_if": []
+  "what_if": [
+   {
+    "by_sport": {
+     "bike": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 460,
+      "peak_long": 205,
+      "unit": "min"
+     },
+     "run": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 43.8,
+      "peak_long": 21.9,
+      "unit": "km"
+     },
+     "swim": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 6200,
+      "peak_long": 2800,
+      "unit": "m"
+     }
+    },
+    "goal_time": null,
+    "invariants_ok": true,
+    "quality": {
+     "bike": 1,
+     "run": 0,
+     "swim": 1
+    },
+    "variant": "quality_per_week_0",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "by_sport": {
+     "bike": {
+      "delta_peak": -5.0,
+      "delta_peak_long": 0.0,
+      "peak": 455,
+      "peak_long": 205,
+      "unit": "min"
+     },
+     "run": {
+      "delta_peak": -0.1,
+      "delta_peak_long": 0.0,
+      "peak": 43.7,
+      "peak_long": 21.9,
+      "unit": "km"
+     },
+     "swim": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 6200,
+      "peak_long": 2800,
+      "unit": "m"
+     }
+    },
+    "goal_time": null,
+    "invariants_ok": true,
+    "quality": {
+     "bike": 0,
+     "run": 1,
+     "swim": 1
+    },
+    "variant": "bike_quality_0",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "by_sport": {
+     "bike": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 460,
+      "peak_long": 205,
+      "unit": "min"
+     },
+     "run": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 43.8,
+      "peak_long": 21.9,
+      "unit": "km"
+     },
+     "swim": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 6200,
+      "peak_long": 2800,
+      "unit": "m"
+     }
+    },
+    "goal_time": null,
+    "invariants_ok": true,
+    "quality": {
+     "bike": 1,
+     "run": 1,
+     "swim": 0
+    },
+    "variant": "swim_quality_0",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": [
+     "swim_quality_downgraded"
+    ]
+   }
+  ]
  }
 }
