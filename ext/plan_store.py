@@ -46,7 +46,7 @@ import logging
 import re
 import secrets
 import threading
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Protocol, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Protocol, Set, Tuple
 
 LOG = logging.getLogger("garmin_ext.plans")
 
@@ -387,6 +387,57 @@ WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)(~[0-9a-f]{8}
 ROLE_RE = re.compile(r"[a-z_]{1,16}", re.ASCII)
 MAX_GARMIN_ID = 10 ** 19 - 1
 
+# --- sessions per day (v4, 1.2.0) ------------------------------------------------------------------------------
+# A day of a plan holds at most one session per key slot, at most one run (slots "run" and "brick" together: the
+# run of a brick is the day's run) and at most MAX_SESSIONS_PER_DAY sessions. check_day_sessions holds every
+# version body to that before it is stored (save_preview) and every plan to it before its writes (plan_writes.
+# commit_ops). It counts only sessions with a session key (SESSION_KEY_RE), by the day in the key (the day the plan
+# placed the session): a moved session keeps its key, and a rebuilt plan may keep a moved session next to a fresh
+# one on one date (tracking matches both), so the session's "date" is not what is counted. The engine's own
+# invariants (one_run_per_day, max_sessions_per_day) judge the planned dates.
+MAX_SESSIONS_PER_DAY = 2
+RUN_SLOTS = ("run", "brick")
+
+
+def _body_sessions(body: Any) -> Iterator[Mapping[str, Any]]:
+    weeks = body.get("weeks") if isinstance(body, Mapping) else None
+    for w in weeks if isinstance(weeks, list) else []:
+        sessions = w.get("sessions") if isinstance(w, Mapping) else None
+        for s in sessions if isinstance(sessions, list) else []:
+            if isinstance(s, Mapping):
+                yield s
+
+
+def day_session_problems(body: Any) -> List[str]:
+    """What breaks the sessions-per-day rule in a plan body (fixed texts with the day, no other value): [] when
+    every day holds at most one session per slot, at most one run (-run and -brick) and at most two sessions."""
+    by_day: Dict[str, List[str]] = {}
+    keys: Set[str] = set()
+    problems: List[str] = []
+    for s in _body_sessions(body):
+        key = s.get("key")
+        if not isinstance(key, str) or not SESSION_KEY_RE.fullmatch(key):
+            continue
+        day = f"{key[:4]}-{key[4:6]}-{key[6:8]}"
+        if key in keys:   # one session per slot a day: a key is its day and its slot
+            problems.append(f"{day}: a session key appears twice")
+            continue
+        keys.add(key)
+        by_day.setdefault(day, []).append(key[9:])
+    for day, slots in sorted(by_day.items()):
+        if sum(1 for slot in slots if slot in RUN_SLOTS) > 1:
+            problems.append(f"{day}: more than one run (a brick run counts as the day's run)")
+        if len(slots) > MAX_SESSIONS_PER_DAY:
+            problems.append(f"{day}: more than {MAX_SESSIONS_PER_DAY} sessions")
+    return problems
+
+
+def check_day_sessions(body: Any) -> None:
+    """ValueError with a plain text when day_session_problems finds anything (the first problem)."""
+    problems = day_session_problems(body)
+    if problems:
+        raise ValueError(f"plans: a day holds too many sessions ({problems[0]})")
+
 # --- old session keys (before the date keys): migration 004 and MemoryPlanStore.upgrade_keys ------------------
 # Plans stored before session keys were dates have keys numbered by week ("w03-long", "w00-e1", "w05-race",
 # "w04-b"; a retired row "w03-long~<hash8>[-<n>]"). Migration 004 (history_sql/004_date_session_keys.sql) turns
@@ -589,6 +640,7 @@ class MemoryPlanStore:
         fp = _fp(account_fp)
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
         inputs, body = _json(inputs, "inputs"), _json(body, "body")
+        check_day_sessions(body)
         now = self._clock()
         with self._lock:
             if plan_id is None:
@@ -1049,6 +1101,7 @@ class PgPlanStore:
         fp = _fp(account_fp)
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
         inputs, body = _json(inputs, "inputs"), _json(body, "body")
+        check_day_sessions(body)
         with self.transaction() as c:
             status = "draft"
             if plan_id is None:

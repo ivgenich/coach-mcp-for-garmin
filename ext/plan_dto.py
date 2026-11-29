@@ -22,6 +22,11 @@ v4 (1.2.0): a session's sport picks the workout's sportType (SPORTS). A ride (pl
 cycling heart-rate zone (heart.rate.zone, id 4, zoneNumber) or none; spike S1 read such a workout back from
 Garmin unchanged (docs/training-plan.md, "Garmin facts"). Absolute watts (id 6 power.between) come back as
 pace.zone and are never written.
+
+Every sport takes one path (workout_dto): a session's sport is its "sport" field, else its key's slot (session_sport:
+"-bike" a ride, "-swim" a swim, "-brick" a run). A swim adds S1's pool fields and strokeType free; a brick is two
+workouts on one day, the ride ("-bike") and a running workout named "Brick run" ("-brick"). The JSON of runs, rides
+and swims is the same as before the paths were folded (test_plan_dto pins it with the S1 fixtures).
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ import json
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import daily_status as ds
+import plan_sports
 
 RUNNING: Dict[str, Any] = {"sportTypeId": 1, "sportTypeKey": "running"}
 # v4: a session's sport -> Garmin's sportType (swimming is 4 in Garmin's workout service, not garminconnect's 3)
@@ -54,6 +60,9 @@ SPORT_ROLE_LABELS: Dict[str, Dict[str, str]] = {
     "bike": {"easy": "Easy ride", "long": "Long ride", "sweetspot": "Sweet spot", "threshold": "Threshold ride",
              "intervals": "Bike intervals"}}
 SPORT_NAMES = {"run": "Run", "bike": "Ride", "swim": "Swim"}
+# v4: a session-key slot -> its sport (plan_sports.SLOT_SPORT; None: a race slot)
+SLOT_SPORTS = plan_sports.SLOT_SPORT
+BRICK_LABEL = "Brick run"   # the run of a brick ("-brick" key): a running workout, the day's second session
 SKIPPED = "skipped: upstream garmin_mcp is not installed"
 
 
@@ -79,8 +88,11 @@ def _step(step: Mapping[str, Any], order: List[int], swim: bool = False) -> Dict
         }
         out["workoutSteps"] = [_step(child, order, swim) for child in step["steps"]]
         return out
+    value: Optional[float]
     if "distance_m" in step:
         end, value = "distance", float(step["distance_m"])
+    elif kind == "rest" and step.get("lap_button") is True and "time_s" not in step:
+        end, value = "lap.button", None   # v4: a swim's rest until the lap button (S1 kept it, its value null)
     else:
         end, value = "time", float(step["time_s"])
     out = {"type": "ExecutableStepDTO", "stepOrder": order[0],
@@ -120,6 +132,7 @@ POOL_UNITS: Dict[str, Dict[str, Any]] = {"m": {"unitId": 1, "unitKey": "meter", 
 STROKE_FREE: Dict[str, Any] = {"strokeTypeId": 6, "strokeTypeKey": "free"}
 SWIM_LABELS = {"easy": "Easy swim", "technique": "Technique swim", "long": "Long swim", "threshold": "Threshold swim",
                "intervals": "Swim intervals"}
+SPORT_ROLE_LABELS["swim"] = SWIM_LABELS
 YARD_M = 0.9144
 
 
@@ -127,53 +140,71 @@ def _is_swim(dto: Mapping[str, Any]) -> bool:
     return (dto.get("sportType") or {}).get("sportTypeKey") == "swimming"
 
 
-def swim_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> Dict[str, Any]:
-    """The Garmin workout JSON of one plan swim (plan_swim.session_json's shape): S1's shape."""
-    order = [0]
+def _pool_fields(session: Mapping[str, Any]) -> Dict[str, Any]:
+    """A swim's workout-level pool (S1): poolLength and poolLengthUnit, from the session's pool (25 m when none)."""
     raw = session.get("pool")
     pool: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
     unit = "yd" if pool.get("unit") == "yd" else "m"
-    length = float(pool.get("length") or 25.0)
-    pool_fields = {"poolLength": length, "poolLengthUnit": dict(POOL_UNITS[unit])}
-    dto: Dict[str, Any] = {
-        "workoutName": f"{NAME_PREFIX} {SWIM_LABELS.get(str(session['role']), 'Swim')}",
-        "sportType": dict(SWIMMING), **copy.deepcopy(pool_fields),
-        "workoutSegments": [{"segmentOrder": 1, "sportType": dict(SWIMMING), **copy.deepcopy(pool_fields),
-                             "workoutSteps": [_step(st, order, swim=True) for st in session["steps"]]}],
-    }
-    if session.get("m") is not None:
-        dto["estimatedDistanceInMeters"] = float(session["m"])
-    if session.get("minutes") is not None:
-        dto["estimatedDurationInSecs"] = int(session["minutes"]) * 60
-    if marker:
-        dto["description"] = marker
-    return dto
+    return {"poolLength": float(pool.get("length") or 25.0), "poolLengthUnit": dict(POOL_UNITS[unit])}
+
+
+def session_slot(session: Mapping[str, Any]) -> str:
+    """The session-key slot of a session ("20261206-bike" -> "bike"); "run" for a key without a known slot."""
+    key = str(session.get("key") or "")
+    slot = key[9:] if len(key) > 9 and key[8] == "-" else ""
+    return slot if slot in SLOT_SPORTS else "run"
+
+
+def session_sport(session: Mapping[str, Any]) -> str:
+    """The sport of a plan session: its "sport" (written only when it is not run), else its key's slot's sport (a
+    "-bike" key is a ride, "-swim" a swim, "-brick" a run), else run. A sport this module does not know is run."""
+    sport = session.get("sport")
+    if not isinstance(sport, str) or not sport:
+        sport = SLOT_SPORTS.get(session_slot(session)) or "run"
+    return sport if sport in SPORTS else "run"
 
 
 def workout_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> Dict[str, Any]:
-    """The Garmin workout JSON of one plan session (plan_engine.session_json's shape). Names carry only the
-    prefix and the role label: linked apps and coaches see them. `marker` (Stage 2: install tag, plan id,
-    key, hash) becomes the description. A swim (v4): swim_dto."""
-    if session.get("sport") == "swim":
-        return swim_dto(session, marker=marker)
+    """The Garmin workout JSON of one plan session (plan_engine.session_json's shape, or plan_swim's for a swim).
+    Names carry only the prefix and the role label: linked apps and coaches see them. `marker` (Stage 2: install
+    tag, plan id, key, hash) becomes the description.
+
+    One path for every sport (v4): the sport picks sportType (SPORTS) and the names (SPORT_ROLE_LABELS); a swim
+    (spike S1) also carries its pool at the workout and the segment level, strokeType free on its non-rest steps and
+    its distance in metres ("m"); the run of a brick ("-brick" key) is a running workout named "Brick run"."""
     order = [0]
-    sport = str(session.get("sport") or "run")
-    sport_id, sport_key = SPORTS.get(sport, SPORTS["run"])
+    sport = session_sport(session)
+    swim = sport == "swim"
+    sport_id, sport_key = SPORTS[sport]
     sport_type = {"sportTypeId": sport_id, "sportTypeKey": sport_key}
     labels = SPORT_ROLE_LABELS.get(sport, ROLE_LABELS)
+    if sport == "run" and session_slot(session) == "brick":
+        label = BRICK_LABEL
+    else:
+        label = labels.get(str(session["role"]), SPORT_NAMES[sport])
+    pool = _pool_fields(session) if swim else {}
     dto: Dict[str, Any] = {
-        "workoutName": f"{NAME_PREFIX} {labels.get(str(session['role']), SPORT_NAMES.get(sport, 'Run'))}",
-        "sportType": dict(sport_type),
-        "workoutSegments": [{"segmentOrder": 1, "sportType": dict(sport_type),
-                             "workoutSteps": [_step(st, order) for st in session["steps"]]}],
+        "workoutName": f"{NAME_PREFIX} {label}",
+        "sportType": dict(sport_type), **copy.deepcopy(pool),
+        "workoutSegments": [{"segmentOrder": 1, "sportType": dict(sport_type), **copy.deepcopy(pool),
+                             "workoutSteps": [_step(st, order, swim) for st in session["steps"]]}],
     }
-    if session.get("km") is not None:
+    if swim:
+        if session.get("m") is not None:
+            dto["estimatedDistanceInMeters"] = float(session["m"])
+    elif session.get("km") is not None:
         dto["estimatedDistanceInMeters"] = float(round(float(session["km"]) * 1000))
     if session.get("minutes") is not None:
         dto["estimatedDurationInSecs"] = int(session["minutes"]) * 60
     if marker:
         dto["description"] = marker
     return dto
+
+
+def swim_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> Dict[str, Any]:
+    """The Garmin workout JSON of one plan swim: workout_dto with the sport set to swim (kept for callers that
+    hold a swim without its "sport")."""
+    return workout_dto({**session, "sport": "swim"}, marker=marker)
 
 
 def canonical(obj: Any) -> str:
@@ -248,7 +279,9 @@ def step_value_problems(dto: Mapping[str, Any]) -> List[str]:
                 walk(st.get("workoutSteps"))
                 continue
             limit = {"distance": MAX_STEP_M, "time": MAX_STEP_S}.get(str(end))
-            if limit is None:
+            if end == "lap.button" and (st.get("stepType") or {}).get("stepTypeKey") == "rest" and _is_swim(dto):
+                pass   # v4: a swim's rest until the lap button (S1), no value
+            elif limit is None:
                 problems.append("a step that ends neither by distance nor by time")
             elif value is None or not 1.0 <= value <= limit:
                 problems.append(f"a {end} step outside 1-{int(limit)}")
@@ -300,7 +333,9 @@ def _fmt_step(step: Mapping[str, Any], work: str = "run", yards: Optional[bool] 
         return f"{int(step.get('numberOfIterations') or 1)} x ({inner})"
     end = (step.get("endCondition") or {}).get("conditionTypeKey")
     value = float(step.get("endConditionValue") or 0)
-    if yards is not None and end == "distance":
+    if end == "lap.button":
+        size = "until lap button"
+    elif yards is not None and end == "distance":
         size = f"{int(round(value / YARD_M))} yd" if yards else f"{int(round(value))} m"
     else:
         size = (f"{value / 1000:.1f} km" if value >= 1000 else f"{int(value)} m") if end == "distance" else (

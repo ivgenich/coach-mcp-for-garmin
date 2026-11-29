@@ -69,6 +69,11 @@ def default_sessions():
             session("20261205-run", d + dt.timedelta(days=4))]
 
 
+def sport_key(workout):
+    """The calendar's workoutType of a library workout: its DTO's sport (running for one without a DTO)."""
+    return ((workout.get("dto") or {}).get("sportType") or {}).get("sportTypeKey") or "running"
+
+
 class FakeRaw:
     """garminconnect's Client: post/delete with scripted faults."""
 
@@ -105,7 +110,7 @@ class FakeRaw:
             sid = self.g.next_id()
             w = self.g.library[wid]
             self.g.calendar.append({"workoutId": wid, "scheduleDate": json["date"], "workoutName": w["workoutName"],
-                                    "workoutType": "running", "scheduledWorkoutId": sid})
+                                    "workoutType": sport_key(w), "scheduledWorkoutId": sid})
         return Resp({"workoutScheduleId": sid, "workout": {"workoutId": wid}})
 
     def delete(self, domain, path, timeout=None, **kwargs):
@@ -1408,6 +1413,174 @@ class Cleanup(Base):
         self.assertIn("nothing to clean", out.getvalue())
         self.assertEqual(pw.cleanup_cli(env, [], build_store=lambda dsn: 1 / 0, out=out), 1)
         self.assertNotIn("postgresql", out.getvalue())
+
+
+class Multisport(Base):
+    """v4 (step D): a triathlon plan's days with two sessions (test_plan_dto.multisport_plan: a brick, a swim and a
+    run, a swim and a ride), each day's sessions listed out of write order."""
+
+    def plan(self, sports=("swim", "bike", "run"), content="c", edit=None):
+        import test_plan_dto as tpd
+
+        answer = tpd.multisport_plan(TODAY + dt.timedelta(days=1), sports)
+        answer["content_hash"] = (content * 64)[:64]
+        if edit is not None:
+            edit(answer["weeks"][0]["sessions"])
+        return answer
+
+    def preview_plan(self, answer, plan_id=None, days=14):
+        pid, version, _ = self.store.save_preview(self.fp, plan_id, dt.date(2027, 6, 5), 4, {"x": 1}, answer,
+                                                  answer["content_hash"])
+        snap = types.SimpleNamespace(fixed=(), lt_speed_mps=None)
+        return pid, pw.commit_section(self.store, answer, snap, {"plan_id": pid, "version": version}, TODAY, days,
+                                      PROFILE)
+
+    def commit_all(self, pid, token):
+        """plan_commit until it is done (MAX_WRITES a call: six sessions take 12 writes): the merged answer."""
+        merged = {"written": [], "conflicts": [], "replaced": []}
+        for _ in range(4):
+            out = self.commit(pid, token)
+            for field in merged:
+                merged[field] += out.get(field) or []
+            if out["status"] != "partial":
+                return {**out, **merged}
+        return {**out, **merged}
+
+    def created(self):
+        return [(self.garmin.library[w]["dto"]["sportType"]["sportTypeKey"], self.garmin.library[w]["description"]
+                 .split()[3]) for w in sorted(self.garmin.library)]
+
+    ORDER = ["20261202-bike", "20261202-brick", "20261203-swim", "20261203-run", "20261204-swim", "20261204-bike"]
+
+    def test_a_days_sessions_are_written_swim_then_ride_then_brick_run(self):
+        pid, commit = self.preview_plan(self.plan())
+        self.assertEqual([o["key"] for o in commit["ops"]], self.ORDER)
+        out = self.commit_all(pid, commit["token"])
+        self.assertEqual(out["status"], "done", out)
+        self.assertEqual([w["key"] for w in out["written"]], self.ORDER)
+        self.assertEqual(self.created(), [("cycling", "20261202-bike"), ("running", "20261202-brick"),
+                                          ("swimming", "20261203-swim"), ("running", "20261203-run"),
+                                          ("swimming", "20261204-swim"), ("cycling", "20261204-bike")])
+        # each workout is uploaded, then scheduled, before the next one
+        posts = [c[1].split("/")[1] for c in self.garmin.writes()]
+        self.assertEqual(posts, ["workout", "schedule"] * 6)
+        self.assertEqual(len(self.garmin.calendar), 6)
+        self.assertEqual({r["state"] for r in self.rows(pid).values()}, {"scheduled"})
+        # idempotent: the same token replays, the same plan again offers nothing
+        calls = len(self.garmin.calls)
+        self.assertEqual(self.commit(pid, commit["token"])["status"], "done")
+        self.assertEqual(len(self.garmin.calls), calls)
+        _pid, again = self.preview_plan(self.plan(), plan_id=pid)
+        self.assertIsNone(again["token"])
+        self.assertEqual(again["ops"], [])
+
+    def test_a_conflict_is_judged_against_the_sessions_own_sport(self):
+        for day, name, kind in ((1, "TP run", "running"), (2, "TP ride", "cycling"), (3, "TP swim", "lap_swimming")):
+            self.garmin.calendar.append({"workoutId": 700 + day, "scheduleDate": (TODAY + dt.timedelta(days=day))
+                                         .isoformat(), "workoutName": name, "workoutType": kind, "id": 800 + day})
+        pid, commit = self.preview_plan(self.plan())
+        out = self.commit_all(pid, commit["token"])
+        self.assertEqual(out["status"], "done", out)
+        # day 1's brick run meets the user's run, day 3's swim the user's swim; day 2's user ride meets no ride
+        self.assertEqual([c["key"] for c in out["conflicts"]], ["20261202-brick", "20261204-swim"])
+        self.assertEqual([w["key"] for w in out["written"]],
+                         ["20261202-bike", "20261203-swim", "20261203-run", "20261204-bike"])
+        rows = self.rows(pid)
+        self.assertEqual((rows["20261202-brick"]["state"], rows["20261204-swim"]["state"]), ("conflict", "conflict"))
+
+    def test_conflict_checks_each_sport(self):
+        ex = pw.Executor(self.garmin, self.store, {"plan_id": "0" * 32, "account_fp": self.fp}, TODAY)
+        ex.entries = [{"scheduleDate": "2026-12-03", "workoutId": 1, "workoutType": "open_water_swimming"},
+                      {"scheduleDate": "2026-12-04", "workoutId": 2, "workoutType": "trail_running"},
+                      {"scheduleDate": "2026-12-05", "workoutId": 3, "workoutType": "road_biking"},
+                      {"scheduleDate": "2026-12-06", "workoutId": 4, "workoutType": "strength_training"}]
+        got = {(day, sport): ex._conflict(day, sport) for day in ("2026-12-03", "2026-12-04", "2026-12-05",
+                                                                  "2026-12-06") for sport in ("run", "bike", "swim")}
+        self.assertEqual({k for k, v in got.items() if v},
+                         {("2026-12-03", "swim"), ("2026-12-04", "run"), ("2026-12-05", "bike")})
+        ex.our_ids = {1, 2, 3}
+        self.assertFalse(any(ex._conflict(d, s) for d, s in got))
+
+    def test_a_sport_the_plan_does_not_schedule_is_never_written(self):
+        pid, commit = self.preview_plan(self.plan(sports=("bike", "run")))
+        self.assertEqual([o["key"] for o in commit["ops"]],
+                         ["20261202-bike", "20261202-brick", "20261203-run", "20261204-bike"])
+        self.assertEqual(self.commit_all(pid, commit["token"])["status"], "done")
+        self.assertNotIn("swimming", {k for k, _ in self.created()})
+
+    def test_dropping_a_sport_removes_its_workouts(self):
+        pid, commit = self.preview_plan(self.plan())
+        self.assertEqual(self.commit_all(pid, commit["token"])["status"], "done")
+        _pid, again = self.preview_plan(self.plan(sports=("bike", "run"), content="d"), plan_id=pid)
+        self.assertEqual([(o["op"], o["key"]) for o in again["ops"]],
+                         [("delete", "20261203-swim"), ("delete", "20261204-swim")])
+        out = self.commit_all(pid, again["token"])
+        self.assertEqual(out["status"], "done", out)
+        self.assertEqual({k for k, _ in self.created()}, {"cycling", "running"})
+        self.assertEqual({e["workoutType"] for e in self.garmin.calendar}, {"cycling", "running"})
+
+    def test_a_changed_ride_is_replaced_and_its_days_swim_left_alone(self):
+        pid, commit = self.preview_plan(self.plan())
+        self.assertEqual(self.commit_all(pid, commit["token"])["status"], "done")
+
+        def harder(sessions):
+            ride = next(s for s in sessions if s["key"] == "20261204-bike")
+            ride["steps"][1]["steps"][0]["power_pct"] = [90, 95]
+
+        _pid, again = self.preview_plan(self.plan(content="e", edit=harder), plan_id=pid)
+        self.assertEqual([(o["op"], o["key"].split("~")[0]) for o in again["ops"]],
+                         [("create", "20261204-bike"), ("delete", "20261204-bike")])
+        out = self.commit_all(pid, again["token"])
+        self.assertEqual(out["status"], "done", out)
+        self.assertEqual(out["replaced"], [{"key": "20261204-bike", "date": "2026-12-04"}])
+        self.assertEqual(len(self.garmin.library), 6)
+        self.assertEqual(self.rows(pid)["20261204-swim"]["state"], "scheduled")
+
+    def test_cancel_unschedules_and_deletes_every_sport(self):
+        pid, commit = self.preview_plan(self.plan())
+        self.assertEqual(self.commit_all(pid, commit["token"])["status"], "done")
+        prev = self.cancel(pid)
+        self.assertEqual(sorted(o["key"] for o in prev["cancel"]["ops"]), sorted(self.ORDER))
+        writes = len(self.garmin.writes())
+        out = self.cancel(pid, prev["cancel"]["token"])
+        self.assertEqual(out["status"], "partial", out)   # 12 deletes: two calls
+        out = self.cancel(pid, prev["cancel"]["token"])
+        self.assertEqual(out["status"], "done", out)
+        self.assertEqual((self.garmin.library, self.garmin.calendar), ({}, []))
+        kinds = [c[1].split("/")[1] for c in self.garmin.writes()[writes:]]
+        self.assertEqual(kinds, ["schedule", "workout"] * 6)   # every workout unscheduled before it is deleted
+
+    def test_a_crowded_day_is_refused_before_any_write(self):
+        import test_plan_dto as tpd
+
+        day = TODAY + dt.timedelta(days=1)
+        third = tpd.rekey(tpd.golden_session("g11", "easy"), day, "swim")
+        two_runs = tpd.rekey(tpd.golden_session("g1", "easy"), day, "run")
+        for name, extra in (("three sessions", third), ("a run and a brick run", two_runs)):
+            with self.subTest(name):
+                answer = self.plan(edit=lambda sessions, extra=extra: sessions.append(extra))
+                with self.assertRaisesRegex(ValueError, "too many sessions"):
+                    self.store.save_preview(self.fp, None, dt.date(2027, 6, 5), 4, {}, answer,
+                                            answer["content_hash"])
+                with self.assertRaisesRegex(ValueError, "too many sessions"):
+                    pw.commit_ops(answer, [], today=TODAY, days=7, tag="abcd1234", plan_id="0" * 32,
+                                  fixed_hard=(), lt_speed=None)
+                pid, _v, _c = self.store.save_preview(self.fp, None, dt.date(2027, 6, 5), 4, {}, self.plan(),
+                                                      "c" * 64)
+                commit = pw.commit_section(self.store, answer, types.SimpleNamespace(fixed=(), lt_speed_mps=None),
+                                           {"plan_id": pid, "version": 1}, TODAY, 7, PROFILE)
+                self.assertIsNone(commit["token"])
+                self.assertIn("too many sessions", commit["why"])
+        self.assertEqual(self.garmin.writes(), [])
+
+    def test_written_sports(self):
+        cases = [({}, ("run",)), ({"inputs": {"sport": "bike"}}, ("bike",)),
+                 ({"inputs": {"sport": "swim", "plan_sports": ["run", "swim"]}}, ("swim", "run")),
+                 ({"inputs": {"sport": "tri"}}, ("swim", "bike", "run")),
+                 ({"inputs": {"sport": "tri", "plan_sports": ["bike", "run"]}}, ("bike", "run"))]
+        for plan, want in cases:
+            with self.subTest(plan=plan):
+                self.assertEqual(pw.written_sports(plan), want)
 
 
 class Marker(unittest.TestCase):

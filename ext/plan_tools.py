@@ -1220,6 +1220,10 @@ class PlanService:
         if profile is None:
             return {"plan_id": None, "version": None, "changed": False,
                     "why": "Garmin did not give the account id this time"}
+        crowded = ps.day_session_problems(answer)   # v4: the store refuses such a body (check_day_sessions)
+        if crowded:
+            return {"plan_id": None, "version": None, "changed": False,
+                    "why": f"not stored: a day holds too many sessions ({crowded[0]})"}
         store = None
         try:
             store = self._store()
