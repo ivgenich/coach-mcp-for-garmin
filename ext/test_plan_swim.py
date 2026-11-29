@@ -16,6 +16,7 @@ import unittest
 
 import plan_dto
 import plan_engine as pe
+import plan_multi as pm
 import plan_swim
 import plan_tools as pt
 import status_common as sc
@@ -610,6 +611,28 @@ class SwimPreview(unittest.TestCase):
         self.assertEqual(again["content_hash"], out["content_hash"])
         assessed = json.loads(asyncio.run(svc.assess(race_date="2028-03-19", sport="swim", distance_km="3.8")))
         self.assertEqual(assessed["projected_peak_m"], out["summary"]["peak_m"])
+
+
+
+class SwimRebuild(unittest.TestCase):
+    def test_a_stored_quality_swim_keeps_its_easy_part(self):
+        # TOOLS-3: a swim plan rebuilt on the Thursday to Saturday of a week failed easy_share: the stored
+        # intervals swim's 600 m easy part (no pace target in its JSON) read back as intervals work
+        def snap(day):
+            return pm.sample_snapshot(day, [35] * 8, [5] * 8, [4000] * 8)
+
+        inputs = pe.PlanInputs(race_date=D(2027, 5, 30), race_distance="custom", sport="swim", distance_m=3800.0)
+        first = pt.build_rebuilt(inputs, snap(D(2026, 11, 25)), None)
+        prior = pe.plan_answer(first)
+        prior["basis"] = pe.plan_basis(first)
+        week = next(w for w in prior["weeks"] if w["start"] == "2027-02-22")
+        raw = next(s for s in week["sessions"] if s["role"] == "intervals")
+        built = next(s for w in first["_check"]["weeks"] for s in w.sessions if s.key == raw["key"])
+        back = plan_swim.stored_swim(pe.history_session(raw))
+        self.assertEqual(plan_swim.week_hard_m([back]), plan_swim.week_hard_m([built]))
+        self.assertGreater(plan_swim.week_hard_m([pe.history_session(raw)])[0], plan_swim.week_hard_m([built])[0])
+        plan = pe.plan_answer(pt.build_rebuilt(inputs, snap(D(2027, 2, 25)), prior))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
 
 if __name__ == "__main__":

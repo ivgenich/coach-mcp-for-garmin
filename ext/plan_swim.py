@@ -549,8 +549,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     is open, outside a B window and not next to another hard swim; the quality swims on open days, earliest first,
     not next to a hard swim and at least last_quality_days_before_race before the race; easy swims on the other
     days. The week's volume is split evenly over its swims (the long one at its target), each at least
-    session_min_m (fewer swims in a small week: the easy ones go first) and at most easy_cap_m(ctx, longest) (the
-    rest is not placed: warning volume_capped when the week ends short of its target). (volume counted as placed
+    session_min_m (fewer swims in a small week: the easy ones go first) and at most week_cap_m(ctx, long target,
+    longest) (the rest is not placed: warning volume_capped when the week ends short of its target). (volume counted as placed
     with the blocked days' share, sessions, long swim metres) for assign_targets_for."""
     sr = swim_rules(ctx.rules)
     sw = w.volumes[SPORT]
@@ -631,11 +631,16 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         plan[d] = "easy"
     n_other = sum(1 for r in plan.values() if r != "long")
     each = others / n_other if n_other else 0.0
-    # Few swim days: no swim longer than the plan's long swim may be (easy_cap_m); the rest is not placed, and the
-    # quality swims' dose caps are shares of the metres the week can hold instead of its target.
-    top = easy_cap_m(ctx, longest)
+    # Few swim days: no swim longer than the plan's long swim may be (easy_cap_m) nor, in a week with a long swim,
+    # than that long swim unless a recent swim was longer (week_cap_m); the rest is not placed, and the quality
+    # swims' dose caps are shares of the metres the week can hold instead of its target. What only the week's long
+    # swim holds back (`withheld`) counts as placed for the chain, as a blocked day's share does: the long swim's
+    # step limits the other swims, not the weeks after (else a week of two swim days shrank every week after it).
+    wide = easy_cap_m(ctx, longest)
+    top = week_cap_m(ctx, long_m, longest) if long_day is not None else wide
     dose_of = float(sw.target)
     capped = each > top + EPS
+    withheld = max(0.0, min(each, wide) - top) * n_other if capped else 0.0
     if capped:
         each = top
         dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + each * n_other)
@@ -667,10 +672,12 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost
     n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
     if capped and got < float(sw.target) - 100.0 * max(1, n_got):   # short of the target beyond the rounding
+        why = ("the week's long swim, the long-swim cap or the longest recent swim" if withheld > 0 else
+               "the long-swim cap or the longest recent swim")
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
-                             "detail": f"week {w.number}: swims stop at {int(top)} m (the long-swim cap or the "
-                                       f"longest recent swim), so the week ends below its target"})
-    return got, n_got, placed_long
+                             "detail": f"week {w.number}: swims stop at {int(top)} m ({why}), so the week ends "
+                                       f"below its target"})
+    return got + withheld, n_got, placed_long
 
 
 def _keep_easy_share(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], each: float,
@@ -1058,6 +1065,16 @@ def easy_cap_m(ctx: pe.Context, longest: float = 0.0) -> float:
     return max(long_cap_m(ctx), float(longest), float(swim_rules(ctx.rules)["long_min_m"]))
 
 
+def week_cap_m(ctx: pe.Context, long_m: float, longest: float = 0.0) -> float:
+    """The longest easy, technique or quality swim of a week whose long swim's target is `long_m`: easy_cap_m, but
+    no longer than the week's long swim or the longest recent swim, whichever is longer (at least long_min_m). A
+    swimmer with no longer recent swim gets no other swim beyond the week's long swim, so the long swim's steps
+    (long_step_m a week) hold for every swim; a strong swimmer whose recent swims were longer keeps them (review
+    1.2.0 MS-5: a novice full-distance triathlete got a 4100 m threshold swim beside a 2800 m long swim)."""
+    floor = max(float(long_m), float(longest), float(swim_rules(ctx.rules)["long_min_m"]))
+    return min(easy_cap_m(ctx, longest), floor)
+
+
 def _history_weeks(history: Optional[Mapping[str, Any]], today: dt.date
                    ) -> Tuple[Dict[dt.date, pe.Week], List[pe.Session], Optional[Mapping[str, Any]]]:
     """A rebuilt plan's stored weeks that ended by today (start -> history Week), its sessions of today's week up to
@@ -1072,6 +1089,7 @@ def _history_weeks(history: Optional[Mapping[str, Any]], today: dt.date
         w = pe.history_week(raw, None)
         if w is None:
             continue
+        w.sessions = [stored_swim(x) for x in w.sessions]
         own = basis_weeks.get(w.start.isoformat()) if isinstance(basis_weeks, Mapping) else None
         sw = pe.SportWeek(unit=SPEC.unit)
         sports = raw.get("sports") if isinstance(raw, Mapping) else None
@@ -1086,6 +1104,40 @@ def _history_weeks(history: Optional[Mapping[str, Any]], today: dt.date
         else:
             carried += [s for s in w.sessions if s.date <= today]
     return past, carried, basis if isinstance(basis, Mapping) else None
+
+
+def stored_swim(s: pe.Session) -> pe.Session:
+    """A stored quality swim (pe.history_session) with its steps' bands as planned. The stored JSON gives a pace
+    target only to the work (step_json: an easy step has neither speed_mps nor target), and history_session bands
+    an untargeted interval step by the session's role, so a stored intervals swim's 600 m easy part read as
+    intervals work: a rebuild after it doubled the week's hard metres and failed easy_share (review 1.2.0
+    TOOLS-3). An interval step with no speed_mps and no target is easy again; any other swim is unchanged."""
+    raw = s.raw.get("steps") if isinstance(s.raw, Mapping) else None
+    if s.sport != SPORT or s.role not in QUALITY_SWIMS or not isinstance(raw, list):
+        return s
+    steps = _rebanded(s.steps, raw)
+    return dataclasses.replace(s, steps=steps) if steps is not None else s
+
+
+def _rebanded(steps: Sequence[pe.Step], raw: Sequence[Any]) -> Optional[Tuple[pe.Step, ...]]:
+    """`steps` (read from `raw` by pe.history_session) with an untargeted interval step easy; None when the two
+    do not line up (then nothing changes)."""
+    entries = [r for r in raw if isinstance(r, Mapping)]
+    if len(entries) != len(steps):
+        return None
+    out: List[pe.Step] = []
+    for st, r in zip(steps, entries):
+        if st.kind == "repeat":
+            inner = r.get("steps")
+            kids = _rebanded(st.children, inner if isinstance(inner, list) else [])
+            if kids is None:
+                return None
+            out.append(dataclasses.replace(st, children=kids))
+        elif st.kind == "interval" and st.band in QUALITY_SWIMS and "speed_mps" not in r and "target" not in r:
+            out.append(dataclasses.replace(st, band="easy"))
+        else:
+            out.append(st)
+    return tuple(out)
 
 
 def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,

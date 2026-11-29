@@ -212,7 +212,10 @@ def planned_s(w: pe.Week) -> float:
     return float(sum(pb.ride_seconds(s) for s in w.sessions if s.counts and s.sport == pb.SPORT))
 
 
-def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any]) -> BikePlan:
+def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any],
+           basis: Optional[Mapping[str, Any]] = None) -> BikePlan:
+    """The bike plan's start from the ride history; a rebuilt plan's (`basis`: its stored plan_basis) from the
+    start it was first built with, as plan_swim's and the run's, so its volume chain goes on as stored."""
     br = pb.RULES
     warnings: List[Dict[str, Any]] = []
     missing: List[str] = []
@@ -220,6 +223,10 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any]) -
     v0_rec = sum(recent) / len(recent) if recent else 0.0
     if len(recent) < int(br["v0_weeks"]):
         missing.append("bike_history_weeks")
+    stored = basis if isinstance(basis, Mapping) and basis.get("sport") == pb.SPORT \
+        and pe._number(basis.get("v0_s")) is not None else None
+    if stored is not None:
+        v0_rec = float(pe._number(stored.get("v0_raw_s")) or stored["v0_s"])
     new = v0_rec < float(br["min_v0_s"])
     v0 = float(br["start_v0_s"]) if new else v0_rec
     if new:
@@ -230,6 +237,8 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any]) -
     longest = float(snap.longest_ride_8w_s or 0.0)
     if snap.longest_ride_8w_s is None:
         missing.append("longest_ride_8w")
+    if stored is not None:
+        longest = float(pe._number(stored.get("longest_s")) or 0.0)
     targets = pb.targets_of(snap)
     if targets.mode != "power":
         missing.append("ftp")
@@ -246,6 +255,8 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any]) -
     else:
         missing.append("event_duration")
     biggest = max([float(x) for x in list(snap.bike_week_s)[-int(br["history_weeks"]):]], default=0.0)
+    if stored is not None:
+        biggest = float(pe._number(stored.get("biggest_s")) or 0.0)
     pc = br["peak_ceiling"]
     ceiling = max(float(pc["of_max_week"]) * biggest, v0 + float(pc["over_v0_s"]))
     fixed: Dict[dt.date, List[pe.FixedSession]] = {}
@@ -775,11 +786,20 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
     peak_long = 0.0
     late_days = int(br["late_long_days"])
     b_last: Dict[int, float] = {}
-    for w in real:
+    for w in [w for w in weeks if w.kind != "week0"]:
         v = sw(w)
         p = planned_s(w)
         longs = [s for s in w.sessions if s.role == "long" and s.sport == pb.SPORT]
         lmax = max((pb.ride_seconds(s) for s in longs), default=0.0)
+        if w.history:   # a rebuilt plan's ended week: the chain goes on from it as the planner's does (its base,
+            # its long ride), not checked again
+            if w.kind == "normal" and v.base > 0:
+                last_normal = v.base
+                peak = max(peak, last_normal)
+            if w.kind == "normal" and longs and (i.race_date - longs[0].date).days >= late_days:
+                last_long = lmax
+                peak_long = max(peak_long, lmax)
+            continue
         if max(p, v.target) > bp.ceiling + EPS_S:
             probs["peak_ceiling"].append(f"week {w.number}: {pb.minutes(max(p, v.target))} min > "
                                          f"{pb.minutes(bp.ceiling)} min")
@@ -972,15 +992,24 @@ def summary(weeks: Sequence[pe.Week]) -> Dict[str, Optional[float]]:
 
 
 def _history(bp: BikePlan, body: Mapping[str, Any]) -> Tuple[List[pe.Week], List[pe.Session]]:
-    """A stored bike plan's weeks that ended by today (kept whole, as stored) and today's week's sessions up to
-    today (kept as stored)."""
+    """A stored bike plan's weeks that ended by today (kept whole, as stored, with their stored ride target and
+    base) and today's week's sessions up to today (kept as stored)."""
     today = bp.today
     past: List[pe.Week] = []
     carried: List[pe.Session] = []
+    basis = body.get("basis")
+    basis_weeks = basis.get("weeks") if isinstance(basis, Mapping) else None
     for raw in body.get("weeks") or []:
         w = pe.history_week(raw, None)
         if w is None:
             continue
+        sports = raw.get("sports") if isinstance(raw, Mapping) else None
+        mine = sports.get(pb.SPORT) if isinstance(sports, Mapping) else None
+        if isinstance(mine, Mapping):
+            sw(w).target = float(pe._number(mine.get("target_min")) or 0.0) * 60.0
+        own = basis_weeks.get(w.start.isoformat()) if isinstance(basis_weeks, Mapping) else None
+        if isinstance(own, Mapping):
+            sw(w).base = float(pe._number(own.get("base_s")) or 0.0)
         if w.end <= today:
             past.append(w)
         else:
@@ -1015,7 +1044,10 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
     """The bike planner (the BikePlan and every week of the plan, placed and capped): a bike plan's weeks, or
     the rides of a multisport plan (layout: plan_multi's week layout; its ceiling cap and the combined load cap
     then apply instead of the bike's own)."""
-    bp = _start(snap, inputs, rules)
+    anchored_history = history is not None and born is not None and pe.week1_start(min(born, snap.today)) \
+        <= pe.monday(snap.today)
+    basis = history.get("basis") if anchored_history and isinstance(history, Mapping) else None
+    bp = _start(snap, inputs, rules, basis if isinstance(basis, Mapping) else None)
     ctx = bp.ctx
     today = snap.today
     if layout is not None:
@@ -1074,7 +1106,9 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
                                        "all-sport load per minute"})
     if w0 is not None:
         enforce_acwr(bp, w0)
-    assign_targets_for(bp, weeks, hard)
+    # a rebuild: the stored weeks that ended by today go first in the chain (place() only counts them; a stored
+    # base holds), so the weeks after grow from them as stored, not again from the start
+    assign_targets_for(bp, [w for w in past if w.kind != "week0"] + weeks, hard)
     bp.built = True
     for w in all_weeks:
         enforce_acwr(bp, w)
@@ -1099,12 +1133,12 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
         ctx.missing.append("training_load")
     elif ctx.load is not None and not ctx.load.checks:
         ctx.missing.append("garmin_load")
-    basis_weeks: Dict[str, Dict[str, Any]] = {w.start.isoformat(): {"base_s": sw(w).base} for w in real
-                                              if w.kind == "normal"}
+    basis_weeks: Dict[str, Dict[str, Any]] = {w.start.isoformat(): {"base_s": sw(w).base} for w in all_weeks
+                                              if w.kind == "normal" and (not w.history or sw(w).base > 0)}
     for start, caps in pso.basis_caps(all_weeks, pb.SPORT).items():   # plan_review's caps, for the next rebuild
         basis_weeks.setdefault(start, {}).update(caps)
-    basis = {"born": (ctx.born or today).isoformat(), "sport": pb.SPORT, "v0_s": bp.v0, "longest_s": bp.longest,
-             "ceiling_s": bp.ceiling, "biggest_s": bp.biggest, "weeks": basis_weeks}
+    basis = {"born": (ctx.born or today).isoformat(), "sport": pb.SPORT, "v0_s": bp.v0, "v0_raw_s": bp.v0_recorded,
+             "longest_s": bp.longest, "ceiling_s": bp.ceiling, "biggest_s": bp.biggest, "weeks": basis_weeks}
     plan: Dict[str, Any] = {
         "kind": "training_plan", "rules_version": pe.RULES_VERSION,
         "race": race_block(inputs, bp.event_s),
@@ -1503,6 +1537,14 @@ MULTI_RULES_TRI_GOAL_S = (1800, 17 * 3600)   # a triathlon's goal_time: 0:30:00 
 
 # --- the week layout ---------------------------------------------------------------------------------------------
 
+def run_first_given(i: pe.PlanInputs, brick: bool) -> bool:
+    """A triathlon whose athlete chose a long_run_day the day before the long ride's day they gave (long_ride_day,
+    or brick_day in a brick week): the long pair may then be the long run, then the long ride (with its brick),
+    as asked (warning long_run_before_ride); the default layout is the long ride, then the long run."""
+    ride = i.brick_day if brick and i.brick_day is not None else i.long_ride_day
+    return i.sport == "tri" and ride is not None and i.long_run_day + 1 == ride
+
+
 class MultiLayout:
     """The week layouts of a multisport plan and the day book every planner reads while it places (the
     pe.Context.layout / BikePlan / plan_swim hooks): which day holds each sport's long and quality sessions,
@@ -1541,6 +1583,10 @@ class MultiLayout:
         self.support_long_dropped: Dict[str, List[str]] = {}   # a supporting sport's long session yielded
         self.partial_reduced: Dict[str, List[str]] = {}   # the same in a rebuild's current week (after today)
         self.partial_long_dropped: Dict[str, List[str]] = {}
+        self.tight_long_dropped: Dict[str, List[str]] = {}   # a triathlon week no layout fits with every long
+        self.run_first: List[str] = []   # weeks whose long run is the day before the long ride (run_ride_pair)
+        self.moved: Dict[str, List[str]] = {}   # weeks whose long session is not on the day asked (_asked_long_days)
+        self.grid: Dict[dt.date, pe.Week] = {w.start: w for w in weeks}
         self.reserved: Dict[dt.date, Set[str]] = {}
         self.taken: Dict[dt.date, Dict[str, int]] = {}
         self.done: Set[str] = set()
@@ -1566,6 +1612,12 @@ class MultiLayout:
             if land.kind == "normal":
                 phase_index[land.phase] = phase_index.get(land.phase, 0) + 1
             layout, q = self._search(w, brick > 0, prev_hard)
+            run_at, ride_at = layout.long_days.get("run"), layout.long_days.get("bike")
+            if run_at is not None and ride_at == run_at + 1:
+                self.run_first.append(w.start.isoformat())
+            for sport, want in self._asked_long_days(brick > 0).items():
+                if layout.long_days.get(sport, want) != want:
+                    self.moved.setdefault(sport, []).append(w.start.isoformat())
             self.layouts[w.start] = layout
             self.week_quality[w.start] = q
             if brick and layout.brick_day is not None:
@@ -1603,9 +1655,10 @@ class MultiLayout:
 
     def _spec(self, w: pe.Week, q: Mapping[str, int], brick: bool,
               prev_hard: Tuple[plan_tri.FixedSession, ...], pin: Mapping[str, int],
-              drop: Tuple[str, ...] = ()) -> plan_tri.WeekSpec:
+              drop: Tuple[str, ...] = (), guard: bool = False) -> plan_tri.WeekSpec:
         i = self.inputs
         race_week = w.start <= i.race_date <= w.end
+        tri = i.sport == "tri"
         long_day: Dict[str, int] = {}
         if "bike" in self.sports:
             if brick and i.brick_day is not None:
@@ -1616,6 +1669,10 @@ class MultiLayout:
             long_day["run"] = i.long_run_day
         if "swim" in self.sports and i.long_swim_day != 6:
             long_day["swim"] = i.long_swim_day
+        if not tri:   # the race's own sport: its day comes as the pin only, so the last attempt (no pin) searches
+            long_day.pop(i.sport, None)   # every day (its long session takes another day before the plan fails)
+        elif not pin:   # a triathlon's last attempt: every long day searched, long_ride_day, brick_day,
+            long_day.clear()   # long_run_day and long_swim_day included (before a long session drops)
         allowed = {s: self._allowed(s, w) for s in self.sports}
         longs = tuple(s for s in self.sports if not race_week and allowed[s] and s not in self.no_long
                       and s not in drop)
@@ -1628,18 +1685,55 @@ class MultiLayout:
             if not f.own and w.start - dt.timedelta(days=1) <= f.date <= w.end + dt.timedelta(days=1):
                 sport = f.sport if f.sport in plan_tri.TRI_SPORTS else "other"
                 fixed.append(plan_tri.FixedSession(f.date, sport, f.hard or f.long))
+        nxt = self._next_long_guard(w) if guard else None
+        if nxt is not None:
+            fixed.append(nxt)
         if w.start - dt.timedelta(days=1) <= i.race_date <= w.end + dt.timedelta(days=1):
             race_sport = "bike" if i.sport == "tri" else i.sport
             fixed.append(plan_tri.FixedSession(i.race_date, race_sport, True, brick=i.sport == "tri"))
         for b in self.b_races:   # 1.2: a B race as the A race is (a triathlon one as a brick)
             if w.start - dt.timedelta(days=1) <= b.date <= w.end + dt.timedelta(days=1):
-                tri = b.kind not in plan_sports.SPORTS
-                fixed.append(plan_tri.FixedSession(b.date, "bike" if tri else b.kind, True, brick=tri))
+                b_tri = b.kind not in plan_sports.SPORTS
+                fixed.append(plan_tri.FixedSession(b.date, "bike" if b_tri else b.kind, True, brick=b_tri))
         return plan_tri.WeekSpec(
             week_start=w.start, sports=self.sports, quality={s: n for s, n in q.items() if n and allowed[s]},
             long_sports=longs, long_day=long_day, brick=brick and "bike" in longs and "run" in longs,
             rest_days=tuple(i.rest_days), allowed_days={s: allowed[s] for s in self.sports}, fixed=tuple(fixed),
-            long_pair=i.sport == "tri", first=None if i.sport == "tri" else i.sport)
+            long_pair=tri, first=None if tri else i.sport,
+            run_ride_pair=tri and run_first_given(i, brick) and long_day.get("run") == i.long_run_day
+            and long_day.get("bike") == i.long_run_day + 1)
+
+    def _asked_long_days(self, brick: bool) -> Dict[str, int]:
+        """The long days the athlete set that the layout's last attempt may move: in a triathlon long_ride_day (or
+        brick_day in a brick week), long_run_day and long_swim_day when given (not Sunday); in another plan of
+        several sports the race sport's own day (_preferred_long_day)."""
+        i = self.inputs
+        if i.sport != "tri":
+            return {i.sport: self._preferred_long_day(i.sport)}
+        out: Dict[str, int] = {}
+        ride = i.brick_day if brick and i.brick_day is not None else i.long_ride_day
+        if ride is not None and "bike" in self.sports:
+            out["bike"] = ride
+        if i.long_run_day != 6 and "run" in self.sports:
+            out["run"] = i.long_run_day
+        if i.long_swim_day != 6 and "swim" in self.sports:
+            out["swim"] = i.long_swim_day
+        return out
+
+    def _next_long_guard(self, w: pe.Week) -> Optional[plan_tri.FixedSession]:
+        """Another plan of several sports whose race sport keeps its long session on Monday: next Monday's long
+        session as a hard calendar session on day 7, so no hard session of this week (a supporting long ride on
+        Sunday, or this week's own long session moved there) takes the day before it and leaves next week's long
+        session no day. None in a triathlon, when the race sport's day is not Monday or next week has no long
+        session there (no next week, the race week, the sport's B week, Monday not open to it)."""
+        i = self.inputs
+        if i.sport == "tri" or self._preferred_long_day(i.sport) != 0:
+            return None
+        nxt = self.grid.get(w.start + dt.timedelta(days=7))
+        if nxt is None or nxt.start <= i.race_date <= nxt.end or self.week_of(i.sport, nxt).kind == "b_race" \
+                or 0 not in self._allowed(i.sport, nxt):
+            return None
+        return plan_tri.FixedSession(nxt.start, i.sport, True)
 
     def _search(self, w: pe.Week, brick: bool, prev_hard: Tuple[plan_tri.FixedSession, ...]
                 ) -> Tuple[plan_tri.WeekLayout, Dict[str, int]]:
@@ -1694,35 +1788,47 @@ class MultiLayout:
         elif any(not f.own and w.start <= f.date <= w.end for f in self.snap.fixed):
             longs = [s for s in MULTI_RULES["ladder"] if s in self.sports]
             drops += [(s,) for s in longs] + [tuple(longs)]
+        tight: Set[Tuple[str, ...]] = set()
+        if tri and not any(base.get(s, 0) and not defaulted.get(s) for s in self.sports):
+            # a triathlon week that fits with no long day (few days, a brick): one long session drops, in the
+            # ladder's order (swim, run, bike), then all, before the plan fails (warning long_dropped); never for
+            # a quality count the athlete gave (that fails plainly)
+            longs = [s for s in MULTI_RULES["ladder"] if s in self.sports]
+            tight = {d for d in [(s,) for s in longs] + [tuple(longs)] if d not in drops}
+            drops += [d for d in [(s,) for s in longs] + [tuple(longs)] if d in tight]
         support = [s for s in MULTI_RULES["ladder"] if s in self.sports and s != i.sport]
         yields: List[Tuple[str, ...]] = [()] + [(s,) for s in support] + ([tuple(support)] if len(support) > 1
                                                                             else [])
-        # (drop, pin, cut, the supporting sports' long sessions the attempt drops beyond `drops`)
-        attempts: List[Tuple[Tuple[str, ...], Dict[str, int], Tuple[int, ...], Tuple[str, ...]]] = []
-        for drop in drops:
-            if tri:
-                attempts += [(drop, pin, cut, ()) for pin in pins + [{}] for cut in cuts]
-                continue
-            # the race's own sport: its long session on its day first (as its own planner keeps it), then on any
-            # day; at each, its quality sessions as many as fit only after the supporting sports have yielded
-            # their quality sessions and then their long sessions
-            for pin in pins + [{}]:
-                for race_cut in range(base[i.sport] + 1 if race_at is not None else 1):
-                    for gone in yields:
-                        both = tuple(s for s in MULTI_RULES["ladder"] if s in drop or s in gone)
-                        extra = tuple(s for s in gone if s not in drop)
-                        attempts += [(both, pin, cut, extra) for cut in cuts
-                                     if race_at is None or cut[race_at] == race_cut]
-        seen: Set[Tuple[Tuple[str, ...], Tuple[Tuple[str, int], ...], Tuple[int, ...]]] = set()
-        for drop, pin, cut, extra in attempts:
-            mark = (drop, tuple(sorted(pin.items())), cut)
+        # (drop, pin, cut, the supporting sports' long sessions the attempt drops beyond `drops`, guard)
+        attempts: List[Tuple[Tuple[str, ...], Dict[str, int], Tuple[int, ...], Tuple[str, ...], bool]] = []
+        # a race sport's long session on Monday: every attempt first keeps this week's Sunday clear of hard
+        # sessions for next Monday's (_next_long_guard), else a supporting long ride there, or this week's long
+        # session moved there, would leave next week's no day (and so on, week after week)
+        for guard in ([True, False] if self._next_long_guard(w) is not None else [False]):
+            for drop in drops:
+                if tri:
+                    attempts += [(drop, pin, cut, (), guard) for pin in pins + [{}] for cut in cuts]
+                    continue
+                # the race's own sport: its long session on its day first (as its own planner keeps it), then on
+                # any day; at each, its quality sessions as many as fit only after the supporting sports have
+                # yielded their quality sessions and then their long sessions
+                for pin in pins + [{}]:
+                    for race_cut in range(base[i.sport] + 1 if race_at is not None else 1):
+                        for gone in yields:
+                            both = tuple(s for s in MULTI_RULES["ladder"] if s in drop or s in gone)
+                            extra = tuple(s for s in gone if s not in drop)
+                            attempts += [(both, pin, cut, extra, guard) for cut in cuts
+                                         if race_at is None or cut[race_at] == race_cut]
+        seen: Set[Tuple[Tuple[str, ...], Tuple[Tuple[str, int], ...], Tuple[int, ...], bool]] = set()
+        for drop, pin, cut, extra, guard in attempts:
+            mark = (drop, tuple(sorted(pin.items())), cut, guard)
             if mark in seen:
                 continue
             seen.add(mark)
             q = dict(base)
             for sport, n in zip(ladder, cut):
                 q[sport] -= n
-            spec = self._spec(w, q, brick, prev_hard, pin, drop)
+            spec = self._spec(w, q, brick, prev_hard, pin, drop, guard)
             res = plan_tri.week_layout_candidates(spec)
             if res.layout is None and "swim" in (spec.long_sports or ()) and (spec.quality.get("bike")
                                                                               or spec.quality.get("run")):
@@ -1736,18 +1842,20 @@ class MultiLayout:
                             w.start.isoformat())
                 for sport in drop:
                     book = (self.partial_long_dropped if partial else self.support_long_dropped
-                            if sport in extra else self.b_long_dropped if shaped else self.long_dropped)
+                            if sport in extra else self.tight_long_dropped if drop in tight
+                            else self.b_long_dropped if shaped else self.long_dropped)
                     book.setdefault(sport, []).append(w.start.isoformat())
                 return res.layout, q
             reason = reason or str(res.reason)
         raise pe.PlanError(f"{reason} (week {w.number}, starting {w.start.isoformat()})")
 
     def _preferred_long_day(self, sport: str) -> int:
-        """The weekday `sport`'s long session tries first: long_run_day, long_ride_day (else Saturday) or
+        """The weekday `sport`'s long session tries first: long_run_day (when it is not a run day, the nearest
+        run day, as the run planner alone takes it: pe.long_run_weekday), long_ride_day (else Saturday) or
         long_swim_day."""
         i = self.inputs
         if sport == "run":
-            return i.long_run_day
+            return pe.long_run_weekday(i)
         if sport == "bike":
             return i.long_ride_day if i.long_ride_day is not None else DEFAULT_LONG_RIDE_DAY
         return i.long_swim_day
@@ -2478,6 +2586,19 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             f"{len(days)} week(s) without a long {sport} session: a supporting sport's long session yields first, "
             f"so the race's own sport keeps its long session and as many quality sessions as fit (one hard session "
             f"a day and the hard-day spacing)")})
+    for sport, days in sorted(layout.tight_long_dropped.items()):
+        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+            f"{len(days)} week(s) without a long {sport} session: on the plan's days no week layout fit every long "
+            f"session with one hard session a day and the hard-day spacing")})
+    for sport, days in sorted(layout.moved.items()):
+        warnings.append({"id": "long_day_moved", "dates": days[:5], "detail": (
+            f"{len(days)} week(s) have the long {sport} session on another day than the one asked: no week layout "
+            f"fit it there with one hard session a day and the hard-day spacing")})
+    if layout.run_first:
+        warnings.append({"id": "long_run_before_ride", "dates": layout.run_first[:5], "detail": (
+            f"{len(layout.run_first)} week(s) have the long run the day before the long ride, as the days you chose "
+            f"put them (long_run_day {pe.WEEKDAYS[inputs.long_run_day]}): two days of running load in a row with "
+            f"the brick run; the usual order is the long ride, then the long run the day after")})
     for sport, days in sorted(layout.reduced.items()):
         warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
@@ -2755,8 +2876,12 @@ def _long_pairs(i: pe.PlanInputs, planned: Sequence[pe.Session], cal: Mapping[dt
 
     one = dt.timedelta(days=1)
     out: Set[Tuple[dt.date, dt.date]] = set()
+    # the long run the day before the long ride only when the athlete chose those days (run_first_given)
+    run_first = {x for x in (i.long_ride_day, i.brick_day) if x is not None} & {i.long_run_day + 1}
     for d in sorted(hard):   # the long ride, then the long run the day after: never the other way round
         if only(d, "bike") and only(d + one, "run"):
+            out.add((d, d + one))
+        elif run_first and d.weekday() == i.long_run_day and only(d, "run") and only(d + one, "bike"):
             out.add((d, d + one))
     return out
 
