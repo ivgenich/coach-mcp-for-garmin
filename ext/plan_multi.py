@@ -1715,7 +1715,13 @@ class MultiLayout:
             q = dict(base)
             for sport, n in zip(ladder, cut):
                 q[sport] -= n
-            res = plan_tri.week_layout_candidates(self._spec(w, q, brick, prev_hard, pin, drop))
+            spec = self._spec(w, q, brick, prev_hard, pin, drop)
+            res = plan_tri.week_layout_candidates(spec)
+            if res.layout is None and "swim" in (spec.long_sports or ()) and (spec.quality.get("bike")
+                                                                              or spec.quality.get("run")):
+                # before a session steps down or drops: the long swim on a land quality session's day
+                shared = plan_tri.week_layout_candidates(dataclasses.replace(spec, swim_share=True))
+                res = shared if shared.layout is not None else res
             if res.layout is not None:
                 for sport, n in zip(ladder, cut):
                     if n:
@@ -2745,6 +2751,14 @@ def _long_pairs(i: pe.PlanInputs, planned: Sequence[pe.Session], cal: Mapping[dt
     return out
 
 
+def _swim_shared(planned: Sequence[pe.Session], day: dt.date, bricks: Set[dt.date]) -> bool:
+    """A day whose two hard sessions are a long swim and one bike or run quality session (plan_tri's
+    swim_share: the other D5 group, the day's two sessions), with no brick that day."""
+    hard = [s for s in planned if s.date == day and s.hard_or_long]
+    return day not in bricks and plan_tri._swim_share_pair(
+        [(s.sport, "long" if s.role == "long" else "quality") for s in hard])
+
+
 def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """Every rule of a multisport plan, recomputed from the sessions: each sport's own loop ("<sport>.<id>"),
     then the plan-wide ones."""
@@ -2791,7 +2805,7 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     one_hard = []
     for d, n in sorted(hard_days.items()):
         n += sum(1 for f in cal.get(d, ()) if f.hard or f.long)
-        if n > 1:
+        if n > 1 and not (n == 2 and _swim_shared(planned, d, bricks)):
             one_hard.append(f"{d.isoformat()}: {n} hard sessions")
     add("one_hard_per_day", one_hard)
     shape: List[str] = []

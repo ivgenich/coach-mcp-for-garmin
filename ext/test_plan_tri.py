@@ -239,6 +239,24 @@ class Layout(unittest.TestCase):
         layout = self.check(tri.WeekSpec(W, ("run",), quality={"run": 2}))
         self.assertEqual((layout.long_days["run"], layout.quality_days["run"]), (SUN, (MON, WED)))
 
+    def test_a_long_swim_may_share_a_land_quality_day(self):
+        # the default triathlon week: swims Tuesday, Thursday and the weekend, rest Monday and Friday
+        spec = tri.WeekSpec(W, SPORTS3, quality={"bike": 1, "run": 1}, rest_days=(MON, FRI),
+                            allowed_days={"swim": (TUE, THU, SAT, SUN)}, long_pair=True)
+        self.assertIsNone(tri.week_layout_candidates(spec).layout)   # one hard session a day: no room
+        shared = dataclasses.replace(spec, swim_share=True)
+        layout = self.check(shared)
+        self.assertEqual(dict(layout.long_days), {"bike": SAT, "run": SUN, "swim": TUE})
+        self.assertEqual(dict(layout.quality_days), {"bike": (TUE,), "run": (THU,)})
+        self.assertNotEqual(tri.layout_problems(spec, layout), [])   # only with swim_share
+        # never a quality swim, a long ride or run, or a calendar session beside the long swim
+        swim_q = dataclasses.replace(shared, quality={"swim": 1, "bike": 1, "run": 1})
+        result = tri.week_layout_candidates(swim_q)
+        self.assertIsNone(result.layout, result.reason)
+        busy = dataclasses.replace(shared, fixed=(tri.FixedSession(W + dt.timedelta(days=TUE), "other", True),
+                                                   tri.FixedSession(W + dt.timedelta(days=THU), "other", True)))
+        self.assertIsNone(tri.week_layout_candidates(busy).layout)
+
     def test_first_places_one_sport_before_the_others(self):
         # a run race with rides: the run's long session and quality sessions take their days first
         spec = tri.WeekSpec(W, ("bike", "run"), quality={"run": 1}, rest_days=(MON, FRI), first="run")

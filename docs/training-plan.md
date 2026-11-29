@@ -420,7 +420,11 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   and swim quality sessions. Every layout keeps these rules:
   - no session on a rest day or a day its sport isn't allowed;
   - at most 2 sessions a day and one per sport (a brick run counts as the run), calendar sessions included;
-  - at most one hard or long session a day (a brick's ride and run count as one);
+  - at most one hard or long session a day (a brick's ride and run count as one), with one exception
+    (`plan_tri.WeekSpec.swim_share`): when no layout fits otherwise, before a session steps down or drops, a long
+    swim may share its day with one bike or run quality session (an aerobic swim and a land session of the other
+    D5 group, the day's two sessions), never with a long ride or run, a brick, a quality swim or a hard calendar
+    session;
   - D5: hard or long run and bike days are never adjacent, and hard or long swims are never adjacent to each
     other;
   - no hard session the day before or after a brick;
@@ -437,7 +441,11 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   So with the defaults (rest days Monday and Friday, the long ride Saturday, the long run Sunday) a triathlon
   week is: the long ride Saturday (with the brick run in build and peak weeks), the long run Sunday, the quality
   ride Tuesday, the quality run Thursday, and the quality swim on a swim day with no hard session (else it steps
-  down, warning `quality_reduced`). The rest days stay the plans' usual Monday and Friday: it was the spacing,
+  down, warning `quality_reduced`). With a long swim (olympic, 70.3 and full) and the default swim days (Tuesday,
+  Thursday and the weekend) the long swim goes Tuesday with the quality ride (`swim_share`) and the quality swim
+  steps down; before that exception the long swim took Tuesday or Thursday and the quality run stepped down in
+  every week that was not a brick week (a 70.3 or full had no quality run at all). In a brick week the runs have
+  no quality session, so the long swim keeps a day of its own and the quality swim its day. The rest days stay the plans' usual Monday and Friday: it was the spacing,
   not the rest days, that pushed the long run off Sunday (with Monday alone as a rest day it still landed on
   Tuesday). Before this exception the long run usually went to Tuesday, and one land quality session a week did
   not fit. A plan of several sports that is not a triathlon (a run race with rides, `plan_sports`) keeps D5 with
@@ -474,7 +482,8 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
 - **Feasibility.** The weeks to the race against the preset's minimum (fail); a new sport is a warning
   (`base_min`).
 - **Invariants.** Plan-wide: `one_session_per_sport_per_day`, `max_sessions_per_day` (2, calendar sessions
-  included), `one_hard_per_day` (a brick is one), `brick_shape` (a brick run on a day with a ride, the day's only
+  included), `one_hard_per_day` (a brick is one; a long swim with one bike or run quality session is the
+  `swim_share` day), `brick_shape` (a brick run on a day with a ride, the day's only
   run), `one_run_per_day` (a brick run counts), `slot_matches_sport` (each key's slot is its sport's),
   `no_adjacent_hard` (D5 across the sports, and nothing hard next to a brick, but a triathlon's long ride and
   long run as above) and `acwr_cap`; then each sport's
@@ -1322,4 +1331,6 @@ runs and easy rides and swims (no long session, no quality, nothing hard on the 
 after), the long ride and run the weekend before are held at 95 minutes and 13.3 km (rule 7), the recovery week
 (22) keeps Monday to Thursday easy and has its first long run on Friday and long ride on Sunday at their
 after-race limits (a long run the day before the long ride is never paired); the override drops week 19's Tuesday easy ride and long swim (307 to 257 minutes, 4600 to
-2800 m), and week 20 still grows from week 19 as built.
+2800 m), and week 20 still grows from week 19 as built. Its base weeks hold the long swim with Tuesday's
+quality ride (`swim_share`) and, from week 6, a quality run on Thursday; the quality swim steps down there (13
+weeks, `quality_reduced`).

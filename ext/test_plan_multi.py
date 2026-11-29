@@ -733,6 +733,31 @@ class ReviewRepros120(unittest.TestCase):
         self.assertTrue(b["invariants"]["ok"], b["invariants"]["failed"])
         self.assertEqual(rides(b), rides(a))
 
+    def test_a_default_triathlon_with_a_long_swim_keeps_a_quality_run(self):
+        # F6: with the defaults (rest Monday and Friday, swims Tuesday, Thursday and the weekend) the long swim took
+        # Tuesday or Thursday, so only one land quality session fit and every quality run stepped down (70.3 and
+        # full: no threshold run in 27 weeks). The long swim now shares a land quality session's day when nothing
+        # fits otherwise, and the week is the documented one: the quality ride and the long swim Tuesday, the
+        # quality run Thursday, the long ride Saturday, the long run Sunday; the quality swim steps down.
+        snap = pm.sample_snapshot(D(2026, 11, 25), [35, 38, 36, 40, 37, 39, 38, 40], [6] * 8, [6000] * 8)
+        for preset in ("olympic", "70.3", "full"):
+            with self.subTest(preset=preset):
+                inputs = pe.PlanInputs(race_date=D(2027, 6, 6), sport="tri", race_distance=preset, tri_preset=preset)
+                plan = pe.build_plan(inputs, snap, what_if_runs=False)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                quality_runs = [s for s in sessions(plan) if s.get("sport", "run") == "run"
+                                and s["hard_or_long"] and s["role"] not in ("long", "race")]
+                self.assertGreaterEqual(len(quality_runs), 8)
+                self.assertTrue(all(D.fromisoformat(s["date"]).weekday() == 3 for s in quality_runs))
+                shared = [d for d in {s["date"] for s in sessions(plan)}
+                          if pm._swim_shared([pe.Session(x["key"], D.fromisoformat(x["date"]), x["role"],
+                                                         pe.Meters(0.0), (), sport=x.get("sport", "run"))
+                                              for x in sessions(plan) if x["date"] == d and x["hard_or_long"]],
+                                             D.fromisoformat(d), set())]
+                self.assertTrue(shared)
+                self.assertTrue(all(D.fromisoformat(d).weekday() == 1 for d in shared))
+                self.assertTrue(any(w["id"] == "quality_reduced" and "swim" in w["detail"] for w in plan["warnings"]))
+
     def test_the_long_pair_is_a_ride_then_a_run(self):
         # F3: the long ride and the long run on adjacent days only as the ride, then the run the day after. Before,
         # either order passed the layout and the invariant: a 70.3 with Tuesday's rest got Friday's long run, then
