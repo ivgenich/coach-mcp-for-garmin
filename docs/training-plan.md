@@ -23,6 +23,12 @@ the calendar). Set it on the app service only: `--check-config` refuses it on `R
 `ROLE=enqueue`. With `HISTORY_FORGET=yes` the plan tools are off, like the history tools. The default
 configuration is unchanged: without `PLAN_TOOLS=on` the server has exactly the tools it had before.
 
+With Docker, `scripts/setup.sh` sets `HISTORY_SEARCH=on` and, in `full` mode, `PLAN_TOOLS=on` when you answer
+yes to its history question ([Docker](deploy-docker.md#history-search-and-training-plans)). It never sets
+`PLAN_WRITES` or `PLAN_TRACKING`: add those to `.env` yourself, then run
+`docker compose up -d --force-recreate app`. Run `--plan-cleanup` there with
+`docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup`.
+
 ## The three tools
 
 | Tool | Use it for | Reads |

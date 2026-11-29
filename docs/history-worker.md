@@ -5,7 +5,8 @@ index in the background. The work runs as jobs in a Postgres queue, done by a se
 worker service, and a small scheduler adds the day's jobs once a day. This page explains how
 that works and how to set up the two extra services on Railway: you create them and set their
 variables in the dashboard, then deploy them from your clone with the Railway CLI, the same way
-`scripts/deploy.sh` deploys the app.
+`scripts/deploy.sh` deploys the app. With Docker, `scripts/setup.sh` sets up the same services in
+one step: [On Docker](#on-docker).
 
 With history search off (the default) none of this exists: no worker, no scheduler, no
 database.
@@ -95,6 +96,37 @@ no display name, the job waits 15 minutes (`profile_missing`) and stores nothing
 With `GARMIN_AUTH=key` no token is stored: the app deletes a sealed token row an earlier
 full-mode setup left in `history.garmin_token` at each start (the log then says "history search
 runs in key mode: the stored Garmin token was deleted from the database").
+
+## On Docker
+
+On the Docker path ([Deploy with Docker](deploy-docker.md#history-search-and-training-plans))
+answer yes to setup.sh's history question (or set `SETUP_HISTORY=yes`). It adds
+`compose.history.yaml` to `COMPOSE_FILE` in `.env`, which brings the same four pieces as on
+Railway, all built from your checkout with `HISTORY=1`:
+
+| | Railway | Docker (`compose.history.yaml`) |
+|---|---|---|
+| Postgres with pgvector | a template service, private network | `db`: the `pgvector/pgvector` image pinned by digest, volume `history-db`, an internal network only `app`, `worker` and `scheduler` join |
+| app | `HISTORY_SEARCH=on`, `DATABASE_URL` | the same app, `HISTORY_SEARCH=on` in `.env`; Compose builds `DATABASE_URL` from `POSTGRES_PASSWORD` |
+| worker | `ROLE=worker`, its own variables | `worker`, `ROLE=worker`; gets `GARMIN_AUTH`, the key or `HISTORY_TOKEN_KEY`, `REPORT_TZ` and `DATABASE_URL` from `.env` by name, never the owner secret; a small volume `worker-data` keeps the search model |
+| scheduler | `ROLE=enqueue` with a cron schedule | `scheduler`: a small loop that runs `ROLE=enqueue` at start and then every 24 hours (after a failure, again in 15 minutes); on the internal network only, no Garmin setting |
+
+Docker has no cron of its own, and the image has none either. The loop needs nothing more: the
+jobs say "index what is missing", so the hour does not matter, a run after a restart adds nothing
+twice, and the app adds the catch-up jobs at each start anyway. Force a run with
+`docker compose exec scheduler /entrypoint.sh`. On Docker the worker could read the app's volume,
+but it uses the same `HISTORY_TOKEN_KEY` design as on Railway (full mode): one tested path, and
+the worker never gets the Garmin login files. setup.sh makes the key and the database password,
+writes them to `.env` (mode 600) and never shows them.
+
+The checks below work the same with Docker: `docker compose logs worker` and
+`docker compose logs scheduler`, and for the queue
+`docker compose exec db psql -U coach -d coach -c "SELECT kind, status, count(*) FROM history.jobs GROUP BY 1, 2"`.
+Updating is `./scripts/setup.sh --upgrade <tag>`: it rebuilds all three from the same commit, after
+a backup that includes the database. Turning it off is setup.sh again with no; it keeps the
+database volume (delete it with `docker volume rm`, as setup.sh prints). `HISTORY_FORGET=yes` in
+`.env` reaches the app, the worker and the scheduler (`docker compose up -d`); remove it again
+afterwards.
 
 ## How the queue works
 
@@ -209,4 +241,5 @@ DELETE FROM history.jobs WHERE status = 'failed' AND key = 'index_day:2026-11-23
 
 Estimates on Railway's usage pricing: the worker is small and mostly idle, about $1-3 a
 month; the scheduler runs for a few seconds a day, near $0; the Postgres about $3-5. In all,
-about $4-8 a month on top of the app.
+about $4-8 a month on top of the app. On Docker there is no fee: plan for about 1 GB more
+memory on the machine (Postgres, the worker and its search model).

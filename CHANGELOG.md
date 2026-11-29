@@ -8,6 +8,32 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Docker: history search and training plans (preview only) with one `scripts/setup.sh` question,
+  "History search and training plans? (needs about 1 GB more RAM)" (default no; without a terminal
+  `SETUP_HISTORY=yes` or `no`). Yes adds `compose.history.yaml` to `COMPOSE_FILE` in `.env`, with
+  either HTTPS choice: the app built with `HISTORY=1`, Postgres with pgvector (pinned by digest, its
+  own volume, an internal network that only the app, the worker and the scheduler join, no published
+  port), the job worker, and a scheduler that adds the day's jobs at start and then every 24 hours.
+  setup.sh makes the database password and, in `full` mode, `HISTORY_TOKEN_KEY`, writes them to
+  `.env` (mode 600), never shows them and never makes a new password while the line is there (it
+  refuses to run when the database volume exists but `.env` has no password for it). It sets
+  `HISTORY_SEARCH=on`, and `PLAN_TOOLS=on` in `full` mode only (Garmin's Personal API key does not
+  serve the plan's sources); it never sets `PLAN_WRITES`. The worker and the scheduler get only the
+  settings they need, never the owner secret. Answering no later removes the lines and keeps the
+  database volume. `--check` reports the database, the worker and the scheduler; `--backup` also
+  writes a `pg_dump` of the database (mode 600), `--restore` puts the volume back and then the
+  database, and `--upgrade` backs up the database first. Nothing changes for a setup that does not
+  turn it on. [Docker](docs/deploy-docker.md#history-search-and-training-plans)
+
+### Changed
+
+- CI: `scripts/ci-compose.sh` has a fifth leg that runs `compose.history.yaml` in `full` mode with
+  `PLAN_TOOLS=on` behind the test edge, and `scripts/ci-checks.py compose` checks its rules in both
+  HTTPS modes; `pin-drift` keeps its pgvector tag equal to CI's Postgres tests. The Compose job's
+  time limit is 40 minutes.
+
 ## [1.1.3] - 2026-11-29
 
 Docker gets a second HTTPS choice: a domain pointed at your own server, with Caddy getting a free

@@ -1,0 +1,158 @@
+# compose.history.yaml: history search and training plans (preview only) on
+# the Docker path (docs/deploy-docker.md, "History search and training
+# plans"). Used only on top of compose.yaml (and compose.caddy.yaml with a
+# domain), when .env holds these lines (scripts/setup.sh writes them):
+#   COMPOSE_FILE=compose.yaml:compose.history.yaml                     (Cloudflare Tunnel)
+#   COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.history.yaml  (a domain on this server)
+#   HISTORY_SEARCH=on
+#   PLAN_TOOLS=on                  full mode only: plans need GARMIN_AUTH=full
+#   POSTGRES_PASSWORD=<random>     the database password, made once by setup.sh
+#   HISTORY_TOKEN_KEY=<random>     full mode only: 32 random bytes in base64
+# Without compose.history.yaml in COMPOSE_FILE nothing changes: no database,
+# no worker, and the app is built without the history packages.
+#
+# The services, as on Railway (docs/history-worker.md):
+#   app        the same server, built with HISTORY=1; it also joins "history"
+#   db         Postgres with pgvector; only app, worker and scheduler reach it
+#   worker     the job worker (ROLE=worker): it fills the index from Garmin
+#   scheduler  adds the day's jobs (ROLE=enqueue) at start, then every 24 h
+# Only the app is reachable from the tunnel or the edge. db, worker and
+# scheduler publish no port. The network "history" is internal: it has no way
+# out, so the scheduler (on it alone) and the database never reach the
+# internet. The worker also joins the default network: it calls Garmin and
+# downloads the search model once.
+#
+# The worker and the scheduler get only the settings they need, by name from
+# .env, never the owner secret or the bearer token. DATABASE_URL is built here
+# from POSTGRES_PASSWORD, so the password lives in one line of .env.
+
+x-history-build: &history-build
+  context: .
+  args:
+    # The history packages (LangChain, Postgres, the embedding runtime).
+    HISTORY: "1"
+
+x-history-logging: &history-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    build: *history-build
+    environment:
+      DATABASE_URL: postgresql://coach:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (scripts/setup.sh makes it)}@db:5432/coach
+      # The app does not need the password alone (DATABASE_URL holds it), and
+      # this keeps it from Caddy, which gets the app's environment minus its
+      # known secrets.
+      POSTGRES_PASSWORD: ""
+    networks: [default, history]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    # pgvector's official image, pinned by tag and by the digest of the tag's
+    # multi-platform index (amd64 and arm64). The same tag as CI's Postgres
+    # tests and scripts/ci-smoke.sh (scripts/ci-checks.py pin-drift).
+    image: pgvector/pgvector:0.8.0-pg17@sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: coach
+      POSTGRES_DB: coach
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (scripts/setup.sh makes it)}
+    volumes:
+      # The stored history, the job queue, the plans and (full mode) the
+      # sealed Garmin token. Not /data: the app's volume stays its own.
+      # scripts/setup.sh --backup dumps it with pg_dump.
+      - history-db:/var/lib/postgresql/data
+    networks: [history]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "coach", "-d", "coach", "-h", "127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    logging: *history-logging
+
+  worker:
+    build: *history-build
+    restart: unless-stopped
+    environment:
+      ROLE: worker
+      HISTORY_SEARCH: "on"
+      DATABASE_URL: postgresql://coach:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (scripts/setup.sh makes it)}@db:5432/coach
+      GARMIN_AUTH: ${GARMIN_AUTH:?set GARMIN_AUTH in .env}
+      # Key mode: the worker gets its own 24-hour access token with the key.
+      GARMIN_PERSONAL_API_KEY: ${GARMIN_PERSONAL_API_KEY:-}
+      # Full mode: opens the Garmin login the app stores, sealed, in Postgres.
+      HISTORY_TOKEN_KEY: ${HISTORY_TOKEN_KEY:-}
+      REPORT_TZ: ${REPORT_TZ:?set REPORT_TZ in .env}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
+      HISTORY_FORGET: ${HISTORY_FORGET:-}
+      TRACING: ${TRACING:-off}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    volumes:
+      # The search model (downloaded once, public, no personal data) and, in
+      # key mode, the worker's 24-hour access token. Never the app's volume.
+      - worker-data:/data
+    networks: [default, history]
+    depends_on:
+      db:
+        condition: service_healthy
+    # Time to finish the running job on docker compose stop (a day's Garmin
+    # calls take a few seconds); its lease covers a kill anyway.
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    logging: *history-logging
+
+  scheduler:
+    build: *history-build
+    restart: unless-stopped
+    # Railway runs ROLE=enqueue as a daily cron job. Here a small loop runs the
+    # image's own entrypoint (ROLE=enqueue: add the day's jobs, then exit) at
+    # start and then every 24 hours; after a failure (the database not ready)
+    # it tries again in 15 minutes. The hour does not matter: the jobs say
+    # "index what is missing", and the worker calls Garmin only from 12:00 to
+    # 22:00 in REPORT_TZ. Adding jobs twice changes nothing. Force a run now:
+    #   docker compose exec scheduler /entrypoint.sh
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        trap 'exit 0' TERM INT;
+        while :; do
+        if /entrypoint.sh; then s=86400; else s=900; fi;
+        echo "scheduler: next run in $${s} s" >&2;
+        sleep "$${s}" & wait "$$!";
+        done
+    environment:
+      ROLE: enqueue
+      HISTORY_SEARCH: "on"
+      DATABASE_URL: postgresql://coach:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (scripts/setup.sh makes it)}@db:5432/coach
+      REPORT_TZ: ${REPORT_TZ:?set REPORT_TZ in .env}
+      HISTORY_FORGET: ${HISTORY_FORGET:-}
+      TRACING: ${TRACING:-off}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    # Only the internal network: it never calls Garmin or anything outside.
+    networks: [history]
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    logging: *history-logging
+
+networks:
+  history:
+    internal: true
+
+volumes:
+  history-db:
+  worker-data:

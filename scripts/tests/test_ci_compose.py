@@ -130,6 +130,8 @@ class Script(unittest.TestCase):
             re.compile(r"""^\s*if \[ "\$1" = key \]; then printf .* "\$GARMIN_PERSONAL_API_KEY"; fi$"""),
             re.compile(r'^\s*log_hits\(\) \{ grep -cF -e "\$OWNER_SECRET" -e "\$MCP_BEARER_TOKEN" '
                        r'-e "\$GARMIN_PERSONAL_API_KEY" "\$1" \|\| true; \}$'),
+            re.compile(r'^\s*grep -cF -e "\$OWNER_SECRET" -e "\$MCP_BEARER_TOKEN" -e "\$POSTGRES_PASSWORD" '
+                       r'-e "\$HISTORY_TOKEN_KEY" "\$1" \|\| true$'),
         )
         for line in code_lines(self.text):
             if not any("$" + name in line or "${" + name in line for name in SECRETS):
@@ -137,7 +139,7 @@ class Script(unittest.TestCase):
             with self.subTest(line=line.strip()):
                 self.assertTrue(any(p.match(line) for p in allowed), "a secret value is used here")
         # Both printf lines write into the test's .env (mode 600 by umask), never to the output.
-        self.assertRegex(self.text, r'umask 077\n\s+\{\n(.*\n){5}\s+\} >"\$WORK/app\.env"')
+        self.assertRegex(self.text, r'umask 077\n\s+\{\n(.*\n){7}\s+\} >"\$WORK/app\.env"')
 
     def test_leg_4_uses_the_real_domain_files_and_a_local_ca(self):
         self.assertIn('-f compose.yaml -f compose.caddy.yaml -f "$DOMAIN_OVERRIDE"', self.text)
@@ -197,6 +199,67 @@ class DomainOverride(unittest.TestCase):
         # The edge keeps compose.caddy.yaml's image, environment and volume: the override names none of them.
         for key in ("image:", "environment:", "env_file:", "edge-certs"):
             self.assertNotIn(key, edge)
+
+
+class HistoryLeg(unittest.TestCase):
+    """Leg 5: compose.history.yaml in a project of its own, with scripts/tests/compose-history.yaml."""
+
+    def setUp(self):
+        self.text = read(SCRIPT)
+        self.override = read(os.path.join(HERE, "compose-history.yaml"))
+        self.services = blocks(section(self.override, "services"), 2)
+
+    def test_the_override_only_cuts_app_and_worker_off(self):
+        self.assertEqual(set(self.services), {"app", "worker"})
+        self.assertEqual(self.services["app"], ["    networks: !override [inside, history]"])
+        self.assertEqual(self.services["worker"], ["    networks: !override [history]"])
+        # db and scheduler run exactly as compose.history.yaml has them.
+        self.assertNotIn("ports:", self.override)
+
+    def test_the_leg_uses_the_real_files_and_its_own_project(self):
+        self.assertIn('-f compose.yaml -f "$OVERRIDE" -f compose.history.yaml -f "$HISTORY_OVERRIDE"', self.text)
+        self.assertIn('CPH="$CP-history"', self.text)
+        self.assertIn('-p "$CPH"', self.text)
+        self.assertIn('--env-file "$WORK/history-vars.env"', self.text)
+        self.assertIn("dh down --volumes --rmi local --remove-orphans", self.text)
+        # The cleanup on exit takes leg 5's project down too.
+        cleanup = self.text.split("cleanup() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("dh down --volumes --rmi local", cleanup)
+
+    def test_the_leg_checks_what_the_task_needs(self):
+        for name in ("history/build", "history/readyz", "history/signin", "history/db-network", "history/worker",
+                     "history/scheduler-start", "history/scheduler-forced", "history/keeps-data",
+                     "history/log-secrets", "history/caddy-env", "history/service-env", "history/down"):
+            with self.subTest(check=name):
+                self.assertIn(name, self.text)
+        self.assertIn("history/$s-no-port", self.text)
+        self.assertIn("dh exec -T scheduler /entrypoint.sh", self.text)
+        # The tool list Claude sees names history search's and the plan's tools.
+        self.assertIn("find_similar_weeks search_history plan_assess plan_get plan_preview", self.text)
+
+
+class HistoryCompose(unittest.TestCase):
+    """compose.history.yaml itself: what only a reading of the file can show."""
+
+    def setUp(self):
+        self.text = read(os.path.join(ROOT, "compose.history.yaml"))
+        self.services = blocks(section(self.text, "services"), 2)
+
+    def test_services_and_no_published_port(self):
+        self.assertEqual(set(self.services), {"app", "db", "worker", "scheduler"})
+        self.assertNotIn("ports:", "\n".join(code_lines(self.text)))
+        self.assertNotIn("env_file", "\n".join(code_lines(self.text)))
+
+    def test_the_scheduler_loop(self):
+        body = "\n".join(self.services["scheduler"])
+        self.assertIn("if /entrypoint.sh; then s=86400; else s=900; fi;", body)
+        self.assertIn("trap 'exit 0' TERM INT;", body)
+        self.assertIn('sleep "$${s}" & wait "$$!";', body)
+        self.assertIn("ROLE: enqueue", body)
+        self.assertIn("networks: [history]", body)
+
+    def test_the_internal_network(self):
+        self.assertEqual(blocks(section(self.text, "networks"), 2)["history"], ["    internal: true"])
 
 
 class Workflow(unittest.TestCase):

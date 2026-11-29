@@ -240,7 +240,7 @@ jobs:
         run: python -B scripts/ci-checks.py pin-drift
       - name: ext/version.py, and the tag on a release push
         run: python -B scripts/ci-checks.py version
-      - name: compose.yaml resolves and keeps its rules, alone and with compose.caddy.yaml (stub settings, no daemon)
+      - name: compose.yaml resolves and keeps its rules, alone, with compose.caddy.yaml and with compose.history.yaml (stub settings, no daemon)
         run: python -B scripts/ci-checks.py compose
 
   secrets-deps:
@@ -298,11 +298,12 @@ jobs:
   compose:
     # The Docker path as a user runs it: compose.yaml builds from source (build: .) and starts with fake
     # secrets; a test-only edge stands in for the Cloudflare tunnel (scripts/tests/compose-edge.yaml), then
-    # compose.caddy.yaml's real Caddy edge runs with Caddy's own test CA (scripts/tests/compose-domain.yaml).
+    # compose.caddy.yaml's real Caddy edge runs with Caddy's own test CA (scripts/tests/compose-domain.yaml),
+    # then compose.history.yaml (history search: Postgres, worker, scheduler) in a Compose project of its own.
     # On amd64 and on arm64 (Apple silicon, Raspberry Pi), the two platforms docs/deploy-docker.md names.
     name: docker path (compose)${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -327,7 +328,7 @@ jobs:
             config/requirements-telemetry.txt
       - name: The mcp client for scripts/test-protocol.py (the image's pins, every package by hash)
         run: python -B scripts/ci-checks.py install-full
-      - name: Build with compose.yaml, start it behind a test edge, sign in, restart, key mode, then the HTTPS edge
+      - name: Build with compose.yaml, start it behind a test edge, sign in, restart, key mode, the HTTPS edge, then history search
         env:
           COMPOSE_TEST_PYTHON: python
         run: scripts/ci-compose.sh

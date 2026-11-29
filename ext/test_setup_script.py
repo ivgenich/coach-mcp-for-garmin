@@ -12,6 +12,7 @@ network.
 Every key, secret and token here is built at run time.
 """
 
+import base64
 import io
 import os
 import secrets
@@ -46,7 +47,10 @@ import auth_config  # noqa: E402
 # "none": no container), FAKE_TUNNEL (default "running"; "none": no container),
 # FAKE_NO_CONN=1 (the tunnel log shows no connection), FAKE_READYZ (default
 # 200), FAKE_EDGE (the Caddy edge of a domain on the server, default "none"),
-# FAKE_EDGE_LOG (what docker compose logs edge prints).
+# FAKE_EDGE_LOG (what docker compose logs edge prints). History search: FAKE_DB,
+# FAKE_WORKER, FAKE_SCHEDULER (each "state health", default "none": no container),
+# FAKE_WORKER_LOG, FAKE_SCHEDULER_LOG, FAKE_DB_VOLUME=1 (the database volume
+# exists), FAKE_PGDUMP_FAIL=1.
 FAKE_DOCKER = r"""#!{python}
 import io, os, sys, tarfile
 
@@ -63,6 +67,8 @@ def log(line):
 log("docker " + " ".join(args))
 if args == ["info"]:
     sys.exit(1 if env("FAKE_DOCKER_DOWN") else 0)
+if args[:2] == ["volume", "inspect"]:
+    sys.exit(0 if env("FAKE_DB_VOLUME") else 1)
 if args[:1] != ["compose"]:
     log("UNEXPECTED")
     sys.exit(3)
@@ -81,15 +87,28 @@ elif a[:1] == ["ps"]:
         print("tunnel " + env("FAKE_TUNNEL", "running"))
     if env("FAKE_EDGE", "none") != "none":
         print("edge " + env("FAKE_EDGE"))
+    for name in ("db", "worker", "scheduler"):
+        if env("FAKE_" + name.upper(), "none") != "none":
+            print(name + " " + env("FAKE_" + name.upper()))
 elif a[:1] == ["logs"]:
     if a[-1] == "edge":
         print(env("FAKE_EDGE_LOG", ""))
+    elif a[-1] == "worker":
+        print(env("FAKE_WORKER_LOG", "worker: on, 1 thread(s), handlers from history_jobs, kinds sweep"))
+    elif a[-1] == "scheduler":
+        print(env("FAKE_SCHEDULER_LOG", "enqueue: 12 job(s) planned, 3 new"))
     elif env("FAKE_TUNNEL", "running").startswith("running") and not env("FAKE_NO_CONN"):
         print("INF Registered tunnel connection connIndex=0")
 elif a[:1] == ["rm"]:
     pass
 elif a[:1] == ["exec"]:
-    if "python" in a:
+    if "pg_dump" in a:
+        if env("FAKE_PGDUMP_FAIL"):
+            sys.exit(1)
+        sys.stdout.buffer.write(b"PGDMP fake custom-format dump")
+    elif "pg_restore" in a:
+        log("pg_restore stdin len=%d" % len(sys.stdin.buffer.read()))
+    elif "python" in a:
         print(env("FAKE_READYZ", "200"))
 elif a[:1] == ["stop"]:
     pass
@@ -633,7 +652,8 @@ class SetupScript(unittest.TestCase):
         answers = [(b"HTTPS, 1 or 2 [1]", ""),
                    (b"Public host name", "coach.example.com:8443"), (b"Public host name", HOST),
                    (b"Garmin mode, key or full", ""), (b"Time zone, an IANA name such as Europe/London [Europe/Paris]", ""),
-                   (b"Garmin Personal API key (not shown)", self.key), (b"Cloudflare tunnel token (not shown)", self.token)]
+                   (b"Garmin Personal API key (not shown)", self.key),
+                   (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""), (b"Cloudflare tunnel token (not shown)", self.token)]
         rc, out, log, left = self.box.run_pty({"SETUP_LOCALTIME": link}, answers)
         self.check(rc == 0 and not left and "Not usable: no port" in out, out, log)
         values = env_values(self.box.path(".env"))
@@ -827,7 +847,7 @@ class SetupScript(unittest.TestCase):
                    (b"Domain name for the server", "203.0.113.5"), (b"Domain name for the server", HOST),
                    (b"Email for Let's Encrypt", "nope"), (b"Email for Let's Encrypt", "owner@example.com"),
                    (b"Garmin mode, key or full", ""), (b"Time zone, an IANA name such as Europe/London", "UTC"),
-                   (b"Garmin Personal API key (not shown)", self.key)]
+                   (b"Garmin Personal API key (not shown)", self.key), (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "")]
         rc, out, log, left = self.box.run_pty(machine, answers)
         self.check(rc == 0 and not left and "Type 1 or 2." in out and "gets no certificate here" in out
                    and "not an email address" in out, out, log)
@@ -848,7 +868,7 @@ class SetupScript(unittest.TestCase):
                     b" [coach.example.com]", ""),
                    (b"Email for Let's Encrypt (Enter for none, - to clear)", ""), (b"Garmin mode, key or full [key]", ""),
                    (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),
-                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", "")]
+                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""), (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "")]
         rc, out, log, left = self.box.run_pty(machine, answers)
         self.check(rc == 0 and not left, out, log)
         values = env_values(self.box.path(".env"))
@@ -861,7 +881,7 @@ class SetupScript(unittest.TestCase):
         answers = [(b"HTTPS, 1 or 2 [2]", "1"), (b"Fill in those settings in .env", ""),
                    (b"Public host name", ""), (b"Garmin mode, key or full [key]", ""),
                    (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),
-                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""), (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", ""),
                    (b"Keep the tunnel token in tunnel.env?", "")]
         rc, out, log, left = self.box.run_pty({}, answers)
         self.check(rc == 0 and not left and "Removed COMPOSE_FILE, DOMAIN and ACME_EMAIL" in out, out, log)
@@ -870,6 +890,283 @@ class SetupScript(unittest.TestCase):
             self.assertNotIn(name, values)
         self.assertEqual(values["OWNER_SECRET"], secret)
         self.assert_no_values(out + log, secret)
+
+    # --- history search and training plans (compose.history.yaml) -------------------
+    HISTORY_UP = {"FAKE_DB": "running healthy", "FAKE_WORKER": "running", "FAKE_SCHEDULER": "running"}
+
+    def history(self, auth="key", **extra):
+        answers = dict(self.answers, SETUP_HISTORY="yes", SETUP_AUTH=auth, **self.HISTORY_UP)
+        if auth == "full":
+            del answers["SETUP_KEY"]
+        answers.update(extra)
+        return self.box.run(answers)
+
+    def read_env(self):
+        with open(self.box.path(".env"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_history_key_mode_turns_on_search_only(self):
+        rc, out, log = self.history()
+        self.check(rc == 0, out, log)
+        self.assertEqual(mode(self.box.path(".env")), 0o600)
+        values = env_values(self.box.path(".env"))
+        self.assertEqual(values["COMPOSE_FILE"], "compose.yaml:compose.history.yaml")
+        self.assertEqual(values["HISTORY_SEARCH"], "on")
+        self.assertRegex(values["POSTGRES_PASSWORD"], r"^[A-Za-z0-9]{40}$")
+        for name in ("PLAN_TOOLS", "PLAN_WRITES", "PLAN_TRACKING", "HISTORY_TOKEN_KEY", "DATABASE_URL"):
+            self.assertNotIn(name, values)
+        self.assertIn("Key mode: history search only. Training plans need GARMIN_AUTH=full", out)
+        self.assertIn("db: running, healthy", out)
+        self.assertIn("worker: running", out)
+        self.assertIn("scheduler: running", out)
+        # The database password is never shown, and never on a command line.
+        self.assert_no_values(out + log, values["POSTGRES_PASSWORD"])
+        self.assertNotIn(self.secret(), log)
+        self.assertIn("docker compose up -d --build --remove-orphans", log)
+
+    def test_history_full_mode_adds_plans_and_a_token_key_the_server_accepts(self):
+        rc, out, log = self.history("full")
+        self.check(rc == 0, out, log)
+        values = env_values(self.box.path(".env"))
+        self.assertEqual((values["HISTORY_SEARCH"], values["PLAN_TOOLS"]), ("on", "on"))
+        self.assertNotIn("PLAN_WRITES", values)
+        key = values["HISTORY_TOKEN_KEY"]
+        self.assertEqual(len(base64.b64decode(key, validate=True)), 32)
+        # The server's own check: the settings compose.history.yaml gives the app pass, the key is random enough.
+        import feature_config
+        env = {"GARMIN_AUTH": "full", "HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "HISTORY_TOKEN_KEY": key,
+               "DATABASE_URL": "postgresql://coach:%s@db:5432/coach" % values["POSTGRES_PASSWORD"]}
+        self.assertEqual(feature_config.problems(env), [])
+        for role in ("worker", "enqueue"):
+            worker = {k: v for k, v in env.items() if k != "PLAN_TOOLS"}
+            self.assertEqual(feature_config.problems(dict(worker, ROLE=role)), [], role)
+        self.assertIn("PLAN_TOOLS=on: plans are previews; nothing is written to Garmin", out)
+        self.assert_no_values(out + log, key, values["POSTGRES_PASSWORD"])
+
+    def test_history_with_a_domain(self):
+        answers = self.domain(SETUP_HISTORY="yes", **self.HISTORY_UP)
+        rc, out, log = self.box.run(answers)
+        self.check(rc == 0, out, log)
+        values = env_values(self.box.path(".env"))
+        self.assertEqual(values["COMPOSE_FILE"], "compose.yaml:compose.caddy.yaml:compose.history.yaml")
+        # A re-run keeps it: the domain's COMPOSE_FILE with history is a valid one.
+        before = self.read_env()
+        rc, out, log = self.box.run(answers)
+        self.check(rc == 0 and self.read_env() == before, out, log)
+        rc, out, log = self.box.run(dict(answers, SETUP_HISTORY="no"))
+        self.check(rc == 0, out, log)
+        self.assertEqual(env_values(self.box.path(".env"))["COMPOSE_FILE"], "compose.yaml:compose.caddy.yaml")
+
+    def test_history_rerun_keeps_the_secrets(self):
+        self.check(self.history("full")[0] == 0, "")
+        first = env_values(self.box.path(".env"))
+        rc, out, log = self.history("full")
+        self.check(rc == 0 and "Kept the database password" in out and "Kept HISTORY_TOKEN_KEY" in out, out, log)
+        again = env_values(self.box.path(".env"))
+        for name in ("POSTGRES_PASSWORD", "HISTORY_TOKEN_KEY", "OWNER_SECRET"):
+            self.assertEqual(first[name], again[name], name)
+        # Without SETUP_HISTORY a non-interactive re-run changes nothing at all.
+        before = self.read_env()
+        answers = dict(self.answers, **self.HISTORY_UP)
+        del answers["SETUP_KEY"]
+        rc, out, log = self.box.run(dict(answers, SETUP_AUTH="full"))
+        self.check(rc == 0 and self.read_env() == before and "On, as in .env" in out, out, log)
+
+    def test_history_off_removes_the_lines_and_keeps_the_database(self):
+        self.check(self.history("full")[0] == 0, "")
+        first = env_values(self.box.path(".env"))
+        rc, out, log = self.history("full", SETUP_HISTORY="no")
+        self.check(rc == 0, out, log)
+        values = env_values(self.box.path(".env"))
+        for name in ("HISTORY_SEARCH", "PLAN_TOOLS", "COMPOSE_FILE"):
+            self.assertNotIn(name, values)
+        # The password stays for the kept volume, and says how to delete it.
+        self.assertEqual(values["POSTGRES_PASSWORD"], first["POSTGRES_PASSWORD"])
+        self.assertIn("docker volume rm project_history-db project_worker-data", out)
+        self.assertIn("docker compose up -d --build --remove-orphans", log)  # db, worker and scheduler go
+        # On again, with the volume there: the same password, never a new one.
+        rc, out, log = self.history("full", FAKE_DB_VOLUME="1")
+        self.check(rc == 0, out, log)
+        self.assertEqual(env_values(self.box.path(".env"))["POSTGRES_PASSWORD"], first["POSTGRES_PASSWORD"])
+
+    def test_history_switch_to_key_mode_removes_the_plan_lines(self):
+        self.check(self.history("full")[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("PLAN_TRACKING=on\n")
+        # A new .env with key mode in a terminal-less run means moving the old one away; here, fill it by hand.
+        env = self.read_env().replace("GARMIN_AUTH=full", "GARMIN_AUTH=key")
+        env += "GARMIN_PERSONAL_API_KEY='%s'\n" % self.key
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        rc, out, log = self.history("key")
+        self.check(rc == 0, out, log)
+        values = env_values(self.box.path(".env"))
+        self.assertNotIn("PLAN_TOOLS", values)
+        self.assertNotIn("PLAN_TRACKING", values)
+        self.assertEqual(values["HISTORY_SEARCH"], "on")
+        self.assertIn("Removed PLAN_TOOLS: the plan tools need full mode.", out)
+
+    def test_history_refusals_change_nothing(self):
+        rc, out, log = self.history(SETUP_HISTORY="maybe")
+        self.check(rc == 1 and "SETUP_HISTORY must be yes or no" in out, out, log)
+        self.assertFalse(os.path.exists(self.box.path(".env")))
+        # A database volume without its password: never a new password for it.
+        rc, out, log = self.history(FAKE_DB_VOLUME="1")
+        self.check(rc == 1 and "exists, but .env has no POSTGRES_PASSWORD" in out
+                   and "docker volume rm project_history-db" in out, out, log)
+        self.assertFalse(os.path.exists(self.box.path(".env")))
+        self.assertNotIn("compose up", log)
+        # PLAN_WRITES=on: turning history off would strand the plan's workouts on the calendar.
+        self.check(self.history("full")[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("PLAN_WRITES=on\n")
+        before = self.read_env()
+        self.box.clear_log()
+        rc, out, log = self.history("full", SETUP_HISTORY="no")
+        self.check(rc == 1 and "--plan-cleanup" in out and self.read_env() == before and "compose up" not in log,
+                   out, log)
+        # setup.sh leaves the user's own PLAN_WRITES=on alone when history stays on, and says so.
+        rc, out, log = self.history("full")
+        self.check(rc == 0 and "PLAN_WRITES=on is in .env (you set it" in out, out, log)
+        self.assertEqual(env_values(self.box.path(".env"))["PLAN_WRITES"], "on")
+        # A password .env cannot carry in a URL.
+        env = self.read_env().replace("POSTGRES_PASSWORD=", "POSTGRES_PASSWORD=a@b:")
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        before = self.read_env()
+        rc, out, log = self.history("full")
+        self.check(rc == 1 and "not 32 to 128 letters and digits" in out and self.read_env() == before, out, log)
+
+    def test_history_never_turns_plan_writes_on(self):
+        with open(SETUP, encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotRegex(text, r"env_set \S+ PLAN_WRITES")
+        self.assertNotRegex(text, r"PLAN_WRITES=on\\n")
+
+    def test_check_history(self):
+        self.check(self.history("full")[0] == 0, "")
+        values = env_values(self.box.path(".env"))
+        self.box.clear_log()
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
+        for line in ("History search: on (COMPOSE_FILE adds compose.history.yaml)", "HISTORY_SEARCH: on",
+                     "POSTGRES_PASSWORD: set", "HISTORY_TOKEN_KEY: set", "PLAN_TOOLS: on", "db: running, healthy",
+                     "worker: running, taking jobs", "scheduler: running; last run: enqueue: 12 job(s) planned, 3 new"):
+            self.assertIn(line, out)
+        self.assert_no_values(out + log, values["POSTGRES_PASSWORD"], values["HISTORY_TOKEN_KEY"])
+        rc, out, log = self.box.run({"FAKE_DB": "exited", "FAKE_WORKER": "restarting", "FAKE_SCHEDULER": "none"},
+                                    args=("--check",))
+        self.check(rc == 1 and "db: exited." in out and "worker: restarting." in out
+                   and "scheduler: no container." in out, out, log)
+        for verb in ("compose up", "compose stop", "pg_dump"):
+            self.assertNotIn(verb, log)
+
+    def test_check_history_search_without_the_compose_file(self):
+        self.check(self.install()[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("HISTORY_SEARCH=on\n")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check(rc == 1 and "HISTORY_SEARCH=on, but COMPOSE_FILE does not add compose.history.yaml" in out, out, log)
+
+    def history_calls(self, log):
+        return [line for line in log.splitlines() if line.startswith(("docker compose stop", "docker compose run",
+                                                                       "docker compose up", "docker compose exec -T db",
+                                                                       "pg_restore", "restore"))]
+
+    def test_backup_includes_the_database(self):
+        self.check(self.history("full")[0] == 0, "")
+        self.box.clear_log()
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--backup",))
+        self.check(rc == 0, out, log)
+        self.assertEqual(self.history_calls(log), [
+            "docker compose stop app",
+            "docker compose run --rm --no-deps -T --entrypoint tar app -czf - -C /data .",
+            "docker compose up -d",
+            "docker compose exec -T db pg_dump -U coach -d coach --format=custom"])
+        files = sorted(os.listdir(self.box.path("backups")))
+        self.assertEqual(len(files), 2, files)
+        tar_name, dump_name = files
+        self.assertRegex(tar_name, r"^coach-data-(\d{8}-\d{6}(-\d+)?)\.tar\.gz$")
+        self.assertEqual(dump_name, "history-db-" + tar_name[len("coach-data-"):-len(".tar.gz")] + ".dump")
+        for name in files:
+            self.assertEqual(mode(self.box.path("backups", name)), 0o600)
+        with open(self.box.path("backups", dump_name), "rb") as f:
+            self.assertTrue(f.read().startswith(b"PGDMP"))
+        self.assertIn("scripts/setup.sh --restore backups/" + tar_name, out)
+        self.assertIn("It puts the volume back first, then the database", out)
+        values = env_values(self.box.path(".env"))
+        self.assert_no_values(out + log, values["POSTGRES_PASSWORD"], values["HISTORY_TOKEN_KEY"])
+        # A failed dump leaves no half file.
+        rc, out, log = self.box.run(dict(self.HISTORY_UP, FAKE_PGDUMP_FAIL="1"), args=("--backup",))
+        self.check(rc == 1 and "The database backup failed" in out, out, log)
+        self.assertFalse([n for n in os.listdir(self.box.path("backups")) if n.endswith(".part")])
+
+    def test_restore_puts_back_the_volume_then_the_database(self):
+        self.check(self.history("full")[0] == 0, "")
+        self.check(self.box.run(dict(self.HISTORY_UP), args=("--backup",))[0] == 0, "")
+        tar_name, dump_name = sorted(os.listdir(self.box.path("backups")))
+        backup = self.box.path("backups", tar_name)
+        dump = self.box.path("backups", dump_name)
+        self.box.clear_log()
+        rc, out, log = self.box.run(dict(self.HISTORY_UP, SETUP_NONINTERACTIVE="1", SETUP_YES="1"),
+                                    args=("--restore", backup))
+        self.check(rc == 0 and "Then it replaces the history database" in out, out, log)
+        size = os.path.getsize(dump)
+        self.assertEqual(self.history_calls(log), [
+            "docker compose stop app",
+            "docker compose run --rm --no-deps -T --entrypoint sh app -c "
+            "find /data -mindepth 1 -delete && tar -xzf - -C /data",
+            "restore stdin len=%d" % os.path.getsize(backup),
+            "docker compose stop app worker scheduler",
+            "docker compose exec -T db pg_restore --list",
+            "pg_restore stdin len=%d" % size,
+            "docker compose exec -T db dropdb -U coach --if-exists --force coach",
+            "docker compose exec -T db createdb -U coach -O coach coach",
+            "docker compose exec -T db pg_restore -U coach -d coach --no-owner --exit-on-error --single-transaction",
+            "pg_restore stdin len=%d" % size,
+            "docker compose up -d"])
+        # The dump alone restores the database only; it asks first, like the volume.
+        self.box.clear_log()
+        rc, out, log = self.box.run(dict(self.HISTORY_UP, SETUP_NONINTERACTIVE="1"), args=("--restore", dump))
+        self.check(rc == 1 and "SETUP_YES=1" in out and "dropdb" not in log, out, log)
+        rc, out, log = self.box.run(dict(self.HISTORY_UP, SETUP_NONINTERACTIVE="1", SETUP_YES="1"),
+                                    args=("--restore", dump))
+        self.check(rc == 0 and "compose run" not in log and "dropdb" in log, out, log)
+
+    def test_restore_refuses_a_bad_dump_and_one_without_history(self):
+        self.check(self.history("full")[0] == 0, "")
+        bad = os.path.join(self.box.root, "history-db-x.dump")
+        with open(bad, "wb") as f:
+            f.write(b"not a dump")
+        self.box.clear_log()
+        rc, out, log = self.box.run({"SETUP_NONINTERACTIVE": "1", "SETUP_YES": "1"}, args=("--restore", bad))
+        self.check(rc == 1 and "is not a database dump" in out and "compose" not in log.replace(
+            "docker compose version --short", ""), out, log)
+        good = os.path.join(self.box.root, "history-db-y.dump")
+        with open(good, "wb") as f:
+            f.write(b"PGDMP fake")
+        self.check(self.history("full", SETUP_HISTORY="no")[0] == 0, "")
+        self.box.clear_log()
+        rc, out, log = self.box.run({"SETUP_NONINTERACTIVE": "1", "SETUP_YES": "1"}, args=("--restore", good))
+        self.check(rc == 1 and "History search is off here" in out and "dropdb" not in log, out, log)
+
+    @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
+    def test_interactive_history_yes_in_full_mode(self):
+        answers = [(b"HTTPS, 1 or 2 [1]", ""), (b"Public host name", HOST), (b"Garmin mode, key or full", "full"),
+                   (b"Time zone, an IANA name such as Europe/London", "UTC"),
+                   (b"History search and training plans? (needs about 1 GB more RAM) [y/N]", "y"),
+                   (b"Cloudflare tunnel token (not shown)", self.token), (b"Run the Garmin login now", "n")]
+        rc, out, log, left = self.box.run_pty(dict(self.HISTORY_UP, FAKE_READYZ="503"), answers)
+        self.check(rc == 0 and not left, out, log)
+        values = env_values(self.box.path(".env"))
+        self.assertEqual((values["HISTORY_SEARCH"], values["PLAN_TOOLS"]), ("on", "on"))
+        self.assert_no_values(out + log, values["POSTGRES_PASSWORD"], values["HISTORY_TOKEN_KEY"])
+        # Asked again on a re-run, the default is what .env has now.
+        answers = [(b"HTTPS, 1 or 2 [1]", ""), (b"Keep the settings in .env as they are?", ""),
+                   (b"History search and training plans? (needs about 1 GB more RAM) [Y/n]", "n"),
+                   (b"Keep the tunnel token in tunnel.env?", ""), (b"Run the Garmin login now", "n")]
+        rc, out, log, left = self.box.run_pty(dict(self.HISTORY_UP, FAKE_READYZ="503"), answers)
+        self.check(rc == 0 and not left and "Turned off" in out, out, log)
+        self.assertNotIn("HISTORY_SEARCH", env_values(self.box.path(".env")))
 
     # --- upgrade --------------------------------------------------------------------
     def git(self, cwd, *args):
@@ -920,6 +1217,18 @@ class SetupScript(unittest.TestCase):
         self.assertIn("The CHANGELOG since v1.0.0 says the sign-in database changed", out)
         self.assertIn("scripts/setup.sh --restore backups/" + backup, out)
         self.assert_no_values(out + log, self.secret())
+
+    @unittest.skipUnless(GIT, "needs git on PATH")
+    def test_upgrade_backs_up_the_history_database_first(self):
+        self.make_clone("- A new tool.")
+        self.check(self.history("full")[0] == 0, "")
+        self.box.clear_log()
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--upgrade", "v1.1.0"))
+        self.check(rc == 0, out, log)
+        dump = log.index("docker compose exec -T db pg_dump")
+        self.assertLess(dump, log.index("docker compose up -d --build"))
+        dump_name = [n for n in os.listdir(self.box.path("backups")) if n.endswith(".dump")][0]
+        self.assertIn("scripts/setup.sh --restore backups/" + dump_name, out)
 
     @unittest.skipUnless(GIT, "needs git on PATH")
     def test_upgrade_without_database_change_and_rollback(self):
