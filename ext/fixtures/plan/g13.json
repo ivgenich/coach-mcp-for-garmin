@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "6c1f48fd87378d6b9322ef59ddbaf176f376a125844d22ca2edf298f8bf0bdad",
+  "content_hash": "d7456856e62bb2f4c089b2acb98bfaca289e5db74ad3831ae83efc2a1da3511d",
   "feasibility": {
    "checks": [
     {
@@ -284,6 +284,13 @@
     ],
     "detail": "week 13: the week is too small for the smallest threshold set (its dose cap 18% of 3400 m, or the swim's 1700 m): a technique swim instead",
     "id": "swim_quality_downgraded"
+   },
+   {
+    "dates": [
+     "2028-02-28"
+    ],
+    "detail": "week 14: swims stop at 1800 m (the long-swim cap or the longest recent swim), so the week ends below its target",
+    "id": "volume_capped"
    },
    {
     "dates": [
@@ -4424,9 +4431,9 @@
       "date": "2028-02-29",
       "hard_or_long": false,
       "key": "20280229-swim",
-      "km": 2.3,
-      "m": 2300,
-      "minutes": 53,
+      "km": 1.8,
+      "m": 1800,
+      "minutes": 42,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -4438,13 +4445,13 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 500,
+        "distance_m": 400,
         "type": "warmup"
        },
        {
         "steps": [
          {
-          "distance_m": 400,
+          "distance_m": 200,
           "type": "interval"
          },
          {
@@ -4452,7 +4459,7 @@
           "type": "rest"
          }
         ],
-        "times": 4,
+        "times": 6,
         "type": "repeat"
        },
        {
@@ -4460,7 +4467,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "500 m warm-up, 4 x (400 m easy, 15 s rest), 200 m cool-down",
+      "structure": "400 m warm-up, 6 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "tue"
      },
      {
@@ -4590,7 +4597,7 @@
      },
      "swim": {
       "long": null,
-      "planned": 2300,
+      "planned": 1800,
       "target": 2300,
       "unit": "m"
      }
