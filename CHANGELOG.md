@@ -71,11 +71,37 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
 - What-if for bike and swim plans: the goal +-5% (with a goal time) and one quality session a week fewer and
   one more (`bike_quality`, `swim_quality`), each with its invariants. Golden plans G9-G12 gain only their
   `what_if` (their weeks and `content_hash` are unchanged).
+- Docker: history search and training plans (preview only) with one `scripts/setup.sh` question,
+  "History search and training plans? (needs about 1 GB more RAM)" (default no; without a terminal
+  `SETUP_HISTORY=yes` or `no`). Yes adds `compose.history.yaml` to `COMPOSE_FILE` in `.env`, with
+  either HTTPS choice: the app built with `HISTORY=1`, Postgres with pgvector (pinned by digest, its
+  own volume, an internal network that only the app, the worker and the scheduler join, no published
+  port), the job worker, and a scheduler that adds the day's jobs at start and then every 24 hours.
+  setup.sh makes the database password and, in `full` mode, `HISTORY_TOKEN_KEY`, writes them to
+  `.env` (mode 600), never shows them and never makes a new password while the line is there (it
+  refuses to run when the database volume exists but `.env` has no password for it). It sets
+  `HISTORY_SEARCH=on`, and `PLAN_TOOLS=on` in `full` mode only (Garmin's Personal API key does not
+  serve the plan's sources); it never sets `PLAN_WRITES`. The worker and the scheduler get only the
+  settings they need, never the owner secret. Answering no later removes the lines and keeps the
+  database volume. It refuses, before it changes anything, to switch to `key` mode while `.env` has
+  `PLAN_WRITES=on` (`--plan-cleanup` needs `full` mode). `--check` reports the database, the
+  worker's job queue (jobs by status, read from the database; a failed job is a problem) and the
+  scheduler; `--backup` also writes a `pg_dump` of the database (mode 600), `--restore` puts the
+  volume back and then the database, and `--upgrade` backs up the database first. Nothing changes
+  for a setup that does not turn it on. [Docker](docs/deploy-docker.md#history-search-and-training-plans)
 
 ### Changed
 
 - `plan_review_week` no longer answers `run_only: true` for a bike or swim plan: it answers that plan's
   review. A run-only plan's review is unchanged.
+- Docker: `scripts/setup.sh` never rewrites a `COMPOSE_FILE` line of your own in `.env` (one it did
+  not write, such as `compose.yaml:compose.caddy.yaml:compose.override.yaml`). When a choice needs
+  another line, it stops, changes nothing and prints the line to use. Before, switching to a domain
+  replaced it. [Docker](docs/deploy-docker.md)
+- CI: `scripts/ci-compose.sh` has a fifth leg that runs `compose.history.yaml` in `full` mode with
+  `PLAN_TOOLS=on` behind the test edge, and `scripts/ci-checks.py compose` checks its rules in both
+  HTTPS modes; `pin-drift` keeps its pgvector tag equal to CI's Postgres tests. The Compose job's
+  time limit is 40 minutes.
 
 ## [1.1.3] - 2026-11-29
 

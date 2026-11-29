@@ -91,7 +91,7 @@ Prices as of November 2026. Check the providers' pages before you start.
 | Railway | $5 a month: the Hobby plan costs $5 and includes $5 of usage, and this server uses about $2-4. A new Railway account gets a one-time $5 trial credit for up to 30 days. Upgrade to Hobby before the trial ends: afterwards the account falls back to the Free plan's $1 of credit a month, which does not cover this server, and Railway deletes volumes (the server's disk that survives redeploys) made during the trial 30 days after the credit expires, with your Garmin login and sign-ins on them. [Railway plans](https://docs.railway.com/reference/pricing/plans) |
 | Docker on your own computer | No hosting fee. The computer must stay on, and the Cloudflare Tunnel needs a domain on Cloudflare, which you pay your domain registrar for. Cloudflare says Cloudflare Tunnel is "Available on all plans" ([Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), checked November 2026). |
 | Claude | Any plan works, Free included: see [Claude plans and apps](#claude-plans-and-apps). |
-| Optional features | Tracing: a free tracing service is enough ([Tracing](docs/tracing.md)). History search (Railway only for now): a Postgres, a small worker and a daily scheduler, an estimated $4-8 a month more ([History worker](docs/history-worker.md#cost)). Both are off by default. |
+| Optional features | Tracing: a free tracing service is enough ([Tracing](docs/tracing.md)). History search: a Postgres, a small worker and a daily scheduler; on Railway an estimated $4-8 a month more ([History worker](docs/history-worker.md#cost)), on Docker about 1 GB more memory ([Docker](docs/deploy-docker.md#history-search-and-training-plans)). Both are off by default. |
 | Garmin | `full` mode: no fee. `key` mode: Garmin's Personal API pages state no price ([Personal API FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/), checked November 2026). |
 
 Each person runs their own server, so each person pays for their own hosting.
@@ -190,7 +190,7 @@ server, with their own Garmin login or key and their own owner secret.
   [Quickstart](#quickstart); neither add-on is needed.
   [Tracing](docs/tracing.md) (`TRACING=on`): tool latency, errors and Garmin rate limits on a
   dashboard, with no health values. [History search](docs/history-search.md)
-  (`HISTORY_SEARCH=on`, Railway only for now): "find weeks like this one" over your stored
+  (`HISTORY_SEARCH=on`; on Railway, or on Docker with one `scripts/setup.sh` question): "find weeks like this one" over your stored
   history; it adds three services next to the server (a Postgres, a
   [worker](docs/history-worker.md) and a daily scheduler), and its embedding model runs on your
   server.

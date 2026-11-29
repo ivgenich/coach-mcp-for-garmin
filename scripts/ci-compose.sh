@@ -27,6 +27,17 @@
 #      sign-in end to end, the caller address (planted CF-Connecting-IP,
 #      X-Real-IP and X-Forwarded-For are replaced), the edge's settings, and
 #      that it holds none of the app's secrets.
+#   5. History search and training plans: compose.history.yaml on top of
+#      compose.yaml and the test edge, in a Compose project of its own
+#      (<name>-history), with scripts/tests/compose-history.yaml for the test
+#      (app and worker on internal networks only). Full mode with PLAN_TOOLS=on,
+#      as scripts/setup.sh writes it, and no Garmin login: the HISTORY=1 build,
+#      /readyz, the sign-in with the history and plan tools in the tool list,
+#      the database's health, networks and unpublished port, the worker's
+#      start (it connects to the database), the scheduler's run at start and a
+#      forced run, the database tables and the queued jobs, what each service
+#      gets in its environment, that a down and up
+#      keeps the data, and that no secret reaches a log.
 # Needs docker with Compose 2.24.4 or newer, curl, openssl, a system that
 # resolves *.localhost names to 127.0.0.1 (macOS, systemd-resolved), and a Python with
 # the mcp client for scripts/test-protocol.py (COMPOSE_TEST_PYTHON, else
@@ -48,6 +59,8 @@ CP="${COMPOSE_TEST_NAME:-coach-ci-compose-$$}"
 BASE="http://127.0.0.1:$PORT"
 OVERRIDE=scripts/tests/compose-edge.yaml
 DOMAIN_OVERRIDE=scripts/tests/compose-domain.yaml
+HISTORY_OVERRIDE=scripts/tests/compose-history.yaml
+CPH="$CP-history"
 # The test host name for leg 4: under .localhost, so it resolves to this
 # machine and no public CA would ever sign it.
 DOMAIN_HOST=coach.compose-ci.localhost
@@ -63,10 +76,17 @@ dc() { docker compose -p "$CP" --project-directory "$ROOT" --env-file "$WORK/com
 # of the project: the test edge of legs 1-3 is the same service, edge.
 dd() { docker compose -p "$CP" --project-directory "$ROOT" --env-file "$WORK/compose-vars.env" \
 	-f compose.yaml -f compose.caddy.yaml -f "$DOMAIN_OVERRIDE" "$@"; }
+# dh: leg 5's own project, with compose.history.yaml and its own compose variables.
+dh() { docker compose -p "$CPH" --project-directory "$ROOT" --env-file "$WORK/history-vars.env" \
+	-f compose.yaml -f "$OVERRIDE" -f compose.history.yaml -f "$HISTORY_OVERRIDE" "$@"; }
+STARTED_H=no
 cleanup() {
 	if [ "$STARTED" = yes ]; then
 		dd down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
 		dc down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
+	fi
+	if [ "$STARTED_H" = yes ]; then
+		dh down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
 	fi
 	rm -rf "$WORK"
 }
@@ -104,6 +124,7 @@ command -v openssl >/dev/null || die "openssl is not installed"
 	die "port $PORT is in use; set COMPOSE_TEST_PORT"
 [ -f compose.yaml ] || fatal "compose.yaml is missing"
 [ -f compose.caddy.yaml ] || fatal "compose.caddy.yaml is missing"
+[ -f compose.history.yaml ] || fatal "compose.history.yaml is missing"
 "$PY" -c 'import socket, sys
 sys.exit(0 if "127.0.0.1" in {a[4][0] for a in socket.getaddrinfo(sys.argv[1], 443, proto=socket.IPPROTO_TCP)} else 1)' \
 	"$DOMAIN_HOST" 2>/dev/null || die "this machine does not resolve $DOMAIN_HOST to 127.0.0.1 (leg 4 needs *.localhost names)"
@@ -117,10 +138,15 @@ MCP_BEARER_TOKEN=$(openssl rand -hex 32)
 # A fake key: there is no network, so it never reaches Garmin.
 GARMIN_PERSONAL_API_KEY="fk!$(openssl rand -hex 12)"
 export OWNER_SECRET MCP_BEARER_TOKEN # test-signin.py reads them from the environment
+# Leg 5's database password and Garmin token key: letters and digits, and 32 random bytes in base64.
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+HISTORY_TOKEN_KEY=$(openssl rand -base64 32)
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
 	echo "::add-mask::$OWNER_SECRET"
 	echo "::add-mask::$MCP_BEARER_TOKEN"
 	echo "::add-mask::$GARMIN_PERSONAL_API_KEY"
+	echo "::add-mask::$POSTGRES_PASSWORD"
+	echo "::add-mask::$HISTORY_TOKEN_KEY"
 fi
 # log_hits FILE: lines of FILE that hold a secret value of this run.
 log_hits() { grep -cF -e "$OWNER_SECRET" -e "$MCP_BEARER_TOKEN" -e "$GARMIN_PERSONAL_API_KEY" "$1" || true; }
@@ -135,6 +161,8 @@ write_env() {
 			printf 'OWNER_SECRET=%s\nMCP_BEARER_TOKEN=%s\n' "$OWNER_SECRET" "$MCP_BEARER_TOKEN"
 			printf 'PUBLIC_URL=%s\nREPORT_TZ=UTC\nGARMIN_AUTH=%s\n' "${2:-$BASE}" "$1"
 			if [ -n "${2:-}" ]; then printf 'COMPOSE_FILE=compose.yaml:compose.caddy.yaml\nDOMAIN=%s\nACME_EMAIL=\n' "$DOMAIN_HOST"; fi
+			# Leg 5: the history lines scripts/setup.sh writes in full mode.
+			if [ "${3:-}" = history ]; then printf 'HISTORY_SEARCH=on\nPLAN_TOOLS=on\nPOSTGRES_PASSWORD=%s\nHISTORY_TOKEN_KEY=%s\n' "$POSTGRES_PASSWORD" "$HISTORY_TOKEN_KEY"; fi
 			# Single quotes: the key holds a '!' (compose.yaml's .env rule for special characters).
 			if [ "$1" = key ]; then printf "GARMIN_PERSONAL_API_KEY='%s'\n" "$GARMIN_PERSONAL_API_KEY"; fi
 		} >"$WORK/app.env"
@@ -405,6 +433,155 @@ vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$CP" | wc 
 nets=$(docker network ls -q --filter "label=com.docker.compose.project=$CP" | wc -l | tr -d ' ')
 imgs=$(docker images -q --filter "label=com.docker.compose.project=$CP" | wc -l | tr -d ' ')
 check down "$(yes_if test "$left$vols$nets$imgs" = 0000)" \
+	"docker compose down --volumes --rmi local left $left containers, $vols volumes, $nets networks, $imgs images (want 0 each)"
+
+# --- 6. history search and training plans: compose.history.yaml, full mode -------------
+# history_hits FILE: lines of FILE that hold any secret value of this run, the database ones included.
+history_hits() {
+	grep -cF -e "$OWNER_SECRET" -e "$MCP_BEARER_TOKEN" -e "$POSTGRES_PASSWORD" -e "$HISTORY_TOKEN_KEY" "$1" || true
+}
+# hid SERVICE: the container id of a leg 5 service. hinspect SERVICE FORMAT: docker inspect of it.
+hid() { dh ps -q "$1" 2>/dev/null; }
+hinspect() { docker inspect -f "$2" "$(hid "$1")" 2>/dev/null || echo "inspect failed"; }
+psql_h() { dh exec -T db psql -U coach -d coach -Atc "$1" 2>/dev/null || echo none; }
+hlog() { dh logs --no-color --no-log-prefix "$@" 2>&1 || true; }
+write_env full "" history
+# Compose's own variables for leg 5: compose.history.yaml reads these from .env on a real server.
+cp "$WORK/compose-vars.env" "$WORK/history-vars.env"
+printf 'POSTGRES_PASSWORD=%s\nHISTORY_TOKEN_KEY=%s\nGARMIN_AUTH=full\nREPORT_TZ=UTC\n' "$POSTGRES_PASSWORD" \
+	"$HISTORY_TOKEN_KEY" >>"$WORK/history-vars.env"
+# The tools Claude should see: the read-only list, history search's two and the plan's three (ext/launch.py).
+{
+	cat config/enabled-tools.txt
+	printf '%s\n' find_similar_weeks search_history plan_assess plan_get plan_preview
+} >"$WORK/history-tools.txt"
+dh config --quiet 2>"$WORK/config.txt" || {
+	indent "$WORK/config.txt"
+	fatal "docker compose cannot read compose.yaml with $OVERRIDE, compose.history.yaml and $HISTORY_OVERRIDE"
+}
+STARTED_H=yes
+if dh build app worker scheduler >"$WORK/build-history.log" 2>&1; then
+	check history/build yes "docker compose build with compose.history.yaml (HISTORY=1; the history self-checks passed)"
+else
+	check history/build no "docker compose build with compose.history.yaml failed; the end of its log:"
+	tail -n 40 "$WORK/build-history.log"
+	exit 1
+fi
+# hwait_up: the app healthy and /healthz 200 through the edge (leg 5's project).
+hwait_up() {
+	local i health=none code=000
+	for i in $(seq 1 180); do
+		health=$(hinspect app '{{.State.Health.Status}}')
+		code=$(http_code "$BASE/healthz")
+		[ "$health" = healthy ] && [ "$code" = 200 ] && break
+		sleep 1
+	done
+	echo "app health $health, GET /healthz through the edge $code after ${i}s"
+	[ "$health" = healthy ] && [ "$code" = 200 ]
+}
+dh up -d --no-build app edge worker scheduler >"$WORK/up-history.log" 2>&1 || indent "$WORK/up-history.log"
+detail=$(hwait_up) && ok=yes || ok=no
+check history/up "$ok" "app, db, worker, scheduler and the test edge: $detail"
+got=$(hinspect db '{{.State.Health.Status}}')
+check history/db-healthy "$(yes_if test "$got" = healthy)" "db health: $got (compose.history.yaml's pg_isready check)"
+code=$(http_code "$BASE/readyz")
+check history/readyz "$(yes_if test "$code" = 503)" "GET /readyz $code (want 503: full mode, no Garmin login; the database does not change it)"
+hlog app >"$WORK/history-app.log"
+want="launch: config OK ($(($(tool_count config/enabled-tools.txt) + 5)) read-only tools; history search on, plan tools on)"
+check history/config "$(yes_if grep -qF "$want" "$WORK/history-app.log")" "the log says: $want"
+if "$PY" -B scripts/test-signin.py --live --base "$BASE" --tools-file "$WORK/history-tools.txt" --run-protocol \
+	--protocol-python "$PY" --protocol-args "--expect-version $VERSION" >"$WORK/history-signin.txt" 2>&1; then ok=yes; else ok=no; fi
+check history/signin "$ok" "test-signin.py --live --run-protocol, the tool list with search_history, find_similar_weeks and the plan tools: $(tail -n 1 "$WORK/history-signin.txt")"
+indent "$WORK/history-signin.txt"
+
+# No port on db, worker or scheduler; db only on the internal network, which the edge does not join.
+for s in db worker scheduler; do
+	# shellcheck disable=SC2016 # a Go template, not a shell expansion
+	port=$(hinspect "$s" '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}}->{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' | sed 's/ *$//')
+	check "history/$s-no-port" "$(yes_if test -z "$port")" "host ports published for $s: ${port:-none}"
+done
+# shellcheck disable=SC2016
+got=$(hinspect db '{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{end}}' | sed 's/ *$//')
+# shellcheck disable=SC2016
+edge_nets=$(hinspect edge '{{range $n, $v := .NetworkSettings.Networks}}{{$n}} {{end}}')
+internal=$(docker network inspect -f '{{.Internal}}' "${CPH}_history" 2>/dev/null || echo unknown)
+ok=no
+[ "$got" = "${CPH}_history" ] && [ "$internal" = true ] && case " $edge_nets " in *" ${CPH}_history "*) false ;; *) true ;; esac && ok=yes
+check history/db-network "$ok" "db's networks: $got (want ${CPH}_history only, internal: $internal); the edge's: $(printf '%s' "$edge_nets" | sed 's/ *$//')"
+out=$(dh exec -T scheduler python -c 'import socket
+for target in (("connectapi.garmin.com", 443), ("1.1.1.1", 443)):
+    try:
+        socket.create_connection(target, timeout=3).close()
+        print("reached", target[0])
+    except OSError:
+        pass' 2>&1 || echo "exec failed")
+check history/scheduler-no-network "$(yes_if test -z "$out")" "the scheduler (compose.history.yaml's internal network only) reaches nothing outside: ${out:-none reached}"
+
+# The worker started and connected to the database; the scheduler ran once at start, and a forced
+# run works too. The jobs it queued are counted below (history.jobs).
+for i in $(seq 1 60); do
+	hlog worker scheduler >"$WORK/history-jobs.log"
+	grep -q 'worker: on,' "$WORK/history-jobs.log" && grep -q 'enqueue: [0-9]* job(s) planned' "$WORK/history-jobs.log" && break
+	sleep 1
+done
+got=$(grep -o 'worker: on, [0-9]* thread(s)' "$WORK/history-jobs.log" | head -n 1 || true)
+check history/worker "$(yes_if test -n "$got")" "the worker's log says: ${got:-nothing yet} (it connected to the database)"
+got=$(grep -o 'enqueue: [0-9]* job(s) planned, [0-9]* new' "$WORK/history-jobs.log" | head -n 1 || true)
+check history/scheduler-start "$(yes_if test -n "$got")" "the scheduler's run at start: ${got:-no run}"
+ok=no
+if dh exec -T scheduler /entrypoint.sh >"$WORK/history-force.txt" 2>&1; then
+	grep -q 'enqueue: [0-9]* job(s) planned, [0-9]* new' "$WORK/history-force.txt" && ok=yes
+fi
+# How many are new depends on what the worker finished meanwhile; the queue never holds a key twice.
+check history/scheduler-forced "$ok" "docker compose exec scheduler /entrypoint.sh exits 0: $(grep -o 'enqueue: [0-9]* job(s) planned, [0-9]* new' "$WORK/history-force.txt" || echo 'no run')"
+[ "$ok" = yes ] || indent "$WORK/history-force.txt"
+versions=$(find ext/history_sql -name '[0-9]*.sql' | sed 's#.*/0*\([0-9][0-9]*\)_.*#\1#' | sort -n | paste -sd, -)
+got_v=$(psql_h "select string_agg(version::text, ',' order by version) from history.schema_migrations")
+jobs=$(psql_h "select count(*) from history.jobs")
+ok=no
+[ "$got_v" = "$versions" ] && [ "$jobs" != none ] && [ "$jobs" -gt 0 ] && ok=yes
+check history/tables "$ok" "history.schema_migrations: $got_v (want $versions); history.jobs: $jobs rows (want some)"
+
+# What each service gets: the worker and the scheduler none of the app's own settings; Caddy (the app's
+# PID 1) neither the database password nor the URL.
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(hid worker)" "$(hid scheduler)" >"$WORK/history-env.txt" 2>/dev/null || echo "inspect failed" >"$WORK/history-env.txt"
+leaked=$(grep -E -c '^(OWNER_SECRET|MCP_BEARER_TOKEN|PUBLIC_URL|PLAN_TOOLS)=' "$WORK/history-env.txt" || true)
+# The image's own GARMIN_MCP_* and GARMIN_KEY_TOKEN_CACHE defaults are no settings of .env.
+garmin=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(hid scheduler)" 2>/dev/null | grep -E -c '^(GARMIN_AUTH|GARMIN_PERSONAL_API_KEY|HISTORY_TOKEN_KEY)=' || true)
+check history/service-env "$(yes_if test "$leaked$garmin" = 00)" "the worker and the scheduler get $leaked of the app's own settings; the scheduler $garmin of GARMIN_AUTH, GARMIN_PERSONAL_API_KEY, HISTORY_TOKEN_KEY (want 0 and 0)"
+# Caddy's /proc/1/environ cannot be read from inside (setpriv, no-new-privileges), so this reads the
+# app container's environment and takes out the names entrypoint.sh unsets before it starts Caddy.
+unset_names=$(grep -o -- '-u [A-Z_]*' entrypoint.sh | sed 's/^-u //' | sort -u | paste -sd'|' -)
+hinspect app '{{range .Config.Env}}{{println .}}{{end}}' | grep -Ev "^($unset_names)=" >"$WORK/history-caddy-env.txt" || true
+ok=no
+[ -n "$unset_names" ] && [ "$(history_hits "$WORK/history-caddy-env.txt")" = 0 ] &&
+	grep -qx 'POSTGRES_PASSWORD=' "$WORK/history-caddy-env.txt" && grep -q '^PORT=' "$WORK/history-caddy-env.txt" && ok=yes
+check history/caddy-env "$ok" "what Caddy (the app's PID 1) gets, the app's environment without the names entrypoint.sh unsets, holds no secret value, and POSTGRES_PASSWORD is empty there"
+
+# A down and up (the containers go, the volumes stay) keeps the data.
+dh down --timeout 10 >/dev/null 2>&1 || true
+dh up -d --no-build app edge worker scheduler >"$WORK/up-history2.log" 2>&1 || indent "$WORK/up-history2.log"
+detail=$(hwait_up) && ok=yes || ok=no
+after_v=$(psql_h "select string_agg(version::text, ',' order by version) from history.schema_migrations")
+after_jobs=$(psql_h "select count(*) from history.jobs")
+[ "$after_v" = "$versions" ] && [ "$after_jobs" != none ] && [ "$after_jobs" -ge "$jobs" ] || ok=no
+check history/keeps-data "$ok" "after docker compose down and up: $detail; migrations $after_v, history.jobs $after_jobs rows (want $jobs or more)"
+
+hlog >"$WORK/history.log"
+check history/log-secrets "$(yes_if test "$(history_hits "$WORK/history.log")" = 0)" \
+	"no secret value (the database password and HISTORY_TOKEN_KEY included) in $(wc -l <"$WORK/history.log" | tr -d ' ') log lines of every service"
+hlog worker scheduler >"$WORK/history-jobs.log"
+n=$(grep -c 'Traceback' "$WORK/history-jobs.log" || true)
+check history/no-traceback "$(yes_if test "$n" = 0)" "$n Traceback lines in the worker's and the scheduler's logs (want 0)"
+[ "$n" = 0 ] || grep -B2 -A8 'Traceback' "$WORK/history-jobs.log" | head -n 30 | sed 's/^/      /'
+
+dh down --volumes --rmi local --remove-orphans --timeout 10 >/dev/null 2>&1 || true
+STARTED_H=no
+left=$(docker ps -aq --filter "label=com.docker.compose.project=$CPH" | wc -l | tr -d ' ')
+vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$CPH" | wc -l | tr -d ' ')
+nets=$(docker network ls -q --filter "label=com.docker.compose.project=$CPH" | wc -l | tr -d ' ')
+imgs=$(docker images -q --filter "label=com.docker.compose.project=$CPH" | wc -l | tr -d ' ')
+check history/down "$(yes_if test "$left$vols$nets$imgs" = 0000)" \
 	"docker compose down --volumes --rmi local left $left containers, $vols volumes, $nets networks, $imgs images (want 0 each)"
 
 if [ ${#FAILED[@]} -ne 0 ]; then

@@ -31,7 +31,8 @@
     python -B scripts/ci-checks.py pin-drift
         The Caddy and Python versions CI pins equal the Dockerfile's, and
         compose.caddy.yaml's edge runs the Dockerfile's Caddy image (the same
-        tag and digest). The
+        tag and digest), and compose.history.yaml's database runs the
+        pgvector tag of CI's Postgres tests and scripts/ci-smoke.sh. The
         hashed feature files (config/requirements-telemetry.txt and
         config/requirements-history.txt) pin every package with a hash, at
         the version constraints.txt pins when it pins it too (the telemetry
@@ -63,6 +64,14 @@
         allowed); the edge gets DOMAIN and ACME_EMAIL and nothing else, runs
         the Dockerfile's Caddy image, restarts unless stopped, has
         no-new-privileges, rotated logs and a volume of its own at /data.
+        Then both modes again with compose.history.yaml in COMPOSE_FILE
+        (history search): db, worker and scheduler publish no port, restart
+        unless stopped, have no-new-privileges and rotated logs; app, worker
+        and scheduler are built with HISTORY=1; db runs a digest-pinned
+        pgvector image with a named volume, only on internal networks that
+        neither the tunnel nor the edge joins; worker and scheduler get none
+        of the app's own settings (owner secret, bearer token, plan
+        switches), the scheduler no Garmin setting and no way out.
         Without compose.yaml there is nothing to check.
     python -B scripts/ci-checks.py audit
         pip-audit (installed in this Python) on constraints.txt, the hashed
@@ -107,6 +116,19 @@ COMPOSE_FIXED = {"PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"}
 COMPOSE_CADDY = os.path.join(ROOT, "compose.caddy.yaml")
 COMPOSE_DOMAIN_ENV = {"COMPOSE_FILE": "compose.yaml:compose.caddy.yaml", "DOMAIN": "coach.example.com",
                       "ACME_EMAIL": "ci@example.com"}
+# History search and training plans: compose.history.yaml on top (COMPOSE_FILE in .env), and the lines
+# scripts/setup.sh writes for it. OWNER_SECRET and MCP_BEARER_TOKEN are stubs only to prove they never reach
+# the worker, the scheduler or the database.
+COMPOSE_HISTORY = os.path.join(ROOT, "compose.history.yaml")
+COMPOSE_HISTORY_ENV = {"HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "POSTGRES_PASSWORD": "ci-stub-not-secret",
+                       "HISTORY_TOKEN_KEY": "ci-stub-token-key", "REPORT_TZ": "UTC",
+                       "OWNER_SECRET": "ci-stub-owner-secret", "MCP_BEARER_TOKEN": "ci-stub-bearer"}
+HISTORY_SERVICES = ("db", "worker", "scheduler")
+# Settings of .env that only the app may get.
+APP_ONLY_ENV = ("OWNER_SECRET", "MCP_BEARER_TOKEN", "PUBLIC_URL", "TUNNEL_TOKEN", "PLAN_TOOLS", "PLAN_WRITES",
+                "PLAN_TRACKING", "COMPOSE_FILE", "DOMAIN")
+PGVECTOR_IMAGE = re.compile(r"^pgvector/pgvector:(\S+)@sha256:[0-9a-f]{64}$")
+CI_SMOKE = os.path.join(ROOT, "scripts", "ci-smoke.sh")
 
 UPSTREAM = "garmin-mcp"
 UPSTREAM_URL = "https://github.com/Taxuspt/garmin_mcp/archive/{ref}.tar.gz"
@@ -622,6 +644,14 @@ def cmd_pin_drift(args) -> int:
             problems.append(f"{what}: the Dockerfile uses {image[0]} but {where} pins {ci[0]}; change both together")
         else:
             say(f"pin-drift: {what} {image[0]} in the Dockerfile and {where}")
+    if os.path.isfile(COMPOSE_HISTORY):
+        try:
+            pg = pgvector_pin_problems(read(COMPOSE_HISTORY), workflow, read(CI_SMOKE))
+        except OSError as e:
+            pg = [str(e)]
+        problems += pg
+        if not pg:
+            say("pin-drift: the pgvector tag in compose.history.yaml, ci.yml and scripts/ci-smoke.sh")
     if os.path.isfile(COMPOSE_CADDY):
         try:
             edge = caddy_pin_problems(docker, read(COMPOSE_CADDY))
@@ -705,9 +735,11 @@ def caddy_pin_problems(dockerfile: str, compose_caddy: str) -> list[str]:
     return []
 
 
-def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_env: bool) -> tuple[dict | None, str]:
+def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_env: bool,
+                    whole: bool = False) -> tuple[dict | None, str]:
     """`docker compose config` in a temporary project folder holding copies of FILES ({name: path}) and a
-    stub .env, as a user runs it: no -f, so COMPOSE_FILE in .env picks the files. No daemon is used."""
+    stub .env, as a user runs it: no -f, so COMPOSE_FILE in .env picks the files. No daemon is used.
+    Returns the services, or with WHOLE the whole resolved file (services, networks, volumes)."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
     env["DOCKER_HOST"] = "unix:///nonexistent/docker.sock"  # proves that no daemon is used
     with tempfile.TemporaryDirectory(prefix="ci-compose-") as tmp:
@@ -728,6 +760,8 @@ def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_en
         return None, "docker compose config printed no services"
     if not isinstance(services, dict):
         return None, "docker compose config printed no services"
+    if whole:
+        return json.loads(r.stdout), ""
     return services, ""
 
 
@@ -798,6 +832,108 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
     return problems
 
 
+def _rotated(svc: dict) -> bool:
+    logging = svc.get("logging") or {}
+    return logging.get("driver") == "json-file" and bool((logging.get("options") or {}).get("max-size"))
+
+
+def history_problems(config: dict, mode: str) -> list[str]:
+    """The rules of compose.history.yaml on top of a mode (tunnel or domain): db, worker and scheduler publish
+    nothing and restart unless stopped, with no-new-privileges and rotated logs; app, worker and scheduler are
+    built with HISTORY=1; db runs a digest-pinned pgvector image on internal networks only, which neither the
+    tunnel nor the edge joins, with a named volume of its own; worker and scheduler get none of the app's own
+    settings (the owner secret, the bearer token, the plan switches), the scheduler no Garmin setting and no
+    way out; the app keeps the bare Postgres password from Caddy."""
+    label = f"{mode} mode with history"
+    way_in = "tunnel" if mode == "tunnel" else "edge"
+    services = config.get("services") or {}
+    networks = config.get("networks") or {}
+    missing = [n for n in HISTORY_SERVICES if n not in services]
+    if missing:
+        return [f"{label}: no {', '.join(missing)} service"]
+    problems = []
+    for name in HISTORY_SERVICES:
+        svc = services[name]
+        if svc.get("ports"):
+            problems.append(f"{label}: {name}: publishes a port; only the app may be reached, through the {way_in}")
+        if svc.get("network_mode"):
+            problems.append(f"{label}: {name}: sets network_mode {svc['network_mode']!r}")
+        if svc.get("restart") != "unless-stopped":
+            problems.append(f"{label}: {name}: restart is {svc.get('restart')!r}, not 'unless-stopped'")
+        if "no-new-privileges:true" not in (svc.get("security_opt") or []):
+            problems.append(f"{label}: {name}: no security_opt no-new-privileges:true")
+        if not _rotated(svc):
+            problems.append(f"{label}: {name}: logs are not rotated (logging: json-file with max-size, like app)")
+        if any(v.get("source") == "coach-data" for v in svc.get("volumes") or []):
+            problems.append(f"{label}: {name}: mounts the app's coach-data volume")
+        if name != "db":
+            leaked = sorted(set(svc.get("environment") or {}) & set(APP_ONLY_ENV))
+            if leaked:
+                problems.append(f"{label}: {name}: gets {', '.join(leaked)}; only the app may (never env_file: .env)")
+    for name in ("app", "worker", "scheduler"):
+        args = (services.get(name, {}).get("build") or {}).get("args") or {}
+        if str(args.get("HISTORY")) != "1":
+            problems.append(f"{label}: {name}: not built with the build argument HISTORY=1")
+    for name, role in (("worker", "worker"), ("scheduler", "enqueue")):
+        env = services[name].get("environment") or {}
+        if env.get("ROLE") != role or env.get("HISTORY_SEARCH") != "on":
+            problems.append(f"{label}: {name}: ROLE is {env.get('ROLE')!r} and HISTORY_SEARCH "
+                            f"{env.get('HISTORY_SEARCH')!r}, not {role!r} and 'on'")
+    garmin = sorted(k for k in services["scheduler"].get("environment") or {}
+                    if k.startswith("GARMIN_") or k == "HISTORY_TOKEN_KEY")
+    if garmin:
+        problems.append(f"{label}: scheduler: gets {', '.join(garmin)}; it never calls Garmin")
+    db = services["db"]
+    if not PGVECTOR_IMAGE.match(db.get("image") or ""):
+        problems.append(f"{label}: db: image {db.get('image')!r} is not pgvector/pgvector:<tag>@sha256:<digest>")
+    extra = sorted(set(db.get("environment") or {}) - {"POSTGRES_USER", "POSTGRES_DB", "POSTGRES_PASSWORD"})
+    if extra:
+        problems.append(f"{label}: db: gets {', '.join(extra)}; only POSTGRES_USER, POSTGRES_DB and "
+                        "POSTGRES_PASSWORD")
+    if not any(v.get("type") == "volume" and v.get("target") == "/var/lib/postgresql/data"
+               for v in db.get("volumes") or []):
+        problems.append(f"{label}: db: no named volume at /var/lib/postgresql/data")
+
+    def nets(name: str) -> set:
+        return set((services.get(name) or {}).get("networks") or {"default": None})
+
+    for name in ("db", "scheduler"):
+        open_nets = sorted(n for n in nets(name) if not (networks.get(n) or {}).get("internal"))
+        if open_nets:
+            problems.append(f"{label}: {name}: on {', '.join(open_nets)}, which is not internal; it needs no way out")
+    shared = sorted(nets("db") & nets(way_in))
+    if shared:
+        problems.append(f"{label}: db: shares {', '.join(shared)} with the {way_in}; only app, worker and "
+                        "scheduler may reach it")
+    for name in ("app", "worker", "scheduler"):
+        if not nets(name) & nets("db"):
+            problems.append(f"{label}: {name}: shares no network with db")
+    if (services["app"].get("environment") or {}).get("POSTGRES_PASSWORD") != "":
+        problems.append(f"{label}: app: POSTGRES_PASSWORD is not emptied; Caddy would get it from .env")
+    for name in ("app", "worker", "scheduler"):
+        if "@db:5432/" not in ((services[name].get("environment") or {}).get("DATABASE_URL") or ""):
+            problems.append(f"{label}: {name}: DATABASE_URL does not point at the db service")
+    return problems
+
+
+def pgvector_pin_problems(compose_history: str, workflow: str, smoke: str) -> list[str]:
+    """compose.history.yaml's db runs the pgvector tag that CI's Postgres tests and scripts/ci-smoke.sh use."""
+    images = re.findall(r"^\s+image:\s+(pgvector/pgvector:\S+)\s*$", compose_history, re.M)
+    tags = [m.group(1) for m in (PGVECTOR_IMAGE.match(i) for i in images) if m]
+    if len(images) != 1 or len(tags) != 1:
+        return [f"cannot read one pgvector/pgvector:<tag>@sha256:<digest> image from compose.history.yaml ({images})"]
+    others = {".github/workflows/ci.yml": re.findall(r"^\s+image:\s+pgvector/pgvector:(\S+)\s*$", workflow, re.M),
+              "scripts/ci-smoke.sh": re.findall(r"SMOKE_PG_IMAGE:-pgvector/pgvector:([^}\s]+)\}", smoke)}
+    problems = []
+    for where, found in others.items():
+        if len(set(found)) != 1:
+            problems.append(f"cannot read one pgvector tag from {where} ({found})")
+        elif found[0] != tags[0]:
+            problems.append(f"compose.history.yaml runs pgvector/pgvector:{tags[0]} but {where} uses {found[0]}; "
+                            "change them together")
+    return problems
+
+
 def cmd_compose(args) -> int:
     """compose.yaml resolves without a daemon, alone and with compose.caddy.yaml, and the resolved services
     keep the rules of DEPLOY's design (compose_problems)."""
@@ -830,6 +966,26 @@ def cmd_compose(args) -> int:
         problems += compose_problems(services, "domain", image[0] if len(image) == 1 else None)
         say(f"compose: domain mode: services {', '.join(sorted(services))}; stub .env with COMPOSE_FILE, "
             "no tunnel.env, no daemon")
+    if os.path.isfile(COMPOSE_HISTORY):
+        files["compose.history.yaml"] = COMPOSE_HISTORY
+        history = "".join(f"{k}={v}\n" for k, v in COMPOSE_HISTORY_ENV.items())
+        modes = [("tunnel", "compose.yaml:compose.history.yaml", "", True)]
+        if "compose.caddy.yaml" in files:
+            more = "".join(f"{k}={v}\n" for k, v in COMPOSE_DOMAIN_ENV.items() if k != "COMPOSE_FILE")
+            modes.append(("domain", "compose.yaml:compose.caddy.yaml:compose.history.yaml", more, False))
+        for mode, compose_file, more, tunnel_env in modes:
+            text = stub + history + more + f"COMPOSE_FILE={compose_file}\n"
+            config, error = compose_resolve(docker, files, text, tunnel_env=tunnel_env, whole=True)
+            if config is None:
+                problems.append(f"{mode} mode with history: {error}")
+                continue
+            services = config["services"]
+            base = {k: v for k, v in services.items() if k not in HISTORY_SERVICES}
+            problems += [p.replace(f"{mode} mode:", f"{mode} mode with history:", 1)
+                         for p in compose_problems(base, mode)]
+            problems += history_problems(config, mode)
+            say(f"compose: {mode} mode with history: services {', '.join(sorted(services))}; "
+                f"COMPOSE_FILE={compose_file}, no daemon")
     return finish("compose", problems)
 
 

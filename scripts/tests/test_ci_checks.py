@@ -482,5 +482,138 @@ class ComposeRules(unittest.TestCase):
                          [])
 
 
+PGVECTOR = "pgvector/pgvector:0.8.0-pg17@sha256:" + "e" * 64
+
+
+def resolved_history(mode):
+    """What `docker compose config` resolves with compose.history.yaml on top, in the shape history_problems reads."""
+    services = resolved_services(mode)
+    build = {"context": "/x", "dockerfile": "Dockerfile", "args": {"HISTORY": "1"}}
+    url = "postgresql://coach:stub@db:5432/coach"
+    common = {"restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
+              "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}}
+    services["app"].update(build=dict(build), networks={"default": None, "history": None})
+    services["app"]["environment"].update(DATABASE_URL=url, POSTGRES_PASSWORD="")
+    services["db"] = dict(common, image=PGVECTOR, networks={"history": None},
+                          environment={"POSTGRES_USER": "coach", "POSTGRES_DB": "coach", "POSTGRES_PASSWORD": "stub"},
+                          volumes=[{"type": "volume", "source": "history-db", "target": "/var/lib/postgresql/data"}])
+    services["worker"] = dict(common, build=dict(build), networks={"default": None, "history": None},
+                              environment={"ROLE": "worker", "HISTORY_SEARCH": "on", "DATABASE_URL": url,
+                                           "GARMIN_AUTH": "full", "HISTORY_TOKEN_KEY": "stub"},
+                              volumes=[{"type": "volume", "source": "worker-data", "target": "/data"}])
+    services["scheduler"] = dict(common, build=dict(build), networks={"history": None},
+                                 environment={"ROLE": "enqueue", "HISTORY_SEARCH": "on", "DATABASE_URL": url})
+    networks = {"default": {"name": "p_default"}, "history": {"name": "p_history", "internal": True}}
+    return {"services": services, "networks": networks}
+
+
+class HistoryComposeRules(unittest.TestCase):
+    """history_problems: compose.history.yaml's database, worker and scheduler, in both HTTPS modes."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_the_good_shapes_pass(self):
+        for mode in ("tunnel", "domain"):
+            with self.subTest(mode=mode):
+                self.assertEqual(self.cc.history_problems(resolved_history(mode), mode), [])
+
+    def one(self, config, mode, want):
+        problems = self.cc.history_problems(config, mode)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(want, problems[0])
+
+    def test_no_port_and_the_service_settings(self):
+        cases = (
+            ("ports", [{"target": 5432, "published": "5432", "protocol": "tcp"}], "publishes a port"),
+            ("restart", "always", "restart is 'always'"),
+            ("security_opt", [], "no-new-privileges"),
+            ("logging", {"driver": "local"}, "logs are not rotated"),
+            ("network_mode", "host", "network_mode"),
+            ("volumes", [{"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
+        )
+        for name in ("db", "worker", "scheduler"):
+            for key, value, want in cases:
+                if name == "db" and key == "volumes":
+                    continue
+                with self.subTest(service=name, key=key):
+                    config = resolved_history("tunnel")
+                    config["services"][name][key] = value
+                    self.one(config, "tunnel", want)
+                    self.assertIn(f" {name}: ", self.cc.history_problems(config, "tunnel")[0])
+
+    def test_the_database_stays_inside(self):
+        config = resolved_history("domain")
+        config["services"]["db"]["networks"] = {"default": None, "history": None}
+        problems = self.cc.history_problems(config, "domain")
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("db: on default, which is not internal", problems[0])
+        self.assertIn("db: shares default with the edge", problems[1])
+        config = resolved_history("tunnel")
+        config["networks"]["history"].pop("internal")
+        problems = self.cc.history_problems(config, "tunnel")
+        self.assertEqual(len(problems), 2, problems)  # db and scheduler both lose their only network's guard
+        self.assertIn("db: on history, which is not internal", problems[0])
+        config = resolved_history("tunnel")
+        config["services"]["db"]["image"] = "pgvector/pgvector:0.8.0-pg17"
+        self.one(config, "tunnel", "db: image 'pgvector/pgvector:0.8.0-pg17' is not")
+        config = resolved_history("tunnel")
+        config["services"]["db"]["volumes"] = [{"type": "bind", "source": "/srv/pg", "target": "/var/lib/postgresql/data"}]
+        self.one(config, "tunnel", "db: no named volume")
+        config = resolved_history("tunnel")
+        config["services"]["db"]["environment"]["OWNER_SECRET"] = "x"
+        self.one(config, "tunnel", "db: gets OWNER_SECRET")
+
+    def test_worker_and_scheduler_get_none_of_the_apps_settings(self):
+        for name in ("worker", "scheduler"):
+            for setting in ("OWNER_SECRET", "MCP_BEARER_TOKEN", "PLAN_TOOLS"):
+                with self.subTest(service=name, setting=setting):
+                    config = resolved_history("tunnel")
+                    config["services"][name]["environment"][setting] = "x"
+                    self.one(config, "tunnel", f"{name}: gets {setting}")
+        config = resolved_history("tunnel")
+        config["services"]["scheduler"]["environment"]["GARMIN_AUTH"] = "full"
+        self.one(config, "tunnel", "scheduler: gets GARMIN_AUTH; it never calls Garmin")
+        config = resolved_history("tunnel")
+        config["services"]["scheduler"]["networks"] = {"default": None, "history": None}
+        self.one(config, "tunnel", "scheduler: on default, which is not internal")
+
+    def test_build_roles_and_the_database_url(self):
+        config = resolved_history("tunnel")
+        config["services"]["worker"]["build"]["args"] = {}
+        self.one(config, "tunnel", "worker: not built with the build argument HISTORY=1")
+        config = resolved_history("tunnel")
+        config["services"]["scheduler"]["environment"]["ROLE"] = "worker"
+        self.one(config, "tunnel", "scheduler: ROLE is 'worker'")
+        config = resolved_history("tunnel")
+        config["services"]["app"]["environment"].pop("POSTGRES_PASSWORD")
+        self.one(config, "tunnel", "app: POSTGRES_PASSWORD is not emptied")
+        config = resolved_history("tunnel")
+        config["services"]["app"]["networks"] = {"default": None}
+        problems = self.cc.history_problems(config, "tunnel")
+        self.assertEqual(problems, ["tunnel mode with history: app: shares no network with db"])
+        config = resolved_history("tunnel")
+        config["services"]["worker"]["environment"]["DATABASE_URL"] = "postgresql://coach:x@elsewhere:5432/coach"
+        self.one(config, "tunnel", "worker: DATABASE_URL does not point at the db service")
+        config = resolved_history("tunnel")
+        del config["services"]["scheduler"]
+        self.one(config, "tunnel", "no scheduler service")
+
+    def test_pgvector_pins(self):
+        compose = f"  db:\n    image: {PGVECTOR}\n"
+        workflow = "      postgres:\n        image: pgvector/pgvector:0.8.0-pg17\n"
+        smoke = 'PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.0-pg17}"\n'
+        self.assertEqual(self.cc.pgvector_pin_problems(compose, workflow, smoke), [])
+        problems = self.cc.pgvector_pin_problems(compose, workflow.replace("0.8.0", "0.8.1"), smoke)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("ci.yml uses 0.8.1-pg17; change them together", problems[0])
+        problems = self.cc.pgvector_pin_problems("  db:\n    image: pgvector/pgvector:0.8.0-pg17\n", workflow, smoke)
+        self.assertIn("cannot read one pgvector", problems[0])
+
+    def test_the_repository_pins_are_equal(self):
+        self.assertEqual(self.cc.pgvector_pin_problems(self.cc.read(self.cc.COMPOSE_HISTORY),
+                                                       self.cc.read(self.cc.WORKFLOW), self.cc.read(self.cc.CI_SMOKE)), [])
+
+
 if __name__ == "__main__":
     unittest.main()
