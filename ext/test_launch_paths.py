@@ -172,7 +172,7 @@ class PathRules(RefusedPath, unittest.TestCase):
         for value in (TRAVERSAL_ID, "../1", "-1", "01", "1" * 16, 10 ** 15, -1, True, 1.5, None):
             with self.subTest(course_id=value):
                 self.assertEqual(refused("plan_preview", {**preview, "course_id": value}),
-                                 ("course_id", tool_errors.GENERIC_DETAIL))
+                                 ("course_id", garmin_paths.COURSE_ID_DETAIL))
         # Absent arguments are the SDK's to report; other tools have no row.
         self.assertIsNone(refused("get_workout_by_id", {}))
         self.assertIsNone(refused("get_stats", {"date": TRAVERSAL_ID}))
