@@ -299,7 +299,11 @@ byte for byte the same).
   rest is not placed, and the week ends below its target (warning `volume_capped`; its quality swims' dose caps
   are then shares of the metres it holds), instead of one easy swim of up to three times the long swim; what
   only the week's long swim holds back still counts as placed for the weeks after (as a blocked day's share
-  does), so a week of two swim days does not shrink every week after it:
+  does), so a week of two swim days does not shrink every week after it. In a plan of several sports, a normal
+  week whose other sessions take some of its swim days (at most two sessions a day, one of each sport) and that
+  ends below its swim target says so too: `volume_capped` names the swim days taken ("swims on 1 of the week's 2
+  swim days"). Before the 1.2.0 release review such a week said nothing, and the swim `growth_cap` check failed
+  a plan whose weeks never reached the start (no commit token):
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|

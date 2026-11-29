@@ -1183,5 +1183,30 @@ class QualityDaysLost(unittest.TestCase):
         self.assertNotIn("ride", lost["detail"])   # quality_said tells the run's from the rides' by the text
 
 
+class SwimDaysTaken(unittest.TestCase):
+    """Release review F4: a fictional 7000 m/week swimmer's 1500 m swim race with rides and runs on two swim days
+    (Monday, Saturday): Saturday holds an easy run and the long ride, so each normal week places one 1600 m long
+    swim against 5800-7000 m. The new growth_cap stall check failed with no warning that said why (no commit
+    token); the week now says which swim day the other sessions take."""
+
+    def test_a_week_short_of_its_swims_says_which_days_are_taken(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [45.0, 42.4, 39.9, 37.3, 34.7, 32.1, 29.6, 27.0],
+                                  [3.4, 3.6, 2.9, 1.8, 3.3, 3.6, 2.6, 3.8], [7000.0] * 8, lt_pace_s=300, ftp_w=320,
+                                  swim_pace_s=90, garmin_gap=0.1,
+                                  fixed=(pe.FixedSession(D(2027, 1, 28), "swim", long=True, minutes=90.0),))
+        inputs = pe.PlanInputs(race_date=D(2027, 6, 12), rest_days=(2, 4), run_days=(0, 1, 3, 5, 6), long_run_day=6,
+                               sport="swim", race_distance="custom", distance_m=1500.0,
+                               plan_sports=("swim", "bike", "run"), swim_days=(0, 5), long_swim_day=0,
+                               pool_length_m=25.0, swim_quality=0, quality_given=("run", "swim"), quality_per_week=2)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week1 = plan["weeks"][1] if plan["weeks"][0]["kind"] == "week0" else plan["weeks"][0]
+        self.assertLess(week1["sports"]["swim"]["planned"], 0.5 * week1["sports"]["swim"]["target"])
+        said = next(w for w in plan["warnings"] if w["id"] == "volume_capped" and w["dates"] == [week1["start"]]
+                    and "swim days" in w["detail"])
+        self.assertIn("swims on 1 of the week's 2 swim days", said["detail"])
+        self.assertIn("2026-12-05", said["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()

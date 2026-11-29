@@ -722,7 +722,28 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
                              "detail": f"week {w.number}: swims stop at {int(top)} m ({why}), so the week ends "
                                        f"below its target"})
     sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
+    if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
+            and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
+        _say_days_taken(w, ctx, nominal)
     return got + withheld + sw.credit, n_got, placed_long
+
+
+def _say_days_taken(w: pe.Week, ctx: pe.Context, nominal: Sequence[dt.date]) -> None:
+    """volume_capped for a normal week of a plan of several sports that ends short of its swim target because
+    the week's other sessions take some of its swim days (release review F4: a 7000 m/week swimmer with two swim
+    days placed one 1600 m long swim a week, the other swim day holding an easy run and the long ride; the
+    growth_cap check then failed with no warning that said why, and the plan had no commit token)."""
+    i = ctx.inputs
+    swim_days = [d for d in w.days() if d.weekday() in i.swim_days and d.weekday() not in i.rest_days
+                 and not _fixed_swim(ctx, d) and d not in i.blocked_dates and ctx.b_race_on(d) is None
+                 and (ctx.opens_after or ctx.snapshot.today) < d < i.race_date]
+    if len(nominal) >= len(swim_days):
+        return
+    taken = [d.isoformat() for d in swim_days if d not in nominal]
+    ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
+        f"week {w.number}: swims on {len(nominal)} of the week's {len(swim_days)} swim days: the week's other "
+        f"sessions take {', '.join(taken)} (at most two sessions a day, one of each sport), so the week ends below "
+        f"its target; another swim day leaves room")})
 
 
 def calendar_share(w: pe.Week, ctx: pe.Context) -> float:

@@ -354,6 +354,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   - A bike plan rebuilt once a ride of the current week was past failed `growth_cap` and `a_taper` on weeks
     the builder placed unchanged (no commit token): the check took the week's carried rides off its credit
     twice.
+  - A plan of several sports whose other sessions took a swim day each week (a 7000 m/week swimmer on two
+    swim days placing one 1600 m long swim a week) failed the swim `growth_cap` check with no warning that said
+    why (no commit token). Such a normal week now warns `volume_capped`, naming the swim days the other sessions
+    take. The one-swim weeks themselves are as before; another swim day leaves room.
 
 ## [1.1.3] - 2026-11-29
 
