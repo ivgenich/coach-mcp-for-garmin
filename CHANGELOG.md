@@ -372,6 +372,9 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     set the weeks after them, as documented). The warning now says the start holds the ceiling and names the
     normal weeks that target less and how low. The weeks themselves are unchanged (the brick weeks' run quality
     session is the open owner decision). No golden plan has such weeks.
+  - An override whose `kind` or `sport` was a JSON list or object (`"sport": ["bike"]`) made the launch check
+    raise, so the refusal was the generic "check the arguments against the tool description"; it now names the
+    argument and the rule ("an override sport must be run, bike or swim").
 
 ## [1.1.3] - 2026-11-29
 

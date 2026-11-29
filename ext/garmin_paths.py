@@ -178,7 +178,9 @@ def _override_problem(o):
     """The bad-input detail for one edit, or None when it passes."""
     if not isinstance(o, dict):
         return OVERRIDES_DETAIL
-    if set(o) - _OVERRIDE_FIELDS or o.get("kind") not in OVERRIDE_KINDS:
+    # a kind or sport that is a JSON list or object is refused by name, not by a TypeError (unhashable) that the
+    # launch check turned into its generic answer (release review T4)
+    if set(o) - _OVERRIDE_FIELDS or not isinstance(o.get("kind"), str) or o["kind"] not in OVERRIDE_KINDS:
         return OVERRIDE_FIELDS_DETAIL
     key = o.get("key")
     if key not in (None, "") and not (isinstance(key, str) and _OVERRIDE_KEY_RE.fullmatch(key)):
@@ -193,7 +195,7 @@ def _override_problem(o):
     if weekday not in (None, "") and not (isinstance(weekday, str) and weekday.strip().lower()[:3] in _WEEKDAY_NAMES
                                           and weekday.isascii()):
         return OVERRIDE_WEEKDAY_DETAIL
-    if o.get("sport") is not None and o["sport"] not in _OVERRIDE_SPORTS:
+    if o.get("sport") is not None and (not isinstance(o["sport"], str) or o["sport"] not in _OVERRIDE_SPORTS):
         return OVERRIDE_SPORT_DETAIL
     if o["kind"] == "cap_long" and (all(o.get(name) is None for name, _top in _OVERRIDE_SIZES)
                                     or not (o.get("date") or key)):

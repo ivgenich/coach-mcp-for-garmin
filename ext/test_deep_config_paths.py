@@ -449,6 +449,10 @@ CASES = {
                    '[{"kind": "cap_long", "date": "2027-01-16", "m": -1}]',
                    '[{"kind": "cap_long", "date": "2027-01-16", "minutes": "120"}]',
                    '[{"kind": "rest", "date": "2026-12-01", "sport": "row"}]',
+                   # release review T4: a kind or sport that is a list or an object raised TypeError (unhashable)
+                   '[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]',
+                   '[{"kind": "rest", "date": "2027-01-09", "sport": {"bike": 1}}]',
+                   '[{"kind": ["rest"], "date": "2027-01-09"}]', '[{"kind": {"rest": 1}, "date": "2027-01-09"}]',
                    '[{"kind": "cap_long", "date": "2027-01-15"}]', '[{"kind": "cap_long", "km": 15}]',
                    '[{"kind": "cap_long", "date": "2027-02-30", "km": 15}]',
                    '[{"kind": "cap_long", "date": "2027-01-15", "km": "15"}]',
@@ -530,6 +534,16 @@ class ArgumentChecks(unittest.TestCase):
                     self.assertFalse(check(value))
                     with self.assertRaises(plan_tools.BadInput):
                         plan_tools.parse_overrides(value)
+
+    def test_an_override_list_or_object_is_named(self):
+        # release review T4: the pre-check raised TypeError, so the launch check answered its generic text
+        for value, detail in (('[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]',
+                               garmin_paths.OVERRIDE_SPORT_DETAIL),
+                              ('[{"kind": ["rest"], "date": "2027-01-09"}]', garmin_paths.OVERRIDE_FIELDS_DETAIL)):
+            with self.subTest(value=value):
+                self.assertEqual(garmin_paths.overrides_problem(value), detail)
+                self.assertEqual(garmin_paths.refused_argument("plan_preview", {"overrides": value}),
+                                 ("overrides", detail))
 
     def test_workout_ids(self):
         check = garmin_paths.ARGUMENT_CHECKS["get_workout_by_id"]["workout_id"][0]
