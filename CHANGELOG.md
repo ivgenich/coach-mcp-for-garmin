@@ -215,6 +215,8 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     legal swim+run and ride+brick days (every session counted as a run), so no commit token; and on a Thursday
     to Saturday it failed with `no_week_layout` ("Invalid input"). The current week now plans what still fits
     after today (warnings `quality_reduced` and `long_dropped`, "this week").
+  - The combined load cap could cut a long run under the run's own floor (a 10K's 6 km long run to 3.6 km, under
+    the 4 km easy minimum); it keeps the distance's smallest long run, as in a plan of runs only.
   - `plan_preview(accept_changes)` on a triathlon stored inputs without `tri_preset`, `legs` and `brick_day`
     (the version's inputs could not be checked again); every input now reads back as it was stored.
   - A brick recorded as one Garmin multisport activity was tracked as ride `replaced` and brick run `missed`;

@@ -2115,8 +2115,11 @@ class RunPlanner(SportPlanner):
         return pe._easy_share_ok(sessions, self.run_ctx)
 
     def long_floor(self, w: pe.Week, s: pe.Session, built: float) -> float:
+        # the run planner's own floor (pe._week_cuts): never under the distance's smallest long run
+        # (acwr_long_floor_m: 8 km for a 5K, 12 km for a 10K, else 15 km), as the docs' "its sport's floors" say;
+        # without it the combined cap cut a 10K's 6 km long run in a B race week to 3.6 km (run.long_cap)
         a = self.run_ctx.rules["acwr"]
-        low = float(a["min_keep_of_target"]) * built
+        low = max(pe.acwr_long_floor_m(self.run_ctx), float(a["min_keep_of_target"]) * built)
         if w.kind == "normal":
             low = max(low, float(w.long_ref))
         return low

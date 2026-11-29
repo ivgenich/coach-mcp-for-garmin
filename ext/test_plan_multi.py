@@ -810,6 +810,18 @@ class ReviewRepros120(unittest.TestCase):
                     self.assertTrue(dropped)
                     self.assertTrue(all(w["dates"] == [week["start"]] for w in dropped))
 
+    def test_the_combined_cap_never_cuts_a_long_run_under_the_run_planners_floor(self):
+        # found by the merged fix-rev-run's long_cap check (no long run under the 4 km easy minimum) in the CI property
+        # example: the combined cap cut a 10K's 6 km long run in a B race week to 3.6 km. Its run floor lacked the run
+        # planner's own (acwr_long_floor_m, 12 km for a 10K): a long run that short is now left as it is
+        snap = pm.sample_snapshot(D(2027, 11, 24), [20, 22, 21, 24, 22, 25, 23, 24], [0] * 8, [0] * 8, loads=True)
+        inputs = pe.PlanInputs(race_date=D(2028, 1, 17), race_distance="10k", run_days=tuple(range(7)), rest_days=(),
+                               plan_sports=("bike", "run"),
+                               b_races=(pe.BRace(D(2027, 12, 2), "run"), pe.BRace(D(2027, 12, 21), "tri_olympic")))
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertFalse([c for c in plan["acwr"]["cuts"] if "run long" in c["detail"]])
+
     def test_a_quality_count_given_equal_to_the_default_is_kept(self):
         # F5: quality_per_week 2 or swim_quality 2 given in a plan of several sports is kept (quality_given), never
         # read as "not given" and stepped down to the coordinator's default (before: 1 a week, no warning of it)
