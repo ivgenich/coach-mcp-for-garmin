@@ -34,6 +34,13 @@ From the 1.2.0 release-candidate review (2026-11-29):
     under the easy minimum; a week whose tiny long run left less than an easy run's minimum placed only that,
     a week whose only run was a quality session lost it to rule 4, and each such week grew the next ones from
     almost nothing: weekly km sank to 0 with every invariant passing.
+
+From the re-review of the 1.2.0 fixes (2026-11-29):
+
+12. Rule 2's floor (base_floor_of_km0) lifted the weeks above what their run days can hold when the shortfall
+    was the easy-run cap or the run days, every week: a 10K runner at 61 km a week on 3 days lost every
+    quality session of the build to the 80%-easy check (the doses grew with the lifted targets), and each
+    deload (30.7 km, with a threshold session) was heavier than the build weeks around it (25.4 km).
 """
 
 from __future__ import annotations
@@ -631,6 +638,63 @@ class WeeklyKmNeverCollapse(unittest.TestCase):
         found = {i["id"]: i.get("problems", []) for i in pe._invariant_problems(plan)}
         self.assertIn(f"week {normal[2].number}: a 0 km target (the weekly km collapsed)", found["growth_cap"])
         self.assertIn(f"week {normal[1].number}: long 3.0 km under the easy minimum 4.0 km", found["long_cap"])
+
+    def test_a_week_rule_7_empties_is_no_shortfall(self):
+        # review fuzz 11:635 (one run day, a 5 km long run): rule 7 held the long run before a sprint triathlon
+        # under the easy minimum, the week kept nothing, and with rule 2's floor no higher than what such a week
+        # holds the weeks after it grew from that: 0 km targets from March on. Rule 7 now leaves one easy run
+        # of the minimum and counts the rest as its cut.
+        snap = _snap(D(2026, 12, 4), (11.4, 14.0, 8.1, 7.4, 14.1, 15.2, 7.8, 12.2), 5.0, lt=2.6, runs=2)
+        inp = pe.PlanInputs(race_date=D(2027, 5, 13), race_distance="custom", distance_m=30000.0,
+                            b_races=(pe.BRace(D(2027, 1, 29), "tri_sprint"), pe.BRace(D(2027, 2, 10), "tri_full")),
+                            run_days=(3,), rest_days=(0, 1, 2, 4, 5, 6), long_run_day=3, quality_per_week=2,
+                            max_long_km=10.0, long_share=0.2)
+        plan = pe.build_plan(inp, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = next(w for w in plan["_check"]["weeks"] if w.start == D(2027, 1, 18))
+        self.assertEqual([(s.role, float(s.distance)) for s in week.sessions if s.counts], [("easy", 4000.0)])
+        normal = [w for w in plan["_check"]["weeks"] if w.kind == "normal"]
+        self.assertTrue(all(w.target >= 5000.0 for w in normal), [float(w.target) for w in normal])
+
+
+# --- 12. rule 2's floor never lifts a week above what its run days hold ---------------------------------------------
+
+class FloorKeepsTheWeekItsRunDaysHold(unittest.TestCase):
+    # the re-review's case: a 10K at about 61 km a week on Mon/Wed/Fri, the long run on Friday
+    SNAP = _snap(D(2026, 12, 6), (56.2, 59.0, 70.7, 70.2, 71.9, 56.2, 61.6, 53.2), 22.0, lt=3.2,
+                 predictions=(("5k", 1471), ("marathon", 10781)), runs=3)
+    INP = pe.PlanInputs(race_date=D(2027, 5, 22), race_distance="10k", run_days=(0, 2, 4), rest_days=(1, 3, 5, 6),
+                        long_run_day=4)
+
+    def test_the_build_keeps_its_quality_and_deloads_stay_lighter(self):
+        plan = pe.build_plan(self.INP, self.SNAP, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = plan["_check"]["weeks"]
+        build = [w for w in weeks if w.kind == "normal" and w.phase in ("build", "peak")]
+        self.assertTrue(build)
+        for w in build:   # rc-1.2.0-fixes: easy 11.3 | long 14.1 every week, both sessions dropped
+            self.assertEqual(sum(1 for s in w.sessions if s.role in pe.QUALITY_ROLES), 2, w.start)
+        self.assertNotIn("quality_dropped_easy_share", [x["id"] for x in plan["warnings"]])
+        last = None
+        for w in weeks:
+            p = sum(s.distance for s in w.sessions if s.counts)
+            if w.kind == "normal":
+                last = p
+            elif w.kind in ("deload", "taper") and last is not None:   # rc-1.2.0-fixes: 30.7 km after 25.4 km
+                self.assertLess(p, last, w.start)
+
+    def test_the_invariants_catch_a_deload_above_the_week_before(self):
+        plan = pe.build_plan(self.INP, self.SNAP, what_if_runs=False)
+        weeks = [w for w in plan["_check"]["weeks"] if w.kind != "week0"]
+        i = next(k for k, w in enumerate(weeks) if w.kind == "deload" and weeks[k - 1].kind == "normal")
+        deload, before = weeks[i], weeks[i - 1]
+        got = sum(s.distance for s in before.sessions if s.counts)
+        long_s = next(s for s in deload.sessions if s.role == "long")
+        extra = got - sum(s.distance for s in deload.sessions if s.counts) + 2000.0
+        deload.sessions[deload.sessions.index(long_s)] = dataclasses.replace(long_s, distance=long_s.distance + extra)
+        found = {f["id"]: f.get("problems", []) for f in pe._invariant_problems(plan)}
+        self.assertTrue(any("as placed" in p and p.startswith(f"week {deload.number}:")
+                            for p in found["deload_depth"]), found["deload_depth"])
 
 
 if __name__ == "__main__":

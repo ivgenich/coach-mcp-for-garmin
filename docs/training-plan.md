@@ -746,13 +746,18 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    today and the days before it (a plan built on a Monday plans nothing on today), blocked dates and fixed
    calendar sessions are not a shortfall (the week counts what it would have had without them), nor is the
    100 m rounding of each session. A shortfall never takes the km the weeks grow from under 0.78 x km0
-   (`base_floor_of_km0`, at most the week's own target), so a week a fallback leaves near empty does not
-   collapse the plan; `growth_cap` fails a normal week after week 1 with a 0 km target. No weekly target goes
-   above the peak ceiling, max(1.3 x the biggest full
+   (`base_floor_of_km0`, at most the week's own target, and at most what a clean week of the same run days,
+   with no calendar items, places at that size), so a week a fallback leaves near empty does not collapse
+   the plan, while a week the easy-run cap or the run days hold down every week still grows the next ones
+   from the km it got; `growth_cap` fails a normal week after week 1 with a 0 km target. No weekly target
+   goes above the peak ceiling, max(1.3 x the biggest full
    week of the last 8 weeks, km0 + 25 km); once reached it holds, deloads still apply, and the warning
    `peak_capped` gives the numbers. After every 3 normal weeks comes a deload at 0.78 x the last normal
-   week. A reduced week is never made up afterwards. Taper: 0.70 x the peak week; race week: 0.45 x the
-   peak week, pro rata to the days before the race, the race not counted (the peak week as planned too).
+   week. A reduced week is never made up afterwards. Taper: 0.70 x the peak week, never more than the last
+   normal week; race week: 0.45 x the peak week, pro rata to the days before the race, the race not counted
+   (the peak week as planned too). Deload, B-race, taper and race weeks scale the normal weeks as they got
+   them, never the floor above it, so no deload or taper is above the normal week before it (`deload_depth`
+   and `a_taper` fail one, counting that week's km before an ACWR cut and rule 7's cut).
    A half marathon has its own, lower ceiling (`rules.by_distance`): max(1.2 x the biggest full week,
    km0 + 18 km).
 3. Long run in a normal week: at most min(max(0.50 x the week's km, the longest run of the last 8 weeks),
@@ -763,7 +768,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    B race does not count; before any, the longest run of the last 8 weeks, never under the easy minimum of
    4 km), `max_long_km`, 32 km; 24 km for a half marathon). No long run is under the easy minimum: a week
    whose long run would be (a small week, a reduced week, rule 7's cap around a B race) has none, and its
-   easy runs take the km (rule 7's cut stays off); `long_cap` fails a long run under it.
+   easy runs take the km (rule 7's cut stays off; when that leaves less than one easy run, rule 7 takes back
+   only what is past one easy run of the minimum, and what of the long run no run took counts as its cut,
+   not as a shortfall); `long_cap` fails a long run under it.
    Reduced weeks scale it. Within 21 days of the A race no long run is longer than 0.80 x the peak long run
    (the longest long run of a normal week 21 days or more out; before there is one, the longest run so far:
    the longest of the last 8 weeks or a long run placed before it). The cap applies on the day the long run
