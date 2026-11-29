@@ -35,8 +35,7 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   ride capped at 4, 5 or 6 h by the event, quality rides from a fixed library (sweet spot, threshold,
   intervals) with % FTP targets, else the watch's cycling heart-rate zones, else none (FTP listed as missing).
   The event's duration from the recent ride speed is reported as an assumption. `plan_assess` answers
-  `per_sport.bike`. Rides are tracked by their own sport and minutes; the weekly review says it covers running
-  plans only. `log_feedback` takes `shoulder`, `neck`, `elbow`, `wrist` and `upper_back`
+  `per_sport.bike`. Rides are tracked by their own sport and minutes. `log_feedback` takes `shoulder`, `neck`, `elbow`, `wrist` and `upper_back`
   ([A bike A race](docs/training-plan.md#a-bike-a-race)). Garmin facts from spike S1 (cycling workouts, % FTP
   targets kept exactly, absolute watts never written). Golden plans G9 and G10, bike property tests, eval cases
   L23-L24.
@@ -53,6 +52,22 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
 - The shared pieces the bike, swim and triathlon plans build on: `ext/plan_sports.py` (a sport registry),
   a `sport` on each planned session (written only when it is not a run) and the session-key slots
   `-bike`, `-swim` and `-brick` (stored rows need no migration).
+- The weekly review in every sport: `plan_review_week` reviews a bike plan's rides in minutes (indoor and
+  virtual rides count) and a swim plan's swims in metres (pool and open water) by the same rules A1-A8 and
+  numbers; A4 only shortens the next week (no pace band to slow), A5 suggests an FTP test (average power
+  against the planned % FTP) or a threshold swim test (moving speed against the planned pace). A plan with
+  rides or swims answers `sports` and `metrics.by_sport`, and each change names its `sport`; a run's change ids
+  stay as they were. `plan_preview(accept_changes)` and `plan_apply_changes` patch rides and swims with the
+  planners' own session builders, checked per sport (long-session step, smallest session, easy share, never
+  above the stored version) ([in every sport](docs/training-plan.md#weekly-review-and-what-if-in-every-sport)).
+- What-if for bike and swim plans: the goal +-5% (with a goal time) and one quality session a week fewer and
+  one more (`bike_quality`, `swim_quality`), each with its invariants. Golden plans G9-G12 gain only their
+  `what_if` (their weeks and `content_hash` are unchanged).
+
+### Changed
+
+- `plan_review_week` no longer answers `run_only: true` for a bike or swim plan: it answers that plan's
+  review. A run-only plan's review is unchanged.
 
 ## [1.1.3] - 2026-11-29
 

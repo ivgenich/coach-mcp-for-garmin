@@ -2077,6 +2077,66 @@
     "week": 16
    }
   ],
-  "what_if": []
+  "what_if": [
+   {
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "3:33:45",
+    "invariants_ok": true,
+    "peak": 420.0,
+    "peak_long": 185.0,
+    "quality": 1,
+    "unit": "min",
+    "variant": "goal_minus_5pct",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "3:56:15",
+    "invariants_ok": true,
+    "peak": 420.0,
+    "peak_long": 185.0,
+    "quality": 1,
+    "unit": "min",
+    "variant": "goal_plus_5pct",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "delta_peak": -10.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "3:45:00",
+    "invariants_ok": true,
+    "peak": 410.0,
+    "peak_long": 185.0,
+    "quality": 0,
+    "unit": "min",
+    "variant": "bike_quality_0",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "delta_peak": -5.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "3:45:00",
+    "invariants_ok": true,
+    "peak": 415.0,
+    "peak_long": 185.0,
+    "quality": 2,
+    "unit": "min",
+    "variant": "bike_quality_2",
+    "verdict": "feasible",
+    "warnings_added": [
+     "quality_too_small",
+     "volume_capped"
+    ],
+    "warnings_removed": []
+   }
+  ]
  }
 }

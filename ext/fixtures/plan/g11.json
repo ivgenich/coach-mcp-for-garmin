@@ -3429,6 +3429,49 @@
     "week": 16
    }
   ],
-  "what_if": []
+  "what_if": [
+   {
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "1:11:15",
+    "invariants_ok": true,
+    "peak": 13700,
+    "peak_long": 4100,
+    "quality": 2,
+    "unit": "m",
+    "variant": "goal_minus_5pct",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "1:18:45",
+    "invariants_ok": true,
+    "peak": 13700,
+    "peak_long": 4100,
+    "quality": 2,
+    "unit": "m",
+    "variant": "goal_plus_5pct",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "1:15:00",
+    "invariants_ok": true,
+    "peak": 13700,
+    "peak_long": 4100,
+    "quality": 1,
+    "unit": "m",
+    "variant": "swim_quality_1",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   }
+  ]
  }
 }

@@ -1949,6 +1949,37 @@
     "week": 10
    }
   ],
-  "what_if": []
+  "what_if": [
+   {
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": null,
+    "invariants_ok": true,
+    "peak": 5944,
+    "peak_long": 1554,
+    "quality": 0,
+    "unit": "m",
+    "variant": "swim_quality_0",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": [
+     "swim_quality_downgraded"
+    ]
+   },
+   {
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": null,
+    "invariants_ok": true,
+    "peak": 5944,
+    "peak_long": 1554,
+    "quality": 2,
+    "unit": "m",
+    "variant": "swim_quality_2",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   }
+  ]
  }
 }

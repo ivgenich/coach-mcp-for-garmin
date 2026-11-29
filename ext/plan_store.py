@@ -283,7 +283,9 @@ def check_feedback(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> Tuple
 CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)
 CHANGE_STATUSES = ("proposed", "approved", "applied")
 CHANGE_KINDS = ("repeat_volume", "early_deload", "long_run_km", "easy_band", "cut_week", "threshold_retest",
-                "hold_progression", "drop_quality", "cap_after_missed_week", "easy_today", "pain_advice")
+                "hold_progression", "drop_quality", "cap_after_missed_week", "easy_today", "pain_advice",
+                # v4 step E: rule A3 for a ride (minutes) and a swim (metres)
+                "long_ride_min", "long_swim_m")
 MAX_CHANGE_JSON_BYTES = 8_000
 MAX_CHANGES = 40
 _REASON_RE = re.compile(r"[ -~]{1,400}", re.ASCII)

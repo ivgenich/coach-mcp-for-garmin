@@ -489,7 +489,7 @@ class BikeService(unittest.TestCase):
         self.assertNotIn("cycling_ftp", self.client.calls)
         self.assertNotIn("hr_zones", self.client.calls)
 
-    def test_preview_stores_a_bike_plan_and_reviews_say_run_only(self):
+    def test_preview_stores_a_bike_plan_and_reviews_it_in_minutes(self):
         import plan_review_tools as prt
 
         out = json.loads(run(self.svc.preview(**BIKE_ARGS)))
@@ -517,9 +517,14 @@ class BikeService(unittest.TestCase):
         text = run(review.review(plan_id=pid, week_start="2027-11-29"))
         self.assertTrue(text.startswith("{"), text)
         answer = json.loads(text)
-        self.assertTrue(answer["run_only"])
-        self.assertEqual(answer["changes"], [])
-        self.assertIn("running plans only", answer["note"])
+        # v4 step E: the rides are reviewed in minutes (run_only is gone)
+        self.assertNotIn("run_only", answer)
+        self.assertEqual(answer["sports"], ["bike"])
+        bike = answer["metrics"]["by_sport"]["bike"]
+        self.assertEqual(bike["unit"], "min")
+        self.assertGreater(bike["planned"], 0)
+        self.assertTrue(all(c["sport"] == "bike" for c in answer["changes"]))
+        self.assertIn("minutes", answer["note"])
 
 
 def run(coro):

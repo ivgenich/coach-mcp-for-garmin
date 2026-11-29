@@ -35,6 +35,9 @@ The rules (REVIEW_RULES; one week Monday to Sunday, "next week" the week after i
   A7 a missed week (no due km done) -> next week at most 1.10 x the km of the last week that was done;
   A8 today's daily level red while the plan has a quality session today -> that session becomes an easy run of
      the same distance.
+
+v4 step E (the block at the end): the same rules for rides (minutes) and swims (metres), review_plan() for every
+sport a plan schedules (a run-only plan: review_week's answer unchanged), and the ride and swim edits.
 """
 
 from __future__ import annotations
@@ -95,6 +98,12 @@ class Run:
 
     km: Optional[Km]
     speed_mps: Optional[pe.MetersPerSecond]
+    # v4 step E: the activity's sport group (run, bike, swim, other; None: not read), its minutes (Garmin's
+    # duration, as tracking reads it), its moving seconds and its average power (W); None when not given
+    sport: Optional[str] = None
+    minutes: Optional[float] = None
+    moving_s: Optional[float] = None
+    power_w: Optional[float] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -120,12 +129,14 @@ class Session:
 
 
 def sessions_of(body: Any) -> List[Session]:
-    """The stored plan body's run sessions (not the races), by date."""
+    """The stored plan body's run sessions (not the races, v4: nor the rides and swims), by date."""
     out = []
     weeks = body.get("weeks") if isinstance(body, dict) else None
     for w in weeks if isinstance(weeks, list) else []:
         for s in (w.get("sessions") or []) if isinstance(w, dict) else []:
             if not isinstance(s, dict) or s.get("role") in ("race", "b_race") or not isinstance(s.get("role"), str):
+                continue
+            if session_sport(s) != "run":
                 continue
             try:
                 day = dt.date.fromisoformat(str(s.get("date")))
@@ -152,7 +163,10 @@ def _mean(values: Sequence[int]) -> Optional[float]:
     return round(sum(values) / len(values), 1) if values else None
 
 
-def change_id(plan_id: str, week_start: dt.date, rule: str, kind: str) -> str:
+def change_id(plan_id: str, week_start: dt.date, rule: str, kind: str, sport: Optional[str] = None) -> str:
+    """A change's stable id; a ride's or a swim's change (v4) names its sport, a run's keeps the id it had."""
+    if sport not in (None, "run"):
+        kind = f"{kind}|{sport}"
     text = f"{plan_id}|{week_start.isoformat()}|{rule}|{kind}|v{REVIEW_RULES_VERSION}"
     return "c" + hashlib.sha256(text.encode("ascii")).hexdigest()[:16]
 
@@ -472,7 +486,8 @@ def _week_of(plan: Mapping[str, Any], start: str) -> Optional[Dict[str, Any]]:
 
 
 def _runs(week: Mapping[str, Any]) -> List[Dict[str, Any]]:
-    return [s for s in week.get("sessions") or [] if isinstance(s, dict) and s.get("role") not in ("race", "b_race")]
+    return [s for s in week.get("sessions") or [] if isinstance(s, dict) and s.get("role") not in ("race", "b_race")
+            and session_sport(s) == "run"]
 
 
 def done_km(body: Mapping[str, Any], links: Mapping[str, Optional[str]],
@@ -489,6 +504,7 @@ def done_km(body: Mapping[str, Any], links: Mapping[str, Optional[str]],
         run = (runs or {}).get(aid) if aid is not None else None
         got = run.km if run is not None and run.km is not None else (s.km if status in DONE else 0.0)
         out[s.key] = min(float(got), float(s.km))
+    out.update(done_sport(body, links, linked, runs))   # v4: a ride's minutes, a swim's metres
     return out
 
 
@@ -714,6 +730,8 @@ def _apply_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date,
     of the week's km in `stored` (the version reviewed, default `body`), so two cuts of one week keep the lower
     in either order. caps: week start -> the km a cap_week or cut_week that changed the week cut it to."""
     op = e.get("op")
+    if e.get("sport") not in (None, "run"):   # v4: an edit of the rides or the swims, in their own unit
+        return _apply_sport_edit(body, e, today, done, stored)
     if op == "easy_band":
         return _slow_down(body, float(e["slowdown"]), today)
     if op == "easy_day":
@@ -918,7 +936,7 @@ def apply_changes(body: Mapping[str, Any], changes: Sequence[Mapping[str, Any]],
 
     stored = dict(body)
     work: Dict[str, Any] = copy.deepcopy(stored)
-    before = patch_problems(stored, today)
+    before = all_patch_problems(stored, today)
     accepted: List[str] = []
     applied: List[str] = []
     refused: List[Dict[str, Any]] = []
@@ -938,8 +956,8 @@ def apply_changes(body: Mapping[str, Any], changes: Sequence[Mapping[str, Any]],
             refused.append({"change_id": cid, "rule": "bad_edit", "value": None, "limit": None})
             continue
         if changed:
-            new = {k: v for k, v in patch_problems(trial, today).items() if k not in before}
-            raised = no_raise(stored, trial, today)
+            new = {k: v for k, v in all_patch_problems(trial, today).items() if k not in before}
+            raised = no_raise_all(stored, trial, today)
             if new:
                 rule = sorted(new)[0]
                 refused.append({"change_id": cid, "rule": rule, "value": new[rule], "limit": "the plan's rules"})
@@ -961,3 +979,824 @@ def apply_changes(body: Mapping[str, Any], changes: Sequence[Mapping[str, Any]],
         work["content_hash"] = pe.content_hash(int(work.get("rules_version") or pe.RULES_VERSION),
                                                work.get("inputs") or {}, work.get("weeks") or [])
     return work, accepted, refused, applied
+
+
+# --- v4 step E: the review of every sport -------------------------------------------------------------------------
+#
+# A ride is reviewed in minutes and a swim in metres, by the same rules A1-A8 and the same numbers (REVIEW_RULES):
+# the week's due and done volume count only the sessions of that sport, a linked activity counts only when it is of
+# the session's sport (a ride indoors or on a trainer is a ride, a pool or open-water swim is a swim; tracking pairs
+# them so), and the edits name their sport and take its unit. A4 has no pace band to slow for a ride (targets in %
+# FTP or heart-rate zones) or a swim (no easy pace), so it only cuts the next week; A5 compares a ride's average
+# power with the planned average of its steps (FTP from the plan, power targets only) and a swim's moving speed with
+# the planned distance over the planned time without its rests, and suggests an FTP test or a threshold swim test.
+# Pain counts per sport: a pain reported on a ride holds the next week's rides. review_plan() reviews every sport the
+# plan schedules (a run-only plan: review_week's answer, unchanged) and labels each change with its sport.
+
+SPORT_UNITS: Dict[str, str] = {"bike": "min", "swim": "m"}
+SPORT_FIELD: Dict[str, str] = {"bike": "minutes", "swim": "m"}       # the session JSON's own field for its volume
+SPORT_QUALITY: Dict[str, Tuple[str, ...]] = {"bike": ("sweetspot", "threshold", "intervals"),
+                                              "swim": ("threshold", "intervals")}
+SPORT_EASY: Dict[str, Tuple[str, ...]] = {"bike": ("easy",), "swim": ("easy", "technique")}
+SPORT_NOUN: Dict[str, Tuple[str, str]] = {"bike": ("ride", "rides"), "swim": ("swim", "swims")}
+SPORT_EPS: Dict[str, float] = {"bike": 1.0, "swim": 50.0}          # rounding slack, in the sport's unit
+SPORT_ORDER = ("run", "bike", "swim")
+ADVICE_RETEST_SPORT: Dict[str, str] = {
+    "bike": ("An FTP test (Garmin's guided FTP test or a 20-minute test) would update the power targets; the plan "
+             "keeps its targets until Garmin reports a new FTP."),
+    "swim": ("A threshold swim test (for example a timed 1000 m, or 400 m and 200 m time trials) would update the "
+             "pace targets; the plan keeps its targets until swim_threshold is given or a rebuild estimates a new "
+             "one."),
+}
+
+
+def session_sport(s: Mapping[str, Any]) -> str:
+    """A stored session's sport: its "sport" (v4), else run."""
+    sport = s.get("sport")
+    return sport if isinstance(sport, str) and sport else "run"
+
+
+def plan_sports_of(body: Any) -> List[str]:
+    """The sports the stored plan schedules (its sessions other than the races), in the order run, bike, swim."""
+    seen: Set[str] = set()
+    for w in _weeks(body) if isinstance(body, Mapping) else []:
+        for s in w.get("sessions") or []:
+            if isinstance(s, dict) and s.get("role") not in ("race", "b_race"):
+                seen.add(session_sport(s))
+    return [x for x in SPORT_ORDER if x in seen]
+
+
+def amount_of(s: Mapping[str, Any], sport: str) -> float:
+    """A ride's minutes or a swim's metres (its "m", else its km)."""
+    value = s.get(SPORT_FIELD[sport])
+    if sport == "swim" and (not isinstance(value, (int, float)) or isinstance(value, bool)):
+        km_value = s.get("km")
+        value = float(km_value) * 1000.0 if isinstance(km_value, (int, float)) and not isinstance(km_value, bool) \
+            else 0.0
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+
+def _fmt_u(x: float, sport: str) -> str:
+    return f"{int(round(x))} {SPORT_UNITS[sport]}"
+
+
+def _round_u(x: float) -> float:
+    return float(int(round(x)))
+
+
+@dataclasses.dataclass(frozen=True)
+class SportSession:
+    key: str
+    date: dt.date
+    role: str
+    amount: float
+    raw: Mapping[str, Any]
+
+
+def sport_sessions_of(body: Any, sport: str) -> List[SportSession]:
+    """The stored plan's sessions of `sport` (not the races), by date."""
+    out = []
+    for w in _weeks(body) if isinstance(body, Mapping) else []:
+        for s in w.get("sessions") or []:
+            if not isinstance(s, dict) or session_sport(s) != sport or s.get("role") in ("race", "b_race") \
+                    or not isinstance(s.get("role"), str):
+                continue
+            try:
+                day = dt.date.fromisoformat(str(s.get("date")))
+            except ValueError:
+                continue
+            out.append(SportSession(str(s.get("key")), day, str(s["role"]), amount_of(s, sport), s))
+    return sorted(out, key=lambda x: (x.date, x.key))
+
+
+def _act_amount(act: Optional[Run], sport: str) -> Optional[float]:
+    """A linked activity's volume in the sport's unit, or None (not of that sport, or not given)."""
+    if act is None or (act.sport is not None and act.sport != sport):
+        return None
+    if sport == "bike":
+        return act.minutes
+    return float(act.km) * 1000.0 if act.km is not None else None
+
+
+def _done_amount(s: SportSession, status: Optional[str], linked: Optional[Mapping[str, Optional[int]]],
+                 acts: Optional[Mapping[int, Run]], sport: str) -> float:
+    aid = (linked or {}).get(s.key)
+    got = _act_amount((acts or {}).get(aid) if aid is not None else None, sport)
+    if got is None:
+        got = s.amount if status in DONE else 0.0
+    return min(float(got), s.amount)
+
+
+def done_sport(body: Mapping[str, Any], links: Mapping[str, Optional[str]],
+               linked: Optional[Mapping[str, Optional[int]]] = None,
+               acts: Optional[Mapping[int, Run]] = None) -> Dict[str, float]:
+    """Session key -> the volume already done for each ride (minutes) and swim (metres), as done_km counts a
+    run's km."""
+    out: Dict[str, float] = {}
+    for sport in SPORT_UNITS:
+        for s in sport_sessions_of(body, sport):
+            status = links.get(s.key)
+            if status in DONE + PARTIAL:
+                out[s.key] = _done_amount(s, status, linked, acts, sport)
+    return out
+
+
+@dataclasses.dataclass
+class SportWeekFacts:
+    start: dt.date
+    sessions: List[SportSession]
+    planned: float
+    due: float
+    done: float
+    completion_pct: Optional[Pct]
+    counts: Dict[str, int]
+    long: Optional[SportSession]
+    long_status: Optional[str]
+    easy_rpe: Optional[float]
+
+
+def sport_week_facts(sessions: Sequence[SportSession], start: dt.date, links: Mapping[str, Optional[str]],
+                     linked: Mapping[str, Optional[int]], acts: Mapping[int, Run], feedback: Mapping[str, Feedback],
+                     sport: str) -> SportWeekFacts:
+    """week_facts for one sport, in its unit."""
+    end = start + dt.timedelta(days=6)
+    week = [s for s in sessions if start <= s.date <= end]
+    counts = {"planned": len(week), "done": 0, "partial": 0, "missed": 0, "replaced": 0, "open": 0}
+    due = done = 0.0
+    for s in week:
+        status = links.get(s.key)
+        if status is None:
+            counts["open"] += 1
+            continue
+        due += s.amount
+        if status in DONE + PARTIAL:
+            counts["done" if status in DONE else "partial"] += 1
+            done += _done_amount(s, status, linked, acts, sport)
+        else:
+            counts["missed" if status == "missed" else "replaced"] += 1
+    long = next((s for s in week if s.role == "long"), None)
+    rpes = [feedback[s.key].rpe for s in week if s.role in SPORT_EASY[sport] and s.key in feedback]
+    return SportWeekFacts(start, week, _round_u(sum(s.amount for s in week)), _round_u(due), _round_u(done),
+                          Pct(round(100.0 * done / due, 1)) if due > 0 else None, counts, long,
+                          links.get(long.key) if long is not None else None, _mean(rpes))
+
+
+def _steps_time(steps: Any, times: int = 1) -> List[Tuple[Mapping[str, Any], int]]:
+    """A stored session's leaf steps with how often each is done (repeats unrolled)."""
+    out: List[Tuple[Mapping[str, Any], int]] = []
+    for st in steps if isinstance(steps, list) else []:
+        if not isinstance(st, dict):
+            continue
+        if st.get("type") == "repeat":
+            out.extend(_steps_time(st.get("steps"), times * int(st.get("times") or 1)))
+        else:
+            out.append((st, times))
+    return out
+
+
+def _planned_power_pct(s: Mapping[str, Any]) -> Optional[float]:
+    """A ride's planned average % FTP over its timed steps (a step without a target at the easy band's middle);
+    None without a power target."""
+    import plan_bike
+
+    easy = sum(float(x) for x in plan_bike.RULES["power_pct"]["easy"]) / 2
+    total = weighted = 0.0
+    seen = False
+    for st, times in _steps_time(s.get("steps")):
+        secs = float(st.get("time_s") or 0.0) * times
+        pct = st.get("power_pct")
+        if isinstance(pct, list) and len(pct) == 2:
+            seen = True
+            mid = (float(pct[0]) + float(pct[1])) / 2
+        else:
+            mid = easy
+        total += secs
+        weighted += secs * mid
+    return weighted / total if seen and total > 0 else None
+
+
+def _planned_swim_speed(s: Mapping[str, Any]) -> Optional[float]:
+    """A swim's planned moving speed (m/s): its metres over its minutes without the rests."""
+    rest = sum(float(st.get("time_s") or 0.0) * times for st, times in _steps_time(s.get("steps"))
+               if st.get("type") == "rest")
+    minutes = s.get("minutes")
+    meters = amount_of(s, "swim")
+    if not isinstance(minutes, (int, float)) or isinstance(minutes, bool):
+        return None
+    moving = float(minutes) * 60.0 - rest
+    return meters / moving if moving > 0 and meters > 0 else None
+
+
+def _quality_ratio(s: SportSession, act: Run, sport: str, ftp: Optional[float]) -> Optional[Tuple[float, str]]:
+    """(the activity's ratio to its planned average, the metric) for A5, or None."""
+    if act.sport is not None and act.sport != sport:
+        return None
+    if sport == "bike":
+        pct = _planned_power_pct(s.raw)
+        if pct is None or not ftp or act.power_w is None or act.power_w <= 0:
+            return None
+        return round(act.power_w / (float(ftp) * pct / 100.0), 3), "quality_power_vs_plan"
+    planned = _planned_swim_speed(s.raw)
+    speed: Optional[float] = None
+    if act.km is not None and act.moving_s:
+        speed = float(act.km) * 1000.0 / float(act.moving_s)
+    elif act.speed_mps is not None:
+        speed = float(act.speed_mps)
+    if planned is None or speed is None or speed <= 0:
+        return None
+    return round(speed / planned, 3), "quality_speed_vs_plan"
+
+
+def _ftp_of(body: Mapping[str, Any]) -> Optional[float]:
+    start = body.get("start") if isinstance(body.get("start"), dict) else {}
+    ftp = (start or {}).get("ftp_w")
+    return float(ftp) if isinstance(ftp, (int, float)) and not isinstance(ftp, bool) and ftp > 0 else None
+
+
+def review_sport_week(plan_id: str, body: Mapping[str, Any], week_start: dt.date, today: dt.date,
+                      links: Mapping[str, Optional[str]], linked: Mapping[str, Optional[int]], acts: Mapping[int, Run],
+                      feedback: Mapping[str, Feedback], health: Health, sport: str,
+                      rules: Mapping[str, Any] = REVIEW_RULES) -> Dict[str, Any]:
+    """review_week for the rides (sport bike, in minutes) or the swims (sport swim, in metres) of the stored plan."""
+    unit, field = SPORT_UNITS[sport], SPORT_FIELD[sport]
+    one, many = SPORT_NOUN[sport]
+    eps = SPORT_EPS[sport]
+    quality_roles = SPORT_QUALITY[sport]
+    sessions = sport_sessions_of(body, sport)
+    this = sport_week_facts(sessions, week_start, links, linked, acts, feedback, sport)
+    prev = sport_week_facts(sessions, week_start - dt.timedelta(days=7), links, linked, acts, feedback, sport)
+    nxt_start = week_start + dt.timedelta(days=7)
+    nxt = [s for s in sessions if nxt_start <= s.date <= nxt_start + dt.timedelta(days=6)]
+    nxt_amount = _round_u(sum(s.amount for s in nxt))
+    nxt_long = next((s for s in nxt if s.role == "long"), None)
+    nxt_quality = [s for s in nxt if s.role in quality_roles]
+    pains = [(s, feedback[s.key]) for s in this.sessions if s.key in feedback]
+    pain_max = max((f.pain for _s, f in pains), default=None)
+    sharp = any(f.sharp for _s, f in pains)
+    changes: List[Dict[str, Any]] = []
+    future = bool(nxt) and nxt_start + dt.timedelta(days=6) >= today
+    ns = nxt_start.isoformat()
+
+    def change(rule: str, kind: str, frm: Any, to: Any, reason: str, metric: str, value: Any, threshold: Any,
+               edits: List[Dict[str, Any]], advice: Optional[str] = None,
+               also: Optional[List[Dict[str, Any]]] = None) -> None:
+        c = _change(plan_id, week_start, rule, kind, frm, to, reason, metric, value, threshold, edits, advice, also)
+        c["change_id"] = change_id(plan_id, week_start, rule, kind, sport)
+        changes.append(c)
+
+    def cap_next(rule: str, kind: str, to_amount: float, reason: str, metric: str, value: Any, threshold: Any,
+                 advice: Optional[str] = None, also: Optional[List[Dict[str, Any]]] = None) -> bool:
+        to = _round_u(to_amount)
+        if not (future and to < nxt_amount - eps):
+            return False
+        change(rule, kind, {"week_start": ns, field: nxt_amount}, {"week_start": ns, field: to},
+               reason.format(to=_fmt_u(to, sport), frm=_fmt_u(nxt_amount, sport)), metric, value, threshold,
+               [{"op": "cap_week", "sport": sport, "week_start": ns, "amount": to}], advice, also)
+        return True
+
+    # A1: completion of the due volume
+    if this.completion_pct is not None and this.completion_pct < float(rules["completion_min_pct"]):
+        cap_next("A1", "repeat_volume", this.planned,
+                 f"You did {_fmt(this.completion_pct)}% of this week's due {many} (under "
+                 f"{rules['completion_min_pct']}%), so next week's {many} repeat this week's {{to}} instead of {{frm}}.",
+                 "completion_pct", this.completion_pct, rules["completion_min_pct"])
+    # A2: HRV down or short nights; ACWR only with another signal (the easy sessions of this sport)
+    acwr_high = health.acwr is not None and health.acwr > float(rules["acwr_max"])
+    acwr_ev = {"metric": "acwr", "value": health.acwr, "threshold": rules["acwr_max"]} if acwr_high else None
+    deload_to = this.planned * float(rules["deload_factor"])
+    a2_text = f" Next week's {many} become a deload at {{to}} instead of {{frm}}."
+    if "hrv_down" in health.flags:
+        drop = round(health.hrv_28d - health.hrv_7d, 1) if health.hrv_7d is not None and health.hrv_28d is not None \
+            else None
+        lead = (f"Your 7-day HRV average is {_fmt(drop)} ms below the 28-day average (threshold {rules['hrv_drop_ms']} ms)."
+                if drop is not None else "Your 7-day HRV average is below Garmin's balanced range.")
+        cap_next("A2", "early_deload", deload_to, lead + a2_text, "hrv_drop_ms", drop, rules["hrv_drop_ms"],
+                 also=[acwr_ev] if acwr_ev else None)
+    elif "short_nights" in health.flags:
+        cap_next("A2", "early_deload", deload_to,
+                 f"You had {health.short_nights} nights under 6 h this week (threshold {rules['short_nights']})."
+                 + a2_text, "short_nights", health.short_nights, rules["short_nights"],
+                 also=[acwr_ev] if acwr_ev else None)
+    elif acwr_high and this.easy_rpe is not None and this.easy_rpe >= float(rules["acwr_easy_rpe"]):
+        cap_next("A2", "early_deload", deload_to,
+                 f"Garmin's ACWR is {health.acwr} (above {rules['acwr_max']}) and your easy {many} felt RPE "
+                 f"{_fmt(this.easy_rpe)} (threshold {rules['acwr_easy_rpe']})." + a2_text,
+                 "acwr", health.acwr, rules["acwr_max"],
+                 also=[{"metric": "easy_rpe_mean", "value": this.easy_rpe, "threshold": rules["acwr_easy_rpe"]}])
+    # A3: a missed long session
+    if this.long is not None and this.long_status == "missed" and future and nxt_long is not None \
+            and this.long.amount < nxt_long.amount - eps:
+        change("A3", f"long_{one}_{unit}",
+               {"key": nxt_long.key, "date": nxt_long.date.isoformat(), field: nxt_long.amount},
+               {"key": nxt_long.key, "date": nxt_long.date.isoformat(), field: this.long.amount},
+               f"This week's {_fmt_u(this.long.amount, sport)} long {one} was missed, so next week's long {one} stays "
+               f"at {_fmt_u(this.long.amount, sport)} instead of {_fmt_u(nxt_long.amount, sport)}.",
+               f"missed_long_{unit}", this.long.amount, nxt_long.amount,
+               [{"op": "cap_long", "sport": sport, "week_start": ns, "amount": this.long.amount}])
+    # A4: easy sessions felt hard two weeks in a row (no band to slow: the next week only gets shorter)
+    if this.easy_rpe is not None and prev.easy_rpe is not None \
+            and this.easy_rpe >= float(rules["easy_rpe"]) and prev.easy_rpe >= float(rules["easy_rpe"]):
+        cut = float(rules["easy_rpe_week_cut"])
+        if future and nxt_amount > 0:
+            to = _round_u(nxt_amount * (1 - cut))
+            change("A4", "cut_week", {"week_start": ns, field: nxt_amount}, {"week_start": ns, field: to},
+                   f"Your easy {many} averaged RPE {_fmt(this.easy_rpe)} this week and {_fmt(prev.easy_rpe)} last "
+                   f"week (threshold {rules['easy_rpe']}), so next week's {many} are {round(cut * 100)}% shorter: "
+                   f"{_fmt_u(to, sport)} instead of {_fmt_u(nxt_amount, sport)}.",
+                   "easy_rpe_mean", this.easy_rpe, rules["easy_rpe"],
+                   [{"op": "cut_week", "sport": sport, "week_start": ns, "share": cut}])
+    # A5: quality above target at a low RPE
+    ftp = _ftp_of(body)
+    best: Optional[Tuple[float, SportSession, int, str]] = None
+    for s in this.sessions:
+        if s.role not in quality_roles or s.key not in feedback or s.amount <= 0:
+            continue
+        if links.get(s.key) not in DONE + PARTIAL or feedback[s.key].rpe > int(rules["quality_rpe_max"]):
+            continue
+        aid = linked.get(s.key)
+        act = acts.get(aid) if aid is not None else None
+        got = _quality_ratio(s, act, sport, ftp) if act is not None else None
+        if got is not None and got[0] >= float(rules["quality_speed_over"]) and (best is None or got[0] > best[0]):
+            best = (got[0], s, feedback[s.key].rpe, got[1])
+    if best is not None:
+        ratio, s, rpe, metric = best
+        what = "power" if sport == "bike" else "speed"
+        test = "an FTP test" if sport == "bike" else "a threshold swim test"
+        change("A5", "threshold_retest", {"key": s.key}, {"suggest": "threshold_retest"},
+               f"Your {s.role} {one} on {s.date.isoformat()} averaged {round((ratio - 1) * 100, 1)}% more {what} than "
+               f"planned at RPE {rpe} (thresholds {round((float(rules['quality_speed_over']) - 1) * 100)}% and RPE "
+               f"{rules['quality_rpe_max']}), so {test} is suggested.",
+               metric, ratio, rules["quality_speed_over"], [], ADVICE_RETEST_SPORT[sport])
+    # A6: pain after this sport's sessions
+    if (pain_max is not None and pain_max >= int(rules["pain"])) or sharp:
+        what = f"pain {pain_max}" + (" (sharp)" if sharp else "")
+        metric, value, threshold = (("sharp", True, True) if sharp and (pain_max or 0) < int(rules["pain"])
+                                    else ("pain", pain_max, rules["pain"]))
+        held = cap_next("A6", "hold_progression", min(this.planned, nxt_amount),
+                        f"You reported {what} after this week's {many} (threshold {rules['pain']} or sharp), so next "
+                        f"week's {many} hold this week's {{to}} instead of {{frm}}.", metric, value, threshold,
+                        ADVICE_PAIN)
+        if not held and not (future and nxt_quality):
+            change("A6", "pain_advice", {"pain": pain_max, "sharp": sharp}, {"advice": "see a physiotherapist or doctor"},
+                   f"You reported {what} after this week's {many} (threshold {rules['pain']} or sharp). Next week "
+                   f"already holds this week's {many}, so the plan stays as it is; if the pain persists or is sharp, "
+                   "see a physiotherapist or doctor.", metric, value, threshold, [], ADVICE_PAIN)
+        if future and nxt_quality:
+            change("A6", "drop_quality", {"week_start": ns, "quality": [s.role for s in nxt_quality]},
+                   {"week_start": ns, "quality": []},
+                   f"You reported {what} after this week's {many} (threshold {rules['pain']} or sharp), so next "
+                   + (f"week's quality {one} becomes an easy {one}." if len(nxt_quality) == 1 else
+                      f"week's {len(nxt_quality)} quality {many} become easy {many}."),
+                   metric, value, threshold, [{"op": "easy_quality", "sport": sport, "week_start": ns}], ADVICE_PAIN)
+    # A7: after a missed week, at most 1.10 x the last week that was done
+    if this.due > 0 and this.done <= 0:
+        back = week_start - dt.timedelta(days=7)
+        first = min((s.date for s in sessions), default=week_start)
+        while back >= pe.monday(first):
+            facts = sport_week_facts(sessions, back, links, linked, acts, feedback, sport)
+            if facts.done > 0:
+                cap_next("A7", "cap_after_missed_week", facts.done * float(rules["missed_week_cap"]),
+                         f"This week's {many} were missed, so next week's are at most {rules['missed_week_cap']} x "
+                         f"the {_fmt_u(facts.done, sport)} of the week of {back.isoformat()}: {{to}} instead of "
+                         "{frm}.", f"last_done_week_{unit}", facts.done, rules["missed_week_cap"])
+                break
+            back -= dt.timedelta(days=7)
+    # A8: a red day with a quality session of this sport today
+    todays = next((s for s in sessions if s.date == today and s.role in quality_roles), None)
+    if todays is not None and health.today_level == rules["red_level"]:
+        change("A8", "easy_today", {"key": todays.key, "date": today.isoformat(), "role": todays.role},
+               {"key": todays.key, "date": today.isoformat(), "role": "easy"},
+               f"Today's daily status is red (rule level {rules['red_level']}), so today's {todays.role} {one} "
+               f"becomes an easy {one} of at most the same length (or rest).", "daily_level", health.today_level,
+               rules["red_level"], [{"op": "easy_day", "sport": sport, "date": today.isoformat()}])
+    metrics = {
+        "week_start": week_start.isoformat(), "unit": unit, "planned": this.planned, "due": this.due,
+        "done": this.done, "completion_pct": this.completion_pct, "sessions": this.counts,
+        "long": ({"key": this.long.key, field: this.long.amount, "status": this.long_status}
+                 if this.long is not None else None),
+        "easy_rpe_mean": this.easy_rpe, "easy_rpe_mean_prev_week": prev.easy_rpe,
+        "pain_max": pain_max, "sharp": sharp,
+        "hrv": {"avg_7d": health.hrv_7d, "avg_28d": health.hrv_28d}, "short_nights": health.short_nights,
+        "acwr": health.acwr, "flags": list(health.flags), "today_level": health.today_level,
+        "next_week": {"week_start": ns, "planned": nxt_amount if nxt else None},
+    }
+    return {"rules_version": REVIEW_RULES_VERSION, "metrics": metrics, "changes": changes}
+
+
+def quality_today(body: Mapping[str, Any], today: dt.date) -> bool:
+    """True when the plan has a quality session of any sport today (A8 then reads today's daily level)."""
+    if any(s.date == today and s.role in pe.QUALITY_ROLES for s in sessions_of(body)):
+        return True
+    return any(s.date == today and s.role in SPORT_QUALITY[sport]
+               for sport in SPORT_UNITS for s in sport_sessions_of(body, sport))
+
+
+def review_plan(plan_id: str, body: Mapping[str, Any], week_start: dt.date, today: dt.date,
+                links: Mapping[str, Optional[str]], linked: Mapping[str, Optional[int]], acts: Mapping[int, Run],
+                feedback: Mapping[str, Feedback], health: Health,
+                rules: Mapping[str, Any] = REVIEW_RULES) -> Dict[str, Any]:
+    """The review of every sport the plan schedules. A run-only plan (or one without sessions): review_week's
+    answer as it was. Otherwise {rules_version, sports, metrics: {week_start, by_sport}, changes}: each sport
+    reviewed in its own unit and each change labelled with its "sport"."""
+    sports = plan_sports_of(body)
+    if sports in ([], ["run"]):
+        return review_week(plan_id, body, week_start, today, links, linked, acts, feedback, health, rules)
+    by_sport: Dict[str, Any] = {}
+    changes: List[Dict[str, Any]] = []
+    for sport in sports:
+        if sport == "run":
+            one = review_week(plan_id, body, week_start, today, links, linked, acts, feedback, health, rules)
+        else:
+            one = review_sport_week(plan_id, body, week_start, today, links, linked, acts, feedback, health, sport,
+                                    rules)
+        by_sport[sport] = one["metrics"]
+        changes.extend({**c, "sport": sport} for c in one["changes"])
+    return {"rules_version": REVIEW_RULES_VERSION, "sports": sports,
+            "metrics": {"week_start": week_start.isoformat(), "by_sport": by_sport}, "changes": changes}
+
+
+# --- v4 step E: accepted changes to the rides and the swims ----------------------------------------------------------
+
+def _sport_sessions(week: Mapping[str, Any], sport: str) -> List[Dict[str, Any]]:
+    return [s for s in week.get("sessions") or [] if isinstance(s, dict) and s.get("role") not in ("race", "b_race")
+            and session_sport(s) == sport]
+
+
+def _sport_totals(week: Dict[str, Any], sport: str) -> None:
+    """The week's sports.<sport> planned and long volume after a patch (the shape the planner wrote)."""
+    own = _sport_sessions(week, sport)
+    total = sum(amount_of(s, sport) for s in own)
+    longs = [amount_of(s, sport) for s in own if s.get("role") == "long"]
+    sports = week.get("sports")
+    entry = sports.get(sport) if isinstance(sports, dict) else None
+    if isinstance(entry, dict):
+        if sport == "bike":
+            entry["planned_min"] = int(round(total))
+            entry["long_min"] = int(round(max(longs))) if longs else None
+        else:
+            entry["planned"] = int(round(total))
+            entry["long"] = int(round(max(longs))) if longs else None
+    week["sessions"] = sorted(week.get("sessions") or [], key=lambda s: (str(s.get("date")), str(s.get("key"))))
+
+
+class _Remaker:
+    """Builds a shorter ride or swim (or an easy one in place of a quality one) with its planner's own session
+    builder, at the targets the stored plan uses: a ride's power or heart-rate targets, a swim's pool and
+    threshold."""
+
+    def __init__(self, body: Mapping[str, Any], sport: str) -> None:
+        import plan_bike
+        import plan_swim
+
+        self.sport = sport
+        raw = body.get("start")
+        start: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
+        self.targets = plan_bike.Targets("none")
+        self.setup = plan_swim.SwimSetup(25.0, None, None, None)
+        if sport == "bike":
+            mode = str(start.get("targets") or "")
+            if mode not in ("power", "hr", "none"):
+                mode = "none"
+                for w in _weeks(body):
+                    for s in _sport_sessions(w, "bike"):
+                        for st, _t in _steps_time(s.get("steps")):
+                            if "power_pct" in st:
+                                mode = "power"
+                            elif "hr_zone" in st and mode != "power":
+                                mode = "hr"
+            ftp = start.get("ftp_w")
+            self.targets = plan_bike.Targets(mode, int(ftp) if isinstance(ftp, int) and not isinstance(ftp, bool)
+                                             else None)
+            return
+        pool_raw = start.get("pool")
+        pool: Mapping[str, Any] = pool_raw if isinstance(pool_raw, dict) else {}
+        unit_m = plan_swim.YARD_M if pool.get("unit") == "yd" else 1.0
+        length = float(pool.get("length") or 25.0) * unit_m
+        threshold = None
+        text = start.get("swim_threshold")
+        if isinstance(text, str) and ":" in text:
+            mm, ss = text.split(":", 1)
+            secs = int(mm) * 60 + int(ss)
+            threshold = 100.0 / secs if secs > 0 else None
+        mean = None
+        if threshold is None:
+            # the recent mean swim speed the stored swims' minutes were estimated at: the middle of the speeds every
+            # stored easy, technique and long swim allows with its minutes rounded (each step at its share of the
+            # mean speed, the rests as they are)
+            of_mean = plan_swim.SWIM_RULES["speed_of_mean"]
+            lo, hi = 0.0, float("inf")
+            for w in _weeks(body):
+                for s in _sport_sessions(w, "swim"):
+                    minutes = s.get("minutes")
+                    if s.get("role") not in ("easy", "technique", "long") or not isinstance(minutes, int) \
+                            or isinstance(minutes, bool) or minutes < 1:
+                        continue
+                    work = rest = 0.0
+                    for st, t in _steps_time(s.get("steps")):
+                        if st.get("type") == "rest":
+                            rest += float(st.get("time_s") or 0.0) * t
+                        else:
+                            work += float(st.get("distance_m") or 0.0) * t / float(of_mean.get(st.get("target"), 1.0))
+                    low_s, high_s = (minutes - 0.5) * 60.0 - rest, (minutes + 0.5) * 60.0 - rest
+                    if work > 0 and low_s > 0:
+                        lo, hi = max(lo, work / high_s), min(hi, work / low_s)
+            if 0 < lo <= hi < float("inf"):
+                mean = (lo + hi) / 2
+        self.setup = plan_swim.SwimSetup(round(length, 2), threshold, "stored" if threshold else None, mean)
+
+    def make(self, s: Mapping[str, Any], role: str, amount: float) -> Optional[Dict[str, Any]]:
+        """Session `s` as `role` of at most `amount` (minutes or metres); None when the planner has no such session
+        at that size (an easy or long ride under 45 min, a swim under its smallest set or the 1500 m long swim)."""
+        import plan_bike
+        import plan_swim
+
+        day = dt.date.fromisoformat(str(s["date"]))
+        key = str(s["key"])
+        if self.sport == "bike":
+            br = plan_bike.RULES
+            seconds = plan_bike.floor_s(amount * 60.0)
+            if role == "easy":
+                seconds = min(seconds, float(br["easy_max_s"]))
+            if seconds < float(br["easy_min_s"]):
+                return None
+            return plan_bike.session_json(plan_bike.make_ride(key, day, role, seconds), self.targets)
+        sr = plan_swim.swim_rules(pe.RULES)
+        size_u = plan_swim._units(amount + 0.5, self.setup)   # a stored "m" is rounded to the metre
+        if size_u <= 0:
+            return None
+        steps: Optional[Tuple[pe.Step, ...]]
+        if role == "long":
+            meters = plan_swim._m(size_u, self.setup)
+            steps = (plan_swim._st("interval", size_u, self.setup, "long"),) \
+                if meters >= float(sr["long_min_m"]) - 1.0 else None
+        elif role == "technique":
+            steps = plan_swim.technique_steps(size_u, self.setup, pe.RULES)
+        else:
+            steps = plan_swim.easy_steps(size_u, self.setup, pe.RULES)
+            if steps is None:
+                steps = plan_swim.technique_steps(size_u, self.setup, pe.RULES)
+                role = "technique" if steps else role
+            else:
+                role = "easy"
+        if not steps:
+            return None
+        out = plan_swim.session_json(plan_swim.make_swim(day, role, steps, key), self.setup, pe.RULES)
+        # the smallest swim (sport_patch_problems' slack: a yard pool's sets round down in yards)
+        return out if amount_of(out, "swim") >= float(sr["session_min_m"]) - 101.0 else None
+
+
+def _sport_long_steps(body: Dict[str, Any], sport: str, today: dt.date, fix: bool) -> List[str]:
+    """The long-session step of the rides (+20 min) or swims (+400 m): a normal week's long session at most the
+    last normal week's long one (not one within 14 days of the race) + the step. fix: each later one that breaks
+    it is built shorter (only lowers; one that cannot be built shorter stays and is reported). The problems of
+    the sessions after today."""
+    import plan_bike
+    import plan_swim
+
+    if sport == "bike":
+        step, late = float(plan_bike.RULES["long_step_s"]) / 60.0, int(plan_bike.RULES["late_long_days"])
+    else:
+        sr = plan_swim.SWIM_RULES
+        step, late = float(sr["long_step_m"]), int(sr["late_long_days"])
+    raw = body.get("race")
+    race: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
+    try:
+        race_day: Optional[dt.date] = dt.date.fromisoformat(str(race.get("date")))
+    except ValueError:
+        race_day = None
+    remaker: Optional[_Remaker] = None
+    last: Optional[float] = None
+    out: List[str] = []
+    eps = SPORT_EPS[sport]
+    for w in _weeks(body):
+        if w.get("kind") != "normal":
+            continue
+        longs = [s for s in _sport_sessions(w, sport) if s.get("role") == "long"]
+        if not longs:
+            continue
+        s = max(longs, key=lambda x: amount_of(x, sport))
+        lmax = amount_of(s, sport)
+        if last is not None and lmax > last + step + eps and str(s.get("date")) > today.isoformat():
+            if fix:
+                remaker = remaker or _Remaker(body, sport)
+                new = remaker.make(s, "long", last + step)
+                if new is not None and amount_of(new, sport) < lmax:
+                    w["sessions"][w["sessions"].index(s)] = new
+                    _sport_totals(w, sport)
+                    s, lmax = new, amount_of(new, sport)
+            if lmax > last + step + eps:
+                out.append(f"week of {w.get('start')}: long {_fmt_u(lmax, sport)} > {_fmt_u(last, sport)} + "
+                           f"{_fmt_u(step, sport)}")
+        if race_day is None or (race_day - dt.date.fromisoformat(str(s.get("date")))).days >= late:
+            last = lmax
+    return out
+
+
+def _sport_cap_week(body: Dict[str, Any], week: Dict[str, Any], sport: str, limit: float, today: dt.date,
+                    done: Optional[Mapping[str, float]]) -> bool:
+    """_cap_week for one sport in its unit: the sessions up to today count as done (`done`; without it as
+    planned), then the easy sessions after today get shorter first (the longest first; dropped under the
+    planner's smallest), then the long one, then the quality ones are dropped from the last."""
+    remaker = _Remaker(body, sport)
+    eps = SPORT_EPS[sport]
+    fixed = 0.0
+    for s in _sport_sessions(week, sport):
+        if str(s["date"]) < today.isoformat():
+            fixed += amount_of(s, sport) if done is None else float(done.get(str(s["key"]), 0.0))
+        elif str(s["date"]) == today.isoformat():
+            fixed += amount_of(s, sport)
+    rest = max(limit - fixed, 0.0)
+    changed = False
+    for _ in range(40):
+        future = [s for s in _sport_sessions(week, sport) if str(s["date"]) > today.isoformat()]
+        total = sum(amount_of(s, sport) for s in future)
+        if total <= rest + eps:
+            break
+        excess = total - rest
+        easies = [s for s in future if s.get("role") in SPORT_EASY[sport]]
+        longs = [s for s in future if s.get("role") == "long"]
+        quality = [s for s in future if s.get("role") in SPORT_QUALITY[sport]]
+        pick = (max(easies, key=lambda x: (amount_of(x, sport), str(x["key"]))) if easies
+                else longs[0] if longs else quality[-1] if quality else None)
+        if pick is None:
+            break
+        sessions = week["sessions"]
+        new = None if pick.get("role") in SPORT_QUALITY[sport] else \
+            remaker.make(pick, str(pick["role"]), amount_of(pick, sport) - excess)
+        if new is None or amount_of(new, sport) >= amount_of(pick, sport):
+            sessions.remove(pick)
+        else:
+            sessions[sessions.index(pick)] = new
+        changed = True
+    _sport_totals(week, sport)
+    return changed
+
+
+def _sport_easy(body: Dict[str, Any], week: Dict[str, Any], s: Dict[str, Any], sport: str) -> None:
+    """A quality ride or swim becomes an easy one of at most its length (dropped when none fits)."""
+    new = _Remaker(body, sport).make(s, "easy", amount_of(s, sport))
+    if new is None or amount_of(new, sport) > amount_of(s, sport):
+        week["sessions"].remove(s)
+    else:
+        week["sessions"][week["sessions"].index(s)] = new
+    _sport_totals(week, sport)
+
+
+def _apply_sport_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date,
+                      done: Optional[Mapping[str, float]], stored: Optional[Mapping[str, Any]] = None) -> bool:
+    """_apply_edit for an edit of the rides or the swims (its "sport"; amounts in that sport's unit)."""
+    sport = str(e.get("sport"))
+    if sport not in SPORT_UNITS:
+        raise _Refused("unknown_sport", sport, None)
+    op = e.get("op")
+    quality = SPORT_QUALITY[sport]
+    if op == "easy_day":
+        day = str(e["date"])
+        if day < today.isoformat():
+            raise _Refused("past_day", day, today.isoformat())
+        for w in _weeks(body):
+            for s in _sport_sessions(w, sport):
+                if str(s.get("date")) == day and s.get("role") in quality:
+                    _sport_easy(body, w, s, sport)
+                    return True
+        return False
+    if op not in ("cap_week", "cut_week", "cap_long", "easy_quality"):
+        raise _Refused("unknown_edit", op, None)
+    week = _week_for(body, str(e.get("week_start")), today)
+    if op in ("cap_week", "cut_week"):
+        if op == "cap_week":
+            limit = float(e["amount"])
+        else:
+            base = _week_of(stored, str(e.get("week_start"))) if stored is not None else None
+            limit = sum(amount_of(s, sport) for s in _sport_sessions(base or week, sport)) * (1 - float(e["share"]))
+        longs_before = [s for s in _sport_sessions(week, sport) if s.get("role") == "long"]
+        changed = _sport_cap_week(body, week, sport, limit, today, done)
+        if changed and longs_before != [s for s in _sport_sessions(week, sport) if s.get("role") == "long"]:
+            _sport_long_steps(body, sport, today, fix=True)
+        return changed
+    if op == "cap_long":
+        long = next((s for s in _sport_sessions(week, sport)
+                     if s.get("role") == "long" and str(s["date"]) > today.isoformat()), None)
+        amount = float(e["amount"])
+        if long is None or amount >= amount_of(long, sport) - SPORT_EPS[sport]:
+            return False
+        new = _Remaker(body, sport).make(long, "long", amount)
+        if new is None:
+            raise _Refused(f"{sport}_long_min", amount, "the planner's shortest long session")
+        week["sessions"][week["sessions"].index(long)] = new
+        _sport_totals(week, sport)
+        _sport_long_steps(body, sport, today, fix=True)
+        return True
+    changed = False
+    for s in list(_sport_sessions(week, sport)):
+        if s.get("role") in quality and str(s["date"]) > today.isoformat():
+            _sport_easy(body, week, s, sport)
+            changed = True
+    return changed
+
+
+def _sport_hard_work(s: Mapping[str, Any], sport: str) -> Tuple[float, float]:
+    """(quality work, all) of a ride (seconds) or a swim (metres), from its stored steps."""
+    hard = total = 0.0
+    quality = s.get("role") in SPORT_QUALITY[sport]
+    for st, times in _steps_time(s.get("steps")):
+        size = float(st.get("time_s" if sport == "bike" else "distance_m") or 0.0) * times
+        total += size
+        if not quality or st.get("type") != "interval":
+            continue
+        if sport == "bike" or "speed_mps" in st or st.get("target") in SPORT_QUALITY["swim"]:
+            hard += size
+    return hard, total
+
+
+def sport_patch_problems(body: Mapping[str, Any], sport: str, today: dt.date) -> Dict[str, str]:
+    """patch_problems for the rides or swims, from today on: {<sport>_long_step, <sport>_session_min,
+    <sport>_easy_share: detail} (the long-session step, a session under the planner's smallest, quality work
+    above the sport's share of a week: a ride's time 20%, a swim's metres 30%)."""
+    import plan_bike
+    import plan_swim
+
+    out: Dict[str, List[str]] = {}
+    steps = _sport_long_steps(dict(body), sport, today, fix=False)
+    if steps:
+        out[f"{sport}_long_step"] = steps
+    # the smallest easy or long session (a swim: 100 m of slack, a yard pool's sets round down in yards)
+    if sport == "bike":
+        smallest, share = float(plan_bike.RULES["easy_min_s"]) / 60.0, float(plan_bike.RULES["easy_share_min"])
+    else:
+        sr = plan_swim.SWIM_RULES
+        smallest, share = float(sr["session_min_m"]) - 100.0, float(sr["easy_share_min"])
+    for w in _weeks(body):
+        own = _sport_sessions(w, sport)
+        later = [s for s in own if str(s.get("date")) > today.isoformat()]
+        if not later:
+            continue
+        for s in later:
+            if s.get("role") in SPORT_EASY[sport] + ("long",) and amount_of(s, sport) < smallest - 1.0:
+                out.setdefault(f"{sport}_session_min", []).append(
+                    f"{s.get('date')}: {_fmt_u(amount_of(s, sport), sport)}")
+        hard = total = 0.0
+        for s in own:
+            h, t = _sport_hard_work(s, sport)
+            hard, total = hard + h, total + t
+        if total > 0 and hard / total > 1 - share + 1e-6:
+            out.setdefault(f"{sport}_easy_share", []).append(
+                f"week of {w.get('start')}: {round(100 * (1 - hard / total))}% easy")
+    return {k: "; ".join(v[:5]) for k, v in out.items()}
+
+
+def all_patch_problems(body: Mapping[str, Any], today: dt.date) -> Dict[str, str]:
+    """patch_problems and, for a plan with rides or swims, sport_patch_problems of each (a run-only plan: exactly
+    patch_problems)."""
+    out = patch_problems(body, today)
+    for sport in plan_sports_of(body):
+        if sport in SPORT_UNITS:
+            out.update(sport_patch_problems(body, sport, today))
+    return out
+
+
+def sport_no_raise(base: Mapping[str, Any], new: Mapping[str, Any], today: dt.date, sport: str) -> List[str]:
+    """no_raise for the rides or swims, in their unit: a calendar week with more volume, a longer long session or
+    more quality sessions after today, or a hard-or-long day of that sport `base` does not have."""
+    def by_week(plan: Mapping[str, Any]) -> Tuple[Dict[str, Tuple[float, Optional[float], int]], Set[str]]:
+        weeks: Dict[str, Tuple[float, Optional[float], int]] = {}
+        hard: Set[str] = set()
+        for w in _weeks(plan):
+            for s in _sport_sessions(w, sport):
+                if str(s.get("date")) <= today.isoformat():
+                    continue
+                monday = pe.monday(dt.date.fromisoformat(str(s["date"]))).isoformat()
+                total, long, quality = weeks.get(monday, (0.0, None, 0))
+                amount = amount_of(s, sport)
+                if s.get("role") == "long":
+                    long = max(long or 0.0, amount)
+                weeks[monday] = (total + amount, long, quality + (1 if s.get("role") in SPORT_QUALITY[sport] else 0))
+                if s.get("hard_or_long", s.get("role") in pe.HARD_ROLES):
+                    hard.add(str(s.get("date")))
+        return weeks, hard
+
+    (a, hard_a), (b, hard_b) = by_week(base), by_week(new)
+    problems = []
+    eps = 0.05
+    noun, nouns = SPORT_NOUN[sport]
+    for monday, (amount, long, quality) in sorted(b.items()):
+        amount0, long0, quality0 = a.get(monday, (0.0, None, 0))
+        if amount > amount0 + eps:
+            problems.append(f"week of {monday}: {_fmt_u(amount, sport)} of {nouns} > {_fmt_u(amount0, sport)}")
+        if long is not None and long > (long0 or 0.0) + eps:
+            problems.append(f"week of {monday}: long {noun} {_fmt_u(long, sport)} > {_fmt_u(long0 or 0.0, sport)}")
+        if quality > quality0:
+            problems.append(f"week of {monday}: {quality} quality {nouns} > {quality0}")
+    extra = sorted(hard_b - hard_a)
+    if extra:
+        problems.append(f"new hard or long {noun} days: " + ", ".join(extra[:5]))
+    return problems
+
+
+def no_raise_all(base: Mapping[str, Any], new: Mapping[str, Any], today: dt.date) -> List[str]:
+    """no_raise and, for a plan with rides or swims, sport_no_raise of each (a run-only plan: exactly no_raise)."""
+    out = no_raise(base, new, today)
+    for sport in plan_sports_of(base):
+        if sport in SPORT_UNITS:
+            out += sport_no_raise(base, new, today, sport)
+    return out
