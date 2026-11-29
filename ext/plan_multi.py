@@ -1002,8 +1002,12 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
     add("peak_long_timing", late)
     add("easy_share", probs["easy_share"])
     add("peak_ceiling", probs["peak_ceiling"])
-    planned_hard = {s.date for w in weeks for s in w.sessions if s.hard_or_long and s.role != "race"}
-    hard_days = planned_hard | {d for w in weeks for d in w.days() if bp.event_hard(d)}
+    # the race markers are the athlete's (fuzz cluster E: a B race beside a hard calendar ride is no planned pair),
+    # but still hard days a planned hard ride may not touch
+    races = ("race", "b_race")
+    planned_hard = {s.date for w in weeks for s in w.sessions if s.hard_or_long and s.role not in races}
+    hard_days = planned_hard | {d for w in weeks for d in w.days() if bp.event_hard(d)} \
+        | {s.date for w in weeks for s in w.sessions if s.role == "b_race"}
     pairs = [(d, d + dt.timedelta(days=1)) for d in sorted(hard_days)
              if d + dt.timedelta(days=1) in hard_days and (d in planned_hard or d + dt.timedelta(days=1) in planned_hard)]
     add("no_adjacent_hard", [f"{x.isoformat()} and {y.isoformat()}" for x, y in pairs])

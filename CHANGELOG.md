@@ -463,6 +463,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     drop booked, `quality_said` failed and the plan had no commit token (13 of 4000 synthetic fuzz plans). Such a
     week now warns `quality_reduced` and `long_dropped`: "week(s) without a run quality session: every run day of
     the week is a blocked date". No golden plan changes.
+  - A bike plan with a hard ride of the calendar the day before or after a B race failed `no_adjacent_hard`: the
+    bike checks counted the B race's own session as a planned hard ride (the A race's was skipped). The B race
+    is now the athlete's session there too, still a hard day no planned hard ride may touch. No golden plan
+    changes.
 
 ## [1.1.3] - 2026-11-29
 

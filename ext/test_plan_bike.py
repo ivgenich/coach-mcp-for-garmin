@@ -602,5 +602,28 @@ class EventLongRideLeavesRoom(unittest.TestCase):
                 self.assertLess(w["sports"]["bike"]["planned_min"], last_normal, w["week"])
 
 
+class BRaceMarkerIsTheAthletes(unittest.TestCase):
+    """Fuzz cluster E: the bike checks skipped the A race's marker session but not a B race's (role b_race), so a
+    hard calendar ride the day before a B race failed no_adjacent_hard, though both sessions are the athlete's and
+    nothing planned is involved: no commit token. The run checks skip both markers. Fictional cyclists."""
+
+    SNAP_H = (6.0,) * 8
+
+    def plan(self, inputs, hours, fixed=()):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [0.0] * 8, list(hours), [0.0] * 8, fixed=tuple(fixed))
+        return pe.build_plan(inputs, snap, what_if_runs=False)
+
+    def test_a_hard_calendar_ride_the_day_before_a_b_race(self):
+        plan = self.plan(pe.PlanInputs(
+            race_date=D(2027, 2, 22), sport="bike", race_distance="custom", distance_m=90000.0, rest_days=(1,),
+            run_days=(0, 2, 3, 4, 5, 6), long_run_day=3, bike_days=(0, 2, 4, 6),
+            b_races=(pe.BRace(D(2027, 1, 8), "bike"),)), (5.0,) * 8,
+            fixed=(pe.FixedSession(D(2027, 1, 7), "bike", hard=True, minutes=60.0),))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        # the B race still counts as a hard day: no planned hard ride the day after it
+        after = [s for w in plan["weeks"] for s in w["sessions"] if s["date"] == "2027-01-09" and s["hard_or_long"]]
+        self.assertEqual(after, [])
+
+
 if __name__ == "__main__":
     unittest.main()
