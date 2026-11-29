@@ -428,7 +428,10 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
 - **Week layout** (`plan_tri.week_layout_candidates`, each week with the previous week's last-day hard sessions
   as fixed on day -1): the long ride first on Saturday (or `long_ride_day`, or `brick_day` in a brick week), then
   on any day; the brick on the long ride's day; the long run (Sunday first), the long swim, then the bike, run
-  and swim quality sessions. Every layout keeps these rules:
+  and swim quality sessions. A long day the athlete gave (`long_ride_day`, `brick_day`, `long_run_day`,
+  `long_swim_day`) holds until no layout fits with it: the last attempt searches every long day, given ones
+  included, before a long session drops (warning `long_day_moved`, with the weeks). Every layout keeps these
+  rules:
   - no session on a rest day or a day its sport isn't allowed;
   - at most 2 sessions a day and one per sport (a brick run counts as the run), calendar sessions included;
   - at most one hard or long session a day (a brick's ride and run count as one), with one exception
@@ -465,10 +468,16 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   Sunday or `long_swim_day`) and its quality sessions are placed before the supporting sports' sessions, which
   yield first: their defaulted quality sessions step down, then their long sessions drop for the week (warning
   `long_dropped`). Only then do the race's own defaulted quality sessions step down, and only after that does
-  its long session take another day. So a marathon with `plan_sports` `run,bike` and the default days keeps the
+  its long session take another day (warning `long_day_moved`). When the race's own long session is on Monday,
+  every attempt first keeps the week's Sunday free of hard sessions for next Monday's long session (a calendar
+  session on day 7), else a supporting long ride on Sunday left next week's long run no day (1.2.0 re-review
+  RR-RUN-3 and MS-4: a run race with rides and `long_run_day` mon failed `no_week_layout` at week 2); the long
+  ride then yields as above. So a marathon with `plan_sports` `run,bike` and the default days keeps the
   runs of the run plan alone (the long run Sunday, the quality runs Tuesday and Thursday) and rides easy; the
   long ride comes back in the weeks with room (a deload's one quality run leaves a day for it). In a week with calendar sessions where nothing fits, the layout drops one long session
-  (swim, then run, then bike; then all of them; warning `long_dropped`). Otherwise the plan fails plainly with
+  (swim, then run, then bike; then all of them; warning `long_dropped`); a triathlon week does the same when no
+  layout fits on its days at all (three days a week with a brick), unless the athlete gave a quality count.
+  Otherwise the plan fails plainly with
   `no_week_layout` and the session that could not be placed. The search stops after 20,000 placements; for 7
   days, 3 sports and up to 2 quality sessions each the worst case tries 499 placements (about 8 ms on a laptop;
   a test fails it above 50 ms).

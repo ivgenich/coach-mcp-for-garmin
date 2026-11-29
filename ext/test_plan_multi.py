@@ -857,5 +857,56 @@ class ReviewRepros120(unittest.TestCase):
         self.assertEqual(pt.plan_inputs(today, "2027-06-27", quality_per_week=2), pt.plan_inputs(today, "2027-06-27"))
 
 
+
+class ReReviewRepros120(unittest.TestCase):
+    """The 1.2.0 re-review's multisport findings, each on a fixed case (CI: a handful of builds)."""
+
+    SNAP = pm.sample_snapshot(D(2026, 11, 25), [20] * 8, [3] * 8, [2000] * 8)
+
+    def test_a_monday_long_run_beside_rides_keeps_its_day(self):
+        # RR-RUN-3 / MS-4: a run race with rides and long_run_day mon failed no_week_layout at week 2 (the
+        # supporting long ride drifted to Sunday, the day before next week's pinned long run). Now this week's
+        # Sunday stays clear for next Monday's long run; the long ride yields (long_dropped) when no other day fits
+        for dist, sports, rest in (("10k", ("run", "bike"), ()), ("marathon", ("run", "bike", "swim"), (3,))):
+            with self.subTest(dist=dist, sports=sports, rest=rest):
+                inputs = pe.PlanInputs(race_date=D(2027, 6, 9), race_distance=dist, rest_days=rest, long_run_day=0,
+                                       run_days=tuple(d for d in range(7) if d not in rest), plan_sports=sports)
+                plan = pe.build_plan(inputs, self.SNAP, what_if_runs=False)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                longs = [s for s in sessions(plan) if s["role"] == "long" and _sport(s) == "run"]
+                self.assertTrue(longs)
+                self.assertEqual({s["weekday"] for s in longs}, {"mon"})
+
+    def test_the_race_long_session_takes_another_day_before_the_plan_fails(self):
+        # the documented fallback: a hard club ride on the Sunday before week 1 leaves its Monday no long run, so
+        # that week's long run takes another day (warning long_day_moved), never Sunday (next Monday's), and
+        # the weeks after keep Monday; before, the plan failed no_week_layout
+        snap = dataclasses.replace(self.SNAP, fixed=(pe.FixedSession(D(2026, 11, 29), "bike", hard=True,
+                                                                     minutes=120.0),))
+        inputs = pe.PlanInputs(race_date=D(2027, 6, 9), race_distance="10k", long_run_day=0, rest_days=(),
+                               run_days=tuple(range(7)), plan_sports=("run", "bike"))
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        longs = {s["date"]: s["weekday"] for s in sessions(plan) if s["role"] == "long" and _sport(s) == "run"}
+        week1 = [day for day in longs if "2026-11-30" <= day <= "2026-12-06"]
+        self.assertEqual(len(week1), 1)
+        self.assertNotIn(longs[week1[0]], ("mon", "sun"))
+        self.assertEqual({d for day, d in longs.items() if day > "2026-12-06"}, {"mon"})
+        moved = [w for w in plan["warnings"] if w["id"] == "long_day_moved"]
+        self.assertEqual([w["dates"] for w in moved], [["2026-11-30"]])
+
+    def test_a_three_day_triathlon_with_a_saturday_brick_builds(self):
+        # RR-RUN-3: Tuesday, Friday and Saturday with brick_day sat failed "no day fits the long swim" once the long
+        # pair became one-way: the brick week now takes the long ride (and brick) on another day, the long run
+        # the day after it
+        snap = pm.sample_snapshot(D(2026, 11, 27), [25] * 8, [4] * 8, [3000] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 6, 12), sport="tri", race_distance="olympic", tri_preset="olympic",
+                               run_days=(1, 4, 5), rest_days=(0, 2, 3, 6), brick_day=5)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertIn("long_day_moved", {w["id"] for w in plan["warnings"]})
+        self.assertTrue(any(s["key"].endswith("-brick") for s in sessions(plan)))
+
+
 if __name__ == "__main__":
     unittest.main()
