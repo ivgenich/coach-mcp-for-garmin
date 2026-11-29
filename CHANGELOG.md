@@ -358,6 +358,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     swim days placing one 1600 m long swim a week) failed the swim `growth_cap` check with no warning that said
     why (no commit token). Such a normal week now warns `volume_capped`, naming the swim days the other sessions
     take. The one-swim weeks themselves are as before; another swim day leaves room.
+  - A bike week whose open long-ride days all sat next to a hard or long day (a long run on the calendar the
+    day before Saturday, with `bike_days` tue,thu,sat) planned no long ride and no quality ride with no warning
+    but `volume_capped`. It now says `long_dropped` (and `q1_dropped` when the quality ride has no day either),
+    as a week with no open long-ride day did. No golden plan has such a week.
 
 ## [1.1.3] - 2026-11-29
 

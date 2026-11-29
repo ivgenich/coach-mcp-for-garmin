@@ -1030,6 +1030,16 @@ class AppTest120(unittest.TestCase):
             if w["kind"] == "normal" and b["long_min"]:
                 self.assertLessEqual(b["long_min"], max(0.60 * b["target_min"], longest) + 5)
 
+    def test_a_long_ride_with_no_day_is_said(self):
+        # release review RL-5: week 1's Saturday (the long-ride day) is next to the calendar's long run on Friday
+        # and the other long-day options are no ride days, so every long-ride attempt failed and place_week fell
+        # through to no long ride, no quality ride and no warning
+        plan = self.bike_plan()
+        week = next(w for w in plan["weeks"] if w["week"] == 1)
+        self.assertIsNone(week["sports"]["bike"]["long_min"])
+        dated = {x["id"] for x in plan["warnings"] if week["start"] in x["dates"]}
+        self.assertIn("long_dropped", dated)
+
     def test_three_ride_days_full_of_hard_rides_say_so(self):
         plan = self.bike_plan()
         capped = [w for w in plan["warnings"] if w["id"] == "volume_capped" and "every ride day" in w["detail"]]

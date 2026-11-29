@@ -472,13 +472,15 @@ def place_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date], quality: Seq
                 attempts.append((alt, qs[:1], moved(alt) + ["q2_dropped"]))
         for alt in long_opts:
             attempts.append((alt, [], moved(alt) + (["q1_dropped"] if qs else [])))
-    if not want_long or not long_opts:
-        drop = ["long_dropped"] if want_long else []
-        attempts.append((None, qs, drop))
+    # without the long ride (a week without one: long_opts is [None] above): when no long day was open, and
+    # (release review RL-5) when every open one failed the spacing too, so a long ride that has no day is always
+    # said (before, it fell through to no long or quality ride and no word)
+    if want_long:
+        attempts.append((None, qs, ["long_dropped"]))
         if len(qs) > 1:
-            attempts.append((None, qs[:1], drop + ["q2_dropped"]))
+            attempts.append((None, qs[:1], ["long_dropped", "q2_dropped"]))
         if qs:
-            attempts.append((None, [], drop + ["q1_dropped"]))
+            attempts.append((None, [], ["long_dropped", "q1_dropped"]))
     for long_day, kinds, why in attempts:
         placed = try_place(long_day, kinds)
         if placed is None:
