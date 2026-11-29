@@ -221,9 +221,6 @@ class MultisportProperties(unittest.TestCase):
                                          data.draw(st.sampled_from(pe.B_RACE_KINDS)))
                                 for _ in range(data.draw(st.integers(0, 2)))}, key=lambda b: b.date))
         assume(len({b.date for b in b_races}) == len(b_races))
-        # a case whose plan without B races already fails a rule is not this test's (the week-0 acwr_cap of a
-        # swim placed the day after today, found by this test on the 1.2 base: a planner matter, not the B races')
-        assume(multi_build(inputs, snap)["invariants"]["ok"])
         inputs = dataclasses.replace(inputs, b_races=b_races)
         base = multi_build(inputs, snap)
         self.assertTrue(base["invariants"]["ok"], base["invariants"]["failed"])
