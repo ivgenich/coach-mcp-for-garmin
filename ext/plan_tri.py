@@ -362,7 +362,10 @@ class WeekSpec:
     fixed: calendar sessions; those on the day before or after the week count only toward the spacing.
     long_pair: the long ride (with its brick when the brick is on the long ride's day) and the long run may be on
     adjacent days, a triathlon's weekend (Saturday's long ride, Sunday's long run): the one exception to D5 and
-    the brick rule, never for a quality session, a brick on a day of its own or a calendar session."""
+    the brick rule, never for a quality session, a brick on a day of its own or a calendar session. first: the
+    sport whose long session and quality sessions the search places before the other sports' (another plan of
+    several sports: the race's own sport); None: the long ride, long run and long swim, then the bike, run and
+    swim quality sessions."""
     week_start: dt.date
     sports: Tuple[str, ...]
     quality: Mapping[str, int] = dataclasses.field(default_factory=dict)
@@ -374,6 +377,7 @@ class WeekSpec:
     allowed_days: Mapping[str, Tuple[int, ...]] = dataclasses.field(default_factory=dict)
     fixed: Tuple[FixedSession, ...] = ()
     long_pair: bool = False
+    first: Optional[str] = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -447,6 +451,8 @@ def _validate_spec(spec: WeekSpec) -> None:
         raise ValueError("plan_tri: brick_day is a weekday 0-6")
     if spec.brick and not {"bike", "run"} <= set(spec.sports):
         raise ValueError("plan_tri: a brick needs bike and run planned")
+    if spec.first is not None and spec.first not in spec.sports:
+        raise ValueError("plan_tri: first must be a planned sport")
     for f in spec.fixed:
         if f.sport not in TRI_SPORTS + ("other",):
             raise ValueError("plan_tri: a fixed session's sport is swim, bike, run or other")
@@ -500,9 +506,11 @@ class _Item:
 def _items(spec: WeekSpec) -> List[_Item]:
     """The sessions to place, in the search's fixed order: the long ride (with the brick when the brick has no
     day of its own), the brick on its own day, the long run, the long swim, then the quality sessions of bike,
-    run and swim."""
+    run and swim; with `first`, that sport's long session and quality sessions first, then the others' in that
+    order."""
     longs = spec.sports if spec.long_sports is None else spec.long_sports
     items: List[_Item] = []
+    lead = (spec.first,) if spec.first is not None else ()
 
     def long_days(sport: str) -> Tuple[int, ...]:
         if sport in spec.long_day:
@@ -521,7 +529,14 @@ def _items(spec: WeekSpec) -> List[_Item]:
     for sport in ("run", "swim"):
         if sport in longs:
             items.append(_Item(sport, "long", long_days(sport)))
-    for sport in ("bike", "run", "swim"):
+    later: List[_Item] = []
+    if lead:   # the first sport's long session and quality sessions, then the others' long sessions
+        later = [it for it in items if it.sport not in lead]
+        items = [it for it in items if it.sport in lead]
+    for sport in lead + tuple(x for x in ("bike", "run", "swim") if x not in lead):
+        if sport not in lead and later:
+            items += later
+            later = []
         prev = -1
         for _ in range(int(spec.quality.get(sport, 0))):
             items.append(_Item(sport, "quality", tuple(_WEEK), after=prev))

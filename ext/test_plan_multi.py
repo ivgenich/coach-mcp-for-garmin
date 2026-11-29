@@ -659,10 +659,15 @@ class MultisportWhatIf(unittest.TestCase):
         self.assertEqual(names[:2], ["goal_minus_5min", "goal_plus_5min"])
         self.assertIn("bike_quality_0", names)
         self.assertIn("quality_per_week_1", names)
-        # 2 quality runs, 2 quality rides and 2 long sessions fit no week (one hard day apart): left out
-        self.assertNotIn("bike_quality_2", names)
-        with self.assertRaises(pe.PlanError):
-            _build(dataclasses.replace(RUN_BIKE, bike_quality=2))
+        # 2 quality runs, 2 quality rides and 2 long sessions fit no week (one hard day apart): the given count
+        # stays, the supporting ride's long session yields, then the race's defaulted quality runs step down
+        self.assertIn("bike_quality_2", names)
+        two = _build(dataclasses.replace(RUN_BIKE, bike_quality=2))
+        self.assertTrue(two["invariants"]["ok"], two["invariants"]["failed"])
+        dropped = {(w["id"], w["detail"].split(" session")[0].split()[-1]) for w in two["warnings"]
+                   if w["id"] in ("long_dropped", "quality_reduced")}
+        self.assertEqual(dropped, {("long_dropped", "bike"), ("quality_reduced", "quality")})
+        self.assertIn("one run quality", next(w["detail"] for w in two["warnings"] if w["id"] == "quality_reduced"))
         self.assertTrue(all(v["invariants_ok"] for v in plan["what_if"]))
         self.assertEqual(plan["what_if"][0]["goal_time"], "1:40:00")
 
@@ -691,6 +696,42 @@ class ReviewRepros120(unittest.TestCase):
                 self.assertEqual(pe.plan_answer(plan)["race"]["legs_km"], [x / 1000.0 for x in legs])
         inputs = pt.plan_inputs(D(2026, 11, 25), "2027-05-16", sport="tri", legs="1,18,4")
         self.assertEqual(inputs.legs_m, (1000.0, 18000.0, 4000.0))
+
+    def test_a_run_race_with_rides_keeps_its_quality_runs_and_sunday_long_run(self):
+        # F1: the race's own sport keeps its quality sessions and long-run day; the supporting rides yield first
+        # (their quality ride steps down, then the long ride drops). Before: the long ride took Saturday, the long
+        # run went to Tuesday and every quality run was cut before the ride's one session.
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40, 42, 38, 44, 40, 45, 42, 44], [2] * 8, [0] * 8)
+        hard = ("threshold", "intervals", "mp", "race_pace")
+
+        def runs(plan):
+            out = [(s["date"], s["role"]) for s in sessions(plan) if s.get("sport", "run") == "run"
+                   and (s["role"] in hard or s["role"] == "long")]
+            return out, {D.fromisoformat(d).weekday() for d, role in out if role == "long"}
+
+        for dist, rest in (("marathon", (0, 4)), ("half", (0, 4)), ("10k", (0, 4)), ("marathon", (0,)),
+                           ("half", (1, 4))):
+            with self.subTest(race=dist, rest=rest):
+                days = tuple(d for d in range(7) if d not in rest)
+                alone = pe.PlanInputs(race_date=D(2027, 4, 18), race_distance=dist, rest_days=rest, run_days=days)
+                both = dataclasses.replace(alone, plan_sports=("run", "bike"))
+                a = pe.plan_answer(pe.build_plan(alone, snap, what_if_runs=False))
+                b = pe.plan_answer(pe.build_plan(both, snap, what_if_runs=False))
+                self.assertTrue(b["invariants"]["ok"], b["invariants"]["failed"])
+                self.assertEqual(runs(b), runs(a))
+                self.assertEqual(runs(b)[1], {6})
+                self.assertTrue(any(w["id"] == "long_dropped" and "long bike" in w["detail"] for w in b["warnings"]))
+        # a bike race with runs: the same for the rides
+        bike = pe.PlanInputs(race_date=D(2027, 4, 18), sport="bike", race_distance="custom", distance_m=160000.0)
+        a = pe.plan_answer(pe.build_plan(bike, snap, what_if_runs=False))
+        b = pe.plan_answer(pe.build_plan(dataclasses.replace(bike, plan_sports=("bike", "run")), snap,
+                                         what_if_runs=False))
+
+        def rides(plan):
+            return [(s["date"], s["role"]) for s in sessions(plan) if s.get("sport") == "bike" and s["hard_or_long"]]
+
+        self.assertTrue(b["invariants"]["ok"], b["invariants"]["failed"])
+        self.assertEqual(rides(b), rides(a))
 
 
 if __name__ == "__main__":

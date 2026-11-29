@@ -238,6 +238,18 @@ class Layout(unittest.TestCase):
         layout = self.check(tri.WeekSpec(W, ("run",), quality={"run": 2}))
         self.assertEqual((layout.long_days["run"], layout.quality_days["run"]), (SUN, (MON, WED)))
 
+    def test_first_places_one_sport_before_the_others(self):
+        # a run race with rides: the run's long session and quality sessions take their days first
+        spec = tri.WeekSpec(W, ("bike", "run"), quality={"run": 1}, rest_days=(MON, FRI), first="run")
+        layout = self.check(spec)
+        self.assertEqual(dict(layout.long_days), {"run": SUN, "bike": THU})
+        self.assertEqual(dict(layout.quality_days), {"run": (TUE,)})
+        plain = self.check(dataclasses.replace(spec, first=None))   # the long ride takes Saturday first
+        self.assertEqual((dict(plain.long_days), dict(plain.quality_days)), ({"bike": SAT, "run": TUE},
+                                                                             {"run": (THU,)}))
+        with self.assertRaises(ValueError):
+            tri.week_layout_candidates(dataclasses.replace(spec, first="swim"))
+
     def test_swims_only_against_swims(self):
         layout = self.check(tri.WeekSpec(W, ("swim", "run"), quality={"swim": 2, "run": 2},
                                          long_day={"run": SUN}))

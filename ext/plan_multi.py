@@ -1531,6 +1531,7 @@ class MultiLayout:
         self.reduced: Dict[str, List[str]] = {}
         self.long_dropped: Dict[str, List[str]] = {}
         self.b_long_dropped: Dict[str, List[str]] = {}   # 1.2: the same in a B race's weeks
+        self.support_long_dropped: Dict[str, List[str]] = {}   # a supporting sport's long session yielded
         self.reserved: Dict[dt.date, Set[str]] = {}
         self.taken: Dict[dt.date, Dict[str, int]] = {}
         self.done: Set[str] = set()
@@ -1578,8 +1579,8 @@ class MultiLayout:
             kind = self.week_of(s, w).kind
             if kind == "b_race":
                 n = 0
-            elif kind != "normal":
-                n = min(1, n)
+            elif kind != "normal" and not (kind == "taper" and s == self.inputs.sport):
+                n = min(1, n)   # the race's own sport (not a triathlon) keeps its count in the taper, as alone
             if brick and s == "run" and _defaulted(self.inputs)["run"]:
                 n = min(n, int(MULTI_RULES["brick_week_run_quality"]))
             q[s] = min(n, int(plan_tri.RULES["triathlon"]["layout"]["max_quality_per_sport"]))
@@ -1629,24 +1630,44 @@ class MultiLayout:
             week_start=w.start, sports=self.sports, quality={s: n for s, n in q.items() if n and allowed[s]},
             long_sports=longs, long_day=long_day, brick=brick and "bike" in longs and "run" in longs,
             rest_days=tuple(i.rest_days), allowed_days={s: allowed[s] for s in self.sports}, fixed=tuple(fixed),
-            long_pair=i.sport == "tri")
+            long_pair=i.sport == "tri", first=None if i.sport == "tri" else i.sport)
 
     def _search(self, w: pe.Week, brick: bool, prev_hard: Tuple[plan_tri.FixedSession, ...]
                 ) -> Tuple[plan_tri.WeekLayout, Dict[str, int]]:
-        """The week's layout: first with the long ride on its preferred day (Saturday, unless long_ride_day or
-        brick_day sets one), then with every long day searched. Each tries the quality counts from the most
-        sessions down: the defaults' counts step down, the fewest sessions fewer first and, among as few, in the
-        MULTI_RULES ladder's order (swim, run, bike); a quality count the athlete gave never changes. In a week
-        with calendar sessions, then without one long session (the ladder's order), then without any. Nothing
-        fits: PlanError no_week_layout and the reason."""
-        defaulted = _defaulted(self.inputs)
+        """The week's layout. A triathlon: first with the long ride on its preferred day (Saturday, unless
+        long_ride_day or brick_day sets one), then with every long day searched. Each tries the quality counts
+        from the most sessions down: the defaults' counts step down, the fewest sessions fewer first and, among
+        as few, in the MULTI_RULES ladder's order (swim, run, bike); a quality count the athlete gave never
+        changes. In a week with calendar sessions, then without one long session (the ladder's order), then
+        without any.
+
+        Another plan of several sports (a run race with rides): the race's own sport comes first. Its long
+        session on its preferred day (the long run Sunday or long_run_day, the long ride Saturday or
+        long_ride_day, the long swim Sunday or long_swim_day) and its quality sessions are kept while the
+        supporting sports yield: their defaulted quality sessions step down, then their long sessions drop
+        (warning long_dropped); only then the race's own sport steps down (last in the ladder) and its long
+        session takes any day.
+
+        Nothing fits: PlanError no_week_layout and the reason."""
+        i = self.inputs
+        defaulted = _defaulted(i)
         base = self._counts(w, brick)
-        ladder = [s for s in MULTI_RULES["ladder"] if defaulted.get(s) and base.get(s, 0) > 0]
-        cuts = sorted(itertools.product(*[range(base[s] + 1) for s in ladder]),
-                      key=lambda c: (sum(c), tuple(-x for x in c)))
+        tri = i.sport == "tri"
+        order = [s for s in MULTI_RULES["ladder"] if tri or s != i.sport] + ([] if tri else [i.sport])
+        ladder = [s for s in order if defaulted.get(s) and base.get(s, 0) > 0]
+        race_at = ladder.index(i.sport) if not tri and i.sport in ladder else None
+
+        def cut_key(c: Tuple[int, ...]) -> Tuple[int, ...]:
+            race_cut = c[race_at] if race_at is not None else 0
+            return (race_cut, sum(c), *(-x for x in c))
+
+        cuts = sorted(itertools.product(*[range(base[s] + 1) for s in ladder]), key=cut_key)
         pins: List[Dict[str, int]] = []
-        if "bike" in self.sports:
-            pins.append({"bike": DEFAULT_LONG_RIDE_DAY})
+        if tri:
+            if "bike" in self.sports:
+                pins.append({"bike": DEFAULT_LONG_RIDE_DAY})
+        else:
+            pins.append({i.sport: self._preferred_long_day(i.sport)})
         reason = ""
         drops: List[Tuple[str, ...]] = [()]
         shaped = {s for s in self.sports if self.week_of(s, w).kind == "b_race"
@@ -1659,23 +1680,56 @@ class MultiLayout:
         elif any(not f.own and w.start <= f.date <= w.end for f in self.snap.fixed):
             longs = [s for s in MULTI_RULES["ladder"] if s in self.sports]
             drops += [(s,) for s in longs] + [tuple(longs)]
+        support = [s for s in MULTI_RULES["ladder"] if s in self.sports and s != i.sport]
+        yields: List[Tuple[str, ...]] = [()] + [(s,) for s in support] + ([tuple(support)] if len(support) > 1
+                                                                            else [])
+        # (drop, pin, cut, the supporting sports' long sessions the attempt drops beyond `drops`)
+        attempts: List[Tuple[Tuple[str, ...], Dict[str, int], Tuple[int, ...], Tuple[str, ...]]] = []
         for drop in drops:
+            if tri:
+                attempts += [(drop, pin, cut, ()) for pin in pins + [{}] for cut in cuts]
+                continue
+            # the race's own sport: its long session on its day first (as its own planner keeps it), then on any
+            # day; at each, its quality sessions as many as fit only after the supporting sports have yielded
+            # their quality sessions and then their long sessions
             for pin in pins + [{}]:
-                for cut in cuts:
-                    q = dict(base)
-                    for sport, n in zip(ladder, cut):
-                        q[sport] -= n
-                    res = plan_tri.week_layout_candidates(self._spec(w, q, brick, prev_hard, pin, drop))
-                    if res.layout is not None:
-                        for sport, n in zip(ladder, cut):
-                            if n:
-                                self.reduced.setdefault(sport, []).append(w.start.isoformat())
-                        for sport in drop:
-                            (self.b_long_dropped if shaped else self.long_dropped).setdefault(sport, []).append(
-                                w.start.isoformat())
-                        return res.layout, q
-                    reason = reason or str(res.reason)
+                for race_cut in range(base[i.sport] + 1 if race_at is not None else 1):
+                    for gone in yields:
+                        both = tuple(s for s in MULTI_RULES["ladder"] if s in drop or s in gone)
+                        extra = tuple(s for s in gone if s not in drop)
+                        attempts += [(both, pin, cut, extra) for cut in cuts
+                                     if race_at is None or cut[race_at] == race_cut]
+        seen: Set[Tuple[Tuple[str, ...], Tuple[Tuple[str, int], ...], Tuple[int, ...]]] = set()
+        for drop, pin, cut, extra in attempts:
+            mark = (drop, tuple(sorted(pin.items())), cut)
+            if mark in seen:
+                continue
+            seen.add(mark)
+            q = dict(base)
+            for sport, n in zip(ladder, cut):
+                q[sport] -= n
+            res = plan_tri.week_layout_candidates(self._spec(w, q, brick, prev_hard, pin, drop))
+            if res.layout is not None:
+                for sport, n in zip(ladder, cut):
+                    if n:
+                        self.reduced.setdefault(sport, []).append(w.start.isoformat())
+                for sport in drop:
+                    book = (self.support_long_dropped if sport in extra else
+                            self.b_long_dropped if shaped else self.long_dropped)
+                    book.setdefault(sport, []).append(w.start.isoformat())
+                return res.layout, q
+            reason = reason or str(res.reason)
         raise pe.PlanError(f"{reason} (week {w.number}, starting {w.start.isoformat()})")
+
+    def _preferred_long_day(self, sport: str) -> int:
+        """The weekday `sport`'s long session tries first: long_run_day, long_ride_day (else Saturday) or
+        long_swim_day."""
+        i = self.inputs
+        if sport == "run":
+            return i.long_run_day
+        if sport == "bike":
+            return i.long_ride_day if i.long_ride_day is not None else DEFAULT_LONG_RIDE_DAY
+        return i.long_swim_day
 
     def _hard_on(self, layout: plan_tri.WeekLayout, weekday: int, day: dt.date) -> List[plan_tri.FixedSession]:
         out: List[plan_tri.FixedSession] = []
@@ -2387,6 +2441,11 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
             f"{len(days)} B race week(s) without a long {sport} session: no day outside the B race's days fit one "
             f"with one hard session a day and the hard-day spacing")})
+    for sport, days in sorted(layout.support_long_dropped.items()):
+        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+            f"{len(days)} week(s) without a long {sport} session: a supporting sport's long session yields first, "
+            f"so the race's own sport keeps its long session and as many quality sessions as fit (one hard session "
+            f"a day and the hard-day spacing)")})
     for sport, days in sorted(layout.reduced.items()):
         warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
