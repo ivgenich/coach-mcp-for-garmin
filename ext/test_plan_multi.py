@@ -557,7 +557,7 @@ class MultisportOverrides(unittest.TestCase):
             (O("easy", date=D(2027, 12, 14)), "applied", None),   # the day's hard session: the sweet-spot ride
             (O("cap_week_km", week_start=D(2027, 12, 13), m=2500), "applied", None),   # m: the swims
             (O("cap_long", date=D(2027, 12, 19), km=6.0), "applied", None),   # Sunday's long run
-            (O("cap_km", date=D(2027, 12, 15)), "sport_required", None),   # a run and a ride that day
+            (O("cap_km", date=D(2027, 12, 18)), "sport_required", None),   # a run and a ride that day
             (O("cap_week_km", week_start=D(2027, 12, 13)), "sport_required", None),
             (O("rest", date=D(2027, 12, 18), sport="swim"), "no_session_that_day", None),
             (O("move", key="20271219-run", date=D(2027, 12, 18)), "one_run_per_day", None),
@@ -1210,6 +1210,32 @@ class SupportingSportInRaceWeek(unittest.TestCase):
                 roles = pm.QUALITY_OF[other]
                 self.assertFalse([s for s in race["sessions"] if s.get("sport") == other and s["role"] in roles])
                 self.assertTrue([s for s in race["sessions"] if s.get("sport") is None and s["role"] != "race"])
+
+
+class StridesTakeNoHardSlot(unittest.TestCase):
+    """Release review RL-2: a 70.3 with quality_per_week=1 given, whose week 1 has hard calendar sessions on Mon,
+    Wed and Fri, dropped all three long sessions to keep a run quality slot for that week's strides (no hard
+    session; the run planner lays them on any free day). The default count kept the long ride and the long swim.
+    A strides week now takes no hard layout slot. A fictional triathlete."""
+
+    def test_a_given_count_keeps_the_long_sessions_of_a_strides_week(self):
+        mon = D(2026, 11, 30)
+        fixed = [pe.FixedSession(mon + dt.timedelta(days=d), "swim" if d % 2 else "bike", hard=True, minutes=60.0)
+                 for d in (0, 2, 4)]
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40] * 8, [5.0] * 8, [6000] * 8, fixed=fixed)
+        longs = {}
+        for q in (1, None):
+            kw = {} if q is None else {"quality_per_week": q}
+            plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 6, 6), sport="tri", race_distance="70.3",
+                                               tri_preset="70.3", **kw), snap, what_if_runs=False)
+            self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+            w1 = next(w for w in plan["weeks"] if w["start"] == mon.isoformat())
+            run_roles = [s["role"] for s in w1["sessions"] if s.get("sport") is None]
+            self.assertIn("strides", run_roles)   # week 1's run quality is strides
+            self.assertFalse(set(run_roles) & pm.QUALITY_OF["run"])
+            longs[q] = sorted(s.get("sport") or "run" for s in w1["sessions"] if s["role"] == "long")
+        self.assertEqual(longs[1], longs[None])
+        self.assertIn("bike", longs[1])
 
 
 class RunCeilingHeldAtTheStart(unittest.TestCase):

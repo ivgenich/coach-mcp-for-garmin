@@ -404,6 +404,17 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     106-120% FTP, on the Thursday of the A race week: the short quality ride now fits there. A supporting sport
     (not the race's own, outside a triathlon) plans no quality session in the A race week. No golden plan has a
     supporting sport.
+  - A 70.3 with `quality_per_week=1` given whose week 1 the calendar filled dropped its long ride, long run and long
+    swim and planned no ride that week, to keep a run quality slot for that week's strides; the default count kept
+    the long ride and swim. The rides' weeks 2-4 then started from the floor. A week whose run quality is strides
+    only (no hard session) takes no hard slot in the week layout. G13, G14 and G16 change in their base weeks
+    (G13 weeks 1-3, G14 weeks 1 and 3, G16 weeks 1-5): the day freed lets a swim or ride quality session or an
+    easy session move, so fewer weeks plan one swim quality session fewer (G13 15 -> 12, G16 24 -> 19), G14 loses
+    its one `quality_reduced` run week, and G13's base weeks run 3 longer easy runs in place of 4 (the same km).
+    G16's weeks 1 and 2 plan 200 and 300 m more swimming and 0.6 and 2.2 km fewer run km (the acute:chronic cut,
+    `acwr_cut`, now takes them from longer easy runs); the targets are unchanged. G15 changes only in its
+    `quality_per_week_0` what-if variant, whose runs have no quality session at all: its bike peak 445 -> 458 min,
+    the base plan's.
 
 ## [1.1.3] - 2026-11-29
 

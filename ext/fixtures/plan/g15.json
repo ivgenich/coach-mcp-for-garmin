@@ -13470,9 +13470,9 @@
    {
     "by_sport": {
      "bike": {
-      "delta_peak": -15.0,
+      "delta_peak": -2.0,
       "delta_peak_long": 0.0,
-      "peak": 445,
+      "peak": 458,
       "peak_long": 205,
       "unit": "min"
      },

@@ -39,7 +39,7 @@
    },
    "planned_max": {
     "date": "2027-12-10",
-    "ratio": 1.2
+    "ratio": 1.21
    },
    "reason": null,
    "rules": {
@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "d41bd8ddd24fc305f63ceffe7884303e1d347ef18020307e101bc903a5b4036b",
+  "content_hash": "e84f1fae622f198db987def382acb8d807a05a16a4af5990bbefefc6db11d5ec",
   "feasibility": {
    "checks": [
     {
@@ -217,7 +217,7 @@
      "hard_or_long": 26,
      "peak": 28.5,
      "peak_long": 12.5,
-     "sessions": 49,
+     "sessions": 46,
      "unit": "km"
     },
     "swim": {
@@ -235,13 +235,13 @@
   "warnings": [
    {
     "dates": [
-     "2027-11-29",
-     "2027-12-06",
-     "2027-12-13",
      "2027-12-20",
-     "2027-12-27"
+     "2027-12-27",
+     "2028-01-03",
+     "2028-01-10",
+     "2028-01-17"
     ],
-    "detail": "15 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "detail": "12 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
     "id": "quality_reduced"
    },
    {
@@ -503,7 +503,7 @@
     "kind": "normal",
     "long_km": 12.5,
     "phase": "base",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2027-11-30",
@@ -616,13 +616,13 @@
       "date": "2027-12-01",
       "hard_or_long": false,
       "key": "20271201-run",
-      "km": 5.3,
-      "minutes": 34,
+      "km": 8.0,
+      "minutes": 52,
       "pace": "6:15-7:09",
       "role": "strides",
       "steps": [
        {
-        "distance_m": 3800,
+        "distance_m": 6500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -650,13 +650,13 @@
         "type": "repeat"
        }
       ],
-      "structure": "3.8 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "structure": "6.5 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
       "weekday": "wed"
      },
      {
-      "date": "2027-12-01",
+      "date": "2027-12-02",
       "hard_or_long": false,
-      "key": "20271201-bike",
+      "key": "20271202-bike",
       "km": null,
       "minutes": 45,
       "pace": null,
@@ -674,28 +674,6 @@
       ],
       "structure": "45 min easy at 56-75% FTP",
       "target": "56-75% FTP",
-      "weekday": "wed"
-     },
-     {
-      "date": "2027-12-02",
-      "hard_or_long": false,
-      "key": "20271202-run",
-      "km": 5.3,
-      "minutes": 35,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 5300,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "5.3 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -745,13 +723,13 @@
       "date": "2027-12-04",
       "hard_or_long": false,
       "key": "20271204-run",
-      "km": 5.3,
-      "minutes": 35,
+      "km": 8.0,
+      "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 5300,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -760,7 +738,7 @@
         "type": "interval"
        }
       ],
-      "structure": "5.3 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -832,7 +810,7 @@
     "kind": "normal",
     "long_km": 12.5,
     "phase": "base",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2027-12-07",
@@ -945,13 +923,13 @@
       "date": "2027-12-08",
       "hard_or_long": false,
       "key": "20271208-run",
-      "km": 5.3,
-      "minutes": 34,
+      "km": 8.0,
+      "minutes": 52,
       "pace": "6:15-7:09",
       "role": "strides",
       "steps": [
        {
-        "distance_m": 3800,
+        "distance_m": 6500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -979,13 +957,13 @@
         "type": "repeat"
        }
       ],
-      "structure": "3.8 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "structure": "6.5 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
       "weekday": "wed"
      },
      {
-      "date": "2027-12-08",
+      "date": "2027-12-09",
       "hard_or_long": false,
-      "key": "20271208-bike",
+      "key": "20271209-bike",
       "km": null,
       "minutes": 45,
       "pace": null,
@@ -1003,28 +981,6 @@
       ],
       "structure": "45 min easy at 56-75% FTP",
       "target": "56-75% FTP",
-      "weekday": "wed"
-     },
-     {
-      "date": "2027-12-09",
-      "hard_or_long": false,
-      "key": "20271209-run",
-      "km": 5.3,
-      "minutes": 35,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 5300,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "5.3 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -1074,13 +1030,13 @@
       "date": "2027-12-11",
       "hard_or_long": false,
       "key": "20271211-run",
-      "km": 5.3,
-      "minutes": 35,
+      "km": 8.0,
+      "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 5300,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -1089,7 +1045,7 @@
         "type": "interval"
        }
       ],
-      "structure": "5.3 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -1161,7 +1117,7 @@
     "kind": "normal",
     "long_km": 12.5,
     "phase": "base",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2027-12-14",
@@ -1274,13 +1230,13 @@
       "date": "2027-12-15",
       "hard_or_long": false,
       "key": "20271215-run",
-      "km": 5.3,
-      "minutes": 34,
+      "km": 8.0,
+      "minutes": 52,
       "pace": "6:15-7:09",
       "role": "strides",
       "steps": [
        {
-        "distance_m": 3800,
+        "distance_m": 6500,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -1308,13 +1264,13 @@
         "type": "repeat"
        }
       ],
-      "structure": "3.8 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "structure": "6.5 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
       "weekday": "wed"
      },
      {
-      "date": "2027-12-15",
+      "date": "2027-12-16",
       "hard_or_long": false,
-      "key": "20271215-bike",
+      "key": "20271216-bike",
       "km": null,
       "minutes": 45,
       "pace": null,
@@ -1332,28 +1288,6 @@
       ],
       "structure": "45 min easy at 56-75% FTP",
       "target": "56-75% FTP",
-      "weekday": "wed"
-     },
-     {
-      "date": "2027-12-16",
-      "hard_or_long": false,
-      "key": "20271216-run",
-      "km": 5.3,
-      "minutes": 35,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 5300,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "5.3 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -1403,13 +1337,13 @@
       "date": "2027-12-18",
       "hard_or_long": false,
       "key": "20271218-run",
-      "km": 5.3,
-      "minutes": 35,
+      "km": 8.0,
+      "minutes": 53,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 5300,
+        "distance_m": 8000,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -1418,7 +1352,7 @@
         "type": "interval"
        }
       ],
-      "structure": "5.3 km easy at 6:15-7:09/km",
+      "structure": "8.0 km easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -4991,9 +4925,9 @@
    {
     "by_sport": {
      "bike": {
-      "delta_peak": -5.0,
+      "delta_peak": -1.0,
       "delta_peak_long": 0.0,
-      "peak": 220,
+      "peak": 224,
       "peak_long": 120,
       "unit": "min"
      },

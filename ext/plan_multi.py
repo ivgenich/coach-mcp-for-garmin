@@ -1704,8 +1704,11 @@ class MultiLayout:
                  quality: Mapping[str, int], preset_name: Optional[str], opens_after: dt.date,
                  no_long: Iterable[str] = (), sport_weeks: Optional[Mapping[str, Sequence[pe.Week]]] = None,
                  windows: Optional[Mapping[str, Sequence[pe.BWindow]]] = None,
-                 b_races: Sequence[pe.BRace] = ()) -> None:
+                 b_races: Sequence[pe.BRace] = (), soft_weeks: Optional[Mapping[str, Iterable[dt.date]]] = None
+                 ) -> None:
         self.inputs = inputs
+        # the weeks whose quality kinds for a sport are no hard session (a run base week's strides): no hard slot
+        self.soft_weeks: Dict[str, Set[dt.date]] = {s: set(ds) for s, ds in (soft_weeks or {}).items()}
         self.sport_weeks: Dict[str, Dict[dt.date, pe.Week]] = {
             s: {w.start: w for w in ws} for s, ws in (sport_weeks or {}).items()}
         self.windows: Dict[str, List[pe.BWindow]] = {s: list(ws) for s, ws in (windows or {}).items()}
@@ -1791,6 +1794,11 @@ class MultiLayout:
             n = int(self.quality.get(s, 0))
             kind = self.week_of(s, w).kind
             if kind == "b_race":
+                n = 0
+            elif w.start in self.soft_weeks.get(s, ()):
+                # release review RL-2: a week whose quality is strides only takes no hard layout slot (the run
+                # planner lays the strides on any free day); a count the athlete gave kept that slot and dropped
+                # every long session of a 70.3's week 1 instead
                 n = 0
             elif kind == "race" and self.inputs.sport != "tri" and s != self.inputs.sport:
                 # release review RL-1: a supporting sport plans no quality session in the A race week (a half
@@ -2676,6 +2684,18 @@ def _run_snapshot(snap: pe.Snapshot, rules: Mapping[str, Any], warnings: List[Di
     return dataclasses.replace(snap, week_m=tuple([pe.Meters(start)] * n))
 
 
+def _soft_run_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[str, int],
+                    rules: Mapping[str, Any], first: Optional[dt.date]) -> Set[dt.date]:
+    """The weeks whose run quality kinds (pe.assign_quality on the run planner's own grid, as _build_core does)
+    hold no hard session: strides only, or none."""
+    run_inputs = sub_inputs(inputs, "run", quality)
+    run_rules = _run_rules(rules)
+    ctx = pe.context(run_inputs, _run_snapshot(snap, run_rules, []), run_rules)
+    weeks, _windows, _warnings = pe.skeleton(run_inputs, snap.today, run_rules, first=first)
+    pe.assign_quality(weeks, ctx)
+    return {w.start for w in weeks if not any(pe.hard_quality(q) for q in w.quality)}
+
+
 def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanInputs, snap: pe.Snapshot,
               rules: Mapping[str, Any]) -> None:
     """The run days the rides and swims leave for easy runs (MultiLayout.run_need), from the run planner's own
@@ -2719,9 +2739,11 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         if min(float(sub.race_m) * float(sr["long_of_race"]), float(sr["long_max_m"]),
                float(sub.max_long_swim_m)) < float(sr["long_min_m"]):
             no_long.append("swim")
+    soft = ({"run": _soft_run_weeks(inputs, snap, quality, rules, first if anchored else None)}
+            if "run" in inputs.sports and len(inputs.sports) > 1 else {})
     layout = MultiLayout(inputs, snap, grid, quality, preset_name, opens_after, no_long, sport_weeks=sport_weeks,
                          windows={s: pe.windows_for(windows, s) for s in inputs.sports},
-                         b_races=[bw.race for bw in windows])
+                         b_races=[bw.race for bw in windows], soft_weeks=soft)
     warnings: List[Dict[str, Any]] = list(sk_warn)
     assumptions: List[Dict[str, Any]] = []
     if preset_name is not None:

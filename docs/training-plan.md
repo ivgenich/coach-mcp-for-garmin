@@ -505,7 +505,11 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   sport takes the taper week's quality sessions as it would alone (every other week that is not a normal one
   plans at most one quality session per sport, and a supporting sport none in the A race week: before the 1.2.0
   release review a half with rides got its only quality ride of the plan, 3 x 3 min at 106-120% FTP, three days
-  before the race). A count the athlete gave never changes: if it does not fit, the
+  before the race). A run week whose quality kinds hold no hard session (a base week's strides, which the run
+  planner lays on any free day) takes no run quality slot in the layout, whether the count was given or
+  defaulted: before the 1.2.0 release review a 70.3 with `quality_per_week=1` given and a full calendar in week 1
+  dropped its long ride, long run and long swim to keep that slot, where the default kept the long ride and swim.
+  A count the athlete gave never changes: if it does not fit, the
   plan fails with `no_week_layout`. That holds for a count equal to a sport-alone default too (1.2.0 review F5):
   `quality_per_week=2` or `swim_quality=2` given to `plan_assess` or `plan_preview` is recorded in the inputs as
   `quality_given` (the sports whose count was given, echoed only when not empty) and kept; before, it read as
