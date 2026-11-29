@@ -549,8 +549,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     is open, outside a B window and not next to another hard swim; the quality swims on open days, earliest first,
     not next to a hard swim and at least last_quality_days_before_race before the race; easy swims on the other
     days. The week's volume is split evenly over its swims (the long one at its target), each at least
-    session_min_m (fewer swims in a small week: the easy ones go first) and at most easy_cap_m(ctx, longest) (the
-    rest is not placed: warning volume_capped when the week ends short of its target). (volume counted as placed
+    session_min_m (fewer swims in a small week: the easy ones go first) and at most week_cap_m(ctx, long target,
+    longest) (the rest is not placed: warning volume_capped when the week ends short of its target). (volume counted as placed
     with the blocked days' share, sessions, long swim metres) for assign_targets_for."""
     sr = swim_rules(ctx.rules)
     sw = w.volumes[SPORT]
@@ -631,11 +631,16 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         plan[d] = "easy"
     n_other = sum(1 for r in plan.values() if r != "long")
     each = others / n_other if n_other else 0.0
-    # Few swim days: no swim longer than the plan's long swim may be (easy_cap_m); the rest is not placed, and the
-    # quality swims' dose caps are shares of the metres the week can hold instead of its target.
-    top = easy_cap_m(ctx, longest)
+    # Few swim days: no swim longer than the plan's long swim may be (easy_cap_m) nor, in a week with a long swim,
+    # than that long swim unless a recent swim was longer (week_cap_m); the rest is not placed, and the quality
+    # swims' dose caps are shares of the metres the week can hold instead of its target. What only the week's long
+    # swim holds back (`withheld`) counts as placed for the chain, as a blocked day's share does: the long swim's
+    # step limits the other swims, not the weeks after (else a week of two swim days shrank every week after it).
+    wide = easy_cap_m(ctx, longest)
+    top = week_cap_m(ctx, long_m, longest) if long_day is not None else wide
     dose_of = float(sw.target)
     capped = each > top + EPS
+    withheld = max(0.0, min(each, wide) - top) * n_other if capped else 0.0
     if capped:
         each = top
         dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + each * n_other)
@@ -667,10 +672,12 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost
     n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
     if capped and got < float(sw.target) - 100.0 * max(1, n_got):   # short of the target beyond the rounding
+        why = ("the week's long swim, the long-swim cap or the longest recent swim" if withheld > 0 else
+               "the long-swim cap or the longest recent swim")
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
-                             "detail": f"week {w.number}: swims stop at {int(top)} m (the long-swim cap or the "
-                                       f"longest recent swim), so the week ends below its target"})
-    return got, n_got, placed_long
+                             "detail": f"week {w.number}: swims stop at {int(top)} m ({why}), so the week ends "
+                                       f"below its target"})
+    return got + withheld, n_got, placed_long
 
 
 def _keep_easy_share(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], each: float,
@@ -1056,6 +1063,16 @@ def easy_cap_m(ctx: pe.Context, longest: float = 0.0) -> float:
     and at least long_min_m. Without it a week with few swim days put its metres into one easy swim longer than
     any recent swim and up to three times the long swim (review 1.2.0 F2)."""
     return max(long_cap_m(ctx), float(longest), float(swim_rules(ctx.rules)["long_min_m"]))
+
+
+def week_cap_m(ctx: pe.Context, long_m: float, longest: float = 0.0) -> float:
+    """The longest easy, technique or quality swim of a week whose long swim's target is `long_m`: easy_cap_m, but
+    no longer than the week's long swim or the longest recent swim, whichever is longer (at least long_min_m). A
+    swimmer with no longer recent swim gets no other swim beyond the week's long swim, so the long swim's steps
+    (long_step_m a week) hold for every swim; a strong swimmer whose recent swims were longer keeps them (review
+    1.2.0 MS-5: a novice full-distance triathlete got a 4100 m threshold swim beside a 2800 m long swim)."""
+    floor = max(float(long_m), float(longest), float(swim_rules(ctx.rules)["long_min_m"]))
+    return min(easy_cap_m(ctx, longest), floor)
 
 
 def _history_weeks(history: Optional[Mapping[str, Any]], today: dt.date

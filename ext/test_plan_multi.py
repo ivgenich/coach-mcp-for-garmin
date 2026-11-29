@@ -935,6 +935,25 @@ class ReReviewRepros120(unittest.TestCase):
         self.assertEqual(pm._long_pairs(given, [run, ride], {}), {(fri, sat)})
         self.assertEqual(pm._long_pairs(dataclasses.replace(given, long_ride_day=None), [run, ride], {}), set())
 
+    def test_no_swim_of_a_new_swimmer_is_longer_than_the_week_long_swim(self):
+        # MS-5: a full-distance triathlete with no swim history got a 4100 m threshold swim (98 min) beside a
+        # 2800 m long swim (the cap was the long-swim cap, 4180 m). A swimmer with no longer recent swim now gets
+        # no other swim beyond the week's long swim; the week's metres held back count as placed for the chain
+        snap = pm.sample_snapshot(D(2026, 11, 25), [15] * 8, [2] * 8, [0] * 8, loads=False)
+        inputs = pe.PlanInputs(race_date=D(2027, 6, 27), sport="tri", race_distance="full", tri_preset="full",
+                               rest_days=(6,), run_days=(0, 1, 2, 3, 4, 5))
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        longest = 0
+        for w in plan["weeks"]:
+            swims = [s for s in w["sessions"] if _sport(s) == "swim" and s["role"] != "race"]
+            long_m = max((s["m"] for s in swims if s["role"] == "long"), default=0)
+            longest = max(longest, long_m)
+            if long_m:
+                self.assertLessEqual(max((s["m"] for s in swims if s["role"] != "long"), default=0), long_m,
+                                     w["start"])
+        self.assertGreaterEqual(longest, 3000)   # the long swims still grow to the peak (no collapse)
+
 
 if __name__ == "__main__":
     unittest.main()

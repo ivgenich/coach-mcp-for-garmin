@@ -254,10 +254,16 @@ byte for byte the same).
   0-2 quality swims a week, default 2). Every swim is at least 1200 m with a warm-up and a cool-down. The
   week's metres are split evenly over its other swims (the long one at its target), but no easy, technique or
   quality swim is longer than the long-swim cap (the race distance x 1.1, 4200 m and `max_long_swim_m`) or the
-  longest swim of the last 8 weeks, whichever is longer, and at least 1500 m, as easy runs stop at their limit:
-  with few swim days (a plan of several sports, a blocked day) the rest is not placed, and the week ends below
-  its target (warning `volume_capped`; its quality swims' dose caps are then shares of the metres it holds),
-  instead of one easy swim of up to three times the long swim:
+  longest swim of the last 8 weeks, whichever is longer, and at least 1500 m, as easy runs stop at their limit.
+  In a week with a long swim, none is longer than that long swim either, unless the longest swim of the last 8
+  weeks was longer (at least 1500 m): a swimmer with no longer recent swim never gets an easy or quality swim
+  beyond the week's long swim, so the long swim's step (400 m a week) holds for every swim (1.2.0 re-review
+  MS-5: a new full-distance triathlete got a 4100 m threshold swim beside a 2800 m long swim); a strong swimmer
+  whose recent swims were longer keeps them. With few swim days (a plan of several sports, a blocked day) the
+  rest is not placed, and the week ends below its target (warning `volume_capped`; its quality swims' dose caps
+  are then shares of the metres it holds), instead of one easy swim of up to three times the long swim; what
+  only the week's long swim holds back still counts as placed for the weeks after (as a blocked day's share
+  does), so a week of two swim days does not shrink every week after it:
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|
