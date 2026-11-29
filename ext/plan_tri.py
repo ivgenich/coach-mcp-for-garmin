@@ -662,14 +662,24 @@ def iter_week_layouts(spec: WeekSpec, max_nodes: Optional[int] = None) -> Iterat
 def _search(spec: WeekSpec,
             max_nodes: Optional[int]) -> Iterator[Tuple[Optional[WeekLayout], Tuple[int, str]]]:
     """Yields (layout, (nodes, reason)) per layout found; a final (None, (nodes, reason)) when the search ends
-    (reason: the session stuck at the deepest level, or the node bound)."""
+    (reason: the session stuck at the deepest level, or the node bound).
+
+    A brick on a brick_day of its own with the long ride's day searched: first the long ride on another day and the
+    brick (its own ride and run) on brick_day, then the long ride itself on brick_day with the brick run after it
+    (a layout_problems-valid shape the first item order never reaches: the brick takes both of brick_day's
+    sessions before the long ride is placed)."""
     _validate_spec(spec)
     limit = int(_TRI["layout"]["max_nodes"]) if max_nodes is None else int(max_nodes)
     per_day = int(_TRI["layout"]["max_sessions_per_day"])
-    items = _items(spec)
+    longs = spec.sports if spec.long_sports is None else spec.long_sports
+    variants = [_items(spec)]
+    if spec.brick and spec.brick_day is not None and "bike" in longs and "bike" not in spec.long_day:
+        variants.append(_items(dataclasses.replace(spec, long_day={**spec.long_day, "bike": spec.brick_day})))
+    items = variants[0]
     days = _calendar(spec)
     chosen: List[int] = []
     state = {"nodes": 0, "depth": -1, "stuck": 0, "bound": 0}
+    stuck_label = [items[0].label if items else "week"]
 
     def candidates(i: int) -> Iterator[int]:
         item = items[i]
@@ -690,6 +700,7 @@ def _search(spec: WeekSpec,
     def note_stuck(depth: int, j: int) -> None:
         if depth >= state["depth"]:
             state["depth"], state["stuck"] = depth, j
+            stuck_label[0] = items[j].label
 
     def dfs(i: int) -> Iterator[WeekLayout]:
         if i == len(items):
@@ -713,13 +724,16 @@ def _search(spec: WeekSpec,
         if not tried:
             note_stuck(i, i)
 
-    for layout in dfs(0):
-        yield layout, (state["nodes"], "")
+    for variant in variants:
+        items = variant   # the closures read the current variant
+        for layout in dfs(0):
+            yield layout, (state["nodes"], "")
+        if state["bound"]:
+            break
     if state["bound"]:
         why = f"the search stopped after {limit} placements"
     else:
-        label = items[state["stuck"]].label if items else "week"
-        why = (f"no day fits the {label} with the rest days, allowed days, calendar sessions, "
+        why = (f"no day fits the {stuck_label[0]} with the rest days, allowed days, calendar sessions, "
                f"{per_day} sessions a day, one hard session a day and the hard-day spacing")
     yield None, (state["nodes"], why)
 

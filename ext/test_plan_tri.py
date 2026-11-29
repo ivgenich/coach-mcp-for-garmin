@@ -437,6 +437,19 @@ class LongPair(unittest.TestCase):
         self.assertIn("sun: more than one hard session", tri.layout_problems(spec, pair))
         self.assertIn("days 5 and 6: hard run or bike days adjacent", tri.layout_problems(spec, pair))
 
+    def test_the_long_ride_takes_the_brick_day_when_nothing_else_fits(self):
+        # 10x Hypothesis (test_search_finds_a_layout_exactly_when_one_exists, also on 51fa578): a brick on a
+        # brick_day of its own and the long ride's day searched. The search only tried the long ride elsewhere and
+        # a brick of its own on Thursday (two sessions there); the one layout brute force finds has the long ride
+        # itself on Thursday with the brick run after it
+        spec = tri.WeekSpec(W, ("swim", "bike", "run"), quality={"run": 1}, long_sports=("swim", "bike"),
+                            brick=True, brick_day=3, rest_days=(0, 1))
+        found = tri.week_layout_candidates(spec, max_nodes=10 ** 6)
+        self.assertEqual(found.layout is not None, bool(brute_force_layouts(spec)))
+        assert found.layout is not None
+        self.assertEqual((found.layout.long_days["bike"], found.layout.brick_day), (3, 3))
+        self.assertEqual(tri.layout_problems(spec, found.layout), [])
+
 
 class LayoutSpeed(unittest.TestCase):
     """The search is bounded (RULES layout max_nodes) and fast: every spec of 7 days x 3 sports with up to 2
