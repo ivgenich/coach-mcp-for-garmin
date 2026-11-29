@@ -1455,5 +1455,25 @@ class SwimDaysTaken(unittest.TestCase):
         self.assertIn("2026-12-05", said["detail"])
 
 
+class BlockedHolidayWeek(unittest.TestCase):
+    """Fuzz cluster A: a fictional half marathon with rides and a whole build week blocked (a holiday). Every day
+    of both sports was blocked, so the layout left them out of the week with no cut or drop, the week planned
+    nothing and no warning named it: quality_said failed and the plan had no commit token."""
+
+    def test_a_blocked_week_says_its_lost_quality_and_long_sessions(self):
+        holiday = tuple(D(2026, 12, 28) + dt.timedelta(days=k) for k in range(7))
+        snap = pm.sample_snapshot(D(2026, 11, 25), [50.0] * 8, [2.0] * 8, [0.0] * 8)
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 3, 7), race_distance="half", plan_sports=("run", "bike"),
+                                           rest_days=(), run_days=tuple(range(7)), long_run_day=6,
+                                           blocked_dates=holiday), snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = next(w for w in plan["weeks"] if w["start"] == "2026-12-28")
+        self.assertEqual((week["kind"], week["phase"], week["sessions"]), ("normal", "build", []))
+        said = {(w["id"], sport) for w in plan["warnings"] if "2026-12-28" in w["dates"]
+                and "is a blocked date" in w["detail"] for sport in ("run", "bike") if f" {sport} " in w["detail"]}
+        self.assertEqual(said, {("quality_reduced", "run"), ("quality_reduced", "bike"), ("long_dropped", "run"),
+                                ("long_dropped", "bike")})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -534,7 +534,8 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   rules:
   - no session on a rest day or a day its sport isn't allowed, and no long or quality slot on a blocked date. A
     week with blocked dates may step down any quality count there (a given one last) and drop a long session
-    (warnings `quality_reduced` and `long_dropped`, "week(s) with blocked dates"). Until the 1.2.0 release review
+    (warnings `quality_reduced` and `long_dropped`, "week(s) with blocked dates"; a week where every day of a
+    sport is blocked: "every run day of the week is a blocked date"). Until the 1.2.0 release review
     the layout did not know the blocked dates: a slot laid on one was left out by its sport's planner with no
     warning, so one blocked day on a triathlon's run or bike quality day failed `quality_said` and the plan had no
     commit token. A layout quality day a sport's planner still cannot take (under the last-quality gap before

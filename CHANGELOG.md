@@ -458,6 +458,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `acwr_cut`, now takes them from longer easy runs); the targets are unchanged. G15 changes only in its
     `quality_per_week_0` what-if variant, whose runs have no quality session at all: its bike peak 445 -> 458 min,
     the base plan's.
+  - A plan of several sports with every day of one sport in a week blocked (a holiday week) planned nothing of
+    that sport there and said nothing: the layout left the sport out of the week's spec with no step down or
+    drop booked, `quality_said` failed and the plan had no commit token (13 of 4000 synthetic fuzz plans). Such a
+    week now warns `quality_reduced` and `long_dropped`: "week(s) without a run quality session: every run day of
+    the week is a blocked date". No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
