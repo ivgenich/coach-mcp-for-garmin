@@ -1460,12 +1460,15 @@ def long_step_problems(plan, step_km=2.0):
 
 
 def b_first_long_day(plan, b):
-    """Rule 7 from the answer alone: the first long-run day (inputs.long_run_day) after B race `b` (an entry of
+    """Rule 7 from the answer alone: the first long-run day (rule 6's weekday) after B race `b` (an entry of
     plan["b_races"]) past its recovery days, and long_after_min_days after it (10 after a full triathlon)."""
     bd = D.fromisoformat(b["date"])
     first = max(bd + dt.timedelta(days=max(1, int(pe.RULES["b_race"]["long_after_min_days"][b["kind"]]))),
                 D.fromisoformat(b["recovery"][-1]) + dt.timedelta(days=1) if b.get("recovery") else bd)
-    weekday = pe.WEEKDAYS.index(plan["inputs"]["long_run_day"])
+    want = pe.WEEKDAYS.index(plan["inputs"]["long_run_day"])   # rule 6: else the nearest run day, later on a tie
+    days = {pe.WEEKDAYS.index(d) for d in plan["inputs"]["run_days"]} - \
+        {pe.WEEKDAYS.index(d) for d in plan["inputs"]["rest_days"]}
+    weekday = want if want in days or not days else min(days, key=lambda d: (abs(d - want), -d))
     return first + dt.timedelta(days=(weekday - first.weekday()) % 7)
 
 
