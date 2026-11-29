@@ -1826,8 +1826,11 @@ def _cap_mini_days(per_day: Dict[dt.date, Meters], ctx: Context) -> None:
 def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_rest: bool = True,
                       extra: Sequence[Session] = (), past_m: float = 0.0) -> None:
     """Shrink marathon-pace work (then drop the last quality session) until the quality work of the week's
-    planned sessions is at most 20% of the week's estimated time. extra: a rebuilt week's carried sessions
-    (in `sessions` or not): counted, never changed; past_m: the km of its days up to today."""
+    planned sessions is at most 20% of the week's estimated time. Counted as the invariant easy_share counts
+    them: the races are not (Session.counts). In the race week the dropped session becomes a strides run of
+    its km on its day (the race-week mix of a half or marathon), so the days before the race keep a run.
+    extra: a rebuilt week's carried sessions (in `sessions` or not): counted, never changed; past_m: the km of
+    its days up to today."""
     r, paces = ctx.rules, ctx.paces
     limit = 1.0 - float(r["easy_share_min"])
     frozen = {id(s) for s in extra}
@@ -1835,7 +1838,7 @@ def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_r
         qual = [s for s in sessions if s.role in QUALITY_ROLES and id(s) not in frozen]
         if not qual:
             return
-        pool = [s for s in sessions if id(s) not in frozen] + list(extra)
+        pool = [s for s in sessions if id(s) not in frozen and s.counts] + [s for s in extra if s.counts]
         hard = sum(hard_seconds(s, paces)[0] for s in pool if s.role in QUALITY_ROLES)
         total_q = sum(hard_seconds(s, paces)[1] for s in pool)
         # the easy runs are not placed yet: estimate them from the rest of the week's target
@@ -1853,8 +1856,16 @@ def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_r
                 sessions[i] = make_session(mp.key, mp.date, "mp", Meters(0.0), paces, r,
                                            (Meters(work.value - 1000), Meters(work.value - 1000)))
                 continue
-        sessions.remove(qual[-1])
-        ctx.warnings.append({"id": "quality_dropped_easy_share", "dates": [qual[-1].date.isoformat()],
+        q = qual[-1]
+        strides_m = _floor_m(min(float(q.distance), float(easy_cap(paces, r))))
+        if w.kind == "race" and strides_m >= float(r["easy_min_km"]) * 1000.0:
+            sessions[sessions.index(q)] = make_session(q.key, q.date, "strides", strides_m, paces, r)
+            ctx.warnings.append({"id": "quality_dropped_easy_share", "dates": [q.date.isoformat()],
+                                 "detail": "the quality session became strides to keep 80% of the week's time "
+                                           "easy"})
+            continue
+        sessions.remove(q)
+        ctx.warnings.append({"id": "quality_dropped_easy_share", "dates": [q.date.isoformat()],
                              "detail": "a quality session was dropped to keep 80% of the week's time easy"})
 
 

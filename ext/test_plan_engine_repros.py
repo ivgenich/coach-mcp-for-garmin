@@ -11,6 +11,12 @@ Standard library only. One class per defect:
 4. Reduce-only overrides on long-run days were refused (long_cap, long_step, easy_share): a sick athlete could
    not rest.
 5. MP sessions without a pace target counted metres as seconds in the 80%-easy check.
+
+From the 1.2.0 release-candidate review (2026-11-29):
+
+6. A 5K or 10K race week: the 80%-easy check counted the A race's time while the invariant easy_share leaves
+   the races out, so a race week whose only other run was the short sharpener (a blocked day took the easy
+   run) failed easy_share and the plan got no commit token.
 """
 
 from __future__ import annotations
@@ -342,6 +348,47 @@ class MarathonPaceSessionsWithoutATarget(unittest.TestCase):
         self.assertTrue(works)
         self.assertGreater(max(works), 3000.0)
         self.assertTrue(self.plan["invariants"]["ok"], self.plan["invariants"]["failed"])
+
+
+# --- 6. the 80%-easy check in a 5K or 10K race week ----------------------------------------------------------------
+
+class RaceWeekEasyShare(unittest.TestCase):
+    SNAP = _snap(D(2026, 11, 25), (25,) * 8, 8.75, lt=3.4, predictions=(("5k", 1440), ("10k", 3000)), runs=3)
+
+    def _plan(self, blocked=(), distance="10k", run_days=(1, 3, 6)):
+        inp = pe.PlanInputs(race_date=D(2027, 2, 28), race_distance=distance, run_days=run_days,
+                            rest_days=tuple(d for d in range(7) if d not in run_days), long_run_day=6,
+                            quality_per_week=1, blocked_dates=blocked)
+        return pe.build_plan(inp, self.SNAP, what_if_runs=False)
+
+    def test_a_blocked_day_in_race_week_keeps_the_plan_committable(self):
+        # Tue/Thu/Sun, the race on Sunday and Thursday blocked: the race week was a 6.5 km threshold_short and
+        # the race, 74% easy without the race, so invariants.ok was false
+        plan = self._plan(blocked=(D(2027, 2, 25),))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        race_week = _week_of(plan, D(2027, 2, 28))
+        self.assertEqual([(s["date"], s["role"]) for s in race_week["sessions"]],
+                         [("2027-02-23", "strides"), ("2027-02-28", "race")])
+        warn = [w for w in plan["warnings"] if w["id"] == "quality_dropped_easy_share"]
+        self.assertEqual([w["dates"] for w in warn], [["2027-02-23"]])
+        self.assertIn("became strides", warn[0]["detail"])
+
+    def test_engine_and_invariant_count_the_same_sessions(self):
+        for blocked in ((), (D(2027, 2, 23),), (D(2027, 2, 25),)):
+            for distance in ("5k", "10k"):
+                for run_days in ((1, 3, 6), (1, 5), (2, 6)):
+                    with self.subTest(blocked=blocked, distance=distance, run_days=run_days):
+                        plan = self._plan(blocked, distance, run_days)
+                        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                        ctx = plan["_check"]["ctx"]
+                        for w in plan["_check"]["weeks"]:
+                            self.assertTrue(pe._easy_share_ok(w.sessions, ctx), w.number)
+
+    def test_without_the_blocked_day_the_sharpener_stays(self):
+        plan = self._plan()
+        race_week = _week_of(plan, D(2027, 2, 28))
+        self.assertIn("threshold", [s["role"] for s in race_week["sessions"]])
+        self.assertNotIn("quality_dropped_easy_share", [w["id"] for w in plan["warnings"]])
 
 
 if __name__ == "__main__":

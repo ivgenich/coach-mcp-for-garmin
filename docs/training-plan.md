@@ -734,7 +734,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    marathon pace 20% of the week's km) and at least 80% of the week's time easy. A week with a quality session
    or a long run has an easy run (or strides run) when a run day is free and its target leaves the easy
    minimum beside them (not in a week with a blocked date or a fixed session): when rule 4 drops a quality
-   session after the easy runs were sized, an easy run takes its km. Strides stay at 6 x 100 m, which
+   session after the easy runs were sized, an easy run takes its km. The races are not counted in the 80%; in
+   the race week the quality session rule 4 would drop becomes a strides run of its km instead. Strides stay at 6 x 100 m, which
    `get_daily_status` classifies as easy.
 5. Pace bands are fractions of the lactate-threshold speed: easy and long 0.70-0.80, threshold 0.97-1.03,
    intervals and strides 1.05-1.10. Without an LT speed the steps have no pace target and `lt_speed` is
