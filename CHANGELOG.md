@@ -168,6 +168,59 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   fail `long_cap` and `long_step` after week 3 (the long-swim step counted from the start's longest swim, not
   the last ended week's), no longer plan a quality kind swum earlier that week again, and keep one B race
   session on a B race's day.
+- From the 1.2.0 review, in running plans (G1-G16 unchanged):
+  - A 5K or 10K race week whose only other run was the short sharpener failed `easy_share` (no commit token):
+    the engine counted the A race's own time in the 80% easy share, the invariant did not. Both leave races out
+    now, and a race-week quality session that would break the share becomes strides of its km.
+  - Small weeks no longer lose their long run: with two quality sessions, or one, too big for the week's target
+    the last quality session goes first (warning `quality_too_small`), so a 5K beginner at 12 km a week keeps
+    long runs and grows instead of shrinking below the starting volume.
+  - The weekly km and long runs never collapse. Without a recorded long run the long runs started at 2 km and
+    shrank; a lone quality session could be dropped and leave a week empty; and a week that plans nothing on
+    today (a plan built on a Monday) counted that day as a shortfall, so a Monday-only runner got a plan of 0
+    km weeks that passed every check. Long runs now step from at least the 4 km easy minimum (none under it, also
+    around a B race: warning `b_race_capped` "no long run"), a lone quality session becomes an easy run, today
+    and the days before it are capacity, and the weeks grow from at least 0.78 x the starting volume (rules key
+    `base_floor_of_km0`). The invariants say so: `growth_cap` fails a normal week with a 0 km target, `long_cap`
+    a long run under 4 km, for every distance.
+  - `q1_to_strides` warned about a strides run that the blocked-date ceiling had removed; such a week now says
+    `q1_dropped`.
+- From the 1.2.0 review, in triathlons and plans of several sports:
+  - A run race with rides (`plan_sports` `run,bike`) lost every quality run and ran long on Tuesday all plan:
+    the long ride took Saturday first and the step-down cut the race's quality runs before the supporting
+    ride's. The race's own sport now comes first: its long session keeps its own day and the supporting
+    sports' defaulted quality sessions, then their long sessions (warning `long_dropped`), yield before it.
+  - With the default days an olympic, 70.3 or full plan had no quality run at all (the long swim took the only
+    free midweek day). A long swim may now share its day with a bike or run quality session (`swim_share`),
+    so the default week is the documented one: the quality ride and the long swim Tuesday, the quality run
+    Thursday, the long ride Saturday (brick in build and peak), the long run Sunday.
+  - The long pair is one way only: the long ride (and its brick), then the long run the next day. A long run
+    the day before the long ride was laid out and passed the check (the same move as an override was refused).
+  - A quality count given equal to a sport-alone default (`quality_per_week=2`, `swim_quality=2`) was read as
+    "not given" and stepped down to the coordinator's default. It is kept now (the inputs record it as
+    `quality_given`), or the plan fails with `no_week_layout`, as for any count given; `plan_assess` and
+    `plan_preview` take `quality_per_week` empty for the default. The `quality_per_week_2` and
+    `swim_quality_2` what-if variants plan two sessions.
+  - A swim never runs longer than the long-swim cap or the longest recent swim (at least 1500 m); before, a
+    week with few swim days put its metres into one easy swim up to three times the long swim (4400 m beside a
+    1600 m long swim). The rest is not placed (warning `volume_capped`).
+  - A short plan for a triathlete with no recorded swims failed `swim.peak_long_timing` (no commit token): a
+    long swim's lateness was judged on the preferred long-swim day, not the layout's day it goes on. A swim
+    plan whose long swim a blocked day or a hard swim moved to another day near the race failed the same way;
+    lateness is now judged on the day the long swim is swum.
+  - Custom legs with a bike leg under 20 km (documented 5-200 km) were refused with an error about
+    `distance_km`; such a leg follows a 20 km ride's rules. Legs in km stay whole metres (`1.001` was
+    1000.9999999999999 m).
+  - A stored multisport plan previewed again (`plan_preview` with `plan_id`) failed `one_run_per_day` on its
+    legal swim+run and ride+brick days (every session counted as a run), so no commit token; and on a Thursday
+    to Saturday it failed with `no_week_layout` ("Invalid input"). The current week now plans what still fits
+    after today (warnings `quality_reduced` and `long_dropped`, "this week").
+  - `plan_preview(accept_changes)` on a triathlon stored inputs without `tri_preset`, `legs` and `brick_day`
+    (the version's inputs could not be checked again); every input now reads back as it was stored.
+  - A brick recorded as one Garmin multisport activity was tracked as ride `replaced` and brick run `missed`;
+    it now settles both (partial under 80% of their planned minutes together).
+  - The `plan_preview` description and the docs said B races are not for a plan of several sports and listed
+    three kinds; all seven are accepted.
 
 ## [1.1.3] - 2026-11-29
 
