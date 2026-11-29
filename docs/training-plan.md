@@ -830,7 +830,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
 6. Placement: long run first, then Q1 and Q2, so that no two hard-or-long days touch, counting fixed
    calendar sessions, the races and the weeks before and after. When a session does not fit, a fallback
    (Q2 dropped, long run moved, Q1 as strides, long run dropped) warns with its dates (`q1_dropped` instead
-   of `q1_to_strides` when no strides run took Q1's place: no free run day, rule 11, or a week too small); a
+   of `q1_to_strides` when no strides run took Q1's place: no free run day, rule 11, a week too small, or
+   the ACWR cap dropped it); a
    long run off its long-run day for any reason (a blocked day, a B window, hard days) warns `long_moved`. The long run tries
    its day, the day before, then the day after. A long-run day that is a rest day or not a run day (runs
    Monday to Friday, the long run left on Sunday) moves the long runs to the run day nearest to it in the

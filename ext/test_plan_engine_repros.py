@@ -41,6 +41,7 @@ From the re-review of the 1.2.0 fixes (2026-11-29):
     was the easy-run cap or the run days, every week: a 10K runner at 61 km a week on 3 days lost every
     quality session of the build to the 80%-easy check (the doses grew with the lifted targets), and each
     deload (30.7 km, with a threshold session) was heavier than the build weeks around it (25.4 km).
+13. A strides run that took Q1's place and that the ACWR cap later dropped was still named by q1_to_strides.
 """
 
 from __future__ import annotations
@@ -695,6 +696,32 @@ class FloorKeepsTheWeekItsRunDaysHold(unittest.TestCase):
         found = {f["id"]: f.get("problems", []) for f in pe._invariant_problems(plan)}
         self.assertTrue(any("as placed" in p and p.startswith(f"week {deload.number}:")
                             for p in found["deload_depth"]), found["deload_depth"])
+
+
+# --- 13. q1_to_strides after the ACWR cap ----------------------------------------------------------------------------
+
+class QualityToStridesAfterTheCap(unittest.TestCase):
+    def test_a_strides_run_the_cap_dropped_is_not_named(self):
+        # review fuzz 1:21: the taper week's strides run (Q1's place) is dropped by the ACWR cap
+        snap = _snap(D(2026, 12, 2), (19.4, 24.0, 18.0, 17.8, 18.1, 19.2, 22.6, 18.8), 4.9, lt=3.6,
+                     predictions=(("5k", 1438), ("half", 6383)), runs=4, loads={})
+        trip = tuple(D(2026, 12, 20) + dt.timedelta(days=k) for k in range(7))
+        inp = pe.PlanInputs(race_date=D(2027, 3, 13), race_distance="10k",
+                            b_races=(pe.BRace(D(2027, 1, 13), "tri_sprint"), pe.BRace(D(2027, 2, 28), "bike")),
+                            run_days=(0, 1, 4, 5), rest_days=(2, 3, 6), long_run_day=4,
+                            blocked_dates=(D(2026, 12, 7),) + trip + (D(2027, 1, 7), D(2027, 2, 16)))
+        plan = pe.build_plan(inp, snap, what_if_runs=False)
+        week = _week_of(plan, D(2027, 3, 1))
+        self.assertNotIn("strides", [s["role"] for s in week["sessions"]])
+        self.assertIn("strides run 2027-03-06 dropped",
+                      " ".join(w["detail"] for w in plan["warnings"] if w["id"] == "acwr_cut"))
+        ids = [w["id"] for w in plan["warnings"] if w["dates"] == [week["start"], week["end"]]]
+        self.assertIn("q1_dropped", ids)
+        self.assertNotIn("q1_to_strides", ids)
+        for w in plan["warnings"]:
+            if w["id"] == "q1_to_strides":
+                week = _week_of(plan, D.fromisoformat(w["dates"][0]))
+                self.assertIn("strides", [s["role"] for s in week["sessions"]], w)
 
 
 if __name__ == "__main__":

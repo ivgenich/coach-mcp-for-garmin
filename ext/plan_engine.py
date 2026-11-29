@@ -2859,7 +2859,21 @@ def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
         # the plan is built: from here on (overrides, invariants) no day up to today is a run day of it
         ctx.opens_after = today
     reenforce_acwr(all_weeks, ctx)   # item 12: the days after a week before the next week's first run
+    q1_strides_after_cuts(all_weeks, ctx)
     return all_weeks, ctx
+
+
+def q1_strides_after_cuts(weeks: Sequence[Week], ctx: Context) -> None:
+    """q1_to_strides names a strides run the plan has: a week whose strides run the ACWR cap dropped (item 12,
+    after fill_week said so) and that has none left says q1_dropped instead."""
+    for w in weeks:
+        cut = any(op[0] == "strides" and float(op[2]) <= 0 for op in w.acwr_ops.values())
+        if not cut or any(s.role == "strides" for s in w.sessions):
+            continue
+        dates = [w.start.isoformat(), w.end.isoformat()]
+        for k, warning in enumerate(ctx.warnings):
+            if warning["id"] == "q1_to_strides" and warning.get("dates") == dates:
+                ctx.warnings[k] = {"id": "q1_dropped", "dates": dates, "detail": _FALLBACK_TEXT["q1_dropped"]}
 
 
 def _capacity(w: Week, ctx: Context, hard: Set[dt.date], index: Dict[str, int]) -> Tuple[float, int]:
@@ -4404,6 +4418,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
                                                                               key=lambda b: b.date)))
     weeks, ctx = _build_core(engine_inputs, snap, rules, born, history)
     applied, refused = apply_overrides(weeks, ctx)
+    q1_strides_after_cuts(weeks, ctx)   # an applied move can make the cap drop a strides run too
     b_notes(weeks, ctx)
     paces = ctx.paces
     if inputs.easy_band_slowdown:
