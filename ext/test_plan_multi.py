@@ -505,6 +505,22 @@ class MultisportBRaces(unittest.TestCase):
                 if shaped:
                     self.assertEqual([s["role"] for s in _on(plan, b.date)], ["b_race"])
 
+    def test_no_brick_after_a_long_ride_rule_7_made_easy(self):
+        # a full-distance triathlon B race two weeks in, for a triathlete with no recorded rides: rule 7 holds every
+        # later long ride at 30 min, an easy ride; its brick run stayed on its day, next to Sunday's long run, and
+        # no_adjacent_hard failed (the long ride / long run pair, long_pair, holds only for the long ride itself).
+        # Found by the B race and override property at 400 examples on the merged 1.2 code.
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 7), sport="tri", race_distance="sprint", tri_preset="sprint",
+                               run_days=tuple(range(7)), rest_days=(), swim_days=(0, 1), swim_quality=2,
+                               b_races=(pe.BRace(D(2027, 12, 10), "tri_full"),))
+        plan = _build(inputs, pm.sample_snapshot(TODAY, [10] * 8, [0] * 8, [1000] * 8))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertIn("b_race_capped", {w["id"] for w in plan["warnings"]})
+        for b in (s for s in sessions(plan) if s.get("brick")):
+            self.assertEqual([s["role"] for s in _on(plan, D.fromisoformat(b["date"])) if _sport(s) == "bike"],
+                             ["long"], b["date"])
+        self.assertEqual(_on(plan, D(2028, 1, 29)), [s for s in _on(plan, D(2028, 1, 29)) if not s.get("brick")])
+
     def test_a_plan_without_b_races_is_unchanged(self):
         plan = build("G13", what_if_runs=False)
         self.assertEqual(plan["b_races"], [])

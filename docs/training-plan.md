@@ -445,7 +445,8 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   slot `-brick`, `brick: true`, role easy, timed): build weeks 15 minutes, then 5 more a week, up to 30; peak
   weeks up to 45 minutes for 70.3 and full (35, 40, 45), 30 for sprint and olympic. Its km come from the easy
   pace. A brick run counts toward the load, but not toward the run's weekly km (its target and the growth chain
-  stay the run's own).
+  stay the run's own). A week whose long ride is not a long ride after all (rule 7 made it an easy ride after a
+  B race, warning `b_race_capped`) has no brick.
 - **The race** is one session (`sport` `tri`, role race) on the race date. The answer's `race` gives `preset`,
   `legs_km`, `event_minutes` and `plan_sports`.
 - **Combined load cap (rule 12).** One load model for all sports: each session's minutes x its sport's load per

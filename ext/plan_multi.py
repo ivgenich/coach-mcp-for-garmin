@@ -2409,7 +2409,9 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             for start, minutes in sorted(layout.brick_min.items()):
                 lay = layout.layouts[start]
                 day = start + dt.timedelta(days=int(lay.brick_day or 0))
-                if any(s.date == day and s.sport == "bike" for s in mine):
+                # the run off the week's long ride only: a ride rule 7 made easy (after a B race) takes none, as
+                # its day's pair with the long run (long_pair) holds only for the long ride
+                if any(s.date == day and s.sport == "bike" and s.role == "long" for s in mine):
                     mp.bricks.append(_brick_session(day, minutes))
             layout.record("brick", [])
             for b in mp.bricks:
