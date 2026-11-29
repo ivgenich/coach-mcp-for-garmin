@@ -212,7 +212,10 @@ def planned_s(w: pe.Week) -> float:
     return float(sum(pb.ride_seconds(s) for s in w.sessions if s.counts and s.sport == pb.SPORT))
 
 
-def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any]) -> BikePlan:
+def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any],
+           basis: Optional[Mapping[str, Any]] = None) -> BikePlan:
+    """The bike plan's start from the ride history; a rebuilt plan's (`basis`: its stored plan_basis) from the
+    start it was first built with, as plan_swim's and the run's, so its volume chain goes on as stored."""
     br = pb.RULES
     warnings: List[Dict[str, Any]] = []
     missing: List[str] = []
@@ -220,6 +223,10 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any]) -
     v0_rec = sum(recent) / len(recent) if recent else 0.0
     if len(recent) < int(br["v0_weeks"]):
         missing.append("bike_history_weeks")
+    stored = basis if isinstance(basis, Mapping) and basis.get("sport") == pb.SPORT \
+        and pe._number(basis.get("v0_s")) is not None else None
+    if stored is not None:
+        v0_rec = float(pe._number(stored.get("v0_raw_s")) or stored["v0_s"])
     new = v0_rec < float(br["min_v0_s"])
     v0 = float(br["start_v0_s"]) if new else v0_rec
     if new:
@@ -230,6 +237,8 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any]) -
     longest = float(snap.longest_ride_8w_s or 0.0)
     if snap.longest_ride_8w_s is None:
         missing.append("longest_ride_8w")
+    if stored is not None:
+        longest = float(pe._number(stored.get("longest_s")) or 0.0)
     targets = pb.targets_of(snap)
     if targets.mode != "power":
         missing.append("ftp")
@@ -246,6 +255,8 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any]) -
     else:
         missing.append("event_duration")
     biggest = max([float(x) for x in list(snap.bike_week_s)[-int(br["history_weeks"]):]], default=0.0)
+    if stored is not None:
+        biggest = float(pe._number(stored.get("biggest_s")) or 0.0)
     pc = br["peak_ceiling"]
     ceiling = max(float(pc["of_max_week"]) * biggest, v0 + float(pc["over_v0_s"]))
     fixed: Dict[dt.date, List[pe.FixedSession]] = {}
@@ -775,11 +786,20 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
     peak_long = 0.0
     late_days = int(br["late_long_days"])
     b_last: Dict[int, float] = {}
-    for w in real:
+    for w in [w for w in weeks if w.kind != "week0"]:
         v = sw(w)
         p = planned_s(w)
         longs = [s for s in w.sessions if s.role == "long" and s.sport == pb.SPORT]
         lmax = max((pb.ride_seconds(s) for s in longs), default=0.0)
+        if w.history:   # a rebuilt plan's ended week: the chain goes on from it as the planner's does (its base,
+            # its long ride), not checked again
+            if w.kind == "normal" and v.base > 0:
+                last_normal = v.base
+                peak = max(peak, last_normal)
+            if w.kind == "normal" and longs and (i.race_date - longs[0].date).days >= late_days:
+                last_long = lmax
+                peak_long = max(peak_long, lmax)
+            continue
         if max(p, v.target) > bp.ceiling + EPS_S:
             probs["peak_ceiling"].append(f"week {w.number}: {pb.minutes(max(p, v.target))} min > "
                                          f"{pb.minutes(bp.ceiling)} min")
@@ -972,15 +992,24 @@ def summary(weeks: Sequence[pe.Week]) -> Dict[str, Optional[float]]:
 
 
 def _history(bp: BikePlan, body: Mapping[str, Any]) -> Tuple[List[pe.Week], List[pe.Session]]:
-    """A stored bike plan's weeks that ended by today (kept whole, as stored) and today's week's sessions up to
-    today (kept as stored)."""
+    """A stored bike plan's weeks that ended by today (kept whole, as stored, with their stored ride target and
+    base) and today's week's sessions up to today (kept as stored)."""
     today = bp.today
     past: List[pe.Week] = []
     carried: List[pe.Session] = []
+    basis = body.get("basis")
+    basis_weeks = basis.get("weeks") if isinstance(basis, Mapping) else None
     for raw in body.get("weeks") or []:
         w = pe.history_week(raw, None)
         if w is None:
             continue
+        sports = raw.get("sports") if isinstance(raw, Mapping) else None
+        mine = sports.get(pb.SPORT) if isinstance(sports, Mapping) else None
+        if isinstance(mine, Mapping):
+            sw(w).target = float(pe._number(mine.get("target_min")) or 0.0) * 60.0
+        own = basis_weeks.get(w.start.isoformat()) if isinstance(basis_weeks, Mapping) else None
+        if isinstance(own, Mapping):
+            sw(w).base = float(pe._number(own.get("base_s")) or 0.0)
         if w.end <= today:
             past.append(w)
         else:
@@ -1015,7 +1044,10 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
     """The bike planner (the BikePlan and every week of the plan, placed and capped): a bike plan's weeks, or
     the rides of a multisport plan (layout: plan_multi's week layout; its ceiling cap and the combined load cap
     then apply instead of the bike's own)."""
-    bp = _start(snap, inputs, rules)
+    anchored_history = history is not None and born is not None and pe.week1_start(min(born, snap.today)) \
+        <= pe.monday(snap.today)
+    basis = history.get("basis") if anchored_history and isinstance(history, Mapping) else None
+    bp = _start(snap, inputs, rules, basis if isinstance(basis, Mapping) else None)
     ctx = bp.ctx
     today = snap.today
     if layout is not None:
@@ -1074,7 +1106,9 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
                                        "all-sport load per minute"})
     if w0 is not None:
         enforce_acwr(bp, w0)
-    assign_targets_for(bp, weeks, hard)
+    # a rebuild: the stored weeks that ended by today go first in the chain (place() only counts them; a stored
+    # base holds), so the weeks after grow from them as stored, not again from the start
+    assign_targets_for(bp, [w for w in past if w.kind != "week0"] + weeks, hard)
     bp.built = True
     for w in all_weeks:
         enforce_acwr(bp, w)
@@ -1099,12 +1133,12 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
         ctx.missing.append("training_load")
     elif ctx.load is not None and not ctx.load.checks:
         ctx.missing.append("garmin_load")
-    basis_weeks: Dict[str, Dict[str, Any]] = {w.start.isoformat(): {"base_s": sw(w).base} for w in real
-                                              if w.kind == "normal"}
+    basis_weeks: Dict[str, Dict[str, Any]] = {w.start.isoformat(): {"base_s": sw(w).base} for w in all_weeks
+                                              if w.kind == "normal" and (not w.history or sw(w).base > 0)}
     for start, caps in pso.basis_caps(all_weeks, pb.SPORT).items():   # plan_review's caps, for the next rebuild
         basis_weeks.setdefault(start, {}).update(caps)
-    basis = {"born": (ctx.born or today).isoformat(), "sport": pb.SPORT, "v0_s": bp.v0, "longest_s": bp.longest,
-             "ceiling_s": bp.ceiling, "biggest_s": bp.biggest, "weeks": basis_weeks}
+    basis = {"born": (ctx.born or today).isoformat(), "sport": pb.SPORT, "v0_s": bp.v0, "v0_raw_s": bp.v0_recorded,
+             "longest_s": bp.longest, "ceiling_s": bp.ceiling, "biggest_s": bp.biggest, "weeks": basis_weeks}
     plan: Dict[str, Any] = {
         "kind": "training_plan", "rules_version": pe.RULES_VERSION,
         "race": race_block(inputs, bp.event_s),

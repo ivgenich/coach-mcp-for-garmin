@@ -340,7 +340,12 @@ A triathlon plan reads each sport's windows with `plan_engine.windows_for`.
 
 **A rebuilt bike or swim plan** keeps its B races up to today from the stored version, as a run plan does
 (`plan_preview` takes only B races after today): its B weeks and windows stay, the answer's `b_races` lists
-them, and the `inputs` echo holds the B races given (`plan_engine.with_history_b_races`).
+them, and the `inputs` echo holds the B races given (`plan_engine.with_history_b_races`). Its volume chain goes
+on from the stored start and the stored weeks that ended by today (`plan_basis`: a swim plan's `v0_m` and each
+week's `base_m`, a bike plan's `v0_s`, `v0_raw_s` and each week's `base_s`), so the current week keeps the
+target its stored rides were planned for. Before (1.2.0 re-review TOOLS-2) a bike rebuild restarted its chain
+from today's snapshot: rebuilt on its long-ride day, the stored long ride of today was judged against a smaller
+target and the plan failed `growth_cap` or `long_cap` (no commit token on most Saturdays).
 
 **In a bike plan** a B race the rides are planned around works as in a run plan: no ride on its day; inside its
 window only easy rides, at most 60 min each (warning `b_race_capped`, the minutes not made up); a B week's ride
@@ -644,9 +649,8 @@ numbers as [Plan review rules v1](#plan-review-rules-v1) (`REVIEW_RULES_VERSION`
   cap and this one). A rebuild (`plan_preview` with the plan's `plan_id`) cuts that week's days after the
   review day to the cap in the review's order (the longest easy sessions first, then the long one, then the
   quality ones from the last) and stores the cap again in its own `plan_basis`, so every later rebuild keeps
-  it too. A swim week's `base_m` is stored at its cut size, so the weeks after it grow from the week as cut;
-  a bike plan's rebuilt weeks grow from the rides recorded by then (its volume chain restarts from the new
-  snapshot, as before). A plan of several sports does not carry a review cut into a rebuild yet.
+  it too. A swim week's `base_m` and a bike week's `base_s` are stored at the cut size, so the weeks after it
+  grow from the week as cut. A plan of several sports does not carry a review cut into a rebuild yet.
 
 ## Plan rules v3
 

@@ -19,6 +19,7 @@ import unittest
 import plan_bike as pb
 import plan_dto
 import plan_engine as pe
+import plan_multi as pm
 import plan_store as ps
 import plan_tools as pt
 import plan_tracking as tr
@@ -529,6 +530,30 @@ class BikeService(unittest.TestCase):
 
 def run(coro):
     return asyncio.run(coro)
+
+
+
+class BikeRebuild(unittest.TestCase):
+    def test_a_rebuild_on_the_long_ride_day_passes_its_invariants(self):
+        # TOOLS-2: a bike plan rebuilt on a Saturday (its long-ride day) failed growth_cap and long_cap: the
+        # rebuild restarted its volume chain from today's snapshot, so the current week's stored rides (today's
+        # long ride) were judged against a smaller target. Its chain now goes on from the stored start (plan_basis
+        # v0_s, v0_raw_s and each week's base_s), as a swim and a run plan's do
+        def snap(day):
+            return pm.sample_snapshot(day, [35] * 8, [5] * 8, [4000] * 8)
+
+        inputs = pe.PlanInputs(race_date=D(2027, 5, 30), race_distance="custom", sport="bike", distance_m=100000.0)
+        first = pt.build_rebuilt(inputs, snap(D(2026, 11, 25)), None)
+        prior = pe.plan_answer(first)
+        prior["basis"] = pe.plan_basis(first)
+        self.assertEqual(prior["basis"]["v0_raw_s"], 18000.0)
+        stored = {w["start"]: w["sports"]["bike"]["target_min"] for w in prior["weeks"]}
+        for day in (D(2026, 12, 12), D(2027, 1, 23)):
+            with self.subTest(day=day):
+                plan = pe.plan_answer(pt.build_rebuilt(inputs, snap(day), prior))
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                week = next(w for w in plan["weeks"] if w["start"] <= day.isoformat() <= w["end"])
+                self.assertEqual(week["sports"]["bike"]["target_min"], stored[week["start"]])
 
 
 if __name__ == "__main__":
