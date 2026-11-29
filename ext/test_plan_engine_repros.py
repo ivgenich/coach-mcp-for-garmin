@@ -778,5 +778,19 @@ class BlockedDateNeverRaisesARule7Week(unittest.TestCase):
         planned = [sum(s.distance for s in w.sessions if s.counts) for w in (a, b)]
         self.assertLessEqual(planned[1], planned[0] + 50.0, planned)   # 20.6 km against 18.9 before
 
+    def test_a_blocked_long_run_day_after_a_full_distance_triathlon(self):
+        # test_a_blocked_date_never_raises_another_day at 10x examples: 2027-01-18 went 8.4 -> 8.8 km
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 8, week_runs=(4,) * 8, longest_run_8w_m=5000.0,
+                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        inp = pe.PlanInputs(race_date=D(2027, 2, 8), race_distance="marathon",
+                            b_races=(pe.BRace(D(2026, 12, 7), "tri_full"),), run_days=(0, 1, 2),
+                            rest_days=(3, 4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0)
+        base = pe.plan_answer(pe.build_plan(inp, snap, what_if_runs=False))
+        edited = pe.build_plan(dataclasses.replace(inp, blocked_dates=(D(2026, 12, 21),)), snap, what_if_runs=False)
+        self.assertTrue(edited["invariants"]["ok"], edited["invariants"]["failed"])
+        for wa, wb in zip(base["weeks"], pe.plan_answer(edited)["weeks"]):
+            self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wa["start"])
+
+
 if __name__ == "__main__":
     unittest.main()
