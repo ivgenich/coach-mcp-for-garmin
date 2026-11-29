@@ -725,7 +725,36 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
         _say_days_taken(w, ctx, nominal)
+    if w.kind == "normal" and got - lost < float(sw.target) - 100.0 * max(1, n_got):
+        _say_short_week(w, ctx, lost, slack, len(days), len(plan), got - lost)
     return got + withheld + sw.credit, n_got, placed_long
+
+
+def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_days: int, n_swims: int,
+                    swum: float) -> None:
+    """volume_capped for a normal week that swims under its target with no other warning that says why (none of
+    pe.HOLD_WARNINGS dated in the week). The Hypothesis properties found two (1.2.0 release review checks): a
+    blocked swim day whose share left the week's other day under the shortest swim (a week of no swims), and a
+    week whose one open swim day held the long swim, the rest of the target with no day. growth_cap then failed
+    with no warning that said why, and the plan had no commit token."""
+    days = {d.isoformat() for d in w.days()}
+    if any(str(x.get("id")) in pe.HOLD_WARNINGS and days & set(x.get("dates") or []) for x in ctx.warnings):
+        return
+    sr = swim_rules(ctx.rules)
+    target = float((w.volumes.get(SPORT) or pe.SportWeek()).target)
+    why: List[str] = []
+    if lost > EPS:
+        blocked = sorted(d.isoformat() for d in w.days() if d in ctx.inputs.blocked_dates)
+        why.append(f"the blocked date(s) {', '.join(blocked)} take their share ({int(round(lost))} m)")
+    if slack > EPS:
+        why.append(f"the {int(round(slack))} m left is under the shortest swim ({int(float(sr['session_min_m']))} m)")
+    if n_swims >= n_days and not slack > EPS:
+        why.append(f"the week's {n_days} open swim day(s) each hold a swim already (one swim a day)")
+    if not why:
+        why.append("its swims are at their sizes")
+    ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
+        f"week {w.number}: swims {int(round(swum))} of {int(round(target))} m: " + "; ".join(why)
+        + ", so the week ends below its target")})
 
 
 def _say_days_taken(w: pe.Week, ctx: pe.Context, nominal: Sequence[dt.date]) -> None:

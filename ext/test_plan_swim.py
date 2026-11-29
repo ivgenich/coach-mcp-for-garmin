@@ -635,5 +635,48 @@ class SwimRebuild(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
 
+class ShortSwimWeekIsSaid(unittest.TestCase):
+    """The swim and multisport Hypothesis properties found them (1.2.0 release review checks): a normal week that
+    swims under its target with no warning that says why failed growth_cap (no commit token). A fictional new
+    swimmer (no recorded swims)."""
+
+    @staticmethod
+    def _snap(today):
+        return pe.Snapshot(today=today, week_m=(), week_runs=(), longest_run_8w_m=None, lt_speed_mps=None,
+                           vo2max=None, prediction_s=(), acwr=None, fixed=(), activity_load=(), garmin_load=(),
+                           course=None, bike_week_s=(), bike_week_rides=(), longest_ride_8w_s=None, ftp_w=None,
+                           bike_lthr=None, bike_hr_zones=False, swims=())
+
+    def test_a_blocked_swim_day_that_leaves_no_swim_is_said(self):
+        # Monday blocked: its share (1000 m of 2000) is lost, and the 1000 m left is under the shortest swim
+        inputs = pe.PlanInputs(race_date=D(2027, 1, 4), race_distance="custom", rest_days=(2, 3, 4, 5, 6),
+                               blocked_dates=(D(2026, 11, 30),), sport="swim", distance_m=400.0, swim_days=(0, 1),
+                               long_swim_day=0, swim_quality=0, max_long_swim_m=1500.0)
+        plan = pe.build_plan(inputs, self._snap(D(2026, 11, 25)), what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = next(w for w in plan["weeks"] if w["start"] == "2026-11-30")
+        self.assertEqual(week["sessions"], [])
+        said = [x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and x["dates"] == ["2026-11-30"]]
+        self.assertEqual(len(said), 1)
+        self.assertIn("the blocked date(s) 2026-11-30 take their share (1000 m)", said[0])
+        self.assertIn("under the shortest swim", said[0])
+
+    def test_one_open_swim_day_is_said(self):
+        # a 3000 m/week swimmer who also runs; swim days Mon and Tue, Monday a rest day: the long swim takes
+        # Tuesday and the rest of the target has no day
+        snap = pm.sample_snapshot(D(2027, 11, 24), [20] * 8, [0.0] * 8, [3000] * 8)
+        inputs = pe.PlanInputs(race_date=D(2028, 1, 17), race_distance="custom", run_days=(1, 2, 3, 4, 5, 6),
+                               rest_days=(0,), sport="swim", distance_m=1500.0, plan_sports=("swim", "run"),
+                               swim_days=(0, 1), swim_quality=2)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        normal = [w for w in plan["weeks"] if w["kind"] == "normal"]
+        short = [w for w in normal if w["sports"]["swim"]["planned"] < w["sports"]["swim"]["target"] - 100]
+        self.assertTrue(short)
+        for w in short:
+            self.assertTrue([x for x in plan["warnings"] if x["id"] == "volume_capped" and w["start"] in x["dates"]],
+                            w["start"])
+
+
 if __name__ == "__main__":
     unittest.main()

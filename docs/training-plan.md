@@ -312,8 +312,12 @@ byte for byte the same).
   does), so a week of two swim days does not shrink every week after it. In a plan of several sports, a normal
   week whose other sessions take some of its swim days (at most two sessions a day, one of each sport) and that
   ends below its swim target says so too: `volume_capped` names the swim days taken ("swims on 1 of the week's 2
-  swim days"). Before the 1.2.0 release review such a week said nothing, and the swim `growth_cap` check failed
-  a plan whose weeks never reached the start (no commit token):
+  swim days"). Any other normal week that swims under its target with no warning that says why gets
+  `volume_capped` with the reason: a blocked date's share, a leftover under the shortest swim, or open swim days
+  that each hold a swim already ("week 1: swims 0 of 2000 m: the blocked date(s) 2026-11-30 take their share
+  (1000 m); the 1000 m left is under the shortest swim (1200 m), ..."). Before the 1.2.0 release review such
+  weeks said nothing, and the swim `growth_cap` check failed a plan whose weeks never reached the start (no
+  commit token):
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|

@@ -362,6 +362,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - A triathlon's build week capped with `cap_week_km` (say 3 km of runs) held no run quality session, and
     `quality_said` failed the plan (no commit token): the athlete's own applied edit now says why, as an applied
     `rest` or `easy` edit does. Found by the multisport property; every triathlon golden plan showed it.
+  - A swim week that ended under its target with no warning failed `growth_cap` (no commit token) when every
+    normal week stayed under the start: a blocked swim day whose share left the week's other swim day under the
+    shortest swim (a week of no swims), or a week whose one open swim day held the long swim (a swim race beside
+    runs, Monday a rest day). Such a week now says `volume_capped` with the reason ("week 1: swims 0 of 2000 m:
+    the blocked date(s) 2026-11-30 take their share (1000 m); the 1000 m left is under the shortest swim (1200 m)
+    ..."). Found by the swim and multisport properties; no golden plan has such a week.
   - One blocked date on a triathlon's run or bike quality day made the plan fail `quality_said` (no commit
     token): the week layout did not know the blocked dates, and the sport's planner left the session out with no
     word. The layout now puts no long or quality slot on a blocked date (the session takes another day when one
