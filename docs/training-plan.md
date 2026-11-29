@@ -633,7 +633,9 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   week is cut: an easy session shorter, the largest load first (ties: run, bike, swim; steps of 1 km, 5 minutes,
   200 m), then a quality session one rep shorter (runs and rides), then a reduced week's long session 5% of its
   week's target shorter. Each cut keeps its sport's floors (a long run: the distance's smallest long run, as in a
-  plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`.
+  plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`. The
+  days of week 0 (the rest of this week, before week 1) are capped too, before week 1: their sessions are cut the
+  same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`).
 - **Feasibility.** The weeks to the race against the preset's minimum (fail); a new sport is a warning
   (`base_min`).
 - **Invariants.** Plan-wide: `one_session_per_sport_per_day`, `max_sessions_per_day` (2, calendar sessions

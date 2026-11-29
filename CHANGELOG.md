@@ -484,6 +484,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     failed the bike `growth_cap` build-up check (no commit token): the check took the leftover that rule 2 counts
     as ridden for a shortfall with no warning. It now counts that credit as the weeks after do. The plans are
     unchanged; no golden plan changes.
+  - A plan of several sports whose week 0 (the days left of this week) went over the acute:chronic limit
+    failed `acwr_cap` (no commit token): the check counts every day after today, but the combined load cap only
+    ran over week 1 on. A runner's first easy rides of a triathlon, or a long session of the calendar for a
+    low-volume athlete, did it. Week 0's sessions are now cut the same way (`acwr_cut` "week 0: ..."), and a day
+    nothing can cut is held (`acwr_floor`). No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

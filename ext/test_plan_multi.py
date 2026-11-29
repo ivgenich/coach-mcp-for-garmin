@@ -1498,5 +1498,37 @@ class RideLeftoverIsNoStall(unittest.TestCase):
         self.assertTrue(any(w["id"] == "quality_too_small" and w["dates"] == ["2026-11-30"] for w in plan["warnings"]))
 
 
+class LoadCapInWeekZero(unittest.TestCase):
+    """Fuzz cluster D: the acwr_cap check (MultiPlan.ratios) counts every day after today, but the load cap ran
+    over the week grid only, which has no week 0 (the rest of this week). A day there above the limit was neither
+    cut nor held (acwr_floor): the check failed and the plan had no commit token. Fictional athletes, today
+    Wednesday 2026-11-25."""
+
+    def test_week_zero_bridge_sessions_are_cut(self):
+        # a runner ramping 21 -> 30 km with no rides or swims starts a sprint triathlon: week 0's first easy rides
+        snap = pm.sample_snapshot(D(2026, 11, 25), [round(21 + 9 * k / 7, 1) for k in range(8)], [0.0] * 8,
+                                  [0.0] * 8, lt_pace_s=270, ftp_w=None, swim_pace_s=90, garmin_gap=0.1)
+        plan = pe.build_plan(pe.PlanInputs(
+            race_date=D(2027, 6, 14), sport="tri", race_distance="sprint", tri_preset="sprint", rest_days=(0, 6),
+            run_days=(1, 2, 3, 4, 5), long_run_day=1, long_ride_day=3, bike_days=(3, 5), swim_days=(1, 2, 3, 4, 5),
+            long_swim_day=1, pool_length_m=50.0, quality_per_week=1, quality_given=("run",)), snap,
+            what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(plan["weeks"][0]["kind"], "week0")
+        cut = next(w for w in plan["warnings"] if w["id"] == "acwr_cut" and w["dates"] == ["2026-11-23"])
+        self.assertIn("week 0: run easy 2026-11-26", cut["detail"])
+
+    def test_a_week_zero_calendar_session_is_held(self):
+        # a 10 km/week runner with swims and a hard 90-min run of the calendar on Friday: nothing to cut, so held
+        snap = pm.sample_snapshot(D(2026, 11, 25), [10.0] * 8, [0.0] * 8, [1000.0] * 8, lt_pace_s=300, ftp_w=None,
+                                  fixed=(pe.FixedSession(D(2026, 11, 27), "run", hard=True, minutes=90.0),))
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 5, 3), race_distance="10k", plan_sports=("run", "swim"),
+                                           rest_days=(1, 4), run_days=(0, 2, 3, 5, 6), long_run_day=6,
+                                           swim_days=(3, 5, 6), pool_length_m=50.0), snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        held = next(w for w in plan["warnings"] if w["id"] == "acwr_floor")
+        self.assertIn("2026-11-27", held["dates"])
+
+
 if __name__ == "__main__":
     unittest.main()

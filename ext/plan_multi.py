@@ -2755,14 +2755,22 @@ class MultiPlan:
 
     def combined_cap(self, grid: Sequence[pe.Week]) -> None:
         """Rule 12 over every sport: while the model is enforced and a day of a week (after today, before the
-        race) is above the limit, the best cut for the highest such day; held when none is left."""
+        race) is above the limit, the best cut for the highest such day; held when none is left. The days before
+        the grid's first week (week 0: the rest of this week) too, cutting the planners' week-0 sessions (fuzz
+        cluster D: ratios() and the acwr_cap check count them, so a runner's first easy rides of a triathlon, or a
+        long calendar session of a low-volume athlete there, failed the check with no cut and no acwr_floor)."""
         model = self.model
         if model is None or not model.enforced:
             return
         limit = float(self.rules["acwr"]["max"])
         today, race = self.snap.today, self.inputs.race_date
-        for g in grid:
-            days = [d for d in g.days() if today < d < race]
+        spans: List[Tuple[dt.date, List[dt.date]]] = []
+        if grid and grid[0].start > today:
+            start0 = pe.monday(today)
+            spans.append((start0, [d for d in pe.Week(0, start0, "base", "week0").days()
+                                   if today < d < min(race, grid[0].start)]))
+        spans += [(g.start, [d for d in g.days() if today < d < race]) for g in grid]
+        for start, days in spans:
             for _ in range(600):
                 loads = self.day_loads()
                 over = [(d, r) for d in days for r in [pe.acwr_on(d, loads, self.rules)]
@@ -2770,7 +2778,7 @@ class MultiPlan:
                 if not over:
                     break
                 for d, r in sorted(over, key=lambda x: (-x[1], x[0])):
-                    cut = self.best_cut(g.start, d)
+                    cut = self.best_cut(start, d)
                     if cut is not None:
                         self.apply(cut, d, r)
                         break
