@@ -1416,7 +1416,10 @@ def sub_inputs(i: pe.PlanInputs, sport: str, quality: Optional[Mapping[str, int]
                                    quality_per_week=int(q.get("run", i.quality_per_week)),
                                    max_long_km=i.max_long_km, long_share=i.long_share, **dist)
     if sport == "bike":
-        bike_m = float(legs.bike_m) if legs is not None else (
+        # a triathlon's bike leg at least the bike planner's shortest event (a 5-19 km custom leg follows a 20 km
+        # ride's rules, as the run and swim legs follow their planners' shortest races)
+        bike_min_m = float(pb.RULES["event_km"][0]) * 1000.0
+        bike_m = max(bike_min_m, float(legs.bike_m)) if legs is not None else (
             i.distance_m if race else float(MULTI_RULES["support_bike_m"]))
         return dataclasses.replace(base, sport="bike", race_distance="custom", distance_m=bike_m, goal_time_s=goal,
                                    plan_sports=("bike",), bike_days=i.bike_days, long_ride_day=i.long_ride_day,

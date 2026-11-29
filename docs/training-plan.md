@@ -391,7 +391,9 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
 | full | 3.8 km / 180 km / 42.2 km | 15 / 55 / 30% | 14 | 6 h | 16 |
 
 - **Custom legs:** accepted swim 0.2-5 km, bike 5-200 km, run 1-42.2 km. A custom race follows the preset nearest
-  to its estimated race time, by time ratio (assumption `tri_preset`).
+  to its estimated race time, by time ratio (assumption `tri_preset`). Each sport's planner follows at least its
+  shortest race: a swim leg under 400 m as 400 m, a bike leg under 20 km as 20 km, a run leg under 3 km as 3 km
+  (the race session keeps the legs given).
 - **Race-time estimate** (assumption `race_estimate`, with the minutes): each leg at the athlete's recent swim
   pace, ride speed and run speed, plus transitions. A missing value takes a fallback the assumption names: swim
   2:10 per 100 m, bike 28.8 km/h, run 5:45 per km, transitions 5 minutes.

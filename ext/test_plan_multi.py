@@ -675,5 +675,23 @@ class MultisportWhatIf(unittest.TestCase):
                 self.assertEqual((a["weeks"], a["content_hash"]), (b["weeks"], b["content_hash"]))
 
 
+class ReviewRepros120(unittest.TestCase):
+    """The 1.2.0 review's multisport findings, each from its repro."""
+
+    def test_custom_legs_with_a_short_bike_leg_build(self):
+        # F4: custom legs accept a bike leg of 5-200 km; one under 20 km follows a 20 km ride's rules, the race keeps
+        # its own legs (before: refused with the bike A race's distance_km bounds, an argument never given)
+        snap = pm.sample_snapshot(D(2026, 11, 25), [30] * 8, [5] * 8, [4000] * 8)
+        for legs in ((400.0, 10000.0, 2500.0), (1000.0, 18000.0, 4000.0), (1500.0, 15000.0, 10000.0),
+                     (200.0, 5000.0, 1000.0)):
+            with self.subTest(legs=legs):
+                inputs = pe.PlanInputs(race_date=D(2027, 5, 16), sport="tri", race_distance="custom", legs_m=legs)
+                plan = pe.build_plan(inputs, snap, what_if_runs=False)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                self.assertEqual(pe.plan_answer(plan)["race"]["legs_km"], [x / 1000.0 for x in legs])
+        inputs = pt.plan_inputs(D(2026, 11, 25), "2027-05-16", sport="tri", legs="1,18,4")
+        self.assertEqual(inputs.legs_m, (1000.0, 18000.0, 4000.0))
+
+
 if __name__ == "__main__":
     unittest.main()
