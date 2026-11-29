@@ -637,6 +637,10 @@ class Paces:
         self.rules = rules
         self.easy_slowdown = easy_slowdown   # the easy and long bands this share slower (Stage 4, rule A4)
         self.anchored: Dict[str, Tuple[float, float]] = dict(anchored or {})   # anchored_bands()
+        # how the structure text names the "mp" band: a marathon's marathon pace; any other race's race pace
+        # (context() sets it; a 5K, 10K, half or triathlon run trains and races at its own race pace, not a
+        # marathon's: 1.2.0 app test, "mp" in a 10K's race step)
+        self.mp_label = "mp"
         lo, hi = rules["speed_limits_mps"]
         self.limits = (float(lo), float(hi))
 
@@ -2281,6 +2285,7 @@ def context(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Con
     corrected = corrected_goal_s(inputs, snap, rules)
     paces = Paces(snap.lt_speed_mps, mp, rules, anchored=anchored_bands(snap.lt_speed_mps, snap, rules, warnings),
                   mp_estimate=float(inputs.race_m) / corrected if corrected else None)
+    paces.mp_label = mp_label(inputs)
     report_out_of_limits(paces, warnings, missing)
     long_wd = long_run_weekday(inputs)
     if long_wd != inputs.long_run_day:   # rule 6: a long-run day that is a rest day or not a run day
@@ -4359,13 +4364,21 @@ def step_json(st: Step, paces: Paces) -> Dict[str, Any]:
     return out
 
 
+def mp_label(inputs: PlanInputs) -> str:
+    """How a plan's structure text names its "mp" band (Paces.mp_label): "mp" (marathon pace) in a marathon
+    plan, "race pace" for any other race distance (a half's, 10K's, 5K's, custom race's or triathlon run's
+    race-pace steps and sessions are at that race's own pace)."""
+    return "mp" if inputs.race_distance == "marathon" else "race pace"
+
+
 def structure_text(s: Session, paces: Paces) -> str:
     def one(st: Step) -> str:
         if st.kind == "repeat":
             return f"{st.times} x (" + ", ".join(one(c) for c in st.children) + ")"
         size = f"{km(st.value)} km" if st.end == "distance" and st.value >= 1000 else (
             f"{int(st.value)} m" if st.end == "distance" else f"{int(st.value)} s")
-        what = {"warmup": "warm-up", "cooldown": "cool-down", "recovery": "jog"}.get(st.kind, st.band or "run")
+        band = paces.mp_label if st.band == "mp" else st.band
+        what = {"warmup": "warm-up", "cooldown": "cool-down", "recovery": "jog"}.get(st.kind, band or "run")
         pace = band_text(paces.band(st.band))
         return f"{size} {what}" + (f" at {pace}/km" if pace and st.kind != "recovery" else "")
     return ", ".join(one(st) for st in s.steps)
@@ -4461,6 +4474,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
         # (and so their minutes) is slower in the answer and the workouts; every rule above ran on the plan's bands.
         paces = Paces(ctx.paces.lt, ctx.paces.mp, rules, inputs.easy_band_slowdown, ctx.paces.anchored,
                       ctx.paces.mp_estimate)
+        paces.mp_label = ctx.paces.mp_label
         report_out_of_limits(paces, ctx.warnings, ctx.missing)
     week_list = [week_json(w, paces) for w in weeks]
     echo = inputs.echo()

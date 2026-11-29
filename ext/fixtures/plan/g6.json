@@ -68,7 +68,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "49ec63c8adcc73944463ff50aee141689fbfad5f67f930a5626bf739b58c67fa",
+  "content_hash": "ef5b79e94a2f8a60deba2bdf9192a70370a0e014020d5ca5d6553cd05ca7848e",
   "feasibility": {
    "checks": [
     {
@@ -1515,7 +1515,7 @@
         "type": "interval"
        }
       ],
-      "structure": "5.0 km mp at 4:14-4:22/km",
+      "structure": "5.0 km race pace at 4:14-4:22/km",
       "weekday": "sat"
      }
     ],

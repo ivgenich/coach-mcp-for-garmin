@@ -161,6 +161,10 @@ and the half. A race distance's own values replace the general ones in every rul
 - A 5K or 10K plan plans no marathon-pace session. Its `mp` band is the race pace, used by the race's own step;
   a goal slower than the sanity band's lower end keeps its own pace (it is not raised to the band, as a
   marathon's MP sessions are).
+- Outside a marathon plan the `mp` band is named `race pace` in the structure text (`10.0 km race pace at
+  4:32-4:40/km`; a half's marathon-pace sessions, role `mp`, run at the half's race pace, and their Garmin workout
+  is named "Race pace", not "Marathon pace"); the role and the session keys keep `mp`. A marathon plan keeps
+  `mp` (1.2.0 app test: a 10K's race step said `mp`).
 - A 5K or 10K without its own Garmin prediction takes the nearest prediction by Riegel's formula, as a custom
   race does (a half or marathon reads only its own).
 - The load cap's long-run cut stops at the distance's smallest long run (feasibility's longest long run: 8 km

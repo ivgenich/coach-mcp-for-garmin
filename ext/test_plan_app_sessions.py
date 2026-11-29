@@ -3,6 +3,8 @@ kept as a regression test. Standard library only; fictional numbers.
 
 1. A 10K long run of 17.7 km had a pace band whose slow edge (6:04/km, the band the marathon prediction anchors)
    made it 1:47, over the 10K's 1:45 cap: the cap read 0.70 x LT (5:57/km) instead of the band's slow edge.
+2. Race-pace steps were labelled "mp" (marathon pace) in plans for other distances, and a half's race-pace
+   session was the Garmin workout "Marathon pace".
 """
 
 from __future__ import annotations
@@ -11,8 +13,10 @@ import dataclasses
 import datetime as dt
 import unittest
 
+import plan_dto
 import plan_engine as pe
 import plan_multi as pm
+from test_plan_engine import GOLDEN
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -73,6 +77,36 @@ class LongRunFitsItsTimeCapAtTheSlowEdge(unittest.TestCase):
         paces = pe.Paces(pe.MetersPerSecond(4.0), None, pe.RULES, anchored={"long": (3.0, 3.3)})
         self.assertAlmostEqual(float(pe.long_time_cap(paces, pe.RULES)), 10800 * 4.0 * 0.70, delta=1.0)
         self.assertIsNone(pe.long_time_cap(pe.Paces(None, None, pe.RULES), pe.RULES))
+
+
+def _golden(name):
+    return pe.build_plan(GOLDEN[name]["inputs"], GOLDEN[name]["snapshot"], what_if_runs=False)
+
+
+def _sessions(plan):
+    return [s for w in plan["weeks"] for s in w["sessions"]]
+
+
+class RacePaceIsNamedForTheRace(unittest.TestCase):
+    def test_no_marathon_pace_label_outside_a_marathon(self):
+        for name in ("G2", "G3", "G6", "G7", "G8"):
+            with self.subTest(plan=name):
+                runs = _sessions(_golden(name))
+                self.assertFalse([s["structure"] for s in runs if " mp" in s["structure"]])
+                race = next(s for s in runs if s["role"] == "race")
+                self.assertRegex(race["structure"], r"^\d+\.\d km race pace at \d:\d\d-\d:\d\d/km$")
+        self.assertEqual(next(s for s in _sessions(_golden("G7")) if s["role"] == "race")["structure"],
+                         "10.0 km race pace at 4:32-4:40/km")
+
+    def test_a_half_race_pace_session_is_named_race_pace_and_a_marathon_keeps_its_name(self):
+        half = next(s for s in _sessions(_golden("G3")) if s["role"] == "mp")
+        self.assertIn("km race pace at", half["structure"])
+        self.assertEqual(plan_dto.workout_dto(half)["workoutName"], "Coach Race pace")
+        marathon = next(s for s in _sessions(_golden("G1")) if s["role"] == "mp")
+        self.assertIn("km mp at", marathon["structure"])
+        self.assertEqual(plan_dto.workout_dto(marathon)["workoutName"], "Coach Marathon pace")
+        self.assertTrue(next(s for s in _sessions(_golden("G1")) if s["role"] == "race")["structure"]
+                        .startswith("42.2 km mp at "))
 
 
 if __name__ == "__main__":

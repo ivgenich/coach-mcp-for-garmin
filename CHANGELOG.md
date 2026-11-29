@@ -276,6 +276,10 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     reads the band's slow edge as shown (the slower of the two), so km x that pace is within `long_max_s` for
     every distance, also in the run planner of a plan of several sports. G1's long runs fit 3 h at 6:51/km
     (peak 26.8 -> 26.2 km) and G13's 1:30 at 7:09/km (12.6 -> 12.5 km); the other golden plans fit already.
+  - Race-pace steps were labelled `mp` (marathon pace) in plans for other distances (a 10K's race: `10.0 km mp`).
+    The structure text now says `race pace` outside a marathon plan, and a half's race-pace session is the
+    Garmin workout "Race pace", not "Marathon pace"; a marathon plan is unchanged. G2, G3, G6-G8 and G14-G16
+    change only in that text.
 
 ## [1.1.3] - 2026-11-29
 

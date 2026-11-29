@@ -55,6 +55,9 @@ PERCENT_UNIT: Dict[str, Any] = {"unitKey": "percent"}
 NAME_PREFIX = "Coach"
 ROLE_LABELS = {"easy": "Easy", "strides": "Easy + strides", "long": "Long run", "threshold": "Threshold",
                "intervals": "Intervals", "mp": "Marathon pace"}
+# a race-pace session of a race other than the marathon (a half's "mp" role): plan_engine's structure text names
+# its band "race pace" (plan_engine.mp_label), and the workout is named for it, not "Marathon pace" (1.2.0 app test)
+RACE_PACE_LABEL = "Race pace"
 # v4: the workout names of another sport's sessions (by sport, then role), and its fallback name
 SPORT_ROLE_LABELS: Dict[str, Dict[str, str]] = {
     "bike": {"easy": "Easy ride", "long": "Long ride", "sweetspot": "Sweet spot", "threshold": "Threshold ride",
@@ -178,6 +181,8 @@ def workout_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> 
     labels = SPORT_ROLE_LABELS.get(sport, ROLE_LABELS)
     if sport == "run" and session_slot(session) == "brick":
         label = BRICK_LABEL
+    elif sport == "run" and session.get("role") == "mp" and " race pace" in str(session.get("structure") or ""):
+        label = RACE_PACE_LABEL
     else:
         label = labels.get(str(session["role"]), SPORT_NAMES[sport])
     pool = _pool_fields(session) if swim else {}

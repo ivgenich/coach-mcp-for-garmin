@@ -88,7 +88,7 @@
     ]
    }
   ],
-  "content_hash": "273fc32f647da70db39fbac15fff44e9fb825fd9f4e9cd92e225e6adad807e92",
+  "content_hash": "50ada09acfec2c94bd7888e71d9e366bbfbea667be75eb8927382bc081322d30",
   "feasibility": {
    "checks": [
     {
@@ -2692,7 +2692,7 @@
         "type": "interval"
        }
       ],
-      "structure": "10.0 km mp at 4:32-4:40/km",
+      "structure": "10.0 km race pace at 4:32-4:40/km",
       "weekday": "sun"
      }
     ],
