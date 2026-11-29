@@ -167,7 +167,12 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   ([rebuilds](docs/training-plan.md#weekly-review-and-what-if-in-every-sport)). Swim rebuilds also no longer
   fail `long_cap` and `long_step` after week 3 (the long-swim step counted from the start's longest swim, not
   the last ended week's), no longer plan a quality kind swum earlier that week again, and keep one B race
-  session on a B race's day.
+  session on a B race's day. A rebuilt bike plan's volume chain goes on from the stored start and the stored
+  weeks that ended by today (`plan_basis` now also stores `v0_raw_s` and each week's `base_s`), as a swim or run
+  plan's does; before, it restarted from today's snapshot, and rebuilt on its long-ride day the stored long ride
+  was judged against a smaller target (`growth_cap` or `long_cap`, no commit token on most Saturdays). A stored
+  quality swim reads its easy parts back as easy, so a swim plan rebuilt on the Thursday to Saturday of a week
+  after its quality swims no longer fails `easy_share`.
 - From the 1.2.0 review, in running plans (G1-G16 unchanged):
   - A 5K or 10K race week whose only other run was the short sharpener failed `easy_share` (no commit token):
     the engine counted the A race's own time in the 80% easy share, the invariant did not. Both leave races out
@@ -190,12 +195,25 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     the long ride took Saturday first and the step-down cut the race's quality runs before the supporting
     ride's. The race's own sport now comes first: its long session keeps its own day and the supporting
     sports' defaulted quality sessions, then their long sessions (warning `long_dropped`), yield before it.
+    Only when nothing fits does its long session move to another day (warning `long_day_moved`); with the long
+    run on Monday, every week keeps Sunday free of hard sessions for next week's long run (a Monday long run
+    with rides failed `no_week_layout` at week 2).
   - With the default days an olympic, 70.3 or full plan had no quality run at all (the long swim took the only
     free midweek day). A long swim may now share its day with a bike or run quality session (`swim_share`),
     so the default week is the documented one: the quality ride and the long swim Tuesday, the quality run
     Thursday, the long ride Saturday (brick in build and peak), the long run Sunday.
-  - The long pair is one way only: the long ride (and its brick), then the long run the next day. A long run
-    the day before the long ride was laid out and passed the check (the same move as an override was refused).
+  - The long pair is one way by default: the long ride (and its brick), then the long run the next day. A long
+    run the day before the long ride was laid out and passed the check (the same move as an override was
+    refused). The other order is kept only when the athlete chose it: a `long_run_day` the day before the
+    `long_ride_day` (or the `brick_day` in a brick week) they gave keeps both days (warning
+    `long_run_before_ride`).
+  - A long day the athlete gave in a triathlon (`long_ride_day`, `brick_day`, `long_run_day`, `long_swim_day`)
+    holds until no layout fits with it; then the last attempt tries every day (warning `long_day_moved`), and a
+    week that still fits nothing on its days (three days a week with a brick) drops one long session (warning
+    `long_dropped`) unless a quality count was given. Before, a triathlon on Tuesday, Friday and Saturday with
+    `brick_day` sat failed `no_week_layout` ("no day fits the long swim"). The layout search also finds the
+    long ride itself on the brick day when only the brick's day is set (found by property tests; no plan
+    changes).
   - A quality count given equal to a sport-alone default (`quality_per_week=2`, `swim_quality=2`) was read as
     "not given" and stepped down to the coordinator's default. It is kept now (the inputs record it as
     `quality_given`), or the plan fails with `no_week_layout`, as for any count given; `plan_assess` and
@@ -203,7 +221,12 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     `swim_quality_2` what-if variants plan two sessions.
   - A swim never runs longer than the long-swim cap or the longest recent swim (at least 1500 m); before, a
     week with few swim days put its metres into one easy swim up to three times the long swim (4400 m beside a
-    1600 m long swim). The rest is not placed (warning `volume_capped`).
+    1600 m long swim). The rest is not placed (warning `volume_capped`). In a week with a long swim no other
+    swim is longer than that long swim either, unless a swim of the last 8 weeks was (at least 1500 m), so the
+    long swim's 400 m step holds for every swim: a new full-distance triathlete got a 4100 m threshold swim
+    beside a 2800 m long swim. What only the week's long swim holds back still counts as placed for the weeks
+    after. G16 changes (week 1's and 2's Thursday swims to the week's 1800 m long swim, so the load cap cuts
+    less); G1-G15 are unchanged.
   - A short plan for a triathlete with no recorded swims failed `swim.peak_long_timing` (no commit token): a
     long swim's lateness was judged on the preferred long-swim day, not the layout's day it goes on. A swim
     plan whose long swim a blocked day or a hard swim moved to another day near the race failed the same way;

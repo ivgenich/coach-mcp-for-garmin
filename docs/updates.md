@@ -30,8 +30,11 @@ to your Garmin calendar unless the owner has turned Garmin writes on and you app
   25 yd; a 25 yd pool gets its sets in yards.
 - **Triathlon.** Sprint, olympic, 70.3 or full, or your own legs (swim, bike and run in km). One
   week plan for all three sports: at most two sessions and one hard session a day, and by default
-  the long ride on Saturday and the long run on Sunday. In build and peak weeks the long ride ends
-  with a brick: a run of 15 to 45 minutes straight after it. One load cap counts every sport.
+  the long ride on Saturday and the long run on Sunday. Long days you give are kept while a week
+  fits them, even a long run the day before your long ride. In build and peak weeks the long ride
+  ends with a brick: a run of 15 to 45 minutes straight after it. A default quality session steps
+  down in a week that has no room for it; a quality count you give is kept, or the plan says plainly
+  that it does not fit. One load cap counts every sport.
 - **Plans of several sports.** Any race can plan other sports beside its own (`plan_sports`), for
   example a half marathon with rides. The race's own sport comes first. A sport you leave out is
   not planned: its workouts on your calendar, from another app for instance, stay where they are
@@ -52,7 +55,7 @@ to your Garmin calendar unless the owner has turned Garmin writes on and you app
   minutes and swims in metres; each change it proposes names its sport.
 - **Garmin writes for every sport** (only with `PLAN_WRITES=on`): rides as cycling workouts with
   % FTP targets, swims with the pool length and freestyle, and a brick's run as a running workout
-  "Brick run" after its ride. Only the sports the plan schedules are written, and another app's
+  "Coach Brick run" after its ride. Only the sports the plan schedules are written, and another app's
   workout blocks a session only when it is of the same sport.
 - **Docker.** `scripts/setup.sh` asks one more question: "History search and training plans?"
   (about 1 GB more RAM). Yes adds the history database, the worker and the scheduler, turns on
