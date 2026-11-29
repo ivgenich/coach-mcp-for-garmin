@@ -773,13 +773,18 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    today and the days before it (a plan built on a Monday plans nothing on today), blocked dates and fixed
    calendar sessions are not a shortfall (the week counts what it would have had without them), nor is the
    100 m rounding of each session. A shortfall never takes the km the weeks grow from under 0.78 x km0
-   (`base_floor_of_km0`, at most the week's own target), so a week a fallback leaves near empty does not
-   collapse the plan; `growth_cap` fails a normal week after week 1 with a 0 km target. No weekly target goes
-   above the peak ceiling, max(1.3 x the biggest full
+   (`base_floor_of_km0`, at most the week's own target, and at most what a clean week of the same run days,
+   with no calendar items, places at that size), so a week a fallback leaves near empty does not collapse
+   the plan, while a week the easy-run cap or the run days hold down every week still grows the next ones
+   from the km it got; `growth_cap` fails a normal week after week 1 with a 0 km target. No weekly target
+   goes above the peak ceiling, max(1.3 x the biggest full
    week of the last 8 weeks, km0 + 25 km); once reached it holds, deloads still apply, and the warning
    `peak_capped` gives the numbers. After every 3 normal weeks comes a deload at 0.78 x the last normal
-   week. A reduced week is never made up afterwards. Taper: 0.70 x the peak week; race week: 0.45 x the
-   peak week, pro rata to the days before the race, the race not counted (the peak week as planned too).
+   week. A reduced week is never made up afterwards. Taper: 0.70 x the peak week, never more than the last
+   normal week; race week: 0.45 x the peak week, pro rata to the days before the race, the race not counted
+   (the peak week as planned too). Deload, B-race, taper and race weeks scale the normal weeks as they got
+   them, never the floor above it, so no deload or taper is above the normal week before it (`deload_depth`
+   and `a_taper` fail one, counting that week's km before an ACWR cut and rule 7's cut).
    A half marathon has its own, lower ceiling (`rules.by_distance`): max(1.2 x the biggest full week,
    km0 + 18 km).
 3. Long run in a normal week: at most min(max(0.50 x the week's km, the longest run of the last 8 weeks),
@@ -790,7 +795,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    B race does not count; before any, the longest run of the last 8 weeks, never under the easy minimum of
    4 km), `max_long_km`, 32 km; 24 km for a half marathon). No long run is under the easy minimum: a week
    whose long run would be (a small week, a reduced week, rule 7's cap around a B race) has none, and its
-   easy runs take the km (rule 7's cut stays off); `long_cap` fails a long run under it.
+   easy runs take the km (rule 7's cut stays off; when that leaves less than one easy run, rule 7 takes back
+   only what is past one easy run of the minimum, and what of the long run no run took counts as its cut,
+   not as a shortfall); `long_cap` fails a long run under it.
    Reduced weeks scale it. Within 21 days of the A race no long run is longer than 0.80 x the peak long run
    (the longest long run of a normal week 21 days or more out; before there is one, the longest run so far:
    the longest of the last 8 weeks or a long run placed before it). The cap applies on the day the long run
@@ -850,7 +857,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
 6. Placement: long run first, then Q1 and Q2, so that no two hard-or-long days touch, counting fixed
    calendar sessions, the races and the weeks before and after. When a session does not fit, a fallback
    (Q2 dropped, long run moved, Q1 as strides, long run dropped) warns with its dates (`q1_dropped` instead
-   of `q1_to_strides` when no strides run took Q1's place: no free run day, rule 11, or a week too small); a
+   of `q1_to_strides` when no strides run took Q1's place: no free run day, rule 11, a week too small, or
+   the ACWR cap dropped it); a
    long run off its long-run day for any reason (a blocked day, a B window, hard days) warns `long_moved`. The long run tries
    its day, the day before, then the day after. A long-run day that is a rest day or not a run day (runs
    Monday to Friday, the long run left on Sunday) moves the long runs to the run day nearest to it in the
@@ -873,8 +881,15 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    - each run on a mini-taper day is at most 8.0 km (still 0.6 of a full day and strides; the cap only
      lowers), also when the mini-taper starts in week 0;
    - the first long run after a B race is at most 0.70 x that reference (0.60 after a full-distance
-     triathlon), and after a full-distance triathlon it is 10 or more days later: a long run sooner becomes an
-     easy run (at most the easy cap) and the next long run is the first.
+     triathlon). It is the long run of the first long-run day after the race's recovery days (rule 6's
+     weekday; after a full-distance triathlon also 10 or more days after it: a long run sooner becomes an easy
+     run, at most the easy cap), or of the day before or after it when it moves, whether or not a long run is
+     planned that day: the limit goes by dates, so it always ends, and a rebuild applies it the same way. The
+     long runs after it are not limited and step from the last normal week's long run as rule 3 says.
+
+   What a limit takes off a long run is not made up, and it counts from the long run the week would have
+   without rule 3's gap: a blocked date that leaves a week without its long run lowers the next long run, and
+   when rule 7 holds or drops that long run anyway, the week's easy runs do not take what the gap took.
 
    A rebuilt plan (rule 1) keeps its B races up to today from the stored version (`plan_preview` takes only
    B races after today), and its references (the peak long run so far, the last long run before the race)
@@ -883,7 +898,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    After a half-distance triathlon (`tri_half`) the first long run is also at most 0.75 x the last long run
    before the race (`long_after_of_last`; the longest run of the last 8 weeks before any), a ceiling in 100 m
    steps: 20.8 km before gives at most 15.6 km. Two fixed notes (server text, the session's `note`): that long
-   run says "Run up to <its km> km only if your legs feel normal and your HRV is back in its usual range;
+   run (by dates, as above: none when no long run is planned on its day) says "Run up to <its km> km only if your legs feel normal and your HRV is back in its usual range;
    otherwise run <lo>-<hi> km easy.", lo and hi being 0.65 and 0.75 x its km in whole km
    (`long_after_fallback_of_cap`; 15.6 km gives 10-12 km); the first run after the race says "Skip it if
    you're still sore." `tri_full` and `run` B races keep the limits above and get no notes.

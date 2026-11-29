@@ -84,6 +84,15 @@ def _day(text: str) -> dt.date:
     return D.fromisoformat(text)
 
 
+def _long_weekday(a) -> int:
+    """Rule 6 from the answer: the long-run weekday, or when it is a rest day or not a run day, the run day
+    nearest to it (the later of two equally near)."""
+    want = pe.WEEKDAYS.index(a["inputs"]["long_run_day"])
+    days = {pe.WEEKDAYS.index(d) for d in a["inputs"]["run_days"]} - \
+        {pe.WEEKDAYS.index(d) for d in a["inputs"]["rest_days"]}
+    return want if want in days or not days else min(days, key=lambda d: (abs(d - want), -d))
+
+
 def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -> List[str]:
     """Every documented rule an answer can be checked against, from the answer alone. [problem strings]."""
     a = pe.plan_answer(plan)
@@ -257,18 +266,22 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
                                         + [k for d, k in all_longs if d < day])
         for b in a["b_races"]:
             bd = _day(b["date"])
-            after = sorted((d, k) for d, k in all_longs if d > bd)
+            # the first long run after it goes by dates: the one of the first long-run day after the recovery
+            # days (and long_after_min_days out), or of the day before or after it; none when none is planned
+            first = max(bd + dt.timedelta(days=max(1, int(R["b_race"]["long_after_min_days"][b["kind"]]))),
+                        _day(b["recovery"][-1]) + dt.timedelta(days=1))
+            first += dt.timedelta(days=(_long_weekday(a) - first.weekday()) % 7)
+            after = sorted((d, k) for d, k in all_longs if bd < d <= first + dt.timedelta(days=1))
             for d, k in all_longs:
                 if 5 <= (bd - d).days <= 13 and top_before(d) and k > 0.7 * top_before(d) + 0.1:
                     out.append(f"{d}: long {k} km {(bd - d).days} days before a B race")
-            if after:
-                d, k = after[0]
+                if b["kind"] == "tri_full" and 0 < (d - bd).days < 10:
+                    out.append(f"{d}: a long run {(d - bd).days} days after a full-distance triathlon")
+            for d, k in after:
                 # v4 (step E): 0.80 after a sprint triathlon, 0.75 after an olympic one or a bike race
                 f = {"tri_full": 0.6, "tri_sprint": 0.8, "tri_olympic": 0.75, "bike": 0.75}.get(b["kind"], 0.7)
                 if top_before(d) and k > f * top_before(d) + 0.1:   # no reference (as rule 3): no limit
                     out.append(f"{d}: first long {k} km after a B race")
-                if b["kind"] == "tri_full" and (d - bd).days < 10:
-                    out.append(f"{d}: a long run {(d - bd).days} days after a full-distance triathlon")
     # rule 4: at least 80% of each week's time easy (by distance without an LT speed); a step without a pace target
     # at its band's documented speed (easy and long by rule 5, MP without one at the corrected goal's pace)
     def speed_of(band: Optional[str]) -> Optional[float]:

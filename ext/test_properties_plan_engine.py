@@ -20,7 +20,7 @@ import os
 import unittest
 
 import plan_engine as pe
-from test_plan_engine import easy_run_due
+from test_plan_engine import b_first_long, easy_run_due
 
 try:
     from hypothesis import HealthCheck, assume, given, settings
@@ -220,14 +220,16 @@ def gap_case(draw):
 
 def _first_long_after_problems(plan):
     """After each half-distance triathlon: the first long run <= 0.75 x the last long run before the race (the
-    8 weeks' longest run before any), from the answer alone."""
+    8 weeks' longest run before any), from the answer alone. The first long run goes by dates (rule 7): the
+    one of the first long-run day after the recovery days, or of the day before or after it; none when no long
+    run is planned there (the long runs after it are not limited)."""
     out = []
     longs = sorted((s["date"], s["km"]) for w in plan["weeks"] for s in w["sessions"] if s["role"] == "long")
     for b in plan["b_races"]:
         if b["kind"] != "tri_half":
             continue
         before = [k for d, k in longs if d < b["date"]]
-        after = [(d, k) for d, k in longs if d > b["date"]]
+        after = [(d, k) for d, k in longs if b_first_long(plan, b, d)]
         ref = before[-1] if before else (plan["start"]["longest_run_8w_km"] or 0.0)
         if after and ref and after[0][1] > 0.75 * ref + 0.05:
             out.append(f"{after[0][0]}: first long {after[0][1]} km > 0.75 x {ref} km")
