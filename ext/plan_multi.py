@@ -1168,9 +1168,9 @@ def build_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
     and today's rides up to today as stored; the rest is planned from today's numbers around them."""
     check_inputs(inputs)
     if combined(inputs):   # a triathlon or several sports: the coordinator (a rebuild keeps the week grid only)
-        plan = build_combined(inputs, snap, rules, born=born)
+        plan = build_combined(inputs, snap, rules, born=born, history=history)
         if what_if_runs:   # 1.2: its what-if variants (what_if_combined)
-            plan["what_if"] = what_if_combined(inputs, snap, plan, rules, born)
+            plan["what_if"] = what_if_combined(inputs, snap, plan, rules, born, history)
         return plan
     if inputs.sport == "swim":   # a swim A race: plan_swim plans it (the same answer shape, "_check" included)
         swim: Dict[str, Any] = plan_swim.build(inputs, snap, rules, what_if_runs=what_if_runs, born=born,
@@ -2850,7 +2850,8 @@ def _soft_swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[
     set's dose cap of the week's metres (threshold 8 x 100 at 18%: a week of 4450 m at least), else a technique
     swim (swim_quality_downgraded); the biggest week is the swim's peak ceiling (a triathlon's: at most the
     preset's swim share, as build_combined sets it). Sets are taken in metres (a yard pool's are a little
-    shorter)."""
+    shorter). A first estimate: build_combined adds the weeks whose placed swims then hold no hard swim
+    (_flat_swim_weeks)."""
     swim_inputs = sub_inputs(inputs, "swim", quality)
     weeks, _windows, _warnings = pe.skeleton(swim_inputs, snap.today, rules, first=first)
     kinds = plan_swim.kinds_by_week(weeks, rules, swim_inputs.swim_quality)
@@ -2876,6 +2877,41 @@ def _soft_swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[
     return {w.start for w, q in zip(weeks, kinds) if not any(hard(k) for k in q)}
 
 
+def _flat_swim_weeks(layout: MultiLayout, swims: "SportPlanner") -> Set[dt.date]:
+    """The normal weeks (the swim's own grid too) whose layout gave the swim a quality slot but whose placed swims
+    hold no hard swim (a threshold or interval set the swim planner made a technique swim, or dropped): such a
+    week's quality swim is no hard session (soft_quality). Not a rebuild's current week (its turn is the stored
+    plan's: _stored_soft_swims)."""
+    out: Set[dt.date] = set()
+    for w in swims.weeks:
+        if w.start <= layout.opens_after or w.start not in layout.grid or w.kind != "normal" \
+                or layout.grid[w.start].kind != "normal" or not layout.week_quality.get(w.start, {}).get("swim"):
+            continue
+        if not any(s.sport == "swim" and s.role in plan_swim.QUALITY_SWIMS for s in w.sessions):
+            out.add(w.start)
+    return out
+
+
+def _stored_soft_swims(history: Mapping[str, Any], today: dt.date) -> Set[dt.date]:
+    """A rebuild's stored weeks up to today (over, or today's) whose swims hold no threshold or interval set: the
+    turns' replay (MultiLayout._turn_state) takes their quality swim as no hard session, as the plan did once
+    _flat_swim_weeks found it (the weeks over by today are not placed again, so their swims are the stored ones)."""
+    out: Set[dt.date] = set()
+    for raw in history.get("weeks") or []:
+        if not isinstance(raw, Mapping):
+            continue
+        try:
+            start = dt.date.fromisoformat(str(raw.get("start")))
+        except ValueError:
+            continue
+        if start > today:
+            continue
+        sessions = [x for x in raw.get("sessions") or [] if isinstance(x, Mapping)]
+        if not any(x.get("sport") == "swim" and x.get("role") in plan_swim.QUALITY_SWIMS for x in sessions):
+            out.add(start)
+    return out
+
+
 def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanInputs, snap: pe.Snapshot,
               rules: Mapping[str, Any]) -> None:
     """The run days the rides and swims leave for easy runs (MultiLayout.run_need), from the run planner's own
@@ -2890,9 +2926,10 @@ def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanI
 
 
 def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
-                   born: Optional[dt.date] = None) -> Dict[str, Any]:
+                   born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """A multisport plan (combined(inputs)) as a JSON-ready dict, plan_engine.build_plan's keys; "_check" holds
-    the MultiPlan the checks read."""
+    the MultiPlan the checks read. history (a rebuild's stored version): only which of its weeks up to today
+    swam no hard swim (_stored_soft_swims), for the turns' replay; the plan keeps its week grid only."""
     today = snap.today
     preset_name = tri_preset_of(inputs, snap) if inputs.sport == "tri" else None
     quality = resolved_quality(inputs, preset_name)
@@ -2926,13 +2963,11 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     soft_q = ({"swim": _soft_swim_weeks(inputs, snap, quality, rules, first if anchored else None, preset_name,
                                         tuple(s for s in plan_tri.TRI_SPORTS if s in inputs.sports))}
               if "swim" in inputs.sports and len(inputs.sports) > 1 else {})
-    layout = MultiLayout(inputs, snap, grid, quality, preset_name, opens_after, no_long, sport_weeks=sport_weeks,
-                         windows={s: pe.windows_for(windows, s) for s in inputs.sports},
-                         b_races=[bw.race for bw in windows], soft_weeks=soft, soft_quality=soft_q,
-                         past=past_grid, first_opens=max(min(born, today), first - dt.timedelta(days=1))
-                         if born is not None and first is not None and anchored else None)
+    if "swim" in soft_q and anchored and history is not None:
+        soft_q["swim"] |= _stored_soft_swims(history, today)
     warnings: List[Dict[str, Any]] = list(sk_warn)
     assumptions: List[Dict[str, Any]] = []
+    split: Optional[plan_tri.PeakSplit] = None
     if preset_name is not None:
         legs = tri_legs(inputs)
         bike_v = pb.ride_speed(snap)
@@ -2945,23 +2980,62 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             assumptions.append({"id": "tri_preset", "detail": f"custom legs follow the {preset_name} preset's rules "
                                                               f"(the nearest by estimated race time)"})
         split = plan_tri.split_peak(preset_name, _history_hours(snap, rules), float(MULTI_RULES["peak_ceiling"]),
-                                    layout.sports, _swim_pace(snap),
+                                    tuple(s for s in plan_tri.TRI_SPORTS if s in inputs.sports), _swim_pace(snap),
                                     pe.MetersPerSecond(run_v) if run_v else None)
-        for sport, hours in split.hours.items():
-            layout.ceiling_notes[sport] = (
-                f"the {preset_name} preset's {sport} share of its peak week ({round(hours, 1)} h of "
-                f"{round(split.total_hours, 1)} h)" if split.limited_by.get(sport) == "share" else
-                f"{MULTI_RULES['peak_ceiling']} x the biggest {sport} week of the last {rules['history_weeks']} "
-                f"({round(hours, 1)} h)")
-        if split.bike_s is not None and split.bike_s > 0:
-            layout.ceilings["bike"] = float(split.bike_s)
-        if split.swim_m is not None and split.swim_m > 0:
-            layout.ceilings["swim"] = float(split.swim_m)
-        if split.run_m is not None and split.run_m > 0:
-            layout.ceilings["run"] = float(split.run_m)
-        layout.long_caps["bike"] = float(MULTI_RULES["tri_long_ride_s"][preset_name])
-    elif "bike" in inputs.sports and inputs.sport != "bike":
-        layout.long_caps["bike"] = float(MULTI_RULES["support_long_ride_s"])
+
+    def lay_out() -> MultiLayout:
+        """The week layouts with the soft swim weeks known so far (soft_q), the preset's caps set."""
+        out = MultiLayout(inputs, snap, grid, quality, preset_name, opens_after, no_long, sport_weeks=sport_weeks,
+                          windows={s: pe.windows_for(windows, s) for s in inputs.sports},
+                          b_races=[bw.race for bw in windows], soft_weeks=soft, soft_quality=soft_q,
+                          past=past_grid, first_opens=max(min(born, today), first - dt.timedelta(days=1))
+                          if born is not None and first is not None and anchored else None)
+        if split is not None and preset_name is not None:
+            for sport, hours in split.hours.items():
+                out.ceiling_notes[sport] = (
+                    f"the {preset_name} preset's {sport} share of its peak week ({round(hours, 1)} h of "
+                    f"{round(split.total_hours, 1)} h)" if split.limited_by.get(sport) == "share" else
+                    f"{MULTI_RULES['peak_ceiling']} x the biggest {sport} week of the last {rules['history_weeks']} "
+                    f"({round(hours, 1)} h)")
+            if split.bike_s is not None and split.bike_s > 0:
+                out.ceilings["bike"] = float(split.bike_s)
+            if split.swim_m is not None and split.swim_m > 0:
+                out.ceilings["swim"] = float(split.swim_m)
+            if split.run_m is not None and split.run_m > 0:
+                out.ceilings["run"] = float(split.run_m)
+            out.long_caps["bike"] = float(MULTI_RULES["tri_long_ride_s"][preset_name])
+        elif "bike" in inputs.sports and inputs.sport != "bike":
+            out.long_caps["bike"] = float(MULTI_RULES["support_long_ride_s"])
+        return out
+
+    classes = {"run": RunPlanner, "bike": BikePlanner, "swim": SwimPlanner}
+
+    def new_planners() -> Dict[str, SportPlanner]:
+        return {s: classes[s](sub_inputs(inputs, s, quality), snap, rules) for s in PLACE_ORDER if s in inputs.sports}
+
+    # V2-1 (1.2.0 final review): whether a quality swim is hard is first judged on the swim's peak (soft_q), but
+    # the swim planner sizes its sets on the metres it places, which a few swim days can hold well under that
+    # peak: a swim that won a turn then swam a technique swim, and the run lost its threshold session for
+    # nothing. The swims go first (PLACE_ORDER), so they are placed on the layout right away; a normal week whose
+    # swim slot placed no hard swim is soft from then on and the weeks are laid out again (each round only adds
+    # weeks, so it ends)
+    planners = new_planners()
+    swims_placed = False
+    while True:
+        layout = lay_out()
+        if "run" in planners and len(planners) > 1:
+            _run_room(layout, grid, planners["run"].inputs, snap, rules)
+        swim_p = planners.get("swim")
+        if swim_p is None or "swim" not in soft_q:
+            break
+        swim_p.plan(layout, snap, born)
+        swims_placed = True
+        flat = _flat_swim_weeks(layout, swim_p) - soft_q["swim"]
+        if not flat:
+            break
+        soft_q["swim"] |= flat
+        planners = new_planners()
+        swims_placed = False
     for sport, days in sorted(layout.long_dropped.items()):
         warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
             f"{len(days)} week(s) without a long {sport} session: with the calendar's sessions no week layout fit "
@@ -3022,20 +3096,16 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             f"the week's other quality sessions (one hard session a day, nothing hard the day before or after the "
             f"brick, the hard-day spacing), so the brick run off the long ride stands for it"
             + _turns_text(layout, "run", bricks))})
-    classes = {"run": RunPlanner, "bike": BikePlanner, "swim": SwimPlanner}
-    planners: Dict[str, SportPlanner] = {s: classes[s](sub_inputs(inputs, s, quality), snap, rules)
-                                         for s in PLACE_ORDER if s in inputs.sports}
     mp = MultiPlan(inputs, snap, rules, planners, layout, preset_name)
     mp.warnings, mp.assumptions = warnings, assumptions
     mp.windows, mp.grid = list(windows), list(grid)
-    if "run" in planners and len(planners) > 1:
-        _run_room(layout, grid, planners["run"].inputs, snap, rules)
     own: List[pe.FixedSession] = []
     for sport, p in planners.items():
         cur = dataclasses.replace(snap, fixed=tuple(snap.fixed) + tuple(own))
         if sport == "run":
             cur = _run_snapshot(cur, _run_rules(rules), warnings)
-        p.plan(layout, cur, born)
+        if not (sport == "swim" and swims_placed):   # the swims, first, are placed on this layout already
+            p.plan(layout, cur, born)
         mine = [s for s in p.sessions() if s.role not in ("race", "b_race")]
         layout.record(sport, mine)
         own += _own_fixed(mine, p.minutes)
@@ -3794,7 +3864,8 @@ QUALITY_FIELDS: Dict[str, str] = {"run": "quality_per_week", "bike": "bike_quali
 
 
 def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str, Any],
-                     rules: Mapping[str, Any] = pe.RULES, born: Optional[dt.date] = None) -> List[Dict[str, Any]]:
+                     rules: Mapping[str, Any] = pe.RULES, born: Optional[dt.date] = None,
+                     history: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     """A multisport plan's what-if variants: [{variant, goal_time, quality {sport: n}, by_sport {sport: {unit,
     peak, peak_long, delta_peak, delta_peak_long}}, verdict, warnings_added, warnings_removed, invariants_ok}]."""
     variants: List[Tuple[str, pe.PlanInputs]] = []
@@ -3823,7 +3894,7 @@ def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str
     out: List[Dict[str, Any]] = []
     for name, var in variants:
         try:
-            other = pe.build_plan(var, snap, rules, what_if_runs=False, born=born)
+            other = pe.build_plan(var, snap, rules, what_if_runs=False, born=born, history=history)
         except pe.PlanError:
             continue
         if pe.what_if_unchanged(base, other):   # 1.2: the base plan again, session for session

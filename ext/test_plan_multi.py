@@ -1425,14 +1425,20 @@ class QualityTurns(unittest.TestCase):
             w = layout.grid[D.fromisoformat(d)]
             self.assertEqual([layout.week_of(s, w).kind for s in ("run", "swim")], ["normal", "normal"], d)
 
+    # the rebuild tests' swimmer: big enough for a threshold set in every build week before and after the rebuild
+    # (a rebuild plans its swims again from today's numbers: a week its swims are too small for the set gives the
+    # run its turn, _flat_swim_weeks, and the turns go on from there), so only the replay decides the turns
+    BIG = ([30, 34, 29, 36, 25, 33, 37, 32], [4.0, 4.6, 3.4, 5.0, 2.7, 4.1, 4.3, 3.9],
+           [6000, 7200, 8200, 7400, 6600, 7900, 8100, 7600])
+
     def test_a_rebuild_keeps_the_turns(self):
         # a rebuild lays out only the weeks left: it lays out the weeks over by today again, as the plan first built
         # them, for the turns' state, so a rebuild ten weeks in keeps the quality run and swim where they were
         # (before, the weeks after it swapped them all)
-        hist = ([30, 34, 29, 36, 25, 33, 37, 32], [4.0, 4.6, 3.4, 5.0, 2.7, 4.1, 4.3, 3.9],
-                [3000, 4200, 5200, 4400, 3600, 4900, 5100, 4600])
+        hist = self.BIG
         inputs = pe.PlanInputs(race_date=self.RACES["70.3"], sport="tri", race_distance="70.3", tri_preset="70.3")
-        plan = pe.build_plan(inputs, self.SNAP, what_if_runs=False)
+        plan = pe.build_plan(inputs, pm.sample_snapshot(self.SNAP.today, *hist), what_if_runs=False)
+        self.assertTrue(plan["_check"]["multi"].layout.turns.get("run"))
         prior = json.loads(json.dumps(pe.plan_answer(plan), default=str))
         today = self.SNAP.today + dt.timedelta(days=70)
         again = pt.build_rebuilt(inputs, pm.sample_snapshot(today, *hist), prior)
@@ -1447,14 +1453,14 @@ class QualityTurns(unittest.TestCase):
         # the current week's replay starts after the last past week's Sunday (its hard sessions): with Monday a
         # training day it got a free hard Monday the stored plan did not have, its turn flipped, and the weeks
         # left swapped the quality run and swim (sprint: 4 of 8 weeks; 70.3 with a Friday rest: 9 of 14)
-        hist = ([30, 34, 29, 36, 25, 33, 37, 32], [4.0, 4.6, 3.4, 5.0, 2.7, 4.1, 4.3, 3.9],
-                [3000, 4200, 5200, 4400, 3600, 4900, 5100, 4600])
+        hist = self.BIG
         for preset, days, kw in (("sprint", 52, dict(rest_days=(), run_days=tuple(range(7)))),
                                  ("70.3", 91, dict(rest_days=(4,), run_days=(0, 1, 2, 3, 5, 6)))):
             with self.subTest(preset=preset):
                 inputs = pe.PlanInputs(race_date=self.RACES[preset], sport="tri", race_distance=preset,
                                        tri_preset=preset, **kw)
-                plan = pe.build_plan(inputs, self.SNAP, what_if_runs=False)
+                plan = pe.build_plan(inputs, pm.sample_snapshot(self.SNAP.today, *hist), what_if_runs=False)
+                self.assertTrue(plan["_check"]["multi"].layout.turns.get("run"))
                 prior = json.loads(json.dumps(pe.plan_answer(plan), default=str))
                 today = self.SNAP.today + dt.timedelta(days=days)
                 again = pt.build_rebuilt(inputs, pm.sample_snapshot(today, *hist), prior)
@@ -1464,6 +1470,46 @@ class QualityTurns(unittest.TestCase):
                 later = [d for d in now if d > today]
                 self.assertGreaterEqual(len(later), 8)
                 self.assertEqual({d: now[d] for d in later}, {d: was[d] for d in later})
+
+    def test_a_swim_too_small_for_its_set_takes_no_turn(self):
+        # V2-1 (1.2.0 final review): a fictional olympic triathlete swimming 3500 m a week on the default days. The
+        # swim's peak split (4550 m) holds the threshold set (8 x 100 m at 18%: about 4450 m), but its two free
+        # swim days hold 3300 m a week, so the swim planner swam a technique swim in each build week that took the
+        # swim's turn (swim_quality_downgraded) and the run lost its threshold session there for nothing
+        hist = ([30] * 8, [4.0] * 8, [3500] * 8)
+        snap = pm.sample_snapshot(self.SNAP.today, *hist)
+        inputs = pe.PlanInputs(race_date=self.RACES["olympic"], sport="tri", race_distance="olympic",
+                               tri_preset="olympic")
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        mp = plan["_check"]["multi"]
+        swims = {w.start: w for w in mp.planners["swim"].weeks}
+        for d in mp.layout.turns.get("run", ()):   # a turn the swim takes, it swims hard
+            self.assertTrue(any(s.role in plan_swim.QUALITY_SWIMS for s in swims[D.fromisoformat(d)].sessions), d)
+        build = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")]
+        self.assertGreaterEqual(len(build), 6)
+        for w in build:
+            self.assertTrue(_quality(w, "run"), w["start"])
+        self.assertFalse(any(w["id"] == "swim_quality_downgraded" for w in plan["warnings"]))
+        self.assertNotIn("gave it to the swim", " ".join(w["detail"] for w in plan["warnings"]))
+        # a rebuild ten weeks in keeps it (its stored weeks with no hard swim are soft in the turns' replay)
+        prior = json.loads(json.dumps(pe.plan_answer(plan), default=str))
+        today = self.SNAP.today + dt.timedelta(days=70)
+        again = pt.build_rebuilt(inputs, pm.sample_snapshot(today, *hist), prior)
+        self.assertTrue(again["invariants"]["ok"], again["invariants"]["failed"])
+        was, now = mp.layout.week_quality, again["_check"]["multi"].layout.week_quality
+        later = [d for d in now if d > today]
+        self.assertGreaterEqual(len(later), 8)
+        self.assertEqual({d: now[d] for d in later}, {d: was[d] for d in later})
+
+    def test_stored_weeks_with_no_hard_swim(self):
+        body = {"weeks": [
+            {"start": "2028-01-03", "sessions": [{"sport": "swim", "role": "threshold"}, {"role": "long"}]},
+            {"start": "2028-01-10", "sessions": [{"sport": "swim", "role": "technique"}, {"role": "threshold"}]},
+            {"start": "2028-01-17", "sessions": []},
+            {"start": "2028-01-24", "sessions": [{"sport": "swim", "role": "intervals"}]},
+            {"start": "2028-01-31", "sessions": []}, {"start": "bad"}, "junk"]}
+        self.assertEqual(pm._stored_soft_swims(body, D(2028, 1, 26)), {D(2028, 1, 10), D(2028, 1, 17)})
 
     def test_a_turn_is_said(self):
         plan = self.plan("70.3")

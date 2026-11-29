@@ -588,7 +588,14 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   weeks left keep their turns.
   A quality swim that is no hard session (a base week's technique swim, or one whose smallest set is over its
   dose cap even at the swim's peak week: threshold 8 x 100 m at 18% needs about 4450 m a week) never takes a
-  turn from a hard run. The warnings name the weeks: `quality_reduced` for the swim, `brick_run_quality` for a
+  turn from a hard run. Nor does one the swim planner would make a technique swim (or drop) in that week: the
+  swims are placed first, on the week layouts, and a normal week whose swim slot holds no threshold or interval
+  set is then soft too and the weeks are laid out again (`_flat_swim_weeks`; a few swim days can hold far less
+  than the swim's peak: an olympic on the default days swimming 3500 m a week places 3300 m though its peak
+  split is 4550 m, and before this its build weeks gave the run's threshold session to a technique swim). A
+  rebuild's stored weeks up to today with no threshold or interval swim count as soft in its replay; a rebuild
+  plans its swims again from today's numbers, so a week the rebuilt swims are too small for the set gives the
+  run its turn, and the turns go on from there. The warnings name the weeks: `quality_reduced` for the swim, `brick_run_quality` for a
   brick week's run, each saying in how many of them the other sport took its turn. Before the owner decision a
   brick week kept its quality run in every week and the quality swim stepped down in all of them (a real 70.3
   and sprint had no threshold or interval swim in the whole plan); before the 1.2.0 app test it was the other way

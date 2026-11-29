@@ -316,7 +316,7 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     hard quality session in the previous normal week steps down after the others (`MultiLayout.turn_order`), so
     the quality run and the quality swim take turns week by week (the quality ride keeps its place, last). Deload,
     taper and race weeks keep the ladder's order, and a quality swim that is no hard session (a base week's technique swim, or a set over its dose cap
-    even at the swim's peak week) never takes a turn from a hard run. A rebuild lays out the weeks over by today
+    even at the swim's peak week or in the metres the week's swims place) never takes a turn from a hard run. A rebuild lays out the weeks over by today
     again, as first built, only for whose turn it is, so the weeks left keep their turns. `quality_reduced` and `brick_run_quality`
     say in how many of their weeks the other sport took its turn; `brick_run_quality` now reads "no week layout
     fit one beside the brick and the week's other quality sessions". On the default synthetic 70.3 the build and
@@ -489,6 +489,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     ran over week 1 on. A runner's first easy rides of a triathlon, or a long session of the calendar for a
     low-volume athlete, did it. Week 0's sessions are now cut the same way (`acwr_cut` "week 0: ..."), and a day
     nothing can cut is held (`acwr_floor`). No golden plan changes.
+  - A triathlon swim too small for its threshold set in the metres it places could still take the quality
+    run's turn: whether a quality swim is hard was judged on the swim's peak split, but the swim planner sizes
+    its sets on the week's swims, and a few swim days hold far less than that peak. A fictional olympic swimming
+    3500 m a week on the default days placed 3300 m (peak 4550 m), so 4 build weeks swam a technique swim
+    (`swim_quality_downgraded`) in place of the run's threshold session, and `brick_run_quality` said the swim
+    got it. The swims are now placed first and a normal week whose swim slot holds no threshold or interval set
+    is laid out again with the run kept (its quality swim counts as soft); a rebuild's stored weeks with no hard
+    swim count the same in its turns' replay. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
