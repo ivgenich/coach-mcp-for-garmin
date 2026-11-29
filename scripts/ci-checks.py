@@ -29,7 +29,9 @@
         name no grafana.net address and hold no "uid" other than a ${DS_*}
         data source variable (an export from the UI carries the stack's).
     python -B scripts/ci-checks.py pin-drift
-        The Caddy and Python versions CI pins equal the Dockerfile's. The
+        The Caddy and Python versions CI pins equal the Dockerfile's, and
+        compose.caddy.yaml's edge runs the Dockerfile's Caddy image (the same
+        tag and digest). The
         hashed feature files (config/requirements-telemetry.txt and
         config/requirements-history.txt) pin every package with a hash, at
         the version constraints.txt pins when it pins it too (the telemetry
@@ -54,7 +56,14 @@
         daemon) and stub settings, and the resolved services keep its rules:
         no published port, PORT and EDGE_CLIENT_IP_HEADER fixed whatever .env
         says, tunnel.env only for the tunnel, .env only for the app, a volume
-        at /data. Without compose.yaml there is nothing to check.
+        at /data. Then again with the .env lines scripts/setup.sh writes for a
+        domain on the server (COMPOSE_FILE=compose.yaml:compose.caddy.yaml,
+        DOMAIN, ACME_EMAIL) and no tunnel.env: app and edge only, the tunnel
+        off; only the edge publishes ports, exactly 80 and 443 (443/udp
+        allowed); the edge gets DOMAIN and ACME_EMAIL and nothing else, runs
+        the Dockerfile's Caddy image, restarts unless stopped, has
+        no-new-privileges, rotated logs and a volume of its own at /data.
+        Without compose.yaml there is nothing to check.
     python -B scripts/ci-checks.py audit
         pip-audit (installed in this Python) on constraints.txt, the hashed
         feature files and the test-only file, with the
@@ -93,6 +102,11 @@ COMPOSE = os.path.join(ROOT, "compose.yaml")
 # EDGE_CLIENT_IP_HEADER here must lose to the values compose.yaml fixes.
 COMPOSE_STUB_ENV = {"GARMIN_AUTH": "full", "PORT": "9999", "EDGE_CLIENT_IP_HEADER": "X-Real-IP"}
 COMPOSE_FIXED = {"PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"}
+# HTTPS choice 2 (a domain pointed at the server): compose.caddy.yaml, and the lines scripts/setup.sh
+# writes into .env for it.
+COMPOSE_CADDY = os.path.join(ROOT, "compose.caddy.yaml")
+COMPOSE_DOMAIN_ENV = {"COMPOSE_FILE": "compose.yaml:compose.caddy.yaml", "DOMAIN": "coach.example.com",
+                      "ACME_EMAIL": "ci@example.com"}
 
 UPSTREAM = "garmin-mcp"
 UPSTREAM_URL = "https://github.com/Taxuspt/garmin_mcp/archive/{ref}.tar.gz"
@@ -608,6 +622,14 @@ def cmd_pin_drift(args) -> int:
             problems.append(f"{what}: the Dockerfile uses {image[0]} but {where} pins {ci[0]}; change both together")
         else:
             say(f"pin-drift: {what} {image[0]} in the Dockerfile and {where}")
+    if os.path.isfile(COMPOSE_CADDY):
+        try:
+            edge = caddy_pin_problems(docker, read(COMPOSE_CADDY))
+        except OSError as e:
+            edge = [str(e)]
+        problems += edge
+        if not edge:
+            say("pin-drift: the Caddy image (tag and digest) in the Dockerfile and compose.caddy.yaml")
     try:
         pins = constraints()
     except (OSError, ValueError) as e:
@@ -664,53 +686,150 @@ def cmd_version(args) -> int:
     return finish("version", [])
 
 
+def caddy_images(dockerfile: str, compose_caddy: str) -> tuple[list[str], list[str]]:
+    """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml."""
+    return (re.findall(r"^FROM (caddy:\S+@sha256:[0-9a-f]{64}) AS caddy$", dockerfile, re.M),
+            re.findall(r"^\s+image:\s+(caddy:\S+)\s*$", compose_caddy, re.M))
+
+
+def caddy_pin_problems(dockerfile: str, compose_caddy: str) -> list[str]:
+    """compose.caddy.yaml's edge runs the very Caddy image the Dockerfile copies Caddy from: same tag, same digest."""
+    image, edge = caddy_images(dockerfile, compose_caddy)
+    if len(image) != 1:
+        return [f"cannot read one 'FROM caddy:<tag>@sha256:<digest> AS caddy' line from the Dockerfile ({image})"]
+    if len(edge) != 1:
+        return [f"cannot read one caddy image from compose.caddy.yaml ({edge})"]
+    if edge[0] != image[0]:
+        return [f"compose.caddy.yaml's edge runs {edge[0]} but the Dockerfile pins {image[0]}; "
+                "change both together (same tag and digest)"]
+    return []
+
+
+def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_env: bool) -> tuple[dict | None, str]:
+    """`docker compose config` in a temporary project folder holding copies of FILES ({name: path}) and a
+    stub .env, as a user runs it: no -f, so COMPOSE_FILE in .env picks the files. No daemon is used."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
+    env["DOCKER_HOST"] = "unix:///nonexistent/docker.sock"  # proves that no daemon is used
+    with tempfile.TemporaryDirectory(prefix="ci-compose-") as tmp:
+        for name, path in files.items():
+            shutil.copyfile(path, os.path.join(tmp, name))
+        with open(os.path.join(tmp, ".env"), "w", encoding="utf-8") as f:
+            f.write(env_text)
+        if tunnel_env:
+            with open(os.path.join(tmp, "tunnel.env"), "w", encoding="utf-8") as f:
+                f.write("TUNNEL_TOKEN=ci-placeholder\n")
+        r = subprocess.run([docker, "compose", "config", "--format", "json"], cwd=tmp,
+                           capture_output=True, text=True, env=env, check=False)
+    if r.returncode != 0:
+        return None, f"docker compose config failed (exit status {r.returncode}): " + " ".join(r.stderr.split())[:300]
+    try:
+        services = json.loads(r.stdout)["services"]
+    except (ValueError, KeyError, TypeError):
+        return None, "docker compose config printed no services"
+    if not isinstance(services, dict):
+        return None, "docker compose config printed no services"
+    return services, ""
+
+
+def compose_problems(services: dict, mode: str, edge_image: str | None = None) -> list[str]:
+    """The rules of the resolved services. mode "tunnel": compose.yaml alone, app and the Cloudflare tunnel,
+    no published port. mode "domain": compose.yaml with compose.caddy.yaml (COMPOSE_FILE in .env), app and
+    the Caddy edge; only the edge publishes ports, exactly 80 and 443 (443/udp allowed)."""
+    label = f"{mode} mode"
+    want = {"app", "tunnel"} if mode == "tunnel" else {"app", "edge"}
+    if set(services) != want:
+        return [f"{label}: the services are {', '.join(sorted(services)) or 'none'}, not {', '.join(sorted(want))}"]
+    problems = []
+    for name, svc in sorted(services.items()):
+        if svc.get("network_mode"):
+            problems.append(f"{label}: {name}: sets network_mode {svc['network_mode']!r}")
+        if name != "edge" and svc.get("ports"):
+            way_in = "the tunnel" if mode == "tunnel" else "the edge"
+            problems.append(f"{label}: {name}: publishes a port; {way_in} must be the only way in")
+    app = services["app"]
+    app_env = app.get("environment") or {}
+    for key, value in COMPOSE_FIXED.items():
+        if app_env.get(key) != value:
+            problems.append(f"{label}: app: {key} resolves to {app_env.get(key)!r} when .env sets it to "
+                            f"{COMPOSE_STUB_ENV[key]!r}; compose.yaml must fix it to {value!r}")
+    if "TUNNEL_TOKEN" in app_env:
+        problems.append(f"{label}: app: gets TUNNEL_TOKEN; tunnel.env must reach the tunnel only")
+    if not any(v.get("type") == "volume" and v.get("target") == "/data" for v in app.get("volumes") or []):
+        problems.append(f"{label}: app: no named volume mounted at /data")
+    if mode == "tunnel":
+        tunnel_env = services["tunnel"].get("environment") or {}
+        if "TUNNEL_TOKEN" not in tunnel_env:
+            problems.append(f"{label}: tunnel: gets no TUNNEL_TOKEN from tunnel.env")
+        leaked = sorted(set(COMPOSE_STUB_ENV) & set(tunnel_env))
+        if leaked:
+            problems.append(f"{label}: tunnel: gets {', '.join(leaked)} from .env; .env must reach the app only")
+        return problems
+    edge = services["edge"]
+    ports = set()
+    for p in edge.get("ports") or []:
+        ports.add((p.get("target"), str(p.get("published")), p.get("protocol") or "tcp", p.get("host_ip") or ""))
+    allowed = {(80, "80", "tcp", ""), (443, "443", "tcp", "")}
+    if not allowed <= ports or ports - allowed - {(443, "443", "udp", "")}:
+        shown = ", ".join(f"{h + ':' if h else ''}{pub}:{t}/{proto}" for t, pub, proto, h in sorted(ports, key=str))
+        problems.append(f"{label}: edge: publishes {shown or 'nothing'}; it must publish exactly 80:80 and 443:443 "
+                        "(443/udp optional) on every address")
+    edge_env = edge.get("environment") or {}
+    extra = sorted(set(edge_env) - {"DOMAIN", "ACME_EMAIL"})
+    if extra:
+        problems.append(f"{label}: edge: gets {', '.join(extra)}; only DOMAIN and ACME_EMAIL may reach it "
+                        "(never env_file: .env, which holds the app's secrets)")
+    if edge_env.get("DOMAIN") != COMPOSE_DOMAIN_ENV["DOMAIN"]:
+        problems.append(f"{label}: edge: DOMAIN resolves to {edge_env.get('DOMAIN')!r}, not .env's "
+                        f"{COMPOSE_DOMAIN_ENV['DOMAIN']!r}")
+    if edge_image is not None and edge.get("image") != edge_image:
+        problems.append(f"{label}: edge: image {edge.get('image')!r} is not the Dockerfile's {edge_image!r}")
+    if edge.get("restart") != "unless-stopped":
+        problems.append(f"{label}: edge: restart is {edge.get('restart')!r}, not 'unless-stopped'")
+    if "no-new-privileges:true" not in (edge.get("security_opt") or []):
+        problems.append(f"{label}: edge: no security_opt no-new-privileges:true")
+    logging = edge.get("logging") or {}
+    if logging.get("driver") != "json-file" or not (logging.get("options") or {}).get("max-size"):
+        problems.append(f"{label}: edge: logs are not rotated (logging: json-file with max-size, like app)")
+    volumes = edge.get("volumes") or []
+    if any(v.get("source") == "coach-data" for v in volumes):
+        problems.append(f"{label}: edge: mounts the app's coach-data volume")
+    elif not any(v.get("type") == "volume" and v.get("target") == "/data" for v in volumes):
+        problems.append(f"{label}: edge: no named volume of its own at /data for the certificates")
+    return problems
+
+
 def cmd_compose(args) -> int:
-    """compose.yaml resolves without a daemon, and the resolved services keep the rules of DEPLOY's design."""
+    """compose.yaml resolves without a daemon, alone and with compose.caddy.yaml, and the resolved services
+    keep the rules of DEPLOY's design (compose_problems)."""
     if not os.path.isfile(COMPOSE):
         say("compose: no compose.yaml, nothing to check")
         return finish("compose", [])
     docker = shutil.which("docker")
     if not docker:
         return finish("compose", ["the docker CLI is not installed (it needs no daemon for this check)"])
-    env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
-    env["DOCKER_HOST"] = "unix:///nonexistent/docker.sock"  # proves that no daemon is used
-    with tempfile.TemporaryDirectory(prefix="ci-compose-") as tmp:
-        shutil.copyfile(COMPOSE, os.path.join(tmp, "compose.yaml"))
-        with open(os.path.join(tmp, ".env"), "w", encoding="utf-8") as f:
-            f.write("".join(f"{k}={v}\n" for k, v in COMPOSE_STUB_ENV.items()))
-        with open(os.path.join(tmp, "tunnel.env"), "w", encoding="utf-8") as f:
-            f.write("TUNNEL_TOKEN=ci-placeholder\n")
-        r = subprocess.run([docker, "compose", "-f", os.path.join(tmp, "compose.yaml"), "config", "--format", "json"],
-                           capture_output=True, text=True, env=env, check=False)
-    if r.returncode != 0:
-        return finish("compose", [f"docker compose config failed (exit status {r.returncode}): "
-                                  + " ".join(r.stderr.split())[:300]])
-    try:
-        services = json.loads(r.stdout)["services"]
-        app, tunnel = services["app"], services["tunnel"]
-    except (ValueError, KeyError, TypeError):
-        return finish("compose", ["the resolved config has no services app and tunnel"])
-    problems = []
-    for name, svc in sorted(services.items()):
-        if svc.get("ports"):
-            problems.append(f"{name}: publishes a port; the tunnel must be the only way in")
-        if svc.get("network_mode"):
-            problems.append(f"{name}: sets network_mode {svc['network_mode']!r}")
-    app_env, tunnel_env = app.get("environment") or {}, tunnel.get("environment") or {}
-    for key, want in COMPOSE_FIXED.items():
-        if app_env.get(key) != want:
-            problems.append(f"app: {key} resolves to {app_env.get(key)!r} when .env sets it to "
-                            f"{COMPOSE_STUB_ENV[key]!r}; compose.yaml must fix it to {want!r}")
-    if "TUNNEL_TOKEN" in app_env:
-        problems.append("app: gets TUNNEL_TOKEN; tunnel.env must reach the tunnel only")
-    if "TUNNEL_TOKEN" not in tunnel_env:
-        problems.append("tunnel: gets no TUNNEL_TOKEN from tunnel.env")
-    leaked = sorted(set(COMPOSE_STUB_ENV) & set(tunnel_env))
-    if leaked:
-        problems.append(f"tunnel: gets {', '.join(leaked)} from .env; .env must reach the app only")
-    if not any(v.get("type") == "volume" and v.get("target") == "/data" for v in app.get("volumes") or []):
-        problems.append("app: no named volume mounted at /data")
-    say(f"compose: services {', '.join(sorted(services))}; checked with stub .env and tunnel.env, no daemon")
+    files = {"compose.yaml": COMPOSE}
+    if os.path.isfile(COMPOSE_CADDY):
+        files["compose.caddy.yaml"] = COMPOSE_CADDY
+    stub = "".join(f"{k}={v}\n" for k, v in COMPOSE_STUB_ENV.items())
+    # Tunnel mode: compose.caddy.yaml lies next to compose.yaml, but without COMPOSE_FILE nothing reads it.
+    services, error = compose_resolve(docker, files, stub, tunnel_env=True)
+    if services is None:
+        return finish("compose", [f"tunnel mode: {error}"])
+    problems = compose_problems(services, "tunnel")
+    say(f"compose: tunnel mode: services {', '.join(sorted(services))}; stub .env and tunnel.env, no daemon")
+    if "compose.caddy.yaml" in files:
+        try:
+            image, _ = caddy_images(read(DOCKERFILE), "")
+        except OSError as e:
+            return finish("compose", problems + [str(e)])
+        # Domain mode: the lines scripts/setup.sh writes, and no tunnel.env at all.
+        domain = stub + "".join(f"{k}={v}\n" for k, v in COMPOSE_DOMAIN_ENV.items())
+        services, error = compose_resolve(docker, files, domain, tunnel_env=False)
+        if services is None:
+            return finish("compose", problems + [f"domain mode: {error}"])
+        problems += compose_problems(services, "domain", image[0] if len(image) == 1 else None)
+        say(f"compose: domain mode: services {', '.join(sorted(services))}; stub .env with COMPOSE_FILE, "
+            "no tunnel.env, no daemon")
     return finish("compose", problems)
 
 

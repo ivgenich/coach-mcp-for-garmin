@@ -1,14 +1,21 @@
 # Deploy with Docker
 
-Run the server with Docker Compose on a computer of your own that stays on, and reach it from
-Claude through a Cloudflare Tunnel. Claude needs a public HTTPS address that never changes; the
-tunnel gives your server one without opening a port on your router.
+Run the server with Docker Compose on a computer of your own that stays on. Claude needs a public
+HTTPS address that never changes. You have two ways to give your server one:
+
+1. **A Cloudflare Tunnel.** No port is opened on your router or server; Cloudflare gives the HTTPS
+   address. It needs a domain on Cloudflare, and Cloudflare can read the traffic.
+2. **A domain pointed at this server.** Your domain's DNS record names this machine, and ports 80
+   and 443 are open to it: a VPS, or a computer at home behind a router that forwards those ports.
+   A Caddy container on the server gets a free certificate from Let's Encrypt and renews it by
+   itself. HTTPS ends on your own machine.
 
 This is the advanced path. CI builds `compose.yaml` from source on amd64 and arm64 and tests the
-server behind a stand-in for the tunnel, sign-in included ([How this path is tested](#how-this-path-is-tested)).
-The real Cloudflare Tunnel is still untested: those steps follow Cloudflare's documentation and were
-not yet tested end to end. History search is not available here yet: it needs Railway
-([History search](history-search.md)).
+server behind a stand-in for the tunnel, and behind the real Caddy edge of choice 2 with a test
+certificate, sign-in included ([How this path is tested](#how-this-path-is-tested)). The real
+Cloudflare Tunnel and a real Let's Encrypt certificate are still untested: those steps follow
+Cloudflare's and Caddy's documentation and were not yet tested end to end. History search is not
+available here yet: it needs Railway ([History search](history-search.md)).
 
 `scripts/setup.sh` does the setup for you: it asks a few questions, writes the two settings files,
 builds and starts the server, and prints the connector URL. If you'd rather type each step
@@ -23,13 +30,25 @@ image to download.
   x86 (amd64) and 64-bit ARM (arm64), such as Apple silicon or a Raspberry Pi 4 or 5 with a 64-bit
   system. 32-bit ARM is not supported. Plan for 1 GB of free memory, and turn off sleep: while
   the computer sleeps, Claude cannot reach the server.
-- A Cloudflare account and a domain on Cloudflare: Cloudflare requires one to publish an
-  application through a tunnel ([Cloudflare](https://developers.cloudflare.com/tunnel/get-started/),
+- For choice 1, a Cloudflare Tunnel: a Cloudflare account and a domain on Cloudflare. Cloudflare
+  requires one to publish an application through a tunnel ([Cloudflare](https://developers.cloudflare.com/tunnel/get-started/),
   checked November 2026). If your domain is not on Cloudflare yet, add it first: you change its
   nameservers at your registrar, which Cloudflare says can take up to 24 hours
   ([Cloudflare](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/)).
   Cloudflare's quick tunnels don't fit: their `trycloudflare.com` address is temporary, and
   Claude's sign-in needs one that stays the same.
+- For choice 2, a domain pointed at this server:
+  - a machine the internet can reach on ports 80 and 443 (TCP; 443/UDP too, for HTTP/3). On a VPS,
+    open them in its firewall (for example `sudo ufw allow 80,443/tcp`) and in the cloud's firewall
+    or security group. At home, your router must forward both ports to this computer, and your
+    provider must give you a public address that does not change (many home connections don't);
+  - a domain or subdomain whose DNS has an A record with this machine's public IPv4 address. Add no
+    AAAA (IPv6) record: Docker's default network is IPv4 only, so IPv6 visitors would all reach the
+    server from one Docker address and share one sign-in rate limit. Rootless Docker does the same
+    for every visitor, so use the normal (rootful) Docker. Any DNS provider works. With Cloudflare's DNS,
+    keep the record **DNS only** (grey cloud), or Cloudflare's proxy stands in front again;
+  - nothing else on this machine using ports 80 and 443 (another web server);
+  - Docker Compose 2.24 or newer.
 - Your Garmin mode (`key` or `full`: [Garmin modes and login](garmin-login.md)) and your time
   zone as an IANA name, such as `Europe/London` (setup.sh suggests your computer's own). In
   `key` mode, your Garmin Personal API key: [create it first](garmin-login.md#key-mode-create-a-key).
@@ -38,15 +57,23 @@ image to download.
 
 ## Who can see your traffic
 
-Cloudflare ends HTTPS at its edge and passes the traffic through the tunnel to your computer, so
-Cloudflare can read the requests and answers, your Garmin data and the sign-in pages included.
-Your computer keeps the settings files and the `coach-data` volume (the Garmin login or key cache,
-and the sign-ins). If you don't want Cloudflare in the path, use Railway instead
+With choice 1, Cloudflare ends HTTPS at its edge and passes the traffic through the tunnel to your
+computer, so Cloudflare can read the requests and answers, your Garmin data and the sign-in pages
+included. If you don't want Cloudflare in the path, use choice 2, or Railway
 ([Deploy on Railway](deploy-railway.md)).
+
+With choice 2, HTTPS ends on your own machine, in the Caddy container: no company in between can
+read the traffic. If the machine is a VPS, its provider runs the hardware, as with any server.
+Let's Encrypt learns only the domain name, and every certificate it issues is published in public
+Certificate Transparency logs, so the name of your server becomes public.
+
+Either way, your computer keeps the settings files and the `coach-data` volume (the Garmin login or
+key cache, and the sign-ins). With choice 2 it also keeps the `edge-certs` volume: the certificate
+and the Let's Encrypt account.
 
 ## Cloudflare settings that block Claude
 
-Read this before you create the tunnel. Claude calls your server from Anthropic's servers, not
+Choice 1 only. Read this before you create the tunnel. Claude calls your server from Anthropic's servers, not
 from a browser, and some Cloudflare features block such calls
 ([Claude connectors: troubleshooting](https://claude.com/docs/connectors/building/troubleshooting.md)).
 For this hostname:
@@ -79,6 +106,8 @@ Dropbox or OneDrive): the two settings files hold your secrets in plain text.
 
 ## 2. Create the tunnel
 
+Choice 1 only; for choice 2, go to [2b. Point your domain at this server](#2b-point-your-domain-at-this-server).
+
 Choose the server's host name now: a first-level subdomain of your domain on Cloudflare, such as
 `coach.example.com`.
 
@@ -96,6 +125,16 @@ with Cloudflare's API, because a refresh leaves connectors that already run conn
 the new token in place: `rm tunnel.env`, run `./scripts/setup.sh` again (it keeps `.env` and asks
 only for the token), or use the command in [Tunnel token by hand](#tunnel-token-by-hand).
 
+## 2b. Point your domain at this server
+
+Choice 2 only. Choose the server's host name, such as `coach.example.com`. At your DNS provider,
+add an A record for it with this machine's public IPv4 address (no AAAA record:
+[Requirements](#requirements) says why). Then open ports 80 and 443 to the machine ([Requirements](#requirements)).
+
+Caddy asks Let's Encrypt for the certificate as soon as the server starts. Let's Encrypt checks
+that the name points at this machine by connecting to it on port 80, so the record and the ports
+must be in place first. A new record can take a few minutes to an hour to be seen everywhere.
+
 ## 3. Run setup.sh
 
 In the project folder:
@@ -105,16 +144,31 @@ In the project folder:
 ```
 
 It checks Docker and Compose, then asks:
+- how Claude reaches the server: `1` a Cloudflare Tunnel, or `2` a domain pointed at this server,
 - the host name (it sets `PUBLIC_URL=https://<your-host>`; it refuses `http://`, ports, paths and
   IP addresses),
+- for choice 2, an email address for Let's Encrypt (optional: Let's Encrypt may write to it, for
+  example if a renewal keeps failing),
 - the Garmin mode (`key` is the default and the simpler one),
 - your time zone (Enter takes your computer's),
-- in `key` mode, the Garmin Personal API key, and the tunnel token. These two are read at a
-  prompt that does not show what you paste.
+- in `key` mode, the Garmin Personal API key, and for choice 1 the tunnel token. These two are
+  read at a prompt that does not show what you paste.
 
-It writes `.env` and `tunnel.env` (only you may read them: mode 600), generates your owner secret,
-runs `docker compose up -d --build` (the first build takes a few minutes), waits until the server
-is healthy and checks the tunnel. In `full` mode it offers to run the Garmin login
+It writes `.env` (only you may read it: mode 600) and, for choice 1, `tunnel.env` (mode 600 too),
+and generates your owner secret. For choice 2 it adds three lines to `.env`:
+`COMPOSE_FILE=compose.yaml:compose.caddy.yaml`, which makes every `docker compose` command in this
+folder start the Caddy edge in `compose.caddy.yaml` instead of the tunnel, `DOMAIN` (your host name)
+and `ACME_EMAIL`. Only these two reach the edge container, never your secrets. With
+`COMPOSE_FILE` set, Compose no longer reads a `compose.override.yaml` on its own: if you keep one,
+add it to the line (`COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml`). A
+`COMPOSE_FILE` or `DOMAIN` set in your shell wins over `.env`, so don't export them. Before it starts the
+server, it checks that the host name points at one of this machine's addresses, and warns if not
+(it asks no outside service for your public address, so behind a router or a cloud's NAT the
+warning can be wrong), and reminds you to open ports 80 and 443.
+
+Then it runs `docker compose up -d --build` (the first build takes a few minutes), waits until the
+server is healthy, and checks the tunnel (choice 1) or that Caddy obtained the certificate
+(choice 2). In `full` mode it offers to run the Garmin login
 ([More](garmin-login.md#with-docker)). At the end it prints:
 - the connector URL, `https://<your-host>/mcp`, and a link that opens claude.ai's **Add custom
   connector** form with it filled in;
@@ -122,9 +176,12 @@ is healthy and checks the tunnel. In `full` mode it offers to run the Garmin log
   with `grep '^OWNER_SECRET=' .env`.
 
 Run it again at any time: it keeps `.env`, `tunnel.env` and the owner secret, and only asks
-before it changes them. Without a terminal (a provisioning script, CI), set
-`SETUP_NONINTERACTIVE=1` and the answers as environment variables: the list is at the top of
-`scripts/setup.sh`.
+before it changes them. To switch between the two choices, run it again and pick the other one: it
+keeps the owner secret and the volume. After a switch to choice 2 it stops the tunnel and keeps
+`tunnel.env`, in case you go back; after a switch to choice 1 it removes the three lines. Without a
+terminal (a provisioning script, CI), set `SETUP_NONINTERACTIVE=1` and the answers as environment
+variables (`SETUP_HTTPS=tunnel` or `domain`, `SETUP_ACME_EMAIL`, and the others listed at the top of
+`scripts/setup.sh`). That mode never changes an existing `.env`, so it never switches choices.
 
 ## 4. Connect Claude
 
@@ -138,9 +195,12 @@ trailing slash, or open the link setup.sh printed: [Connect Claude](connect-clau
 ```
 
 It changes nothing. It lists the settings by name (never their values), the state of the two
-containers, what `/readyz` says, and runs `./scripts/test-connector.sh https://<your-host>` when
-this computer can reach the server's public URL. Each problem comes with a next step. Before the
-`full`-mode Garmin login, `/readyz` answers 503: that is expected until you log in.
+containers (`app` and `tunnel`, or `app` and `edge`), what `/readyz` says, and runs
+`./scripts/test-connector.sh https://<your-host>` when this computer can reach the server's public
+URL. For choice 2 it also says whether the edge serves a valid certificate (or its log shows one
+was obtained, or that getting one failed) and whether the host name points at this machine. Each
+problem comes with a next step. Before the `full`-mode Garmin login, `/readyz` answers 503: that is
+expected until you log in.
 
 ## Backup and restore
 
@@ -182,7 +242,7 @@ server is healthy. Your settings and the volume stay. At the end it prints the r
 the same command with the tag you came from, such as `./scripts/setup.sh --upgrade v1.1.1`. If
 the CHANGELOG says a release changed the sign-in database, roll back with the backup too:
 `./scripts/setup.sh --restore <the backup it made>`. A release of this project also updates the
-pinned cloudflared image. More: [Updates and versions](updates.md).
+pinned cloudflared and Caddy images. More: [Updates and versions](updates.md).
 
 Releases from before setup.sh (1.1.1 and older) do not have it: after a roll back to one of them,
 use the commands in [Upgrade and roll back by hand](#upgrade-and-roll-back-by-hand).
@@ -191,13 +251,16 @@ use the commands in [Upgrade and roll back by hand](#upgrade-and-roll-back-by-ha
 
 ```
 docker compose logs -f app       # the server; Ctrl+C stops following
-docker compose logs tunnel       # the tunnel
+docker compose logs tunnel       # the tunnel (choice 1)
+docker compose logs edge         # Caddy and the certificate (choice 2)
 ```
 
 Remove everything: `docker compose down --volumes --rmi all` deletes the containers, the images
-and the volume, with the Garmin login or key cache and every sign-in. Then run
-`rm .env tunnel.env`, delete `backups/` if you made backups, and delete the tunnel and its DNS
-record in Cloudflare ([Uninstall and revoke](../README.md#uninstall-and-revoke)).
+and the volumes, with the Garmin login or key cache, every sign-in and, for choice 2, the
+certificate. Then run `rm .env tunnel.env`, delete `backups/` if you made backups, and delete the
+tunnel and its DNS record in Cloudflare, or your domain's DNS record
+([Uninstall and revoke](../README.md#uninstall-and-revoke)). Do this only to remove the server for
+good: a plain `docker compose down` keeps the volumes.
 
 ## Manual setup
 
@@ -237,9 +300,20 @@ in bash or zsh, paste the key at the silent prompt, and press Enter:
 If you edit `.env` by hand, put any value that contains a `$` in single quotes
 (`NAME='a$b'`): Docker Compose replaces `$NAME` in values with another variable.
 
+Choice 2 only: add these three lines to `.env` (the email is optional; leave it empty for none),
+and skip the tunnel token below:
+
+```
+COMPOSE_FILE=compose.yaml:compose.caddy.yaml
+DOMAIN=<your-host>
+ACME_EMAIL=you@example.com
+```
+
+`DOMAIN` is the host name in `PUBLIC_URL`, without `https://`.
+
 ### Tunnel token by hand
 
-In the project folder, run this, paste the tunnel's token at the silent prompt, and press Enter:
+Choice 1 only. In the project folder, run this, paste the tunnel's token at the silent prompt, and press Enter:
 
 ```
 (umask 077; IFS= read -rs T; printf 'TUNNEL_TOKEN=%s\n' "$T" > tunnel.env)
@@ -255,7 +329,8 @@ docker compose ps
 ```
 
 The first build takes a few minutes. After about 30 seconds, `app` shows as healthy, and then the
-tunnel starts. `docker compose logs app` should show `launch: config OK`. If the start stops
+tunnel starts (choice 2: the edge starts and gets the certificate; `docker compose logs edge`
+then shows `certificate obtained successfully`). `docker compose logs app` should show `launch: config OK`. If the start stops
 because `app` is unhealthy, `docker compose logs app` names the setting to fix. Fix it in `.env`
 and run `docker compose up -d` again.
 
@@ -296,6 +371,32 @@ docker compose up -d --build
 
 To go back, do the same with the previous tag.
 
+## Troubleshooting a domain on this server
+
+Choice 2. `docker compose logs edge` shows what Caddy did; `./scripts/setup.sh --check` sums it up.
+
+- **The certificate is not obtained** (`could not get certificate from issuer`, `challenge failed`
+  or `will retry` in the edge's log):
+  - the DNS record does not point at this machine yet, or still points at an old address. Check
+    with `dig +short <your-host>` (or `host <your-host>`) from another network, fix the record, and
+    wait for it to spread;
+  - port 80 or 443 is closed: the machine's firewall, the cloud's firewall or security group, or
+    the router's port forward. Let's Encrypt connects to port 80 from the internet; it must reach
+    this machine;
+  - a rate limit: Let's Encrypt limits failed checks for one name (5 an hour) and new certificates
+    for the same name (5 a week) ([Let's Encrypt](https://letsencrypt.org/docs/rate-limits/)).
+    Fix the cause, then wait: Caddy retries by itself, more slowly after each failure.
+    `docker compose restart edge` makes it try again at once.
+- **Never delete the `edge-certs` volume**, and don't run `docker compose down --volumes` for a
+  restart: it holds the certificate and the Let's Encrypt account. Without it Caddy asks for a new
+  certificate on every start and soon reaches the weekly limit.
+- **The edge does not start** (`address already in use`): another program uses port 80 or 443.
+  `sudo ss -ltnp` shows which; stop it, then run `docker compose up -d`.
+- **Everything works from outside, but not from your own network**: many home routers do not send
+  a request for your own public address back inside. Test from another network, for example a phone
+  without Wi-Fi.
+- **The tunnel still runs after a switch to a domain**: `docker compose rm -sf tunnel`.
+
 ## How this path is tested
 
 On every change, CI runs `scripts/ci-compose.sh` on amd64 and arm64 (you can run it too; it needs
@@ -304,4 +405,9 @@ the tunnel's place: it forwards to `http://app:8080` and sets `CF-Connecting-IP`
 Through that edge it checks the health checks, the sign-in end to end in `full` mode (no Garmin
 login) and in `key` mode (a fake key, no network), that the server takes the caller's address from
 the edge's `CF-Connecting-IP` and not from one the caller sent, and that the sign-ins on the volume
-survive a stop, a start and a crash. It never runs the real tunnel or calls Garmin.
+survive a stop, a start and a crash. Then it starts choice 2 with `compose.caddy.yaml`'s real Caddy
+edge, using Caddy's own test certificate authority for a test name instead of Let's Encrypt, and
+checks over HTTPS: health, the sign-in end to end, that the edge replaces a `CF-Connecting-IP`,
+`X-Real-IP` or `X-Forwarded-For` the caller sent with the address it saw, and that the edge holds
+none of the server's settings or secrets. It never runs the real tunnel, never asks Let's Encrypt
+for a certificate and never calls Garmin.

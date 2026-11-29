@@ -8,6 +8,24 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-11-29
+
+Docker gets a second HTTPS choice: a domain pointed at your own server, with Caddy getting a free
+certificate. No change to the server's code, settings or tools, so a Railway server needs no update.
+
+### Added
+
+- Docker: a second way to give the server HTTPS, a domain pointed at the server (a VPS, or any
+  machine with ports 80 and 443 open to it), next to the Cloudflare Tunnel. `scripts/setup.sh` asks
+  which one first; for a domain it asks the host name and an optional email for Let's Encrypt,
+  warns when the name does not point at this machine, and checks that the certificate was obtained
+  (`--check` too). `compose.caddy.yaml` adds a Caddy edge (the Dockerfile's Caddy image, same digest)
+  that gets and renews the certificate itself, publishes only ports 80 and 443, and gets only
+  `DOMAIN` and `ACME_EMAIL`, never the server's secrets. HTTPS ends on your own machine. An existing
+  setup does not change: without the new `COMPOSE_FILE` line in `.env`, `docker compose up -d`
+  starts the server and the tunnel as before. CI tests it with Caddy's own test certificate
+  authority, sign-in included. [Deploy with Docker](docs/deploy-docker.md).
+
 ## [1.1.2] - 2026-11-27
 
 Docker on any server: one setup script and a tested Compose path. No change to the server's code,

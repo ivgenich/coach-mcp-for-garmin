@@ -1,0 +1,32 @@
+# The HTTPS edge for HTTPS choice 2 of the Docker path: a domain pointed at
+# this server (compose.caddy.yaml, docs/deploy-docker.md). Not the image's
+# Caddyfile: this one runs in its own container, the official Caddy image.
+#
+# It gets a certificate for $DOMAIN from Let's Encrypt (or ZeroSSL) by itself,
+# keeps it on the edge-certs volume (Caddy's /data in this container, never
+# the app's coach-data volume), renews it, and sends every request to the app
+# on the Compose network. It holds no secret of the app: only DOMAIN and
+# ACME_EMAIL reach this container.
+{
+	# No admin API and no saved config.
+	admin off
+	persist_config off
+	# The address Let's Encrypt writes to about the certificate. Optional:
+	# empty, Caddy registers without one.
+	email "{$ACME_EMAIL}"
+}
+
+{$DOMAIN} {
+	reverse_proxy app:8080 {
+		# The app takes the caller's address from CF-Connecting-IP
+		# (compose.yaml fixes EDGE_CLIENT_IP_HEADER) and trusts every peer
+		# for it, since only an edge reaches app:8080. Set it to the address
+		# that connected to this edge, replacing any value the caller sent,
+		# and drop the caller's own address headers.
+		header_up CF-Connecting-IP {remote_host}
+		header_up -X-Real-IP
+		header_up -X-Forwarded-For
+		# Streamable HTTP: flush every write, never buffer a response.
+		flush_interval -1
+	}
+}

@@ -17,7 +17,18 @@
 #      crash restarts the app.
 #   3. key mode with a fake key: the container is recreated (the volume stays),
 #      the config check passes, it has no way out, and the sign-in works.
-# Needs docker with Compose 2.24.4 or newer, curl, openssl, and a Python with
+#   4. HTTPS choice 2, a domain pointed at this server: compose.caddy.yaml's
+#      real edge (the official Caddy image) on top of compose.yaml, with
+#      scripts/tests/compose-domain.yaml for the test: a copy of
+#      config/edge.Caddyfile with "local_certs", so Caddy's own CA signs the
+#      certificate for a .localhost test name and nothing asks Let's Encrypt,
+#      and only 443 published, on 127.0.0.1:COMPOSE_TEST_PORT. Over verified
+#      HTTPS: health, the OAuth metadata at https://<test name>:<port>, the
+#      sign-in end to end, the caller address (planted CF-Connecting-IP,
+#      X-Real-IP and X-Forwarded-For are replaced), the edge's settings, and
+#      that it holds none of the app's secrets.
+# Needs docker with Compose 2.24.4 or newer, curl, openssl, a system that
+# resolves *.localhost names to 127.0.0.1 (macOS, systemd-resolved), and a Python with
 # the mcp client for scripts/test-protocol.py (COMPOSE_TEST_PYTHON, else
 # SMOKE_PYTHON, else python3; after scripts/ci-local.sh --setup that is
 # ~/.cache/coach-mcp-ci/venv-full/bin/python).
@@ -36,6 +47,11 @@ PY="${COMPOSE_TEST_PYTHON:-${SMOKE_PYTHON:-python3}}"
 CP="${COMPOSE_TEST_NAME:-coach-ci-compose-$$}"
 BASE="http://127.0.0.1:$PORT"
 OVERRIDE=scripts/tests/compose-edge.yaml
+DOMAIN_OVERRIDE=scripts/tests/compose-domain.yaml
+# The test host name for leg 4: under .localhost, so it resolves to this
+# machine and no public CA would ever sign it.
+DOMAIN_HOST=coach.compose-ci.localhost
+HTTPS_BASE="https://$DOMAIN_HOST:$PORT"
 WORK=$(mktemp -d)
 FAILED=()
 CHECKS=0
@@ -43,8 +59,15 @@ STARTED=no
 
 dc() { docker compose -p "$CP" --project-directory "$ROOT" --env-file "$WORK/compose-vars.env" \
 	-f compose.yaml -f "$OVERRIDE" "$@"; }
+# dd: the same project with HTTPS choice 2's files (leg 4). They name every service
+# of the project: the test edge of legs 1-3 is the same service, edge.
+dd() { docker compose -p "$CP" --project-directory "$ROOT" --env-file "$WORK/compose-vars.env" \
+	-f compose.yaml -f compose.caddy.yaml -f "$DOMAIN_OVERRIDE" "$@"; }
 cleanup() {
-	if [ "$STARTED" = yes ]; then dc down --volumes --rmi local --timeout 5 >/dev/null 2>&1 || true; fi
+	if [ "$STARTED" = yes ]; then
+		dd down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
+		dc down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
+	fi
 	rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -80,6 +103,10 @@ command -v openssl >/dev/null || die "openssl is not installed"
 [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$BASE/" || true)" = 000 ] ||
 	die "port $PORT is in use; set COMPOSE_TEST_PORT"
 [ -f compose.yaml ] || fatal "compose.yaml is missing"
+[ -f compose.caddy.yaml ] || fatal "compose.caddy.yaml is missing"
+"$PY" -c 'import socket, sys
+sys.exit(0 if "127.0.0.1" in {a[4][0] for a in socket.getaddrinfo(sys.argv[1], 443, proto=socket.IPPROTO_TCP)} else 1)' \
+	"$DOMAIN_HOST" 2>/dev/null || die "this machine does not resolve $DOMAIN_HOST to 127.0.0.1 (leg 4 needs *.localhost names)"
 VERSION=$("$PY" -B scripts/ci-checks.py version --print) || fatal "cannot read VERSION from ext/version.py: $VERSION"
 # The edge runs the Caddy image the Dockerfile pins, so Dependabot's bump moves both.
 EDGE_IMAGE=$(sed -n 's/^FROM \(caddy:[^ ]*@sha256:[0-9a-f]\{64\}\) AS caddy$/\1/p' Dockerfile)
@@ -98,13 +125,16 @@ fi
 # log_hits FILE: lines of FILE that hold a secret value of this run.
 log_hits() { grep -cF -e "$OWNER_SECRET" -e "$MCP_BEARER_TOKEN" -e "$GARMIN_PERSONAL_API_KEY" "$1" || true; }
 
-# write_env MODE: the app's .env for full or key mode (only the variable names reach the logs).
+# write_env MODE [ORIGIN]: the app's .env for full or key mode with PUBLIC_URL=ORIGIN (default:
+# the test edge's); only the variable names reach the logs. With an ORIGIN (leg 4) it also holds
+# the three lines scripts/setup.sh writes for a domain on this server: the app must ignore them.
 write_env() {
 	(
 		umask 077
 		{
 			printf 'OWNER_SECRET=%s\nMCP_BEARER_TOKEN=%s\n' "$OWNER_SECRET" "$MCP_BEARER_TOKEN"
-			printf 'PUBLIC_URL=%s\nREPORT_TZ=UTC\nGARMIN_AUTH=%s\n' "$BASE" "$1"
+			printf 'PUBLIC_URL=%s\nREPORT_TZ=UTC\nGARMIN_AUTH=%s\n' "${2:-$BASE}" "$1"
+			if [ -n "${2:-}" ]; then printf 'COMPOSE_FILE=compose.yaml:compose.caddy.yaml\nDOMAIN=%s\nACME_EMAIL=\n' "$DOMAIN_HOST"; fi
 			# Single quotes: the key holds a '!' (compose.yaml's .env rule for special characters).
 			if [ "$1" = key ]; then printf "GARMIN_PERSONAL_API_KEY='%s'\n" "$GARMIN_PERSONAL_API_KEY"; fi
 		} >"$WORK/app.env"
@@ -112,12 +142,27 @@ write_env() {
 }
 write_env full
 printf 'TUNNEL_TOKEN=ci-placeholder\n' >"$WORK/tunnel.env"
-# Compose's own variables, so the repository's .env (a real one, on a maintainer's machine) is never read.
+# Leg 4's Caddyfile: config/edge.Caddyfile with test lines only added. In its global
+# options, local_certs and skip_install_trust: Caddy's own CA signs the certificate. In
+# the site block, a response header with the address the edge saw, to compare with the
+# client_ip in the app's access log.
+awk 'n == 0 && $0 == "{" { print; print "\tlocal_certs"; print "\tskip_install_trust"; n = 1; next }
+	n == 1 && $0 == "{$DOMAIN} {" { print; print "\theader X-CI-Edge-Client-IP {remote_host}"; n = 2; next }
+	{ print }' config/edge.Caddyfile >"$WORK/edge.Caddyfile"
+[ "$(grep -c -e '^	local_certs$' -e '^	header X-CI-Edge-Client-IP ' "$WORK/edge.Caddyfile")" = 2 ] ||
+	fatal "config/edge.Caddyfile needs a global options block ('{' alone on a line) and then a '{\$DOMAIN} {' line"
+# Compose's own variables, so the repository's .env (a real one, on a maintainer's machine) is
+# never read. DOMAIN and ACME_EMAIL: what compose.caddy.yaml reads from .env on a real server.
 printf 'CI_COMPOSE_ENV=%s\nCI_COMPOSE_TUNNEL_ENV=%s\nCI_EDGE_IMAGE=%s\nCI_EDGE_PORT=%s\n' \
 	"$WORK/app.env" "$WORK/tunnel.env" "$EDGE_IMAGE" "$PORT" >"$WORK/compose-vars.env"
+printf 'CI_EDGE_CADDYFILE=%s\nDOMAIN=%s\nACME_EMAIL=\n' "$WORK/edge.Caddyfile" "$DOMAIN_HOST" >>"$WORK/compose-vars.env"
 dc config --quiet 2>"$WORK/config.txt" || {
 	indent "$WORK/config.txt"
 	die "docker compose cannot read compose.yaml with $OVERRIDE (Compose 2.24.4 or newer is needed)"
+}
+dd config --quiet 2>"$WORK/config.txt" || {
+	indent "$WORK/config.txt"
+	die "docker compose cannot read compose.yaml with compose.caddy.yaml and $DOMAIN_OVERRIDE"
 }
 
 # app_id: the app container's id. inspect FORMAT: docker inspect of the app container.
@@ -273,8 +318,87 @@ dc logs --no-color --no-log-prefix app edge >"$WORK/key.log" 2>&1 || true
 check key/log-secrets "$(yes_if test "$(log_hits "$WORK/key.log")" = 0)" \
 	"no secret value (the fake key included) in $(wc -l <"$WORK/key.log" | tr -d ' ') log lines of app and edge"
 
-# --- 4. clean up, and prove it --------------------------------------------------------
-dc down --volumes --rmi local --timeout 10 >/dev/null 2>&1 || true
+# --- 4. HTTPS choice 2: compose.caddy.yaml's edge, Caddy's own CA ---------------------
+# hcurl: curl to the test name on 127.0.0.1, checking the certificate against Caddy's local root.
+hcurl() { curl -s --max-time 10 --resolve "$DOMAIN_HOST:$PORT:127.0.0.1" --cacert "$WORK/root.crt" "$@"; }
+hcode() { hcurl -o /dev/null -w '%{http_code}' "$@" || true; }
+edge_id() { dd ps -q edge 2>/dev/null; }
+einspect() { docker inspect -f "$1" "$(edge_id)" 2>/dev/null || echo "inspect failed"; }
+write_env full "$HTTPS_BASE"
+dd up -d --no-build --force-recreate --remove-orphans app edge >"$WORK/up-domain.log" 2>&1 || indent "$WORK/up-domain.log"
+health=none code=000
+for i in $(seq 1 120); do
+	health=$(inspect '{{.State.Health.Status}}')
+	if [ ! -s "$WORK/root.crt" ]; then
+		dd exec -T edge cat /data/caddy/pki/authorities/local/root.crt >"$WORK/root.crt" 2>/dev/null || : >"$WORK/root.crt"
+	fi
+	[ -s "$WORK/root.crt" ] && code=$(hcode "$HTTPS_BASE/healthz")
+	[ "$health" = healthy ] && [ "$code" = 200 ] && break
+	sleep 1
+done
+ok=no
+[ "$health" = healthy ] && [ "$code" = 200 ] && ok=yes
+check domain/up "$ok" \
+	"app health $health, GET $HTTPS_BASE/healthz $code over HTTPS verified against Caddy's local root, after ${i}s"
+code=$(hcode "$HTTPS_BASE/readyz")
+check domain/readyz "$(yes_if test "$code" = 503)" "GET /readyz $code (want 503: full mode, no Garmin login)"
+hcurl "$HTTPS_BASE/.well-known/oauth-authorization-server" >"$WORK/as.json" || true
+hcurl "$HTTPS_BASE/.well-known/oauth-protected-resource/mcp" >"$WORK/pr.json" || true
+got=$("$PY" -c 'import json, sys
+a, p = (json.load(open(f)) for f in sys.argv[1:3])
+print(a.get("issuer"), a.get("authorization_endpoint"), p.get("resource"), *p.get("authorization_servers", []))' \
+	"$WORK/as.json" "$WORK/pr.json" 2>/dev/null || echo "unreadable")
+want="$HTTPS_BASE $HTTPS_BASE/authorize $HTTPS_BASE/mcp $HTTPS_BASE"
+check domain/metadata "$(yes_if test "$got" = "$want")" "issuer, authorization_endpoint, resource, authorization_servers: $got (want $want)"
+code=$(hcode -X POST "$HTTPS_BASE/mcp" -H 'Content-Type: application/json' \
+	-H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"ping"}')
+check domain/no-token "$(yes_if test "$code" = 401)" "POST /mcp without a token over HTTPS $code (want 401)"
+# The sign-in end to end through the edge: Python's ssl and httpx read SSL_CERT_FILE.
+if SSL_CERT_FILE="$WORK/root.crt" "$PY" -B scripts/test-signin.py --live --base "$HTTPS_BASE" \
+	--tools-file config/enabled-tools.txt --run-protocol --protocol-python "$PY" \
+	--protocol-args "--expect-version $VERSION" >"$WORK/domain-signin.txt" 2>&1; then ok=yes; else ok=no; fi
+check domain/signin "$ok" "test-signin.py --live --run-protocol through the HTTPS edge: $(tail -n 1 "$WORK/domain-signin.txt")"
+indent "$WORK/domain-signin.txt"
+# The caller's address: the edge sets CF-Connecting-IP to the address it saw and drops the
+# caller's X-Real-IP and X-Forwarded-For.
+probe="/ci-domain-probe-$(openssl rand -hex 4)"
+hcurl -o /dev/null -D "$WORK/hprobe4" -H 'CF-Connecting-IP: 198.51.100.17' -H 'X-Real-IP: 198.51.100.18' \
+	-H 'X-Forwarded-For: 198.51.100.19' "$HTTPS_BASE$probe" || true
+edge_ip=$(sed -n 's/^[Xx]-[Cc][Ii]-[Ee]dge-[Cc]lient-[Ii][Pp]: *\([^[:space:]]*\).*/\1/p' "$WORK/hprobe4")
+sleep 1
+dc logs --no-color --no-log-prefix app >"$WORK/domain-app.log" 2>&1 || true
+seen=$(grep -F "\"uri\":\"$probe\"" "$WORK/domain-app.log" | sed -n 's/.*"client_ip":"\([^"]*\)".*/\1/p' | head -n 1 || true)
+ok=no
+case "$seen" in "" | 198.51.100.*) ;; *) [ "$seen" = "$edge_ip" ] && ok=yes ;; esac
+check domain/client-ip "$ok" "planted CF-Connecting-IP, X-Real-IP, X-Forwarded-For; the app logged client_ip ${seen:-none} (want the edge's ${edge_ip:-none})"
+# The edge's own settings, as Docker runs it.
+got=$(einspect '{{.Config.Image}}|{{.HostConfig.RestartPolicy.Name}}|{{json .HostConfig.SecurityOpt}}|{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.LogConfig.Type}}')
+want="$EDGE_IMAGE|unless-stopped|[\"no-new-privileges:true\"]|true|json-file"
+check domain/edge-settings "$(yes_if test "$got" = "$want")" "image, restart policy, security options, read-only, log driver: $got"
+got=$(einspect '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}:{{.Destination}} {{end}}{{end}}' | sed 's/ *$//')
+check domain/edge-volume "$(yes_if test "$got" = "${CP}_edge-certs:/data")" "the edge's volumes: $got (want ${CP}_edge-certs:/data, never the app's coach-data)"
+# shellcheck disable=SC2016 # a Go template, not a shell expansion
+port=$(einspect '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}}->{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' | sed 's/ *$//')
+check domain/edge-port "$(yes_if test "$port" = "443/tcp->127.0.0.1:$PORT")" "the edge publishes $port (the test maps only 443, on 127.0.0.1)"
+# shellcheck disable=SC2016 # a Go template, not a shell expansion
+port=$(inspect '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}}->{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' | sed 's/ *$//')
+check domain/app-no-port "$(yes_if test -z "$port")" "host ports published for app: ${port:-none}"
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(edge_id)" >"$WORK/edge-env.txt" 2>/dev/null || echo "inspect failed" >"$WORK/edge-env.txt"
+leaked=$(grep -E -c '^(OWNER_SECRET|MCP_BEARER_TOKEN|GARMIN_[A-Z_]*|PUBLIC_URL|REPORT_TZ|COMPOSE_FILE)=' "$WORK/edge-env.txt" || true)
+ok=no
+[ "$leaked" = 0 ] && [ "$(log_hits "$WORK/edge-env.txt")" = 0 ] && grep -qx "DOMAIN=$DOMAIN_HOST" "$WORK/edge-env.txt" && ok=yes
+check domain/edge-env "$ok" "the edge's environment has DOMAIN and none of the app's settings or secrets ($leaked of .env's names)"
+left=$(dd ps --all -q tunnel 2>/dev/null | wc -l | tr -d ' ')
+check domain/no-tunnel "$(yes_if test "$left" = 0)" "tunnel containers in this mode: $left (want 0: compose.caddy.yaml turns it off)"
+dd logs --no-color --no-log-prefix app edge >"$WORK/domain.log" 2>&1 || true
+want="launch: config OK ($(tool_count config/enabled-tools.txt) read-only tools)"
+check domain/config "$(yes_if grep -qF "$want" "$WORK/domain.log")" "with COMPOSE_FILE, DOMAIN and ACME_EMAIL in its .env the log says: $want"
+check domain/log-secrets "$(yes_if test "$(log_hits "$WORK/domain.log")" = 0)" \
+	"no secret value in $(wc -l <"$WORK/domain.log" | tr -d ' ') log lines of app and edge"
+
+# --- 5. clean up, and prove it --------------------------------------------------------
+dd down --volumes --rmi local --remove-orphans --timeout 10 >/dev/null 2>&1 || true
+dc down --volumes --rmi local --remove-orphans --timeout 10 >/dev/null 2>&1 || true
 STARTED=no
 left=$(docker ps -aq --filter "label=com.docker.compose.project=$CP" | wc -l | tr -d ' ')
 vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$CP" | wc -l | tr -d ' ')

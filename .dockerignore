@@ -27,8 +27,11 @@ garmin_tokens.json
 venv/
 **/*.local.md
 # Docker Compose files, the tunnel token and the docs: none of them belongs
-# in the image (compose.yaml, docs/deploy-docker.md).
+# in the image (compose.yaml, docs/deploy-docker.md). The Caddy edge of a domain
+# on the server runs in its own container with its own Caddyfile.
 compose.yaml
+compose.caddy.yaml
+config/edge.Caddyfile
 tunnel.env
 **/*.env
 docs/

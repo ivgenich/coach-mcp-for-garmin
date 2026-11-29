@@ -273,6 +273,62 @@ def handlers(node, name):
             yield from handlers(value, name)
 
 
+EDGE_CADDYFILE = os.path.join(ROOT, "config", "edge.Caddyfile")
+
+
+class EdgeCaddyfile(unittest.TestCase):
+    """config/edge.Caddyfile, HTTPS choice 2 (compose.caddy.yaml): automatic HTTPS for $DOMAIN, the caller's
+    address set in the one header the app trusts, the caller's own address headers dropped."""
+
+    def setUp(self):
+        self.lines = [line.strip() for line in code_lines(read(EDGE_CADDYFILE))]
+
+    def test_static(self):
+        for needed in ("admin off", "persist_config off", 'email "{$ACME_EMAIL}"', "{$DOMAIN} {",
+                       "reverse_proxy app:8080 {", "header_up CF-Connecting-IP {remote_host}",
+                       "header_up -X-Real-IP", "header_up -X-Forwarded-For", "flush_interval -1"):
+            self.assertIn(needed, self.lines)
+        # Automatic HTTPS stays on, and nothing in the real file points at a test CA.
+        for banned in ("auto_https", "local_certs", "tls internal", "acme_ca", "OWNER_SECRET", "MCP_BEARER_TOKEN"):
+            self.assertNotIn(banned, "\n".join(self.lines))
+        # The header the edge sets is the one compose.yaml makes the app trust.
+        self.assertIn("EDGE_CLIENT_IP_HEADER: CF-Connecting-IP", read(COMPOSE))
+
+    @unittest.skipUnless(CADDY, "no caddy binary found")
+    def test_adapt(self):
+        with tempfile.TemporaryDirectory(prefix="caddy-edge-") as tmp:
+            def adapt(**extra):
+                env = {"PATH": "/usr/bin:/bin", "HOME": tmp, "XDG_DATA_HOME": tmp, "XDG_CONFIG_HOME": tmp}
+                env.update(extra)
+                return subprocess.run([CADDY, "adapt", "--config", EDGE_CADDYFILE, "--adapter", "caddyfile"],
+                                      env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
+
+            result = adapt(DOMAIN="coach.example.com", ACME_EMAIL="")
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+            self.assertNotIn("not formatted", result.stderr)
+            config = json.loads(result.stdout)
+            self.assertTrue(config["admin"]["disabled"])
+            (server,) = config["apps"]["http"]["servers"].values()
+            self.assertEqual(server["listen"], [":443"])
+            self.assertNotIn("automatic_https", server)  # on: certificates and the http->https redirect
+            self.assertEqual(server["routes"][0]["match"], [{"host": ["coach.example.com"]}])
+            (proxy,) = handlers(server["routes"], "reverse_proxy")
+            self.assertEqual(proxy["upstreams"], [{"dial": "app:8080"}])
+            self.assertEqual(proxy["flush_interval"], -1)
+            self.assertEqual(proxy["headers"]["request"], {"set": {"Cf-Connecting-Ip": ["{http.request.remote.host}"]},
+                                                           "delete": ["X-Real-IP", "X-Forwarded-For"]})
+            self.assertNotIn("trusted_proxies", json.dumps(server))  # no caller's header is ever trusted here
+            (policy,) = config["apps"]["tls"]["automation"]["policies"]
+            self.assertEqual(policy["subjects"], ["coach.example.com"])
+            self.assertEqual(policy["issuers"], [{"module": "acme"}])  # Let's Encrypt, no email
+            # With an email, Let's Encrypt gets it (and ZeroSSL becomes the fallback).
+            config = json.loads(adapt(DOMAIN="coach.example.com", ACME_EMAIL="me@example.com").stdout)
+            (policy,) = config["apps"]["tls"]["automation"]["policies"]
+            self.assertEqual({i.get("email") for i in policy["issuers"]}, {"me@example.com"})
+            # Without DOMAIN it does not start (compose.caddy.yaml refuses an empty DOMAIN first).
+            self.assertNotEqual(adapt(ACME_EMAIL="").returncode, 0)
+
+
 class DeployScript(unittest.TestCase):
     """deploy.sh generates OWNER_SECRET without ever showing it, reads the domain
     before the build and prints the URL Claude must be given."""
@@ -1634,10 +1690,12 @@ class IgnoreFiles(unittest.TestCase):
 
     def test_dockerignore(self):
         lines = ignore_lines(DOCKERIGNORE)
-        for needed in ("compose.yaml", "tunnel.env", "**/*.env", "**/*garmin_tokens.base64*", "**/garmin-key/"):
+        for needed in ("compose.yaml", "compose.caddy.yaml", "config/edge.Caddyfile", "tunnel.env", "**/*.env",
+                       "**/*garmin_tokens.base64*", "**/garmin-key/"):
             with self.subTest(needed=needed):
                 self.assertIn(needed, lines)
         self.assertTrue(dockerignore_hides(lines, "compose.yaml"))
+        self.assertTrue(dockerignore_hides(lines, "config/edge.Caddyfile"))
         self.assertTrue(dockerignore_hides(lines, "data/garmin-key/token.json"))
         for hidden in ("evals/runs/x.json", "evals/README.md", "dashboards/grafana/x.json", ".ruff_cache/x"):
             with self.subTest(hidden=hidden):

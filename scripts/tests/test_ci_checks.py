@@ -361,5 +361,126 @@ class InstallFull(unittest.TestCase):
         self.assertIn("setuptools, which constraints.txt pins too", problems[0])
 
 
+CADDY = "caddy:2.11.9@sha256:" + "b" * 64
+
+
+def resolved_services(mode):
+    """What `docker compose config` resolves for the stub settings, in the shape compose_problems reads."""
+    app = {"environment": {"GARMIN_AUTH": "full", "PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"},
+           "volumes": [{"type": "volume", "source": "coach-data", "target": "/data"}]}
+    if mode == "tunnel":
+        return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}}}
+    edge = {"image": CADDY, "restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
+            "environment": {"DOMAIN": "coach.example.com", "ACME_EMAIL": "ci@example.com"},
+            "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}},
+            "volumes": [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/etc/caddy/Caddyfile"},
+                        {"type": "volume", "source": "edge-certs", "target": "/data"}],
+            "ports": [{"mode": "ingress", "target": 80, "published": "80", "protocol": "tcp"},
+                      {"mode": "ingress", "target": 443, "published": "443", "protocol": "tcp"},
+                      {"mode": "ingress", "target": 443, "published": "443", "protocol": "udp"}]}
+    return {"app": app, "edge": edge}
+
+
+class ComposeRules(unittest.TestCase):
+    """compose_problems: the tunnel mode publishes nothing; the domain mode publishes 80 and 443 on the edge only."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def problems(self, services, mode):
+        return self.cc.compose_problems(services, mode, CADDY if mode == "domain" else None)
+
+    def test_the_good_shapes_pass(self):
+        self.assertEqual(self.problems(resolved_services("tunnel"), "tunnel"), [])
+        self.assertEqual(self.problems(resolved_services("domain"), "domain"), [])
+        domain = resolved_services("domain")
+        domain["edge"]["ports"] = domain["edge"]["ports"][:2]  # 443/udp is optional
+        self.assertEqual(self.problems(domain, "domain"), [])
+
+    def test_no_port_on_app_or_tunnel_in_either_mode(self):
+        port = [{"mode": "ingress", "target": 8080, "published": "8080", "protocol": "tcp"}]
+        for mode, name in (("tunnel", "app"), ("tunnel", "tunnel"), ("domain", "app")):
+            with self.subTest(mode=mode, service=name):
+                services = resolved_services(mode)
+                services[name]["ports"] = port
+                problems = self.problems(services, mode)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"{name}: publishes a port", problems[0])
+
+    def test_the_edge_publishes_exactly_80_and_443(self):
+        bad = (
+            [{"target": 443, "published": "443", "protocol": "tcp"}],  # no 80: no certificate check
+            [{"target": 80, "published": "80", "protocol": "tcp"}, {"target": 443, "published": "443", "protocol": "tcp"},
+             {"target": 2019, "published": "2019", "protocol": "tcp"}],  # an extra port
+            [{"target": 80, "published": "8080", "protocol": "tcp"}, {"target": 443, "published": "443", "protocol": "tcp"}],
+            [{"target": 80, "published": "80", "protocol": "tcp", "host_ip": "127.0.0.1"},
+             {"target": 443, "published": "443", "protocol": "tcp"}],  # the test override's shape, not a server's
+            [],
+        )
+        for ports in bad:
+            with self.subTest(ports=ports):
+                services = resolved_services("domain")
+                services["edge"]["ports"] = ports
+                problems = self.problems(services, "domain")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("edge: publishes", problems[0])
+
+    def test_the_edge_gets_no_setting_of_the_app(self):
+        services = resolved_services("domain")
+        services["edge"]["environment"].update({"OWNER_SECRET": "x", "GARMIN_AUTH": "full"})
+        problems = self.problems(services, "domain")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("edge: gets GARMIN_AUTH, OWNER_SECRET; only DOMAIN and ACME_EMAIL", problems[0])
+
+    def test_the_edge_settings(self):
+        cases = (
+            ("image", "caddy:2.11.8@sha256:" + "c" * 64, "is not the Dockerfile's"),
+            ("restart", "always", "restart is 'always'"),
+            ("security_opt", [], "no-new-privileges"),
+            ("logging", {"driver": "local"}, "logs are not rotated"),
+            ("volumes", [{"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
+            ("volumes", [{"type": "bind", "source": "/srv/certs", "target": "/data"}], "volume of its own"),
+            ("network_mode", "host", "network_mode"),
+        )
+        for key, value, want in cases:
+            with self.subTest(key=key, value=value):
+                services = resolved_services("domain")
+                services["edge"][key] = value
+                problems = self.problems(services, "domain")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(want, problems[0])
+
+    def test_the_services_of_each_mode(self):
+        both = dict(resolved_services("domain"), tunnel=resolved_services("tunnel")["tunnel"])
+        for mode in ("tunnel", "domain"):
+            with self.subTest(mode=mode):
+                problems = self.problems(both, mode)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("the services are app, edge, tunnel", problems[0])
+
+    def test_fixed_values_and_tokens_stay_checked(self):
+        for mode in ("tunnel", "domain"):
+            with self.subTest(mode=mode):
+                services = resolved_services(mode)
+                services["app"]["environment"]["EDGE_CLIENT_IP_HEADER"] = "X-Real-IP"
+                services["app"]["environment"]["TUNNEL_TOKEN"] = "x"
+                problems = self.problems(services, mode)
+                self.assertEqual(len(problems), 2, problems)
+
+    def test_caddy_pins_must_be_equal(self):
+        dockerfile = f"FROM {CADDY} AS caddy\nFROM python:3.12.12-slim\n"
+        self.assertEqual(self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {CADDY}\n"), [])
+        for edge in (CADDY.replace("b" * 64, "d" * 64), "caddy:2.11.8@sha256:" + "b" * 64, "caddy:2.11.9"):
+            with self.subTest(edge=edge):
+                problems = self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {edge}\n")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("change both together", problems[0])
+        self.assertIn("cannot read one caddy image", self.cc.caddy_pin_problems(dockerfile, "services: {}\n")[0])
+
+    def test_the_repository_pins_are_equal(self):
+        self.assertEqual(self.cc.caddy_pin_problems(self.cc.read(self.cc.DOCKERFILE), self.cc.read(self.cc.COMPOSE_CADDY)),
+                         [])
+
+
 if __name__ == "__main__":
     unittest.main()

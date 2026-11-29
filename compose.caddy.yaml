@@ -1,0 +1,55 @@
+# compose.caddy.yaml: HTTPS choice 2 of the Docker path, a domain pointed at
+# this server (docs/deploy-docker.md). Used only on top of compose.yaml, when
+# .env holds these three lines (scripts/setup.sh writes them):
+#   COMPOSE_FILE=compose.yaml:compose.caddy.yaml
+#   DOMAIN=coach.example.com      the host name in PUBLIC_URL
+#   ACME_EMAIL=you@example.com    optional: Let's Encrypt writes here about the certificate
+# Docker Compose reads COMPOSE_FILE from .env, so a plain "docker compose up -d"
+# then starts app and edge. Without that line nothing changes: app and the
+# Cloudflare tunnel, as before. Needs Docker Compose 2.24 or newer (!reset).
+services:
+  tunnel:
+    # Off in this mode: a profile nobody starts, and no tunnel.env needed.
+    profiles: [cloudflare-tunnel]
+    env_file: !reset []
+
+  edge:
+    # The official Caddy image, pinned by the same tag and digest as the
+    # Dockerfile's "FROM caddy:... AS caddy" line (scripts/ci-checks.py
+    # pin-drift keeps them equal). It gets and renews the certificate for
+    # DOMAIN by itself and ends HTTPS here, on this machine.
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+    restart: unless-stopped
+    # Only these two values, never .env: the edge holds no secret of the app.
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env to the host name in PUBLIC_URL (scripts/setup.sh)}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    # The only published ports: 80 for the certificate check and the redirect
+    # to https, 443 for HTTPS (443/udp: HTTP/3). The app stays unpublished.
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./config/edge.Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates and the ACME account. Never delete this volume:
+      # Let's Encrypt limits how often it issues a certificate for a name.
+      - edge-certs:/data
+    tmpfs:
+      - /config
+      - /tmp
+    read_only: true
+    depends_on:
+      app:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  edge-certs:

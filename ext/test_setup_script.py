@@ -43,8 +43,10 @@ import auth_config  # noqa: E402
 # The fake docker, a python3 script. FAKE_COMPOSE_VERSION (default 2.29.7),
 # FAKE_NO_COMPOSE=1 (no compose plugin), FAKE_DOCKER_DOWN=1 (no daemon),
 # FAKE_UP_FAIL=1, FAKE_APP (the app's "state health", default "running healthy";
-# "none": no container), FAKE_TUNNEL (default "running"), FAKE_NO_CONN=1 (the
-# tunnel log shows no connection), FAKE_READYZ (default 200).
+# "none": no container), FAKE_TUNNEL (default "running"; "none": no container),
+# FAKE_NO_CONN=1 (the tunnel log shows no connection), FAKE_READYZ (default
+# 200), FAKE_EDGE (the Caddy edge of a domain on the server, default "none"),
+# FAKE_EDGE_LOG (what docker compose logs edge prints).
 FAKE_DOCKER = r"""#!{python}
 import io, os, sys, tarfile
 
@@ -75,10 +77,17 @@ elif a[:1] == ["ps"]:
     app = env("FAKE_APP", "running healthy")
     if app != "none":
         print("app " + app)
-    print("tunnel " + env("FAKE_TUNNEL", "running"))
+    if env("FAKE_TUNNEL", "running") != "none":
+        print("tunnel " + env("FAKE_TUNNEL", "running"))
+    if env("FAKE_EDGE", "none") != "none":
+        print("edge " + env("FAKE_EDGE"))
 elif a[:1] == ["logs"]:
-    if env("FAKE_TUNNEL", "running").startswith("running") and not env("FAKE_NO_CONN"):
+    if a[-1] == "edge":
+        print(env("FAKE_EDGE_LOG", ""))
+    elif env("FAKE_TUNNEL", "running").startswith("running") and not env("FAKE_NO_CONN"):
         print("INF Registered tunnel connection connIndex=0")
+elif a[:1] == ["rm"]:
+    pass
 elif a[:1] == ["exec"]:
     if "python" in a:
         print(env("FAKE_READYZ", "200"))
@@ -143,6 +152,13 @@ class Sandbox:
         self.write_exe("curl", '#!/bin/sh\necho "curl $*" >>"$FAKE_LOG"\n[ "$FAKE_CURL_OK" = 1 ]\n')
         # A timedatectl that knows nothing, so the host's own never answers.
         self.write_exe("timedatectl", "#!/bin/sh\nexit 1\n")
+        # A dig that never asks DNS (setup.sh tries it first): FAKE_DNS lists the host's
+        # addresses, answered for the A query only; empty, the name does not resolve.
+        # An ip that lists FAKE_LOCAL_ADDRS, or fails when FAKE_IP_FAIL=1.
+        self.write_exe("dig", '#!/bin/sh\necho "dig $*" >>"$FAKE_LOG"\n'
+                              'case "$*" in *" A "*) for a in $FAKE_DNS; do echo "$a"; done ;; esac\n')
+        self.write_exe("ip", '#!/bin/sh\n[ "$FAKE_IP_FAIL" = 1 ] && exit 1\n'
+                             'for a in $FAKE_LOCAL_ADDRS; do echo "2: eth0    inet $a/24 scope global eth0"; done\n')
         self.zoneinfo = os.path.join(self.root, "zoneinfo")
         for zone in ZONES:
             path = os.path.join(self.zoneinfo, zone)
@@ -162,6 +178,7 @@ class Sandbox:
             "SETUP_POLL_S": "0",
             "SETUP_WAIT_S": "5",
             "SETUP_TUNNEL_WAIT_S": "0",
+            "SETUP_EDGE_WAIT_S": "0",
         }
 
     def write_exe(self, name, text):
@@ -613,7 +630,8 @@ class SetupScript(unittest.TestCase):
     def test_interactive_hidden_answers(self):
         link = os.path.join(self.box.root, "localtime")
         os.symlink("/var/db/timezone/zoneinfo/Europe/Paris", link)
-        answers = [(b"Public host name", "coach.example.com:8443"), (b"Public host name", HOST),
+        answers = [(b"HTTPS, 1 or 2 [1]", ""),
+                   (b"Public host name", "coach.example.com:8443"), (b"Public host name", HOST),
                    (b"Garmin mode, key or full", ""), (b"Time zone, an IANA name such as Europe/London [Europe/Paris]", ""),
                    (b"Garmin Personal API key (not shown)", self.key), (b"Cloudflare tunnel token (not shown)", self.token)]
         rc, out, log, left = self.box.run_pty({"SETUP_LOCALTIME": link}, answers)
@@ -625,6 +643,233 @@ class SetupScript(unittest.TestCase):
         # Typed at read -s prompts: the terminal never shows the key or the token.
         self.assert_no_values(out + log)
         self.assertEqual(out.count(values["OWNER_SECRET"]), 1)
+
+    # --- HTTPS choice 2: a domain pointed at this server ---------------------------------
+    OBTAINED = '{"level":"info","logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"coach.example.com"}'
+    FAILED = ('{"level":"error","logger":"tls.obtain","msg":"could not get certificate from issuer",'
+              '"identifier":"coach.example.com","error":"HTTP 400 urn:ietf:params:acme:error:dns"}')
+
+    def domain(self, **extra):
+        """The answers and the fake machine for a domain install: DNS points here, the edge gets its certificate."""
+        answers = dict(self.answers, SETUP_HTTPS="domain", SETUP_ACME_EMAIL="owner@example.com", FAKE_TUNNEL="none",
+                       FAKE_EDGE="running", FAKE_EDGE_LOG=self.OBTAINED, FAKE_DNS="203.0.113.5",
+                       FAKE_LOCAL_ADDRS="10.0.0.2 203.0.113.5")
+        del answers["SETUP_TUNNEL_TOKEN"]
+        answers.update(extra)
+        return answers
+
+    def test_fresh_install_domain_mode(self):
+        rc, out, log = self.box.run(self.domain())
+        self.check(rc == 0, out, log)
+        values = env_values(self.box.path(".env"))
+        self.assertEqual(mode(self.box.path(".env")), 0o600)
+        self.assertEqual(values["PUBLIC_URL"], "https://" + HOST)
+        self.assertEqual(values["COMPOSE_FILE"], "compose.yaml:compose.caddy.yaml")
+        self.assertEqual(values["DOMAIN"], HOST)
+        self.assertEqual(values["ACME_EMAIL"], "owner@example.com")
+        self.assertFalse(os.path.exists(self.box.path("tunnel.env")))  # no tunnel token asked or written
+        self.assertNotIn("Tunnel token", out)
+        self.assertIn("docker compose up -d --build --remove-orphans", log)
+        self.assertIn("docker compose rm -sf tunnel", log)  # a tunnel from before the switch stops
+        self.assertIn("dig +short +time=3 +tries=1 A coach.example.com", log)
+        self.assertLess(log.index("dig "), log.index("compose up"))  # the DNS check comes before the start
+        for text in ("coach.example.com points at this machine.", "Open ports 80 and 443",
+                     "edge: running; HTTPS certificate for coach.example.com obtained", "edge-certs",
+                     "Connector URL (exactly, no trailing slash): https://coach.example.com/mcp", WANT_PREFILL):
+            self.assertIn(text, out)
+        for text in ("Bot Fight Mode", "Cloudflare tunnel token", "Tunnel"):
+            self.assertNotIn(text, out)
+        # The email is personal: written to .env only, never shown.
+        self.assertNotIn("owner@example.com", out + log)
+        secret = values["OWNER_SECRET"]
+        self.assertEqual(out.count(secret), 1)
+        self.assert_no_values(out + log)
+
+    def test_the_app_accepts_the_domain_lines(self):
+        # The app reads .env whole (env_file): the three lines for compose must not upset its config check.
+        self.check(self.box.run(self.domain())[0] == 0, "")
+        values = {k: v.strip("'") for k, v in env_values(self.box.path(".env")).items()}
+        import feature_config
+        import key_mode
+        self.assertEqual(feature_config.problems(values), [])
+        self.assertEqual(key_mode.check(values), [])
+        cfg, errors = auth_config.config_from_environ(values)
+        self.assertEqual(errors, [])
+
+    def test_domain_mode_without_email(self):
+        answers = self.domain()
+        del answers["SETUP_ACME_EMAIL"]
+        rc, out, log = self.box.run(answers)
+        self.check(rc == 0, out, log)
+        self.assertEqual(env_values(self.box.path(".env"))["ACME_EMAIL"], "")
+
+    def test_bad_choice_email_and_hosts_refused_in_domain_mode(self):
+        rc, out, log = self.box.run(self.domain(SETUP_HTTPS="caddy"))
+        self.check(rc == 1 and "SETUP_HTTPS must be tunnel or domain" in out and "compose up" not in log, out, log)
+        for email in ("not-an-email", "me@localhost", "two words@example.com", "me@example.com\nOWNER_SECRET=x",
+                      "me'@example.com", "a@b@example.com"):
+            with self.subTest(email=email):
+                rc, out, log = self.box.run(self.domain(SETUP_ACME_EMAIL=email))
+                self.check(rc == 1 and "SETUP_ACME_EMAIL" in out and "compose up" not in log, out, log)
+                self.assertFalse(os.path.exists(self.box.path(".env")))
+        for host, why in (("203.0.113.5", "gets no certificate here"), ("coach.example.com:8443", "Caddy serves HTTPS on 443"),
+                          ("http://coach.example.com", "Caddy gets the certificate"), ("localhost", "not a host name")):
+            with self.subTest(host=host):
+                rc, out, log = self.box.run(self.domain(SETUP_HOST=host))
+                self.check(rc == 1 and why in out and "compose up" not in log, out, log)
+        # A deep name needs no Cloudflare certificate here.
+        rc, out, _ = self.box.run(self.domain(SETUP_HOST="a.coach.example.com"))
+        self.check(rc == 0 and "Advanced Certificate" not in out, out)
+
+    def test_dns_that_does_not_point_here_warns_but_does_not_stop(self):
+        rc, out, log = self.box.run(self.domain(FAKE_DNS="198.51.100.9"))
+        self.check(rc == 0 and "points at 198.51.100.9, but this machine's own addresses are 10.0.0.2, 203.0.113.5." in out
+                   and "behind a router" in out and "compose up" in log, out, log)
+        self.box.clear_log()
+        os.remove(self.box.path(".env"))
+        rc, out, log = self.box.run(self.domain(FAKE_DNS=""))
+        self.check(rc == 0 and "does not resolve yet" in out and "A record" in out and "compose up" in log, out, log)
+
+    def test_a_loopback_answer_is_not_taken_for_dns(self):
+        # /etc/hosts on many VPS images names the machine 127.0.1.1: that is not what Let's Encrypt sees.
+        rc, out, log = self.box.run(self.domain(FAKE_DNS="127.0.1.1"))
+        self.check(rc == 0 and "does not resolve yet" in out and "127.0.1.1" not in out
+                   and "compose up" in log, out, log)
+
+    def test_an_ipv6_record_warns(self):
+        rc, out, log = self.box.run(self.domain(FAKE_DNS="203.0.113.5 2001:db8::5"))
+        self.check(rc == 0 and "has an IPv6 (AAAA) record" in out and "compose up" in log, out, log)
+
+    def test_a_failing_ip_command_does_not_stop_the_dns_check(self):
+        # Under pipefail a failing `ip` once ended setup.sh silently in the middle of the check.
+        rc, out, log = self.box.run(self.domain(FAKE_IP_FAIL="1"))
+        self.check(rc == 0 and "points at 203.0.113.5; make sure that is this server." in out
+                   and "compose up" in log, out, log)
+
+    def test_certificate_failure_is_reported_and_the_rest_still_shown(self):
+        rc, out, log = self.box.run(self.domain(FAKE_EDGE_LOG=self.FAILED))
+        self.check(rc == 1 and "the certificate for coach.example.com could not be obtained" in out, out, log)
+        for text in ("docker compose logs edge", "ports 80 and 443 are open", "rate limits",
+                     "Never delete the edge-certs volume", "Set up with 1 problem(s)", WANT_PREFILL):
+            self.assertIn(text, out)
+        self.assertEqual(out.count(self.secret()), 1)
+
+    def test_edge_not_running_and_no_certificate_yet(self):
+        rc, out, log = self.box.run(self.domain(FAKE_EDGE="restarting "))
+        self.check(rc == 1 and "edge: not running (restarting)" in out and "port 80 or 443" in out, out, log)
+        os.remove(self.box.path(".env"))
+        rc, out, log = self.box.run(self.domain(FAKE_EDGE_LOG="", SETUP_EDGE_WAIT_S="0"))
+        self.check(rc == 0 and "its log shows no certificate yet" in out, out, log)
+
+    def test_old_compose_refused_for_a_domain_only(self):
+        rc, out, log = self.box.run(self.domain(FAKE_COMPOSE_VERSION="2.23.3"))
+        self.check(rc == 1 and "needs Docker Compose 2.24 or newer" in out and "compose up" not in log, out, log)
+        self.assertFalse(os.path.exists(self.box.path(".env")))
+        rc, out, log = self.install(FAKE_COMPOSE_VERSION="2.23.3")
+        self.check(rc == 0, out, log)
+
+    def test_rerun_keeps_the_mode_and_never_switches_without_a_terminal(self):
+        self.check(self.box.run(self.domain())[0] == 0, "")
+        with open(self.box.path(".env"), encoding="utf-8") as f:
+            before = f.read()
+        # Without SETUP_HTTPS a re-run keeps the domain that .env names, and asks for no token.
+        answers = self.domain()
+        del answers["SETUP_HTTPS"]
+        rc, out, log = self.box.run(answers)
+        self.check(rc == 0 and "The owner secret is unchanged" in out and "edge: running" in out, out, log)
+        rc, out, log = self.box.run(self.domain(SETUP_HTTPS="tunnel", SETUP_TUNNEL_TOKEN=self.token))
+        self.check(rc == 1 and "never changes an existing .env" in out and "COMPOSE_FILE" in out, out, log)
+        with open(self.box.path(".env"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), before)
+        self.assertFalse(os.path.exists(self.box.path("tunnel.env")))
+        # And the other way: a tunnel install is never turned into a domain one.
+        other = Sandbox()
+        self.addCleanup(other.close)
+        self.check(other.run(self.answers)[0] == 0, "")
+        rc, out, log = other.run(self.domain())
+        self.check(rc == 1 and "never changes an existing .env" in out and "DOMAIN" in out, out, log)
+        self.assertNotIn("COMPOSE_FILE", env_values(other.path(".env")))
+
+    def test_check_domain_mode(self):
+        self.check(self.box.run(self.domain())[0] == 0, "")
+        secret = self.secret()
+        self.box.clear_log()
+        machine = {"FAKE_TUNNEL": "none", "FAKE_EDGE": "running", "FAKE_EDGE_LOG": self.OBTAINED,
+                   "FAKE_DNS": "203.0.113.5", "FAKE_LOCAL_ADDRS": "203.0.113.5"}
+        rc, out, log = self.box.run(machine, args=("--check",))
+        for text in ("HTTPS: a domain pointed at this server", "DOMAIN: set, the host name in PUBLIC_URL",
+                     "ACME_EMAIL: set", "edge: running; its log shows the certificate was obtained",
+                     "app: running, healthy", "/readyz: 200", "coach.example.com points at this machine."):
+            self.assertIn(text, out)
+        self.assertNotIn("tunnel.env is missing", out)
+        self.assertNotIn("TUNNEL_TOKEN", out)
+        self.assert_no_values(out + log, secret, "owner@example.com")
+        # The fake curl reaches nothing: one problem, with the domain's next step.
+        self.check(rc == 1 and "check: 1 problem(s)" in out and "ports 80 and 443 are open" in out, out, log)
+        for verb in ("compose up", "compose stop", "compose run", "compose rm"):
+            self.assertNotIn(verb, log)
+        rc, out, log = self.box.run(dict(machine, FAKE_EDGE_LOG=self.FAILED, FAKE_TUNNEL="running"), args=("--check",))
+        self.check(rc == 1 and "could not be obtained" in out and "although this server uses its own domain" in out
+                   and "docker compose rm -sf tunnel" in out and "check: 3 problem(s)" in out, out, log)
+        rc, out, log = self.box.run(dict(machine, FAKE_EDGE="none"), args=("--check",))
+        self.check(rc == 1 and "edge: no container" in out, out, log)
+
+    def test_backup_in_domain_mode_needs_no_tunnel_env(self):
+        self.check(self.box.run(self.domain())[0] == 0, "")
+        rc, out, log = self.box.run({"FAKE_TUNNEL": "none"}, args=("--backup",))
+        self.check(rc == 0 and len(os.listdir(self.box.path("backups"))) == 1
+                   and "It does not hold .env: keep a copy of it too" in out, out, log)
+
+    @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
+    def test_interactive_domain_install(self):
+        machine = {k: v for k, v in self.domain().items() if k.startswith("FAKE_")}
+        answers = [(b"HTTPS, 1 or 2 [1]", "3"), (b"HTTPS, 1 or 2 [1]", "2"),
+                   (b"Domain name for the server", "203.0.113.5"), (b"Domain name for the server", HOST),
+                   (b"Email for Let's Encrypt", "nope"), (b"Email for Let's Encrypt", "owner@example.com"),
+                   (b"Garmin mode, key or full", ""), (b"Time zone, an IANA name such as Europe/London", "UTC"),
+                   (b"Garmin Personal API key (not shown)", self.key)]
+        rc, out, log, left = self.box.run_pty(machine, answers)
+        self.check(rc == 0 and not left and "Type 1 or 2." in out and "gets no certificate here" in out
+                   and "not an email address" in out, out, log)
+        values = env_values(self.box.path(".env"))
+        self.assertEqual((values["DOMAIN"], values["ACME_EMAIL"], values["COMPOSE_FILE"]),
+                         (HOST, "owner@example.com", "compose.yaml:compose.caddy.yaml"))
+        self.assertNotIn("tunnel token", out)
+        self.assertFalse(os.path.exists(self.box.path("tunnel.env")))
+        self.assert_no_values(out + log)
+
+    @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
+    def test_interactive_switch_from_tunnel_to_domain_and_back(self):
+        self.check(self.install()[0] == 0, "")
+        secret = self.secret()
+        machine = {k: v for k, v in self.domain().items() if k.startswith("FAKE_")}
+        answers = [(b"HTTPS, 1 or 2 [1]", "2"), (b"Fill in those settings in .env", ""),
+                   (b"Domain name for the server (its DNS A record points at this machine, e.g. coach.example.com)"
+                    b" [coach.example.com]", ""),
+                   (b"Email for Let's Encrypt (Enter for none, - to clear)", ""), (b"Garmin mode, key or full [key]", ""),
+                   (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),
+                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", "")]
+        rc, out, log, left = self.box.run_pty(machine, answers)
+        self.check(rc == 0 and not left, out, log)
+        values = env_values(self.box.path(".env"))
+        self.assertEqual((values["DOMAIN"], values["ACME_EMAIL"], values["OWNER_SECRET"]), (HOST, "", secret))
+        self.assertEqual(values["GARMIN_PERSONAL_API_KEY"], "'%s'" % self.key)
+        self.assertTrue(os.path.exists(self.box.path("tunnel.env")))  # kept, in case of a way back
+        self.assertIn("tunnel.env is not used with a domain on this server", out)
+        self.assertIn("docker compose rm -sf tunnel", log)
+        # Back to the tunnel: the three lines go, the kept token is offered.
+        answers = [(b"HTTPS, 1 or 2 [2]", "1"), (b"Fill in those settings in .env", ""),
+                   (b"Public host name", ""), (b"Garmin mode, key or full [key]", ""),
+                   (b"Time zone, an IANA name such as Europe/London [Europe/London]", ""),
+                   (b"Garmin Personal API key (Enter keeps the current one) (not shown)", ""),
+                   (b"Keep the tunnel token in tunnel.env?", "")]
+        rc, out, log, left = self.box.run_pty({}, answers)
+        self.check(rc == 0 and not left and "Removed COMPOSE_FILE, DOMAIN and ACME_EMAIL" in out, out, log)
+        values = env_values(self.box.path(".env"))
+        for name in ("COMPOSE_FILE", "DOMAIN", "ACME_EMAIL"):
+            self.assertNotIn(name, values)
+        self.assertEqual(values["OWNER_SECRET"], secret)
+        self.assert_no_values(out + log, secret)
 
     # --- upgrade --------------------------------------------------------------------
     def git(self, cwd, *args):
