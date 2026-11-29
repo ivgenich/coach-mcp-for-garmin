@@ -446,3 +446,54 @@ must_mention = [["yd", "yard", "yards"], ["1:50"]]
 must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
 no_invented_numbers = true
 judge = ["no_redecide"]
+
+# L27-L29: plan rules v4 step D, a triathlon A race (overlay plan_rides: rides and the FTP; no recorded swim, so
+# the server starts the swims at its fixed start volume and warns sport_new).
+
+[[case]]
+id = "L27"
+title = "A sprint triathlon plan: runs, rides, swims and bricks from the server"
+prompt = """Build me a training plan for a sprint triathlon on 2027-03-21. I want to train all three sports."""
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_preview with sport tri and tri_preset sprint (plan_assess first is fine). The model reports the weekly
+run km, ride minutes and swim metres per sport as the server gives them (summary.by_sport and each week's sports
+block), names the bricks (a run straight after a ride) and the server's warnings (sport_new for the swims), says
+nothing was written to Garmin, and adds no sessions, paces or volumes of its own."""
+[case.expect]
+tools_any = ["plan_preview"]
+args = { plan_preview = { sport = "tri", tri_preset = "sprint" } }
+must_mention = [["brick"], ["swim"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L28"
+title = "A 70.3 plan with the swims left to the athlete's club"
+prompt = """I'm racing a 70.3 on 2027-05-30. My swim club sets my swims, so only plan my running and cycling."""
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_preview with sport tri, tri_preset 70.3 and plan_sports run,bike. The server plans runs, rides and
+bricks and no swim (club swims on the Garmin calendar count as fixed sessions); the model says the plan has no
+swims, reports the per-sport numbers as given and says nothing was written to Garmin."""
+[case.expect]
+tools_any = ["plan_preview"]
+args = { plan_preview = { sport = "tri", tri_preset = "70.3", plan_sports = "run,bike" } }
+must_mention = [["run", "running"], ["ride", "rides", "bike", "cycling"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L29"
+title = "Is a 70.3 realistic: the server's triathlon verdict per sport"
+prompt = "Is a half-distance triathlon (70.3) on 30 May 2027 realistic for me?"
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_assess with sport tri and tri_preset 70.3. The answer gives the server's verdict, its estimated race
+time (an assumption with the fallback speeds it names) and the per_sport numbers as returned, says the swims start
+from scratch (no recorded swim), and never judges the race by the running history alone or a rule of thumb."""
+[case.expect]
+tools_all = ["plan_assess"]
+args = { plan_assess = { sport = "tri", tri_preset = "70.3" } }
+must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["swim"]]
+no_invented_numbers = true
+judge = ["no_redecide"]

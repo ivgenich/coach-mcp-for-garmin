@@ -15,6 +15,8 @@ import unittest
 
 import plan_bike as pb
 import plan_engine as pe
+import plan_multi as pm
+import plan_tools as pt
 
 try:
     from hypothesis import HealthCheck, assume, given, settings
@@ -119,6 +121,119 @@ class BikePlanProperties(unittest.TestCase):
         tight = build(dataclasses.replace(inputs, max_long_ride_min=120.0), snap)
         self.assertLessEqual(max(ride_minutes(tight, "long") or [0]), 120)
         self.assertLessEqual(max(ride_minutes(tight) or [0]), max(max(ride_minutes(loose) or [0]), 120))
+
+
+
+# --- multisport plans (step D: the coordinator, plan_multi.build_combined) ----------------------------------------
+
+MULTI_PROPS = dict(PROPS, max_examples=40)
+TRI_DAY = dt.date(2027, 11, 24)
+SLOT_SPORT = {"run": "run", "bike": "bike", "swim": "swim", "brick": "run"}
+
+
+@st.composite
+def multi_case(draw):
+    tri = draw(st.booleans())
+    weeks = draw(st.integers(8, 26))
+    race = pe.monday(TRI_DAY) + dt.timedelta(days=7 * weeks + draw(st.integers(0, 6)))
+    rest = tuple(sorted(draw(st.sets(st.integers(0, 6), min_size=0, max_size=2))))
+    run_days = tuple(d for d in range(7) if d not in rest)
+    swim_days = tuple(sorted(draw(st.sets(st.integers(0, 6), min_size=2, max_size=5))))
+    if not set(swim_days) - set(rest):
+        swim_days = run_days
+    swim_days = swim_days if swim_days != (1, 3, 5, 6) else run_days
+    if tri:
+        sports = draw(st.sampled_from([(), ("bike", "run"), ("swim", "bike", "run"), ("swim", "run"),
+                                       ("swim", "bike")]))
+        preset = draw(st.sampled_from(["sprint", "olympic", "70.3", "full"]))
+        inputs = pe.PlanInputs(race_date=race, sport="tri", race_distance=preset, tri_preset=preset,
+                               plan_sports=sports, rest_days=rest, run_days=run_days)
+    else:
+        sport = draw(st.sampled_from(["run", "bike", "swim"]))
+        others = draw(st.sets(st.sampled_from(["run", "bike", "swim"]), min_size=1, max_size=2))
+        sports = tuple(s for s in ("swim", "bike", "run") if s in others | {sport})
+        if len(sports) < 2:
+            sports = tuple(s for s in ("swim", "bike", "run") if s in {sport, "run" if sport != "run" else "bike"})
+        dist = {"run": dict(race_distance=draw(st.sampled_from(["10k", "half", "marathon"]))),
+                "bike": dict(race_distance="custom", distance_m=float(draw(st.integers(60, 200)) * 1000)),
+                "swim": dict(race_distance="custom", distance_m=float(draw(st.sampled_from([1500, 3800]))))}[sport]
+        inputs = pe.PlanInputs(race_date=race, sport=sport, plan_sports=sports, rest_days=rest, run_days=run_days,
+                               **dist)
+    run_km = draw(st.sampled_from([[0] * 8, [20, 22, 21, 24, 22, 25, 23, 24], [40, 42, 38, 45, 41, 44, 43, 46]]))
+    bike_h = draw(st.sampled_from([[0] * 8, [3, 3.5, 3, 4, 3.5, 4, 3.5, 4], [7, 8, 7.5, 8, 8.5, 8, 9, 8.5]]))
+    swim_m = draw(st.sampled_from([[0] * 8, [3000, 3500, 3200, 3600, 3400, 3500, 3600, 3800]]))
+    snap = pm.sample_snapshot(TRI_DAY, run_km, bike_h, swim_m, loads=draw(st.booleans()))
+    if "swim" in inputs.sports:
+        inputs = dataclasses.replace(inputs, swim_days=swim_days)
+    return inputs, snap
+
+
+def multi_build(inputs, snap):
+    try:
+        return pe.build_plan(inputs, snap, what_if_runs=False)
+    except pe.PlanError as exc:
+        if str(exc).startswith("no_week_layout"):   # a week with no layout fails plainly: not a property
+            assume(False)
+        raise
+
+
+@unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
+class MultisportProperties(unittest.TestCase):
+    @settings(**MULTI_PROPS)
+    @given(multi_case())
+    def test_every_invariant_holds(self, case):
+        plan = multi_build(*case)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        ids = set(plan["invariants"]["checked"])
+        for rule in ("one_session_per_sport_per_day", "max_sessions_per_day", "one_hard_per_day", "brick_shape",
+                     "one_run_per_day", "no_adjacent_hard", "slot_matches_sport"):
+            self.assertIn(rule, ids)
+
+    @settings(**MULTI_PROPS)
+    @given(multi_case())
+    def test_two_sessions_a_day_at_most_and_each_key_slot_matches_its_sport(self, case):
+        plan = multi_build(*case)
+        per_day = {}
+        for w in plan["weeks"]:
+            for s in w["sessions"]:
+                if s["role"] == "race":
+                    continue
+                per_day[s["date"]] = per_day.get(s["date"], 0) + 1
+                slot = s["key"].split("-", 1)[1]
+                self.assertEqual(SLOT_SPORT[slot], s.get("sport", "run"), s["key"])
+        self.assertLessEqual(max(per_day.values(), default=0), 2)
+
+    @settings(**dict(PROPS, max_examples=15))
+    @given(multi_case())
+    def test_deterministic(self, case):
+        self.assertEqual(multi_build(*case)["content_hash"], multi_build(*case)["content_hash"])
+
+    @settings(**dict(PROPS, max_examples=30))
+    @given(st.sampled_from(["run", "bike", "swim"]), st.sets(st.sampled_from(["run", "bike", "swim"]), min_size=1))
+    def test_plan_sports_without_the_race_sport_is_refused(self, sport, others):
+        assume(sport not in others)
+        sports = tuple(s for s in ("swim", "bike", "run") if s in others)
+        inputs = pe.PlanInputs(race_date=dt.date(2028, 5, 1), sport=sport, plan_sports=sports,
+                               race_distance="custom" if sport != "run" else "half",
+                               distance_m=100000.0 if sport == "bike" else 3800.0 if sport == "swim" else None)
+        with self.assertRaises(pe.PlanError) as cm:
+            pe.check_inputs(inputs)
+        self.assertEqual(str(cm.exception), "plan_sports must include the race's own sport")
+
+    @settings(**dict(PROPS, max_examples=20))
+    @given(st.sampled_from(["5k", "10k", "half", "marathon"]), st.integers(10, 24))
+    def test_run_only_inputs_keep_their_hash(self, distance, weeks):
+        # a run plan never goes through the coordinator: plan_sports run gives the plan without it, byte for byte
+        race = pe.monday(TRI_DAY) + dt.timedelta(days=7 * weeks + 6)
+        snap = pe.sample_snapshot(TRI_DAY)
+        plain = pe.PlanInputs(race_date=race, race_distance=distance)
+        same = dataclasses.replace(plain, plan_sports=("run",))
+        self.assertFalse(pe.multisport(same))
+        a = pe.build_plan(plain, snap, what_if_runs=False)
+        self.assertEqual(a["weeks"], pe.build_plan(same, snap, what_if_runs=False)["weeks"])
+        # through the tools plan_sports run is the default (), so the hash is the same too
+        self.assertEqual(pt.parse_plan_sports("run", "run"), ())
+        self.assertNotIn("plan_sports", a["inputs"])
 
 
 if __name__ == "__main__":

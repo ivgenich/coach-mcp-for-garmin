@@ -1,0 +1,6988 @@
+{
+ "name": "G14",
+ "note": "Rules v4 step D: a 70.3 with plan_sports run,bike: the swims are a club's sessions on the Garmin calendar (fixed sessions the plan plans around); training days Tuesday to Sunday.",
+ "plan": {
+  "acwr": {
+   "b_races": [],
+   "checks": [
+    {
+     "date": "2027-11-24",
+     "gap": 0.03,
+     "garmin": 0.72,
+     "model": 0.69,
+     "signed_gap": -0.03
+    },
+    {
+     "date": "2027-11-10",
+     "gap": 0.03,
+     "garmin": 1.05,
+     "model": 1.02,
+     "signed_gap": -0.03
+    },
+    {
+     "date": "2027-10-27",
+     "gap": 0.03,
+     "garmin": 1.1,
+     "model": 1.07,
+     "signed_gap": -0.03
+    }
+   ],
+   "cuts": [
+    {
+     "date": "2027-12-05",
+     "detail": "bike easy 2027-11-30 60 -> 45 min",
+     "ratio": 1.35,
+     "sport": "bike",
+     "week": 1
+    },
+    {
+     "date": "2027-12-05",
+     "detail": "run easy 2027-12-03 4100 -> 4000 m, run easy 2027-12-04 4100 -> 4000 m, run easy 2027-12-05 4100 -> 4000 m",
+     "ratio": 1.32,
+     "sport": "run",
+     "week": 1
+    },
+    {
+     "date": "2027-12-12",
+     "detail": "run easy 2027-12-10 4300 -> 4000 m, run easy 2027-12-11 4300 -> 4000 m, run easy 2027-12-12 4300 -> 4000 m",
+     "ratio": 1.33,
+     "sport": "run",
+     "week": 2
+    },
+    {
+     "date": "2027-12-19",
+     "detail": "run easy 2027-12-17 4500 -> 4000 m, run easy 2027-12-18 4500 -> 4000 m, run easy 2027-12-19 4500 -> 4000 m",
+     "ratio": 1.32,
+     "sport": "run",
+     "week": 3
+    }
+   ],
+   "days_over": 8,
+   "enforced": true,
+   "held": [
+    {
+     "date": "2027-12-05",
+     "ratio": 1.32
+    },
+    {
+     "date": "2027-12-06",
+     "ratio": 1.31
+    },
+    {
+     "date": "2027-12-08",
+     "ratio": 1.37
+    },
+    {
+     "date": "2027-12-09",
+     "ratio": 1.32
+    },
+    {
+     "date": "2027-12-10",
+     "ratio": 1.32
+    },
+    {
+     "date": "2027-12-12",
+     "ratio": 1.32
+    },
+    {
+     "date": "2027-12-13",
+     "ratio": 1.31
+    },
+    {
+     "date": "2027-12-19",
+     "ratio": 1.3
+    }
+   ],
+   "load_per_min": {
+    "all": 1.246,
+    "bike": 1.1,
+    "run": 1.6,
+    "swim": 0.9
+   },
+   "planned_max": {
+    "date": "2027-12-08",
+    "ratio": 1.37
+   },
+   "reason": null,
+   "rules": {
+    "acute_days": 7,
+    "b_race_minutes": {
+     "run": 120,
+     "tri_full": 750,
+     "tri_half": 330
+    },
+    "check_days_ago": [
+     0,
+     14,
+     28
+    ],
+    "chronic_days": 28,
+    "cut_step": 0.05,
+    "marginal_band": 0.02,
+    "max": 1.3,
+    "min_checks": 2,
+    "min_keep_of_target": 0.6,
+    "track_tolerance": 0.15
+   }
+  },
+  "assumptions": [
+   {
+    "detail": "the race takes about 6:04:17 with assumed speeds (transitions 5 min)",
+    "id": "race_estimate",
+    "minutes": 364
+   }
+  ],
+  "b_races": [],
+  "content_hash": "c7786d3f09f2661f9a16dbf53a80a174d16a85a40ceabafff9eeb2539595e361",
+  "feasibility": {
+   "checks": [
+    {
+     "id": "weeks",
+     "level": "fail",
+     "limit": 12,
+     "ok": true,
+     "value": 27
+    }
+   ],
+   "corrected_goal": null,
+   "corrected_goal_s": null,
+   "missing": [],
+   "verdict": "feasible"
+  },
+  "inputs": {
+   "b_races": [],
+   "blocked_dates": [],
+   "goal_time_s": null,
+   "long_run_day": "sun",
+   "long_share": 0.5,
+   "max_long_km": 32.0,
+   "overrides": [],
+   "plan_sports": [
+    "bike",
+    "run"
+   ],
+   "quality_per_week": 2,
+   "race_date": "2028-06-04",
+   "race_distance": "70.3",
+   "rest_days": [
+    "mon"
+   ],
+   "run_days": [
+    "tue",
+    "wed",
+    "thu",
+    "fri",
+    "sat",
+    "sun"
+   ],
+   "sport": "tri",
+   "tri_preset": "70.3"
+  },
+  "invariants": {
+   "checked": [
+    "run.growth_cap",
+    "run.deload_depth",
+    "run.long_cap",
+    "run.long_step",
+    "run.peak_long_timing",
+    "run.easy_share",
+    "run.peak_ceiling",
+    "run.bands_match_roles",
+    "run.a_taper",
+    "run.last_quality",
+    "bike.growth_cap",
+    "bike.deload_depth",
+    "bike.long_cap",
+    "bike.long_step",
+    "bike.peak_long_timing",
+    "bike.easy_share",
+    "bike.peak_ceiling",
+    "bike.bands_match_roles",
+    "bike.a_taper",
+    "bike.last_quality",
+    "one_session_per_sport_per_day",
+    "max_sessions_per_day",
+    "one_hard_per_day",
+    "brick_shape",
+    "one_run_per_day",
+    "slot_matches_sport",
+    "no_adjacent_hard",
+    "rest_days",
+    "acwr_cap"
+   ],
+   "failed": [],
+   "held": [
+    {
+     "days": 8,
+     "detail": "above the limit with nothing left to cut: 2027-12-05: ratio 1.32; 2027-12-06: ratio 1.31; 2027-12-08: ratio 1.37; 2027-12-09: ratio 1.32; 2027-12-10: ratio 1.32",
+     "id": "acwr_cap"
+    }
+   ],
+   "not_enforced": [],
+   "ok": true
+  },
+  "kind": "training_plan",
+  "missing": [
+   "marathon_pace"
+  ],
+  "overrides": {
+   "applied": [],
+   "refused": []
+  },
+  "race": {
+   "date": "2028-06-04",
+   "distance": "70.3",
+   "event_minutes": 364,
+   "goal_time": null,
+   "legs_km": [
+    1.9,
+    90.0,
+    21.1
+   ],
+   "plan_sports": [
+    "run",
+    "bike"
+   ],
+   "preset": "70.3",
+   "sport": "tri"
+  },
+  "rules_version": 4,
+  "start": {
+   "bike_min0": 225,
+   "ftp_w": 220,
+   "km0": 28.5
+  },
+  "summary": {
+   "by_sport": {
+    "bike": {
+     "hard_or_long": 42,
+     "peak": 307,
+     "peak_long": 140,
+     "sessions": 102,
+     "unit": "min"
+    },
+    "brick": {
+     "sessions": 11
+    },
+    "run": {
+     "hard_or_long": 26,
+     "peak": 38.3,
+     "peak_long": 19.1,
+     "sessions": 126,
+     "unit": "km"
+    }
+   },
+   "peak_km": 38.3,
+   "peak_long_km": 19.1,
+   "weeks": 27.0
+  },
+  "warnings": [
+   {
+    "dates": [
+     "2027-12-06"
+    ],
+    "detail": "1 week(s) plan one bike quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "id": "quality_reduced"
+   },
+   {
+    "dates": [
+     "2027-11-29",
+     "2027-12-06",
+     "2027-12-13",
+     "2027-12-20",
+     "2027-12-27"
+    ],
+    "detail": "15 week(s) plan one run quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "id": "quality_reduced"
+   },
+   {
+    "dates": [
+     "2028-01-03"
+    ],
+    "detail": "weekly ride time held at 312 min, the larger of 1.3 x the biggest week of the last 8 (240 min) and the start 225 min + 180 min; deloads still apply",
+    "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2028-02-17"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-03-02"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-03-16"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-03-30"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-04-13"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-04-27"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-05-11"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-05-18"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-05-25"
+    ],
+    "detail": "the week is too small for a threshold ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2028-05-30"
+    ],
+    "detail": "the week is too small for a intervals ride",
+    "id": "quality_too_small"
+   },
+   {
+    "dates": [
+     "2027-12-27"
+    ],
+    "detail": "weekly km held at 38.4 km, the larger of 1.2 x the biggest week of the last 8 (30.0 km) and the start 28.5 km + 18 km; deloads still apply",
+    "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2027-11-29"
+    ],
+    "detail": "week 1: bike easy 2027-11-30 60 -> 45 min: the planned acute:chronic ratio reached 1.35 on 2027-12-05 (limit 1.3)",
+    "id": "acwr_cut"
+   },
+   {
+    "dates": [
+     "2027-11-29"
+    ],
+    "detail": "week 1: run easy 2027-12-03 4100 -> 4000 m, run easy 2027-12-04 4100 -> 4000 m, run easy 2027-12-05 4100 -> 4000 m: the planned acute:chronic ratio reached 1.32 on 2027-12-05 (limit 1.3)",
+    "id": "acwr_cut"
+   },
+   {
+    "dates": [
+     "2027-12-06"
+    ],
+    "detail": "week 2: run easy 2027-12-10 4300 -> 4000 m, run easy 2027-12-11 4300 -> 4000 m, run easy 2027-12-12 4300 -> 4000 m: the planned acute:chronic ratio reached 1.33 on 2027-12-12 (limit 1.3)",
+    "id": "acwr_cut"
+   },
+   {
+    "dates": [
+     "2027-12-13"
+    ],
+    "detail": "week 3: run easy 2027-12-17 4500 -> 4000 m, run easy 2027-12-18 4500 -> 4000 m, run easy 2027-12-19 4500 -> 4000 m: the planned acute:chronic ratio reached 1.32 on 2027-12-19 (limit 1.3)",
+    "id": "acwr_cut"
+   },
+   {
+    "dates": [
+     "2027-12-05",
+     "2027-12-06",
+     "2027-12-08",
+     "2027-12-09",
+     "2027-12-10"
+    ],
+    "detail": "the planned acute:chronic ratio stays above 1.3 (up to 1.37) with nothing left to cut (easy sessions at their floors, quality at its fewest reps, long sessions at their floors, every sport's week not under 0.6 x its target)",
+    "id": "acwr_floor"
+   }
+  ],
+  "weeks": [
+   {
+    "end": "2027-11-28",
+    "kind": "week0",
+    "long_km": null,
+    "phase": "base",
+    "planned_km": 18.8,
+    "sessions": [
+     {
+      "date": "2027-11-25",
+      "hard_or_long": false,
+      "key": "20271125-run",
+      "km": 4.7,
+      "minutes": 31,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.7 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-11-26",
+      "hard_or_long": false,
+      "key": "20271126-run",
+      "km": 4.7,
+      "minutes": 31,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.7 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2027-11-27",
+      "hard_or_long": false,
+      "key": "20271127-run",
+      "km": 4.7,
+      "minutes": 31,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.7 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-11-28",
+      "hard_or_long": false,
+      "key": "20271128-run",
+      "km": 4.7,
+      "minutes": 31,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.7 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": null,
+      "planned": 0,
+      "target": 0,
+      "unit": "min"
+     }
+    },
+    "start": "2027-11-22",
+    "target_km": 18.8,
+    "week": 0
+   },
+   {
+    "end": "2027-12-05",
+    "kind": "normal",
+    "long_km": 14.0,
+    "phase": "base",
+    "planned_km": 30.1,
+    "sessions": [
+     {
+      "date": "2027-11-30",
+      "hard_or_long": true,
+      "key": "20271130-run",
+      "km": 14.0,
+      "minutes": 93,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 14000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "14.0 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-11-30",
+      "hard_or_long": false,
+      "key": "20271130-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-01",
+      "hard_or_long": false,
+      "key": "20271201-run",
+      "km": 4.1,
+      "minutes": 26,
+      "pace": "6:15-7:09",
+      "role": "strides",
+      "steps": [
+       {
+        "distance_m": 2600,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 100,
+          "pace": "4:33-4:46",
+          "speed_mps": [
+           3.5,
+           3.667
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 60,
+          "type": "recovery"
+         }
+        ],
+        "times": 6,
+        "type": "repeat"
+       }
+      ],
+      "structure": "2.6 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "weekday": "wed"
+     },
+     {
+      "date": "2027-12-02",
+      "hard_or_long": true,
+      "key": "20271202-bike",
+      "km": null,
+      "minutes": 59,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (12 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-03",
+      "hard_or_long": false,
+      "key": "20271203-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2027-12-04",
+      "hard_or_long": false,
+      "key": "20271204-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-12-04",
+      "hard_or_long": true,
+      "key": "20271204-bike",
+      "km": null,
+      "minutes": 120,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 7200,
+        "type": "interval"
+       }
+      ],
+      "structure": "120 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-12-05",
+      "hard_or_long": false,
+      "key": "20271205-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 120,
+      "planned": 224,
+      "target": 243,
+      "unit": "min"
+     }
+    },
+    "start": "2027-11-29",
+    "target_km": 30.8,
+    "week": 1
+   },
+   {
+    "end": "2027-12-12",
+    "kind": "normal",
+    "long_km": 16.0,
+    "phase": "base",
+    "planned_km": 32.3,
+    "sessions": [
+     {
+      "date": "2027-12-07",
+      "hard_or_long": true,
+      "key": "20271207-run",
+      "km": 16.0,
+      "minutes": 107,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 16000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "16.0 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-07",
+      "hard_or_long": false,
+      "key": "20271207-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-08",
+      "hard_or_long": false,
+      "key": "20271208-run",
+      "km": 4.3,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "strides",
+      "steps": [
+       {
+        "distance_m": 2800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 100,
+          "pace": "4:33-4:46",
+          "speed_mps": [
+           3.5,
+           3.667
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 60,
+          "type": "recovery"
+         }
+        ],
+        "times": 6,
+        "type": "repeat"
+       }
+      ],
+      "structure": "2.8 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "weekday": "wed"
+     },
+     {
+      "date": "2027-12-08",
+      "hard_or_long": false,
+      "key": "20271208-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2027-12-09",
+      "hard_or_long": false,
+      "key": "20271209-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-10",
+      "hard_or_long": false,
+      "key": "20271210-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2027-12-11",
+      "hard_or_long": false,
+      "key": "20271211-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-12-11",
+      "hard_or_long": true,
+      "key": "20271211-bike",
+      "km": null,
+      "minutes": 120,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 7200,
+        "type": "interval"
+       }
+      ],
+      "structure": "120 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-12-12",
+      "hard_or_long": false,
+      "key": "20271212-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 120,
+      "planned": 255,
+      "target": 262,
+      "unit": "min"
+     }
+    },
+    "start": "2027-12-06",
+    "target_km": 33.2,
+    "week": 2
+   },
+   {
+    "end": "2027-12-19",
+    "kind": "normal",
+    "long_km": 17.9,
+    "phase": "base",
+    "planned_km": 34.4,
+    "sessions": [
+     {
+      "date": "2027-12-14",
+      "hard_or_long": true,
+      "key": "20271214-run",
+      "km": 17.9,
+      "minutes": 119,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 17900,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "17.9 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-14",
+      "hard_or_long": false,
+      "key": "20271214-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-15",
+      "hard_or_long": false,
+      "key": "20271215-run",
+      "km": 4.5,
+      "minutes": 29,
+      "pace": "6:15-7:09",
+      "role": "strides",
+      "steps": [
+       {
+        "distance_m": 3000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 100,
+          "pace": "4:33-4:46",
+          "speed_mps": [
+           3.5,
+           3.667
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 60,
+          "type": "recovery"
+         }
+        ],
+        "times": 6,
+        "type": "repeat"
+       }
+      ],
+      "structure": "3.0 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "weekday": "wed"
+     },
+     {
+      "date": "2027-12-15",
+      "hard_or_long": false,
+      "key": "20271215-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2027-12-16",
+      "hard_or_long": true,
+      "key": "20271216-bike",
+      "km": null,
+      "minutes": 59,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (12 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-17",
+      "hard_or_long": false,
+      "key": "20271217-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2027-12-18",
+      "hard_or_long": false,
+      "key": "20271218-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-12-18",
+      "hard_or_long": true,
+      "key": "20271218-bike",
+      "km": null,
+      "minutes": 125,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 7500,
+        "type": "interval"
+       }
+      ],
+      "structure": "125 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-12-19",
+      "hard_or_long": false,
+      "key": "20271219-run",
+      "km": 4.0,
+      "minutes": 27,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 125,
+      "planned": 274,
+      "target": 283,
+      "unit": "min"
+     }
+    },
+    "start": "2027-12-13",
+    "target_km": 35.9,
+    "week": 3
+   },
+   {
+    "end": "2027-12-26",
+    "kind": "deload",
+    "long_km": 13.9,
+    "phase": "base",
+    "planned_km": 28.0,
+    "sessions": [
+     {
+      "date": "2027-12-21",
+      "hard_or_long": true,
+      "key": "20271221-run",
+      "km": 13.9,
+      "minutes": 93,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 13900,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "13.9 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-21",
+      "hard_or_long": false,
+      "key": "20271221-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-22",
+      "hard_or_long": false,
+      "key": "20271222-run",
+      "km": 4.7,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "strides",
+      "steps": [
+       {
+        "distance_m": 3200,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 100,
+          "pace": "4:33-4:46",
+          "speed_mps": [
+           3.5,
+           3.667
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 60,
+          "type": "recovery"
+         }
+        ],
+        "times": 6,
+        "type": "repeat"
+       }
+      ],
+      "structure": "3.2 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "weekday": "wed"
+     },
+     {
+      "date": "2027-12-23",
+      "hard_or_long": false,
+      "key": "20271223-run",
+      "km": 4.7,
+      "minutes": 31,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.7 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-23",
+      "hard_or_long": true,
+      "key": "20271223-bike",
+      "km": null,
+      "minutes": 59,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (12 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-25",
+      "hard_or_long": false,
+      "key": "20271225-run",
+      "km": 4.7,
+      "minutes": 31,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.7 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-12-25",
+      "hard_or_long": true,
+      "key": "20271225-bike",
+      "km": null,
+      "minutes": 95,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 5700,
+        "type": "interval"
+       }
+      ],
+      "structure": "95 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 95,
+      "planned": 219,
+      "target": 221,
+      "unit": "min"
+     }
+    },
+    "start": "2027-12-20",
+    "target_km": 28.0,
+    "week": 4
+   },
+   {
+    "end": "2028-01-02",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "base",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2027-12-28",
+      "hard_or_long": true,
+      "key": "20271228-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-28",
+      "hard_or_long": false,
+      "key": "20271228-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-29",
+      "hard_or_long": false,
+      "key": "20271229-run",
+      "km": 4.8,
+      "minutes": 31,
+      "pace": "6:15-7:09",
+      "role": "strides",
+      "steps": [
+       {
+        "distance_m": 3300,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 100,
+          "pace": "4:33-4:46",
+          "speed_mps": [
+           3.5,
+           3.667
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 60,
+          "type": "recovery"
+         }
+        ],
+        "times": 6,
+        "type": "repeat"
+       }
+      ],
+      "structure": "3.3 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "weekday": "wed"
+     },
+     {
+      "date": "2027-12-29",
+      "hard_or_long": false,
+      "key": "20271229-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2027-12-30",
+      "hard_or_long": false,
+      "key": "20271230-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-30",
+      "hard_or_long": true,
+      "key": "20271230-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-31",
+      "hard_or_long": false,
+      "key": "20271231-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-01-01",
+      "hard_or_long": false,
+      "key": "20280101-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-01-01",
+      "hard_or_long": true,
+      "key": "20280101-bike",
+      "km": null,
+      "minutes": 135,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8100,
+        "type": "interval"
+       }
+      ],
+      "structure": "135 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 135,
+      "planned": 302,
+      "target": 306,
+      "unit": "min"
+     }
+    },
+    "start": "2027-12-27",
+    "target_km": 38.4,
+    "week": 5
+   },
+   {
+    "end": "2028-01-09",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "base",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-01-04",
+      "hard_or_long": true,
+      "key": "20280104-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-04",
+      "hard_or_long": false,
+      "key": "20280104-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-05",
+      "hard_or_long": false,
+      "key": "20280105-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-01-05",
+      "hard_or_long": false,
+      "key": "20280105-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-01-06",
+      "hard_or_long": false,
+      "key": "20280106-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-06",
+      "hard_or_long": true,
+      "key": "20280106-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-07",
+      "hard_or_long": false,
+      "key": "20280107-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-01-08",
+      "hard_or_long": false,
+      "key": "20280108-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-01-08",
+      "hard_or_long": true,
+      "key": "20280108-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-01-03",
+    "target_km": 38.4,
+    "week": 6
+   },
+   {
+    "end": "2028-01-16",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "base",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-01-11",
+      "hard_or_long": true,
+      "key": "20280111-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-11",
+      "hard_or_long": false,
+      "key": "20280111-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-12",
+      "hard_or_long": false,
+      "key": "20280112-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-01-12",
+      "hard_or_long": false,
+      "key": "20280112-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-01-13",
+      "hard_or_long": false,
+      "key": "20280113-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-13",
+      "hard_or_long": true,
+      "key": "20280113-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-14",
+      "hard_or_long": false,
+      "key": "20280114-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-01-15",
+      "hard_or_long": false,
+      "key": "20280115-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-01-15",
+      "hard_or_long": true,
+      "key": "20280115-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-01-10",
+    "target_km": 38.4,
+    "week": 7
+   },
+   {
+    "end": "2028-01-23",
+    "kind": "deload",
+    "long_km": 14.8,
+    "phase": "base",
+    "planned_km": 29.8,
+    "sessions": [
+     {
+      "date": "2028-01-18",
+      "hard_or_long": true,
+      "key": "20280118-run",
+      "km": 14.8,
+      "minutes": 99,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 14800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "14.8 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-18",
+      "hard_or_long": false,
+      "key": "20280118-bike",
+      "km": null,
+      "minutes": 75,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 4500,
+        "type": "interval"
+       }
+      ],
+      "structure": "75 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-19",
+      "hard_or_long": false,
+      "key": "20280119-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-01-20",
+      "hard_or_long": false,
+      "key": "20280120-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-20",
+      "hard_or_long": true,
+      "key": "20280120-bike",
+      "km": null,
+      "minutes": 59,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (12 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-22",
+      "hard_or_long": false,
+      "key": "20280122-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-01-22",
+      "hard_or_long": true,
+      "key": "20280122-bike",
+      "km": null,
+      "minutes": 105,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 6300,
+        "type": "interval"
+       }
+      ],
+      "structure": "105 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 105,
+      "planned": 239,
+      "target": 243,
+      "unit": "min"
+     }
+    },
+    "start": "2028-01-17",
+    "target_km": 29.9,
+    "week": 8
+   },
+   {
+    "end": "2028-01-30",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "base",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-01-25",
+      "hard_or_long": true,
+      "key": "20280125-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-25",
+      "hard_or_long": false,
+      "key": "20280125-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-26",
+      "hard_or_long": false,
+      "key": "20280126-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-01-26",
+      "hard_or_long": false,
+      "key": "20280126-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-01-27",
+      "hard_or_long": false,
+      "key": "20280127-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-27",
+      "hard_or_long": true,
+      "key": "20280127-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-28",
+      "hard_or_long": false,
+      "key": "20280128-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-01-29",
+      "hard_or_long": false,
+      "key": "20280129-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-01-29",
+      "hard_or_long": true,
+      "key": "20280129-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-01-24",
+    "target_km": 38.4,
+    "week": 9
+   },
+   {
+    "end": "2028-02-06",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "base",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-02-01",
+      "hard_or_long": true,
+      "key": "20280201-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-01",
+      "hard_or_long": false,
+      "key": "20280201-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-02",
+      "hard_or_long": false,
+      "key": "20280202-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-02",
+      "hard_or_long": false,
+      "key": "20280202-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-03",
+      "hard_or_long": false,
+      "key": "20280203-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-03",
+      "hard_or_long": true,
+      "key": "20280203-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-04",
+      "hard_or_long": false,
+      "key": "20280204-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-02-05",
+      "hard_or_long": false,
+      "key": "20280205-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-02-05",
+      "hard_or_long": true,
+      "key": "20280205-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-01-31",
+    "target_km": 38.4,
+    "week": 10
+   },
+   {
+    "end": "2028-02-13",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-02-08",
+      "hard_or_long": true,
+      "key": "20280208-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-08",
+      "hard_or_long": false,
+      "key": "20280208-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-09",
+      "hard_or_long": false,
+      "key": "20280209-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-09",
+      "hard_or_long": false,
+      "key": "20280209-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-10",
+      "hard_or_long": false,
+      "key": "20280210-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-10",
+      "hard_or_long": true,
+      "key": "20280210-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-11",
+      "hard_or_long": false,
+      "key": "20280211-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-02-12",
+      "hard_or_long": true,
+      "key": "20280212-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-02-12",
+      "hard_or_long": false,
+      "key": "20280212-brick",
+      "km": 2.2,
+      "minutes": 15,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 900,
+        "type": "interval"
+       }
+      ],
+      "structure": "900 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-02-13",
+      "hard_or_long": false,
+      "key": "20280213-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-02-07",
+    "target_km": 38.4,
+    "week": 11
+   },
+   {
+    "end": "2028-02-20",
+    "kind": "deload",
+    "long_km": 14.8,
+    "phase": "build",
+    "planned_km": 29.8,
+    "sessions": [
+     {
+      "date": "2028-02-15",
+      "hard_or_long": true,
+      "key": "20280215-run",
+      "km": 14.8,
+      "minutes": 99,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 14800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "14.8 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-15",
+      "hard_or_long": false,
+      "key": "20280215-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-16",
+      "hard_or_long": false,
+      "key": "20280216-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-16",
+      "hard_or_long": false,
+      "key": "20280216-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-17",
+      "hard_or_long": false,
+      "key": "20280217-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-17",
+      "hard_or_long": false,
+      "key": "20280217-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-19",
+      "hard_or_long": false,
+      "key": "20280219-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-02-19",
+      "hard_or_long": true,
+      "key": "20280219-bike",
+      "km": null,
+      "minutes": 105,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 6300,
+        "type": "interval"
+       }
+      ],
+      "structure": "105 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 105,
+      "planned": 240,
+      "target": 243,
+      "unit": "min"
+     }
+    },
+    "start": "2028-02-14",
+    "target_km": 29.9,
+    "week": 12
+   },
+   {
+    "end": "2028-02-27",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-02-22",
+      "hard_or_long": true,
+      "key": "20280222-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-22",
+      "hard_or_long": false,
+      "key": "20280222-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-23",
+      "hard_or_long": false,
+      "key": "20280223-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-23",
+      "hard_or_long": false,
+      "key": "20280223-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-02-24",
+      "hard_or_long": false,
+      "key": "20280224-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-24",
+      "hard_or_long": true,
+      "key": "20280224-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-25",
+      "hard_or_long": false,
+      "key": "20280225-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-02-26",
+      "hard_or_long": true,
+      "key": "20280226-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-02-26",
+      "hard_or_long": false,
+      "key": "20280226-brick",
+      "km": 3.0,
+      "minutes": 20,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1200,
+        "type": "interval"
+       }
+      ],
+      "structure": "1200 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-02-27",
+      "hard_or_long": false,
+      "key": "20280227-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-02-21",
+    "target_km": 38.4,
+    "week": 13
+   },
+   {
+    "end": "2028-03-05",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-02-29",
+      "hard_or_long": true,
+      "key": "20280229-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-29",
+      "hard_or_long": false,
+      "key": "20280229-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-01",
+      "hard_or_long": false,
+      "key": "20280301-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-01",
+      "hard_or_long": false,
+      "key": "20280301-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-02",
+      "hard_or_long": false,
+      "key": "20280302-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-02",
+      "hard_or_long": false,
+      "key": "20280302-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-03",
+      "hard_or_long": false,
+      "key": "20280303-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-03-04",
+      "hard_or_long": true,
+      "key": "20280304-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-03-04",
+      "hard_or_long": false,
+      "key": "20280304-brick",
+      "km": 3.8,
+      "minutes": 25,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1500,
+        "type": "interval"
+       }
+      ],
+      "structure": "1500 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-03-05",
+      "hard_or_long": false,
+      "key": "20280305-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 305,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-02-28",
+    "target_km": 38.4,
+    "week": 14
+   },
+   {
+    "end": "2028-03-12",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-03-07",
+      "hard_or_long": true,
+      "key": "20280307-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-07",
+      "hard_or_long": false,
+      "key": "20280307-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-08",
+      "hard_or_long": false,
+      "key": "20280308-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-08",
+      "hard_or_long": false,
+      "key": "20280308-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-09",
+      "hard_or_long": false,
+      "key": "20280309-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-09",
+      "hard_or_long": true,
+      "key": "20280309-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-10",
+      "hard_or_long": false,
+      "key": "20280310-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-03-11",
+      "hard_or_long": true,
+      "key": "20280311-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-03-11",
+      "hard_or_long": false,
+      "key": "20280311-brick",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1800,
+        "type": "interval"
+       }
+      ],
+      "structure": "1800 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-03-12",
+      "hard_or_long": false,
+      "key": "20280312-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-03-06",
+    "target_km": 38.4,
+    "week": 15
+   },
+   {
+    "end": "2028-03-19",
+    "kind": "deload",
+    "long_km": 14.8,
+    "phase": "build",
+    "planned_km": 29.8,
+    "sessions": [
+     {
+      "date": "2028-03-14",
+      "hard_or_long": true,
+      "key": "20280314-run",
+      "km": 14.8,
+      "minutes": 99,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 14800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "14.8 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-14",
+      "hard_or_long": false,
+      "key": "20280314-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-15",
+      "hard_or_long": false,
+      "key": "20280315-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-15",
+      "hard_or_long": false,
+      "key": "20280315-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-16",
+      "hard_or_long": false,
+      "key": "20280316-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-16",
+      "hard_or_long": false,
+      "key": "20280316-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-18",
+      "hard_or_long": false,
+      "key": "20280318-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-03-18",
+      "hard_or_long": true,
+      "key": "20280318-bike",
+      "km": null,
+      "minutes": 105,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 6300,
+        "type": "interval"
+       }
+      ],
+      "structure": "105 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 105,
+      "planned": 240,
+      "target": 243,
+      "unit": "min"
+     }
+    },
+    "start": "2028-03-13",
+    "target_km": 29.9,
+    "week": 16
+   },
+   {
+    "end": "2028-03-26",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-03-21",
+      "hard_or_long": true,
+      "key": "20280321-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-21",
+      "hard_or_long": false,
+      "key": "20280321-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-22",
+      "hard_or_long": false,
+      "key": "20280322-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-22",
+      "hard_or_long": false,
+      "key": "20280322-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-23",
+      "hard_or_long": false,
+      "key": "20280323-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-23",
+      "hard_or_long": true,
+      "key": "20280323-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-24",
+      "hard_or_long": false,
+      "key": "20280324-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-03-25",
+      "hard_or_long": true,
+      "key": "20280325-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-03-25",
+      "hard_or_long": false,
+      "key": "20280325-brick",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1800,
+        "type": "interval"
+       }
+      ],
+      "structure": "1800 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-03-26",
+      "hard_or_long": false,
+      "key": "20280326-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-03-20",
+    "target_km": 38.4,
+    "week": 17
+   },
+   {
+    "end": "2028-04-02",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-03-28",
+      "hard_or_long": true,
+      "key": "20280328-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-28",
+      "hard_or_long": false,
+      "key": "20280328-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-29",
+      "hard_or_long": false,
+      "key": "20280329-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-29",
+      "hard_or_long": false,
+      "key": "20280329-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-03-30",
+      "hard_or_long": false,
+      "key": "20280330-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-30",
+      "hard_or_long": false,
+      "key": "20280330-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-31",
+      "hard_or_long": false,
+      "key": "20280331-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-04-01",
+      "hard_or_long": true,
+      "key": "20280401-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-04-01",
+      "hard_or_long": false,
+      "key": "20280401-brick",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1800,
+        "type": "interval"
+       }
+      ],
+      "structure": "1800 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-04-02",
+      "hard_or_long": false,
+      "key": "20280402-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 305,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-03-27",
+    "target_km": 38.4,
+    "week": 18
+   },
+   {
+    "end": "2028-04-09",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-04-04",
+      "hard_or_long": true,
+      "key": "20280404-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-04",
+      "hard_or_long": false,
+      "key": "20280404-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-05",
+      "hard_or_long": false,
+      "key": "20280405-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-04-05",
+      "hard_or_long": false,
+      "key": "20280405-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-04-06",
+      "hard_or_long": false,
+      "key": "20280406-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-06",
+      "hard_or_long": true,
+      "key": "20280406-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-07",
+      "hard_or_long": false,
+      "key": "20280407-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-04-08",
+      "hard_or_long": true,
+      "key": "20280408-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-04-08",
+      "hard_or_long": false,
+      "key": "20280408-brick",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1800,
+        "type": "interval"
+       }
+      ],
+      "structure": "1800 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-04-09",
+      "hard_or_long": false,
+      "key": "20280409-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-04-03",
+    "target_km": 38.4,
+    "week": 19
+   },
+   {
+    "end": "2028-04-16",
+    "kind": "deload",
+    "long_km": 14.8,
+    "phase": "build",
+    "planned_km": 29.8,
+    "sessions": [
+     {
+      "date": "2028-04-11",
+      "hard_or_long": true,
+      "key": "20280411-run",
+      "km": 14.8,
+      "minutes": 99,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 14800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "14.8 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-11",
+      "hard_or_long": false,
+      "key": "20280411-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-12",
+      "hard_or_long": false,
+      "key": "20280412-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-04-12",
+      "hard_or_long": false,
+      "key": "20280412-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-04-13",
+      "hard_or_long": false,
+      "key": "20280413-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-13",
+      "hard_or_long": false,
+      "key": "20280413-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-15",
+      "hard_or_long": false,
+      "key": "20280415-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-04-15",
+      "hard_or_long": true,
+      "key": "20280415-bike",
+      "km": null,
+      "minutes": 105,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 6300,
+        "type": "interval"
+       }
+      ],
+      "structure": "105 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 105,
+      "planned": 240,
+      "target": 243,
+      "unit": "min"
+     }
+    },
+    "start": "2028-04-10",
+    "target_km": 29.9,
+    "week": 20
+   },
+   {
+    "end": "2028-04-23",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-04-18",
+      "hard_or_long": true,
+      "key": "20280418-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-18",
+      "hard_or_long": false,
+      "key": "20280418-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-19",
+      "hard_or_long": false,
+      "key": "20280419-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-04-19",
+      "hard_or_long": false,
+      "key": "20280419-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-04-20",
+      "hard_or_long": false,
+      "key": "20280420-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-20",
+      "hard_or_long": true,
+      "key": "20280420-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-21",
+      "hard_or_long": false,
+      "key": "20280421-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-04-22",
+      "hard_or_long": true,
+      "key": "20280422-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-04-22",
+      "hard_or_long": false,
+      "key": "20280422-brick",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1800,
+        "type": "interval"
+       }
+      ],
+      "structure": "1800 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-04-23",
+      "hard_or_long": false,
+      "key": "20280423-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-04-17",
+    "target_km": 38.4,
+    "week": 21
+   },
+   {
+    "end": "2028-04-30",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-04-25",
+      "hard_or_long": true,
+      "key": "20280425-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-25",
+      "hard_or_long": false,
+      "key": "20280425-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-04-26",
+      "hard_or_long": false,
+      "key": "20280426-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-04-26",
+      "hard_or_long": false,
+      "key": "20280426-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-04-27",
+      "hard_or_long": false,
+      "key": "20280427-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-27",
+      "hard_or_long": false,
+      "key": "20280427-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-04-28",
+      "hard_or_long": false,
+      "key": "20280428-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-04-29",
+      "hard_or_long": true,
+      "key": "20280429-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-04-29",
+      "hard_or_long": false,
+      "key": "20280429-brick",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1800,
+        "type": "interval"
+       }
+      ],
+      "structure": "1800 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-04-30",
+      "hard_or_long": false,
+      "key": "20280430-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 305,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-04-24",
+    "target_km": 38.4,
+    "week": 22
+   },
+   {
+    "end": "2028-05-07",
+    "kind": "normal",
+    "long_km": 19.1,
+    "phase": "build",
+    "planned_km": 38.3,
+    "sessions": [
+     {
+      "date": "2028-05-02",
+      "hard_or_long": true,
+      "key": "20280502-run",
+      "km": 19.1,
+      "minutes": 127,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 19100,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "19.1 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-02",
+      "hard_or_long": false,
+      "key": "20280502-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-03",
+      "hard_or_long": false,
+      "key": "20280503-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-03",
+      "hard_or_long": false,
+      "key": "20280503-bike",
+      "km": null,
+      "minutes": 50,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3000,
+        "type": "interval"
+       }
+      ],
+      "structure": "50 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-04",
+      "hard_or_long": false,
+      "key": "20280504-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-04",
+      "hard_or_long": true,
+      "key": "20280504-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "power_pct": [
+           88,
+           94
+          ],
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at 56-75% FTP, 2 x (16 min sweetspot at 88-94% FTP, 5 min easy spin), 10 min cool-down at 56-75% FTP",
+      "target": "88-94% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-05",
+      "hard_or_long": false,
+      "key": "20280505-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-05-06",
+      "hard_or_long": true,
+      "key": "20280506-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-05-06",
+      "hard_or_long": false,
+      "key": "20280506-brick",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 1800,
+        "type": "interval"
+       }
+      ],
+      "structure": "1800 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-05-07",
+      "hard_or_long": false,
+      "key": "20280507-run",
+      "km": 4.8,
+      "minutes": 32,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.8 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 307,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-05-01",
+    "target_km": 38.4,
+    "week": 23
+   },
+   {
+    "end": "2028-05-14",
+    "kind": "deload",
+    "long_km": 14.8,
+    "phase": "peak",
+    "planned_km": 29.8,
+    "sessions": [
+     {
+      "date": "2028-05-09",
+      "hard_or_long": true,
+      "key": "20280509-run",
+      "km": 14.8,
+      "minutes": 99,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 14800,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "14.8 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-09",
+      "hard_or_long": false,
+      "key": "20280509-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-10",
+      "hard_or_long": false,
+      "key": "20280510-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-10",
+      "hard_or_long": false,
+      "key": "20280510-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-11",
+      "hard_or_long": false,
+      "key": "20280511-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-11",
+      "hard_or_long": false,
+      "key": "20280511-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-13",
+      "hard_or_long": false,
+      "key": "20280513-run",
+      "km": 5.0,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5000,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.0 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-05-13",
+      "hard_or_long": true,
+      "key": "20280513-bike",
+      "km": null,
+      "minutes": 105,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 6300,
+        "type": "interval"
+       }
+      ],
+      "structure": "105 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 105,
+      "planned": 240,
+      "target": 243,
+      "unit": "min"
+     }
+    },
+    "start": "2028-05-08",
+    "target_km": 29.9,
+    "week": 24
+   },
+   {
+    "end": "2028-05-21",
+    "kind": "normal",
+    "long_km": 15.2,
+    "phase": "peak",
+    "planned_km": 38.0,
+    "sessions": [
+     {
+      "date": "2028-05-16",
+      "hard_or_long": true,
+      "key": "20280516-run",
+      "km": 15.2,
+      "minutes": 101,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 15200,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "15.2 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-16",
+      "hard_or_long": false,
+      "key": "20280516-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-17",
+      "hard_or_long": false,
+      "key": "20280517-run",
+      "km": 5.7,
+      "minutes": 38,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-17",
+      "hard_or_long": false,
+      "key": "20280517-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-18",
+      "hard_or_long": false,
+      "key": "20280518-run",
+      "km": 5.7,
+      "minutes": 38,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-18",
+      "hard_or_long": false,
+      "key": "20280518-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-19",
+      "hard_or_long": false,
+      "key": "20280519-run",
+      "km": 5.7,
+      "minutes": 38,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "fri"
+     },
+     {
+      "date": "2028-05-20",
+      "hard_or_long": true,
+      "key": "20280520-bike",
+      "km": null,
+      "minutes": 140,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 8400,
+        "type": "interval"
+       }
+      ],
+      "structure": "140 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     },
+     {
+      "brick": true,
+      "date": "2028-05-20",
+      "hard_or_long": false,
+      "key": "20280520-brick",
+      "km": 5.2,
+      "minutes": 35,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "time_s": 2100,
+        "type": "interval"
+       }
+      ],
+      "structure": "2100 s easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-05-21",
+      "hard_or_long": false,
+      "key": "20280521-run",
+      "km": 5.7,
+      "minutes": 38,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 5700,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "5.7 km easy at 6:15-7:09/km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 140,
+      "planned": 305,
+      "target": 312,
+      "unit": "min"
+     }
+    },
+    "start": "2028-05-15",
+    "target_km": 38.4,
+    "week": 25
+   },
+   {
+    "end": "2028-05-28",
+    "kind": "taper",
+    "long_km": 13.3,
+    "phase": "taper",
+    "planned_km": 26.8,
+    "sessions": [
+     {
+      "date": "2028-05-23",
+      "hard_or_long": true,
+      "key": "20280523-run",
+      "km": 13.3,
+      "minutes": 89,
+      "pace": "6:15-7:09",
+      "role": "long",
+      "steps": [
+       {
+        "distance_m": 13300,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "13.3 km long at 6:15-7:09/km",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-23",
+      "hard_or_long": false,
+      "key": "20280523-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-24",
+      "hard_or_long": false,
+      "key": "20280524-run",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4500,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.5 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-24",
+      "hard_or_long": false,
+      "key": "20280524-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-25",
+      "hard_or_long": false,
+      "key": "20280525-run",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4500,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.5 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-05-27",
+      "hard_or_long": false,
+      "key": "20280527-run",
+      "km": 4.5,
+      "minutes": 30,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4500,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.5 km easy at 6:15-7:09/km",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-05-27",
+      "hard_or_long": true,
+      "key": "20280527-bike",
+      "km": null,
+      "minutes": 95,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 5700,
+        "type": "interval"
+       }
+      ],
+      "structure": "95 min long at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": 95,
+      "planned": 215,
+      "target": 218,
+      "unit": "min"
+     }
+    },
+    "start": "2028-05-22",
+    "target_km": 26.8,
+    "week": 26
+   },
+   {
+    "end": "2028-06-04",
+    "kind": "race",
+    "long_km": null,
+    "phase": "race",
+    "planned_km": 14.7,
+    "sessions": [
+     {
+      "date": "2028-05-30",
+      "hard_or_long": false,
+      "key": "20280530-run",
+      "km": 4.9,
+      "minutes": 31,
+      "pace": "6:15-7:09",
+      "role": "strides",
+      "steps": [
+       {
+        "distance_m": 3400,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 100,
+          "pace": "4:33-4:46",
+          "speed_mps": [
+           3.5,
+           3.667
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 60,
+          "type": "recovery"
+         }
+        ],
+        "times": 6,
+        "type": "repeat"
+       }
+      ],
+      "structure": "3.4 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-30",
+      "hard_or_long": false,
+      "key": "20280530-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-05-31",
+      "hard_or_long": false,
+      "key": "20280531-run",
+      "km": 4.9,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4900,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.9 km easy at 6:15-7:09/km",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-05-31",
+      "hard_or_long": false,
+      "key": "20280531-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "power_pct": [
+         56,
+         75
+        ],
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at 56-75% FTP",
+      "target": "56-75% FTP",
+      "weekday": "wed"
+     },
+     {
+      "date": "2028-06-01",
+      "hard_or_long": false,
+      "key": "20280601-run",
+      "km": 4.9,
+      "minutes": 33,
+      "pace": "6:15-7:09",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4900,
+        "pace": "6:15-7:09",
+        "speed_mps": [
+         2.333,
+         2.667
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.9 km easy at 6:15-7:09/km",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-06-04",
+      "hard_or_long": true,
+      "key": "20280604-race",
+      "km": 113.0,
+      "minutes": null,
+      "pace": null,
+      "role": "race",
+      "sport": "tri",
+      "steps": [],
+      "structure": "triathlon: swim 1.9 km, bike 90.0 km, run 21.1 km",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long": null,
+      "planned": 120,
+      "target": 120,
+      "unit": "min"
+     }
+    },
+    "start": "2028-05-29",
+    "target_km": 14.8,
+    "week": 27
+   }
+  ],
+  "what_if": []
+ }
+}

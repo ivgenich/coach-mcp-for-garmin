@@ -359,31 +359,51 @@ plan kept is undone and refused with that rule.
   them on the plan as it now is becomes the warning `override_relaxed`. After a move the load cap cuts again where
   the move raised the planned ratio (only ever cuts).
 
-### Triathlon (step D, draft)
+### Triathlon and plans of several sports (step D)
 
-Draft: `ext/plan_tri.py` holds these rules; the triathlon plan that uses them is not built yet.
+A triathlon A race (`sport` `tri`; the tools also take `triathlon`) and any race that schedules more than one
+sport (`plan_sports` lists them, with the race's own sport, for example a half marathon with `run,bike`) are built
+by the coordinator in `ext/plan_multi.py` (`build_combined`; the rules in `MULTI_RULES` and `ext/plan_tri.py`).
+`plan_sports` without the race's own sport is refused; a sport left out of `plan_sports` is not planned, and its
+sessions on the Garmin calendar stay fixed sessions the plan works around. A plan of one sport never goes
+through the coordinator: G1-G12 are byte for byte the same.
 
-| Preset | Legs (swim / bike / run) | Time share (swim / bike / run) | Peak hours a week |
-|---|---|---|---|
-| sprint | 750 m / 20 km / 5 km | 20 / 45 / 35% | 7 |
-| olympic | 1.5 km / 40 km / 10 km | 20 / 45 / 35% | 9 |
-| 70.3 | 1.9 km / 90 km / 21.1 km | 15 / 50 / 35% | 11 |
-| full | 3.8 km / 180 km / 42.2 km | 15 / 55 / 30% | 14 |
+**Inputs.** A triathlon takes `tri_preset` (`sprint`, `olympic`, `70.3`, `full`) or `legs` (`swim,bike,run` in km,
+one of the two); `race_distance` echoes the preset, or `custom` for legs. `plan_sports` defaults to all three.
+`brick_day` (default: the long-ride day), `long_ride_day`, `bike_days`, `bike_quality`, `swim_days`,
+`long_swim_day`, `swim_quality`, `quality_per_week` (the runs), `run_days`, `rest_days` and `blocked_dates` all
+apply. Refused in a plan of several sports: `b_races`, `overrides`, `course_id` and `easy_band_slowdown`;
+`tri_preset`, `legs` and `brick_day` are refused outside a triathlon.
 
-- **Custom legs:** `legs` is `swim,bike,run` in km, for example `1.9,90,21.1`. Accepted: swim 0.2-5 km,
-  bike 5-200 km, run 1-42.2 km. A custom race follows the preset nearest to its estimated race time, by time
-  ratio.
-- **Race-time estimate:** each leg at the athlete's swim pace, bike speed and run speed, plus transitions.
-  Fallbacks for a missing value: swim 2:10 per 100 m, bike 28.8 km/h, run 5:45 per km, transitions 5 minutes.
-- **Peak week:** total hours are the smaller of the preset's hours and the all-sport history x
-  `peak_ceiling`. Each sport gets the smaller of its share of that total and its own history x `peak_ceiling`.
-  Share a sport doesn't use is not given to another. A sport with no history gets 0 here and starts by the
-  new-sport rule (`sport_new`).
-- **Brick run:** build weeks 15 minutes, then 5 more a week, up to 30. Peak weeks: up to 45 minutes for 70.3 and
-  full (35, 40, 45), 30 for sprint and olympic. A brick run needs a ride the same day and is that day's only run.
-- **Week layout:** a fixed-order search places the long ride (Saturday first), the brick (on the long ride's day
-  unless `brick_day` says otherwise), the long run (Sunday first), the long swim, then the bike, run and swim
-  quality sessions (Monday first). Every layout keeps these rules:
+| Preset | Legs (swim / bike / run) | Time share (swim / bike / run) | Peak hours a week | Longest ride | Weeks at least |
+|---|---|---|---|---|---|
+| sprint | 750 m / 20 km / 5 km | 20 / 45 / 35% | 7 | 4 h | 6 |
+| olympic | 1.5 km / 40 km / 10 km | 20 / 45 / 35% | 9 | 4 h | 8 |
+| 70.3 | 1.9 km / 90 km / 21.1 km | 15 / 50 / 35% | 11 | 5 h | 12 |
+| full | 3.8 km / 180 km / 42.2 km | 15 / 55 / 30% | 14 | 6 h | 16 |
+
+- **Custom legs:** accepted swim 0.2-5 km, bike 5-200 km, run 1-42.2 km. A custom race follows the preset nearest
+  to its estimated race time, by time ratio (assumption `tri_preset`).
+- **Race-time estimate** (assumption `race_estimate`, with the minutes): each leg at the athlete's recent swim
+  pace, ride speed and run speed, plus transitions. A missing value takes a fallback the assumption names: swim
+  2:10 per 100 m, bike 28.8 km/h, run 5:45 per km, transitions 5 minutes.
+- **Weeks.** One week grid for every sport (the run plan's weeks, phases, deloads, taper and race week). Each
+  sport's weekly volume follows its own planner (runs in km, rides in minutes, swims in metres) through the
+  shared weekly-volume chain (`plan_engine.assign_targets_for`): its growth, deloads, taper and long-session
+  steps. In a triathlon each sport's peak is at most its share of the preset's peak hours (`plan_tri.split_peak`:
+  the smaller of the preset's hours and the all-sport history x 1.3, then each sport's share, at most its own
+  history x 1.3); a sport with no history starts at its start volume (warning `sport_new`; a new runner at 15 km
+  a week). A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race). A sprint's
+  long-swim cap is under the long-swim minimum, so its plan has no long swim.
+- **Quality sessions.** The defaults are one quality session per sport per week in a triathlon (beside another
+  race: two for the race's own sport, one for each other). In a brick week the runs have no quality session
+  (default runs only). When a week's sessions do not fit (below), a defaulted count steps down: the fewest
+  sessions fewer first, and among as few, swim, then run, then bike (warning `quality_reduced`, with the weeks).
+  A count the athlete gave never changes: if it does not fit, the plan fails with `no_week_layout`.
+- **Week layout** (`plan_tri.week_layout_candidates`, each week with the previous week's last-day hard sessions
+  as fixed on day -1): the long ride first on Saturday (or `long_ride_day`, or `brick_day` in a brick week), then
+  on any day; the brick on the long ride's day; the long run (Sunday first), the long swim, then the bike, run
+  and swim quality sessions. Every layout keeps these rules:
   - no session on a rest day or a day its sport isn't allowed;
   - at most 2 sessions a day and one per sport (a brick run counts as the run), calendar sessions included;
   - at most one hard or long session a day (a brick's ride and run count as one);
@@ -391,9 +411,48 @@ Draft: `ext/plan_tri.py` holds these rules; the triathlon plan that uses them is
     other;
   - no hard session the day before or after a brick.
 
-  When nothing fits, the answer is `no_week_layout` with the session that could not be placed. The search
-  stops after 20,000 placements. For 7 days, 3 sports and up to 2 quality sessions each, the worst case tries
-  499 placements and takes about 8 ms on a laptop; a test fails it above 50 ms.
+  With the default rest days (Monday and Friday) the long run usually lands on Tuesday: Sunday is next to the
+  Saturday long ride. In a week with calendar sessions where nothing fits, the layout drops one long session
+  (swim, then run, then bike; then all of them; warning `long_dropped`). Otherwise the plan fails plainly with
+  `no_week_layout` and the session that could not be placed. The search stops after 20,000 placements; for 7
+  days, 3 sports and up to 2 quality sessions each the worst case tries 499 placements (about 8 ms on a laptop;
+  a test fails it above 50 ms).
+- **Placement.** Swims first (the fewest days), then rides, then runs, each sport's own planner on the layout's
+  days; a placed sport counts as a fixed session for the next. Each week keeps as many run days free for an easy
+  run as the run's target needs beside its long run and quality sessions (each easy run at most the run
+  planner's easy cap), on the days the other sports want least.
+- **Bricks.** In build and peak normal weeks: the week's long ride, then a run straight after it (session key
+  slot `-brick`, `brick: true`, role easy, timed): build weeks 15 minutes, then 5 more a week, up to 30; peak
+  weeks up to 45 minutes for 70.3 and full (35, 40, 45), 30 for sprint and olympic. Its km come from the easy
+  pace. A brick run counts toward the load, but not toward the run's weekly km (its target and the growth chain
+  stay the run's own).
+- **The race** is one session (`sport` `tri`, role race) on the race date. The answer's `race` gives `preset`,
+  `legs_km`, `event_minutes` and `plan_sports`.
+- **Combined load cap (rule 12).** One load model for all sports: each session's minutes x its sport's load per
+  minute from the activity list, else the all-sport rate (warning `load_rate_fallback`). Over the cap a day's
+  week is cut: an easy session shorter, the largest load first (ties: run, bike, swim; steps of 1 km, 5 minutes,
+  200 m), then a quality session one rep shorter (runs and rides), then a reduced week's long session 5% of its
+  week's target shorter. Each cut keeps its sport's floors, its week at least 0.6 x its target and its easy
+  share; the cuts are in `acwr.cuts`.
+- **Feasibility.** The weeks to the race against the preset's minimum (fail); a new sport is a warning
+  (`base_min`).
+- **Invariants.** Plan-wide: `one_session_per_sport_per_day`, `max_sessions_per_day` (2, calendar sessions
+  included), `one_hard_per_day` (a brick is one), `brick_shape` (a brick run on a day with a ride, the day's only
+  run), `one_run_per_day` (a brick run counts), `slot_matches_sport` (each key's slot is its sport's),
+  `no_adjacent_hard` (D5 across the sports, and nothing hard next to a brick) and `acwr_cap`; then each sport's
+  own set, prefixed (`run.growth_cap`, `bike.long_cap`, `swim.easy_share`, ...).
+
+**Answer shapes.** A plan of several sports keeps the run plan's week keys (`target_km`, `planned_km`, `long_km`
+are the runs') and adds `sports` with one block per other planned sport in the same shape:
+`{"unit", "target", "planned", "long"}`, `unit` `min` for rides and `m` for swims. The summary adds `by_sport`:
+per sport `unit`, `sessions`, `hard_or_long`, `peak` and `peak_long`, and `brick.sessions`. The plans of one
+sport keep their shapes: a bike plan's week has `sports.bike` with `target_min`, `planned_min` and `long_min` and
+its summary `peak_min` and `peak_long_min` (G9, G10); a swim plan's week has `sports.swim` with `unit`, `target`,
+`planned` and `long` and its summary `peak_m`, `peak_long_m` and `sport` (G11, G12).
+
+Not yet for plans of several sports: B races and overrides (refused), the what-if runs (`what_if` is empty), a
+course, and the per-sport tracking and weekly review (other steps). A rebuild keeps the week grid of the first
+build (`born`), not the stored history and basis.
 
 ### Weekly review and what-if in every sport
 
@@ -1117,7 +1176,7 @@ uses the same paths, helper and statuses. The history worker never writes.
 
 ## Golden plans
 
-`ext/fixtures/plan/` holds ten plans the tests rebuild byte for byte: G1 (a spring marathon on 2028-02-25
+`ext/fixtures/plan/` holds the plans the tests rebuild byte for byte: G1 (a spring marathon on 2028-02-25
 with a half-distance triathlon on 2028-01-28 as a B race, from fictional sample numbers; signed off by hand as
 the release check plan),
 G2 (a 15 km a week runner), G3 (race in 5 weeks), G4 (no LT speed) and G5 (a heavy fixed TrainingPeaks
@@ -1140,4 +1199,10 @@ threshold 1:52/100 m estimated from the recent pool swims, weeks from 8.5 km to 
 ceiling, long swims from 3.4 km to 4.1 km (the race x 1.1), technique and threshold in base, threshold and
 intervals in build and peak, the ratio enforced with no cut) and G12 (a 1.5 km swim in 10 weeks trained in a
 25 yd pool with only open-water swims recorded: no threshold, so no pace target, sets in yards, about 5-6 km a
-week, 1700 yd long swims, one quality swim a week, no recorded load).
+week, 1700 yd long swims, one quality swim a week, no recorded load). Step D adds three multisport plans (`ext/test_plan_multi.py`,
+fictional triathletes): G13 (a sprint in 16 weeks, all three sports, recorded loads: about 28 km of running,
+3:45 of riding and 3.4 km of swimming a week, no long swim, one quality session per sport stepping down where the
+week does not fit, bricks of 2-5 km on the Saturday long ride in build and peak), G14 (a 70.3 with `plan_sports`
+`run,bike`: no swim planned, a club's swims on the calendar planned around, weeks up to 38 km and 5:07 of
+riding) and G15 (a full distance in 33 weeks, swims Monday, Wednesday, Friday and Sunday, no recorded load:
+44 km, 7:40 and 6.2 km at the peak, 3:25 long rides, 2.8 km long swims, bricks up to 6 km).

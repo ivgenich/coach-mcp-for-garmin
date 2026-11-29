@@ -340,10 +340,13 @@ def brick_ok(sessions: Iterable[Tuple[dt.date, str, float]], cap_min: float) -> 
 class FixedSession:
     """A calendar session the plan does not schedule (another sport's plan, a club ride, TrainingPeaks).
     sport: run, bike, swim or other (strength and the rest: it counts toward the sessions and the hard
-    session of its day, not toward the spacing). hard: a hard or long session."""
+    session of its day, not toward the spacing). hard: a hard or long session. brick: a brick (or a triathlon)
+    on that day, so no hard session of any sport goes on the day before or after (step D passes the previous
+    week's brick and the race this way)."""
     date: dt.date
     sport: str
     hard: bool
+    brick: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -468,6 +471,8 @@ def _calendar(spec: WeekSpec) -> Dict[int, _Day]:
             day.sports.add(f.sport)
         if f.hard:
             day.hard.add(_group(f.sport) or "other")
+        if f.brick:
+            day.hard.add("brick")
     return days
 
 
@@ -697,7 +702,8 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
     for f in spec.fixed:
         d = (f.date - spec.week_start).days
         if d in table:
-            table[d].append((f.sport, (_group(f.sport) or "other") if f.hard else None, False))
+            table[d].append((f.sport, "brick" if f.brick else (_group(f.sport) or "other") if f.hard else None,
+                             False))
     for d, slot, kind in layout.sessions():
         if not 0 <= d <= 6:
             problems.append("a session outside the week")
