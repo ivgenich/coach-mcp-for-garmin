@@ -14,6 +14,11 @@ Rules (fixed; docs/training-plan.md "Tracking"):
   before a long run does not turn the long run partial; of two sessions on one day the long or quality one
   is offered the run first, and a run too short for it goes to the easy one when it is a full run for that
   (the two swap runs when each is a full run for the other's session).
+- v4: a session pairs only with activities of its own sport (session_sport: its "sport", else its key's slot):
+  a run, the brick run (-brick) included, with a run; a ride with a ride (indoor and virtual ones too); a swim
+  with a pool or open-water swim; a triathlon race with Garmin's multisport activity. A run moves to another
+  session of the day only when that session is of its sport. Two sessions on a day are settled each on its
+  own, and an activity of the sport of another session planned that day never counts toward `replaced`.
 - A matched run under PARTIAL_SHARE (80%) of the planned distance or of the planned time is `partial`;
   otherwise `done` (exactly 80% is done: _under_share compares exactly); a day early or late adds
   `_early` / `_late`.
@@ -55,6 +60,13 @@ REPLACED_SHARE = 0.80
 # Sessions tracked: every role of the plan's own sessions. A B race (a triathlon) is not one the matcher could pair.
 UNTRACKED_ROLES = frozenset({"b_race"})
 SPORT = "run"   # a session without a sport (every session of a run plan); v4: a session's own "sport" wins
+SPORTS = ("run", "bike", "swim")
+# v4: a session without a "sport" takes it from its key's slot: -bike rides, -swim swims; -run, -race, -b and the
+# brick run (-brick) are runs. A triathlon race (sport "tri" or "triathlon") pairs with Garmin's multisport activity.
+SLOT_SPORT = {"bike": "bike", "swim": "swim"}
+TRI = "tri"
+TRI_SPORTS = frozenset({"tri", "triathlon"})
+TRI_TYPE_KEYS = frozenset({"multi_sport", "multisport", "triathlon"})
 DONE = ("done", "done_early", "done_late")
 PARTIAL = ("partial", "partial_early", "partial_late")
 SETTLED_POSITIVE = DONE + PARTIAL + ("replaced",)
@@ -123,10 +135,30 @@ def plan_sessions(body: Any) -> List[Dict[str, Any]]:
             km = sc.num(s.get("km"))
             minutes = sc.num(s.get("minutes"))
             text = json.dumps(s, sort_keys=True, separators=(",", ":"), default=str)
-            sport = s.get("sport") if s.get("sport") in ("run", "bike", "swim") else SPORT
             out.append({"key": key, "date": day, "role": role, "km": km, "minutes": minutes,
-                        "dto_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(), "sport": sport})
+                        "dto_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(), "sport": session_sport(s, key),
+                        "hard_or_long": bool(s.get("hard_or_long"))})
     return sorted(out, key=lambda x: (x["date"], x["key"]))
+
+
+def session_sport(session: Mapping[str, Any], key: str) -> str:
+    """A stored session's sport: its own "sport" (run, bike, swim; tri or triathlon: TRI), else its key's slot
+    (SLOT_SPORT; any other slot, the brick run's included, is a run)."""
+    sport = session.get("sport")
+    if sport in SPORTS:
+        return str(sport)
+    if sport in TRI_SPORTS:
+        return TRI
+    slot = key[9:].split("~", 1)[0] if len(key) > 9 and key[8] == "-" else ""
+    return SLOT_SPORT.get(slot, SPORT)
+
+
+def _activity_sport(type_key: Any) -> str:
+    """status_common.completion_sport (indoor and virtual rides are rides, pool and open water swims swims), and
+    Garmin's multisport (triathlon) activity TRI."""
+    if isinstance(type_key, str) and type_key.strip().lower() in TRI_TYPE_KEYS:
+        return TRI
+    return sc.completion_sport(type_key)
 
 
 def _not_before(plan: Mapping[str, Any], tz: dt.tzinfo) -> Optional[dt.datetime]:
@@ -165,7 +197,7 @@ def normalize_activities(activities: Any, tz: dt.tzinfo) -> List[Dict[str, Any]]
         distance = sc.num(a.get("distance"))
         duration = sc.num(a.get("duration")) or sc.num(a.get("movingDuration"))
         out.append({"id": aid, "date": day, "start": start,
-                    "sport": sc.completion_sport(sc.dig(a, "activityType", "typeKey")),
+                    "sport": _activity_sport(sc.dig(a, "activityType", "typeKey")),
                     "distance_m": distance if distance is not None and distance > 0 else None,
                     "duration_s": duration if duration is not None and duration > 0 else None})
     return sorted(out, key=lambda x: (x["start"] or dt.datetime(x["date"].year, x["date"].month, x["date"].day),
@@ -326,7 +358,7 @@ def _hand_to_the_fitting_session(candidates: Sequence[Mapping[str, Any]], sched:
             continue
         for m, other in enumerate(candidates):
             if (m == n or sched[m]["activity_id"] is not None or other["date"] != candidates[n]["date"]
-                    or _partial(other, act)):
+                    or other.get("sport", SPORT) != candidates[n].get("sport", SPORT) or _partial(other, act)):
                 continue
             mine = pairs[m]
             if mine is None:
@@ -438,12 +470,32 @@ def _feedback_keys(store: Any, plan_id: str) -> Set[str]:
     return {r["workout_key"] for r in store.feedback(plan_id)}
 
 
+def main_session(sessions: Sequence[Mapping[str, Any]]) -> Optional[Mapping[str, Any]]:
+    """The one session a day's `plan` shows (v4): the hard or long one, else the run, else the first (sessions
+    in plan_sessions' order). None for no session."""
+    hard = [s for s in sessions if s.get("hard_or_long") or s.get("role") in FIRST_ROLES]
+    runs = [s for s in sessions if s.get("sport", SPORT) == SPORT]
+    for found in (hard, runs, list(sessions)):
+        if found:
+            return found[0]
+    return None
+
+
+def _session_view(s: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any]:
+    return {"workout_key": s["key"], "role": s["role"], "sport": s.get("sport", SPORT), "planned_km": s["km"],
+            "planned_min": int(s["minutes"]) if s["minutes"] is not None else None,
+            "link_status": (rows.get(s["key"]) or {}).get("link_status")}
+
+
 def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                ) -> Optional[Dict[str, Any]]:
     """Today's session of the tracked plan: {workout_key, date, role, sport, planned_km, planned_min,
     link_status, feedback_due, feedback_for}. A day of the plan without a run gives role "rest" and None
     session fields. feedback_for is the key of yesterday's or today's done or partial session that has no
-    feedback yet (feedback_due: there is one). None without a plan, outside its weeks, or on a failure.
+    feedback yet (feedback_due: there is one). On a day with more than one session (v4: a swim and a run, a
+    brick's ride and run) the session fields are main_session()'s and `plans` lists every session of the day
+    ({workout_key, role, sport, planned_km, planned_min, link_status}, by key); a day with one session or none
+    has no `plans`. None without a plan, outside its weeks, or on a failure.
     state: refresh_links()'s answer (None: no plan), else the plan is read here."""
     try:
         got = _state(store, account_fp, state)
@@ -459,16 +511,16 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
         given = _feedback_keys(store, plan["plan_id"])
         due = [s["key"] for s in sessions if day - dt.timedelta(days=1) <= s["date"] <= day
                and (rows.get(s["key"]) or {}).get("link_status") in DONE + PARTIAL and s["key"] not in given]
-        today = next((s for s in sessions if s["date"] == day), None)
+        todays = [s for s in sessions if s["date"] == day]
+        today = main_session(todays)
         out: Dict[str, Any] = {"workout_key": None, "date": day.isoformat(), "role": "rest", "sport": None,
                                "planned_km": None, "planned_min": None, "link_status": None}
         if today is not None:
-            out.update(workout_key=today["key"], role=today["role"], sport=today.get("sport", SPORT),
-                       planned_km=today["km"],
-                       planned_min=int(today["minutes"]) if today["minutes"] is not None else None,
-                       link_status=(rows.get(today["key"]) or {}).get("link_status"))
+            out.update(_session_view(today, rows))
         out["feedback_due"] = bool(due)
         out["feedback_for"] = due[-1] if due else None
+        if len(todays) > 1:   # v4: only on a day with more than one session, so run plans keep their answers
+            out["plans"] = [_session_view(s, rows) for s in todays]
         return out
     except Exception as exc:  # noqa: BLE001
         LOG.warning("plans: today's plan session could not be read (%s)", type(exc).__name__)
@@ -492,11 +544,26 @@ def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterab
         return {}
 
 
+def _counts(statuses: List[Any]) -> Dict[str, Any]:
+    return {"planned": len(statuses), "done": sum(st in DONE for st in statuses),
+            "partial": sum(st in PARTIAL for st in statuses),
+            "replaced": statuses.count("replaced"), "missed": statuses.count("missed"),
+            "open": statuses.count(None), "moved": sum(st in MOVED for st in statuses)}
+
+
+def _sport_order(sport: str) -> Tuple[int, str]:
+    """Swim, bike, run (the race's order), then any other (a triathlon race) by name."""
+    order = ("swim", "bike", "run")
+    return (order.index(sport), "") if sport in order else (len(order), sport)
+
+
 def week_counts(store: Any, account_fp: Optional[str], week_start: dt.date, *, state: Any = _READ
-                ) -> Optional[Dict[str, int]]:
+                ) -> Optional[Dict[str, Any]]:
     """The tracked plan's sessions in the 7 days from week_start by stored link: planned, done, partial,
-    replaced, missed, open (not settled yet) and moved (done or partial a day early or late). None without
-    a plan, without sessions that week, or on a failure. state: as for today_plan."""
+    replaced, missed, open (not settled yet) and moved (done or partial a day early or late). A multisport
+    plan (v4: its sessions are of more than one sport) adds by_sport: the same counts per sport with sessions
+    that week (swim, bike, run, then a triathlon race as "tri"). None without a plan, without sessions that
+    week, or on a failure. state: as for today_plan."""
     try:
         got = _state(store, account_fp, state)
         if got is None:
@@ -506,11 +573,13 @@ def week_counts(store: Any, account_fp: Optional[str], week_start: dt.date, *, s
         week = [s for s in sessions if week_start <= s["date"] <= end]
         if not week:
             return None
-        statuses = [(rows.get(s["key"]) or {}).get("link_status") for s in week]
-        return {"planned": len(week), "done": sum(st in DONE for st in statuses),
-                "partial": sum(st in PARTIAL for st in statuses),
-                "replaced": statuses.count("replaced"), "missed": statuses.count("missed"),
-                "open": statuses.count(None), "moved": sum(st in MOVED for st in statuses)}
+        out = _counts([(rows.get(s["key"]) or {}).get("link_status") for s in week])
+        sports = sorted({s.get("sport", SPORT) for s in sessions}, key=_sport_order)
+        if len(sports) > 1:   # v4: a multisport plan only, so single-sport plans keep their answers
+            out["by_sport"] = {sport: _counts([(rows.get(s["key"]) or {}).get("link_status") for s in week
+                                               if s.get("sport", SPORT) == sport])
+                               for sport in sports if any(s.get("sport", SPORT) == sport for s in week)}
+        return out
     except Exception as exc:  # noqa: BLE001
         LOG.warning("plans: the plan's week could not be read (%s)", type(exc).__name__)
         return None

@@ -40,10 +40,17 @@ one as `missed` or `replaced`; the weekly status does. It then adds:
   session fields are `null`. `feedback_for` is the `workout_key` of yesterday's or today's
   done or partly done session that has no feedback yet, and `feedback_due` is `true` when
   there is one: ask how it felt and store the answer with `log_feedback` for that key.
+  In a multisport plan (a triathlon, or `plan_sports` with more than one sport) `sport` is `run`, `bike` or `swim`
+  (a brick's run, key `-brick`, is a run), and a day can hold two sessions: `plan` is then
+  the hard or long one, else the run, else the first.
+- `plans` lists every session of that day (`workout_key`, `role`, `sport`, `planned_km`,
+  `planned_min`, `link_status`), each tracked against activities of its own sport (a ride
+  includes indoor and virtual rides, a swim pool and open water). `plans` appears only on a
+  day with more than one session; a running plan's answer has none.
 - `today[i].plan` (`workout_key`, `role`) on each of today's calendar workouts that is the
-  plan's own.
+  plan's own, of any sport.
 
-The report text adds one "Plan" line. The plan is read from the server's database, never
+The report text adds one "Plan" line (with `plans`, each session in turn; a swim's distance in metres). The plan is read from the server's database, never
 from Garmin, and it is best effort: when the database does not answer within 3 seconds, or
 the Garmin answers carry no account id, the status comes without `plan`, exactly as with
 plan tracking off. The plan feeds no rule: flags, level, recommendation and

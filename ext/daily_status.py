@@ -213,7 +213,7 @@ _SOFT_NAME_RE = re.compile(
 _SHAKEOUT_RE = re.compile(r"\bshake[- ]?out", re.IGNORECASE)
 _RACE_WORD_RE = re.compile(r"\brac(?:e|es|ing)\b", re.IGNORECASE)
 
-_SPORT_EN = {"run": "run", "bike": "bike", "swim": "swim", "other": "other"}
+_SPORT_EN = {"run": "run", "bike": "bike", "swim": "swim", "other": "other", "tri": "triathlon"}
 _OTHER_TYPE_EN = {
     "strength_training": "strength", "yoga": "yoga", "pilates": "pilates", "walking": "walk",
     "hiking": "hike", "multi_sport": "multisport", "mobility": "mobility",
@@ -1774,6 +1774,8 @@ async def build_daily_status(
 _T = TypeVar("_T")
 _TODAY_PLAN_KEYS = ("workout_key", "date", "role", "sport", "planned_km", "planned_min", "link_status",
                     "feedback_due", "feedback_for")
+# v4: each session of `plans` (a day with more than one session: a swim and a run, a brick's ride and run).
+_PLAN_SESSION_KEYS = ("workout_key", "role", "sport", "planned_km", "planned_min", "link_status")
 
 
 def plan_tracking_store() -> Tuple[Any, Any]:
@@ -1843,6 +1845,9 @@ def today_plan_out(value: Any) -> Optional[Dict[str, Any]]:
         return None
     out = {key: value.get(key) for key in _TODAY_PLAN_KEYS}
     out["feedback_due"] = bool(out["feedback_due"])
+    plans = [{key: p.get(key) for key in _PLAN_SESSION_KEYS} for p in value.get("plans") or [] if isinstance(p, dict)]
+    if len(plans) > 1:   # v4: only on a day with more than one session (a run plan's answer is as before)
+        out["plans"] = plans
     return out
 
 
@@ -2012,19 +2017,33 @@ _LINK_STATUS_EN = {
 }
 
 
+def _plan_session_txt(plan: Dict[str, Any]) -> str:
+    """One plan session: role and sport, planned distance (a swim's in metres) and minutes, its link status."""
+    role = str(plan.get("role") or "session")
+    parts = [role.replace("_", " ")]
+    if role != "brick_ride":   # "brick ride", not "brick ride bike"
+        parts.append(_sport_txt(plan))
+    if plan.get("planned_km"):
+        if plan.get("sport") == "swim":
+            parts.append(f"{sc.num_txt(round(float(plan['planned_km']) * 1000))} m")
+        else:
+            parts.append(f"{sc.num_txt(plan['planned_km'])} km")
+    if plan.get("planned_min"):
+        parts.append(f"{sc.num_txt(plan['planned_min'])} min")
+    text = " ".join(parts)
+    link = _LINK_STATUS_EN.get(str(plan.get("link_status") or ""))
+    if link:
+        text += f" ({link})"
+    return text
+
+
 def _plan_txt(plan: Dict[str, Any]) -> str:
     """The "Plan" line: today's plan session, how it went and whether feedback is due."""
     if plan.get("role") == "rest" and not plan.get("workout_key"):
         return "Plan: rest day" + ("; feedback due (effort and pain)" if plan.get("feedback_due") else "")
-    parts = [str(plan.get("role") or "session").replace("_", " "), _sport_txt(plan)]
-    if plan.get("planned_km"):
-        parts.append(f"{sc.num_txt(plan['planned_km'])} km")
-    if plan.get("planned_min"):
-        parts.append(f"{sc.num_txt(plan['planned_min'])} min")
-    text = "Plan: " + " ".join(parts)
-    link = _LINK_STATUS_EN.get(str(plan.get("link_status") or ""))
-    if link:
-        text += f" ({link})"
+    plans = plan.get("plans")
+    sessions = [p for p in plans if isinstance(p, dict)] if isinstance(plans, list) and len(plans) > 1 else [plan]
+    text = "Plan: " + "; ".join(_plan_session_txt(p) for p in sessions)
     if plan.get("feedback_due"):
         text += "; feedback due (effort and pain)"
     return text
