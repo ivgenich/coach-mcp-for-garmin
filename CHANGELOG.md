@@ -359,6 +359,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the same sessions, verdict and warnings): they are now left out. A variant that changes sessions but not the
     volume keeps its zero deltas. The run plan's `what_if` is unchanged.
 - From the release review of the app-test fixes:
+  - A triathlon's build week capped with `cap_week_km` (say 3 km of runs) held no run quality session, and
+    `quality_said` failed the plan (no commit token): the athlete's own applied edit now says why, as an applied
+    `rest` or `easy` edit does. Found by the multisport property; every triathlon golden plan showed it.
   - One blocked date on a triathlon's run or bike quality day made the plan fail `quality_said` (no commit
     token): the week layout did not know the blocked dates, and the sport's planner left the session out with no
     word. The layout now puts no long or quality slot on a blocked date (the session takes another day when one

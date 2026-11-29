@@ -3153,9 +3153,16 @@ def _says_quality_gone(x: Mapping[str, Any], sport: str) -> bool:
 
 def _edited_days(mp: MultiPlan, sport: str) -> Set[dt.date]:
     """The days an applied rest or easy override (the athlete's own edit, in overrides.applied) took `sport`'s
-    session of: the override's sport, or every sport when it names none."""
+    session of: the override's sport, or every sport when it names none; and the days of a week an applied
+    cap_week_km of `sport` capped."""
     out: Set[dt.date] = set()
     for o in mp.applied_overrides:
+        if o.kind == "cap_week_km" and o.week_start is not None:
+            # a week the athlete capped (km for the runs, minutes for the rides, m for the swims) may hold no
+            # quality session of that sport: the edit says why (a sprint's run week capped at 3.4 km had none)
+            if sport in override_sports(mp, o)[0]:
+                out |= {o.week_start + dt.timedelta(days=k) for k in range(7)}
+            continue
         if o.kind not in ("rest", "easy") or o.sport not in (None, sport):
             continue
         day = o.date

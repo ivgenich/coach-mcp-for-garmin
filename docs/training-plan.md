@@ -612,8 +612,9 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   long run as above), `acwr_cap` and `quality_said` (a normal build or peak week without a quality session of a
   sport the plan gives quality sessions to has a warning that says why: that sport's `quality_too_small`,
   `quality_dropped`, `quality_reduced`, `q1_dropped`, `brick_run_quality`, a week without swims, the load
-  cap; or a hard calendar session of the sport, a B race in the week, or an applied `rest` or `easy` override
-  that took a session of the sport that week); then each sport's
+  cap; or a hard calendar session of the sport, a B race in the week, an applied `rest` or `easy` override
+  that took a session of the sport that week, or an applied `cap_week_km` of the sport on that week: before the
+  1.2.0 release review a run week capped at 3 km failed the plan); then each sport's
   own set, prefixed (`run.growth_cap`, `bike.long_cap`, `swim.easy_share`, ...).
 
 **Answer shapes.** A plan of several sports keeps the run plan's week keys (`target_km`, `planned_km`, `long_km`

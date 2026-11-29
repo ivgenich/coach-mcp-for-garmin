@@ -1212,6 +1212,22 @@ class SupportingSportInRaceWeek(unittest.TestCase):
                 self.assertTrue([s for s in race["sessions"] if s.get("sport") is None and s["role"] != "race"])
 
 
+class CappedWeekSaysItsQuality(unittest.TestCase):
+    """The multisport Hypothesis property found it (1.2.0 release review checks): a triathlon's build week capped
+    with cap_week_km at 3 km (the runs) holds no run quality session, and quality_said failed the plan: no warning
+    said why. The athlete's applied edit says why, as an applied rest or easy edit does."""
+
+    def test_a_capped_run_week_without_quality_passes(self):
+        case = GOLDEN["G13"]
+        edit = pe.Override("cap_week_km", week_start=D(2028, 1, 3), km=3.0)
+        plan = pe.build_plan(dataclasses.replace(case["inputs"], overrides=(edit,)), case["snapshot"],
+                             what_if_runs=False)
+        self.assertEqual(plan["overrides"]["applied"], [edit.echo()])
+        week = next(w for w in plan["weeks"] if w["start"] == "2028-01-03")
+        self.assertFalse([s for s in week["sessions"] if s.get("sport") is None and s["role"] in pm.QUALITY_OF["run"]])
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+
 class StridesTakeNoHardSlot(unittest.TestCase):
     """Release review RL-2: a 70.3 with quality_per_week=1 given, whose week 1 has hard calendar sessions on Mon,
     Wed and Fri, dropped all three long sessions to keep a run quality slot for that week's strides (no hard
