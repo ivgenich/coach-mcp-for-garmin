@@ -1413,8 +1413,9 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
         if late_cap is not None and w.kind != "normal":
             w.long_target = _floor_m(min(w.long_target, late_cap))
         cap_km: Optional[float] = None
+        cap_n = 0
         if w.kind == "normal" and capacity is not None and calendar_week(w, ctx) and not w.history:
-            cap_km = capacity(w)[0]
+            cap_km, cap_n = capacity(w)
         place(w)
         if not w.history:
             enforce_acwr(w, ctx)   # item 12: run km cut (never raised) while the planned ratio passes 1.3
@@ -1432,7 +1433,8 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             # plan_review's cut of a rebuilt week does count: the week grows the next ones at its cut size
             # (review_cut is added back for week_base's rounding allowance, then taken off)
             if not (w.history and w.base_known):
-                w.base = week_base(w.target, got + w.review_cut, n_got, cap_km)
+                # (the capacity's own sessions each round down 100 m too: the larger count is the allowance)
+                w.base = week_base(w.target, got + w.review_cut, max(n_got, cap_n), cap_km)
                 if w.review_cut > 0:   # at most what the week has after the cut
                     w.base = Meters(max(0.0, min(w.base - w.review_cut, got)))
                 if w.history and ctx.stored_targets and (ctx.derive_until is None or w.start < ctx.derive_until):
@@ -1630,8 +1632,9 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     r, paces = ctx.rules, ctx.paces
     # rule 11: a blocked date drops its share and no other day runs more than it would without the block (a
     # blocked day can take the long run's spot, and an even split of the whole week then tops the split of
-    # what the long run left); the same week filled with no blocked dates gives each day's ceiling
-    ceiling: Dict[dt.date, float] = {}
+    # what the long run left); the same week filled with no blocked dates gives each day's ceiling (0 on a day
+    # it leaves without a run: a blocked date that keeps the long run off its day moves no km to a free one)
+    ceiling: Optional[Dict[dt.date, float]] = None
     if any(d in ctx.inputs.blocked_dates for d in w.days()):
         dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), warnings=[])
         dry = dataclasses.replace(w, sessions=[])
@@ -1711,9 +1714,10 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
             ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
                                  "detail": "easy runs stop at the easy cap, so the week ends below its target"})
         _cap_mini_days(per_day, ctx)
-        per_day = {d: Meters(min(p, ceiling.get(d, p))) for d, p in per_day.items()}
+        if ceiling is not None:
+            per_day = {d: Meters(min(p, ceiling.get(d, 0.0))) for d, p in per_day.items()}
         for day in sorted(ranked):
-            if day in ctx.inputs.blocked_dates:
+            if day in ctx.inputs.blocked_dates or per_day[day] <= 0:
                 continue
             role = "strides" if (day == strides_day or (ctx.window_factor(day) is not None
                                                         and day in _mini_days(ctx))) else "easy"
@@ -3872,11 +3876,18 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                 early_long += bool(long_s)
                 # clean: a long run was due (a target), its day is still open (not today or earlier: a plan
                 # built on the long-run day plans nothing on it), and no blocked date, fixed session or B
-                # window took it
+                # window took it, nor rule 7 (under 10 days after a full-distance triathlon: an easy run), nor a
+                # fixed hard session or race next to every day it may go on (one the day before the week too)
+                events = {d for d in w.days() + [w.start - dt.timedelta(days=1), w.end + dt.timedelta(days=1)]
+                          if ctx.event_hard(d)}
                 early_clean += (w.long_target > 0 and not calendar_week(w, ctx)
                                 and ctx.runnable(w.start + dt.timedelta(days=long_wd))
                                 and any(ctx.runnable(d) for d in w.days())
-                                and all(ctx.window_factor(d) is None for d in w.days()))
+                                and all(ctx.window_factor(d) is None for d in w.days())
+                                and any(w.start <= d <= w.end and ctx.runnable(d) and _adjacent_ok(d, events)
+                                        for d in long_day_options(w, ctx))
+                                and b_long_limit(dataclasses.replace(ctx, rules=rules),
+                                                 w.start + dt.timedelta(days=long_wd), weeks)[1] is None)
             prev_reduced = False
         else:
             prev_reduced = True
