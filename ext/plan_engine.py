@@ -1274,13 +1274,25 @@ def b_last_long(ctx: Context, race_day: dt.date, weeks: Sequence[Week], skip: Op
     return float(max(before, key=lambda s: (s.date, s.key)).distance)
 
 
+def b_first_long_day(ctx: Context, bw: BWindow) -> dt.date:
+    """Rule 7: the first long-run day after a B race (the long-run weekday, rule 6) that its kind allows a long
+    run on: the first one after its recovery days, and 10 or more days after a full-distance triathlon."""
+    b = bw.race
+    gap = max(1, int(ctx.rules["b_race"]["long_after_min_days"][b.kind]))
+    first = max(b.date + dt.timedelta(days=gap), (bw.recovery[-1] if bw.recovery else b.date) + dt.timedelta(days=1))
+    return first + dt.timedelta(days=(long_run_weekday(ctx.inputs) - first.weekday()) % 7)
+
+
 def b_long_limit(ctx: Context, day: dt.date, weeks: Optional[Sequence[Week]] = None,
                  skip: Optional[Session] = None) -> Tuple[Optional[Meters], Optional[BRace]]:
     """Rule 7 for a long run on `day`: (the most it may be, or None; the B race it is too soon after, or None).
-    A long run 5-13 days before a B race: <= 0.70 x b_long_ref; the first long run after a B race (no long run
-    between them in `weeks`, default the plan so far; `skip` left out): <= 0.70 x it (0.60 after a full-distance
-    triathlon), and a full-distance triathlon's is >= 10 days after it (else the B race is returned); after a
-    half-distance triathlon also <= 0.75 x the last long run before the race (b_last_long)."""
+    A long run 5-13 days before a B race: <= 0.70 x b_long_ref; the first long run after a B race, the one of
+    its first long-run day after the recovery days (b_first_long_day; it may move a day: up to the day after
+    it), whether or not a long run is placed that day: <= 0.70 x it (0.60 after a full-distance triathlon); a full-distance triathlon's
+    long runs under 10 days after it are easy runs (the B race is returned), its first long-run day the first
+    one 10 or more days after it; after a half-distance triathlon also <= 0.75 x the last long run before the
+    race (b_last_long). Dates only, so the cap always ends and a rebuild applies it the same way; `weeks`
+    (default the plan so far, `skip` left out) give the references."""
     br = ctx.rules["b_race"]
     weeks = ctx.all_weeks if weeks is None else weeks
     lo, hi = (int(x) for x in br["long_before_days"])
@@ -1292,8 +1304,7 @@ def b_long_limit(ctx: Context, day: dt.date, weeks: Optional[Sequence[Week]] = N
         before = (b.date - day).days
         if lo <= before <= hi:
             f = float(br["long_before_of_peak"])
-        elif before < 0 and not any(s.role == "long" and b.date < s.date < day and s is not skip
-                                    for w in weeks for s in w.sessions):
+        elif before < 0 and day <= b_first_long_day(ctx, bw) + dt.timedelta(days=1):
             f = float(br["long_after_of_peak"][b.kind])
             if soon is None and -before < int(br["long_after_min_days"][b.kind]):
                 soon = b

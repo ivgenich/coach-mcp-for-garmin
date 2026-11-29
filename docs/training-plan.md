@@ -854,8 +854,11 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    - each run on a mini-taper day is at most 8.0 km (still 0.6 of a full day and strides; the cap only
      lowers), also when the mini-taper starts in week 0;
    - the first long run after a B race is at most 0.70 x that reference (0.60 after a full-distance
-     triathlon), and after a full-distance triathlon it is 10 or more days later: a long run sooner becomes an
-     easy run (at most the easy cap) and the next long run is the first.
+     triathlon). It is the long run of the first long-run day after the race's recovery days (rule 6's
+     weekday; after a full-distance triathlon also 10 or more days after it: a long run sooner becomes an easy
+     run, at most the easy cap), or of the day before or after it when it moves, whether or not a long run is
+     planned that day: the limit goes by dates, so it always ends, and a rebuild applies it the same way. The
+     long runs after it are not limited and step from the last normal week's long run as rule 3 says.
 
    A rebuilt plan (rule 1) keeps its B races up to today from the stored version (`plan_preview` takes only
    B races after today), and its references (the peak long run so far, the last long run before the race)

@@ -42,6 +42,9 @@ From the re-review of the 1.2.0 fixes (2026-11-29):
     quality session of the build to the 80%-easy check (the doses grew with the lifted targets), and each
     deload (30.7 km, with a threshold session) was heavier than the build weeks around it (25.4 km).
 13. A strides run that took Q1's place and that the ACWR cap later dropped was still named by q1_to_strides.
+14. Rule 7 limited "the first long run after a B race" until a long run came after it; since a long run it holds
+    under the 4 km easy minimum is not planned, none came for a runner of 5 km long runs, and the plan had no long
+    run after the B race (42 of 2,000 plans of the review's generator, 0 on 51fa578).
 """
 
 from __future__ import annotations
@@ -722,6 +725,34 @@ class QualityToStridesAfterTheCap(unittest.TestCase):
             if w["id"] == "q1_to_strides":
                 week = _week_of(plan, D.fromisoformat(w["dates"][0]))
                 self.assertIn("strides", [s["role"] for s in week["sessions"]], w)
+
+
+# --- 14. rule 7's first long run after a B race goes by dates -------------------------------------------------------
+
+class FirstLongRunAfterABRaceByDate(unittest.TestCase):
+    def test_the_long_runs_come_back_after_a_b_race(self):
+        # re-review fuzz rf.gen(1, 234): a 5.3 km long run; rule 7 held the first long run
+        # after the B race of 15 December under 4 km, so none was planned, the next one was "the first" again,
+        # and no long run came back for the rest of the plan
+        snap = _snap(D(2026, 11, 27), (20.2, 20.6, 23.3, 19.9, 19.0, 19.0, 22.1, 18.9), 5.2,
+                     predictions=(("marathon", 13241),), runs=5, loads={})
+        inp = pe.PlanInputs(race_date=D(2027, 4, 18), race_distance="10k",
+                            b_races=(pe.BRace(D(2026, 12, 15), "run"), pe.BRace(D(2027, 3, 19), "run")),
+                            run_days=(0, 1, 2, 3, 6), rest_days=(4, 5), long_run_day=1, long_share=0.25)
+        plan = pe.build_plan(inp, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        ctx = plan["_check"]["ctx"]
+        # the first long-run day after each B race's recovery days: Tuesday 22 December (a B week, no long
+        # run: the limit ends with it all the same) and Tuesday 30 March (held at 0.70 x the reference)
+        self.assertEqual([pe.b_first_long_day(ctx, bw) for bw in ctx.windows], [D(2026, 12, 22), D(2027, 3, 30)])
+        normal = [w for w in plan["_check"]["weeks"] if w.kind == "normal" and w.start > D(2026, 12, 22)
+                  and w.start < D(2027, 3, 15)]
+        self.assertTrue(normal)
+        for w in normal:
+            self.assertIn("long", [s.role for s in w.sessions], w.start)
+        held = [x["dates"] for x in plan["warnings"] if x["id"] == "b_race_capped"]
+        self.assertIn(["2027-03-30"], held)
+        self.assertNotIn(["2027-01-05"], held)
 
 
 if __name__ == "__main__":
