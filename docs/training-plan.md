@@ -585,7 +585,8 @@ the race has a goal and its sport's planner reads it: a triathlon's `goal_time` 
 triathlon has no goal variants. Per scheduled sport one quality session a week fewer and one more
 (`quality_per_week_<n>`, `bike_quality_<n>`, `swim_quality_<n>`, 0 to 2), each a count given (`quality_given`,
 so `quality_per_week_2` and `swim_quality_2` plan two sessions, not the default), left out when the quality the
-plan resolves does not change or when no week layout fits it. Each variant: `variant`, `goal_time`, `quality` (per sport), `by_sport` (per sport `unit`, `peak`,
+plan resolves does not change, when no week layout fits it, or when its plan is the base plan again (the same
+weeks session for session, the same verdict and warnings; 1.2). Each variant: `variant`, `goal_time`, `quality` (per sport), `by_sport` (per sport `unit`, `peak`,
 `peak_long`, `delta_peak`, `delta_peak_long`), `verdict`, `warnings_added`, `warnings_removed`, `invariants_ok`.
 At most 2 + 3 x 2 rebuilds; a triathlon builds in well under a second (G16 with its variants: about 0.4 s on a
 laptop). `what_if` is not part of `content_hash`.
@@ -646,7 +647,10 @@ numbers as [Plan review rules v1](#plan-review-rules-v1) (`REVIEW_RULES_VERSION`
   (`bike_quality`, `swim_quality`, 0 to 2). The long-run share variants stay run-only: a ride's and swim's long
   share is a fixed rule of its sport. Each variant: `variant`, `goal_time`, `quality`, `unit` (`min` or `m`),
   `peak`, `peak_long`, `delta_peak`, `delta_peak_long`, `verdict`, `warnings_added`, `warnings_removed` and
-  `invariants_ok`. A variant the planner refuses is left out. `what_if` is not part of `content_hash`.
+  `invariants_ok`. A variant the planner refuses is left out, and so is one whose plan is the base plan again
+  (the same weeks session for session, the same verdict and warnings; 1.2): with one ride a week there is no
+  quality ride to drop. A quality variant can change sessions but not the volume: its deltas are then 0.
+  `what_if` is not part of `content_hash`.
 - **A rebuild keeps an accepted cut.** As a run cut's `cap_m` and `cap_from`, an accepted `cap_week` or
   `cut_week` of a bike or swim plan stores its cap and the review day in the patched version's `plan_basis`
   (the week's `bike_cap_min` and `bike_cap_from`, or `swim_cap_m` and `swim_cap_from`; the lower of an earlier

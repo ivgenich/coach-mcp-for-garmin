@@ -533,6 +533,20 @@ def run(coro):
 
 
 
+class BikeWhatIf(unittest.TestCase):
+    def test_a_variant_that_is_the_base_plan_again_is_left_out(self):
+        # app test 6.5: a gran fondo answered bike_quality_1 with every delta 0 and no session changed. With one
+        # ride day a week there is no quality ride to drop: that variant is the base plan again and is left out;
+        # G9's bike_quality_1 (a quality ride fewer, the same volume) stays
+        one_day = dataclasses.replace(GOLDEN["G9"]["inputs"], bike_days=(5,), rest_days=(0, 1, 2, 3, 4, 6))
+        snap = GOLDEN["G9"]["snapshot"]
+        base = pe.build_plan(one_day, snap)
+        self.assertEqual(base["what_if"], [])
+        variant = pe.build_plan(dataclasses.replace(one_day, bike_quality=1), snap, what_if_runs=False)
+        self.assertTrue(pe.what_if_unchanged(base, variant))
+        self.assertEqual([v["variant"] for v in build("G9")["what_if"]], ["bike_quality_1"])
+
+
 class BikeRebuild(unittest.TestCase):
     def test_a_rebuild_on_the_long_ride_day_passes_its_invariants(self):
         # TOOLS-2: a bike plan rebuilt on a Saturday (its long-ride day) failed growth_cap and long_cap: the
