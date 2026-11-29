@@ -7178,6 +7178,34 @@
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
+     "bike": 1,
+     "run": 2
+    },
+    "variant": "quality_per_week_2",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "by_sport": {
+     "bike": {
+      "delta_peak": -2.0,
+      "delta_peak_long": 0.0,
+      "peak": 305,
+      "peak_long": 140,
+      "unit": "min"
+     },
+     "run": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 38.3,
+      "peak_long": 19.1,
+      "unit": "km"
+     }
+    },
+    "goal_time": null,
+    "invariants_ok": true,
+    "quality": {
      "bike": 0,
      "run": 1
     },

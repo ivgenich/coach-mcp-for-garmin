@@ -354,6 +354,11 @@ class PlanInputs:
     tri_preset: Optional[str] = None
     legs_m: Optional[Tuple[float, float, float]] = None
     brick_day: Optional[int] = None
+    # 1.2 (plan_multi, review F5): in a plan of several sports, the sports ("run", "swim") whose quality count the
+    # athlete gave. A count equal to a sport-alone default (quality_per_week 2, swim_quality 2) is then kept, not
+    # read as "not given" and replaced by the coordinator's default; empty in a plan of one sport, echoed only
+    # when given
+    quality_given: Tuple[str, ...] = ()
 
     @property
     def sports(self) -> Tuple[str, ...]:
@@ -418,6 +423,8 @@ class PlanInputs:
             out["legs_m"] = [float(x) for x in self.legs_m]
         if self.brick_day is not None:
             out["brick_day"] = WEEKDAYS[self.brick_day]
+        if self.quality_given:
+            out["quality_given"] = sorted(set(self.quality_given))
         return out
 
     def _swim_echo(self) -> Dict[str, Any]:
@@ -427,7 +434,7 @@ class PlanInputs:
             out["swim_days"] = [WEEKDAYS[d] for d in sorted(set(self.swim_days))]
         if self.long_swim_day != 6:
             out["long_swim_day"] = WEEKDAYS[self.long_swim_day]
-        if self.swim_quality != 2:
+        if self.swim_quality != 2 or "swim" in self.quality_given:
             out["swim_quality"] = self.swim_quality
         if self.max_long_swim_m != 4200.0:
             out["max_long_swim_m"] = self.max_long_swim_m
@@ -2155,6 +2162,9 @@ TEXT_SWIM_INPUTS = ("swim_days, long_swim_day, swim_quality, max_long_swim_m, sw
                     "are for a swim race (sport swim)")
 
 
+TEXT_QUALITY_GIVEN = "quality_given is for a plan of several sports (run or swim, each a planned sport, once)"
+
+
 def multisport(i: PlanInputs) -> bool:
     """v4: a plan another planner builds (plan_multi): a race of another sport, or other sports scheduled."""
     return i.sport != "run" or i.sports != ("run",)
@@ -2167,6 +2177,8 @@ def check_inputs(i: PlanInputs) -> None:
         return
     if i.tri_preset is not None or i.legs_m is not None or i.brick_day is not None:
         raise PlanError("tri_preset, legs and brick_day are for a triathlon (sport tri)")
+    if i.quality_given:
+        raise PlanError(TEXT_QUALITY_GIVEN)
     if i.bike_days or i.long_ride_day is not None or i.bike_quality is not None or i.max_long_ride_min is not None:
         raise PlanError("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a plan that schedules "
                         "rides (plan_sports bike)")

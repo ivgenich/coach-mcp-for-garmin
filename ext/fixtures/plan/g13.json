@@ -4872,6 +4872,44 @@
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
+     "bike": 1,
+     "run": 2,
+     "swim": 1
+    },
+    "variant": "quality_per_week_2",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": [
+     "swim_quality_downgraded"
+    ]
+   },
+   {
+    "by_sport": {
+     "bike": {
+      "delta_peak": -4.0,
+      "delta_peak_long": 0.0,
+      "peak": 220,
+      "peak_long": 120,
+      "unit": "min"
+     },
+     "run": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 28.5,
+      "peak_long": 12.6,
+      "unit": "km"
+     },
+     "swim": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 3400,
+      "peak_long": null,
+      "unit": "m"
+     }
+    },
+    "goal_time": null,
+    "invariants_ok": true,
+    "quality": {
      "bike": 0,
      "run": 1,
      "swim": 1
@@ -4960,6 +4998,42 @@
      "quality_reduced",
      "swim_quality_downgraded"
     ]
+   },
+   {
+    "by_sport": {
+     "bike": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 224,
+      "peak_long": 120,
+      "unit": "min"
+     },
+     "run": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 28.5,
+      "peak_long": 12.6,
+      "unit": "km"
+     },
+     "swim": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 3400,
+      "peak_long": null,
+      "unit": "m"
+     }
+    },
+    "goal_time": null,
+    "invariants_ok": true,
+    "quality": {
+     "bike": 1,
+     "run": 1,
+     "swim": 2
+    },
+    "variant": "swim_quality_2",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
    }
   ]
  }

@@ -485,6 +485,7 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         long_ride_day=pe.WEEKDAYS.index(str(echo["long_ride_day"])) if echo.get("long_ride_day") else None,
         bike_quality=int(echo["bike_quality"]) if echo.get("bike_quality") is not None else None,
         max_long_ride_min=float(echo["max_long_ride_min"]) if echo.get("max_long_ride_min") is not None else None,
+        quality_given=tuple(str(x) for x in echo.get("quality_given") or ()),   # 1.2 (F5), only when given
         **swim, **tri)
 
 

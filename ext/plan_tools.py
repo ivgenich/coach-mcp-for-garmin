@@ -119,7 +119,8 @@ _ARGS = (
     "and ride arguments and course_id do not. A triathlon (sport tri or triathlon): tri_preset sprint, "
     "olympic, 70.3 or full, or legs 'swim,bike,run' in km (one of the two); brick_day a weekday name (default the "
     "long-ride day); plan_sports any of run,bike,swim (default all three); every sport's day and quality "
-    "arguments apply. Any race may schedule other sports too (plan_sports with the race's own sport, for example "
+    "arguments apply (a quality count given, 2 included, is kept or the plan fails with no_week_layout; leave it "
+    "out for the plan's own default). Any race may schedule other sports too (plan_sports with the race's own sport, for example "
     "run,bike). A plan of several sports keeps one hard session a day and at most two sessions a day (a brick, a "
     "ride then a run, is one hard day); b_races apply (each sport plans around those it shares hard-day spacing "
     "with), overrides go to their sport's sessions (name sport, or a key, a unit or a day with one sport's "
@@ -440,7 +441,7 @@ def _optional_number(value: Any, name: str, lo: float, hi: float, whole: bool = 
 
 def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon", goal_time: Any = "",
                 b_races: Any = "", run_days: Any = "", rest_days: Any = "", long_run_day: Any = "sun",
-                quality_per_week: Any = 2, max_long_km: Any = 32, blocked_dates: Any = "",
+                quality_per_week: Any = None, max_long_km: Any = 32, blocked_dates: Any = "",
                 overrides: Any = "", course_id: Any = "", distance_km: Any = "", sport: Any = "run",
                 plan_sports: Any = "", bike_days: Any = "", long_ride_day: Any = "", bike_quality: Any = None,
                 max_long_ride_min: Any = None, tri_preset: Any = "", legs: Any = "", brick_day: Any = "",
@@ -486,8 +487,9 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
         if distance not in pe.RACE_DISTANCES:
             raise BadInput("race_distance must be 5k, 10k, half, marathon or custom")
         distance_m = parse_distance_km(distance, distance_km)
+    run_given = str(quality_per_week if quality_per_week is not None else "").strip() != ""
     try:
-        quality = int(quality_per_week)
+        quality = int(quality_per_week) if run_given else 2   # not given: the default, told apart from 2 (F5)
         long_km = float(max_long_km)
     except (TypeError, ValueError):
         raise BadInput("quality_per_week and max_long_km must be numbers") from None
@@ -522,6 +524,12 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
         bike_quality=int(quality_rides) if quality_rides is not None else None,
         max_long_ride_min=_optional_number(max_long_ride_min, "max_long_ride_min", lo_m, hi_m),
         **(swim_fields(swim) if swims_planned else {}), **tri)
+    if race_sport == "tri" or len(inputs.sports) > 1:
+        # 1.2 (F5): the run and swim counts given in a plan of several sports, so one equal to the sport-alone
+        # default (2) is kept instead of the coordinator's default
+        given = (("run",) if run_given and "run" in inputs.sports else ()) + (
+            ("swim",) if swims_planned and str(swim.get("swim_quality") or "").strip() else ())
+        inputs = dataclasses.replace(inputs, quality_given=given)
     try:
         pe.check_inputs(inputs)
     except pe.PlanError as exc:
@@ -1485,7 +1493,7 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
     @mcp2_compat.server_loop
     async def plan_assess(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
                           b_races: str = "", run_days: str = "", rest_days: str = "", long_run_day: str = "sun",
-                          quality_per_week: int = 2, max_long_km: float = 32, blocked_dates: str = "",
+                          quality_per_week: Optional[int] = None, max_long_km: float = 32, blocked_dates: str = "",
                           distance_km: str = "", sport: str = "run", plan_sports: str = "", bike_days: str = "",
                           long_ride_day: str = "", bike_quality: Optional[int] = None,
                           max_long_ride_min: Optional[float] = None, swim_days: str = "", long_swim_day: str = "",
@@ -1504,8 +1512,8 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
     @mcp2_compat.server_loop
     async def plan_preview(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
                            b_races: str = "", run_days: str = "", rest_days: str = "", long_run_day: str = "sun",
-                           quality_per_week: int = 2, max_long_km: float = 32, blocked_dates: str = "",
-                           overrides: str = "", plan_id: str = "", course_id: str = "",
+                           quality_per_week: Optional[int] = None, max_long_km: float = 32,
+                           blocked_dates: str = "", overrides: str = "", plan_id: str = "", course_id: str = "",
                            accept_changes: str = "", distance_km: str = "", sport: str = "run",
                            plan_sports: str = "", bike_days: str = "", long_ride_day: str = "",
                            bike_quality: Optional[int] = None, max_long_ride_min: Optional[float] = None,
@@ -1537,7 +1545,8 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
         @mcp2_compat.server_loop
         async def plan_preview_w(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
                                  b_races: str = "", run_days: str = "", rest_days: str = "",
-                                 long_run_day: str = "sun", quality_per_week: int = 2, max_long_km: float = 32,
+                                 long_run_day: str = "sun", quality_per_week: Optional[int] = None,
+                                 max_long_km: float = 32,
                                  blocked_dates: str = "", overrides: str = "", plan_id: str = "",
                                  commit_days: int = plan_writes.COMMIT_DAYS_DEFAULT, course_id: str = "",
                                  accept_changes: str = "", distance_km: str = "", sport: str = "run",

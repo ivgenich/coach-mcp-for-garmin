@@ -73,6 +73,8 @@ def check_inputs(i: pe.PlanInputs) -> None:
     if combined(i):
         check_combined(i)
         return
+    if i.quality_given:
+        raise pe.PlanError(pe.TEXT_QUALITY_GIVEN)
     if i.tri_preset is not None or i.legs_m is not None or i.brick_day is not None:
         raise pe.PlanError(TEXT_TRI_ONLY)
     if i.sport == "swim":
@@ -1369,8 +1371,10 @@ def tri_preset_of(i: pe.PlanInputs, snap: pe.Snapshot) -> str:
 
 
 def _defaulted(i: pe.PlanInputs) -> Dict[str, bool]:
-    """Per sport: its quality input is the default (the coordinator's default then applies)."""
-    return {"run": i.quality_per_week == 2, "bike": i.bike_quality is None, "swim": i.swim_quality == 2}
+    """Per sport: its quality input is the default (the coordinator's default then applies). A run or swim count
+    the athlete gave (quality_given) is never the default, even when it equals the sport-alone default 2 (F5)."""
+    return {"run": "run" not in i.quality_given and i.quality_per_week == 2, "bike": i.bike_quality is None,
+            "swim": "swim" not in i.quality_given and i.swim_quality == 2}
 
 
 def resolved_quality(i: pe.PlanInputs, preset_name: Optional[str]) -> Dict[str, int]:
@@ -1458,6 +1462,9 @@ def check_combined(i: pe.PlanInputs) -> None:
                                  or i.max_long_ride_min is not None):
         raise pe.PlanError("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a plan that "
                            "schedules rides (plan_sports bike)")
+    given = i.quality_given
+    if len(set(given)) != len(given) or not set(given) <= {"run", "swim"} & set(sports):
+        raise pe.PlanError(pe.TEXT_QUALITY_GIVEN)
     if "swim" not in sports and i._swim_echo():
         raise pe.PlanError(pe.TEXT_SWIM_INPUTS)
     if i.sport == "tri":
@@ -3137,8 +3144,8 @@ def apply_overrides(mp: MultiPlan) -> None:
 # The variants: the goal +-5% (+-5 min for a half or a marathon run race, plan_engine.what_if_goal_delta) when the
 # race has a goal and its sport's planner reads it (a triathlon's goal_time shapes no session yet, so it has none),
 # and per scheduled sport one quality session a week fewer and one more (quality_per_week, bike_quality,
-# swim_quality: 0 to 2), left out when the quality the plan resolves does not change (an input equal to its default
-# takes the coordinator's default). Each is the whole plan built again with that one input changed; one the planner
+# swim_quality: 0 to 2), each a count the athlete gives (quality_given, so 2 is kept, F5), left out when the
+# quality the plan resolves does not change. Each is the whole plan built again with that one input changed; one the planner
 # refuses (PlanError) is left out. At most 2 + 2 x 3 builds (a triathlon builds in well under 0.1 s).
 
 QUALITY_FIELDS: Dict[str, str] = {"run": "quality_per_week", "bike": "bike_quality", "swim": "swim_quality"}
@@ -3161,9 +3168,12 @@ def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str
         for n in (quality[sport] - 1, quality[sport] + 1):
             if not 0 <= n <= 2:
                 continue
-            var = (dataclasses.replace(inputs, quality_per_week=n) if sport == "run" else
+            # the variant's count is one the athlete would give (quality_given): 2 is kept, not read as the
+            # default (F5)
+            given = tuple(sorted(set(inputs.quality_given) | {sport})) if sport != "bike" else inputs.quality_given
+            var = (dataclasses.replace(inputs, quality_per_week=n, quality_given=given) if sport == "run" else
                    dataclasses.replace(inputs, bike_quality=n) if sport == "bike" else
-                   dataclasses.replace(inputs, swim_quality=n))
+                   dataclasses.replace(inputs, swim_quality=n, quality_given=given))
             if resolved_quality(var, preset_name) != quality:
                 variants.append((f"{QUALITY_FIELDS[sport]}_{n}", var))
     base_ids = {w["id"] for w in base["warnings"]}

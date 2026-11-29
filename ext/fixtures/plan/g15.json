@@ -12850,6 +12850,44 @@
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
+     "bike": 1,
+     "run": 2,
+     "swim": 1
+    },
+    "variant": "quality_per_week_2",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": [
+     "volume_capped"
+    ]
+   },
+   {
+    "by_sport": {
+     "bike": {
+      "delta_peak": -15.0,
+      "delta_peak_long": 0.0,
+      "peak": 445,
+      "peak_long": 205,
+      "unit": "min"
+     },
+     "run": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 43.8,
+      "peak_long": 21.9,
+      "unit": "km"
+     },
+     "swim": {
+      "delta_peak": 0.0,
+      "delta_peak_long": 0.0,
+      "peak": 6200,
+      "peak_long": 2800,
+      "unit": "m"
+     }
+    },
+    "goal_time": null,
+    "invariants_ok": true,
+    "quality": {
      "bike": 0,
      "run": 1,
      "swim": 1

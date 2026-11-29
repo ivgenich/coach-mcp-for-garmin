@@ -289,7 +289,7 @@ class Accept(unittest.TestCase):
             plan_sports=("swim", "bike", "run"), bike_days=(0, 2, 5), long_ride_day=5, bike_quality=1,
             max_long_ride_min=240.0, swim_days=(0, 3), long_swim_day=3, swim_quality=1, max_long_swim_m=3000.0,
             swim_threshold_s=105.0, pool_length_m=22.86, tri_preset="70.3", legs_m=(1500.0, 40000.0, 10000.0),
-            brick_day=5)
+            brick_day=5, quality_given=("run", "swim"))
         default = pe.PlanInputs(race_date=dt.date(2000, 1, 1))
         for f in dataclasses.fields(pe.PlanInputs):
             self.assertIn(f.name, every, f"EVERY lacks the PlanInputs field {f.name}")
@@ -313,7 +313,8 @@ class Accept(unittest.TestCase):
                 self.assertEqual(pr.inputs_from_echo(stored), inputs)
                 self.assertEqual(pr.inputs_from_echo(stored).echo(), inputs.echo())
         import plan_tools as pt   # the review's repro: the stored triathlon inputs check again
-        for kw in (dict(tri_preset="olympic", brick_day="sat"), dict(legs="1.9,90,21.1", brick_day="sat")):
+        for kw in (dict(tri_preset="olympic", brick_day="sat"), dict(legs="1.9,90,21.1", brick_day="sat"),
+                   dict(tri_preset="70.3", quality_per_week=2, swim_quality="2")):   # F5: quality_given
             with self.subTest(**kw):
                 inputs = pt.plan_inputs(dt.date(2026, 11, 29), race_date="2027-06-14", sport="tri", **kw)
                 stored = pr.inputs_from_echo(json.loads(json.dumps(inputs.echo())))

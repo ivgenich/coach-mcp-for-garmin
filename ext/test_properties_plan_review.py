@@ -92,7 +92,8 @@ def plan_inputs(draw):
         pool_length_m=draw(st.sampled_from([None, 25.0, 50.0, 22.86])),
         tri_preset=draw(st.sampled_from([None, "sprint", "olympic", "70.3", "full"])) if not by_legs else None,
         legs_m=(draw(amount), draw(amount), draw(amount)) if by_legs else None,
-        brick_day=draw(st.none() | weekday) if sport == "tri" else None)
+        brick_day=draw(st.none() | weekday) if sport == "tri" else None,
+        quality_given=draw(st.sampled_from([(), ("run",), ("swim",), ("run", "swim")])))
 
 
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)

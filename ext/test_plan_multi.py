@@ -643,8 +643,11 @@ class MultisportWhatIf(unittest.TestCase):
     def test_a_triathlon_has_a_quality_variant_per_sport(self):
         plan = build("G13")
         names = [v["variant"] for v in plan["what_if"]]
-        # bike_quality_2 fits since the long run went to Sunday (plan_tri's long_pair): a second quality ride a week
-        self.assertEqual(names, ["quality_per_week_0", "bike_quality_0", "bike_quality_2", "swim_quality_0"])
+        # bike_quality_2 fits since the long run went to Sunday (plan_tri's long_pair): a second quality ride a week;
+        # quality_per_week_2 and swim_quality_2 are counts given (quality_given, F5), so they are kept and fit
+        self.assertEqual(names, ["quality_per_week_0", "quality_per_week_2", "bike_quality_0", "bike_quality_2",
+                                 "swim_quality_0", "swim_quality_2"])
+        self.assertEqual(plan["what_if"][1]["quality"], {"bike": 1, "run": 2, "swim": 1})
         for v in plan["what_if"]:
             self.assertTrue(v["invariants_ok"], v["variant"])
             self.assertEqual(set(v["by_sport"]), {"run", "bike", "swim"})
@@ -806,6 +809,40 @@ class ReviewRepros120(unittest.TestCase):
                                and w["detail"].startswith("this week ")]
                     self.assertTrue(dropped)
                     self.assertTrue(all(w["dates"] == [week["start"]] for w in dropped))
+
+    def test_a_quality_count_given_equal_to_the_default_is_kept(self):
+        # F5: quality_per_week 2 or swim_quality 2 given in a plan of several sports is kept (quality_given), never
+        # read as "not given" and stepped down to the coordinator's default (before: 1 a week, no warning of it)
+        case = GOLDEN["G13"]
+        given = dataclasses.replace(case["inputs"], quality_given=("run",))
+        self.assertEqual((pm._defaulted(case["inputs"])["run"], pm._defaulted(given)["run"]), (True, False))
+        plan = pe.build_plan(given, case["snapshot"], what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(plan["inputs"]["quality_given"], ["run"])
+
+        def quality_runs(p):
+            return sum(1 for s in sessions(p) if s.get("sport", "run") == "run" and s["role"] in ("threshold", "intervals"))
+
+        self.assertGreater(quality_runs(plan), quality_runs(build("G13", what_if_runs=False)))
+        # the review's 70.3: two quality swims do not fit, so the plan fails instead of quietly planning fewer
+        snap = pm.sample_snapshot(D(2026, 11, 25), [35, 38, 36, 40, 37, 39, 38, 40], [6] * 8, [6000] * 8)
+        tri = pe.PlanInputs(race_date=D(2027, 6, 27), sport="tri", race_distance="70.3", tri_preset="70.3",
+                            quality_given=("swim",))
+        with self.assertRaisesRegex(pe.PlanError, "no_week_layout"):
+            pe.build_plan(tri, snap, what_if_runs=False)
+        for bad in (dataclasses.replace(tri, quality_given=("bike",)), dataclasses.replace(tri, quality_given=("run", "run")),
+                    dataclasses.replace(RUN_BIKE, quality_given=("swim",)),
+                    pe.PlanInputs(race_date=D(2028, 4, 23), quality_given=("run",))):
+            with self.subTest(given=bad.quality_given, sports=bad.sports), \
+                    self.assertRaisesRegex(pe.PlanError, "quality_given is for a plan of several sports"):
+                pe.check_inputs(bad)
+        today = D(2026, 11, 25)
+        tools = pt.plan_inputs(today, "2027-06-27", sport="tri", tri_preset="70.3", quality_per_week=2, swim_quality="2")
+        self.assertEqual(tools.quality_given, ("run", "swim"))
+        self.assertEqual(tools.echo()["swim_quality"], 2)
+        self.assertEqual(pt.plan_inputs(today, "2027-06-27", sport="tri", tri_preset="70.3").quality_given, ())
+        # a plan of one sport is unchanged: 2 given is the default
+        self.assertEqual(pt.plan_inputs(today, "2027-06-27", quality_per_week=2), pt.plan_inputs(today, "2027-06-27"))
 
 
 if __name__ == "__main__":

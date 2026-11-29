@@ -420,7 +420,10 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   first, then their long sessions (warning `long_dropped`), and only then the race's own (below). The race's own
   sport takes the taper week's quality sessions as it would alone (every other week that is not a normal one
   plans at most one quality session per sport). A count the athlete gave never changes: if it does not fit, the
-  plan fails with `no_week_layout`.
+  plan fails with `no_week_layout`. That holds for a count equal to a sport-alone default too (1.2.0 review F5):
+  `quality_per_week=2` or `swim_quality=2` given to `plan_assess` or `plan_preview` is recorded in the inputs as
+  `quality_given` (the sports whose count was given, echoed only when not empty) and kept; before, it read as
+  "not given" and stepped down to the coordinator's default. A plan of one sport has no `quality_given`.
 - **Week layout** (`plan_tri.week_layout_candidates`, each week with the previous week's last-day hard sessions
   as fixed on day -1): the long ride first on Saturday (or `long_ride_day`, or `brick_day` in a brick week), then
   on any day; the brick on the long ride's day; the long run (Sunday first), the long swim, then the bike, run
@@ -553,9 +556,9 @@ applied edits are stored.
 **What-if in a plan of several sports** (1.2). The goal +-5% (+-5 minutes for a half or marathon run race) when
 the race has a goal and its sport's planner reads it: a triathlon's `goal_time` shapes no session yet, so a
 triathlon has no goal variants. Per scheduled sport one quality session a week fewer and one more
-(`quality_per_week_<n>`, `bike_quality_<n>`, `swim_quality_<n>`, 0 to 2), left out when the quality the plan
-resolves does not change (an input equal to its default takes the coordinator's default) or when no week layout
-fits it. Each variant: `variant`, `goal_time`, `quality` (per sport), `by_sport` (per sport `unit`, `peak`,
+(`quality_per_week_<n>`, `bike_quality_<n>`, `swim_quality_<n>`, 0 to 2), each a count given (`quality_given`,
+so `quality_per_week_2` and `swim_quality_2` plan two sessions, not the default), left out when the quality the
+plan resolves does not change or when no week layout fits it. Each variant: `variant`, `goal_time`, `quality` (per sport), `by_sport` (per sport `unit`, `peak`,
 `peak_long`, `delta_peak`, `delta_peak_long`), `verdict`, `warnings_added`, `warnings_removed`, `invariants_ok`.
 At most 2 + 3 x 2 rebuilds; a triathlon builds in well under a second (G16 with its variants: about 0.4 s on a
 laptop). `what_if` is not part of `content_hash`.
