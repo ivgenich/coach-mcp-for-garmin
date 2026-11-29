@@ -449,7 +449,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    built, so the next long run keeps its planned km (see [Overrides](#overrides)). A marathon or half plan
    needs long runs: `long_cap` fails when no normal week 21 or more days out has one while one of them had
    no blocked date, fixed session or B window and its long-run day was still to come (a plan built on its
-   long-run day plans nothing on today).
+   long-run day plans nothing on today), no fixed hard session or race next to every day its long run may go
+   on, and no full-distance triathlon under 10 days before it (rule 7 makes that long run easy).
 4. Quality by phase: threshold, intervals, marathon pace, with dose caps (threshold 10%, intervals 8%,
    marathon pace 20% of the week's km) and at least 80% of the week's time easy. A week with a quality session
    or a long run has an easy run (or strides run) when a run day is free and its target leaves the easy
