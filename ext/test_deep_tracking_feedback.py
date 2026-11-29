@@ -187,6 +187,25 @@ class Storage(Base):
                                     "pain_location", "sharp", "progression_hold", "note"})
         self.assertEqual((out["plan_id"], out["date"], out["role"]), (self.pid, "2026-12-01", "easy"))
 
+    def test_feedback_on_a_ride_a_swim_and_a_brick_run(self):
+        # v4 (step D): a multisport version's -bike, -swim and -brick sessions take feedback, with the ride and
+        # swim pain locations
+        b = body()
+        b["weeks"][0]["sessions"] += [
+            {"key": "20261201-bike", "date": day(1).isoformat(), "role": "long", "sport": "bike", "km": None,
+             "minutes": 150},
+            {"key": "20261201-brick", "date": day(1).isoformat(), "role": "easy", "km": 3.0, "minutes": 20},
+            {"key": "20261203-swim", "date": day(2).isoformat(), "role": "easy", "sport": "swim", "km": 2.0,
+             "minutes": 45}]
+        b["weeks"][0]["sessions"] = [s for s in b["weeks"][0]["sessions"] if s["key"] != "20261202-run"]
+        self.store.save_preview(self.fp, self.pid, RACE, 4, {}, b, hashlib.sha256(b"multi").hexdigest())
+        for key, loc in (("20261201-bike", "neck"), ("20261201-brick", "calf"), ("20261203-swim", "shoulder")):
+            with self.subTest(key=key):
+                out = self.ok(workout_key=key, pain=2, pain_location=loc)
+                self.assertEqual((out["workout_key"], out["pain_location"]), (key, loc))
+        self.assertEqual({f["workout_key"] for f in self.store.feedback(self.pid)},
+                         {"20261201-bike", "20261201-brick", "20261203-swim"})
+
     def test_unknown_key_and_session_dates(self):
         self.assertIn("not a session of the plan", self.refused(workout_key="20310118-run"))
         self.assertTrue(self.ok(workout_key="20261203-run")["stored"])                # tomorrow

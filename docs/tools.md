@@ -102,6 +102,11 @@ change Garmin data, annotated as writes (`readOnlyHint` false), so a client can 
   gives a cancel token; with the token, deletes them. Today's and past workouts, workouts linked to an activity
   and any workout the server did not write (a coach's, another app's) are kept.
 
+For a multisport plan (1.2.0), `plan_commit`, `plan_apply_changes` and `plan_cancel` handle runs, rides, swims and
+brick runs the same way. A day with two sessions is written swim first, then ride, then brick run. Only the sports
+the plan schedules (`plan_sports`) are written. Another app's workout blocks a session only when it is the same
+sport.
+
 Both run only for a sign-in where you ticked "Also allow this app to change my Garmin calendar" on the consent
 page (the `plan:write` scope; older sign-ins keep read access), never for the static bearer token. Where the
 client supports it, the server asks you yes or no before each write; no answer within 3 minutes writes nothing.

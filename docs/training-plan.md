@@ -64,7 +64,7 @@ with `key`, `date`, `role`, `km`, `pace` and a `structure` text), `warnings` (id
 
 A session's `key` is the day the plan placed it and its slot: `YYYYMMDD-run` for a run, `YYYYMMDD-race` for the
 A race and `YYYYMMDD-b` for a B race (`20261206-run`); rules v4 reserve `-bike`, `-swim` and `-brick` for the
-multisport plans of later steps. A plan has at most one session a day, so the key is unique,
+multisport plans of later steps. A run plan has at most one session a day (a multisport day one per slot), so the key is unique,
 and it does not depend on the day the plan is built: `plan_preview` rebuilds the plan with today's numbers each
 time, and the same planned session keeps its key, so what is stored by key (the Garmin workouts `plan_commit`
 wrote, the tracking links, feedback, review changes) still names the same session. When the session of a day
@@ -73,6 +73,15 @@ moves a session (`move`, `swap`, `long_run_day`) keeps its key, the day it was p
 row is kept as `<key>~<hash8>` (or `~<hash8>-<n>`) until it is deleted from Garmin; the tools take only session
 keys. Every key is checked (`plan_store.key_ok`: the shape and a real date) where it comes in: `log_feedback`,
 `overrides`, the stored rows and links, and the argument check before a tool runs.
+
+Multisport plans (rules v4, 1.2.0) use all six slots: `-run`, `-race`, `-b`, `-bike` (a ride), `-swim` (a swim)
+and `-brick` (the run off the bike, the same day as its ride). A session's sport is its `sport` field (written only
+when it is not a run), else its key's slot. A day then holds at most one session per slot, at most one run (`-run`
+and `-brick` together) and at most two sessions, counted by the day in the key. `plan_store.check_day_sessions` refuses any version body that
+breaks this before it is stored (`plan_preview` answers "not stored: a day holds too many sessions (...)"), and
+`plan_writes.commit_ops` checks it again before it builds ops. The sport comes from the key, so there is no
+migration 005. `log_feedback` takes `-bike`, `-swim` and `-brick` keys like any run, with the ride and swim pain
+locations (`shoulder`, `neck`, `elbow`, `wrist`, `upper_back`).
 
 Plans stored before the date keys carry week-numbered keys (`w03-long`, `w00-e1`, `w05-race`, `w04-b`; a
 retired row `w03-long~<hash8>`). Migration `004_date_session_keys.sql` turns each into the date key of its
@@ -883,6 +892,19 @@ writes (scope `plan:write`; the static `MCP_BEARER_TOKEN` never may):
    session key or one day twice fails `one_run_per_day` (checked again on the version as stored, the kept
    days included), so it gets no token. Stored rows are matched to sessions by key ([Session keys](#session-keys)). No
    token while an invariant fails, nor when there is nothing to write.
+
+   Multisport plans (v4): every sport goes through one workout builder (`plan_dto.workout_dto`), using the Garmin
+   facts below (a ride is sport 2 with % FTP `power.zone` or an HR zone; a swim is sport 4 with its pool length at
+   the workout level and `strokeType` free). On a day with two sessions, the ops create them in a fixed order: the
+   swim, then the ride, then the brick run (or the day's run). Each workout is uploaded and scheduled before the
+   next. A brick is two workouts: the ride (`-bike`) and a running workout named "Coach Brick run" (`-brick`).
+   Only the sports the plan schedules are written: `plan_sports`, else the race's sport, and all three for a
+   triathlon. A sport left to the calendar (for example swims from TrainingPeaks with `plan_sports=run,bike`) is
+   never written. If a later version drops a sport, its future workouts are deleted like any session that left
+   the plan. A conflict is judged against the session's own sport: another app's run on the day blocks the run or
+   brick run, another ride blocks the ride, another swim blocks the swim. A workout of another sport on that day
+   does not block it. Replacing, unscheduling, deleting, `plan_cancel` and `plan_apply_changes` handle every slot
+   the same way.
 2. `plan_commit(plan_id, commit_token)`: when the client declares MCP form elicitation, the user confirms a
    summary the server builds (the workouts to add and those to remove, each with dates and roles) by
    choosing one of two fixed labels ("Add them" / "Don't add"; "Remove them" / "Don't remove"; "Make these
