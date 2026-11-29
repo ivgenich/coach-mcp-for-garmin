@@ -124,7 +124,7 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   sessions that week (`swim`, `bike`, `run`; `tri` for a triathlon race), and the text names the done
   sessions per sport. A plan of one sport answers as before ([Weekly status](docs/weekly-status.md)).
 - Garmin writes for multisport plans: `plan_commit`, `plan_apply_changes` and `plan_cancel` write rides
-  (cycling, % FTP targets), swims (pool length, freestyle) and brick runs (a running workout "Brick run" after
+  (cycling, % FTP targets), swims (pool length, freestyle) and brick runs (a running workout "Coach Brick run" after
   its day's ride) through one workout path. A day's sessions are written swim, then ride, then run; only the
   sports the plan schedules (`plan_sports`; all three for a triathlon) are written, and another app's workout
   blocks a session only when it is the same sport. A plan body with more than two sessions on a day, two runs on
