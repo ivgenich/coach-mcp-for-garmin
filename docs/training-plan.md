@@ -309,7 +309,7 @@ byte for byte the same).
 - **Hard days (D5).** A threshold, interval or long swim is never on the day before or after another hard or
   long swim: the plan's, a hard swim on the calendar, the A race. Runs and rides do not count against swims.
 - **Load cap (rule 12).** A planned swim's load is its minutes (from the threshold pace, else the recent mean
-  swim speed) x the swim load per minute from the activity list (else the all-sport rate, warning
+  swim speed, else an assumed 2:23/100 m, named in the assumption `swim_speed_assumed`) x the swim load per minute from the activity list (else the all-sport rate, warning
   `load_rate_fallback`). The cap works as the run's: cuts take an easy swim shorter (not under 1500 m), a quality
   swim's easy part or one rep, the long swim, then drop an easy swim; never the week under 0.6 x its target. The
   cuts give `from_m` and `to_m`.
@@ -434,8 +434,12 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   shortest race: a swim leg under 400 m as 400 m, a bike leg under 20 km as 20 km, a run leg under 3 km as 3 km
   (the race session keeps the legs given).
 - **Race-time estimate** (assumption `race_estimate`, with the minutes): each leg at the athlete's recent swim
-  pace, ride speed and run speed, plus transitions. A missing value takes a fallback the assumption names: swim
-  2:10 per 100 m, bike 28.8 km/h, run 5:45 per km, transitions 5 minutes.
+  pace, ride speed and run speed, plus transitions. A missing value takes a fallback: swim 2:10 per 100 m, bike
+  28.8 km/h, run 5:45 per km, transitions 5 minutes. The assumption names every speed it used and where it came
+  from ("the race takes about 1:33:11: swim 2:00/100 m, bike 27.0 km/h and run 5:45/km from the recent
+  activities; transitions 5 min assumed"; before the 1.2.0 app test it said "with assumed speeds (transitions 5
+  min)" and named no speed). Brick runs whose km come from the fallback jog pace (no lactate threshold speed,
+  so no easy band) add the assumption `brick_pace_assumed` with that pace (6:40/km).
 - **Weeks.** One week grid for every sport (the run plan's weeks, phases, deloads, taper and race week). Each
   sport's weekly volume follows its own planner (runs in km, rides in minutes, swims in metres) through the
   shared weekly-volume chain (`plan_engine.assign_targets_for`): its growth, deloads, taper and long-session

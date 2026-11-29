@@ -65,7 +65,7 @@
   },
   "assumptions": [
    {
-    "detail": "the race takes about 1:33:11 with assumed speeds (transitions 5 min)",
+    "detail": "the race takes about 1:33:11: swim 2:00/100 m, bike 27.0 km/h and run 5:45/km from the recent activities; transitions 5 min assumed",
     "id": "race_estimate",
     "minutes": 93
    },

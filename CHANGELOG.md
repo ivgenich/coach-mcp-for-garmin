@@ -296,6 +296,11 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
     12.3 km "around a B race". That was the bike race's rule 7 (5-13 days before it), as documented: a swim B
     race shapes no run. The run's `b_race_capped` warning now names the B race and how ("13 days before the bike
     B race on 2027-02-13"). G1, G7 and G16 change only in that text.
+  - The speeds a plan assumed were not named: a triathlon's `race_estimate` said "with assumed speeds
+    (transitions 5 min)" and named neither the recorded speeds it used nor, beside a fallback, the others. It now
+    names every speed and its source (recent activities or assumed). A swim plan with no threshold and no
+    recorded swim time (minutes at an assumed 2:23/100 m) has the assumption `swim_speed_assumed`, and brick runs
+    measured at the fallback jog pace `brick_pace_assumed`. G13-G16 change only in the `race_estimate` text.
 
 ## [1.1.3] - 2026-11-29
 

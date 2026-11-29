@@ -1064,8 +1064,13 @@ def setup_of(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any],
                 f"fastest paces x {e['factor']}); give swim_threshold to override it")})
         else:
             missing.append("swim_threshold")
+    mean = mean_speed(snap)
+    if threshold is None and mean is None:   # 1.2.0 app test: a fallback speed is named in the assumptions
+        assumptions.append({"id": "swim_speed_assumed", "detail": (
+            f"swim minutes (and their load) at {pace_text(float(swim_rules(rules)['fallback_speed_mps']))}/100 m, an "
+            f"assumed pace: no swim threshold and no recorded swim with a time; give swim_threshold to set it")})
     goal = float(inputs.race_m) / inputs.goal_time_s if inputs.goal_time_s else None
-    return SwimSetup(float(pool), threshold, source, mean_speed(snap), goal)
+    return SwimSetup(float(pool), threshold, source, mean, goal)
 
 
 def long_limit(ctx: pe.Context, start: _Start) -> Callable[[pe.Week, float, float], float]:

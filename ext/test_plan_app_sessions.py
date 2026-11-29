@@ -14,6 +14,8 @@ kept as a regression test. Standard library only; fictional numbers.
 6. A 10K plan with a bike B race (13 Feb) and a swim B race (31 Jan) held its long runs of 31 Jan and 7 Feb
    "around a B race": the bike race's rule 7 (5-13 days before it), correct, since a swim B race shapes no run
    (D5); the warning now names the B race it holds the long run for.
+7. The speeds a plan assumed were not named in its assumptions (a sprint's race estimate said "with assumed
+   speeds (transitions 5 min)").
 """
 
 from __future__ import annotations
@@ -233,6 +235,37 @@ class BRaceCapNamesItsRace(unittest.TestCase):
         self.assertIn("b_race_other_sport", [w["id"] for w in alone["warnings"]])
         self.assertEqual([(s["date"], s["km"]) for s in _long_runs(alone)],
                          [(s["date"], s["km"]) for s in _long_runs(none)])
+
+
+def _assumption(plan, name):
+    return next((a["detail"] for a in plan["assumptions"] if a["id"] == name), None)
+
+
+class AssumedSpeedsAreNamed(unittest.TestCase):
+    def test_the_race_estimate_names_every_speed_and_its_source(self):
+        case = MULTI["G13"]
+        plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+        self.assertEqual(_assumption(plan, "race_estimate"),
+                         "the race takes about 1:33:11: swim 2:00/100 m, bike 27.0 km/h and run 5:45/km from the "
+                         "recent activities; transitions 5 min assumed")
+        self.assertIsNone(_assumption(plan, "brick_pace_assumed"))
+        self.assertIsNone(_assumption(plan, "swim_speed_assumed"))
+
+    def test_fallback_speeds_are_named(self):
+        case = MULTI["G13"]
+        bare = dataclasses.replace(case["snapshot"], activity_load=(), swims=(), lt_speed_mps=None)
+        plan = pe.build_plan(case["inputs"], bare, what_if_runs=False)
+        self.assertEqual(_assumption(plan, "race_estimate"),
+                         "the race takes about 1:31:40: swim 2:10/100 m, bike 28.8 km/h and run 5:45/km assumed, with "
+                         "no recorded activity of the sport; transitions 5 min assumed")
+        self.assertIn("2:23/100 m, an assumed pace", _assumption(plan, "swim_speed_assumed"))
+        self.assertIn("6:40/km, an assumed pace", _assumption(plan, "brick_pace_assumed"))
+
+    def test_a_mixed_estimate_names_both(self):
+        est = plan_tri.race_estimate(plan_tri.preset("olympic").legs, 110.0, None, pe.MetersPerSecond(1000.0 / 300))
+        self.assertEqual(plan_tri.estimate_text(plan_tri.preset("olympic").legs, est),
+                         "the race takes about 2:45:50: swim 1:50/100 m and run 5:00/km from the recent activities; "
+                         "bike 28.8 km/h assumed, with no recorded activity of the sport; transitions 5 min assumed")
 
 
 if __name__ == "__main__":

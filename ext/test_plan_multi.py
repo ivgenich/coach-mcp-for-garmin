@@ -183,7 +183,7 @@ class GoldenMultisportPlans(unittest.TestCase):
         snap = dataclasses.replace(GOLDEN["G13"]["snapshot"], activity_load=(), swims=())
         bare = pe.build_plan(GOLDEN["G13"]["inputs"], snap, what_if_runs=False)
         text = next(a for a in bare["assumptions"] if a["id"] == "race_estimate")["detail"]
-        self.assertIn("assumed speeds", text)
+        self.assertIn("swim 2:10/100 m, bike 28.8 km/h and run 5:45/km assumed", text)
 
 
 class Inputs(unittest.TestCase):
