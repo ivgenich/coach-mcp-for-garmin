@@ -939,8 +939,9 @@ value (its new problems) and the limit. Problems are compared, not rules: a rule
 (on a rebuild, one the kept days break) never hides a new break of it, so no stored version fails its
 invariants because of an applied edit. A refused edit
 is never stored: the stored version's inputs, `content_hash` and body keep only the edits that applied. When
-every edit for a stored `plan_id` is refused, no new version is stored and the answer (`kind`
-`plan_overrides`) names the current version with `stored.changed` false. Name a session by its `date` where
+every edit for a stored `plan_id` is refused and the call changes no other input, no new version is stored and
+the answer (`kind` `plan_overrides`) names the current version with `stored.changed` false; other inputs the
+call changes (a new B race, days, a goal) still make a new version, with the refused edits listed (1.2). Name a session by its `date` where
 the edit takes one.
 
 The reduce-only edits (`rest`, `easy`, `cap_km`, `cap_long`, `cap_week_km`) are never refused for the long-run

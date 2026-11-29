@@ -303,6 +303,20 @@ class Preview(Base):
         self.assertEqual(row["current_version"], 1)
         self.assertEqual(row["version_row"]["inputs"]["overrides"], [])
 
+    def test_every_edit_refused_still_applies_the_calls_other_inputs(self):
+        # app test 6.3: with every override refused, a new B race given in the same call was dropped (the stored
+        # version came back unchanged); the call's other inputs now make a new version, the edit is reported
+        first = json.loads(self.preview())
+        pid = first["stored"]["plan_id"]
+        b_races = ARGS["b_races"] + ",2028-02-05:run"
+        out = json.loads(self.preview(plan_id=pid, b_races=b_races,
+                                      overrides=json.dumps([{"kind": "rest", "date": RACE}])))
+        self.assertEqual(out["stored"], {"plan_id": pid, "version": 2, "changed": True})
+        self.assertEqual([r["rule"] for r in out["overrides"]["refused"]], ["race_day"])
+        self.assertIn({"date": "2028-02-05", "kind": "run"}, out["inputs"]["b_races"])
+        self.assertEqual(out["inputs"]["overrides"], [])
+        self.assertEqual(self._version_row(pid)["version_row"]["inputs"]["b_races"], out["inputs"]["b_races"])
+
     def test_only_the_applied_overrides_are_stored(self):
         first = json.loads(self.preview())
         pid = first["stored"]["plan_id"]

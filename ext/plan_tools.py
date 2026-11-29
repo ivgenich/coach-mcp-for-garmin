@@ -100,7 +100,8 @@ _CRITIC = (
     "within its week, make a day a rest day, make a session easy, cap a week's km, shorten one long run "
     "(cap_long) or move a week's long run. No edit can add load; the server refuses any edit that breaks a rule "
     "and says which (overrides.refused, with the rule, the value and the limit). A refused edit is not stored, "
-    "and when no edit applies to a stored plan_id no new version is stored. Report refused edits; do not work "
+    "and when no edit applies to a stored plan_id and nothing else changed no new version is stored. Report "
+    "refused edits; do not work "
     "around them.")
 _ARGS = (
     "Arguments: race_date YYYY-MM-DD (required); sport run (default), bike or swim; race_distance 5k, 10k, half, "
@@ -1133,6 +1134,12 @@ def _sources(failed: Sequence[str]) -> Dict[str, Any]:
     return {"sources_failed": list(failed)}
 
 
+def _without_overrides(echo: Mapping[str, Any]) -> Dict[str, Any]:
+    """A plan's inputs echo without its overrides and the review's slower bands (no tool argument sets those):
+    whether a call changes anything but its edits."""
+    return {k: v for k, v in echo.items() if k not in ("overrides", "easy_band_slowdown")}
+
+
 def _store_error_text(store: Any) -> str:
     try:
         return TEXT_DB if store.ready() else TEXT_STARTING
@@ -1194,11 +1201,13 @@ class PlanService:
                 # A refused edit is never stored: the version keeps only the edits that applied (its inputs and
                 # content_hash), and with none applied to a stored plan no new version is made.
                 kept = tuple(plan["_check"]["ctx"].applied_overrides)
+                inputs = dataclasses.replace(inputs, overrides=kept)
                 if pid is not None and not kept:
-                    same = await asyncio.to_thread(self._unchanged, pid, profile, refused)
+                    # only when the call changes nothing else: new B races, days or a goal in the same call
+                    # still make a new version (app test 6.3)
+                    same = await asyncio.to_thread(self._unchanged, pid, profile, refused, inputs)
                     if same is not None:
                         return sc.compact_json(same)
-                inputs = dataclasses.replace(inputs, overrides=kept)
                 plan = build_rebuilt(inputs, snap, prior)
                 plan["overrides"]["refused"] = refused + plan["overrides"]["refused"]
         except pe.PlanError as exc:
@@ -1322,9 +1331,12 @@ class PlanService:
             log.warning("plans: no commit token (%s)", type(exc).__name__)
             return {"token": None, "why": "the plan database did not answer"}
 
-    def _unchanged(self, pid: str, profile: Optional[str], refused: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    def _unchanged(self, pid: str, profile: Optional[str], refused: List[Dict[str, Any]],
+                   inputs: pe.PlanInputs) -> Optional[Dict[str, Any]]:
         """Every override refused for a stored plan: its current version, unchanged (no new version), or None
-        when that plan cannot be read (the preview then answers as usual and says why it was not stored)."""
+        when that plan cannot be read (the preview then answers as usual and says why it was not stored), or
+        when the call's other inputs (`inputs` without the refused edits) differ from the current version's:
+        those still apply (1.2, app test 6.3: a new B race given with a refused edit was dropped)."""
         if profile is None:
             return None
         try:
@@ -1334,6 +1346,9 @@ class PlanService:
             log.warning("plans: the stored plan could not be read (%s)", type(exc).__name__)
             return None
         if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
+            return None
+        stored = row["version_row"].get("inputs")
+        if not isinstance(stored, dict) or _without_overrides(stored) != _without_overrides(inputs.echo()):
             return None
         version = row["current_version"]
         return {"kind": "plan_overrides", "plan_id": pid, "version": version,
