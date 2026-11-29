@@ -459,6 +459,12 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         swim["swim_threshold_s"] = float(echo["swim_threshold_s"])
     if echo.get("pool_length_m") is not None:
         swim["pool_length_m"] = float(echo["pool_length_m"])
+    # v4 (step D): the triathlon inputs, each echoed only when given
+    legs = echo.get("legs_m")
+    tri: Dict[str, Any] = {
+        "tri_preset": str(echo["tri_preset"]) if echo.get("tri_preset") is not None else None,
+        "legs_m": (float(legs[0]), float(legs[1]), float(legs[2])) if legs is not None else None,
+        "brick_day": pe.WEEKDAYS.index(str(echo["brick_day"])) if echo.get("brick_day") is not None else None}
     return pe.PlanInputs(
         race_date=dt.date.fromisoformat(str(echo["race_date"])), race_distance=str(echo["race_distance"]),
         goal_time_s=int(goal) if goal is not None else None,
@@ -478,7 +484,7 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         long_ride_day=pe.WEEKDAYS.index(str(echo["long_ride_day"])) if echo.get("long_ride_day") else None,
         bike_quality=int(echo["bike_quality"]) if echo.get("bike_quality") is not None else None,
         max_long_ride_min=float(echo["max_long_ride_min"]) if echo.get("max_long_ride_min") is not None else None,
-        **swim)
+        **swim, **tri)
 
 
 def _weeks(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:
