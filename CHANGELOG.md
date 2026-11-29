@@ -136,6 +136,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 - `plan_review_week` no longer answers `run_only: true` for a bike or swim plan: it answers that plan's
   review. A run-only plan's review is unchanged.
+- `plan_assess` and `plan_preview`: `feasibility.corrected_goal` and `corrected_goal_s` are null unless a goal
+  time was given and is out of reach (`goal_vs_threshold`, `goal_vs_prediction` or `goal_unrealistic` failed).
+  Before, they always carried the slower of Garmin's prediction and the threshold time, also with no goal, which
+  read as a correction of a goal nobody set. `plan_assess` still gives Garmin's `prediction`; the plan's paces
+  are unchanged.
+- `plan_get`: when the stored plan says `rules_changed`, `stored.server_rules_version` gives the server's rules
+  version beside the stored `rules_version`, and the note names both. `plan_get` with no `plan_id` answers the
+  active plan, else the draft previewed most recently (as before; the docs now say so).
 - Docker: `scripts/setup.sh` never rewrites a `COMPOSE_FILE` line of your own in `.env` (one it did
   not write, such as `compose.yaml:compose.caddy.yaml:compose.override.yaml`). When a choice needs
   another line, it stops, changes nothing and prints the line to use. Before, switching to a domain
@@ -338,6 +346,18 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     long run did before. The ride's `b_race_capped` now names the B race and how, like the run's ("8 days
     before the olympic triathlon B race on 2028-04-23", "the first long ride after the ..."), and so do the
     texts for a long ride too soon after a B race and for the window's easy rides. G16 changes only in that text.
+- From the Claude app test of the 1.2.0 release candidate (plan tools):
+  - A ride's or a swim's override (`cap_long` in `minutes`, or with `"sport": "bike"`, or in `m`) was refused
+    before it reached `plan_preview`, by the server's argument check that still knew only the run's fields,
+    with "check the arguments against the tool description". These edits now reach `plan_preview`.
+  - Every refused argument of a plan tool now names the argument and the rule (a bad override gets the words
+    `plan_preview` itself would use), not the generic "check the arguments against the tool description".
+  - `plan_preview(plan_id=...)` whose every override was refused dropped the call's other new inputs (a new B
+    race, say) and answered the stored version. It now builds a new version from those inputs and lists the
+    refused edits; only a call that changes nothing else answers the stored version.
+  - A bike, swim or multisport plan's `what_if` left in variants that were the base plan again (every delta 0,
+    the same sessions, verdict and warnings): they are now left out. A variant that changes sessions but not the
+    volume keeps its zero deltas. The run plan's `what_if` is unchanged.
 - From the release review of the app-test fixes:
   - One blocked date on a triathlon's run or bike quality day made the plan fail `quality_said` (no commit
     token): the week layout did not know the blocked dates, and the sport's planner left the session out with no
