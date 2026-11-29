@@ -1,0 +1,53 @@
+{
+ "_note": "Fully synthetic values in the shape spike S1 (2026-11-27) posted to Garmin's workout-service/workout as a raw POST and read back unchanged: a 25 m pool swim of 1300 m (no names or personal ids). sportType 4 swimming (garminconnect 0.3.2's 3 is wrong); poolLength and poolLengthUnit at the workout level were kept (the segment's poolLength read back null, so both are sent and the workout's is relied on); estimatedDistanceInMeters equals the sum of the distance steps (200 + 8 x 100 + 4 x 50 + 100 = 1300); distance steps end on conditionTypeId 3 in metres; strokeType 6 free on the swim steps; rest steps (stepTypeId 5) ending on time (20 s) and on the lap button (conditionTypeId 1, null value) were both kept; the pace.zone target (6) carries m/s with the slower speed in targetValueOne; RepeatGroupDTO kept. How the watch shows it was not checked (unverified).",
+ "answer": {
+  "workoutName": "Synthetic Pool Swim",
+  "sportType": {"sportTypeId": 4, "sportTypeKey": "swimming"},
+  "estimatedDistanceInMeters": 1300.0,
+  "poolLength": 25.0,
+  "poolLengthUnit": {"unitId": 1, "unitKey": "meter", "factor": 100.0},
+  "workoutSegments": [
+   {
+    "segmentOrder": 1,
+    "sportType": {"sportTypeId": 4, "sportTypeKey": "swimming"},
+    "poolLength": null,
+    "poolLengthUnit": {"unitId": 1, "unitKey": "meter", "factor": 100.0},
+    "workoutSteps": [
+     {"type": "ExecutableStepDTO", "stepOrder": 1, "stepType": {"stepTypeId": 1, "stepTypeKey": "warmup"},
+      "endCondition": {"conditionTypeId": 3, "conditionTypeKey": "distance"}, "endConditionValue": 200.0,
+      "targetType": {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target"},
+      "strokeType": {"strokeTypeId": 6, "strokeTypeKey": "free"}},
+     {"type": "RepeatGroupDTO", "stepOrder": 2, "stepType": {"stepTypeId": 6, "stepTypeKey": "repeat"},
+      "numberOfIterations": 8, "smartRepeat": false,
+      "endCondition": {"conditionTypeId": 7, "conditionTypeKey": "iterations"}, "endConditionValue": 8.0,
+      "workoutSteps": [
+       {"type": "ExecutableStepDTO", "stepOrder": 3, "stepType": {"stepTypeId": 3, "stepTypeKey": "interval"},
+        "endCondition": {"conditionTypeId": 3, "conditionTypeKey": "distance"}, "endConditionValue": 100.0,
+        "targetType": {"workoutTargetTypeId": 6, "workoutTargetTypeKey": "pace.zone"},
+        "targetValueOne": 0.95, "targetValueTwo": 1.02,
+        "strokeType": {"strokeTypeId": 6, "strokeTypeKey": "free"}},
+       {"type": "ExecutableStepDTO", "stepOrder": 4, "stepType": {"stepTypeId": 5, "stepTypeKey": "rest"},
+        "endCondition": {"conditionTypeId": 2, "conditionTypeKey": "time"}, "endConditionValue": 20.0,
+        "targetType": {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target"}}
+      ]},
+     {"type": "RepeatGroupDTO", "stepOrder": 5, "stepType": {"stepTypeId": 6, "stepTypeKey": "repeat"},
+      "numberOfIterations": 4, "smartRepeat": false,
+      "endCondition": {"conditionTypeId": 7, "conditionTypeKey": "iterations"}, "endConditionValue": 4.0,
+      "workoutSteps": [
+       {"type": "ExecutableStepDTO", "stepOrder": 6, "stepType": {"stepTypeId": 3, "stepTypeKey": "interval"},
+        "endCondition": {"conditionTypeId": 3, "conditionTypeKey": "distance"}, "endConditionValue": 50.0,
+        "targetType": {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target"},
+        "strokeType": {"strokeTypeId": 6, "strokeTypeKey": "free"}},
+       {"type": "ExecutableStepDTO", "stepOrder": 7, "stepType": {"stepTypeId": 5, "stepTypeKey": "rest"},
+        "endCondition": {"conditionTypeId": 1, "conditionTypeKey": "lap.button"}, "endConditionValue": null,
+        "targetType": {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target"}}
+      ]},
+     {"type": "ExecutableStepDTO", "stepOrder": 8, "stepType": {"stepTypeId": 2, "stepTypeKey": "cooldown"},
+      "endCondition": {"conditionTypeId": 3, "conditionTypeKey": "distance"}, "endConditionValue": 100.0,
+      "targetType": {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target"},
+      "strokeType": {"strokeTypeId": 6, "strokeTypeKey": "free"}}
+    ]
+   }
+  ]
+ }
+}

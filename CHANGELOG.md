@@ -36,6 +36,16 @@ marathon or half plan built again has the same weeks as under rules 3 (only `rul
   ([A bike A race](docs/training-plan.md#a-bike-a-race)). Garmin facts from spike S1 (cycling workouts, % FTP
   targets kept exactly, absolute watts never written). Golden plans G9 and G10, bike property tests, eval cases
   L23-L24.
+- Swim plans: `sport` `swim` plans a swim A race of 0.4 to 10 km in a pool or open water, in metres a
+  week from the recorded swims (a new swimmer starts at 2000 m and grows 500 m a week), with long swims up to the
+  race x 1.1 (at most 4200 m), easy, technique, threshold (8-15 x 100) and interval (8-12 x 50/100) swims, a
+  threshold pace estimated from the recent pool swims or given as `swim_threshold`, sets in yards for a 25 yd
+  pool, hard swims spaced only against swims, the load cap at the swim load rate and the swim invariants
+  ([A swim A race](docs/training-plan.md#a-swim-a-race)). Each swim is Garmin workout JSON in the shape
+  spike S1 verified (sport 4, pool length, freestyle, rests). `plan_assess` and `plan_preview` take `sport`,
+  `swim_days`, `long_swim_day`, `swim_quality`, `max_long_swim_m`, `swim_threshold` and `pool_length`. Golden
+  plans G11 (3.8 km, 25 m pool) and G12 (1.5 km, 25 yd pool, no threshold); swim property tests; eval cases
+  L25-L26.
 - The shared pieces the bike, swim and triathlon plans build on: `ext/plan_sports.py` (a sport registry),
   a `sport` on each planned session (written only when it is not a run) and the session-key slots
   `-bike`, `-swim` and `-brick` (stored rows need no migration).

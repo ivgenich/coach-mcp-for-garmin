@@ -201,6 +201,69 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
 Not in this step: a run or swim scheduled beside the rides (`plan_sports` with more than one sport), B races
 and overrides in a bike plan, what-if variants, and the watch's display of a % FTP step (unverified).
 
+### A swim A race
+
+A plan for a swim A race (`sport` `swim`, step C of 1.2.0) schedules swims only, in a pool or open water:
+`distance_km` from 0.4 to 10 (`3.8`, `1500m` and `3.8km` are read alike), with `race_distance` left out or
+`custom` (the plan echoes `custom` and `distance_m`). `ext/plan_swim.py` holds the rules (`SWIM_RULES`); `plan_multi.build_multi` hands the plan there, and the
+answer has the run plan's shape with metres in place of km. A run plan is unchanged by the swim inputs (G1-G8 are
+byte for byte the same).
+
+- **Weeks.** The weeks, phases, deloads, B weeks, taper and race week are the run plan's, with its growth (8% a
+  week), deload (x0.78), taper (x0.70) and race-week (x0.45, pro rata) factors. Volume is metres a week, from
+  every recorded swim of the last 4 full weeks (pool and open water). A swimmer under 2000 m a week starts at
+  2000 m and grows by 500 m a week (warning `sport_new`). Peak ceiling: the larger of 1.3 x the biggest week of
+  the last 8 and the start + 6 km, at most 4 x the race distance (warning `peak_capped`). Each week's answer
+  carries `sports.swim` (`unit`, `target`, `planned`, `long`); its `target_km` and `planned_km` stay 0.
+- **Long swim.** One continuous swim on `long_swim_day` (default Sunday; another swim day when it is not one).
+  In a normal week at most the larger of 0.40 x the week and the longest swim of the last 8 weeks, the last
+  normal week's long swim + 400 m, the race distance x 1.1, 4200 m and `max_long_swim_m` (1500-4200); never under
+  1500 m (a smaller week has none). Within 14 days of the race no long swim above 0.80 x the peak one.
+- **Pool.** `pool_length` is `25m`, `50m` or `25yd`; the default is the most common pool length of the recent
+  pool swims, else 25 m (assumption `pool_length`). A 25 yd pool's sets are in yards (`structure` says `yd`) and
+  each step's `distance_m` is metres, a multiple of 22.86 m per 25 yd, as Garmin takes them (step `distance_yd`
+  too).
+- **Sessions** (`swim_days`, default Tuesday, Thursday, Saturday and Sunday minus the rest days; `swim_quality`
+  0-2 quality swims a week, default 2). Every swim is at least 1200 m with a warm-up and a cool-down:
+
+  | Role | Set | Pace target | RPE |
+  |---|---|---|---|
+  | easy | 4-8 x 200 (x 400 in a big week), 15 s rest | none | 3-4 |
+  | technique | 4-8 x 50 drill, then 100s easy, 15 s rest | none | 3-4 |
+  | threshold | 8-15 x 100 at the threshold pace (0.98-1.02 x threshold speed), 15 s rest (10 s from 11 reps) | yes | 7 |
+  | intervals | 8-12 x 100 (x 50 in a small week) at 1.03-1.08 x threshold speed, 20 s rest | yes | 8 |
+  | long | continuous, 1.5 km up to the race x 1.1 | none | 4-5 |
+
+  Quality kinds: base technique + threshold; build and peak threshold + intervals; taper week a short threshold
+  set; race week a short interval set (8 x 50), the last at least 2 days before the race. A deload keeps the
+  first kind, a B week none. Dose caps: threshold work at most 18% and interval work 10% of the week's metres,
+  easy swimming at least 70%. A set that does not fit falls back to technique or easy (warning
+  `swim_quality_downgraded`); a long swim or quality swim with no open day is dropped with a warning
+  (`long_swim_dropped`, `swim_quality_dropped`). Paces are given per 100 m (`pace_100m`, `/100 m` in the
+  structure) in every pool.
+- **Threshold pace.** The median of the three fastest paces per 100 m (moving time) of the pool swims of at
+  least 800 m in the last 8 weeks, x 0.97, rounded to the second (assumption `swim_threshold_estimated`). With
+  fewer than two such swims `swim_threshold` is in `missing` and no session has a pace target (distance,
+  structure and RPE only). `swim_threshold` (`M:SS` per 100 m) overrides the estimate. Open-water swims count
+  toward the volume, not the pace. `start` gives `swim_m0`, `longest_swim_8w_m`, `swim_threshold`, its source and
+  `pool`.
+- **Hard days (D5).** A threshold, interval or long swim is never on the day before or after another hard or
+  long swim: the plan's, a hard swim on the calendar, the A race. Runs and rides do not count against swims.
+- **Load cap (rule 12).** A planned swim's load is its minutes (from the threshold pace, else the recent mean
+  swim speed) x the swim load per minute from the activity list (else the all-sport rate, warning
+  `load_rate_fallback`). The cap works as the run's: cuts take an easy swim shorter (not under 1500 m), a quality
+  swim's easy part or one rep, the long swim, then drop an easy swim; never the week under 0.6 x its target. The
+  cuts give `from_m` and `to_m`.
+- **Feasibility.** At least 6 weeks; the start at least the race distance; a peak week of 2.5 x the race and a
+  long swim of 0.8 x it; a goal time no faster than 1.03 x the threshold speed at 1500 m (1.00 x at 10 km).
+- **Invariants.** The run's set in metres: `growth_cap`, `no_makeup`, `deload_cadence`, `deload_depth`,
+  `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
+  `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
+  `one_session_per_sport_per_day`, `max_sessions_per_day` (2) and `acwr_cap`.
+- Not yet for swim plans: overrides (refused with rule `not_for_sport`, warning `overrides_not_for_swim`), the
+  what-if runs (`what_if` is empty), `easy_band_slowdown`, a course, and the per-sport tracking and weekly review
+  (later steps). A B race (`run`, `tri_half`, `tri_full`) keeps its window as in a run plan.
+
 ## Plan rules v3
 
 `RULES_VERSION = 3` in `ext/plan_engine.py` (until 1.1.2); every number is in its `RULES`, and the numbers of rules 12 and
@@ -677,7 +740,7 @@ plans still have workouts on Garmin from today on: run `--plan-cleanup` first.
   steps add up exactly to the workout's `estimatedDistanceInMeters`. Verified by spike S0.3 on real 25 yd
   pool workouts; `status_common.step_distance_m` reads the value as meters, with no conversion.
 
-Verified by spike S1 (rules v4, step B: test workouts on the owner's account, read back, then removed;
+Rides, verified by spike S1 (rules v4, step B: test workouts on the owner's account, read back, then removed;
 synthetic copies in `ext/fixtures/dto/`):
 
 - A ride is `sportType` 2 `cycling`, at the workout and at the segment level; a swim's calendar item says
@@ -694,6 +757,23 @@ synthetic copies in `ext/fixtures/dto/`):
 - Step type ids: warm-up 1, cool-down 2, interval 3, recovery 4, rest 5, repeat 6; a time end condition is 2;
   a `RepeatGroupDTO` carries `numberOfIterations` and an `endConditionValue`.
 - Unverified: how the watch shows a % FTP or heart-rate zone step after a sync.
+
+Swim workouts, verified by spike S1 (2026-11-27, raw `POST workout-service/workout` of a 1300 m pool swim, read
+back, scheduled and removed; `ext/fixtures/dto/swim_pool_workout_s1.json` and `swim_calendar_item_s1.json` are
+synthetic copies of its shape):
+
+- `sportType` is `{4, "swimming"}` (garminconnect 0.3.2's 3 is wrong), on the workout and its segment.
+- `poolLength` 25.0 and `poolLengthUnit` `{unitId 1, "meter", factor 100.0}` are kept at the workout level;
+  the segment's `poolLength` read back null, so `plan_dto` sends both and relies on the workout's. A 25 yd pool
+  is `poolLengthUnit` `{3, "yard", 91.44}` and its distance steps are still metres (above): a yard plan's steps
+  are multiples of 22.86 m per 25 yd.
+- `estimatedDistanceInMeters` is kept (1300 = the sum of the distance steps); distance steps end on condition
+  3 in metres.
+- `strokeType` `{6, "free"}` is kept on the swim steps; rest steps (`{5, "rest"}`) are kept ending on time
+  (20 s) and on the lap button (`{1}`, a null value). `plan_dto` ends rests on time and gives them no stroke.
+- A pace target (`pace.zone`, 6) of 0.95 and 1.02 m/s (slower first) is kept, and so is a `RepeatGroupDTO`.
+- The calendar lists a scheduled swim with `sportTypeKey` `swimming` and `itemType` `workout`.
+- How the watch shows a swim workout (its pool length, stroke and pace targets) is unverified.
 
 Verified by spike S0.2 (2026-11-26, one test workout on the owner's account, scheduled, seen in Garmin
 Connect, then removed):
@@ -839,7 +919,7 @@ uses the same paths, helper and statuses. The history worker never writes.
 
 ## Golden plans
 
-`ext/fixtures/plan/` holds eight plans the tests rebuild byte for byte: G1 (a spring marathon on 2028-02-25
+`ext/fixtures/plan/` holds ten plans the tests rebuild byte for byte: G1 (a spring marathon on 2028-02-25
 with a half-distance triathlon on 2028-01-28 as a B race, from fictional sample numbers; signed off by hand as
 the release check plan),
 G2 (a 15 km a week runner), G3 (race in 5 weeks), G4 (no LT speed) and G5 (a heavy fixed TrainingPeaks
@@ -856,4 +936,10 @@ in `rules_version` and `content_hash`. Step B adds G9 and G10 (`ext/test_plan_bi
 160 km gran fondo in 20 weeks with an FTP of 245 W and recorded loads (5:56 at 27 km/h assumed; weeks from 6:15
 to a 9:00 ceiling, long rides 3:30 to 4:00, sweet spot in base, then threshold and intervals; a taper week of
 6:10 and a race week of 2:53), G10 a 100 km ride in 3:45 with no FTP (cycling heart-rate zones; 4:19 to 7:02 a
-week, long rides 2:30 to 3:05, one quality ride a week, the load cap only reported).
+week, long rides 2:30 to 3:05, one quality ride a week, the load cap only reported). Step C adds two swim plans
+(`ext/test_plan_swim.py` rebuilds them): G11 (a 3.8 km swim in 16 weeks from about 8 km a week in a 25 m pool:
+threshold 1:52/100 m estimated from the recent pool swims, weeks from 8.5 km to a 13.7 km peak held at the
+ceiling, long swims from 3.4 km to 4.1 km (the race x 1.1), technique and threshold in base, threshold and
+intervals in build and peak, the ratio enforced with no cut) and G12 (a 1.5 km swim in 10 weeks trained in a
+25 yd pool with only open-water swims recorded: no threshold, so no pace target, sets in yards, about 5-6 km a
+week, 1700 yd long swims, one quality swim a week, no recorded load).

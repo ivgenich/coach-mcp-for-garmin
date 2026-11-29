@@ -36,6 +36,7 @@ import daily_status as ds
 import plan_bike as pb
 import plan_dto
 import plan_engine as pe
+import plan_swim
 import plan_store as ps
 import plan_tracking
 import status_common as sc
@@ -81,13 +82,14 @@ NOTE_STORED = ("A stored preview from {day}: the numbers are those of that day. 
 
 _INTAKE = (
     "Role: intake interviewer. Before the first call, ask the athlete in one short message for what you do not "
-    "know: the A race's sport (run or bike), date and distance (a run: 5k, 10k, half, marathon, or another "
+    "know: the A race's sport (run, bike or swim), date and distance (a run: 5k, 10k, half, marathon, or another "
     "distance from 3 km to the marathon as custom with distance_km; a bike event: its distance_km, or its expected "
-    "duration as goal_time), a goal time if they have one, B races for a running race (date and kind: tri_full, "
-    "tri_half or run), the sports to schedule (plan_sports; a bike race schedules rides only, runs and swims on "
-    "their calendar stay fixed sessions), the days they can train, fixed rest days, the long-run or long-ride day, "
-    "and dates they cannot train. Never invent a value: leave an argument empty and the server uses its default "
-    "or lists the value as missing.")
+    "duration as goal_time; a swim: its distance_km and the training pool), a goal time if they have one, B races "
+    "(date and kind: tri_full, tri_half or run; not for a bike race), the sports to schedule (plan_sports; a bike "
+    "race schedules rides only and a swim race swims only, the other sports on their calendar stay fixed "
+    "sessions), the days they can train, fixed rest days, the long-run, long-ride or long-swim day, and dates they "
+    "cannot train. Never invent a value: leave an argument empty and the server uses its default or lists the "
+    "value as missing.")
 _CRITIC = (
     "Role: coach critic. After a preview, read the warnings, the feasibility and the invariants and say in plain "
     "words what is risky. You may propose edits only through the overrides argument: they can move a session "
@@ -97,16 +99,21 @@ _CRITIC = (
     "and when no edit applies to a stored plan_id no new version is stored. Report refused edits; do not work "
     "around them.")
 _ARGS = (
-    "Arguments: race_date YYYY-MM-DD (required); sport run (default) or bike; race_distance 5k, 10k, half, marathon "
-    "or custom (running only; custom: distance_km from 3 to 42.195, the rules of the nearest of the four; no "
-    "ultras); goal_time H:MM:SS or empty (a bike race: its expected duration, 0:30:00 to 17:00:00); b_races "
-    "'YYYY-MM-DD:kind' items separated by commas (running races only); run_days and rest_days weekday names "
+    "Arguments: race_date YYYY-MM-DD (required); sport run (default), bike or swim; race_distance 5k, 10k, half, "
+    "marathon or custom (running only; custom: distance_km from 3 to 42.195, the rules of the nearest of the four; "
+    "no ultras); goal_time H:MM:SS or empty (a bike race: its expected duration, 0:30:00 to 17:00:00); b_races "
+    "'YYYY-MM-DD:kind' items separated by commas (not for a bike race); run_days and rest_days weekday names "
     "(mon,tue,...) separated by commas; long_run_day a weekday name; quality_per_week 0, 1 or 2; max_long_km up to 32 "
     "(from 10; from 6 for a 5k, 8 for a 10k; the distance's own cap, 16/20/24/32 km, also holds). A bike race "
     "(sport bike): distance_km from 20 to 400 (or goal_time instead), plan_sports bike (the default), bike_days "
     "the ride days (empty: run_days), long_ride_day a weekday name (default sat), bike_quality 0, 1 or 2 quality "
     "rides a week (default 2), max_long_ride_min 60 to 360 (empty: 4 h under 100 km, 5 h under 150 km, else 6 h); "
-    "rides are timed, with % FTP targets (or the watch's cycling heart-rate zones without an FTP).")
+    "rides are timed, with % FTP targets (or the watch's cycling heart-rate zones without an FTP). A swim race "
+    "(sport swim): distance_km from 0.4 to 10 (or in metres, 3800m); swim_days and long_swim_day weekday "
+    "names; swim_quality 0, 1 or 2; max_long_swim_m 1500 to 4200; swim_threshold M:SS per 100 m (empty: estimated "
+    "from the recent pool swims, labelled as an estimate); pool_length 25m, 50m or 25yd (empty: the most common pool "
+    "of the recent swims, else 25m); goal_time, b_races, rest_days and blocked_dates apply as for a run; the run "
+    "and ride arguments, course_id and overrides do not.")
 
 ASSESS_DESCRIPTION = (
     "Assess a race goal before planning: the last 8 weeks of running (km and runs per week), the 4-week "
@@ -349,14 +356,15 @@ def parse_distance_km(distance: str, value: Any) -> Optional[float]:
     return round(km_value * 1000.0, 1)
 
 
-SPORTS = ("run", "bike")   # the A-race sports plan_assess and plan_preview take (step B)
+SPORTS = ("run", "bike", "swim")   # the A-race sports plan_assess and plan_preview take (steps B and C)
+_SPORT_NAMES = {"": "run", "run": "run", "running": "run", "bike": "bike", "swim": "swim", "swimming": "swim"}
 
 
 def parse_sport(value: Any) -> str:
-    text = str(value or "run").strip().lower()
-    if text not in SPORTS:
-        raise BadInput("sport must be run or bike")
-    return text
+    text = str(value if value is not None else "").strip().lower()
+    if text not in _SPORT_NAMES:
+        raise BadInput("sport must be run, bike or swim")
+    return _SPORT_NAMES[text]
 
 
 def parse_plan_sports(value: Any, sport: str) -> Tuple[str, ...]:
@@ -404,8 +412,24 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
                 quality_per_week: Any = 2, max_long_km: Any = 32, blocked_dates: Any = "",
                 overrides: Any = "", course_id: Any = "", distance_km: Any = "", sport: Any = "run",
                 plan_sports: Any = "", bike_days: Any = "", long_ride_day: Any = "", bike_quality: Any = None,
-                max_long_ride_min: Any = None) -> pe.PlanInputs:
-    """PlanInputs from the tool arguments, or BadInput."""
+                max_long_ride_min: Any = None, **swim: Any) -> pe.PlanInputs:
+    """PlanInputs from the tool arguments, or BadInput. sport swim (v4): swim_inputs, with the swim arguments in
+    `swim` (SWIM_ARGS)."""
+    kind = parse_sport(sport)
+    unknown = sorted(set(swim) - set(SWIM_ARGS))
+    if unknown:
+        raise BadInput("unknown argument")
+    if kind == "swim":
+        if parse_plan_sports(plan_sports, "swim"):
+            raise BadInput("a swim race's plan schedules swims only so far: plan_sports swim (runs and rides on the "
+                           "Garmin calendar count as fixed sessions)")
+        if any(str(v if v is not None else "").strip() for v in (bike_days, long_ride_day, bike_quality,
+                                                                  max_long_ride_min)):
+            raise BadInput("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a bike race")
+        return swim_inputs(today, race_date, race_distance, goal_time, b_races, rest_days, blocked_dates, overrides,
+                           course_id, distance_km, **swim)
+    if any(str(v if v is not None else "").strip() for v in swim.values()):
+        raise BadInput(", ".join(SWIM_ARGS) + " are for sport swim")
     race = parse_date(race_date, "race_date")
     if not MIN_PLAN_DAYS <= (race - today).days <= MAX_PLAN_DAYS:
         raise BadInput(f"race_date must be {MIN_PLAN_DAYS} to {MAX_PLAN_DAYS} days from today")
@@ -459,6 +483,123 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
     except pe.PlanError as exc:
         raise BadInput(str(exc)) from None
     return inputs
+
+
+# --- swim inputs (v4, step C) ------------------------------------------------------------------------------------
+
+SWIM_ARGS = ("swim_days", "long_swim_day", "swim_quality", "max_long_swim_m", "swim_threshold", "pool_length")
+POOL_LENGTHS = {"25m": 25.0, "25": 25.0, "50m": 50.0, "50": 50.0, "25yd": 22.86}
+_SWIM_DISTANCE_RE = re.compile(r"([0-9]{1,5}(?:\.[0-9]{1,3})?)\s*(km|m)?", re.ASCII)
+_SWIM_PACE_RE = re.compile(r"([0-9]):([0-5][0-9])", re.ASCII)
+
+
+def parse_swim_distance(value: Any) -> float:
+    """A swim's distance in metres: distance_km as km ("3.8") or with a unit ("3800m", "3.8km")."""
+    text = str(value if value is not None else "").strip().lower().replace(" ", "")
+    m = _SWIM_DISTANCE_RE.fullmatch(text)
+    if not m:
+        raise BadInput("a swim needs distance_km, for example 3.8 (km) or 3800m")
+    number = float(m.group(1))
+    meters = number if m.group(2) == "m" else number * 1000.0
+    lo, hi = (float(x) for x in plan_swim.SWIM_RULES["distance_m"])
+    if not lo <= meters <= hi:
+        raise BadInput(f"a swim's distance_km must be from {lo / 1000:g} to {hi / 1000:g}")
+    return round(meters, 1)
+
+
+def parse_swim_threshold(value: Any) -> Optional[float]:
+    """swim_threshold "M:SS" per 100 m -> seconds, or None (empty: estimated from the recent pool swims)."""
+    text = str(value if value is not None else "").strip()
+    if not text:
+        return None
+    m = _SWIM_PACE_RE.fullmatch(text)
+    if not m:
+        raise BadInput("swim_threshold must be M:SS per 100 m, for example 1:45")
+    return float(int(m.group(1)) * 60 + int(m.group(2)))
+
+
+def parse_pool_length(value: Any) -> Optional[float]:
+    text = str(value if value is not None else "").strip().lower().replace(" ", "")
+    if not text:
+        return None
+    if text not in POOL_LENGTHS:
+        raise BadInput("pool_length must be 25m, 50m or 25yd")
+    return POOL_LENGTHS[text]
+
+
+def swim_inputs(today: dt.date, race_date: Any, race_distance: Any, goal_time: Any, b_races: Any, rest_days: Any,
+                blocked_dates: Any, overrides: Any, course_id: Any, distance_km: Any, swim_days: Any = "",
+                long_swim_day: Any = "", swim_quality: Any = "", max_long_swim_m: Any = "", swim_threshold: Any = "",
+                pool_length: Any = "") -> pe.PlanInputs:
+    """PlanInputs of a swim A race (sport swim), or BadInput. The run arguments other than rest_days do not apply
+    (race_distance stays empty, marathon or custom)."""
+    race = parse_date(race_date, "race_date")
+    if not MIN_PLAN_DAYS <= (race - today).days <= MAX_PLAN_DAYS:
+        raise BadInput(f"race_date must be {MIN_PLAN_DAYS} to {MAX_PLAN_DAYS} days from today")
+    if str(race_distance or "marathon").strip().lower() not in ("marathon", "custom"):
+        raise BadInput("race_distance is for running; a swim takes distance_km")
+    if parse_course_id(course_id) is not None:
+        raise BadInput("course_id (race pacing) is for running")
+    distance_m = parse_swim_distance(distance_km)
+    defaults = pe.PlanInputs(race_date=race)
+    rest = parse_days(rest_days, "rest_days")
+    days = parse_days(swim_days, "swim_days")
+    rest_t = rest if rest is not None else (tuple(d for d in range(7) if d not in days) if days else defaults.rest_days)
+    days_t = days if days is not None else tuple(d for d in defaults.swim_days if d not in rest_t)
+    try:
+        quality = int(str(swim_quality).strip()) if str(swim_quality or "").strip() else defaults.swim_quality
+        long_max = float(str(max_long_swim_m).strip()) if str(max_long_swim_m or "").strip() \
+            else defaults.max_long_swim_m
+    except ValueError:
+        raise BadInput("swim_quality and max_long_swim_m must be numbers") from None
+    if not math.isfinite(long_max):
+        raise BadInput("max_long_swim_m must be a number")
+    b = parse_b_races(b_races)
+    if any(not today < x.date < race for x in b):
+        raise BadInput("every B race must be after today and before race_date")
+    long_day = parse_weekday(long_swim_day, "long_swim_day") if str(long_swim_day or "").strip() \
+        else defaults.long_swim_day
+    inputs = pe.PlanInputs(
+        race_date=race, race_distance="custom", goal_time_s=parse_goal(goal_time), b_races=b, rest_days=rest_t,
+        run_days=tuple(d for d in range(7) if d not in rest_t), blocked_dates=parse_blocked(blocked_dates),
+        overrides=parse_overrides(overrides), sport="swim", distance_m=distance_m, swim_days=days_t,
+        long_swim_day=long_day, swim_quality=quality, max_long_swim_m=long_max,
+        swim_threshold_s=parse_swim_threshold(swim_threshold), pool_length_m=parse_pool_length(pool_length))
+    try:
+        pe.check_inputs(inputs)
+    except pe.PlanError as exc:
+        raise BadInput(str(exc)) from None
+    return inputs
+
+
+def swim_activities(activities: Any, today: dt.date) -> Tuple[pe.SwimActivity, ...]:
+    """Every swim of the history weeks up to today: day, metres, moving seconds (else the duration), pool or open
+    water (the type key), and the pool's length in metres. The activity list gives poolLength in centimetres
+    (2500.0 for 25 m, 2286.0 for 25 yd, with unitOfPoolLength's factor 100 or 91.44 cm per unit); a value of 100 or
+    less is read as already in the pool's unit. Names are never read."""
+    first = pe.monday(today) - dt.timedelta(days=7 * HISTORY_WEEKS)
+    out = []
+    for a in activities if isinstance(activities, list) else []:
+        if not isinstance(a, dict):
+            continue
+        key = str(sc.dig(a, "activityType", "typeKey") or "").lower()
+        if sc.sport_group(key) != "swim":
+            continue
+        day = _activity_day(a)
+        meters = sc.num(a.get("distance"))
+        secs = sc.num(a.get("movingDuration")) or sc.num(a.get("duration"))
+        if day is None or not first <= day <= today or meters is None or not 0 < meters <= 30_000 \
+                or secs is None or not 0 < secs <= 86400:
+            continue
+        pool = "open_water" not in key
+        length: Optional[float] = None
+        raw = sc.num(a.get("poolLength"))
+        factor = sc.num(sc.dig(a, "unitOfPoolLength", "factor")) or 100.0
+        if pool and raw is not None and raw > 0:
+            meters_pool = raw / 100.0 if raw > 100 else raw * factor / 100.0
+            length = round(meters_pool, 2) if 10 <= meters_pool <= 100 else None
+        out.append(pe.SwimActivity(day, float(meters), float(secs), pool, length))
+    return tuple(sorted(out, key=lambda s: (s.date, s.meters, s.moving_s)))
 
 
 # --- Garmin -> Snapshot ---------------------------------------------------------------------------------------
@@ -717,7 +858,7 @@ async def fetch_snapshot(client: Any, today: dt.date, race_date: dt.date, course
         lt_speed_mps=pe.MetersPerSecond(athlete["lt_speed_mps"]) if athlete.get("lt_speed_mps") else None,
         vo2max=vo2max(data.get("max_metrics"), data.get(load_call_name(0))), prediction_s=predictions(data.get("race_predictions")),
         fixed=fixed_sessions(entries, athlete, own_ids), activity_load=activity_loads(data.get("activities"), today),
-        garmin_load=garmin, course=course,
+        garmin_load=garmin, course=course, swims=swim_activities(data.get("activities"), today),
         acwr=round(now.acute / now.chronic, 2) if now is not None and now.chronic > 0 else None)
     if "bike" in sports:
         bike_s, rides, longest_ride = sport_history(data.get("activities"), today, "bike")
@@ -1230,13 +1371,18 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                           quality_per_week: int = 2, max_long_km: float = 32, blocked_dates: str = "",
                           distance_km: str = "", sport: str = "run", plan_sports: str = "", bike_days: str = "",
                           long_ride_day: str = "", bike_quality: Optional[int] = None,
-                          max_long_ride_min: Optional[float] = None) -> str:
+                          max_long_ride_min: Optional[float] = None, swim_days: str = "", long_swim_day: str = "",
+                          swim_quality: str = "", max_long_swim_m: str = "", swim_threshold: str = "",
+                          pool_length: str = "") -> str:
         return await svc.assess(race_date=race_date, race_distance=race_distance, goal_time=goal_time,
                                 b_races=b_races, run_days=run_days, rest_days=rest_days, long_run_day=long_run_day,
                                 quality_per_week=quality_per_week, max_long_km=max_long_km,
                                 blocked_dates=blocked_dates, distance_km=distance_km, sport=sport,
                                 plan_sports=plan_sports, bike_days=bike_days, long_ride_day=long_ride_day,
-                                bike_quality=bike_quality, max_long_ride_min=max_long_ride_min)
+                                bike_quality=bike_quality, max_long_ride_min=max_long_ride_min,
+                                swim_days=swim_days, long_swim_day=long_swim_day, swim_quality=swim_quality,
+                                max_long_swim_m=max_long_swim_m, swim_threshold=swim_threshold,
+                                pool_length=pool_length)
 
     @mcp2_compat.server_loop
     async def plan_preview(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
@@ -1245,7 +1391,9 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                            overrides: str = "", plan_id: str = "", course_id: str = "",
                            accept_changes: str = "", distance_km: str = "", sport: str = "run",
                            plan_sports: str = "", bike_days: str = "", long_ride_day: str = "",
-                           bike_quality: Optional[int] = None, max_long_ride_min: Optional[float] = None) -> str:
+                           bike_quality: Optional[int] = None, max_long_ride_min: Optional[float] = None,
+                           swim_days: str = "", long_swim_day: str = "", swim_quality: str = "",
+                           max_long_swim_m: str = "", swim_threshold: str = "", pool_length: str = "") -> str:
         return await svc.preview(plan_id=plan_id, accept_changes=accept_changes, race_date=race_date,
                                  race_distance=race_distance,
                                  goal_time=goal_time, b_races=b_races, run_days=run_days, rest_days=rest_days,
@@ -1253,7 +1401,10 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                  max_long_km=max_long_km, blocked_dates=blocked_dates, overrides=overrides,
                                  course_id=course_id, distance_km=distance_km, sport=sport, plan_sports=plan_sports,
                                  bike_days=bike_days, long_ride_day=long_ride_day, bike_quality=bike_quality,
-                                 max_long_ride_min=max_long_ride_min)
+                                 max_long_ride_min=max_long_ride_min, swim_days=swim_days,
+                                 long_swim_day=long_swim_day, swim_quality=swim_quality,
+                                 max_long_swim_m=max_long_swim_m, swim_threshold=swim_threshold,
+                                 pool_length=pool_length)
 
     @mcp2_compat.server_loop
     async def plan_get(plan_id: str = "") -> str:
@@ -1274,7 +1425,10 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                  accept_changes: str = "", distance_km: str = "", sport: str = "run",
                                  plan_sports: str = "", bike_days: str = "", long_ride_day: str = "",
                                  bike_quality: Optional[int] = None,
-                                 max_long_ride_min: Optional[float] = None) -> str:
+                                 max_long_ride_min: Optional[float] = None,
+                                 swim_days: str = "", long_swim_day: str = "", swim_quality: str = "",
+                                 max_long_swim_m: str = "", swim_threshold: str = "",
+                                 pool_length: str = "") -> str:
             return await svc.preview(plan_id=plan_id, commit_days=commit_days, accept_changes=accept_changes,
                                      race_date=race_date,
                                      race_distance=race_distance, goal_time=goal_time, b_races=b_races,
@@ -1283,7 +1437,10 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                      blocked_dates=blocked_dates, overrides=overrides, course_id=course_id,
                                      distance_km=distance_km, sport=sport, plan_sports=plan_sports,
                                      bike_days=bike_days, long_ride_day=long_ride_day, bike_quality=bike_quality,
-                                     max_long_ride_min=max_long_ride_min)
+                                     max_long_ride_min=max_long_ride_min, swim_days=swim_days,
+                                     long_swim_day=long_swim_day, swim_quality=swim_quality,
+                                     max_long_swim_m=max_long_swim_m, swim_threshold=swim_threshold,
+                                     pool_length=pool_length)
 
         adder(plan_preview_w, name="plan_preview",
               description=PREVIEW_DESCRIPTION + "\n\n" + ACCEPT_NOTE + "\n\n" + plan_writes.PREVIEW_COMMIT_NOTE)

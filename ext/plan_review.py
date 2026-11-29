@@ -425,6 +425,20 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
             weekday=pe.WEEKDAYS.index(weekday) if isinstance(weekday, str) else None))
     goal = echo.get("goal_time_s")
     course = echo.get("course_id")
+    # v4 (step C): the swim inputs the echo lists when they are not their defaults
+    swim: Dict[str, Any] = {}
+    if echo.get("swim_days") is not None:
+        swim["swim_days"] = tuple(pe.WEEKDAYS.index(d) for d in echo["swim_days"])
+    if echo.get("long_swim_day") is not None:
+        swim["long_swim_day"] = pe.WEEKDAYS.index(str(echo["long_swim_day"]))
+    if echo.get("swim_quality") is not None:
+        swim["swim_quality"] = int(echo["swim_quality"])
+    if echo.get("max_long_swim_m") is not None:
+        swim["max_long_swim_m"] = float(echo["max_long_swim_m"])
+    if echo.get("swim_threshold_s") is not None:
+        swim["swim_threshold_s"] = float(echo["swim_threshold_s"])
+    if echo.get("pool_length_m") is not None:
+        swim["pool_length_m"] = float(echo["pool_length_m"])
     return pe.PlanInputs(
         race_date=dt.date.fromisoformat(str(echo["race_date"])), race_distance=str(echo["race_distance"]),
         goal_time_s=int(goal) if goal is not None else None,
@@ -443,7 +457,8 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         bike_days=tuple(pe.WEEKDAYS.index(d) for d in echo.get("bike_days") or ()),
         long_ride_day=pe.WEEKDAYS.index(str(echo["long_ride_day"])) if echo.get("long_ride_day") else None,
         bike_quality=int(echo["bike_quality"]) if echo.get("bike_quality") is not None else None,
-        max_long_ride_min=float(echo["max_long_ride_min"]) if echo.get("max_long_ride_min") is not None else None)
+        max_long_ride_min=float(echo["max_long_ride_min"]) if echo.get("max_long_ride_min") is not None else None,
+        **swim)
 
 
 def _weeks(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:

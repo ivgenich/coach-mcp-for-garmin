@@ -65,7 +65,7 @@ def _upstream() -> Optional[Any]:
     return workouts
 
 
-def _step(step: Mapping[str, Any], order: List[int]) -> Dict[str, Any]:
+def _step(step: Mapping[str, Any], order: List[int], swim: bool = False) -> Dict[str, Any]:
     order[0] += 1
     kind = str(step["type"])
     type_id, type_key = STEP_TYPES[kind]
@@ -77,7 +77,7 @@ def _step(step: Mapping[str, Any], order: List[int]) -> Dict[str, Any]:
             "endCondition": {"conditionTypeId": END_CONDITIONS["iterations"], "conditionTypeKey": "iterations"},
             "endConditionValue": float(times),
         }
-        out["workoutSteps"] = [_step(child, order) for child in step["steps"]]
+        out["workoutSteps"] = [_step(child, order, swim) for child in step["steps"]]
         return out
     if "distance_m" in step:
         end, value = "distance", float(step["distance_m"])
@@ -103,13 +103,59 @@ def _step(step: Mapping[str, Any], order: List[int]) -> Dict[str, Any]:
         out["zoneNumber"] = zone
     else:
         out["targetType"] = dict(NO_TARGET)
+    if swim and kind != "rest":   # spike S1: strokeType free is kept on a swim's steps
+        out["strokeType"] = dict(STROKE_FREE)
     return out
+
+
+# --- swim workouts (v4, step C; spike S1) -------------------------------------------------------------------------
+# A pool swim as spike S1 posted and read back (docs/training-plan.md, "Garmin facts"; ext/fixtures/dto/): sport id
+# 4 "swimming" (garminconnect 0.3.2's 3 is wrong), poolLength and poolLengthUnit at the workout level (kept; the
+# segment's read back null, so both are sent and the workout's is the one relied on), estimatedDistanceInMeters the
+# sum of the distance steps, distance steps in metres in every pool (a 25 yd pool too), strokeType free on the swim
+# steps, rest steps (stepTypeId 5) that end on time, pace.zone targets in m/s with the slower speed first.
+SWIMMING: Dict[str, Any] = {"sportTypeId": 4, "sportTypeKey": "swimming"}
+POOL_UNITS: Dict[str, Dict[str, Any]] = {"m": {"unitId": 1, "unitKey": "meter", "factor": 100.0},
+                                         "yd": {"unitId": 3, "unitKey": "yard", "factor": 91.44}}
+STROKE_FREE: Dict[str, Any] = {"strokeTypeId": 6, "strokeTypeKey": "free"}
+SWIM_LABELS = {"easy": "Easy swim", "technique": "Technique swim", "long": "Long swim", "threshold": "Threshold swim",
+               "intervals": "Swim intervals"}
+YARD_M = 0.9144
+
+
+def _is_swim(dto: Mapping[str, Any]) -> bool:
+    return (dto.get("sportType") or {}).get("sportTypeKey") == "swimming"
+
+
+def swim_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> Dict[str, Any]:
+    """The Garmin workout JSON of one plan swim (plan_swim.session_json's shape): S1's shape."""
+    order = [0]
+    raw = session.get("pool")
+    pool: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    unit = "yd" if pool.get("unit") == "yd" else "m"
+    length = float(pool.get("length") or 25.0)
+    pool_fields = {"poolLength": length, "poolLengthUnit": dict(POOL_UNITS[unit])}
+    dto: Dict[str, Any] = {
+        "workoutName": f"{NAME_PREFIX} {SWIM_LABELS.get(str(session['role']), 'Swim')}",
+        "sportType": dict(SWIMMING), **copy.deepcopy(pool_fields),
+        "workoutSegments": [{"segmentOrder": 1, "sportType": dict(SWIMMING), **copy.deepcopy(pool_fields),
+                             "workoutSteps": [_step(st, order, swim=True) for st in session["steps"]]}],
+    }
+    if session.get("m") is not None:
+        dto["estimatedDistanceInMeters"] = float(session["m"])
+    if session.get("minutes") is not None:
+        dto["estimatedDurationInSecs"] = int(session["minutes"]) * 60
+    if marker:
+        dto["description"] = marker
+    return dto
 
 
 def workout_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> Dict[str, Any]:
     """The Garmin workout JSON of one plan session (plan_engine.session_json's shape). Names carry only the
     prefix and the role label: linked apps and coaches see them. `marker` (Stage 2: install tag, plan id,
-    key, hash) becomes the description."""
+    key, hash) becomes the description. A swim (v4): swim_dto."""
+    if session.get("sport") == "swim":
+        return swim_dto(session, marker=marker)
     order = [0]
     sport = str(session.get("sport") or "run")
     sport_id, sport_key = SPORTS.get(sport, SPORTS["run"])
@@ -177,6 +223,9 @@ def step_value_problems(dto: Mapping[str, Any]) -> List[str]:
     import plan_engine as pe   # lazily, as selfcheck(): plan_engine stays free of this module
 
     lo_lim, hi_lim = (float(x) for x in pe.RULES["speed_limits_mps"])
+    if _is_swim(dto):   # a swim's speeds (v4): plan_swim's limits
+        import plan_swim
+        lo_lim, hi_lim = (float(x) for x in plan_swim.SWIM_RULES["speed_limits_mps"])
     problems: List[str] = []
 
     def num(v: Any) -> Optional[float]:
@@ -238,21 +287,32 @@ def classify(dto: Mapping[str, Any], athlete: Mapping[str, Any]) -> Optional[Dic
     return ds.classify_workout(entry, curated, athlete=dict(athlete))
 
 
-def _fmt_step(step: Mapping[str, Any], work: str = "run") -> str:
+def _pace_100m(speed_mps: Any) -> str:
+    seconds = int(round(100.0 / float(speed_mps)))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _fmt_step(step: Mapping[str, Any], work: str = "run", yards: Optional[bool] = None) -> str:
+    """One step as text: `work` names a work step (run, ride, swim); yards None: not a swim (km, min/km), else a
+    swim in its pool's unit and min/100 m."""
     if step.get("type") == "RepeatGroupDTO":
-        inner = ", ".join(_fmt_step(s, work) for s in step.get("workoutSteps") or [])
+        inner = ", ".join(_fmt_step(s, work, yards) for s in step.get("workoutSteps") or [])
         return f"{int(step.get('numberOfIterations') or 1)} x ({inner})"
     end = (step.get("endCondition") or {}).get("conditionTypeKey")
     value = float(step.get("endConditionValue") or 0)
-    size = (f"{value / 1000:.1f} km" if value >= 1000 else f"{int(value)} m") if end == "distance" else (
-        f"{int(value) // 60} min" if value >= 300 and int(value) % 60 == 0 else f"{int(value)} s")
+    if yards is not None and end == "distance":
+        size = f"{int(round(value / YARD_M))} yd" if yards else f"{int(round(value))} m"
+    else:
+        size = (f"{value / 1000:.1f} km" if value >= 1000 else f"{int(value)} m") if end == "distance" else (
+            f"{int(value) // 60} min" if value >= 300 and int(value) % 60 == 0 else f"{int(value)} s")
     kind = (step.get("stepType") or {}).get("stepTypeKey") or "run"
     kind = work if kind == "interval" else kind
     text = f"{size} {kind}"
     lo, hi = step.get("targetValueOne"), step.get("targetValueTwo")
     target = (step.get("targetType") or {}).get("workoutTargetTypeKey")
     if target == "pace.zone" and lo and hi:
-        text += f" at {ds.pace_min_km(hi)}-{ds.pace_min_km(lo)}/km"
+        text += (f" at {_pace_100m(hi)}-{_pace_100m(lo)}/100 m" if yards is not None
+                 else f" at {ds.pace_min_km(hi)}-{ds.pace_min_km(lo)}/km")
     elif target == "power.zone" and lo and hi:
         text += f" at {int(lo)}-{int(hi)}% FTP"
     elif target == "heart.rate.zone" and step.get("zoneNumber"):
@@ -261,10 +321,12 @@ def _fmt_step(step: Mapping[str, Any], work: str = "run") -> str:
 
 
 def render(dto: Mapping[str, Any]) -> str:
-    """One line from the DTO itself: '<name>: 2.0 km warmup at 5:25-6:11/km, 3 x (...)'."""
+    """One line from the DTO itself: '<name>: 2.0 km warmup at 5:25-6:11/km, 3 x (...)'; a swim in metres (yards in
+    a yard pool) and min/100 m."""
     steps = [s for seg in dto.get("workoutSegments") or [] for s in seg.get("workoutSteps") or []]
     work = {"cycling": "ride", "swimming": "swim"}.get(str((dto.get("sportType") or {}).get("sportTypeKey")), "run")
-    return f"{dto.get('workoutName')}: " + ", ".join(_fmt_step(s, work) for s in steps)
+    yards = ((dto.get("poolLengthUnit") or {}).get("unitKey") == "yard") if _is_swim(dto) else None
+    return f"{dto.get('workoutName')}: " + ", ".join(_fmt_step(s, work, yards) for s in steps)
 
 
 def session_dtos(plan: Mapping[str, Any]) -> List[Tuple[Mapping[str, Any], Dict[str, Any]]]:

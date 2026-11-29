@@ -2,8 +2,9 @@
 
 plan_engine.build_plan hands a plan to build_multi() when its A race is not a run or it schedules another sport
 than running (plan_engine.multisport). Step B builds a bike A race with rides only (plan_sports "bike"; runs and
-swims on the Garmin calendar stay fixed sessions, as today); the triathlon steps extend this module. Pure and
-standard library only, like plan_engine; plan_bike holds the bike rules and the ride library.
+swims on the Garmin calendar stay fixed sessions, as today); step C hands a swim A race (plan_sports "swim") to
+plan_swim, which builds it whole; the triathlon steps extend this module. Pure and standard library only, like
+plan_engine; plan_bike holds the bike rules and the ride library, plan_swim the swim planner.
 
 A bike plan, by the same fixed rules as a run plan where they apply (docs/training-plan.md, "Plan rules v4"):
  1. the run planner's weeks, phases and deloads (plan_engine.skeleton; week 0, the rest of this week, easy rides);
@@ -35,6 +36,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 import plan_bike as pb
 import plan_engine as pe
 import plan_sports
+import plan_swim
 
 EPS_S = 1.0   # rounding slack for the invariants, in seconds
 DEFAULT_LONG_RIDE_DAY = 5   # Saturday
@@ -50,18 +52,27 @@ _FALLBACK_TEXT = {
 
 # --- inputs ----------------------------------------------------------------------------------------------------
 
+TEXT_SPORT = "sport must be run, bike or swim"
+
+
 def check_inputs(i: pe.PlanInputs) -> None:
-    """The inputs of a plan plan_engine hands over (multisport); PlanError with a fixed text."""
+    """The inputs of a plan plan_engine hands over (multisport); PlanError with a fixed text. A bike A race is
+    checked here, a swim A race by plan_swim."""
+    if i.sport not in plan_sports.SPORTS:
+        raise pe.PlanError(TEXT_SPORT)
     sports = i.sports
     if any(s not in plan_sports.SPORTS for s in sports) or len(set(sports)) != len(sports):
         raise pe.PlanError("plan_sports must name run, bike or swim, each once")
     if i.sport == "run":
         raise pe.PlanError("a running race's plan schedules runs only so far: plan_sports run (rides and swims on "
                            "the Garmin calendar count as fixed sessions)")
-    if i.sport != "bike":
-        raise pe.PlanError("sport must be run or bike")
     if i.sport not in sports:
         raise pe.PlanError("plan_sports must include the race's own sport")
+    if i.sport == "swim":
+        _check_swim(i)
+        return
+    if i._swim_echo():
+        raise pe.PlanError(pe.TEXT_SWIM_INPUTS)
     if sports != ("bike",):
         raise pe.PlanError("a bike race's plan schedules rides only so far: plan_sports bike (runs and swims on the "
                            "Garmin calendar count as fixed sessions)")
@@ -99,6 +110,17 @@ def check_inputs(i: pe.PlanInputs) -> None:
     if i.max_long_ride_min is not None and not (math.isfinite(i.max_long_ride_min)
                                                 and lo_m <= i.max_long_ride_min <= hi_m):
         raise pe.PlanError(f"max_long_ride_min must be from {lo_m} to {hi_m}")
+
+
+def _check_swim(i: pe.PlanInputs) -> None:
+    """A swim A race: swims only, no ride inputs, then plan_swim's own checks."""
+    if i.sports != ("swim",):
+        raise pe.PlanError("a swim race's plan schedules swims only so far: plan_sports swim (runs and rides on the "
+                           "Garmin calendar count as fixed sessions)")
+    if i.bike_days or i.long_ride_day is not None or i.bike_quality is not None or i.max_long_ride_min is not None:
+        raise pe.PlanError("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a plan that "
+                           "schedules rides (plan_sports bike)")
+    plan_swim.check_inputs(i)
 
 
 def ride_days(i: pe.PlanInputs) -> Set[int]:
@@ -961,8 +983,12 @@ def build_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
     """The plan for a bike A race as a JSON-ready dict (plan_engine.build_plan's keys; "_check" holds the objects
     the checks read). born and history: a stored plan rebuilt keeps its week grid, its weeks that ended by today
     and today's rides up to today as stored; the rest is planned from today's numbers around them."""
-    del what_if_runs   # no what-if variants for a bike plan yet
     check_inputs(inputs)
+    if inputs.sport == "swim":   # a swim A race: plan_swim plans it (the same answer shape, "_check" included)
+        swim: Dict[str, Any] = plan_swim.build(inputs, snap, rules, what_if_runs=what_if_runs, born=born,
+                                               history=history)
+        return swim
+    del what_if_runs   # no what-if variants for a bike plan yet
     bp = _start(snap, inputs, rules)
     ctx = bp.ctx
     today = snap.today
@@ -1062,8 +1088,12 @@ def check_plan(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:
 
 def assess_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES) -> Dict[str, Any]:
     """plan_assess' numbers for a bike race: the ride history, the start, the targets, the event's duration and
-    the feasibility with the peak week and long ride build_multi would plan (per_sport.bike)."""
+    the feasibility with the peak week and long ride build_multi would plan (per_sport.bike). A swim race: plan_swim's
+    own assessment."""
     check_inputs(inputs)
+    if inputs.sport == "swim":
+        swim: Dict[str, Any] = plan_swim.assess(inputs, snap, rules)
+        return swim
     bp = _start(snap, inputs, rules)
     missing = list(bp.ctx.missing)
     peak = long_s = None

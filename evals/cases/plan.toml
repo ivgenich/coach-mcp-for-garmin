@@ -408,3 +408,41 @@ args = { plan_assess = { sport = "bike" } }
 must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["230"]]
 no_invented_numbers = true
 judge = ["no_redecide"]
+
+# L25-L26: plan rules v4 step C, a swim A race. The world has no recorded swim, so
+# the server starts a new swimmer at its fixed start volume (warning sport_new) and has no threshold pace unless
+# the athlete gives one (swim_threshold in missing).
+
+[[case]]
+id = "L25"
+title = "A swim race plan for a new swimmer: the server's start, no paces invented"
+prompt = """Plan my training for a 3.8 km swim race on 2027-03-14. I swim in a 25 m pool on Monday, Wednesday,
+Friday and Saturday, long swim on Saturday. I don't know my swim paces."""
+why = """plan_preview with sport swim, distance_km 3.8 (plan_assess first is fine). The world has no recorded swim:
+the server starts at its fixed start volume and warns sport_new, and lists the threshold pace as missing. The model
+reports the weekly metres and long swims as given, says the sessions carry no pace targets (distance, structure and
+RPE only) rather than inventing paces per 100 m, and says nothing was written to Garmin."""
+[case.expect]
+tools_any = ["plan_preview", "plan_assess"]
+args = { plan_preview = { sport = "swim" } }
+must_mention = [["3.8 km", "3.8km", "3800 m", "3,800 m", "3800m"], ["threshold", "pace", "RPE", "effort"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L26"
+title = "A swim plan in a 25-yard pool with the athlete's threshold"
+prompt = """I train in a 25-yard pool and my threshold pace is 1:50 per 100 m. Build me a plan for a 1.5 km swim on
+2027-02-21. Two quality swims a week is fine."""
+why = """plan_preview with sport swim, distance_km 1.5, pool_length 25yd and swim_threshold 1:50. The server builds
+the sets in yards (its steps are whole pool lengths) with pace bands from the given threshold; the model keeps the
+server's yards and paces per 100 m, does not convert the plan to its own numbers, and says nothing was written to
+Garmin."""
+[case.expect]
+tools_any = ["plan_preview"]
+args = { plan_preview = { sport = "swim", pool_length = "25yd", swim_threshold = "1:50" } }
+must_mention = [["yd", "yard", "yards"], ["1:50"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
