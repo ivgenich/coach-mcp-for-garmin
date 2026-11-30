@@ -220,6 +220,10 @@ class EngineProperties(unittest.TestCase):
         assume(base["invariants"]["ok"])
         overrides = data.draw(overrides_for(base))
         assume(overrides)
+        self._never_raises(inputs, snap, base, overrides)
+
+    def _never_raises(self, inputs: pe.PlanInputs, snap: pe.Snapshot, base: Dict[str, Any],
+                      overrides: Tuple[pe.Override, ...]) -> None:
         edited_inputs = dataclasses.replace(inputs, overrides=overrides)
         edited = pe.build_plan(edited_inputs, snap, what_if_runs=False)
         a, b = pe.plan_answer(base), pe.plan_answer(edited)
@@ -232,16 +236,34 @@ class EngineProperties(unittest.TestCase):
                     # placed before any override (plan_engine Context.peak_long), the oracle recounts it
                     and ": late long " not in p]
         self.assertEqual(problems, [])
-        km0 = {s["key"]: s["km"] for w in a["weeks"] for s in w["sessions"]}
+        # a B race has km null (8a: a triathlon or a bike race in a run plan is no run km): counted as 0
+        km0 = {s["key"]: s["km"] or 0.0 for w in a["weeks"] for s in w["sessions"]}
         for wa, wb in zip(a["weeks"], b["weeks"]):
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
             self.assertLessEqual(wb["long_km"] or 0.0, wa["long_km"] or 0.0, wb["start"])
             self.assertLessEqual(sum(1 for s in wb["sessions"] if s["role"] in pe.QUALITY_ROLES),
                                  sum(1 for s in wa["sessions"] if s["role"] in pe.QUALITY_ROLES))
             for s in wb["sessions"]:
-                self.assertLessEqual(s["km"], km0.get(s["key"], 0.0) + 0.05, s["key"])
+                self.assertLessEqual(s["km"] or 0.0, km0.get(s["key"], 0.0) + 0.05, s["key"])
         for r in b["overrides"]["refused"]:
             self.assertTrue(r["rule"])
+
+    def test_an_override_beside_a_b_race_with_no_km(self) -> None:
+        # CI 1.2.0 final7's falsifying case: a full-distance triathlon B race in a run plan has km null, and the
+        # check added None + 0.05 (fictional numbers)
+        snap = pe.Snapshot(today=D(2026, 11, 23), week_m=(7000.0, 8000.0, 6000.0, 7500.0, 8500.0, 7000.0, 7500.0,
+                                                          8000.0),
+                           week_runs=(4,) * 8, longest_run_8w_m=7000.0, lt_speed_mps=3.0,
+                           prediction_s=(("marathon", 9000), ("half", 4000)))
+        inputs = pe.PlanInputs(race_date=D(2026, 12, 7), race_distance="marathon",
+                               b_races=(pe.BRace(D(2026, 11, 23), "tri_full"),), run_days=(0,), rest_days=(),
+                               long_run_day=0,
+                               quality_per_week=0, max_long_km=10.0, long_share=0.2,
+                               blocked_dates=tuple(D(2026, 11, 23) + dt.timedelta(days=i) for i in range(7)))
+        base = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(base["invariants"]["ok"])
+        self.assertIn(None, [s["km"] for w in pe.plan_answer(base)["weeks"] for s in w["sessions"]])
+        self._never_raises(inputs, snap, base, (pe.Override("move", key="20261130-run", date=D(2026, 11, 30)),))
 
     @settings(**props(60))
     @given(plan_case())
