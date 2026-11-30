@@ -82,7 +82,9 @@ document whether it replaces a `CF-Connecting-IP` that the caller sends. With a 
 the server (Docker, HTTPS choice 2), a second Caddy in front, the edge in `compose.caddy.yaml`,
 ends HTTPS and sets `CF-Connecting-IP` itself to the address that connected to it, replacing any
 value the caller sent, and drops the caller's `X-Real-IP` and `X-Forwarded-For`; the server
-container still publishes no port. Caddy hands the
+container still publishes no port. That edge keeps no access log, and while the server container
+is down (a restart or an upgrade) it answers `502` without logging the request, so its log never
+holds a query string or a request header either. Caddy hands the
 address to the server as `X-Client-IP`; it feeds only the rate limits, never the sign-in
 decision. Caddy drops `X-Forwarded-For`, and the server
 tells uvicorn to trust no proxy header (an empty `FORWARDED_ALLOW_IPS`), so callers who

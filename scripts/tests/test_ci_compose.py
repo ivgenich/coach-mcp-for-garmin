@@ -158,6 +158,17 @@ class Script(unittest.TestCase):
         self.assertIn("COMPOSE_FILE=compose.yaml:compose.caddy.yaml", self.text)
         self.assertIn("dd down --volumes --rmi local --remove-orphans", self.text)
 
+    def test_leg_4_checks_the_edge_log_with_the_app_down(self):
+        # config/edge.Caddyfile's error route: with app stopped, the edge's 502 carries no banner and its
+        # log holds neither the planted query string nor the planted header.
+        step = self.text[self.text.index("dd stop --timeout 10 app"):self.text.index("check domain/edge-app-down")]
+        self.assertIn('"$HTTPS_BASE/consent?req=$planted-query"', step)
+        self.assertIn('-H "X-Api-Key: $planted-header"', step)
+        self.assertIn('dd logs --no-color --no-log-prefix edge >"$WORK/edge-down.log"', step)
+        self.assertIn('[ "$code" = 502 ] && [ "$hits" = 0 ] && [ "$banners" = 0 ] && ok=yes', step)
+        # Before the clean-up, so the edge is still running.
+        self.assertLess(self.text.index("check domain/edge-app-down"), self.text.index("# --- 5. clean up"))
+
     def test_the_test_caddyfile_only_adds_lines(self):
         expr = re.search(r"awk '(.*?)' config/edge\.Caddyfile", self.text, re.S).group(1)
         out = subprocess.run(["awk", expr, os.path.join(ROOT, "config", "edge.Caddyfile")], capture_output=True,

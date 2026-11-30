@@ -25,8 +25,9 @@
 #      and only 443 published, on 127.0.0.1:COMPOSE_TEST_PORT. Over verified
 #      HTTPS: health, the OAuth metadata at https://<test name>:<port>, the
 #      sign-in end to end, the caller address (planted CF-Connecting-IP,
-#      X-Real-IP and X-Forwarded-For are replaced), the edge's settings, and
-#      that it holds none of the app's secrets.
+#      X-Real-IP and X-Forwarded-For are replaced), the edge's settings, that
+#      it holds none of the app's secrets, and, with the app stopped, a 502
+#      with no banner and no query string or request header in the edge's log.
 #   5. History search and training plans: compose.history.yaml on top of
 #      compose.yaml and the test edge, in a Compose project of its own
 #      (<name>-history), with scripts/tests/compose-history.yaml for the test
@@ -423,6 +424,20 @@ want="launch: config OK ($(tool_count config/enabled-tools.txt) read-only tools)
 check domain/config "$(yes_if grep -qF "$want" "$WORK/domain.log")" "with COMPOSE_FILE, DOMAIN and ACME_EMAIL in its .env the log says: $want"
 check domain/log-secrets "$(yes_if test "$(log_hits "$WORK/domain.log")" = 0)" \
 	"no secret value in $(wc -l <"$WORK/domain.log" | tr -d ' ') log lines of app and edge"
+# The app down while the edge is up (a restart, an upgrade): the edge answers 502 with no banner,
+# and its error route keeps the request out of its log: neither the query string nor a header.
+planted="ci-planted-$(openssl rand -hex 6)"
+dd stop --timeout 10 app >/dev/null 2>&1 || true
+code=$(hcurl -o /dev/null -D "$WORK/h502" -w '%{http_code}' -H "X-Api-Key: $planted-header" \
+	"$HTTPS_BASE/consent?req=$planted-query" || true)
+sleep 1
+dd logs --no-color --no-log-prefix edge >"$WORK/edge-down.log" 2>&1 || true
+hits=$(grep -cF "$planted" "$WORK/edge-down.log" || true)
+banners=$(grep -ciE '^(server|via):' "$WORK/h502" || true)
+ok=no
+[ "$code" = 502 ] && [ "$hits" = 0 ] && [ "$banners" = 0 ] && ok=yes
+check domain/edge-app-down "$ok" \
+	"app stopped: the edge answered $code with $banners banner header(s); the planted query string and header in $hits edge log line(s) (want 502, 0, 0)"
 
 # --- 5. clean up, and prove it --------------------------------------------------------
 dd down --volumes --rmi local --remove-orphans --timeout 10 >/dev/null 2>&1 || true

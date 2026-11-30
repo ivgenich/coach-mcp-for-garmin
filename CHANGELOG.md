@@ -738,6 +738,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   file or a pipe (`SETUP_NONINTERACTIVE=1` in a provisioning script or CI, whose log others may read) it
   printed the secret, which is the whole sign-in; it now says the secret is in `.env` and how to read it
   there, as `scripts/deploy.sh` already did for its token.
+- The Docker HTTPS edge (`config/edge.Caddyfile`) has an error route, as the image's Caddyfile does. While
+  the app container was down (a restart, an upgrade, a recreate after a rotation) each request's `502` was
+  logged at ERROR with the whole request: the URI with its query string (the `/consent` request id, the
+  `/authorize` state) and every request header but the four Caddy redacts. It now logs none of that, and
+  its answers carry no `Server` or `Via` banner. `scripts/ci-compose.sh` checks it with the app stopped.
 
 ## [1.1.3] - 2026-11-29
 

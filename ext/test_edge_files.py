@@ -294,6 +294,22 @@ class EdgeCaddyfile(unittest.TestCase):
         # The header the edge sets is the one compose.yaml makes the app trust.
         self.assertIn("EDGE_CLIENT_IP_HEADER: CF-Connecting-IP", read(COMPOSE))
 
+    def test_errors_are_not_logged_with_the_request(self):
+        # The app down while the edge is up (restart, upgrade, recreate): without an error route Caddy
+        # logs each 502 at ERROR with the URI, its query string (the /consent request id, /authorize
+        # state) and every request header but the four it redacts. The image's Caddyfile has the same route.
+        site = caddy_block(self.lines, "{$DOMAIN}")
+        self.assertEqual(caddy_block(self.lines, "handle_errors"),
+                         ["header -Server", "header -Via", 'respond "" {err.status_code}'])
+        self.assertIn("handle_errors {", site)
+        self.assertEqual(caddy_block(code_lines(read(CADDYFILE)), "handle_errors"),
+                         caddy_block(self.lines, "handle_errors"))
+        # No software banners on proxied answers either, and no access log in this container.
+        before_proxy = site[:site.index("reverse_proxy app:8080 {")]
+        self.assertIn("header -Server", before_proxy)
+        self.assertIn("header -Via", before_proxy)
+        self.assertFalse([line for line in self.lines if line == "log" or line.startswith("log ")])
+
     @unittest.skipUnless(CADDY, "no caddy binary found")
     def test_adapt(self):
         with tempfile.TemporaryDirectory(prefix="caddy-edge-") as tmp:
@@ -318,6 +334,16 @@ class EdgeCaddyfile(unittest.TestCase):
             self.assertEqual(proxy["headers"]["request"], {"set": {"Cf-Connecting-Ip": ["{http.request.remote.host}"]},
                                                            "delete": ["X-Real-IP", "X-Forwarded-For"]})
             self.assertNotIn("trusted_proxies", json.dumps(server))  # no caller's header is ever trusted here
+            # Error answers have a route of their own (so no ERROR line with the request) and no banners.
+            errors = server["errors"]["routes"]
+            self.assertEqual([h["status_code"] for h in handlers(errors, "static_response")],
+                             ["{http.error.status_code}"])
+            for where in (errors, server["routes"]):
+                deleted = set()
+                for handler in handlers(where, "headers"):
+                    deleted.update(handler.get("response", {}).get("delete", []))
+                self.assertTrue({"Server", "Via"} <= deleted, sorted(deleted))
+            self.assertNotIn("logs", config.get("logging", {}))  # no access log
             (policy,) = config["apps"]["tls"]["automation"]["policies"]
             self.assertEqual(policy["subjects"], ["coach.example.com"])
             self.assertEqual(policy["issuers"], [{"module": "acme"}])  # Let's Encrypt, no email
