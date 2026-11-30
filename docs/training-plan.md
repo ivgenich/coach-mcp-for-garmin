@@ -984,8 +984,13 @@ a ratio cut of a normal week's long run could take it below the last normal week
     is; `acwr.cap_max` is the highest ratio on the days the cap acts on, as the cap counts it. A day over 1.3
     with no planned session of the plan in the 7 days ending on it (the recorded load, the Garmin calendar's
     sessions or a B race's modelled load take the ratio there, so no cut lowers it) is not a day the cap acts on: the warning `acwr_unplanned` names each such day
-    with its ratio, so every day `days_over` counts is in `acwr.held` (warning `acwr_floor`) or in
-    `acwr_unplanned` (before the 1.2.0 live test a swim plan gave `days_over` 2 with neither). Each of
+    with its ratio. A day the cap acts on that passes 1.3 only on the plan as edited (the cap counts what a
+    reduce-only edit changed or removed as it was built, and a smaller session lowers the chronic load of the
+    days after it, so their ratio rises) is not cut for: the warning `acwr_edited` names each such day with
+    both ratios ("2028-01-13 (1.35; 1.28 as built)"). So every day `days_over` counts is in `acwr.held`
+    (warning `acwr_floor`), `acwr_unplanned` or `acwr_edited`, in run, ride and swim plans (before the 1.2.0
+    live test a swim plan gave `days_over` 2 with neither; before the owner's second live test a run plan with
+    edits counted days in `days_over` that were in neither, and no warning said why). Each of
     `acwr.checks` gives the model's and Garmin's ratio, the gap and `signed_gap` (model minus Garmin); when
     the gap that decides enforcement (the 2nd smallest) is within 0.02 (`acwr.rules.marginal_band`) of the
     0.15 tolerance, the warning `acwr_marginal` says the switch is marginal (report only: enforcement is

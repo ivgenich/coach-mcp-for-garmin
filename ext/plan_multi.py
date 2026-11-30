@@ -974,6 +974,9 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
         unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "ride")
         if unplanned is not None:
             ctx.warnings.append(unplanned)
+        edited = pe.acwr_edited_warning(over_r, cap_days, a["max"], ctx, "ride")
+        if edited is not None:
+            ctx.warnings.append(edited)
         held, _bad = acwr_held(bp, weeks)
         for w in weeks:
             days = [(d, ratio) for d, ratio, owner in held if owner is w]

@@ -3681,6 +3681,28 @@ def acwr_unplanned_warning(over: Sequence[Tuple[dt.date, float]], acted: Iterabl
                       f"or a B race's modelled load take it there and no cut of the plan lowers it: " + ", ".join(f"{d.isoformat()} ({round(r, 2)})" for d, r in days)}
 
 
+def acwr_edited_warning(over: Sequence[Tuple[dt.date, float]],
+                        cap_days: Sequence[Tuple[dt.date, float, Any]], limit: Any, ctx: Context,
+                        sessions: str) -> Optional[Dict[str, Any]]:
+    """The warning acwr_edited for the days over the limit on the plan as it is that the cap acts on and counts
+    at or under it (item 12: the cap counts the sessions a reduce-only edit changed or removed as they were
+    built, and a session made smaller lowers the chronic load of the days after it), or None. Owner's second live
+    test (F2): such days were in days_over but neither held nor warned (without the edits every such day was
+    held)."""
+    if not (ctx.cap_as or ctx.cap_ghosts):
+        return None
+    as_cap = {d: r for d, r, _o in cap_days}
+    days = [(d, r, as_cap[d]) for d, r in over if d in as_cap and as_cap[d] <= float(limit) + 1e-9]
+    if not days:
+        return None
+    return {"id": "acwr_edited", "dates": [d.isoformat() for d, _r, _c in days],
+            "detail": f"the planned acute:chronic ratio passes {limit} on {len(days)} day(s) only after your edits "
+                      f"that ease or rest {sessions}s: the cap counts those {sessions}s as they were built (a "
+                      f"smaller {sessions} lowers the chronic load of the days after it, so the ratio rises), and "
+                      f"there each day is at or under {limit}, so nothing is cut for it: "
+                      + ", ".join(f"{d.isoformat()} ({round(r, 2)}; {round(c, 2)} as built)" for d, r, c in days)}
+
+
 def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
     """The answer's "acwr" block: whether item 12 is enforced and why not, the model's numbers, the checks
     against Garmin, the B races' modelled load, the cuts, the highest planned ratio (every day after today
@@ -3725,6 +3747,9 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
         unplanned = acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "run")
         if unplanned is not None:
             ctx.warnings.append(unplanned)
+        edited = acwr_edited_warning(over_r, cap_days, a["max"], ctx, "run")
+        if edited is not None:
+            ctx.warnings.append(edited)
         held, _bad = acwr_held(weeks, ctx)
         for w in weeks:
             days = [(d, r) for d, r, owner in held if owner is w]

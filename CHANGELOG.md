@@ -781,6 +781,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     become after later edits), and each problem goes to the first edit that made it whose weeks reach it; one
     only the edits together made goes to the latest edited week, as before. In run, ride, swim and multisport
     plans.
+  - `acwr.days_over` counted days over 1.3 that were neither held nor warned once a reduce-only edit applied
+    (without the edits every such day was held). `days_over` and
+    `planned_max` count the plan as it is, while the cap counts the sessions such an edit changed or removed
+    as they were built: resting or easing a session lowers the chronic load of the days after it, so their
+    ratio passed 1.3 where the cap saw it under. The new warning `acwr_edited` names each such day with both
+    ratios ("(1.35; 1.28 as built)"), so every day `days_over` counts is in `acwr.held`, `acwr_unplanned` or
+    `acwr_edited`, in run, ride and swim plans.
 
 ## [1.1.3] - 2026-11-29
 

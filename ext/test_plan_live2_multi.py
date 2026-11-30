@@ -9,8 +9,9 @@ import unittest
 import plan_engine as pe
 import plan_multi as pm
 from test_plan_bike import GOLDEN as BIKE
-from test_plan_engine import TODAY, _snap
+from test_plan_engine import GOLDEN, TODAY, _snap
 from test_plan_multi import GOLDEN as MULTI
+from test_plan_swim import GOLDEN as SWIM
 
 D = dt.date
 
@@ -239,6 +240,48 @@ class RelaxedNamesTheEditThatCausedIt(unittest.TestCase):
         self.assertEqual(list(relaxed), [capped["start"]], relaxed)
         self.assertIn("growth_cap: week 6: ", relaxed[capped["start"]])
         self.assertTrue(relaxed[capped["start"]].startswith("cap_week_km below the plan's rules"))
+
+
+
+class EveryDayOverTheRatioIsSaid(unittest.TestCase):
+    """F2: acwr.days_over counts the plan as it is, but the cap counts the sessions a reduce-only edit changed or
+    removed as they were built; resting a long run lowers the chronic load of the days after it, so their ratio
+    passed 1.3 on days the cap saw under it: neither held nor acwr_unplanned, and no warning said why."""
+
+    def _check(self, case, sessions):
+        plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+        week = next(w for w in plan["weeks"] if w["week"] == 1)
+        long_day = next(s["date"] for s in week["sessions"] if s["role"] == "long")
+        plan = pe.build_plan(dataclasses.replace(case["inputs"], overrides=(
+            pe.Override("rest", date=D.fromisoformat(long_day)),)), case["snapshot"], what_if_runs=False)
+        self.assertEqual(len(plan["overrides"]["applied"]), 1)
+        a = plan["acwr"]
+        self.assertTrue(a["enforced"])
+        said = {x["id"]: set(x["dates"]) for x in plan["warnings"] if x["id"] in ("acwr_unplanned", "acwr_edited")}
+        held = {h["date"] for h in a["held"]}
+        self.assertIn("acwr_edited", said)
+        self.assertGreater(a["days_over"], len(held) + len(said.get("acwr_unplanned", ())))
+        self.assertGreaterEqual(len(held | said.get("acwr_unplanned", set()) | said["acwr_edited"]), a["days_over"])
+        self.assertIn(a["planned_max"]["date"], said["acwr_edited"] | held)
+        self.assertEqual(said["acwr_edited"] & held, set())
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "acwr_edited")
+        self.assertIn(f"only after your edits that ease or rest {sessions}s: the cap counts those {sessions}s as "
+                      f"they were built", text)
+        self.assertIn(" as built)", text)
+
+    def test_a_run_plan(self):
+        self._check(GOLDEN["G1"], "run")
+
+    def test_a_ride_plan(self):
+        self._check(BIKE["G9"], "ride")
+
+    def test_a_swim_plan(self):
+        self._check(SWIM["G11"], "swim")
+
+    def test_no_edit_no_warning(self):
+        for case in (GOLDEN["G1"], BIKE["G9"], SWIM["G11"]):
+            plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+            self.assertNotIn("acwr_edited", [x["id"] for x in plan["warnings"]])
 
 
 if __name__ == "__main__":
