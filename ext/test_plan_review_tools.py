@@ -200,6 +200,32 @@ class Flow(unittest.TestCase):
                       run(self.review_svc.review(plan_id=self.pid, week_start="2025-12-01")))
         self.assertTrue(run(self.review_svc.review(plan_id="f" * 32)).startswith("No data"))
 
+    def test_a_week_outside_the_plan_reads_no_garmin(self):
+        # security review B-3 (1.2.0): the week is checked against the plan before any Garmin call. Year 1
+        # overflowed the reads' date arithmetic (an internal error); 1900 sent all 15 reads, an activity search
+        # and a calendar query spanning a century, before the refusal.
+        reads, calls = len(self.garmin.reads.calls), len(self.garmin.calls)
+        clients = []
+        real = self.review_svc._client
+        self.review_svc._client = lambda: clients.append(1) or real()
+        for week in ("0001-01-01", "0001-01-08", "1900-01-01", "2025-12-01", "2027-11-15"):
+            self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)),
+                             pt.bad_input_text("week_start is not a week of this plan"), week)
+            self.assertEqual(run(self.review_svc.review(week_start=week)),
+                             pt.bad_input_text("week_start is not a week of this plan"), week)
+        self.assertEqual((clients, len(self.garmin.reads.calls), len(self.garmin.calls)), ([], reads, calls))
+        self.assertEqual(self.store.changes_of(self.pid), [])
+        # a week of the plan still reads Garmin and reviews
+        self.assertEqual(self.review(week_start="2027-11-29")["week_start"], "2027-11-29")
+        self.assertEqual(clients, [1])
+        # without an account recorded by the history index the plan is checked after the reads, as before; a week
+        # more than twice MAX_PLAN_DAYS back is refused before them all the same
+        self.store.meta.pop(ps.META_ACCOUNT)
+        for week in ("2025-12-01", "1900-01-01", "0001-01-01"):
+            self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)),
+                             pt.bad_input_text("week_start is not a week of this plan"), week)
+        self.assertEqual(len(clients), 2)   # only 2025-12-01 read Garmin
+
     def test_accept_changes_builds_a_checked_version(self):
         out = self.review(week_start="2027-11-29")
         ids = [c["change_id"] for c in out["changes"]]

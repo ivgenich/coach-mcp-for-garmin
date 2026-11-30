@@ -747,6 +747,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   any other preview of the active plan (`stored.proposed`, and the note says so); `plan_activate` start
   with its version, or its commit token with `PLAN_WRITES=on`, makes it current. `plan_apply_changes`
   (destructive, the `plan:write` scope) still makes its version current, as before.
+- Plan tools: `plan_review_week` took any past Monday as `week_start` and sent its Garmin reads (15
+  requests, among them an activity search and a calendar query from that date to today) before it
+  checked that the week belongs to the plan; a Monday in year 1 overflowed the date arithmetic and
+  answered an internal error. The week is now checked against the plan before any Garmin call, and a
+  `week_start` more than 800 days back is refused outright (`Invalid input: week_start is not a week of
+  this plan`).
 
 ## [1.1.3] - 2026-11-29
 

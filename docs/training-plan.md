@@ -1393,7 +1393,10 @@ annotated additive, idempotent and local-only, never read-only.
 With `PLAN_TRACKING=on`, `plan_review_week(plan_id, week_start)` reviews one week of the active plan
 (`plan_id` empty: the active plan; a draft, named or as the default, answers the same fixed text as
 `log_feedback`; `week_start` a Monday that has begun, empty: the last week that has ended,
-or this week on a Sunday). It reads from Garmin the activities from two weeks before the week to today, the
+or this week on a Sunday). A `week_start` that is not a week of the plan is refused (`Invalid input:
+week_start is not a week of this plan`) before any Garmin call, and so is one more than 800 days back
+(twice the 400 days a plan can reach); before 1.2.0 the check came after all the reads, and a Monday in year 1
+ended as an internal error. It reads from Garmin the activities from two weeks before the week to today, the
 calendar, four weeks of HRV, the week's nights and Garmin's training status at the week's end (today's daily
 status only when the plan has a quality session today), refreshes the plan's links, reads the stored
 feedback and applies [Plan review rules v1](#plan-review-rules-v1). The answer: `metrics` (planned, due and

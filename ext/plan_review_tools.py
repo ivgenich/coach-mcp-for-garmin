@@ -66,6 +66,7 @@ DESCRIPTION_APPLY = (
     " Garmin writes are on: the answer may carry apply {token, change_ids, ops}; plan_apply_changes writes the "
     "changed workouts with it, only after the user approved exactly those changes in this conversation.")
 TEXT_NO_PLAN = "No data: there is no open plan to review. Call plan_preview to build one."
+TEXT_NOT_IN_PLAN = "week_start is not a week of this plan"
 
 
 def default_week(today: dt.date) -> dt.date:
@@ -82,7 +83,19 @@ def parse_week_start(value: Any, today: dt.date) -> dt.date:
         raise pt.BadInput("week_start must be a Monday")
     if day > pe.monday(today):
         raise pt.BadInput("week_start must be a week that has begun")
+    if day < pe.monday(today) - dt.timedelta(days=2 * pt.MAX_PLAN_DAYS):
+        # security review B-3 (1.2.0): no plan reaches this far back (one is built at most MAX_PLAN_DAYS before
+        # its race; twice that leaves room for a rebuilt plan's kept weeks), and the reads' date arithmetic
+        # overflowed in year 1 (an internal error) or sent Garmin queries spanning a century
+        raise pt.BadInput(TEXT_NOT_IN_PLAN)
     return day
+
+
+def week_in_plan(plan: Mapping[str, Any], week: dt.date) -> bool:
+    """True when `week` (a Monday) falls in one of the stored version's weeks."""
+    body = (plan.get("version_row") or {}).get("body") or {}
+    weeks = [w for w in body.get("weeks") or [] if isinstance(w, dict)]
+    return any(str(w.get("start")) <= week.isoformat() <= str(w.get("end")) for w in weeks)
 
 
 def review_calls(client: Any, week_start: dt.date, today: dt.date) -> Dict[str, sc.Call]:
@@ -247,8 +260,11 @@ class ReviewService:
         try:
             pid = pt.parse_plan_id(plan_id)
             week = parse_week_start(week_start, today)
+            early = await asyncio.to_thread(self._precheck, pid, week)
         except pt.BadInput as exc:
             return pt.bad_input_text(str(exc))
+        if early is not None:
+            return early
         client = self._client()
         results = await sc.fetch_all(review_calls(client, week, today), first="stats")
         reason = sc.systemic_failure(results, "stats")
@@ -308,6 +324,26 @@ class ReviewService:
         except Exception:  # noqa: BLE001
             return None
 
+    def _precheck(self, pid: Optional[str], week: dt.date) -> Optional[str]:
+        """Before any Garmin call (security review B-3, 1.2.0): the plan of the account the history index recorded,
+        when the store has one: a draft answers its fixed text and a week outside the plan is refused
+        (BadInput), so no Garmin read is spent on a week the plan does not have. None: go on (no account
+        recorded, the store did not answer, or no such open plan: _load decides with Garmin's account id)."""
+        try:
+            store = self._store()
+            fp = store.history_account()
+            plan = store.get_plan(fp, pid) if fp is not None else None
+        except (ps.StoreError, ValueError) as exc:
+            log.info("plans: plan_review_week could not check the plan first (%s)", type(exc).__name__)
+            return None
+        if plan is None or not plan.get("version_row") or plan.get("status") not in ps.OPEN_STATUSES:
+            return None
+        if plan["status"] == "draft":
+            return pt.TEXT_DRAFT
+        if not week_in_plan(plan, week):
+            raise pt.BadInput(TEXT_NOT_IN_PLAN)
+        return None
+
     def _load(self, profile: str, pid: Optional[str], week: dt.date, today: dt.date, data: Mapping[str, Any],
               activities_ok: bool = True) -> Any:
         """(plan, links, linked, feedback) after refreshing the links, or a fixed text. When the activity search
@@ -320,9 +356,8 @@ class ReviewService:
             return pt.TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
         if plan["status"] == "draft":   # only the active plan is tracked and reviewed
             return pt.TEXT_DRAFT
-        weeks = [w for w in plan["version_row"]["body"].get("weeks") or [] if isinstance(w, dict)]
-        if not any(str(w.get("start")) <= week.isoformat() <= str(w.get("end")) for w in weeks):
-            raise pt.BadInput("week_start is not a week of this plan")
+        if not week_in_plan(plan, week):
+            raise pt.BadInput(TEXT_NOT_IN_PLAN)
         zone = plan_tracking._zone_or_utc()
         raw = data.get("activities")
         plan_tracking.refresh_plan(store, plan, ws._activity_items(raw) if activities_ok else None,
