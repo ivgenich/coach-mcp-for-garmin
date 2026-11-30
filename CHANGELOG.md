@@ -925,6 +925,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     It now gives the swims as built. A new checker compares every number of the known warning texts with the
     final plan, on the goldens and fictional plans in the unit tests and in the fuzz harness. G12 week 1
     changes in that text (1554 m and 337 m for 1600 m and 200 m).
+  - `volume_capped` kept the numbers of the week as first built after the load cap cut it or an edit changed it:
+    a 10K with swims said "the week ends at 3200 of 3800 m" beside 3100 m of swims, and a gran fondo week whose
+    rides were all rested still said "easy rides stop at 90 min". The text now goes on with the week's final
+    numbers and what changed them ("...; then the load cap's cut (acwr_cut) left the week at 3100 of 3800 m"), in
+    every sport. G5 changes in one such text.
 
 ### Security
 

@@ -1493,7 +1493,11 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     ctx = bp.ctx
     inputs, snap = bp.inputs, ctx.snapshot
     today = snap.today
+    ride_placed = pe.placed_of(pb.SPORT, pb.ride_seconds)
+    before = {w.start: ride_placed(w) for w in all_weeks} if inputs.overrides else {}
     applied, refused = pso.apply(all_weeks, ctx, bike_ops(bp)) if inputs.overrides else ([], [])   # step E
+    pe.volume_after_passes(ctx.warnings, all_weeks, pb.SPORT, ride_placed, before,
+                           lambda w: f"{pb.minutes(ride_placed(w))} of {pb.minutes(sw(w).target)} min", 1.0)
     week_list = [week_json(bp, w) for w in all_weeks]
     echo = inputs.echo()
     summ = summary([w for w in all_weeks if not w.history])
@@ -2982,6 +2986,8 @@ class MultiPlan:
         self.refused: List[Dict[str, Any]] = []
         self.applied_overrides: List[pe.Override] = []
         self.brick_ghosts: List[pe.Session] = []
+        # each sport's placed volume per week before the edits (apply_overrides; pe.volume_after_passes)
+        self.before_edits: Dict[str, Dict[dt.date, float]] = {}
         self.grid: List[pe.Week] = []
 
     # loads -------------------------------------------------------------------------------------------------
@@ -4400,11 +4406,26 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     return out
 
 
+def _volume_after_passes(mp: MultiPlan, p: SportPlanner) -> None:
+    """pe.volume_after_passes for one sport's planner of a plan of several sports: its volume_capped warnings go on
+    with the week's final numbers after the combined load cap's cuts and the edits (app test 6b)."""
+    assert p.ctx is not None
+    weeks = _planner_weeks(p)
+    placed = pe.placed_of(p.sport, p.measure)
+
+    def say(w: pe.Week) -> str:
+        block = p.week_block(w)
+        return f"{block['planned']} of {block['target']} {block['unit']}"
+
+    pe.volume_after_passes(p.ctx.warnings, weeks, p.sport, placed, mp.before_edits.get(p.sport, {}), say, 1.0)
+
+
 def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: Optional[dt.date]) -> Dict[str, Any]:
     inputs, snap = mp.inputs, mp.snap
     merged = merged_weeks(mp, grid)
     for p in mp.planners.values():
         if p.ctx is not None:
+            _volume_after_passes(mp, p)
             mp.warnings.extend(w for w in p.ctx.warnings if w["id"] != "acwr_not_enforced")
             mp.missing.extend(p.ctx.missing)
     bike_p, swim_p = mp.planners.get("bike"), mp.planners.get("swim")
@@ -4638,6 +4659,8 @@ def apply_overrides(mp: MultiPlan) -> None:
             if any(o.kind in pe.REDUCE_ONLY_OVERRIDES for o in mp.inputs.overrides) else {})
     reduced: Dict[str, List[Tuple[pe.Override, Optional[dt.date], Set[Tuple[str, str]]]]] = {}
     running = {sport: set(b) for sport, b in base.items()}   # each sport's relaxed problems after the edits so far
+    mp.before_edits = {sport: {w.start: pe.placed_of(p.sport, p.measure)(w) for w in _planner_weeks(p)}
+                       for sport, p in mp.planners.items()}
     for o in mp.inputs.overrides:
         sports, why = override_sports(mp, o)
         if why is not None:

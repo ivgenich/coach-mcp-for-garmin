@@ -12,6 +12,7 @@ it builds. Standard library only.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import glob
 import json
@@ -55,6 +56,39 @@ def _swim_target(plan: Mapping[str, Any], w: Mapping[str, Any]) -> Optional[floa
     return None
 
 
+def _sport_block(w: Mapping[str, Any], sport: str) -> Optional[Dict[str, float]]:
+    """A week's {target, planned} of `sport` in its unit (km, min, m), from either week shape: a plan of several
+    sports' sports.<sport> {unit, target, planned}, a bike plan's {target_min, planned_min}, the runs' target_km and
+    planned_km."""
+    if sport == "run":
+        return {"target": float(w.get("target_km") or 0.0), "planned": float(w.get("planned_km") or 0.0)}
+    block = (w.get("sports") or {}).get(sport)
+    if block is None:
+        return None
+    t, p = block.get("target", block.get("target_min")), block.get("planned", block.get("planned_min"))
+    return None if t is None or p is None else {"target": float(t), "planned": float(p)}
+
+
+def _then_clause(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
+    """A volume_capped of any sport that goes on with what a later pass left ("...; then the load cap's cut left
+    the week at 3100 of 3800 m"): those are the week's final numbers (pe.volume_after_passes)."""
+    then = _THEN.search(str(x.get("detail", "")))
+    if then is None or not x.get("dates"):
+        return []
+    w = next((w for w in plan.get("weeks") or [] if w.get("start") == x["dates"][0]), None)
+    sport = {"km": "run", "min": "bike", "m": "swim"}[then[3]]
+    block = _sport_block(w, sport) if w is not None else None
+    if block is None:
+        return [f"volume_capped {x['dates'][0]}: no {sport} week to match '{then[0][2:]}'"]
+    slack = 0.05 if sport == "run" else 1.0
+    out = []
+    for name, said in (("planned", float(then[1])), ("target", float(then[2]))):
+        if abs(said - block[name]) > slack:
+            out.append(f"volume_capped {x['dates'][0]}: '{then[0][2:]}', the week's {sport} {name} is "
+                       f"{block[name]:g} {then[3]}")
+    return out
+
+
 def _swim_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     m = _SWIM_CAPPED.match(str(x.get("detail", "")))
     if not m:
@@ -94,7 +128,7 @@ def _swim_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     return out
 
 
-CHECKS = {"volume_capped": (_swim_capped,)}
+CHECKS = {"volume_capped": (_swim_capped, _then_clause)}
 
 
 def problems(plan: Mapping[str, Any]) -> List[str]:
@@ -118,6 +152,8 @@ def fictional_plans() -> List[Dict[str, Any]]:
     run_km = [30, 32, 30, 34, 31, 33, 32, 34]
     bike_h = [3, 3.5, 3, 4, 3.5, 4, 3.5, 4]
     yd = pm.sample_snapshot(TODAY, run_km, bike_h, _swim_history(5200.0))
+    ramp = pm.sample_snapshot(TODAY, [20 * f for f in (0.6, 0.6, 0.7, 0.7, 0.8, 0.9, 1.2, 1.5)], [3] * 8,
+                              [3000 * f for f in (0.5, 0.5, 0.6, 0.7, 0.8, 0.9, 1.1, 1.4)], garmin_gap=0.0)
     cases = [
         pe.PlanInputs(race_date=D(2028, 4, 16), sport="swim", race_distance="custom", distance_m=3800.0,
                       pool_length_m=22.86, swim_days=(1, 5), long_swim_day=5),
@@ -126,7 +162,17 @@ def fictional_plans() -> List[Dict[str, Any]]:
         pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="10k", plan_sports=("run", "swim"),
                       run_days=(1, 3, 5, 6), rest_days=(0, 2, 4), long_run_day=6),
     ]
-    return [pe.plan_answer(pe.build_plan(i, yd, what_if_runs=False)) for i in cases]
+    out = [pe.plan_answer(pe.build_plan(i, yd, what_if_runs=False)) for i in cases]
+    out.append(pe.plan_answer(pe.build_plan(RAMP_10K_SWIMS, ramp, what_if_runs=False)))
+    return out
+
+
+# a 10K with swims whose recent weeks ramp up: the combined load cap cuts week 3's swims after the swim planner
+# said that week's volume_capped (app test 6b)
+RAMP_10K_SWIMS = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="10k", plan_sports=("run", "swim"),
+                               run_days=(1, 3, 5, 6), rest_days=(0, 2, 4), long_run_day=6)
+GRAN_FONDO = pe.PlanInputs(race_date=D(2028, 5, 7), sport="bike", race_distance="custom", distance_m=120000.0,
+                           bike_days=(1, 3, 5), long_ride_day=5)
 
 
 class WarningNumbers(unittest.TestCase):
@@ -155,6 +201,37 @@ class WarningNumbers(unittest.TestCase):
             self.assertIsNotNone(m, x["detail"])
             w = _week(plan, int(m[1]))
             self.assertEqual(int(m[2]), max(int(s["m"]) for s in _swims(w)), x["detail"])
+
+    def test_a_load_cap_cut_after_volume_capped_is_said_with_the_final_metres(self):
+        # app test 6b: the swim planner said "the week ends at 3200 of 3800 m", then the combined load cap cut
+        # the swims to 3100 m and the text stayed
+        plan = fictional_plans()[-1]
+        week3 = next(w for w in plan["weeks"] if w["week"] == 3)
+        said = [x for x in plan["warnings"] if x["id"] == "volume_capped" and x["dates"] == [week3["start"]]
+                and "no swim is longer" in x["detail"]]
+        self.assertEqual(len(said), 1)
+        self.assertIn("; then the load cap's cut (acwr_cut) left the week at "
+                      f"{week3['sports']['swim']['planned']} of {week3['sports']['swim']['target']} m", said[0]["detail"])
+        self.assertEqual(problems(plan), [])
+
+    def test_a_week_an_edit_emptied_says_so_with_its_final_minutes(self):
+        # app test 6g: a gran fondo week whose rides were all rested kept "easy rides stop at 90 min, so the week
+        # ends below its target"
+        snap = pm.sample_snapshot(TODAY, [20] * 8, [6] * 8, [2000] * 8)
+        base = pe.build_plan(GRAN_FONDO, snap, what_if_runs=False)
+        said = next(x for x in base["warnings"] if x["id"] == "volume_capped")
+        week = next(w for w in base["weeks"] if w["start"] == said["dates"][0])
+        rests = tuple(pe.Override("rest", date=D.fromisoformat(s["date"])) for s in week["sessions"])
+        edited = pe.plan_answer(pe.build_plan(dataclasses.replace(GRAN_FONDO, overrides=rests), snap,
+                                              what_if_runs=False))
+        self.assertEqual(len(edited["overrides"]["applied"]), len(rests))
+        now = [x for x in edited["warnings"] if x["id"] == "volume_capped" and x["dates"] == said["dates"]]
+        self.assertTrue(now)
+        target = next(w for w in edited["weeks"] if w["start"] == said["dates"][0])["sports"]["bike"]["target_min"]
+        for x in now:
+            self.assertIn("your edits (overrides.applied)", x["detail"])
+            self.assertTrue(x["detail"].endswith(f"left the week at 0 of {target} min"), x["detail"])
+        self.assertEqual(problems(edited), [])
 
     def test_the_checker_catches_a_stale_number(self):
         plan = fictional_plans()[0]

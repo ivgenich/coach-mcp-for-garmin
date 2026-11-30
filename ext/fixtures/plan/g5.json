@@ -238,7 +238,7 @@
     "dates": [
      "2027-12-13"
     ],
-    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "detail": "easy runs stop at the easy cap, so the week ends below its target; then the load cap's cut (acwr_cut) left the week at 30.8 of 51.3 km",
     "id": "volume_capped"
    },
    {

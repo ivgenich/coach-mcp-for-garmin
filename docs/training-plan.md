@@ -991,7 +991,17 @@ round 5):
   reads the known texts and compares their metres, km, minutes and times with the final sessions, weeks and
   inputs (after the load cap's cuts, the edits, a yard pool's whole-yard sets and the display rounding). It runs
   on G1-G16 and on fictional plans in the unit tests, and on every plan of the scratchpad fuzz harness. It
-  reads the swims' `volume_capped` (longest swim, metres, swims, metres not placed).
+  reads the swims' `volume_capped` (longest swim, metres, swims, metres not placed) and every `volume_capped`'s
+  final numbers (below).
+- `volume_capped` describes a week as its planner built it. When the load cap later cuts a session of that sport
+  in the week (`acwr_cut`; in a plan of several sports the combined cap) or the athlete's edits change its sessions
+  (`overrides.applied`), the text goes on with what the week holds in the end, in every sport: "week 3: no swim is
+  longer than 1600 m (...), so the week ends at 3200 of 3800 m (2 swims); ...; then the load cap's cut
+  (acwr_cut) left the week at 3100 of 3800 m", "easy rides stop at 90 min, so the week ends below its target; then your edits
+  (overrides.applied) left the week at 0 of 389 min" (`plan_engine.volume_after_passes`). Before the app test the
+  text stayed as written: a 10K with swims said "the week ends at 3200 of 3800 m" beside 3100 m of swims the cap
+  had cut, and a gran fondo week whose rides were all rested still said its easy rides stopped at 90 min. G5
+  changes in that text (one week, after the load cap's cut).
 
 ### Weekly review and what-if in every sport
 

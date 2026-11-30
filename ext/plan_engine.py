@@ -3430,6 +3430,40 @@ def _planned(w: Week) -> float:
     return float(sum(s.distance for s in w.sessions if s.counts))
 
 
+def placed_of(slot: str, measure: Callable[[Session], float]) -> Callable[[Week], float]:
+    """A week's placed volume of one sport: `measure` summed over its counted sessions of that key slot (a run
+    planner's weeks hold no brick runs, keyed "-brick")."""
+    return lambda w: math.fsum(measure(s) for s in w.sessions if s.counts and s.key.endswith("-" + slot))
+
+
+def volume_after_passes(warnings: Sequence[Dict[str, Any]], weeks: Sequence[Week], slot: str,
+                        placed: Callable[[Week], float], before: Mapping[dt.date, float],
+                        say: Callable[[Week], str], tol: float) -> None:
+    """App test 6b and 6g: volume_capped describes a week as its planner built it. When the load cap later cut a
+    session of that sport in the week (acwr_cut) or the athlete's edits changed its sessions (overrides.applied),
+    the text goes on with what the week holds in the end ("...; then the load cap's cut left the week at 3100 of
+    3800 m"), so it never states a total the week no longer holds (a fictional 10K with swims said "the week ends
+    at 3200 of 3800 m" beside 3100 m of swims; a gran fondo week emptied by edits kept "easy rides stop at 90
+    min").
+    `warnings`: that sport planner's own; `before`: each week's placed volume before the edits (empty without
+    edits); `say(w)`: the week's final "placed of target unit"."""
+    by = {w.start.isoformat(): w for w in weeks}
+    for x in warnings:
+        if x.get("id") != "volume_capped" or not x.get("dates") or "; then " in str(x.get("detail")):
+            continue
+        w = by.get(str(x["dates"][0]))
+        if w is None:
+            continue
+        causes = []
+        if any(k.endswith("-" + slot) and float(op[2]) < float(op[1]) for k, op in w.acwr_ops.items()):
+            causes.append("the load cap's cut (acwr_cut)")
+        now = placed(w)
+        if abs(now - before.get(w.start, now)) > tol:
+            causes.append("your edits (overrides.applied)")
+        if causes:
+            x["detail"] = f"{x['detail']}; then {' and '.join(causes)} left the week at {say(w)}"
+
+
 # Rule 4's smallest quality sessions (quality_work's minimums): an ACWR cut takes reps off down to these.
 QUALITY_MIN_REPS = {"threshold": 1, "intervals": 3}
 EASY_ROLES = ("easy", "strides")
@@ -5027,9 +5061,13 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
             engine_inputs = dataclasses.replace(inputs, b_races=tuple(sorted(inputs.b_races + past_b,
                                                                               key=lambda b: b.date)))
     weeks, ctx = _build_core(engine_inputs, snap, rules, born, history)
+    run_placed = placed_of("run", lambda s: float(s.distance))
+    before = {w.start: run_placed(w) for w in weeks} if inputs.overrides else {}
     applied, refused = apply_overrides(weeks, ctx)
     q1_strides_after_cuts(weeks, ctx)   # an applied move can make the cap drop a strides run too
     b_notes(weeks, ctx)
+    volume_after_passes(ctx.warnings, weeks, "run", run_placed, before,
+                        lambda w: f"{km(run_placed(w))} of {km(w.target)} km", 1.0)
     paces = ctx.paces
     if inputs.easy_band_slowdown:
         # Stage 4 (plan_review A4): the easy and long runs keep their planned distances, only their pace band

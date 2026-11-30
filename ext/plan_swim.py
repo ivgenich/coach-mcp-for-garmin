@@ -1507,8 +1507,12 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     check_inputs(inputs, rules)
     parts = swim_weeks(inputs, snap, rules, born=born, history=history)
     del what_if_runs
+    swim_placed = pe.placed_of(SPORT, lambda s: float(s.distance))
+    before = {w.start: swim_placed(w) for w in parts.weeks} if inputs.overrides else {}
     applied, refused = (pso.apply(parts.weeks, parts.ctx, swim_ops(parts.ctx, parts.start)) if inputs.overrides
                         else ([], []))
+    pe.volume_after_passes(parts.ctx.warnings, parts.weeks, SPORT, swim_placed, before, lambda w: (
+        f"{int(round(swim_placed(w)))} of {int(round(float((w.volumes.get(SPORT) or pe.SportWeek()).target)))} m"), 0.5)
     return answer(inputs, snap, rules, parts.ctx, parts.weeks, parts.start, parts.setup, parts.assumptions, refused,
                   applied)
 
