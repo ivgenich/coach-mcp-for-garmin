@@ -857,6 +857,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the default Sunday off the swim days is the assumption `long_swim_day` ("no long_swim_day given, and the
     default (sun) is not one of the swim days: the long swims go on another swim day"), in swim plans and in
     plans of several sports. No golden plan changes.
+  - A 25 yd pool's sets are in yards, but their paces were per 100 m ("10 x (100 yd threshold at .../100 m)"),
+    while a yard-pool swimmer reads the clock per 100 yd. The structure and the Garmin workout's text now give a
+    yard pool's paces per 100 yd, and each paced step, the session and the race block carry `pace_100yd`
+    (`race_pace_100yd`) beside `pace_100m`. Metre pools keep per 100 m, and the m/s targets Garmin takes do not
+    change. G12 (a 25 yd pool with no threshold, so no paces) changes only in a `pace_100yd: null` on each swim
+    and its `content_hash`.
 
 ## [1.1.3] - 2026-11-29
 

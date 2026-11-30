@@ -339,14 +339,15 @@ def classify(dto: Mapping[str, Any], athlete: Mapping[str, Any]) -> Optional[Dic
     return ds.classify_workout(entry, curated, athlete=dict(athlete))
 
 
-def _pace_100m(speed_mps: Any) -> str:
-    seconds = int(round(100.0 / float(speed_mps)))
+def _pace_100m(speed_mps: Any, unit_m: float = 1.0) -> str:
+    """m/s -> "m:ss" per 100 m (per 100 yd with unit_m YARD_M)."""
+    seconds = int(round(100.0 * unit_m / float(speed_mps)))
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
 def _fmt_step(step: Mapping[str, Any], work: str = "run", yards: Optional[bool] = None) -> str:
     """One step as text: `work` names a work step (run, ride, swim); yards None: not a swim (km, min/km), else a
-    swim in its pool's unit and min/100 m."""
+    swim in its pool's unit and min per 100 of it (100 yd in a yard pool, owner's second live test F10)."""
     if step.get("type") == "RepeatGroupDTO":
         inner = ", ".join(_fmt_step(s, work, yards) for s in step.get("workoutSteps") or [])
         return f"{int(step.get('numberOfIterations') or 1)} x ({inner})"
@@ -365,7 +366,8 @@ def _fmt_step(step: Mapping[str, Any], work: str = "run", yards: Optional[bool] 
     lo, hi = step.get("targetValueOne"), step.get("targetValueTwo")
     target = (step.get("targetType") or {}).get("workoutTargetTypeKey")
     if target == "pace.zone" and lo and hi:
-        text += (f" at {_pace_100m(hi)}-{_pace_100m(lo)}/100 m" if yards is not None
+        unit_m, per = (YARD_M, "100 yd") if yards else (1.0, "100 m")
+        text += (f" at {_pace_100m(hi, unit_m)}-{_pace_100m(lo, unit_m)}/{per}" if yards is not None
                  else f" at {ds.pace_min_km(hi)}-{ds.pace_min_km(lo)}/km")
     elif target == "power.zone" and lo and hi:
         text += f" at {int(lo)}-{int(hi)}% FTP"
@@ -375,8 +377,8 @@ def _fmt_step(step: Mapping[str, Any], work: str = "run", yards: Optional[bool] 
 
 
 def render(dto: Mapping[str, Any]) -> str:
-    """One line from the DTO itself: '<name>: 2.0 km warmup at 5:25-6:11/km, 3 x (...)'; a swim in metres (yards in
-    a yard pool) and min/100 m."""
+    """One line from the DTO itself: '<name>: 2.0 km warmup at 5:25-6:11/km, 3 x (...)'; a swim in metres and
+    min/100 m (yards and min/100 yd in a yard pool)."""
     steps = [s for seg in dto.get("workoutSegments") or [] for s in seg.get("workoutSteps") or []]
     work = {"cycling": "ride", "swimming": "swim"}.get(str((dto.get("sportType") or {}).get("sportTypeKey")), "run")
     yards = ((dto.get("poolLengthUnit") or {}).get("unitKey") == "yard") if _is_swim(dto) else None

@@ -238,6 +238,59 @@ class DefaultLongSwimDayIsNoWarning(unittest.TestCase):
         self.assertIn("long_swim_day", assumptions)
 
 
+class YardPoolPacesPer100Yards(unittest.TestCase):
+    """F10: a 25 yd pool's sets are in yards, but their paces were per 100 m ("10 x (100 yd threshold at
+    2:07-2:13/100 m ...)"), while the swimmer reads the clock per 100 yd. The structure and the Garmin workout's
+    text now give a yard pool's paces per 100 yd, and each step and session carries pace_100yd beside
+    pace_100m; a metre pool keeps per 100 m. The m/s targets Garmin takes do not change."""
+
+    SNAP = swim_snapshot(TODAY, G11_WEEKS)
+
+    def _swims(self, pool):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_threshold_s=120.0, pool_length_m=pool, goal_time_s=30 * 60),
+                     self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        return plan, [s for w in plan["weeks"] for s in w["sessions"] if s.get("sport") == "swim" and s["steps"]]
+
+    def _leaves(self, steps):
+        for st in steps:
+            yield from (self._leaves(st["steps"]) if st["type"] == "repeat" else [st])
+
+    def test_a_yard_pool(self):
+        import plan_dto
+        plan, swims = self._swims(25 * plan_swim.YARD_M)
+        paced = [s for s in swims if s["pace_100m"]]
+        self.assertTrue(paced)
+        for s in paced:
+            self.assertIn("/100 yd", s["structure"])
+            self.assertNotIn("/100 m", s["structure"])
+            for st in self._leaves(s["steps"]):
+                if "speed_mps" in st:
+                    slow, fast = st["speed_mps"]
+                    want = f"{plan_swim.pace_text(fast, plan_swim.YARD_M)}-{plan_swim.pace_text(slow, plan_swim.YARD_M)}"
+                    self.assertEqual(st["pace_100yd"], want)
+                    self.assertIn(f"at {want}/100 yd", s["structure"])
+            self.assertIsNotNone(s["pace_100yd"])
+            text = plan_dto.render(plan_dto.workout_dto(s))
+            self.assertIn("/100 yd", text)
+            self.assertNotIn("/100 m", text)
+        # 2:00/100 m is 1:50/100 yd (x 0.9144)
+        self.assertEqual(plan_swim.pace_text(100.0 / 120.0, plan_swim.YARD_M), "1:50")
+        self.assertEqual(plan["race"]["race_pace_100yd"], "1:50")
+        self.assertEqual(plan["race"]["race_pace_100m"], "2:00")
+
+    def test_a_metre_pool_keeps_per_100_m(self):
+        import plan_dto
+        plan, swims = self._swims(25.0)
+        paced = [s for s in swims if s["pace_100m"]]
+        self.assertTrue(paced)
+        for s in paced:
+            self.assertIn("/100 m", s["structure"])
+            self.assertNotIn("pace_100yd", s)
+            self.assertIn("/100 m", plan_dto.render(plan_dto.workout_dto(s)))
+        self.assertNotIn("race_pace_100yd", plan["race"])
+
+
 def _plan_ctx(inputs):
     snap = swim_snapshot(TODAY, G11_WEEKS)
     return pe.build_plan(inputs, snap, what_if_runs=False)["_check"]["ctx"]

@@ -134,6 +134,12 @@ class SwimSetup:
     def pool_units(self) -> float:
         return round(self.pool_length_m / self.unit_m, 2)
 
+    @property
+    def pace_per(self) -> str:
+        """The distance a pace is given per: "100 yd" in a yard pool (its sets are in yards, so the swimmer reads
+        the clock per 100 yd; owner's second live test F10), else "100 m"."""
+        return f"100 {self.unit}"
+
 
 def setup_of_ctx(ctx: pe.Context) -> SwimSetup:
     """A swim plan's SwimSetup (plan_engine.Context.swim)."""
@@ -143,17 +149,17 @@ def setup_of_ctx(ctx: pe.Context) -> SwimSetup:
     return setup
 
 
-def pace_text(speed: float) -> str:
-    """m/s -> "m:ss" per 100 m."""
-    seconds = int(round(100.0 / speed))
+def pace_text(speed: float, unit_m: float = 1.0) -> str:
+    """m/s -> "m:ss" per 100 m (per 100 yd with unit_m YARD_M)."""
+    seconds = int(round(100.0 * unit_m / speed))
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
-def band_text(band: Optional[Tuple[float, float]]) -> Optional[str]:
-    """(slow, fast) m/s -> "1:38-1:42" per 100 m (fast first)."""
+def band_text(band: Optional[Tuple[float, float]], unit_m: float = 1.0) -> Optional[str]:
+    """(slow, fast) m/s -> "1:38-1:42" per 100 m (per 100 yd with unit_m YARD_M; fast first)."""
     if band is None:
         return None
-    return f"{pace_text(band[1])}-{pace_text(band[0])}"
+    return f"{pace_text(band[1], unit_m)}-{pace_text(band[0], unit_m)}"
 
 
 def band(name: Optional[str], setup: SwimSetup, rules: Mapping[str, Any]) -> Optional[Tuple[float, float]]:
@@ -1616,6 +1622,8 @@ def step_json(st: pe.Step, setup: SwimSetup, rules: Mapping[str, Any]) -> Dict[s
     if b is not None:
         out["speed_mps"] = [b[0], b[1]]
         out["pace_100m"] = band_text(b)
+        if setup.yards:   # F10: a yard pool's swimmer reads the clock per 100 yd
+            out["pace_100yd"] = band_text(b, YARD_M)
     elif st.band and st.band not in ("easy",):
         out["target"] = st.band
     return out
@@ -1631,8 +1639,8 @@ def structure_text(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) ->
             return f"{int(st.value)} s rest"
         size = f"{int(round(st.value / setup.unit_m))} {unit}"
         what = {"warmup": "warm-up", "cooldown": "cool-down"}.get(st.kind, st.band or "swim")
-        pace = band_text(band(st.band, setup, rules))
-        return f"{size} {what}" + (f" at {pace}/100 m" if pace else "")
+        pace = band_text(band(st.band, setup, rules), setup.unit_m)
+        return f"{size} {what}" + (f" at {pace}/{setup.pace_per}" if pace else "")
     return ", ".join(one(st) for st in s.steps)
 
 
@@ -1654,6 +1662,8 @@ def session_json(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) -> D
         "rpe": swim_rules(rules)["rpe"].get(s.role),
         "pool": {"length": setup.pool_units, "unit": setup.unit},
     }
+    if setup.yards:   # F10: per 100 yd beside per 100 m
+        out["pace_100yd"] = band_text(band(main.band, setup, rules), YARD_M) if main is not None else None
     return out
 
 
@@ -1678,6 +1688,8 @@ def race_block(inputs: pe.PlanInputs, setup: Optional[SwimSetup] = None) -> Dict
                            "goal_time": pe.hms(inputs.goal_time_s) if inputs.goal_time_s else None}
     if inputs.goal_time_s:
         out["race_pace_100m"] = pace_text(float(inputs.race_m) / inputs.goal_time_s)
+        if setup is not None and setup.yards:
+            out["race_pace_100yd"] = pace_text(float(inputs.race_m) / inputs.goal_time_s, YARD_M)
     return out
 
 

@@ -36,7 +36,7 @@
   },
   "assumptions": [],
   "b_races": [],
-  "content_hash": "3a3b6f48dc654cd18c048a645b3e568866b43c6085e07ab52bd20f28bb07c762",
+  "content_hash": "68dd692ab3e4f34c4c4245f8496ed3c5a96c0ad657b395d28e6a80feea85443d",
   "feasibility": {
    "checks": [
     {
@@ -228,6 +228,7 @@
       "minutes": 41,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -290,6 +291,7 @@
       "minutes": 37,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -336,6 +338,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -393,6 +396,7 @@
       "minutes": 31,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -455,6 +459,7 @@
       "minutes": 27,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -501,6 +506,7 @@
       "minutes": 27,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -547,6 +553,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -604,6 +611,7 @@
       "minutes": 35,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -666,6 +674,7 @@
       "minutes": 31,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -712,6 +721,7 @@
       "minutes": 31,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -758,6 +768,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -815,6 +826,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -861,6 +873,7 @@
       "minutes": 32,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -913,6 +926,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -979,6 +993,7 @@
       "minutes": 31,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1031,6 +1046,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1077,6 +1093,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1123,6 +1140,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1180,6 +1198,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1226,6 +1245,7 @@
       "minutes": 34,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1278,6 +1298,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1324,6 +1345,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1381,6 +1403,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1427,6 +1450,7 @@
       "minutes": 31,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1479,6 +1503,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1525,6 +1550,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1582,6 +1608,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1628,6 +1655,7 @@
       "minutes": 32,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1680,6 +1708,7 @@
       "minutes": 33,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1746,6 +1775,7 @@
       "minutes": 30,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1798,6 +1828,7 @@
       "minutes": 31,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1844,6 +1875,7 @@
       "minutes": 31,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1910,6 +1942,7 @@
       "minutes": 24,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -1956,6 +1989,7 @@
       "minutes": 28,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
@@ -2018,6 +2052,7 @@
       "minutes": 30,
       "pace": null,
       "pace_100m": null,
+      "pace_100yd": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"

@@ -389,7 +389,10 @@ byte for byte the same).
   sun (one hard session a day); give swim_days with more days, or other rest_days, for a long swim"; with more,
   what the layout put on the swim days. Before the owner's second live test it blamed a hard swim, a blocked
   date or a B window the week did not have. Paces are given per 100 m (`pace_100m`, `/100 m` in the
-  structure) in every pool. The rest of this week (week 0) has easy swims only, on its open swim days: each the
+  structure) in a metre pool. In a 25 yd pool, whose sets are in yards, the structure and the Garmin workout's
+  text give them per 100 yd (`/100 yd`), and each paced step, the session and the race block carry `pace_100yd`
+  (`race_pace_100yd`) beside `pace_100m`; the m/s targets Garmin takes are the same. Before the owner's second
+  live test a yard pool's sets read "10 x (100 yd threshold at .../100 m)". The rest of this week (week 0) has easy swims only, on its open swim days: each the
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
   start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
   the whole week's metres used to go into one easy swim the day after today, and its load broke the cap.
