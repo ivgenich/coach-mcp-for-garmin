@@ -67,6 +67,7 @@ DESCRIPTION_APPLY = (
     "changed workouts with it, only after the user approved exactly those changes in this conversation.")
 TEXT_NO_PLAN = "No data: there is no open plan to review. Call plan_preview to build one."
 TEXT_NOT_IN_PLAN = "week_start is not a week of this plan"
+WHY_BUSY = "plan builder busy (other plan calls are queued): call plan_review_week again in a minute for the token"
 
 
 def default_week(today: dt.date) -> dt.date:
@@ -405,8 +406,12 @@ class ReviewService:
                   "inputs": plan["version_row"]["body"].get("inputs") or plan["version_row"]["inputs"]}
         # review 4 L2: CPU work like a plan build (the checks of every patched version), so one at a time with
         # the builds (plan_tools.off_loop) instead of a thread beside them
-        answer, _accepted, refused, applied = await pt.off_loop(
-            patched, stored, [change_for_apply(r) for r in proposed], today, done, snap.lt_speed_mps)
+        try:
+            answer, _accepted, refused, applied = await pt.off_loop(
+                patched, stored, [change_for_apply(r) for r in proposed], today, done, snap.lt_speed_mps)
+        except pt.Busy:
+            # the review itself is answered and its changes stored; only the token waits for a quieter minute
+            return {"token": None, "why": WHY_BUSY}
         if not applied:
             out0: Dict[str, Any] = {"token": None, "why": "no proposed change changes a session of the plan (advice "
                                                           "only, or the plan is already at or below them)"}

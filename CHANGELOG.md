@@ -916,6 +916,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   version and check it again for each change (about 0.4 s of CPU for 6 changes) in a plain worker thread,
   beside the plan build holding the one-build-at-a-time lock. The patch now takes that lock too, so the
   server runs one such step at a time.
+- Plan tools: the queue of calls waiting for the one-build-at-a-time lock had no bound, so a burst of
+  calls (a client retrying a slow preview) stacked builds for minutes, each call holding its request and its
+  Garmin numbers meanwhile. One build runs and at most 4 calls wait; the next `plan_assess`, `plan_preview`
+  or `accept_changes` answers `Error: plan builder busy (other plan calls are queued); try again in a minute.`
+  at once and builds nothing, and `plan_review_week` answers its review with `apply.token` null and that
+  reason.
 - Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
   version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
   without asking let a model steered by text from Garmin switch the plan the server follows, with the

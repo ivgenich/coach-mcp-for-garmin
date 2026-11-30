@@ -1154,7 +1154,27 @@ def build_rebuilt(inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any, *,
 # one at a time per event loop, and a preview with edits builds no what-if variants: each variant is the whole
 # plan built again with every edit applied and checked again (up to 2 + 3 x 2 of them, twice when an edit was
 # refused), about 85% of the work.
-_BUILD_LOCKS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = weakref.WeakKeyDictionary()
+#
+# Review 4 L3: the queue had no bound, so a burst of calls (a client retrying a slow preview) stacked builds
+# behind the lock for minutes, each holding its request and its Garmin snapshot. One build runs and at most
+# BUILD_QUEUE_MAX calls wait for it; the next call gets TEXT_BUSY at once and builds nothing.
+BUILD_QUEUE_MAX = 4
+TEXT_BUSY = "Error: plan builder busy (other plan calls are queued); try again in a minute."
+
+
+class Busy(Exception):
+    """off_loop: BUILD_QUEUE_MAX calls already wait for the build lock (review 4 L3); answer TEXT_BUSY."""
+
+
+class _BuildQueue:
+    """One event loop's build lock and the number of calls waiting for it."""
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.waiting = 0
+
+
+_BUILD_QUEUES: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _BuildQueue]" = weakref.WeakKeyDictionary()
 WHAT_IF_SKIPPED = {
     "id": "what_if_skipped", "dates": [],
     "detail": "the what-if variants are left out of a plan with edits (overrides, the stored version's included): "
@@ -1168,12 +1188,21 @@ async def off_loop(fn: Callable[..., Any], *args: Any) -> Any:
     The lock is held until the worker thread ends, not until the caller stops waiting: a thread cannot be
     cancelled, so a caller cancelled mid-build (a dropped client) leaves its build running, and releasing the
     lock then let the next call start a second build beside it (security review N-6/R-3). The worker is shielded
-    from the caller's cancellation and its done-callback releases the lock."""
+    from the caller's cancellation and its done-callback releases the lock.
+
+    Raises Busy, before waiting or building anything, when BUILD_QUEUE_MAX calls already wait (review 4 L3)."""
     loop = asyncio.get_running_loop()
-    lock = _BUILD_LOCKS.get(loop)
-    if lock is None:
-        lock = _BUILD_LOCKS[loop] = asyncio.Lock()
-    await lock.acquire()
+    queue = _BUILD_QUEUES.get(loop)
+    if queue is None:
+        queue = _BUILD_QUEUES[loop] = _BuildQueue()
+    if queue.waiting >= BUILD_QUEUE_MAX:
+        raise Busy()
+    lock = queue.lock
+    queue.waiting += 1
+    try:
+        await lock.acquire()     # a waiter cancelled here leaves the queue (asyncio.Lock) and the count
+    finally:
+        queue.waiting -= 1
     try:
         worker = asyncio.ensure_future(asyncio.to_thread(fn, *args))
     except BaseException:
@@ -1394,7 +1423,10 @@ class PlanService:
                                                       own_ids=await self._own_ids(), sports=inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
-        answer = await off_loop(pe.assess, inputs, snap)
+        try:
+            answer = await off_loop(pe.assess, inputs, snap)
+        except Busy:
+            return TEXT_BUSY
         answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
         answer.update(_sources(failed))
         answer["note"] = NOTE
@@ -1438,6 +1470,8 @@ class PlanService:
             built, kept_inputs = await off_loop(self._built, inputs, snap, prior, pid, profile, carried, dropped)
         except pe.PlanError as exc:
             return bad_input_text(str(exc))
+        except Busy:
+            return TEXT_BUSY
         if kept_inputs is None:
             return sc.compact_json(built)
         answer, inputs = built, kept_inputs
@@ -1546,9 +1580,12 @@ class PlanService:
                 for r in found if r not in open_ids]
         # review 4 L2: the patch rebuilds the checks of every changed version (CPU, about 0.4 s for 6 changes), so
         # it takes the build lock like any build instead of running beside one
-        answer, accepted, refused, applied = await off_loop(
-            prt.patched, stored, [prt.change_for_apply(r) for r in open_ids], today, pr.done_km(stored, links),
-            snap.lt_speed_mps)
+        try:
+            answer, accepted, refused, applied = await off_loop(
+                prt.patched, stored, [prt.change_for_apply(r) for r in open_ids], today, pr.done_km(stored, links),
+                snap.lt_speed_mps)
+        except Busy:
+            return TEXT_BUSY
         if not applied:
             # Advice only, or the plan already at or below every accepted change: no new version (and no token).
             return sc.compact_json({

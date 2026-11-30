@@ -390,6 +390,92 @@ class OneCpuStepAtATime(ReviewedPlan):
         self.assertEqual(self.most, 1, self.steps)
 
 
+class BoundedQueue(tpt.Base):
+    """Review 4 L3: the build queue had no bound. One build runs, at most pt.BUILD_QUEUE_MAX calls wait, and the
+    next call answers pt.TEXT_BUSY at once without building."""
+
+    def test_the_overflow_waits_for_nothing_and_builds_nothing(self):
+        started, release = threading.Event(), threading.Event()
+        ran: list = []
+
+        def work(tag):
+            if tag == 0:
+                started.set()
+                release.wait(5)
+            ran.append(tag)
+            return tag
+
+        async def main():
+            first = asyncio.create_task(pt.off_loop(work, 0))
+            self.assertTrue(await asyncio.to_thread(started.wait, 5))
+            queued = [asyncio.create_task(pt.off_loop(work, i)) for i in range(1, pt.BUILD_QUEUE_MAX + 1)]
+            await asyncio.sleep(0.05)
+            with self.assertRaises(pt.Busy):
+                await pt.off_loop(work, "overflow")
+            # a waiter cancelled in the queue frees its place
+            queued[0].cancel()
+            await asyncio.sleep(0)
+            late = asyncio.create_task(pt.off_loop(work, "late"))
+            await asyncio.sleep(0.05)
+            release.set()
+            done = await asyncio.gather(first, *queued, late, return_exceptions=True)
+            return done, await pt.off_loop(work, "after")
+
+        done, after = asyncio.run(main())
+        self.assertIsInstance(done[1], asyncio.CancelledError)
+        self.assertEqual([d for d in done if not isinstance(d, BaseException)], [0, 2, 3, 4, "late"])
+        self.assertEqual(after, "after")
+        self.assertNotIn("overflow", ran)
+        self.assertNotIn(1, ran)
+
+    def test_six_previews_with_a_slow_build_one_is_busy(self):
+        real = pt.PlanService._built
+        builds: list = []
+
+        def slow(svc, *args):
+            builds.append(threading.current_thread())
+            time.sleep(0.3)
+            return real(svc, *args)
+
+        async def main():
+            with unittest.mock.patch.object(pt.PlanService, "_built", slow):
+                return await asyncio.gather(*(self.svc.preview(**tpt.ARGS) for _ in range(pt.BUILD_QUEUE_MAX + 2)))
+
+        outs = asyncio.run(main())
+        self.assertEqual(outs.count(pt.TEXT_BUSY), 1)
+        self.assertTrue(pt.TEXT_BUSY.startswith("Error: plan builder busy"))
+        self.assertEqual(sorted(json.loads(o)["kind"] for o in outs if o != pt.TEXT_BUSY),
+                         ["training_plan"] * (pt.BUILD_QUEUE_MAX + 1))
+        self.assertEqual(len(builds), pt.BUILD_QUEUE_MAX + 1)
+
+    def test_assess_answers_busy(self):
+        async def busy(*args):
+            raise pt.Busy()
+
+        with unittest.mock.patch.object(pt, "off_loop", busy):
+            self.assertEqual(asyncio.run(self.svc.assess(**tpt.ARGS)), pt.TEXT_BUSY)
+
+
+class BusyReviewedPlan(ReviewedPlan):
+    """Review 4 L3 for the patch of a reviewed plan: accept_changes answers the busy text; plan_review_week
+    answers its review (the changes are stored) with apply token null and why."""
+
+    async def _busy(self, *args):
+        raise pt.Busy()
+
+    def test_accept_answers_busy(self):
+        with unittest.mock.patch.object(pt, "off_loop", self._busy):
+            out = asyncio.run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(self.ids)))
+        self.assertEqual(out, pt.TEXT_BUSY)
+
+    def test_review_answers_with_a_busy_apply(self):
+        self.review_svc.apply_hook = pw.apply_section
+        with unittest.mock.patch.object(pt, "off_loop", self._busy):
+            out = json.loads(asyncio.run(self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat())))
+        self.assertEqual([c["change_id"] for c in out["changes"]], self.ids)
+        self.assertEqual(out["apply"], {"token": None, "why": prt.WHY_BUSY})
+
+
 class WhatIfWithEdits(tpt.Base):
     def setUp(self):
         super().setUp()
