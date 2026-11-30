@@ -191,6 +191,12 @@ NOTE_PROPOSED = ("The plan is active and stays on version {current}: this previe
                  "{current} until the user agrees to the new one; then plan_activate(plan_id, version {version}, "
                  "action \"start\") makes it current (plan_commit with this preview's token, when in your tool list, "
                  "does too).")
+NOTE_CARRIED = ("It also holds the changes accepted earlier that the current version does not hold yet "
+                "(changes.carried: {ids}), so this latest proposal has every accepted change; the earlier "
+                "proposal is superseded.")
+NOTE_CARRIED_NO_CHANGE = ("They were weighed on top of the changes accepted earlier that the current version "
+                          "does not hold yet: the proposal stored with those (the plan's latest version is "
+                          "{latest}) stays the one to activate.")
 NOTE_NEWER = ("A newer version of this plan ({latest}) is stored as a proposal the user has not agreed to yet; this "
               "is the current version {current}, the one tracking and the reports follow. plan_activate(plan_id, "
               "version {latest}, action \"start\") makes the proposal current once the user agrees.")
@@ -1515,6 +1521,17 @@ class PlanService:
                 return TEXT_NOT_FOUND if fp is not None else TEXT_NO_ACCOUNT
             found = store.changes_of(pid, ids)
             links = {str(r["workout_key"]): r.get("link_status") for r in store.links(pid)}
+            # Verifier of final6 (F2): accepting stores a proposal (B-2) and the plan stays on its current version,
+            # so a second accept before plan_activate patched the current version with the second batch only, and
+            # the latest proposal lost the first batch although its changes stood "approved". While a later
+            # proposal is pending, the changes approved earlier that the current version does not hold yet are
+            # patched in first, so the latest proposal holds every accepted change.
+            prior: List[Dict[str, Any]] = []
+            if int(row.get("latest_version") or 0) > int(row["current_version"]):
+                review = (row["version_row"].get("body") or {}).get("review")
+                held = set(review.get("applied") or []) if isinstance(review, dict) else set()
+                prior = [r for r in store.changes_of(pid) if r["status"] == "approved"
+                         and r["change_id"] not in held and r["change_id"] not in ids]
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_preview could not read the changes (%s)", type(exc).__name__)
             return _store_error_text(store) if store is not None else TEXT_DB
@@ -1538,15 +1555,20 @@ class PlanService:
         gone = [{"change_id": r["change_id"], "rule": "already_applied", "value": r["status"], "limit": None}
                 for r in found if r not in open_ids]
         answer, accepted, refused, applied = await asyncio.to_thread(
-            prt.patched, stored, [prt.change_for_apply(r) for r in open_ids], today, pr.done_km(stored, links),
-            snap.lt_speed_mps)
-        if not applied:
+            prt.patched, stored, [prt.change_for_apply(r) for r in prior + open_ids], today,
+            pr.done_km(stored, links), snap.lt_speed_mps)
+        prior_ids = {r["change_id"] for r in prior}
+        carried = [c for c in applied if c in prior_ids]
+        accepted = [c for c in accepted if c not in prior_ids]
+        applied = [c for c in applied if c not in prior_ids]
+        if not applied:   # the latest proposal already holds the earlier changes: nothing new to store
             # Advice only, or the plan already at or below every accepted change: no new version (and no token).
             return sc.compact_json({
                 "kind": "plan_changes", "plan_id": pid, "version": row["current_version"],
                 "changes": {"accepted": accepted, "refused": refused + gone + unknown},
                 "stored": {"plan_id": pid, "version": row["current_version"], "changed": False},
-                "note": NOTE_NO_CHANGE})
+                "note": NOTE_NO_CHANGE + (" " + NOTE_CARRIED_NO_CHANGE.format(latest=row["latest_version"])
+                                          if prior else "")})
         answer["window"] = window(answer, today)
         answer.update(_sources(failed))
         new_inputs = pr.inputs_from_echo(answer["inputs"])
@@ -1562,7 +1584,8 @@ class PlanService:
             except (ps.StoreError, ValueError) as exc:
                 log.warning("plans: the accepted changes were not marked (%s)", type(exc).__name__)
         answer["changes"] = {"accepted": accepted, "applied": applied, "refused": refused + gone + unknown}
-        if self.commit_hook is not None:
+        if carried:
+            answer["changes"]["carried"] = carried
             answer["commit"] = await asyncio.to_thread(self._commit, answer, snap, saved, today, days, profile)
         answer = _slim(answer)
         # answered, never stored, as plan_preview's own (release review T6: the accepted version left it out)
@@ -1571,6 +1594,8 @@ class PlanService:
                                                      if saved.get("why") else "")
         if saved.get("proposed"):
             answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
+        if carried:
+            answer["note"] += " " + NOTE_CARRIED.format(ids=", ".join(carried))
         return sc.compact_json(answer)
 
     def _commit(self, answer: Dict[str, Any], snap: pe.Snapshot, saved: Dict[str, Any], today: dt.date,

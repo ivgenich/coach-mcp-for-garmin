@@ -1509,7 +1509,11 @@ local-only, like `log_feedback`; only the switch adds it.
   reviewed changes with `plan_apply_changes` is agreement too: that version becomes current at once.
   `plan_preview` with `accept_changes` stores a proposal like any other preview of the active plan, so
   `plan_activate` (or that preview's commit token) makes it current (1.2.0, security review B-2: it was
-  current at once, from a tool hinted read-only). A draft's previews are current at once, as before.
+  current at once, from a tool hinted read-only). While such a proposal waits, a further `accept_changes`
+  builds on the changes accepted earlier that the current version does not hold yet (`changes.carried`, and
+  the note names them), so the latest proposal holds every accepted change; before the verifier of final6 it
+  patched the current version with the new batch only, and the earlier batch, already `approved`, was missing
+  from it. A draft's previews are current at once, as before.
 - `action` `start` (the default) needs `version`, the `stored.version` the user approved (from `plan_get` or
   `plan_preview`). On the active plan, a newer stored version (a proposal) is adopted (`changed: true`); an
   older one answers the fixed old-version text. Only an open draft's current version starts; an older version answers a fixed text (show

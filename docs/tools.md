@@ -144,7 +144,7 @@ and `metrics.by_sport`, and each change names its `sport`
 ([in every sport](training-plan.md#weekly-review-and-what-if-in-every-sport)). It is annotated read-only: it stores its proposals in the app's own database only, the same
 bookkeeping as the links. A proposal changes nothing until you approve it: `plan_preview` with
 `accept_changes` patches the stored plan version with them into a proposed version that `plan_activate` starts
-once you agree, and with `PLAN_WRITES=on` too `plan_apply_changes`
+once you agree (a second accept before that builds on the first: `changes.carried`), and with `PLAN_WRITES=on` too `plan_apply_changes`
 (destructive, idempotent; the `plan:write` scope, as `plan_commit`) writes that version's workouts with the
 review's apply token. [Training plans: weekly review](training-plan.md#weekly-review).
 

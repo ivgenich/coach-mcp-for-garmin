@@ -989,7 +989,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   change ids `plan_review_week` (read-only too) hands out. The accepted version is now a proposal like
   any other preview of the active plan (`stored.proposed`, and the note says so); `plan_activate` start
   with its version, or its commit token with `PLAN_WRITES=on`, makes it current. `plan_apply_changes`
-  (destructive, the `plan:write` scope) still makes its version current, as before.
+  (destructive, the `plan:write` scope) still makes its version current, as before. While such a proposal
+  waits, a further `accept_changes` builds on the changes accepted earlier that the current version does not
+  hold yet (`changes.carried`, named in the note): it patched the current version with the new batch only,
+  so the latest proposal lacked the first batch although its changes stood `approved`.
 - Plan tools: `plan_review_week` took any past Monday as `week_start` and sent its Garmin reads (15
   requests, among them an activity search and a calendar query from that date to today) before it
   checked that the week belongs to the plan; a Monday in year 1 overflowed the date arithmetic and

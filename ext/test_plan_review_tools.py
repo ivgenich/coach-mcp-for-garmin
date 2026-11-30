@@ -276,6 +276,42 @@ class Flow(unittest.TestCase):
         self.assertTrue(run(self.plans.preview(plan_id="", accept_changes=ids[0])).startswith("Error: Invalid"))
         self.assertTrue(run(self.plans.preview(plan_id=self.pid, accept_changes="x")).startswith("Error: Invalid"))
 
+    def test_a_second_accept_before_activation_keeps_the_first(self):
+        """Verifier of final6 (F2): accepting stores a proposal (B-2), so a second accept before plan_activate
+        patched the current version with the second batch only: the latest proposal lost the first batch's
+        sessions although its changes stood "approved". It now patches the earlier approved changes in first."""
+        out = self.review(week_start="2027-11-29")
+        kinds = {c["change_id"]: c["kind"] for c in out["changes"]}
+        first = sorted(c for c, k in kinds.items() if k == "easy_band")
+        second = sorted(c for c, k in kinds.items() if k in ("repeat_volume", "hold_progression"))
+        self.assertTrue(first and second, kinds)
+
+        def sessions(version):
+            body = self.store.versions[(self.pid, version)]["body"]
+            return {s["key"]: s.get("km") for w in body["weeks"] for s in w["sessions"]}
+
+        a1 = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(first))))
+        self.assertEqual((a1["stored"]["version"], a1["stored"]["current_version"]), (2, 1))
+        a2 = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(second))))
+        self.assertEqual((a2["stored"]["version"], a2["stored"]["current_version"]), (3, 1))
+        v1, v2, v3 = sessions(1), sessions(2), sessions(3)
+        changed_first = {k for k in v1 if v1[k] != v2.get(k)}
+        self.assertTrue(changed_first)
+        for k in changed_first:   # every session the first accept changed stays changed in the latest proposal
+            self.assertEqual(v3.get(k), v2.get(k), k)
+        self.assertTrue({k for k in v1 if v1[k] != v3.get(k)} - changed_first)   # and the second batch's change
+        self.assertEqual(sorted(a2["changes"]["carried"]), sorted(a1["changes"]["applied"]))
+        self.assertTrue(set(a2["changes"]["applied"]) <= set(second) and a2["changes"]["applied"])
+        self.assertIn("changes.carried", a2["note"])
+        self.assertEqual(sorted(self.store.get_plan(self.store.history_account(), self.pid)["version_row"]["body"]
+                                .get("review", {}).get("applied") or []), [])
+        self.assertEqual(sorted(self.store.versions[(self.pid, 3)]["body"]["review"]["applied"]),
+                         sorted(a1["changes"]["applied"] + a2["changes"]["applied"]))
+        # once the latest proposal is current, a further accept has nothing earlier to carry
+        pa.ActivateService(lambda: self.store, lambda: self.today).activate(self.pid, 3)
+        a3 = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(second))))
+        self.assertNotIn("carried", a3["changes"])
+
     def test_apply_writes_once_and_replays(self):
         out = self.review(week_start="2027-11-29")
         apply = out["apply"]
