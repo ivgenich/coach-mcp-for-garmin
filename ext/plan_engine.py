@@ -1494,17 +1494,18 @@ def calendar_long(f: FixedSession, sport: str, long_target: float) -> bool:
 
 @dataclasses.dataclass(frozen=True)
 class CalendarStandIns:
-    """What week w's calendar holds of a sport: its long session (the first) and its hard sessions."""
+    """What week w's calendar holds of a sport: its long sessions (long: the first) and its hard sessions."""
 
     long: Optional[FixedSession]
     hard: Tuple[FixedSession, ...]
+    longs: Tuple[FixedSession, ...] = ()
 
 
 def calendar_stand_ins(fixed: Mapping[dt.date, Sequence[FixedSession]], sport: str, w: "Week",
                        long_target: float) -> CalendarStandIns:
     inweek = [f for d in w.days() for f in fixed.get(d, ()) if not f.own and f.sport == sport]
-    return CalendarStandIns(next((f for f in inweek if calendar_long(f, sport, long_target)), None),
-                            tuple(f for f in inweek if f.hard))
+    longs = tuple(f for f in inweek if calendar_long(f, sport, long_target))
+    return CalendarStandIns(longs[0] if longs else None, tuple(f for f in inweek if f.hard), longs)
 
 
 def near_calendar_long(fixed: Mapping[dt.date, Sequence[FixedSession]], sport: str, day: dt.date, w: "Week",
@@ -1545,15 +1546,18 @@ def calendar_volume_text(sport: str, v: float) -> str:
     return f"{round(v / 1000.0, 1)} km"
 
 
-def calendar_long_warning(sport: str, f: FixedSession, credit: float = 0.0) -> Dict[str, Any]:
-    """calendar_long for the week of f; credit: the week's long target it stands in for (in the sport's unit),
-    which the plan's other sessions of the sport do not take."""
+def calendar_long_warning(sport: str, longs: Sequence[FixedSession], credit: float = 0.0) -> Dict[str, Any]:
+    """calendar_long for the week of the long calendar sessions `longs` (every one of the week, by date);
+    credit: the week's long target they stand in for (in the sport's unit), which the plan's other sessions of
+    the sport do not take."""
     noun = CALENDAR_NOUN.get(sport, sport)
     share = (f" (the {calendar_volume_text(sport, credit)} of the week's long-{noun} target stay off its other "
              f"{noun}s)" if credit > 0 else "")
-    return {"id": "calendar_long", "dates": [f.date.isoformat()],
-            "detail": f"the long {noun} on the calendar on {f.date.isoformat()} is this week's long {noun}: the plan "
-                      f"places no other long {noun} this week{share}"}
+    days = [f.date.isoformat() for f in longs]
+    said = (f"the long {noun} on the calendar on {days[0]} is" if len(days) == 1 else
+            f"the long {noun}s on the calendar on {', '.join(days[:-1])} and {days[-1]} stand in for")
+    return {"id": "calendar_long", "dates": days,
+            "detail": f"{said} this week's long {noun}: the plan places no other long {noun} this week{share}"}
 
 
 def calendar_near_warning(sport: str, f: FixedSession, w: "Week") -> Dict[str, Any]:
@@ -2123,7 +2127,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     if cal.long is not None and w.long_target > 0:
         cal_credit = float(w.long_target)
         w.long_target = Meters(0.0)
-        ctx.warnings.append(calendar_long_warning("run", cal.long, cal_credit))
+        ctx.warnings.append(calendar_long_warning("run", cal.longs, cal_credit))
     if cal.hard:
         w.quality, cal_used = calendar_quality_left(w.quality, cal.hard, hard_quality)
         if cal_used:

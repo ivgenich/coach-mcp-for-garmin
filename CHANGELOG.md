@@ -219,7 +219,9 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   week's quality sessions of its sport. Warnings `calendar_long` and `calendar_quality` name the calendar's
   date, and the new invariant `calendar_counted` checks every plan. Goldens: G5's week 3 (no long run, easy
   runs of 8.5 km before the load cap; the cap's floor is 0.6 x the target less the long run's share); every
-  golden's `checked` gains `calendar_counted`.
+  golden's `checked` gains `calendar_counted`. A week with several long calendar sessions names them all in one
+  `calendar_long`, and a swim week whose long swim is the calendar's keeps rule 1 of the swims (no other swim
+  longer than its long-swim target).
 - A plan of several sports whose week needed more 45-minute easy rides than it had days that leave the runs
   room put the last ones on a run's day, and the runs lost that day's easy run: G15 warned "easy runs stop at
   the easy cap" in 14 normal weeks. Such a week now rides fewer, longer easy rides (the same minutes, up to 90

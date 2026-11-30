@@ -704,7 +704,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
             and not any(s.role == "long" and s.sport == SPORT for s in carried):
         cal_credit = min(float(sw.long_target), max(0.0, target))
         target -= cal_credit
-        ctx.warnings.append(pe.calendar_long_warning(SPORT, cal.long, cal_credit))
+        ctx.warnings.append(pe.calendar_long_warning(SPORT, cal.longs, cal_credit))
     sw.cal_credit = cal_credit
     if not nominal and target > 0 and w.kind == "normal" and ctx.layout is not None and any(
             d.weekday() in ctx.inputs.swim_days and d.weekday() not in ctx.inputs.rest_days
@@ -824,7 +824,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     # swim holds back (`withheld`) counts as placed for the chain, as a blocked day's share does: the long swim's
     # step limits the other swims, not the weeks after (else a week of two swim days shrank every week after it).
     wide = easy_cap_m(ctx, longest)
-    top = (week_cap_m(ctx, long_m, longest) if long_day is not None
+    # D-cal: a week whose long swim is the calendar's keeps rule 1 at its long-swim target (else its other swims
+    # took the long swim's metres and one easy swim could pass the daily report's long-swim time: cross_engine)
+    top = (week_cap_m(ctx, long_m, longest) if long_day is not None or cal_credit
            else week_cap_m(ctx, done_long, longest) if done_long is not None else wide)
     dose_of = float(sw.target)
     capped = each > top + EPS
@@ -890,7 +892,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     w.sessions.sort(key=lambda s: (s.date, s.key))
     got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost + cal_credit
     n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
-    held_by_long = long_day is not None or done_long is not None
+    held_by_long = long_day is not None or done_long is not None or bool(cal_credit)
     # short of the target beyond the rounding, or (rule 1) metres the week's long swim holds back that no free
     # swim day took, a 100 m step or more: said with their numbers even within the rounding slack
     if capped and (got < float(sw.target) - 100.0 * max(1, n_got) or (held_by_long and spill >= 100.0 - EPS)):

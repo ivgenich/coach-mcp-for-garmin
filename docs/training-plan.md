@@ -351,7 +351,8 @@ byte for byte the same).
   for 1.2.0: the long swim is the week's longest swim), so the long swim's step (400 m a week) holds for every
   swim (1.2.0 re-review MS-5: a new full-distance triathlete got a 4100 m threshold swim beside a 2800 m long
   swim). Before the owner's decision a swimmer whose recent swims were longer kept them beside a shorter long
-  swim (a fictional 1.5 km plan: 2400 m technique and threshold swims beside a 1600 m long swim). What the long
+  swim (a fictional 1.5 km plan: 2400 m technique and threshold swims beside a 1600 m long swim). A week whose
+  long swim is the calendar's (run rule 6) keeps the same cap at its long-swim target. What the long
   swim holds back would go to another easy swim on a free swim day (one swim a day, at most two sessions a day,
   not a rest day or in a B window, at least 1200 m), but the week's split already gives every free swim day a
   swim as long as its metres allow one of 1200 m, so a week that leaves a swim day free always holds back less
@@ -1302,8 +1303,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    week's kinds first), and the spacing of hard days applies around it as before. Each choice is a warning
    dated with the calendar's date: `calendar_long` ("the long run on the calendar on 2027-12-18 is this
    week's long run: the plan places no other long run this week (the 25.6 km of the week's long-run target stay
-   off its other runs)", or, dated with the week, "no long run this week: its days for one are within 2 days of
-   the long run on the calendar on ...") and `calendar_quality` ("the hard run on the calendar on ... counts as
+   off its other runs)"; a week with several long calendar runs names them all in one warning, "the long runs
+   on the calendar on ..., ... and ... stand in for this week's long run", dated with each; or, dated with the
+   week, "no long run this week: its days for one are within 2 days of the long run on the calendar on ...")
+   and `calendar_quality` ("the hard run on the calendar on ... counts as
    one of this week's quality sessions: the plan places one fewer"). The invariant `calendar_counted` fails a
    long session of the plan in a week with a long calendar session of its sport, or within 2 days of one.
    Before the app test the plan placed its own long run and quality sessions beside the calendar's (two long

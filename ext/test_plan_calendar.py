@@ -156,9 +156,9 @@ class BikeCalendar(unittest.TestCase):
 
 
 class SwimCalendar(unittest.TestCase):
-    def plan(self, fixed=()):
+    def plan(self, fixed=(), **kw):
         snap = dataclasses.replace(tps.swim_snapshot(TODAY, tps.G11_WEEKS), fixed=tuple(fixed))
-        return pe.build_plan(tps.swim_inputs(D(2028, 3, 19), 3800.0, goal_time_s=3600 + 15 * 60), snap,
+        return pe.build_plan(tps.swim_inputs(D(2028, 3, 19), 3800.0, goal_time_s=3600 + 15 * 60, **kw), snap,
                              what_if_runs=False)
 
     def test_a_long_and_a_hard_calendar_swim_stand_in_for_the_weeks(self):
@@ -181,6 +181,36 @@ class SwimCalendar(unittest.TestCase):
             if s["role"] == "long":
                 self.assertGreater(abs((D.fromisoformat(s["date"]) - thu).days), pe.CALENDAR_LONG_GAP_DAYS)
         self.assertIn("calendar_counted", plan["invariants"]["checked"])
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+    def test_the_weeks_other_swims_stay_under_its_long_swim_target(self):
+        # rule 1 of the swims holds with the calendar's long swim: no other swim of the week takes the long swim's
+        # metres (before, one easy swim took them and its time passed the daily report's 75-minute long swim, so
+        # cross_engine failed on the owner's calendar in a full-distance triathlon). Two swim days, Thursday the
+        # calendar's: the week's one swim of the plan took 4.1 km beside a 3.2 km long-swim target
+        free = self.plan(swim_days=(3, 5))
+        w0 = next(w for w in free["weeks"] if w["kind"] == "normal" and w["phase"] == "build"
+                  and any(s["role"] == "long" for s in w["sessions"]))
+        long_km = next(s["km"] for s in w0["sessions"] if s["role"] == "long")
+        thu = D.fromisoformat(w0["start"]) + dt.timedelta(days=3)
+        plan = self.plan((pe.FixedSession(thu, "swim", long=True, minutes=85.0, km=3.6),), swim_days=(3, 5))
+        w = week_of(plan, thu)
+        self.assertTrue(w["sessions"])
+        self.assertLessEqual(max(s["km"] for s in w["sessions"]), long_km)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+
+class SeveralCalendarLongs(unittest.TestCase):
+    def test_one_warning_names_every_long_calendar_run_of_the_week(self):
+        free = run_plan()
+        w0 = next(w for w in free["weeks"] if w["kind"] == "normal" and w["long_km"])
+        start = D.fromisoformat(w0["start"])
+        days = [start, start + dt.timedelta(days=2), start + dt.timedelta(days=4)]
+        plan = run_plan(tuple(pe.FixedSession(d, "run", long=True, minutes=95.0) for d in days))
+        said = [w for w in plan["warnings"] if w["id"] == "calendar_long" and w["dates"][0] == days[0].isoformat()]
+        self.assertEqual(said[0]["dates"], [d.isoformat() for d in days])
+        self.assertIn(f"the long runs on the calendar on {days[0].isoformat()}, {days[1].isoformat()} and "
+                      f"{days[2].isoformat()} stand in for this week's long run", said[0]["detail"])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
 

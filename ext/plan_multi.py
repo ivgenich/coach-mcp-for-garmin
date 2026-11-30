@@ -617,7 +617,7 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         cal_credit = min(float(v.long_target), max(0.0, target))
         target -= cal_credit
         want_long = False
-        bp.ctx.warnings.append(pe.calendar_long_warning(pb.SPORT, cal.long, cal_credit))
+        bp.ctx.warnings.append(pe.calendar_long_warning(pb.SPORT, cal.longs, cal_credit))
     v.cal_credit = cal_credit
     if cal.hard:
         cal_kinds, cal_used = pe.calendar_quality_left(quality, cal.hard, lambda q: True)
