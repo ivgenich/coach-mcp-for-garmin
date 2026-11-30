@@ -12,10 +12,12 @@ Standard library only. All of them predate 1.2 (the 1.1.2 engine gives the same 
 3. long_cap's "no long run in any normal week 21 or more days before the race" counted a week as clean
    (nothing took its long run) when rule 7 had turned the long run into an easy run (under 10 days after a
    full-distance triathlon), or a fixed hard or long session sat next to every day the long run may go on.
-4. Known, not fixed here: a blocked date can lower the long runs after it (rule 3's gap), and the easy runs
-   that fill the rest of a week split it evenly in whole 100 m, so a week with a longer long run may place
-   100 m less of the same target than the week with the shorter one. Fixing it (the spare 100 m to the first
-   easy runs) changes every golden plan; it waits for the owner's decision.
+4. A blocked date can lower the long runs after it (rule 3's gap), and the easy runs that fill the rest of a
+   week split it evenly in whole 100 m, so a week with a longer long run may place 100 m less of the same
+   target than the week with the shorter one (the even split's rounding: the spare 100 m to the first easy
+   runs would change every golden plan; it waits for the owner's decision). This case's gap was a week whose
+   long run is the calendar's (1.2.0 r5-ci: such a week is no gap), so it now places what the plan without
+   the block places.
 """
 
 from __future__ import annotations
@@ -131,8 +133,8 @@ class EarlyLongRunCleanWeeks(unittest.TestCase):
 
 
 class BlockedDateEvenSplitRounding(unittest.TestCase):
-    """4 (known): a blocked date never lifts a week past the target the plan without it has; the strict
-    comparison with what that plan placed waits for the even split's rounding decision."""
+    """4: a blocked date never lifts a week past the target the plan without it has, nor (no gap since the
+    calendar's long run is the week's, 1.2.0 r5-ci) past what that plan placed."""
 
     def setUp(self):
         self.inputs = pe.PlanInputs(race_date=D(2027, 1, 25), run_days=(0, 1, 2), rest_days=(3, 4, 5, 6),
@@ -150,9 +152,8 @@ class BlockedDateEvenSplitRounding(unittest.TestCase):
             self.assertLessEqual(wb["target_km"], wa["target_km"], wb["start"])
             self.assertLessEqual(wb["planned_km"], wa["target_km"] + 0.05, wb["start"])
 
-    @unittest.expectedFailure
     def test_never_past_what_the_plan_without_it_placed(self):
-        # 2027-01-04: 11.7 + 2 x 5.8 = 23.3 km of 23.4 against 11.0 + 2 x 6.2 = 23.4 km
+        # before 1.2.0 r5-ci, 2027-01-04: 11.7 + 2 x 5.8 = 23.3 km of 23.4 against 11.0 + 2 x 6.2 = 23.4 km
         for wa, wb in zip(self.base["weeks"], self.edited["weeks"]):
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
 

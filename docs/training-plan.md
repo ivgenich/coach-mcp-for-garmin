@@ -1441,7 +1441,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    then 15.2 km, 14 days out, after 18.9 km in the build; G4's 25.6 km after 32.0 km). The week's `phase` names
    its place in the build-up of volume, not of the long run. After a gap,
    a normal or deload week with no long run that has a blocked run day or no run at all (travel, a week
-   off), the first normal week's long run returns to the last normal week's long run before the gap, with
+   off; a week whose long run is the calendar's is no gap), the first normal week's long run returns to the last normal week's long run before the gap, with
    no +2 km that week; the step resumes the week after. Deload and B-race long runs in between change
    nothing: 22.4 km, a travel week, a deload at 17.4 km, then 22.4, 24.4 and 26.4 km (with no ratio cut; a
    ratio cut, rule 12, can take a week's +2 km back, never the return week's 22.4). `long_step`

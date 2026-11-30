@@ -307,6 +307,20 @@ class LongRunYields(unittest.TestCase):
                                   pe.FixedSession(D(2026, 11, 30), "bike", True, False, None)))
         self._never_raised(inputs, snap, D(2026, 12, 1))
 
+    def test_a_week_with_a_calendar_long_run_is_no_gap(self):
+        # extra Hypothesis seed after CI 1.2.0 r5-ci (fictional numbers): a blocked day in the week whose long run
+        # is the calendar's made it a gap week (rule 3: no long run of the plan and a blocked run day), so the next
+        # long run got no step (12.7 km, not 14.7) and the late week's easy runs took what that lowered
+        inputs = pe.PlanInputs(race_date=D(2027, 2, 15), race_distance="marathon", run_days=tuple(range(7)),
+                               rest_days=(), long_run_day=0, quality_per_week=0, max_long_km=24.0, long_share=0.5)
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 7 + (45371.0,), week_runs=(4,) * 8,
+                           longest_run_8w_m=5000.0, prediction_s=(("marathon", 13200), ("half", 6300)),
+                           fixed=(pe.FixedSession(D(2027, 1, 11), "run", False, True, None),))
+        base = build(inputs, snap)
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2027, 1, 13),)), snap)
+        longs = [[s["km"] for s in w["sessions"] if s["role"] == "long"] for w in base["weeks"]]
+        self.assertEqual(longs, [[s["km"] for s in w["sessions"] if s["role"] == "long"] for w in blocked["weeks"]])
+
     def test_a_gap_week_never_frees_the_late_limit_of_a_later_week(self):
         # CI 1.2.0 r5-ci (the Hypothesis property's case, fictional numbers): the gap lowered the peak long run
         # (5.0 km, not 5.5), and rule 3's late limit, 0.80 x it, lowered the long run 7 days before the race to

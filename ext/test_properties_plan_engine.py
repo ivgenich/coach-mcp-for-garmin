@@ -154,7 +154,7 @@ class PlanProperties(unittest.TestCase):
         for wa, wb in zip(base["weeks"], after["weeks"]):
             # a later week may place one 100 m step more of the same target: the blocked date can lower its
             # long run (rule 3's gap) and the easy runs split the rest in whole 100 m (known, owner's decision:
-            # test_plan_engine_edges item 4, its expected failure)
+            # test_plan_engine_edges item 4)
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + (0.05 if wa["start"] <= start else 0.15),
                                  wb["start"])
             if wa["start"] != start:

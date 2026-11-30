@@ -1685,10 +1685,12 @@ def step_counts(ctx: Context, s: Session, weeks: Sequence[Week]) -> bool:
 
 def long_gap(w: Week, ctx: Context) -> bool:
     """Rule 3's gap: a normal or deload week with no long run in the plan that has a blocked run day or no run
-    at all (travel, a week off). The first normal week's long run after it returns to the last normal week's
-    long run before the gap, with no +2 km step (deloads and B-race holds between them change nothing); the
-    step resumes the week after."""
+    at all (travel, a week off); a week whose long run is the calendar's (D-cal, cal_credit) is none. The first
+    normal week's long run after it returns to the last normal week's long run before the gap, with no +2 km
+    step (deloads and B-race holds between them change nothing); the step resumes the week after."""
     if w.kind not in ("normal", "deload") or any(s.role == "long" for s in w.sessions):
+        return False
+    if w.cal_credit > 0:   # D-cal: the calendar's long run is the week's long run, so no gap
         return False
     i = ctx.inputs
     run_days = set(i.run_days) - set(i.rest_days)
