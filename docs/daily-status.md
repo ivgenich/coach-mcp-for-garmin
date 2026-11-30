@@ -100,7 +100,7 @@ tool answers with that error instead of a status. A rate limit on any later call
 starts the server's 15-minute call guard ([Troubleshooting](troubleshooting.md)). The calibration recipe then ends with
 "calibration failed: no thresholds": fix the Garmin login and run it again.
 
-## Daily status rules v1
+## Daily status rules v2
 
 Baselines are your own: Garmin's 7-day averages. The thresholds are starting values (see
 "Calibration"); each status carries them under `thresholds`, and the lactate threshold
