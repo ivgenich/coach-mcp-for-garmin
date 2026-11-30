@@ -187,6 +187,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A blocked date could make a week's long run longer (found by the property test after the long-run yield
+  above): a week with a blocked date never yielded its long run, so blocking the day of the easy run the yield
+  had made room for gave the long run back its yield (4.6 to 4.7 km, a fictional case). A week with a blocked
+  date now yields as the week without it would, and an easy run that would go on the blocked date is not placed
+  (the date's share, dropped, not moved). No golden changes.
 - The docs did not say why a plan's peak week can have a shorter long run than its build weeks, or below what
   shortfall a ride week says nothing (owner's Claude-app test, 2b and 5c; both by design). They now do: within
   `late_long_days` (21 days for a half, a marathon and a triathlon's run, 14 for a 5K or 10K) no long run is

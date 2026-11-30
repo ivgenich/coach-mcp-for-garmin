@@ -1286,22 +1286,24 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    B race does not count; before any, the longest run of the last 8 weeks, never under the easy minimum of
    4 km), `max_long_km`, 32 km; 24 km for a half marathon). No long run is under the easy minimum: a week
    whose long run would be (a small week, a reduced week, rule 7's cap around a B race) has none, and its
-   easy runs take the km (a deload whose long run the factor takes under it says so: `long_run_dropped`, "week
-   4: the deload's long run (3.0 km) is under the 4.0 km easy minimum: easy runs instead"; so does a long run
-   the late-long limit below takes under it; a week whose every long-run day sits next to a hard calendar
-   session or race says `long_dropped`, and `q1_dropped` for its quality run, as a week with no day at all) A
-   long run that still leaves the week's other km under one easy run once the other fills had their turn (the
-   easy runs, rule 4's easy run on a spare day), with a run day free and that leftover over a tenth of the
-   week, is shorter by what one easy run needs and an easy run takes the day, else the week has easy runs
-   instead
-   (`long_run_dropped`, "week 14: the long run (4.5 km) leaves 2.1 km of the week's 11.6 km, under one 4.0 km
-   easy run, and shorter by that it would be under the easy minimum: easy runs instead"); a leftover within a
-   tenth keeps the long run, as the rides do. Before this a half's deload on three run days ended 22% under its
-   target with no word, and a run beside other sports with a 7 km week planned a 4 km long run and nothing
-   else, so each week, growing from what was planned, fell (rule 7's cut stays off; when that leaves less than one easy run, rule 7 takes back
-   only what is past one easy run of the minimum, and what of the long run no run took counts as its cut,
-   not as a shortfall); `long_cap` fails a long run under it.
-   Reduced weeks scale it. Within 21 days of the A race no long run is longer than 0.80 x the peak long run
+   easy runs take the km (rule 7's cut stays off; when that leaves less than one easy run, rule 7 takes back only
+   what is past one easy run of the minimum, and what of the long run no run took counts as its cut, not as a
+   shortfall); `long_cap` fails a long run under it. A deload whose long run the factor takes under the minimum says
+   so: `long_run_dropped`, "week 4: the deload's long run (3.0 km) is under the 4.0 km easy minimum: easy runs
+   instead"; so does a long run the late-long limit below takes under it; a week whose every long-run day sits next
+   to a hard calendar session or race says `long_dropped`, and `q1_dropped` for its quality run, as a week with no
+   day at all. A long run that still leaves the week's other km under one easy run once the other fills had their
+   turn (the easy runs, rule 4's easy run on a spare day), with a run day free and that leftover over a tenth of the
+   week, is shorter by what one easy run needs and an easy run takes the day, else the week has easy runs instead
+   (`long_run_dropped`, "week 14: the long run (4.5 km) leaves 2.1 km of the week's 11.6 km, under one 4.0 km easy
+   run, and shorter by that it would be under the easy minimum: easy runs instead"); a leftover within a tenth keeps
+   the long run, as the rides do. Before this a half's deload on three run days ended 22% under its target with no
+   word, and a run beside other sports with a 7 km week planned a 4 km long run and nothing else, so each week,
+   growing from what was planned, fell. A week with a blocked date yields as the week without it would: its long run
+   is as short, and an easy run that would go on the blocked date is not placed (the date's share, dropped, not
+   moved); before, a blocked date kept the long run from yielding, so blocking the day of a week's easy run made its
+   long run longer. Not in a week with a calendar session.
+   Reduced weeks scale the long run. Within 21 days of the A race no long run is longer than 0.80 x the peak long run
    (the longest long run of a normal week 21 days or more out; before there is one, the longest run so far:
    the longest of the last 8 weeks or a long run placed before it). The cap applies on the day the long run
    lands, also when it moved a day, before the 80%-easy check and the easy runs fill the week. So a peak week

@@ -2177,16 +2177,22 @@ def _long_run_yields(w: Week, ctx: Context, easy_max: float) -> None:
     (long_run_dropped says so). Before this a half's deload on three run days ended 22% under its target with no
     word, and a run beside other sports with a 7 km week had a 4 km long run and nothing else, so it planned 4 of
     7 km and, each week growing from what was planned, fell to a third of its volume. Not in a week with a
-    blocked date or a calendar session (their km are dropped, not moved), nor on a B window's day."""
+    calendar session, nor on a B window's day. A blocked date is judged as the week without it (a day it holds
+    counts as free): the long run yields as it would there, and an easy run that would go on the blocked date
+    is not placed (its km are the date's share, dropped, not moved). Before, a blocked date kept the long run
+    from yielding at all, so blocking the day of a week's easy run made its long run longer (a 4.6 km long run
+    and a 4.0 km easy run became a 4.7 km long run: test_properties_plan_engine, a blocked date never raises
+    another day)."""
     r = ctx.rules
     long_run = next((s for s in w.sessions if s.role == "long"), None)
     easy_min = float(r["easy_min_km"]) * 1000.0
     left = float(w.target) - w.b_cut - _planned(w)
-    if long_run is None or w.kind not in ("normal", "deload") or calendar_week(w, ctx) \
+    if long_run is None or w.kind not in ("normal", "deload") or any(d in ctx.fixed for d in w.days()) \
             or not LONG_YIELD_SHARE * float(w.target) < left < easy_min - EPS_M:
         return
     used = {s.date for s in w.sessions}
-    free = [d for d in w.days() if ctx.runnable(d) and d not in used and ctx.window_factor(d) is None]
+    blocked = set(ctx.inputs.blocked_dates)
+    free = [d for d in w.days() if ctx.open_day(d) and d not in used and ctx.window_factor(d) is None]
     if not free:
         return
     cut = _floor_m(float(long_run.distance) - (easy_min - left))
@@ -2206,8 +2212,10 @@ def _long_run_yields(w: Week, ctx: Context, easy_max: float) -> None:
     if cut < easy_min - EPS_M and run_m >= 2 * easy_min and len(ranked) > 1:
         each = _floor_m((float(w.target) - w.b_cut - _planned(w)) / 2.0)
         for day in ranked[:2]:
-            w.sessions.append(make_session(session_key(day), day, "easy", Meters(min(each, easy_max)), ctx.paces, r))
-    elif run_m >= easy_min - EPS_M:
+            if day not in blocked:
+                w.sessions.append(make_session(session_key(day), day, "easy", Meters(min(each, easy_max)),
+                                               ctx.paces, r))
+    elif run_m >= easy_min - EPS_M and ranked[0] not in blocked:
         day = ranked[0]
         w.sessions.append(make_session(session_key(day), day, "easy", run_m, ctx.paces, r))
     w.sessions.sort(key=lambda s: (s.date, s.key))

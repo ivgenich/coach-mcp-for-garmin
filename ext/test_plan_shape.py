@@ -250,6 +250,24 @@ class LongRunYields(unittest.TestCase):
         self.assertTrue(texts)
         self.assertIn("under one 4.0 km easy run, and shorter by that it would be under the easy minimum", texts[0])
 
+    def test_blocking_the_easy_run_day_never_makes_the_long_run_longer(self):
+        # a blocked date kept the long run from yielding at all: blocking the day of the week's easy run gave back
+        # the long run's yield (4.6 -> 4.7 km), raising another day (the Hypothesis property's case)
+        inputs = pe.PlanInputs(race_date=D(2026, 12, 7), race_distance="marathon", run_days=(0, 1, 2),
+                               rest_days=(3, 4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0)
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 8, week_runs=(4,) * 8,
+                           longest_run_8w_m=5875.0, lt_speed_mps=None,
+                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        base = build(inputs, snap)
+        easy = next(s for w in base["weeks"] for s in w["sessions"] if s["role"] == "easy")
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D.fromisoformat(easy["date"]),)), snap)
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+        old = {s["date"]: s["km"] for w in base["weeks"] for s in w["sessions"]}
+        for w in blocked["weeks"]:
+            for s in w["sessions"]:
+                self.assertLessEqual(s["km"], old.get(s["date"], 0.0), s["date"])
+        self.assertNotIn(easy["date"], {s["date"] for w in blocked["weeks"] for s in w["sessions"]})
+
 
 def counterfactual_slots(plan):
     """Each long or quality slot a multisport plan's week layout dropped (a sport's long session missing from the
