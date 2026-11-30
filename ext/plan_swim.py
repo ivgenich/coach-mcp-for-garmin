@@ -1398,7 +1398,10 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
         long_limit=long_limit(ctx, start), window_factor=ctx.window_factor, place=place,
         late_days=int(sr["late_long_days"]), late_of_peak=float(sr["late_long_of_peak"]),
         new_step=float(sr["new_step_m"]) if start.new else None,
-        floor=float(rules.get("base_floor_of_km0", 0.0)) * start.v0)
+        floor=float(rules.get("base_floor_of_km0", 0.0)) * start.v0,
+        # 1.2.0 live test B4: a triathlon's ramp from the start to the peak (plan_multi.MultiLayout.week_ceiling)
+        week_ceiling=(lambda w: layout.week_ceiling(SPORT, w, start.v0, start.ceiling))
+        if layout is not None and hasattr(layout, "week_ceiling") else None)
     if capped is not None and note is not None:
         warnings.append({"id": "peak_capped", "dates": [capped.isoformat()], "detail": (
             f"weekly swim volume held at {int(start.ceiling)} m: {note}"

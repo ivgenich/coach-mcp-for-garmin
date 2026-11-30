@@ -1594,8 +1594,10 @@ class RideLeftoverIsNoStall(unittest.TestCase):
     ride only; the 39 min left are under one easy ride with a ride day free, so rule 2 (week_credit) counts them as
     ridden and the targets hold. The bike growth_cap stall check ignored that credit and failed (no commit token);
     the plan is the same as before the check (every such week also warned quality_too_small). Since the 1.2.0
-    live test (B2) the long ride's floor is at most twice the sprint's bike leg (88 min), so the week holds the
-    long ride, a quality ride and an easy ride, and only the rounding is credited."""
+    live test (B2) the long ride's floor is at most twice the sprint's bike leg (88 min), and (B4) the weekly ride
+    time ramps from the start to the ceiling: week 1 targets 181 min and holds the long ride and two easy rides
+    (its sweetspot ride, even the short set, is over the dose cap of so small a week), only the rounding credited;
+    a ramped week whose leftover is under one easy ride shortens the cut long ride so that one fits."""
 
     def test_the_credited_leftover_is_no_silent_stall(self):
         snap = pm.sample_snapshot(D(2026, 11, 25), [30.0] * 8, [5.0] * 6 + [2.0, 0.0], [2000.0] * 8)
@@ -1606,13 +1608,15 @@ class RideLeftoverIsNoStall(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         week1 = next(w for w in plan["weeks"] if w["week"] == 1)
         bike = week1["sports"]["bike"]
-        self.assertEqual((bike["target"], bike["planned"], bike["long"]), (189, 185, 85))
+        self.assertEqual((bike["target"], bike["planned"], bike["long"]), (181, 175, 85))
         rides = plan["_check"]["multi"].planners["bike"]
         built = next(w for w in rides.weeks if w.number == 1)
-        self.assertAlmostEqual(pm.sw(built).credit / 60.0, 4.0, delta=1.0)
-        self.assertFalse(any(w["id"] == "quality_too_small" and w["dates"] == ["2026-11-30"]
-                             for w in plan["warnings"]))
+        self.assertAlmostEqual(pm.sw(built).credit / 60.0, 6.0, delta=1.0)
+        self.assertTrue(any(w["id"] == "quality_too_small" and w["dates"][0] >= "2026-11-30"
+                            and w["dates"][0] < "2026-12-07" for w in plan["warnings"]))
         self.assertTrue(any(w["id"] == "long_ride_shortened" for w in plan["warnings"]))
+        week3 = next(w for w in plan["weeks"] if w["week"] == 3)["sports"]["bike"]
+        self.assertEqual((week3["target"], week3["planned"], week3["long"]), (183, 180, 80))
 
 
 class LoadCapInWeekZero(unittest.TestCase):

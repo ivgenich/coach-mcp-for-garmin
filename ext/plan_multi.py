@@ -392,6 +392,8 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
     def late(w: pe.Week) -> Optional[float]:
         return late_long_limit(bp, w.start + dt.timedelta(days=long_ride_weekday(bp.inputs)), bp.ctx.all_weeks)
 
+    ramp = getattr(bp.ctx.layout, "week_ceiling", None)   # 1.2.0 live test B4: a triathlon's ramp
+
     def place(w: pe.Week) -> Tuple[float, int, float]:
         if not w.history:
             fill_week(bp, w, hard)
@@ -430,7 +432,8 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
         place=place, late_days=int(br["late_long_days"]), late_of_peak=float(br["late_long_of_peak"]),
         new_step=float(br["new_step_s"]) if bp.new else None, rounding=float(br["round_s"]),
         round_target=float, round_long=pb.floor_s, late_cap=late, on_capped=capped,
-        floor=base_floor(bp))
+        floor=base_floor(bp),
+        week_ceiling=(lambda w: ramp(pb.SPORT, w, bp.v0, bp.ceiling)) if ramp is not None else None)
 
 
 def assign_quality(bp: BikePlan, weeks: List[pe.Week]) -> None:
@@ -655,8 +658,13 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
     if not (EPS_S < left < easy_min - EPS_S and any(bp.rideable(d) and d not in used for d in w.days())):
         return easy
     long_ride = longs[0]
-    # the long ride's room without the event's part (the longest recent ride as history_floor holds it)
-    own = max(float(br["long_share"]) * target, history_floor(bp, target)[0])
+    # the long ride's room without the event's part: the longest recent ride, unless history_floor already cut
+    # it (1.2.0 live test B2: a short triathlon's leg, the week's quality ride), when it yields like the event's
+    # part (B4: a ramped week's leftover under one easy ride otherwise held a sprint's week 25% under its target),
+    # when that leftover is over cut_long_yield_share of the week (a week a few minutes short keeps its long ride)
+    hist, cut_why = history_floor(bp, target)
+    yields = bool(cut_why) and left > float(MULTI_RULES["cut_long_yield_share"]) * target
+    own = max(float(br["long_share"]) * target, 0.0 if yields else hist)
     raised = pb.ride_seconds(long_ride) > pb.floor_s(own) + EPS_S
     if not bp.event_s or (not raised and w.kind == "normal"):
         return easy
@@ -1585,6 +1593,12 @@ MULTI_RULES: Dict[str, Any] = {
     # times the bike leg's estimated duration (a sprint's 20 km leg about 1.5 h, an olympic's 40 km about 3 h;
     # a 70.3's and a full's are over their caps), so a short race's long ride leaves room for the quality ride
     "tri_long_ride_of_leg": 2.0,
+    # 1.2.0 live test (B4): a triathlon sport whose longest long session is under this share of what its leg
+    # needs warns long_short_of_race (plan_multi.long_short_of_race)
+    "long_of_race_warn": 0.8,
+    # 1.2.0 live test (B4): a long ride history_floor cut yields to one easy ride (_event_long_yields) only when
+    # the week's leftover beside it is over this share of the week
+    "cut_long_yield_share": 0.10,
     "support_long_ride_s": 10800.0,
     # the race distance a sport's planner follows when it is not the race's sport (its long-session caps):
     # runs as for a 10K, rides as for a 60 km ride, swims as for 1500 m
@@ -1855,6 +1869,7 @@ class MultiLayout:
         self.done: Set[str] = set()
         self.cal: Dict[dt.date, int] = {}
         self.ceilings: Dict[str, float] = {}
+        self.ramp_at: Dict[dt.date, float] = {}   # a triathlon's ramp (set_ramp, week_ceiling)
         self.long_caps: Dict[str, float] = {}
         self.run_keep: Set[dt.date] = set()   # days the swims and rides leave a slot on for an easy run
         # 1.2.0 app test: the brick weeks no layout fit a run quality session in (the defaulted run count stepped
@@ -2324,6 +2339,25 @@ class MultiLayout:
     def ceiling_cap(self, sport: str) -> Optional[float]:
         return self.ceilings.get(sport)
 
+    def set_ramp(self, weeks: Sequence[pe.Week]) -> None:
+        """1.2.0 live test B4: a triathlon's weekly ceilings ramp from each sport's start to its peak (the
+        preset's split) over the normal weeks up to the first normal week of the peak phase (else the last
+        normal week): the k-th of those K weeks may reach start + (peak - start) x k / K. The whole grid counts,
+        a rebuild's past weeks included, so a rebuild ramps as the plan first built did."""
+        normal = sorted({w.start: w for w in weeks if w.kind == "normal"}.values(), key=lambda w: w.start)
+        if not normal:
+            return
+        k = next((n + 1 for n, w in enumerate(normal) if w.phase == "peak"), len(normal))
+        self.ramp_at = {w.start: min(1.0, (n + 1) / k) for n, w in enumerate(normal)}
+
+    def week_ceiling(self, sport: str, w: pe.Week, start: float, ceiling: float) -> float:
+        """Normal week w's own ceiling of `sport` on the ramp (set_ramp); the plan's ceiling without one."""
+        del sport   # one ramp for every sport, each from its own start to its own peak
+        f = self.ramp_at.get(w.start)
+        if f is None or ceiling <= start:
+            return ceiling
+        return start + (ceiling - start) * f
+
     def long_cap(self, sport: str) -> Optional[float]:
         return self.long_caps.get(sport)
 
@@ -2676,6 +2710,7 @@ def _run_rules(rules: Mapping[str, Any]) -> Mapping[str, Any]:
     by = rules.get("by_distance") or {}
     out = dict(rules)
     out["by_distance"] = {d: {k: v for k, v in own.items() if k not in _SKELETON_KEYS} for d, own in by.items()}
+    out["rotate_one_quality"] = True   # 1.2.0 live test B4: one quality run a week rotates its kinds
     return out
 
 
@@ -2916,6 +2951,23 @@ def _history_hours(snap: pe.Snapshot, rules: Mapping[str, Any]) -> Dict[str, flo
             "swim": max(swim_m[-n:], default=0.0) / swim_speed / 3600.0}
 
 
+def _recent_hours(snap: pe.Snapshot, rules: Mapping[str, Any], sports: Sequence[str]) -> float:
+    """The planned sports' recent weekly hours (each the mean of its last km0_weeks weeks, the window the starts
+    read), at the speeds _history_hours uses: what peak_capped compares with a triathlon preset's peak week."""
+    n = int(rules["km0_weeks"])
+    run_speed = _run_speed(snap) or float(plan_tri.RULES["triathlon"]["fallback"]["run_mps"])
+    swim_m, _longest, _k = plan_swim.swim_history(snap, rules)
+    swim_speed = plan_swim.mean_speed(snap) or 100.0 / float(plan_tri.RULES["triathlon"]["fallback"]
+                                                               ["swim_pace_s_per_100m"])
+
+    def mean(xs: Sequence[float]) -> float:
+        tail = list(xs)[-n:]
+        return math.fsum(float(x) for x in tail) / len(tail) if tail else 0.0
+
+    by = {"run": mean(snap.week_m) / run_speed, "bike": mean(snap.bike_week_s), "swim": mean(swim_m) / swim_speed}
+    return math.fsum(by[s] for s in sports if s in by) / 3600.0
+
+
 def _run_snapshot(snap: pe.Snapshot, rules: Mapping[str, Any], warnings: List[Dict[str, Any]]) -> pe.Snapshot:
     """A new runner in a multisport plan starts at MULTI_RULES run_start_m a week (warning sport_new)."""
     recent = list(snap.week_m)[-int(rules["km0_weeks"]):]
@@ -3105,10 +3157,15 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
                           past=past_grid, first_opens=max(min(born, today), first - dt.timedelta(days=1))
                           if born is not None and first is not None and anchored else None)
         if split is not None and preset_name is not None:
+            # 1.2.0 live test B4: a plan truly capped by the preset says so (the athlete's recent weeks already
+            # at the preset's peak week or over it, so each sport's share holds about its start)
+            recent = _recent_hours(snap, rules, tuple(split.hours))
+            over = (f", a peak week no bigger than your recent weeks, about {round(recent, 1)} h of the planned "
+                    f"sports" if recent >= split.total_hours - 0.05 else "")
             for sport, hours in split.hours.items():
                 out.ceiling_notes[sport] = (
                     f"the {preset_name} preset's {sport} share of its peak week ({round(hours, 1)} h of "
-                    f"{round(split.total_hours, 1)} h)" if split.limited_by.get(sport) == "share" else
+                    f"{round(split.total_hours, 1)} h{over})" if split.limited_by.get(sport) == "share" else
                     f"{MULTI_RULES['peak_ceiling']} x the biggest {sport} week of the last {rules['history_weeks']} "
                     f"({round(hours, 1)} h)")
             if split.bike_s is not None and split.bike_s > 0:
@@ -3118,6 +3175,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             if split.run_m is not None and split.run_m > 0:
                 out.ceilings["run"] = float(split.run_m)
             out.long_caps["bike"] = float(MULTI_RULES["tri_long_ride_s"][preset_name])
+            out.set_ramp(list(past_grid) + list(grid))
         elif "bike" in inputs.sports and inputs.sport != "bike":
             out.long_caps["bike"] = float(MULTI_RULES["support_long_ride_s"])
         return out
@@ -3593,6 +3651,61 @@ def quality_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Ma
     return {"id": "quality_said", "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
 
 
+def long_short_of_race(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
+    """long_short_of_race (1.2.0 live test B4): in a triathlon, a sport whose longest long session of the normal
+    weeks is under long_of_race_warn x what its leg needs (the ride: the leg's estimated duration, at most the
+    preset's longest ride; the swim: the leg, at most the swim planner's longest swim; the run: the leg, at most
+    the run planner's longest run) says so and what held it. A full whose longest swim was about half its 3.8 km
+    leg said nothing before. A sport without long sessions by its rules (a sprint's swim) is not checked."""
+    if mp.preset is None:
+        return []
+    legs = tri_legs(mp.inputs)
+    share = float(MULTI_RULES["long_of_race_warn"])
+    out: List[Dict[str, Any]] = []
+
+    def peak_long(sport: str) -> float:
+        return max((pb.ride_seconds(s) if sport == "bike" else float(s.distance) for w in merged
+                    if w.kind == "normal" and not w.history for s in w.sessions
+                    if s.sport == sport and s.role == "long"), default=0.0)
+
+    def say(sport: str, have: str, need: str, why: str) -> None:
+        out.append({"id": "long_short_of_race", "dates": [], "detail": (
+            f"the plan's longest {sport} session ({have}) is under {share:g} x what the race's {sport} leg "
+            f"needs ({need}): {why}")})
+
+    bike_p, swim_p, run_p = mp.planners.get("bike"), mp.planners.get("swim"), mp.planners.get("run")
+    event_s = bike_p.bp.event_s if isinstance(bike_p, BikePlanner) else None
+    if isinstance(bike_p, BikePlanner) and event_s:
+        bp = bike_p.bp
+        need = min(float(event_s), float(MULTI_RULES["tri_long_ride_s"][mp.preset]))
+        have = peak_long("bike")
+        if have < share * need - EPS_S:
+            say("bike", f"{pb.minutes(have)} min" if have else "none", f"{pb.minutes(need)} min", (
+                f"a long ride is at most {float(pb.RULES['long_event_share']):g} of its week, and the weekly ride "
+                f"time at most {pb.minutes(bp.ceiling)} min ({bp.ceiling_note or 'your ride history'})"))
+    if isinstance(swim_p, SwimPlanner) and "swim" not in mp.layout.no_long:
+        start = swim_p.parts.start
+        sr = plan_swim.swim_rules(mp.rules)
+        need = min(float(legs.swim_m), float(sr["long_max_m"]))
+        have = peak_long("swim")
+        if have < share * need - 1.0:
+            say("swim", f"{int(have)} m" if have else "none", f"{int(need)} m", (
+                f"a long swim is at most {float(sr['long_share']):g} of its week or your longest recent swim "
+                f"({int(start.longest)} m), and the weekly swim volume at most {int(start.ceiling)} m"
+                + (f" ({mp.layout.ceiling_notes['swim']})" if "swim" in mp.layout.ceiling_notes else "")))
+    if isinstance(run_p, RunPlanner):
+        ctx = run_p.run_ctx
+        need = min(float(legs.run_m), float(pe.max_long_m(ctx)))
+        have = peak_long("run")
+        ceiling, _biggest = pe.plan_ceiling(ctx)
+        if have < share * need - 1.0:
+            say("run", f"{pe.km(have)} km" if have else "none", f"{pe.km(need)} km", (
+                f"a long run is at most {ctx.inputs.long_share:g} of its week or your longest recent run "
+                f"({pe.km(ctx.longest)} km), and the weekly km at most {pe.km(ceiling)} km"
+                + (f" ({mp.layout.ceiling_notes['run']})" if "run" in mp.layout.ceiling_notes else "")))
+    return out
+
+
 # the warnings that say a week was too small for a sport's quality session (quality_not_kept)
 QUALITY_SIZE_WARNINGS = {
     "run": frozenset({"quality_too_small", "quality_dropped", "quality_dropped_easy_share", "q1_to_strides"}),
@@ -3815,7 +3928,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
                    "invariants": lambda _plan, _rules, _as_built: (multi_invariants(mp, merged)
                                                                    + [quality_said(mp, merged, _plan["warnings"])])},
     }
-    mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings))
+    mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged))
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}
            for x in multi_invariants(mp, merged) + [quality_said(mp, merged, plan["warnings"])]]

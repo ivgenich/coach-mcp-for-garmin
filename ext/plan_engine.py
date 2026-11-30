@@ -887,7 +887,8 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
                        round_long: Optional[Callable[[float], float]] = None,
                        late_cap: Optional[Callable[["Week"], Optional[float]]] = None,
                        on_capped: Optional[Callable[["Week"], None]] = None,
-                       floor: float = 0.0) -> Optional[dt.date]:
+                       floor: float = 0.0,
+                       week_ceiling: Optional[Callable[["Week"], float]] = None) -> Optional[dt.date]:
     """Rule 2's weekly volumes and rule 3's long-session targets for one sport (Week.volumes[spec.sport]), with
     the same growth, deload, B-week, taper and race-week factors as the run's (assign_targets): a normal week
     grows from the last normal week's base by growth_max (a new sport: by new_step instead), never above
@@ -906,7 +907,11 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
 
     floor (1.2.0 app test): rule 2's floor of the run (base_floor): a normal week's base is never under `floor`
     (at most the week's own target), so one week the calendar or a fallback emptied does not hold every later
-    week far under the athlete's recent volume. The sports pass base_floor_of_km0 x their start."""
+    week far under the athlete's recent volume. The sports pass base_floor_of_km0 x their start.
+
+    week_ceiling(week) (1.2.0 live test B4): a normal week's own ceiling under `ceiling` (a triathlon's ramp from
+    the start to the peak, MultiLayout.week_ceiling), never under the last normal week's base, so the build
+    spreads over the base and build weeks instead of reaching the peak in the first weeks and holding it."""
     growth = 1 + float(rules["growth_max"])
     last, peak, last_long, peak_long = float(start), 0.0, float(longest), 0.0
     capped: Optional[dt.date] = None
@@ -933,6 +938,8 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
                 if capped is None and on_capped is not None:
                     on_capped(w)
                 capped = capped or w.start
+            if week_ceiling is not None and not w.history:
+                target = min(target, max(last, float(week_ceiling(w))))
             target = r_target(target)
             long_t = float(long_limit(w, target, last_long))
         elif w.kind == "deload":
@@ -1574,6 +1581,11 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                         "detail": f"weekly km held at {km(ceiling)} km, the larger of {pc['of_max_week']} x the "
                                   f"biggest week of the last {r['history_weeks']} ({km(biggest)} km) and the start "
                                   f"{km(ctx.km0)} km + {pc['over_km0_km']} km; deloads still apply"})
+            # 1.2.0 live test B4: a triathlon's ramp from the start to the peak (MultiLayout.week_ceiling)
+            ramp = getattr(ctx.layout, "week_ceiling", None)
+            if ramp is not None and not w.history:
+                w.target = Meters(min(float(w.target), max(float(last_normal),
+                                                           float(ramp("run", w, float(ctx.km0), float(ceiling))))))
             long_m = long_cap(ctx, w.target, step_ref, 0.0 if gap else None)
             full_m = long_cap(ctx, w.target, step_ref) if gap else long_m
             if late_cap is not None:
@@ -1713,10 +1725,17 @@ def assign_quality(weeks: List[Week], ctx: Context) -> None:
     """Each week's quality kinds from the distance's quality_mix (rules v4; the marathon and half table is the
     v3 one): base weeks the first entry for the first half of them, then the second; build and peak weeks the
     entries in turn; taper and race weeks the first. A deload keeps the first kind, a B week none, and
-    quality_per_week takes the first ones (race week: its hard kinds; with 0, strides instead)."""
+    quality_per_week takes the first ones (race week: its hard kinds; with 0, strides instead).
+
+    rotate_one_quality (1.2.0 live test B4, a plan of several sports: plan_multi._run_rules): with one quality
+    run a week, a build or peak week takes the phase's threshold and interval kinds in turn (marathon pace stays
+    out: a triathlon's run is not run at a standalone race's pace) instead of the first kind every week; before,
+    a 70.3's run did the same threshold session every week of its build and peak."""
     mix = ctx.rules["quality_mix"]
+    rotate = bool(ctx.rules.get("rotate_one_quality")) and ctx.inputs.quality_per_week == 1
     base_n = sum(1 for w in weeks if w.phase == "base")
     seen = {"base": 0, "build": 0, "peak": 0}
+    turn = 0   # the normal build and peak weeks with a quality run so far (rotate_one_quality)
     for w in weeks:
         q: Tuple[str, ...] = ()
         if w.phase in seen:
@@ -1726,6 +1745,12 @@ def assign_quality(weeks: List[Week], ctx: Context) -> None:
                 q = tuple(entries[0] if i < (base_n + 1) // 2 or len(entries) < 2 else entries[1])
             else:
                 q = tuple(entries[i % len(entries)])
+                kinds = list(dict.fromkeys(k for group in entries for k in group if k in ("threshold", "intervals")))
+                if rotate and w.kind == "normal" and len(kinds) > 1:
+                    q = (kinds[turn % len(kinds)],)
+                    # the turn moves on only in a week whose layout holds a quality run, so a run that takes
+                    # turns with the swim week by week still rotates
+                    turn += int(getattr(ctx.layout, "week_quality", {}).get(w.start, {}).get("run", 1) > 0)
             seen[w.phase] += 1
         elif w.kind in ("taper", "race"):
             q = tuple(mix[w.kind][0])

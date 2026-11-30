@@ -232,7 +232,9 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   fits (never under max(0.45 of the week, the longest ride of 8 weeks)); when that is under 45 min, or the week
   is a deload, taper or race week, the long ride goes and easy rides fill the week. Before the 1.2.0 release
   review such a week held its long ride only and the leftover counted as ridden: a 1 h/week rider's normal
-  weeks planned 30-45% under their target, with deloads bigger than the weeks around them.
+  weeks planned 30-45% under their target, with deloads bigger than the weeks around them. A long ride whose
+  history floor was cut (a short triathlon's leg, the week's quality ride: below) yields the same way, down to
+  0.45 of the week, when the leftover is over 10% of the week (`cut_long_yield_share`; 1.2.0 live test).
 - **Rides.** Easy rides 45 to 90 min (5-min steps); quality rides from a fixed library, a 15 min warm-up and
   a 10 min cool-down around: sweet spot (3 or 2 x 20/16/12 min at 88-94% FTP, 5 min easy between), threshold
   (2 x 20/15 min at 95-105%), intervals (5, 4 or 3 x 4 min at 106-120%, 4 min easy between). The work is capped
@@ -497,7 +499,20 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   the smaller of the preset's hours and the all-sport history x 1.3, then each sport's share, at most its own
   history x 1.3; when that holds the run's ceiling at the start and later normal weeks target less, since they
   grow from earlier weeks that ended short of their target with every easy run at the easy cap on the run days
-  the week layout leaves, `peak_capped` names those weeks and how low they go); a sport with no history starts
+  the week layout leaves, `peak_capped` names those weeks and how low they go). Each sport's weekly target
+  ramps from its start to that peak (`MultiLayout.week_ceiling`): the k-th of the K normal weeks up to the
+  first normal week of the peak phase may reach start + (peak - start) x k / K, still growing at most 10% a
+  week and never under the last normal week (a rebuild ramps over the whole grid, its past weeks included).
+  When the athlete's recent weeks (each planned sport's mean over its last 4 weeks, in hours) are already at
+  the preset's peak week or over it, the plan is held by the preset and `peak_capped` says so ("a peak week no
+  bigger than your recent weeks, about X h of the planned sports"). The long ride and long run follow the
+  ramped weeks; a sport whose longest long session of the normal weeks is under 0.8 x what its leg needs
+  (`long_of_race_warn`; the ride: the leg's estimated duration, at most the preset's longest ride; the swim:
+  the leg, at most 4200 m; the run: the leg, at most the run planner's longest run) warns
+  `long_short_of_race` with the limits that held it. Until the 1.2.0 live test a triathlete under the preset's
+  peak hours reached every peak within the first weeks (10% a week) and then planned identical base, build and
+  peak weeks for months (a 70.3's ride time flat after its first weeks, a full's long ride flat for months),
+  and a full whose longest swim was about half its 3.8 km leg said nothing. A sport with no history starts
   at its start volume (warning `sport_new`; a new runner at 15 km a week). A run quality session shorter than
   the easy run its day would hold is no shortfall the weeks after grow from (`plan_engine.quality_credit`, the
   run's form of the rides' and swims' credit): in a normal week of a plan of several sports whose easy runs all
@@ -521,7 +536,10 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   the defaulted run count steps down as below and the brick run off the long ride stands for it (warning
   `brick_run_quality` with the weeks, instead of `quality_reduced`); a quality run and a quality swim that do not
   both fit take turns week by week (Week layout, below). Until the 1.2.0 app test a brick week never
-  planned a run quality session, and a real 70.3 had 13 weeks without a hard run. When a week's sessions do not fit (below), a defaulted count steps down: the fewest
+  planned a run quality session, and a real 70.3 had 13 weeks without a hard run. With one quality run a week
+  (`rotate_one_quality`, every plan of several sports), the normal build and peak weeks whose layout holds a
+  quality run take the phase's threshold and interval kinds in turn (marathon pace stays out); before the 1.2.0
+  live test a 70.3's run did the same threshold session every week of its build and peak. When a week's sessions do not fit (below), a defaulted count steps down: the fewest
   sessions fewer first, and among as few, swim, then run, then bike (warning `quality_reduced`, with the weeks).
   Beside another race the race's own sport steps down last: the supporting sports' defaulted quality sessions go
   first, then their long sessions (warning `long_dropped`), and only then the race's own (below). The race's own

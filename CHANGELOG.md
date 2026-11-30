@@ -547,6 +547,28 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     sessions than the layout gave them. The tool description says so. With the two fixes above the owner's
     sprint now keeps both counts in nearly every normal week. G13 changes: its `bike_quality_2` and
     `swim_quality_2` what-ifs add `quality_not_kept`.
+  - Triathlon plans did not build up: a triathlete under the preset's peak hours reached each sport's peak in
+    the first weeks (10% a week) and then planned identical base, build and peak weeks for months (a 70.3's
+    ride time flat after its first weeks and the same threshold run every week; a full's long ride flat for months), and
+    a full whose longest swim was about half its 3.8 km leg said nothing. Each sport's weekly target in a
+    triathlon now ramps from its start to its peak, reaching it at the first normal week of the peak phase
+    (`MultiLayout.week_ceiling`, a `week_ceiling` hook in `plan_engine.assign_targets_for` and the run's chain);
+    one quality run a week in a plan of several sports takes the phase's threshold and interval kinds in turn
+    (`rotate_one_quality`); a sport whose longest long session is under 0.8 x what its leg needs warns
+    `long_short_of_race` with the limits that held it; `peak_capped` says when the athlete's recent weeks are
+    already at the preset's peak week or over it. A ramped week's leftover under one easy ride now shortens a
+    long ride that the leg or the quality ride already cut (B2) so that an easy ride fits, when that leftover
+    is over 10% of the week (`cut_long_yield_share`). On the owner's
+    numbers the 70.3 and the full now build their ride time and run km over the base and build weeks, the
+    full's long ride builds through the plan and its long swim and long ride are said to be short of the
+    race, and the sprint and olympic say the preset is under the athlete's recent weeks. G13 changes: its
+    week 10 run quality is a threshold session (the build weeks' intervals and threshold in turn) and its
+    `peak_capped` texts add that the sprint's peak week is no bigger than its recent weeks. G14, G15 and
+    G16 change: their run, ride and swim targets ramp over the base and build weeks to the same peaks (week 1
+    starts lower and the weeks reach the peak at the peak phase, not by week 5), the run's build quality
+    alternates threshold and intervals, a few small deloads lose a threshold ride (`quality_too_small`) and the
+    gentler build needs fewer load cuts (`acwr_cut`); G15 adds `long_short_of_race` for its swim and run, and
+    G16 adds `volume_capped` in three weeks whose swims stop under a ramped target.
 
 ## [1.1.3] - 2026-11-29
 
