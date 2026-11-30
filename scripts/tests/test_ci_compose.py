@@ -158,6 +158,17 @@ class Script(unittest.TestCase):
         self.assertIn("COMPOSE_FILE=compose.yaml:compose.caddy.yaml", self.text)
         self.assertIn("dd down --volumes --rmi local --remove-orphans", self.text)
 
+    def test_leg_4_checks_the_edge_log_with_the_app_down(self):
+        # config/edge.Caddyfile's error route: with app stopped, the edge's 502 carries no banner and its
+        # log holds neither the planted query string nor the planted header.
+        step = self.text[self.text.index("dd stop --timeout 10 app"):self.text.index("check domain/edge-app-down")]
+        self.assertIn('"$HTTPS_BASE/consent?req=$planted-query"', step)
+        self.assertIn('-H "X-Api-Key: $planted-header"', step)
+        self.assertIn('dd logs --no-color --no-log-prefix edge >"$WORK/edge-down.log"', step)
+        self.assertIn('[ "$code" = 502 ] && [ "$hits" = 0 ] && [ "$banners" = 0 ] && ok=yes', step)
+        # Before the clean-up, so the edge is still running.
+        self.assertLess(self.text.index("check domain/edge-app-down"), self.text.index("# --- 5. clean up"))
+
     def test_the_test_caddyfile_only_adds_lines(self):
         expr = re.search(r"awk '(.*?)' config/edge\.Caddyfile", self.text, re.S).group(1)
         out = subprocess.run(["awk", expr, os.path.join(ROOT, "config", "edge.Caddyfile")], capture_output=True,
@@ -179,12 +190,24 @@ class DomainOverride(unittest.TestCase):
         self.services = blocks(section(self.text, "services"), 2)
 
     def test_only_the_edge_publishes_and_only_443_on_loopback(self):
-        self.assertEqual(set(self.services), {"app", "edge"})
+        self.assertEqual(set(self.services), {"app", "edge", "edge-config"})
+        self.assertNotIn("ports:", "\n".join(self.services["edge-config"]))
         self.assertNotIn("ports:", "\n".join(self.services["app"]))
         edge = "\n".join(self.services["edge"])
         self.assertIn("ports: !override", edge)  # compose.caddy.yaml's 80 and 443 on every address are dropped
         self.assertEqual(re.findall(r"^\s+- (.+:443)$", edge, re.M),
                          ["127.0.0.1:${CI_EDGE_PORT:?set by scripts/ci-compose.sh}:443"])
+
+    def test_leg_4_runs_the_edge_with_the_real_capabilities(self):
+        # The override leaves compose.caddy.yaml's cap_drop and cap_add alone, and leg 4 checks them as Docker
+        # runs the edge: the certificate and ports 80/443 work with NET_BIND_SERVICE only.
+        edge = "\n".join(self.services["edge"])
+        self.assertNotIn("cap_", edge)
+        caddy = [line.strip() for line in code_lines(read(os.path.join(ROOT, "compose.caddy.yaml")))]
+        self.assertIn("cap_drop: [ALL]", caddy)
+        self.assertIn("cap_add: [NET_BIND_SERVICE]", caddy)
+        self.assertIn("""check domain/edge-caps "$(yes_if test "$got" = '["ALL"]|["NET_BIND_SERVICE"]')\"""",
+                      read(SCRIPT))
 
     def test_the_app_is_cut_off_and_reads_the_tests_settings(self):
         app = "\n".join(self.services["app"])
@@ -193,12 +216,30 @@ class DomainOverride(unittest.TestCase):
         self.assertEqual(blocks(section(self.text, "networks"), 2)["inside"], ["    internal: true"])
 
     def test_the_caddyfile_replaces_the_real_one_at_the_same_target(self):
+        copier = "\n".join(self.services["edge-config"])
+        self.assertIn("- ${CI_EDGE_CADDYFILE:?set by scripts/ci-compose.sh}:/source/Caddyfile:ro", copier)
+        caddy = read(os.path.join(ROOT, "compose.caddy.yaml"))
+        self.assertIn("- ./config/edge.Caddyfile:/source/Caddyfile:ro", caddy)
+        self.assertIn("- edge-config:/etc/caddy-edge:ro", caddy)
+        # edge-config keeps its image, command, capabilities and network; the edge its image, environment and
+        # volumes: the override names none of them.
+        for key in ("image:", "command:", "cap_", "network_mode", "edge-config:/"):
+            self.assertNotIn(key, copier)
         edge = "\n".join(self.services["edge"])
-        self.assertIn("- ${CI_EDGE_CADDYFILE:?set by scripts/ci-compose.sh}:/etc/caddy/Caddyfile:ro", edge)
-        self.assertIn("./config/edge.Caddyfile:/etc/caddy/Caddyfile:ro", read(os.path.join(ROOT, "compose.caddy.yaml")))
-        # The edge keeps compose.caddy.yaml's image, environment and volume: the override names none of them.
-        for key in ("image:", "environment:", "env_file:", "edge-certs"):
+        for key in ("image:", "environment:", "env_file:", "volumes:", "edge-certs", "Caddyfile"):
             self.assertNotIn(key, edge)
+
+    def test_leg_4_proves_a_restrictive_umask_and_port_80(self):
+        # R-1: the test Caddyfile is mode 600 and the test user's, as umask 077 leaves a clone's; the edge comes up
+        # only through edge-config's 0444 copy, which leg 4 checks with edge-config's settings. N-7: port 80's
+        # redirect carries no banner.
+        text = read(SCRIPT)
+        self.assertLess(text.index('chmod 600 "$WORK/edge.Caddyfile"'), text.index("dd up -d --no-build"))
+        for line in ("""want='exited 0|["ALL"]|["DAC_OVERRIDE"]|none|true|["no-new-privileges:true"]'""",
+                     'check domain/edge-config-copy "$(yes_if test "$src|$copy" = "600|444 0")"',
+                     'want="volume:${CP}_edge-certs:/data:true volume:${CP}_edge-config:/etc/caddy-edge:false"',
+                     'want="308|https://$DOMAIN_HOST/ci-port80?x=1|0"'):
+            self.assertIn(line, text)
 
 
 class HistoryLeg(unittest.TestCase):

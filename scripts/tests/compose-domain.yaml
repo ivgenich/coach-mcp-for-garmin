@@ -4,24 +4,27 @@
 # 2.24.4 or newer (the !override tag).
 #   app   reads the test's own settings file, not the repository's .env, and
 #         joins only the internal network "inside": no Garmin call can be made.
-#   edge  the real edge service and image, with a copy of config/edge.Caddyfile
-#         that adds "local_certs": Caddy's own CA signs the certificate for the
-#         test host name (a .localhost name, which never goes to Let's Encrypt
-#         either). DOMAIN and ACME_EMAIL come from the test's compose
-#         variables, as they come from .env on a real server. Only 443 is
-#         published, on 127.0.0.1:$CI_EDGE_PORT.
+#   edge  the real edge service and image. DOMAIN and ACME_EMAIL come from the
+#         test's compose variables, as they come from .env on a real server.
+#         Only 443 is published, on 127.0.0.1:$CI_EDGE_PORT.
+#   edge-config  the real copy service, given a copy of config/edge.Caddyfile
+#         that adds "local_certs" (mode 600, owned by the test's user):
+#         Caddy's own CA signs the certificate for the test host name (a
+#         .localhost name, which never goes to Let's Encrypt either).
 services:
   app:
     env_file: !override
       - ${CI_COMPOSE_ENV:?set by scripts/ci-compose.sh}
     networks: [inside]
 
+  edge-config:
+    volumes:
+      # The same target as compose.caddy.yaml's, so this file takes its place.
+      - ${CI_EDGE_CADDYFILE:?set by scripts/ci-compose.sh}:/source/Caddyfile:ro
+
   edge:
     ports: !override
       - 127.0.0.1:${CI_EDGE_PORT:?set by scripts/ci-compose.sh}:443
-    volumes:
-      # The same target as compose.caddy.yaml's, so this file takes its place.
-      - ${CI_EDGE_CADDYFILE:?set by scripts/ci-compose.sh}:/etc/caddy/Caddyfile:ro
     networks: [inside, outside]
 
 networks:

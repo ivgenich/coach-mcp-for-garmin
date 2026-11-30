@@ -25,8 +25,10 @@
 #      and only 443 published, on 127.0.0.1:COMPOSE_TEST_PORT. Over verified
 #      HTTPS: health, the OAuth metadata at https://<test name>:<port>, the
 #      sign-in end to end, the caller address (planted CF-Connecting-IP,
-#      X-Real-IP and X-Forwarded-For are replaced), the edge's settings, and
-#      that it holds none of the app's secrets.
+#      X-Real-IP and X-Forwarded-For are replaced), the edge's settings, that
+#      it holds none of the app's secrets, its HSTS header, and, with the
+#      app stopped, a 502 with no banner and no query string or request
+#      header in the edge's log.
 #   5. History search and training plans: compose.history.yaml on top of
 #      compose.yaml and the test edge, in a Compose project of its own
 #      (<name>-history), with scripts/tests/compose-history.yaml for the test
@@ -179,6 +181,11 @@ awk 'n == 0 && $0 == "{" { print; print "\tlocal_certs"; print "\tskip_install_t
 	{ print }' config/edge.Caddyfile >"$WORK/edge.Caddyfile"
 [ "$(grep -c -e '^	local_certs$' -e '^	header X-CI-Edge-Client-IP ' "$WORK/edge.Caddyfile")" = 2 ] ||
 	fatal "config/edge.Caddyfile needs a global options block ('{' alone on a line) and then a '{\$DOMAIN} {' line"
+# Mode 600 and owned by the user running the test, as a clone under umask 077 leaves
+# config/edge.Caddyfile (R-1): the edge (root without CAP_DAC_OVERRIDE) cannot read such a
+# bind-mounted file, so leg 4 comes up only through edge-config's 0444 copy. (Docker Desktop
+# maps bind-mount ownership to root, so only a Linux Docker host proves it.)
+chmod 600 "$WORK/edge.Caddyfile"
 # Compose's own variables, so the repository's .env (a real one, on a maintainer's machine) is
 # never read. DOMAIN and ACME_EMAIL: what compose.caddy.yaml reads from .env on a real server.
 printf 'CI_COMPOSE_ENV=%s\nCI_COMPOSE_TUNNEL_ENV=%s\nCI_EDGE_IMAGE=%s\nCI_EDGE_PORT=%s\n' \
@@ -368,6 +375,9 @@ ok=no
 [ "$health" = healthy ] && [ "$code" = 200 ] && ok=yes
 check domain/up "$ok" \
 	"app health $health, GET $HTTPS_BASE/healthz $code over HTTPS verified against Caddy's local root, after ${i}s"
+hcurl -o /dev/null -D "$WORK/hhsts" "$HTTPS_BASE/healthz" || true
+got=$(tr -d '\r' <"$WORK/hhsts" | sed -n 's/^[Ss]trict-[Tt]ransport-[Ss]ecurity: *//p')
+check domain/hsts "$(yes_if test "$got" = "max-age=31536000")" "the edge's Strict-Transport-Security: ${got:-none} (want max-age=31536000)"
 code=$(hcode "$HTTPS_BASE/readyz")
 check domain/readyz "$(yes_if test "$code" = 503)" "GET /readyz $code (want 503: full mode, no Garmin login)"
 hcurl "$HTTPS_BASE/.well-known/oauth-authorization-server" >"$WORK/as.json" || true
@@ -403,8 +413,28 @@ check domain/client-ip "$ok" "planted CF-Connecting-IP, X-Real-IP, X-Forwarded-F
 got=$(einspect '{{.Config.Image}}|{{.HostConfig.RestartPolicy.Name}}|{{json .HostConfig.SecurityOpt}}|{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.LogConfig.Type}}')
 want="$EDGE_IMAGE|unless-stopped|[\"no-new-privileges:true\"]|true|json-file"
 check domain/edge-settings "$(yes_if test "$got" = "$want")" "image, restart policy, security options, read-only, log driver: $got"
-got=$(einspect '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}:{{.Destination}} {{end}}{{end}}' | sed 's/ *$//')
-check domain/edge-volume "$(yes_if test "$got" = "${CP}_edge-certs:/data")" "the edge's volumes: $got (want ${CP}_edge-certs:/data, never the app's coach-data)"
+# Root in the official image, with one capability: binding 80 and 443 (Docker may spell it CAP_...).
+got=$(einspect '{{json .HostConfig.CapDrop}}|{{json .HostConfig.CapAdd}}' | sed 's/CAP_//g')
+check domain/edge-caps "$(yes_if test "$got" = '["ALL"]|["NET_BIND_SERVICE"]')" "the edge's dropped and added capabilities: $got"
+got=$(einspect '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}} {{end}}' | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ *$//')
+want="volume:${CP}_edge-certs:/data:true volume:${CP}_edge-config:/etc/caddy-edge:false"
+check domain/edge-volume "$(yes_if test "$got" = "$want")" "the edge's mounts: $got (want $want: no host file, never the app's coach-data)"
+# R-1: edge-config copied the 600 test Caddyfile into its volume, readable by everyone, with
+# one capability, no network and a read-only file system, and exited 0.
+copier=$(dd ps --all -q edge-config 2>/dev/null)
+got=$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.CapAdd}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.ReadonlyRootfs}}|{{json .HostConfig.SecurityOpt}}' "$copier" 2>/dev/null | sed 's/CAP_//g' || echo "inspect failed")
+want='exited 0|["ALL"]|["DAC_OVERRIDE"]|none|true|["no-new-privileges:true"]'
+check domain/edge-config "$(yes_if test "$got" = "$want")" "edge-config: state, capabilities, network, read-only, security options: $got (want $want)"
+src=$("$PY" -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$WORK/edge.Caddyfile")
+copy=$(dd exec -T edge stat -c '%a %u' /etc/caddy-edge/Caddyfile 2>/dev/null || echo none)
+check domain/edge-config-copy "$(yes_if test "$src|$copy" = "600|444 0")" "the test Caddyfile's mode $src, the edge's copy: $copy (want 600 and 444 0, root's)"
+# N-7: port 80 (not published by the test) answers the http->https redirect with no banner.
+dd exec -T edge wget -S -T 5 -O /dev/null --header "Host: $DOMAIN_HOST" "http://127.0.0.1/ci-port80?x=1" >"$WORK/h80" 2>&1 || true
+status=$(tr -d '\r' <"$WORK/h80" | sed -n 's/^ *HTTP\/1\.1 \([0-9]*\).*/\1/p' | head -n 1)
+loc=$(tr -d '\r' <"$WORK/h80" | sed -n 's/^ *[Ll]ocation: *//p' | head -n 1)
+banners=$(grep -ciE '^ *(server|via):' "$WORK/h80" || true)
+want="308|https://$DOMAIN_HOST/ci-port80?x=1|0"
+check domain/edge-http-redirect "$(yes_if test "$status|$loc|$banners" = "$want")" "port 80: ${status:-none} to ${loc:-none} with $banners banner header(s) (want $want)"
 # shellcheck disable=SC2016 # a Go template, not a shell expansion
 port=$(einspect '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}}->{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' | sed 's/ *$//')
 check domain/edge-port "$(yes_if test "$port" = "443/tcp->127.0.0.1:$PORT")" "the edge publishes $port (the test maps only 443, on 127.0.0.1)"
@@ -423,6 +453,20 @@ want="launch: config OK ($(tool_count config/enabled-tools.txt) read-only tools)
 check domain/config "$(yes_if grep -qF "$want" "$WORK/domain.log")" "with COMPOSE_FILE, DOMAIN and ACME_EMAIL in its .env the log says: $want"
 check domain/log-secrets "$(yes_if test "$(log_hits "$WORK/domain.log")" = 0)" \
 	"no secret value in $(wc -l <"$WORK/domain.log" | tr -d ' ') log lines of app and edge"
+# The app down while the edge is up (a restart, an upgrade): the edge answers 502 with no banner,
+# and its error route keeps the request out of its log: neither the query string nor a header.
+planted="ci-planted-$(openssl rand -hex 6)"
+dd stop --timeout 10 app >/dev/null 2>&1 || true
+code=$(hcurl -o /dev/null -D "$WORK/h502" -w '%{http_code}' -H "X-Api-Key: $planted-header" \
+	"$HTTPS_BASE/consent?req=$planted-query" || true)
+sleep 1
+dd logs --no-color --no-log-prefix edge >"$WORK/edge-down.log" 2>&1 || true
+hits=$(grep -cF "$planted" "$WORK/edge-down.log" || true)
+banners=$(grep -ciE '^(server|via):' "$WORK/h502" || true)
+ok=no
+[ "$code" = 502 ] && [ "$hits" = 0 ] && [ "$banners" = 0 ] && ok=yes
+check domain/edge-app-down "$ok" \
+	"app stopped: the edge answered $code with $banners banner header(s); the planted query string and header in $hits edge log line(s) (want 502, 0, 0)"
 
 # --- 5. clean up, and prove it --------------------------------------------------------
 dd down --volumes --rmi local --remove-orphans --timeout 10 >/dev/null 2>&1 || true

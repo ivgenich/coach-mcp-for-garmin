@@ -29,6 +29,7 @@ import logging
 import math
 import re
 import threading
+import weakref
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import course_profile
@@ -148,9 +149,10 @@ PREVIEW_DESCRIPTION = (
     "Preview a training plan to the A race: weeks Monday to Sunday with km targets (a bike plan: minutes, under "
     "each week's sports.bike), phases, deloads, B-race mini-tapers and recoveries, every session with its date, "
     "distance and pace band (a ride: minutes and its % FTP or heart-rate zone target), the warnings, the "
-    "feasibility, what-if variants, the rule checks (invariants) and 'window', the next 7 days as Garmin "
-    "workouts would show them. The preview is stored as a draft (plan_id) for plan_get. Nothing is written "
-    "to Garmin.\n\n" + _CRITIC + "\n\n" + _ARGS + " blocked_dates: YYYY-MM-DD dates separated by commas (no "
+    "feasibility, what-if variants (none for a plan with edits), the rule checks (invariants) and 'window', "
+    "the next 7 days as Garmin workouts would show them. The preview is stored as a draft (plan_id) for "
+    "plan_get. Nothing is written to Garmin.\n\n" + _CRITIC + "\n\n" + _ARGS
+    + " blocked_dates: YYYY-MM-DD dates separated by commas (no "
     "run). overrides: a JSON list of edits, each {\"kind\": move|swap|rest|easy|cap_week_km|long_run_day|"
     "cap_long, ...}: move {key, date}, swap {date, date_b}, rest {date}, easy {key}, cap_week_km {week_start, "
     "km}, long_run_day {week_start, weekday}, cap_long {date, km} (that day's long run at most km, the rest of "
@@ -171,7 +173,9 @@ ACCEPT_NOTE = (
     "accept_changes: change_ids from plan_review_week that the user approved, separated by commas, with the "
     "reviewed plan's plan_id; the other arguments are then not used. It patches the stored version with those "
     "changes (only the sessions they target change), re-checked by the plan rules; 'changes' lists the accepted "
-    "ones and the refused ones with the rule that blocks them. Use it only for changes the user approved in this conversation.")
+    "ones and the refused ones with the rule that blocks them. For the active plan the new version is stored as a "
+    "proposal (stored.proposed): the plan follows it only after plan_activate start with that version (or its "
+    "commit token, when Garmin writes are on). Use it only for changes the user approved in this conversation.")
 NOTE_ACCEPT = ("This is the stored version with the accepted changes patched in (only the sessions they target "
                "changed; the other arguments were not used).")
 NOTE_NO_CHANGE = ("None of the accepted changes changes a session (advice only, or the plan is already at or below "
@@ -1131,14 +1135,57 @@ def plan_born(body: Any) -> Optional[dt.date]:
     return first - dt.timedelta(days=1) if early else first
 
 
-def build_rebuilt(inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any) -> Dict[str, Any]:
+def build_rebuilt(inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any, *,
+                  what_if_runs: bool = True) -> Dict[str, Any]:
     """build_plan for plan_preview: a stored plan (`prior`, its version body) rebuilt keeps its week grid and
     its history (build_plan(born=..., history=...): the weeks that ended by today and today's sessions up to
     today stay as stored, the rest is planned around them and the merged plan is checked whole), so tracking,
-    log_feedback and plan_review_week still find the past weeks' sessions; None: a new plan."""
+    log_feedback and plan_review_week still find the past weeks' sessions; None: a new plan. what_if_runs False:
+    no what-if variants (plan_preview with edits, WHAT_IF_SKIPPED)."""
     if not isinstance(prior, dict):
-        return pe.build_plan(inputs, snap)
-    return pe.build_plan(inputs, snap, born=plan_born(prior), history=prior)
+        return pe.build_plan(inputs, snap, what_if_runs=what_if_runs)
+    return pe.build_plan(inputs, snap, what_if_runs=what_if_runs, born=plan_born(prior), history=prior)
+
+
+# Security review B-1 (1.2.0): the planner is pure CPU, and plan_assess and plan_preview run on the server's
+# event loop (mcp2_compat.server_loop), so a build held every other request (/healthz, the sign-in pages, the
+# other tools' deadlines): one legal preview, 20 edits of a three-sport plan 400 days out, held the loop for
+# about 25 s. Every build now runs in a worker thread (asyncio.to_thread: the caller's contextvars go along),
+# one at a time per event loop, and a preview with edits builds no what-if variants: each variant is the whole
+# plan built again with every edit applied and checked again (up to 2 + 3 x 2 of them, twice when an edit was
+# refused), about 85% of the work.
+_BUILD_LOCKS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = weakref.WeakKeyDictionary()
+WHAT_IF_SKIPPED = {
+    "id": "what_if_skipped", "dates": [],
+    "detail": "the what-if variants are left out of a plan with edits (overrides, the stored version's included): "
+              "each would build the whole plan again with every edit; a preview without edits answers them"}
+
+
+async def off_loop(fn: Callable[..., Any], *args: Any) -> Any:
+    """fn(*args) in a worker thread with the caller's context, one at a time on this event loop: a plan build
+    never blocks the loop (B-1), and parallel calls queue instead of piling up threads.
+
+    The lock is held until the worker thread ends, not until the caller stops waiting: a thread cannot be
+    cancelled, so a caller cancelled mid-build (a dropped client) leaves its build running, and releasing the
+    lock then let the next call start a second build beside it (security review N-6/R-3). The worker is shielded
+    from the caller's cancellation and its done-callback releases the lock."""
+    loop = asyncio.get_running_loop()
+    lock = _BUILD_LOCKS.get(loop)
+    if lock is None:
+        lock = _BUILD_LOCKS[loop] = asyncio.Lock()
+    await lock.acquire()
+    try:
+        worker = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+    except BaseException:
+        lock.release()
+        raise
+
+    def finished(done: "asyncio.Future[Any]") -> None:
+        lock.release()
+        if not done.cancelled():
+            done.exception()    # retrieved: a cancelled caller's failed build logs no "never retrieved" error
+    worker.add_done_callback(finished)
+    return await asyncio.shield(worker)
 
 
 def check_final_days(answer: Dict[str, Any]) -> None:
@@ -1332,7 +1379,7 @@ class PlanService:
                                                       own_ids=await self._own_ids(), sports=inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
-        answer = pe.assess(inputs, snap)
+        answer = await off_loop(pe.assess, inputs, snap)
         answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
         answer.update(_sources(failed))
         answer["note"] = NOTE
@@ -1373,31 +1420,12 @@ class PlanService:
             given = [o.echo() for o in inputs.overrides]
             dropped = [o.echo() for o in stored if o.echo() not in given]
         try:
-            plan = build_rebuilt(inputs, snap, prior)
-            refused = plan["overrides"]["refused"]
-            if refused:
-                # A refused edit is never stored: the version keeps only the edits that applied (its inputs and
-                # content_hash), and with none applied to a stored plan no new version is made (not when a
-                # carried edit is refused: the stored version holds it, the rebuilt plan cannot).
-                kept = tuple(plan["_check"]["ctx"].applied_overrides)
-                inputs = dataclasses.replace(inputs, overrides=kept)
-                if pid is not None and not kept and not any(r.get("edit") in carried for r in refused):
-                    # only when the call changes nothing else: new B races, days or a goal in the same call
-                    # still make a new version (app test 6.3)
-                    same = await asyncio.to_thread(self._unchanged, pid, profile, refused, inputs)
-                    if same is not None:
-                        return sc.compact_json(same)
-                plan = build_rebuilt(inputs, snap, prior)
-                plan["overrides"]["refused"] = refused + plan["overrides"]["refused"]
+            built, kept_inputs = await off_loop(self._built, inputs, snap, prior, pid, profile, carried, dropped)
         except pe.PlanError as exc:
             return bad_input_text(str(exc))
-        answer = pe.plan_answer(plan)
-        _carried_answer(answer, carried, dropped)
-        answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
-        answer["basis"] = pe.plan_basis(plan)   # stored with the version for the next rebuild, never answered
-        if prior is not None:
-            check_final_days(answer)
-        answer = with_dto_checks(answer, snap.lt_speed_mps, snap.ftp_w)
+        if kept_inputs is None:
+            return sc.compact_json(built)
+        answer, inputs = built, kept_inputs
         answer["window"] = window(answer, today)
         answer.update(_sources(failed))
         # a preview of an active plan is a proposal: the plan stays on the version the user agreed to
@@ -1411,6 +1439,39 @@ class PlanService:
         if saved.get("proposed"):
             answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
         return sc.compact_json(answer)
+
+    def _built(self, inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any, pid: Optional[str],
+               profile: Optional[str], carried: List[Dict[str, Any]], dropped: List[Dict[str, Any]]
+               ) -> Tuple[Dict[str, Any], Optional[pe.PlanInputs]]:
+        """A preview's CPU work, run by off_loop (B-1): (the answer with its checks, the inputs the version keeps),
+        or (the unchanged answer, None) when every edit was refused for a stored plan and nothing else changed.
+        A plan with edits builds no what-if variants (WHAT_IF_SKIPPED). Raises pe.PlanError."""
+        plan = build_rebuilt(inputs, snap, prior, what_if_runs=not inputs.overrides)
+        refused = plan["overrides"]["refused"]
+        if refused:
+            # A refused edit is never stored: the version keeps only the edits that applied (its inputs and
+            # content_hash), and with none applied to a stored plan no new version is made (not when a
+            # carried edit is refused: the stored version holds it, the rebuilt plan cannot).
+            kept = tuple(plan["_check"]["ctx"].applied_overrides)
+            inputs = dataclasses.replace(inputs, overrides=kept)
+            if pid is not None and not kept and not any(r.get("edit") in carried for r in refused):
+                # only when the call changes nothing else: new B races, days or a goal in the same call
+                # still make a new version (app test 6.3)
+                same = self._unchanged(pid, profile, refused, inputs)
+                if same is not None:
+                    return same, None
+            plan = build_rebuilt(inputs, snap, prior, what_if_runs=not inputs.overrides)
+            plan["overrides"]["refused"] = refused + plan["overrides"]["refused"]
+        answer = pe.plan_answer(plan)
+        if inputs.overrides:
+            answer["what_if"] = []
+            answer["warnings"] = list(answer.get("warnings") or []) + [{**WHAT_IF_SKIPPED, "dates": []}]
+        _carried_answer(answer, carried, dropped)
+        answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
+        answer["basis"] = pe.plan_basis(plan)   # stored with the version for the next rebuild, never answered
+        if prior is not None:
+            check_final_days(answer)
+        return with_dto_checks(answer, snap.lt_speed_mps, snap.ftp_w), inputs
 
     def _prior(self, pid: str, profile: Optional[str]) -> Optional[Dict[str, Any]]:
         """The stored body of open plan `pid` of this account (None: none, or the store did not answer; the
@@ -1488,8 +1549,11 @@ class PlanService:
         answer["window"] = window(answer, today)
         answer.update(_sources(failed))
         new_inputs = pr.inputs_from_echo(answer["inputs"])
-        # accepting the reviewed changes is the user's agreement: the new version becomes current
-        saved = await asyncio.to_thread(self._save, answer, new_inputs, pid, profile, True)
+        # Security review B-2 (1.2.0): plan_preview is hinted read-only, so accepting stores a proposal like any
+        # other preview of the active plan; only plan_activate start (or this answer's commit token) makes it
+        # current, after the user agreed. Before, a client that runs read-only tools without asking let a steered
+        # model switch the plan the server follows with plan_review_week's change ids alone.
+        saved = await asyncio.to_thread(self._save, answer, new_inputs, pid, profile, False)
         answer["stored"] = saved
         if saved.get("version") and accepted:
             try:
@@ -1504,6 +1568,8 @@ class PlanService:
         answer["calendar"] = calendar_window(snap, today)
         answer["note"] = NOTE + " " + NOTE_ACCEPT + (" " + NOTE_NOT_SAVED.format(why=saved["why"])
                                                      if saved.get("why") else "")
+        if saved.get("proposed"):
+            answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
         return sc.compact_json(answer)
 
     def _commit(self, answer: Dict[str, Any], snap: pe.Snapshot, saved: Dict[str, Any], today: dt.date,

@@ -847,6 +847,82 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     x 100 yd threshold) and G16 in weeks 19 and 25 (8 and 9 x 50 m intervals for 7 and 8 x 100 m threshold);
     their week volumes and the other goldens do not change.
 
+### Security
+
+- `scripts/setup.sh` shows a new owner secret only when its output is a terminal. With the output in a
+  file or a pipe (`SETUP_NONINTERACTIVE=1` in a provisioning script or CI, whose log others may read) it
+  printed the secret, which is the whole sign-in; it now says the secret is in `.env` and how to read it
+  there, as `scripts/deploy.sh` already did for its token.
+- The Docker HTTPS edge (`config/edge.Caddyfile`) has an error route, as the image's Caddyfile does. While
+  the app container was down (a restart, an upgrade, a recreate after a rotation) each request's `502` was
+  logged at ERROR with the whole request: the URI with its query string (the `/consent` request id, the
+  `/authorize` state) and every request header but the four Caddy redacts. It now logs none of that, and
+  its answers carry no `Server` or `Via` banner. `scripts/ci-compose.sh` checks it with the app stopped.
+- HSTS: with an https `PUBLIC_URL` the sign-in page, where the owner secret is typed, sends
+  `Strict-Transport-Security: max-age=31536000` (its rate-limit `429` too, which without the Docker edge,
+  on Railway or behind a tunnel, nothing else gave it), and the Docker HTTPS edge sends it on every answer
+  (no `includeSubDomains`, no `preload`). Nothing sent it before, so after a plain-http visit to the host name
+  someone on the browser's network path could keep it on http and serve a copy of the page. A local run on
+  `http://127.0.0.1` is unchanged.
+- `MCP_BEARER_TOKEN` needs at least 10 different characters, and the server logs a bearer token `/mcp`
+  refuses, once per caller address and hour (`mcp: refused a bearer token from <address>`, never the
+  token; at most 50 addresses an hour one by one, then one line with the count of the rest, and the next
+  hour logs new addresses again). The static token skips the sign-in page, yet a hand-picked one such as 32
+  times the same letter was accepted (the owner secret already needed 12 different characters), and
+  guesses at it got a silent `401`. Different characters alone still passed `0123456789` four times or
+  `password` three times and `12345678`, so a token built from repeats, runs (`abc`, `987`) or common
+  words is refused too (fewer than 16 pieces when each run, repeat and word counts as one). Every
+  generated token (`openssl rand -hex 32`, `deploy.sh --rotate-token`, also `openssl rand -hex 16`)
+  passes; a too-simple one now stops the server at startup with the A8 line.
+- A trailing slash on a sign-in path (`/consent/?req=...`, `/authorize/?...`, `POST /token/`, `/register/`,
+  `/revoke/`) answered `307` to the internal `http://127.0.0.1:8000/...`, query string kept: Starlette builds
+  that redirect from the Host Caddy presents, so a mangled link sent the browser (or a client that follows a
+  307 with its body) off HTTPS to its own loopback. Such paths now answer `404`; `/mcp/` still works through
+  Caddy.
+- The Docker HTTPS edge container drops every Linux capability but `NET_BIND_SERVICE` (`cap_drop: [ALL]`,
+  `cap_add: [NET_BIND_SERVICE]`): the official Caddy image runs as root, and this internet-facing container
+  had Docker's default set. It still binds 80 and 443 and writes its certificate volume.
+  `scripts/ci-checks.py compose` and `scripts/ci-compose.sh` check it. Without `CAP_DAC_OVERRIDE` the edge
+  could not read a bind-mounted `config/edge.Caddyfile` that a restrictive umask (027 from CIS hardening,
+  or 077) had left mode 640 or 600 and owned by the user who cloned the repository, and restarted in a
+  loop with `permission denied`. A one-shot `edge-config` container (the same image, no network, a
+  read-only file system, no-new-privileges, every capability dropped but `DAC_OVERRIDE`) now copies it
+  into the `edge-config` volume with mode 444 on each `docker compose up`, and the edge reads that copy;
+  `scripts/ci-compose.sh` runs the edge with a mode-600 Caddyfile of the test user's.
+- The Docker HTTPS edge's automatic redirect from port 80 to https answered with `Server: Caddy`: the
+  site's `header -Server` does not reach it. `config/edge.Caddyfile` now has explicit port-80 sites (the
+  domain, and a catch-all for any other name) that answer the same `308` to https without the banner;
+  Caddy still answers Let's Encrypt's HTTP challenge there before any route.
+- The upstream garmin_mcp archive is pinned by its SHA-256 too (`ARG GARMIN_MCP_SHA256`, a `#sha256=` fragment
+  pip checks), not only by the commit in its URL: it was the one unhashed download of the build, and the code
+  with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the
+  same checked bytes. If GitHub ever serves other bytes for that archive, the build stops instead.
+
+- Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
+  25 s on the server's event loop and stalled every other request meanwhile: the health check, the
+  sign-in pages and the other tools' calls. `plan_assess` and `plan_preview` now build the plan in a
+  worker thread, one build at a time (the next build waits for the thread itself, so a caller cancelled
+  mid-build cannot start a second build beside the one still running), and a plan with edits builds no
+  what-if variants (`what_if` is `[]` with the warning `what_if_skipped`; each variant rebuilt the whole
+  plan with every edit). The same preview now takes about 4 s and holds the loop for none of it. The
+  limit of 20 edits a call stays.
+- Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
+  version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
+  without asking let a model steered by text from Garmin switch the plan the server follows, with the
+  change ids `plan_review_week` (read-only too) hands out. The accepted version is now a proposal like
+  any other preview of the active plan (`stored.proposed`, and the note says so); `plan_activate` start
+  with its version, or its commit token with `PLAN_WRITES=on`, makes it current. `plan_apply_changes`
+  (destructive, the `plan:write` scope) still makes its version current, as before.
+- Plan tools: `plan_review_week` took any past Monday as `week_start` and sent its Garmin reads (15
+  requests, among them an activity search and a calendar query from that date to today) before it
+  checked that the week belongs to the plan; a Monday in year 1 overflowed the date arithmetic and
+  answered an internal error. The week is now checked against the plan before any Garmin call, and a
+  `week_start` more than 800 days back is refused outright (`Invalid input: week_start is not a week of
+  this plan`). So are the other refusals: an unknown `plan_id`, no open plan, no account recorded by the
+  history index (the plans are then not shown, as for `plan_get`, `plan_activate` and `log_feedback`)
+  and a plan database that does not answer give their fixed texts before any Garmin read; before, the
+  15 reads ran first.
+
 ## [1.1.3] - 2026-11-29
 
 Docker gets a second HTTPS choice: a domain pointed at your own server, with Caddy getting a free

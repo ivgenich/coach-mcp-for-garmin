@@ -17,6 +17,18 @@
 }
 
 {$DOMAIN} {
+	# No access log here (the app's own Caddy keeps one without query strings
+	# or request headers). No software banners: Caddy adds "Via: 1.1 Caddy"
+	# to proxied responses.
+	header -Server
+	header -Via
+	# HTTPS ends here: a browser that saw this never sends a plain-http
+	# request to this host again, so nobody on its network path can keep it
+	# on http and serve a copy of the sign-in page. One year; no
+	# includeSubDomains and no preload, since DOMAIN may be a subdomain of a
+	# domain the owner uses for other things.
+	header Strict-Transport-Security "max-age=31536000"
+
 	reverse_proxy app:8080 {
 		# The app takes the caller's address from CF-Connecting-IP
 		# (compose.yaml fixes EDGE_CLIENT_IP_HEADER) and trusts every peer
@@ -29,4 +41,32 @@
 		# Streamable HTTP: flush every write, never buffer a response.
 		flush_interval -1
 	}
+
+	# The app container unreachable (restarting, upgrading, recreated after a
+	# secret rotation) is an error to Caddy. Without an error route Caddy logs
+	# it at ERROR with the whole request: the URI with its query string (the
+	# /consent request id, /authorize state) and every request header but the
+	# four it redacts. With one it is logged at DEBUG (off), as in the image's
+	# Caddyfile, and the error answer carries no banner either.
+	handle_errors {
+		header -Server
+		header -Via
+		respond "" {err.status_code}
+	}
+}
+
+# Port 80. Caddy's automatic http->https redirect answers with "Server: Caddy",
+# and the header -Server above does not reach it. These two sites take its
+# place (Caddy adds no redirect of its own for a name served over http): the
+# same 308 to https, for DOMAIN and for any other name, with no banner. ACME
+# HTTP challenges are still answered here: Caddy handles them before any
+# route of a site.
+http://{$DOMAIN} {
+	header -Server
+	redir https://{host}{uri} 308
+}
+
+http:// {
+	header -Server
+	redir https://{host}{uri} 308
 }

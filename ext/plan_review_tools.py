@@ -6,8 +6,9 @@ only when the plan has a quality session today, today's daily status for its lev
 links over those days (plan_tracking.refresh_plan), reads the stored feedback, and hands it all to
 plan_review.review_week's fixed rules. The proposed changes are stored in plan_changes (proposed); nothing
 in the plan changes until the user accepts them: plan_preview(accept_changes=...) patches the stored
-version with them (plan_review.apply_changes), and with PLAN_WRITES=on the answer's apply token lets plan_apply_changes write that version's
-workouts to Garmin.
+version with them (plan_review.apply_changes) into a new version, a proposal the plan follows only after
+plan_activate start (security review B-2, 1.2.0), and with PLAN_WRITES=on the answer's apply token lets
+plan_apply_changes write that version's workouts to Garmin.
 
 Annotation: read-only (launch.OWN_READ_TOOLS). Storing the proposals, the refreshed links and (PLAN_WRITES=on)
 the apply token's row is the server's own bookkeeping in its database, the same as get_daily_status refreshing the links: nothing the
@@ -44,7 +45,8 @@ REFRESH_BACK_DAYS = 8  # links refreshed from this many days before the week (th
 NOTE = ("Every metric, change, reason and number was computed by the server's fixed review rules (rules_version). "
         "Explain each change with its reason as given and change no number. Nothing in the plan has changed: "
         "only after the user approves a change, call plan_preview with plan_id and accept_changes (its "
-        "change_id) to build a new plan version. Training guidance, not medical advice.")
+        "change_id) to build a new plan version, a proposal: the plan follows it once the user agrees and "
+        "plan_activate starts it. Training guidance, not medical advice.")
 # v4 step E: a plan with rides or swims is reviewed per sport, each in its own unit
 NOTE_SPORTS = (" Each sport is reviewed on its own (metrics.by_sport) and each change names its sport: a run's "
                "numbers are in km, a ride's in minutes, a swim's in metres.")
@@ -57,13 +59,14 @@ DESCRIPTION = (
     "Every sport the plan schedules is reviewed in its own unit (runs in km, rides in minutes, swims in metres). "
     "Each change has a change_id, a reason sentence with its number, and evidence (metric, value, threshold). "
     "Changes only hold or reduce load. Nothing changes until the user approves: then call plan_preview with "
-    "plan_id and accept_changes. Reads Garmin and the plan database; stores the proposals only.\n\n"
+    "plan_id and accept_changes (a proposed version; plan_activate starts it). Reads Garmin and the plan database; stores the proposals only.\n\n"
     "Arguments: plan_id (empty: the active plan; a draft is refused); week_start, the Monday of the week to review as YYYY-MM-DD "
     "(empty: the last week that has ended, or this week on a Sunday).")
 DESCRIPTION_APPLY = (
     " Garmin writes are on: the answer may carry apply {token, change_ids, ops}; plan_apply_changes writes the "
     "changed workouts with it, only after the user approved exactly those changes in this conversation.")
 TEXT_NO_PLAN = "No data: there is no open plan to review. Call plan_preview to build one."
+TEXT_NOT_IN_PLAN = "week_start is not a week of this plan"
 
 
 def default_week(today: dt.date) -> dt.date:
@@ -80,7 +83,19 @@ def parse_week_start(value: Any, today: dt.date) -> dt.date:
         raise pt.BadInput("week_start must be a Monday")
     if day > pe.monday(today):
         raise pt.BadInput("week_start must be a week that has begun")
+    if day < pe.monday(today) - dt.timedelta(days=2 * pt.MAX_PLAN_DAYS):
+        # security review B-3 (1.2.0): no plan reaches this far back (one is built at most MAX_PLAN_DAYS before
+        # its race; twice that leaves room for a rebuilt plan's kept weeks), and the reads' date arithmetic
+        # overflowed in year 1 (an internal error) or sent Garmin queries spanning a century
+        raise pt.BadInput(TEXT_NOT_IN_PLAN)
     return day
+
+
+def week_in_plan(plan: Mapping[str, Any], week: dt.date) -> bool:
+    """True when `week` (a Monday) falls in one of the stored version's weeks."""
+    body = (plan.get("version_row") or {}).get("body") or {}
+    weeks = [w for w in body.get("weeks") or [] if isinstance(w, dict)]
+    return any(str(w.get("start")) <= week.isoformat() <= str(w.get("end")) for w in weeks)
 
 
 def review_calls(client: Any, week_start: dt.date, today: dt.date) -> Dict[str, sc.Call]:
@@ -245,8 +260,11 @@ class ReviewService:
         try:
             pid = pt.parse_plan_id(plan_id)
             week = parse_week_start(week_start, today)
+            early = await asyncio.to_thread(self._precheck, pid, week)
         except pt.BadInput as exc:
             return pt.bad_input_text(str(exc))
+        if early is not None:
+            return early
         client = self._client()
         results = await sc.fetch_all(review_calls(client, week, today), first="stats")
         reason = sc.systemic_failure(results, "stats")
@@ -306,6 +324,31 @@ class ReviewService:
         except Exception:  # noqa: BLE001
             return None
 
+    def _precheck(self, pid: Optional[str], week: dt.date) -> Optional[str]:
+        """Before any Garmin call (security review B-3 and N-5, 1.2.0): the plan of the account the history index
+        recorded. No account recorded (or another account's), a store that does not answer, no such open plan
+        (an unknown plan_id, or no active plan) and a draft answer their fixed texts, and a week outside the plan
+        is refused (BadInput), so no Garmin read is spent on a review that cannot happen; plan_get,
+        plan_activate and log_feedback scope plans to that account the same way. None: go on (_load checks the
+        plan again against the account Garmin answers for)."""
+        store = None
+        try:
+            store = self._store()
+            fp = store.history_account()
+            if fp is None:
+                return pt.TEXT_NO_ACCOUNT
+            plan = store.get_plan(fp, pid)
+        except (ps.StoreError, ValueError) as exc:
+            log.warning("plans: plan_review_week could not read the store (%s)", type(exc).__name__)
+            return pt._store_error_text(store) if store is not None else pt.TEXT_DB
+        if plan is None or not plan.get("version_row") or plan.get("status") not in ps.OPEN_STATUSES:
+            return pt.TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
+        if plan["status"] == "draft":
+            return pt.TEXT_DRAFT
+        if not week_in_plan(plan, week):
+            raise pt.BadInput(TEXT_NOT_IN_PLAN)
+        return None
+
     def _load(self, profile: str, pid: Optional[str], week: dt.date, today: dt.date, data: Mapping[str, Any],
               activities_ok: bool = True) -> Any:
         """(plan, links, linked, feedback) after refreshing the links, or a fixed text. When the activity search
@@ -318,9 +361,8 @@ class ReviewService:
             return pt.TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
         if plan["status"] == "draft":   # only the active plan is tracked and reviewed
             return pt.TEXT_DRAFT
-        weeks = [w for w in plan["version_row"]["body"].get("weeks") or [] if isinstance(w, dict)]
-        if not any(str(w.get("start")) <= week.isoformat() <= str(w.get("end")) for w in weeks):
-            raise pt.BadInput("week_start is not a week of this plan")
+        if not week_in_plan(plan, week):
+            raise pt.BadInput(TEXT_NOT_IN_PLAN)
         zone = plan_tracking._zone_or_utc()
         raw = data.get("activities")
         plan_tracking.refresh_plan(store, plan, ws._activity_items(raw) if activities_ok else None,

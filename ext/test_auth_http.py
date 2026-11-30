@@ -230,6 +230,21 @@ class Answer429(Case):
             "error_description": "Too many sign-in requests. Try again in 500 seconds.",
         })
 
+    def test_hsts_only_on_the_paths_given(self):
+        # N-8: without the Docker edge (Railway, a tunnel) a 429 on /consent had no HSTS, though every answer of the
+        # consent endpoint has it with an https PUBLIC_URL; launch.py passes hsts_paths then.
+        mw = SignInRateLimit(self.app, clock=self.clock, hsts_paths=("/consent",))
+        self.statuses(mw, 20)
+        status, headers, _ = self.send(mw, http_scope())
+        self.assertEqual((status, headers.get("strict-transport-security")), (429, "max-age=31536000"))
+        self.statuses(mw, 30, method="GET", path="/authorize")
+        status, headers, _ = self.send(mw, http_scope(method="GET", path="/authorize"))
+        self.assertEqual((status, headers.get("strict-transport-security")), (429, None))
+        plain = self.middleware()                             # the default: none (a loopback http PUBLIC_URL)
+        self.statuses(plain, 20)
+        status, headers, _ = self.send(plain, http_scope())
+        self.assertEqual((status, headers.get("strict-transport-security")), (429, None))
+
     def test_retry_after_is_at_least_one_second(self):
         mw = self.middleware()
         self.statuses(mw, 20)
@@ -370,6 +385,94 @@ class PassThrough(Case):
                 self.loop.run_until_complete(mw(scope, receive, send))
                 self.assertEqual(self.app.calls, before + 1)
         self.assertEqual(self.app.scopes[-2:], ["lifespan", "websocket"])
+
+
+class Answer401:
+    """The SDK behind /mcp: 401 to every request, as for a wrong bearer token."""
+
+    def __init__(self, status=401):
+        self.status = status
+        self.calls = 0
+
+    async def __call__(self, scope, receive, send):
+        self.calls += 1
+        await send({"type": "http.response.start", "status": self.status, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+
+class BearerRefusals(Case):
+    """BearerRefusalLog: one WARNING per caller address for a bearer token /mcp refuses, never the token."""
+
+    TOKEN = "guess-" + "x" * 32
+
+    def refuse(self, mw, ip=CALLER, path="/mcp", auth=True):
+        headers = [(b"authorization", b"Bearer " + self.TOKEN.encode())] if auth else []
+        return self.send(mw, http_scope(path=path, ip=ip, headers=headers))[0]
+
+    def test_one_line_per_address_and_never_the_token(self):
+        mw = auth_http.BearerRefusalLog(Answer401())
+        with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
+            statuses = [self.refuse(mw) for _ in range(150)] + [self.refuse(mw, ip=OTHER), self.refuse(mw, path="/mcp/")]
+        self.assertEqual(set(statuses), {401})   # the answer is the SDK's, unchanged
+        self.assertEqual([r.getMessage() for r in logs.records], [
+            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % CALLER,
+            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % OTHER,
+        ])
+        self.assertNotIn(self.TOKEN, "\n".join(logs.output))
+
+    def line(self, ip):
+        return "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % ip
+
+    def test_capped_per_window_with_one_count_line(self):
+        # N-4: past max_addresses a window counts the rest and gives one line with the count when it ends; the next
+        # window logs new addresses again (before: silent until a restart after 50 addresses)
+        mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=3, window_s=3600, clock=self.clock)
+        with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
+            for n in range(10):
+                self.refuse(mw, ip="203.0.113.%d" % (n + 1))
+                self.refuse(mw, ip="203.0.113.%d" % (n + 1))      # the same address again: counted once
+            self.clock.advance(3600)
+            self.refuse(mw, ip="203.0.113.50")                     # a new address in the next window
+            self.refuse(mw, ip="203.0.113.1")                      # an old one: logged again, once per window
+        self.assertEqual([r.getMessage() for r in logs.records], [
+            self.line("203.0.113.1"), self.line("203.0.113.2"), self.line("203.0.113.3"),
+            "mcp: refused bearer tokens from 7 more addresses in 3600 s, not logged one by one",
+            self.line("203.0.113.50"), self.line("203.0.113.1")])
+        self.assertNotIn(self.TOKEN, "\n".join(logs.output))
+
+    def test_the_count_line_comes_when_the_window_ends_without_another_refusal(self):
+        loop_now = [0.0]
+        mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=1, window_s=0.2, clock=lambda: loop_now[0])
+        with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
+            self.refuse(mw, ip="203.0.113.1")
+            self.refuse(mw, ip="203.0.113.2")
+            self.refuse(mw, ip="203.0.113.3")
+            self.loop.run_until_complete(asyncio.sleep(0.4))       # the timer fires; no refusal follows
+        self.assertEqual([r.getMessage() for r in logs.records], [
+            self.line("203.0.113.1"), "mcp: refused bearer tokens from 2 more addresses in 0.2 s, not logged one by one"])
+
+    def test_remembered_addresses_are_bounded(self):
+        mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=10_000, seen_max=5, clock=self.clock)
+        with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
+            for n in range(20):
+                self.refuse(mw, ip="203.0.113.%d" % (n + 1))
+            self.refuse(mw, ip="203.0.113.20")                     # still remembered: no line
+        self.assertEqual(len(logs.records), 20)
+        self.assertEqual(len(mw._seen), 5)
+
+    def test_only_a_401_with_a_token_on_mcp(self):
+        logger = logging.getLogger("garmin_ext.http")
+        for app, kwargs in ((Answer401(200), {}), (Answer401(403), {}), (Answer401(), {"auth": False}),
+                            (Answer401(), {"path": "/token"}), (Answer401(), {"path": "/consent"})):
+            with self.subTest(status=app.status, **kwargs), mock_warning(logger) as warned:
+                self.refuse(auth_http.BearerRefusalLog(app), **kwargs)
+                self.assertEqual(app.calls, 1)
+                self.assertFalse(warned.called)
+
+
+def mock_warning(logger):
+    from unittest import mock
+    return mock.patch.object(logger, "warning")
 
 
 class NotAllowed(Case):

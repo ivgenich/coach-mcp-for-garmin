@@ -294,6 +294,40 @@ class EdgeCaddyfile(unittest.TestCase):
         # The header the edge sets is the one compose.yaml makes the app trust.
         self.assertIn("EDGE_CLIENT_IP_HEADER: CF-Connecting-IP", read(COMPOSE))
 
+    def test_errors_are_not_logged_with_the_request(self):
+        # The app down while the edge is up (restart, upgrade, recreate): without an error route Caddy
+        # logs each 502 at ERROR with the URI, its query string (the /consent request id, /authorize
+        # state) and every request header but the four it redacts. The image's Caddyfile has the same route.
+        site = caddy_block(self.lines, "{$DOMAIN}")
+        self.assertEqual(caddy_block(self.lines, "handle_errors"),
+                         ["header -Server", "header -Via", 'respond "" {err.status_code}'])
+        self.assertIn("handle_errors {", site)
+        self.assertEqual(caddy_block(code_lines(read(CADDYFILE)), "handle_errors"),
+                         caddy_block(self.lines, "handle_errors"))
+        # No software banners on proxied answers either, and no access log in this container.
+        before_proxy = site[:site.index("reverse_proxy app:8080 {")]
+        self.assertIn("header -Server", before_proxy)
+        self.assertIn("header -Via", before_proxy)
+        self.assertFalse([line for line in self.lines if line == "log" or line.startswith("log ")])
+
+    def test_port_80_has_no_banner(self):
+        # N-7: Caddy's automatic http->https redirect sends "Server: Caddy" and the site's header -Server does not
+        # reach it. An http site for DOMAIN and a catch-all one redirect the same way, without the banner.
+        for opener in ("http://{$DOMAIN}", "http://"):
+            self.assertEqual(caddy_block(self.lines, opener), ["header -Server", "redir https://{host}{uri} 308"])
+
+    def test_hsts_where_https_ends(self):
+        # HTTPS ends at this edge: HSTS for a year, without includeSubDomains or preload (DOMAIN may be a
+        # subdomain of a domain the owner uses for other things).
+        site = caddy_block(self.lines, "{$DOMAIN}")
+        self.assertIn('header Strict-Transport-Security "max-age=31536000"', site)
+        text = "\n".join(self.lines)
+        for banned in ("includeSubDomains", "preload"):
+            self.assertNotIn(banned, text)
+        # The image's Caddyfile serves plain http behind Railway or a tunnel: no HSTS there (the app sets it
+        # on the sign-in page when PUBLIC_URL is https).
+        self.assertNotIn("Strict-Transport-Security", "\n".join(code_lines(read(CADDYFILE))))
+
     @unittest.skipUnless(CADDY, "no caddy binary found")
     def test_adapt(self):
         with tempfile.TemporaryDirectory(prefix="caddy-edge-") as tmp:
@@ -308,8 +342,18 @@ class EdgeCaddyfile(unittest.TestCase):
             self.assertNotIn("not formatted", result.stderr)
             config = json.loads(result.stdout)
             self.assertTrue(config["admin"]["disabled"])
-            (server,) = config["apps"]["http"]["servers"].values()
-            self.assertEqual(server["listen"], [":443"])
+            servers = {tuple(s["listen"]): s for s in config["apps"]["http"]["servers"].values()}
+            self.assertEqual(sorted(servers), [(":443",), (":80",)])
+            server, plain = servers[(":443",)], servers[(":80",)]
+            # Port 80 (N-7): DOMAIN's own http site, then the catch-all, both a 308 to https without a banner;
+            # Caddy adds no redirect of its own for a name served over http.
+            self.assertEqual([r.get("match") for r in plain["routes"]], [[{"host": ["coach.example.com"]}], None])
+            for route in plain["routes"]:
+                (redirect,) = handlers(route, "static_response")
+                self.assertEqual((redirect["status_code"], redirect["headers"]["Location"]),
+                                 (308, ["https://{http.request.host}{http.request.uri}"]))
+                (strip,) = handlers(route, "headers")
+                self.assertEqual(strip["response"]["delete"], ["Server"])
             self.assertNotIn("automatic_https", server)  # on: certificates and the http->https redirect
             self.assertEqual(server["routes"][0]["match"], [{"host": ["coach.example.com"]}])
             (proxy,) = handlers(server["routes"], "reverse_proxy")
@@ -318,6 +362,19 @@ class EdgeCaddyfile(unittest.TestCase):
             self.assertEqual(proxy["headers"]["request"], {"set": {"Cf-Connecting-Ip": ["{http.request.remote.host}"]},
                                                            "delete": ["X-Real-IP", "X-Forwarded-For"]})
             self.assertNotIn("trusted_proxies", json.dumps(server))  # no caller's header is ever trusted here
+            # Error answers have a route of their own (so no ERROR line with the request) and no banners.
+            errors = server["errors"]["routes"]
+            self.assertEqual([h["status_code"] for h in handlers(errors, "static_response")],
+                             ["{http.error.status_code}"])
+            for where in (errors, server["routes"]):
+                deleted = set()
+                for handler in handlers(where, "headers"):
+                    deleted.update(handler.get("response", {}).get("delete", []))
+                self.assertTrue({"Server", "Via"} <= deleted, sorted(deleted))
+            self.assertNotIn("logs", config.get("logging", {}))  # no access log
+            hsts = [h["response"]["set"]["Strict-Transport-Security"] for h in handlers(server["routes"], "headers")
+                    if "Strict-Transport-Security" in h.get("response", {}).get("set", {})]
+            self.assertEqual(hsts, [["max-age=31536000"]])
             (policy,) = config["apps"]["tls"]["automation"]["policies"]
             self.assertEqual(policy["subjects"], ["coach.example.com"])
             self.assertEqual(policy["issuers"], [{"module": "acme"}])  # Let's Encrypt, no email

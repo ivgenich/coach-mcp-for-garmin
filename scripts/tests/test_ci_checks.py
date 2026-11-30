@@ -307,13 +307,17 @@ class InstallFull(unittest.TestCase):
     """install-full replays the Dockerfile's pip steps in order: hashed packages first, the index never."""
 
     REF = "0" * 40
+    SHA = "a" * 64
     URL = f"https://github.com/Taxuspt/garmin_mcp/archive/{REF}.tar.gz"
+    UPSTREAM = ('"garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/${GARMIN_MCP_REF}.tar.gz'
+                '#sha256=${GARMIN_MCP_SHA256}"')
 
     def setUp(self):
         self.cc = load()
 
     def dockerfile(self, run):
-        return (f"ARG GARMIN_MCP_REF={self.REF}\nCOPY constraints.txt /tmp/constraints.txt\n"
+        return (f"ARG GARMIN_MCP_REF={self.REF}\nARG GARMIN_MCP_SHA256={self.SHA}\n"
+                "COPY constraints.txt /tmp/constraints.txt\n"
                 "COPY config/requirements-build.txt /tmp/requirements-build.txt\n"
                 "COPY config/requirements-core.txt /tmp/requirements-core.txt\n" + run)
 
@@ -331,8 +335,7 @@ class InstallFull(unittest.TestCase):
         self.assertEqual(steps[first_c - 1][0][:2], ["uninstall", "--yes"])
 
     def test_an_index_install_before_the_hashed_one_fails(self):
-        run = ('RUN pip install --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
-               '${GARMIN_MCP_REF}.tar.gz" \\\n    && export PIP_NO_INDEX=1 \\\n'
+        run = ('RUN pip install --no-deps ' + self.UPSTREAM + ' \\\n    && export PIP_NO_INDEX=1 \\\n'
                '    && pip install -c /tmp/constraints.txt mcp==2.3.0 \\\n'
                '    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n')
         with self.assertRaisesRegex(ValueError, "hashed packages before"):
@@ -340,10 +343,32 @@ class InstallFull(unittest.TestCase):
 
     def test_the_check_must_run_without_the_index(self):
         run = ('RUN pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
-               '    && pip install --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
-               '${GARMIN_MCP_REF}.tar.gz" \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
+               '    && pip install --no-deps ' + self.UPSTREAM + ' \\\n'
+               '    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
         with self.assertRaisesRegex(ValueError, "PIP_NO_INDEX=1"):
             self.cc.dockerfile_installs(self.dockerfile(run))
+
+    def test_the_upstream_archive_is_pinned_by_its_hash(self):
+        # The repo's Dockerfile: the step carries the fragment, filled in, so pip checks the archive's bytes.
+        with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
+            text = f.read()
+        digest = self.cc.dockerfile_sha256(text)
+        self.assertRegex(digest, r"^[0-9a-f]{64}$")
+        upstream = [words for words, _env in self.cc.dockerfile_installs(text) if words[-1].startswith("garmin-mcp @")]
+        self.assertEqual(len(upstream), 1)
+        self.assertEqual(upstream[0][-1], "garmin-mcp @ %s#sha256=%s"
+                         % (self.cc.UPSTREAM_URL.format(ref=self.cc.dockerfile_ref(text)), digest))
+        # Without the fragment, or without the ARG, CI refuses the Dockerfile.
+        tail = (' \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
+                '    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
+        unhashed = ('RUN pip install --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
+                    '${GARMIN_MCP_REF}.tar.gz"' + tail)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.cc.dockerfile_installs(self.dockerfile(unhashed))
+        hashed = "RUN pip install --no-deps " + self.UPSTREAM + tail
+        self.assertTrue(self.cc.dockerfile_installs(self.dockerfile(hashed)))
+        with self.assertRaisesRegex(ValueError, "GARMIN_MCP_SHA256"):
+            self.cc.dockerfile_installs(self.dockerfile(hashed).replace(f"ARG GARMIN_MCP_SHA256={self.SHA}\n", ""))
 
     def test_dry_run_prints_the_steps_in_order(self):
         out = io.StringIO()
@@ -371,14 +396,24 @@ def resolved_services(mode):
     if mode == "tunnel":
         return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}}}
     edge = {"image": CADDY, "restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
+            "cap_drop": ["ALL"], "cap_add": ["NET_BIND_SERVICE"],
+            "command": ["caddy", "run", "--config", "/etc/caddy-edge/Caddyfile", "--adapter", "caddyfile"],
+            "depends_on": {"app": {"condition": "service_healthy", "required": True},
+                           "edge-config": {"condition": "service_completed_successfully", "required": True}},
             "environment": {"DOMAIN": "coach.example.com", "ACME_EMAIL": "ci@example.com"},
             "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}},
-            "volumes": [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/etc/caddy/Caddyfile"},
+            "volumes": [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
                         {"type": "volume", "source": "edge-certs", "target": "/data"}],
             "ports": [{"mode": "ingress", "target": 80, "published": "80", "protocol": "tcp"},
                       {"mode": "ingress", "target": 443, "published": "443", "protocol": "tcp"},
                       {"mode": "ingress", "target": 443, "published": "443", "protocol": "udp"}]}
-    return {"app": app, "edge": edge}
+    copier = {"image": CADDY, "restart": "no", "network_mode": "none", "read_only": True,
+              "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"], "cap_add": ["DAC_OVERRIDE"],
+              "logging": {"driver": "json-file", "options": {"max-size": "1m", "max-file": "1"}},
+              "volumes": [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile",
+                           "read_only": True},
+                          {"type": "volume", "source": "edge-config", "target": "/edge-config"}]}
+    return {"app": app, "edge": edge, "edge-config": copier}
 
 
 class ComposeRules(unittest.TestCase):
@@ -437,15 +472,56 @@ class ComposeRules(unittest.TestCase):
             ("image", "caddy:2.11.8@sha256:" + "c" * 64, "is not the Dockerfile's"),
             ("restart", "always", "restart is 'always'"),
             ("security_opt", [], "no-new-privileges"),
+            ("cap_drop", None, "capabilities"),
+            ("cap_drop", ["NET_RAW"], "capabilities"),
+            ("cap_add", ["NET_BIND_SERVICE", "NET_RAW"], "capabilities"),
             ("logging", {"driver": "local"}, "logs are not rotated"),
-            ("volumes", [{"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
-            ("volumes", [{"type": "bind", "source": "/srv/certs", "target": "/data"}], "volume of its own"),
+            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
+                         {"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
+            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
+                         {"type": "volume", "source": "certs", "target": "/srv"}], "volume of its own"),
             ("network_mode", "host", "network_mode"),
+            # R-1: the config comes from edge-config, never a host file the edge (no DAC_OVERRIDE) may not read
+            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/etc/caddy/Caddyfile"},
+                         {"type": "volume", "source": "edge-certs", "target": "/data"},
+                         {"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True}],
+             "bind-mounts a host file"),
+            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge"},
+                         {"type": "volume", "source": "edge-certs", "target": "/data"}], "not mounted read-only"),
+            ("command", ["caddy", "run", "--config", "/etc/caddy/Caddyfile"], "/etc/caddy-edge/Caddyfile"),
+            ("depends_on", {"app": {"condition": "service_healthy"}}, "wait for edge-config"),
         )
         for key, value, want in cases:
             with self.subTest(key=key, value=value):
                 services = resolved_services("domain")
                 services["edge"][key] = value
+                problems = self.problems(services, "domain")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(want, problems[0])
+
+    def test_the_edge_config_copy_settings(self):
+        cases = (
+            ("image", "caddy:2.11.8@sha256:" + "c" * 64, "edge-config: image"),
+            ("restart", "unless-stopped", "runs once per up"),
+            ("network_mode", None, "network_mode is None"),
+            ("read_only", False, "not read-only"),
+            ("security_opt", [], "no-new-privileges"),
+            ("cap_add", ["DAC_OVERRIDE", "DAC_READ_SEARCH"], "DAC_OVERRIDE only"),
+            ("cap_drop", [], "DAC_OVERRIDE only"),
+            ("environment", {"DOMAIN": "x"}, "gets DOMAIN"),
+            ("logging", {}, "logs are not rotated"),
+            ("ports", [{"target": 80, "published": "80"}], "publishes a port"),
+            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile"},
+                         {"type": "volume", "source": "edge-config", "target": "/edge-config"}], "mounts"),
+            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile",
+                          "read_only": True},
+                         {"type": "volume", "source": "edge-config", "target": "/edge-config"},
+                         {"type": "bind", "source": "/", "target": "/host"}], "mounts"),
+        )
+        for key, value, want in cases:
+            with self.subTest(key=key, value=value):
+                services = resolved_services("domain")
+                services["edge-config"][key] = value
                 problems = self.problems(services, "domain")
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(want, problems[0])
@@ -456,7 +532,7 @@ class ComposeRules(unittest.TestCase):
             with self.subTest(mode=mode):
                 problems = self.problems(both, mode)
                 self.assertEqual(len(problems), 1, problems)
-                self.assertIn("the services are app, edge, tunnel", problems[0])
+                self.assertIn("the services are app, edge, edge-config, tunnel", problems[0])
 
     def test_fixed_values_and_tokens_stay_checked(self):
         for mode in ("tunnel", "domain"):
@@ -469,13 +545,19 @@ class ComposeRules(unittest.TestCase):
 
     def test_caddy_pins_must_be_equal(self):
         dockerfile = f"FROM {CADDY} AS caddy\nFROM python:3.12.12-slim\n"
-        self.assertEqual(self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {CADDY}\n"), [])
-        for edge in (CADDY.replace("b" * 64, "d" * 64), "caddy:2.11.8@sha256:" + "b" * 64, "caddy:2.11.9"):
-            with self.subTest(edge=edge):
-                problems = self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {edge}\n")
-                self.assertEqual(len(problems), 1, problems)
-                self.assertIn("change both together", problems[0])
-        self.assertIn("cannot read one caddy image", self.cc.caddy_pin_problems(dockerfile, "services: {}\n")[0])
+        def compose(copier, edge):
+            return f"  edge-config:\n    image: {copier}\n  edge:\n    image: {edge}\n"
+
+        self.assertEqual(self.cc.caddy_pin_problems(dockerfile, compose(CADDY, CADDY)), [])
+        for other in (CADDY.replace("b" * 64, "d" * 64), "caddy:2.11.8@sha256:" + "b" * 64, "caddy:2.11.9"):
+            for pair in ((CADDY, other), (other, CADDY), (other, other)):
+                with self.subTest(pair=pair):
+                    problems = self.cc.caddy_pin_problems(dockerfile, compose(*pair))
+                    self.assertEqual(len(problems), 1, problems)
+                    self.assertIn("change them together", problems[0])
+        self.assertIn("cannot read the two caddy images", self.cc.caddy_pin_problems(dockerfile, "services: {}\n")[0])
+        self.assertIn("cannot read the two caddy images",
+                      self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {CADDY}\n")[0])
 
     def test_the_repository_pins_are_equal(self):
         self.assertEqual(self.cc.caddy_pin_problems(self.cc.read(self.cc.DOCKERFILE), self.cc.read(self.cc.COMPOSE_CADDY)),

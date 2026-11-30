@@ -176,6 +176,12 @@ def set_asgi_middleware(*middleware):
 
 
 def _add_asgi_middleware(app):
+    # No 307 for a trailing slash (/consent/, /token/, /authorize/?...):
+    # Starlette builds that Location from the request's Host, which behind
+    # Caddy is the internal http://127.0.0.1:8000, so it sent sign-in URLs off
+    # HTTPS to the caller's own loopback. Such a path now answers 404; Caddy
+    # still rewrites /mcp/ to /mcp.
+    app.router.redirect_slashes = False
     # Starlette.add_middleware() puts each new entry outermost, so adding them
     # in reverse leaves the first entry outermost. It refuses once the app has
     # served a request, which cannot have happened yet here.

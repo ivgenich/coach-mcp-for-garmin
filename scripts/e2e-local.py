@@ -83,7 +83,9 @@ BAD_ENV_LINES = (
     ("A2", "PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], and never on Railway)"),
     ("A3", "PUBLIC_URL must be an origin only (scheme, host, optional port): no path, query, fragment or user info"),
     ("A5", "OWNER_SECRET must be 32 to 256 printable ASCII characters, with no space at the start or end"),
-    ("A8", "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -"),
+    ("A8", "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
+           "at least 10 of them different, and not built from repeats, runs such as abc or 123, or common "
+           "words: generate it, e.g. openssl rand -hex 32"),
 )
 BAD_ENV = {"PUBLIC_URL": "http://example.com/mcp", "OWNER_SECRET": "short", "MCP_BEARER_TOKEN": "bad token"}
 LOOPBACK_BIND = "default_bind 127.0.0.1"  # the one line the Caddy leg adds to the repo's Caddyfile

@@ -533,6 +533,27 @@ class SigninFlags(unittest.TestCase):
         self.assertGreater(cmd.index("--expect-version"), i)
         self.assertEqual(cmd[cmd.index("--tools-file") + 1], os.path.abspath(ENABLED_TOOLS))
 
+    def test_consent_page_hsts_only_on_an_https_server(self):
+        import email.message
+        page = b"<html><body>Sign in</body></html>"
+
+        def resp(**extra):
+            headers = email.message.Message()
+            for name, value in dict({"Cache-Control": "no-store", "Pragma": "no-cache", "X-Frame-Options": "DENY",
+                                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+                                     "Content-Security-Policy": "; ".join(sorted(self.ts.CONSENT_CSP))},
+                                    **extra).items():
+                headers[name] = value
+            return self.ts.Resp(200, headers, page)
+
+        hsts = {"Strict-Transport-Security": "max-age=31536000"}
+        local = self.check()
+        self.assertEqual(local.consent_page_checks(resp(), []), [])
+        self.assertEqual(local.consent_page_checks(resp(**hsts), []), ["Strict-Transport-Security"])
+        public = self.ts.SignInCheck(self.ts.parse_args(["--base", "https://coach.example.com"])[1], "owner-x", None)
+        self.assertEqual(public.consent_page_checks(resp(**hsts), []), [])
+        self.assertEqual(public.consent_page_checks(resp(), []), ["Strict-Transport-Security"])
+
     def test_bad_protocol_args_are_refused(self):
         with open(os.devnull, "w") as null:
             old, sys.stderr = sys.stderr, null

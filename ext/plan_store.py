@@ -10,8 +10,9 @@ Stage 1 stores previews: a plan (draft) and its versions (rules version, inputs,
 content hash). A preview with the same content as the plan's current version stores nothing new. A preview of
 an active plan (save_preview(..., adopt=False)) is stored as a proposed version: current_version stays, so
 tracking and the reports follow the version the user agreed to, until adopt_version (plan_activate "start", a
-commit token for that version) or an accepted review change (adopt=True) makes a version current. get_plan
-gives latest_version beside current_version. The tables
+commit token for that version, or plan_apply_changes' apply token) makes a version current. Since 1.2.0 a
+plan_preview(accept_changes) version is a proposal like any other preview of the active plan (security review
+B-2): no plan tool passes adopt=True for an active plan. get_plan gives latest_version beside current_version. The tables
 for Garmin writes, tokens, feedback and changes exist (migration 003). Stage 3 (PLAN_TRACKING=on, plan_tracking)
 stores each tracked session's link in plan_workouts (a `local` row when Garmin has no workout for it; a later
 Garmin write takes the row over through put_workout and keeps its link) and log_feedback's numbers in

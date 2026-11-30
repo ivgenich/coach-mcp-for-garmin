@@ -178,8 +178,10 @@ server is healthy, and checks the tunnel (choice 1) or that Caddy obtained the c
 ([More](garmin-login.md#with-docker)). At the end it prints:
 - the connector URL, `https://<your-host>/mcp`, and a link that opens claude.ai's **Add custom
   connector** form with it filled in;
-- your **owner secret**, once. Save it in your password manager right away. Later you can read it
-  with `grep '^OWNER_SECRET=' .env`.
+- your **owner secret**, once, when the output is a terminal. Save it in your password manager
+  right away. Later you can read it with `grep '^OWNER_SECRET=' .env`. When the output goes to a
+  file or a pipe (a provisioning script, CI), it is not printed, so it never lands in a log: read
+  it from `.env` on the server.
 
 Run it again at any time: it keeps `.env`, `tunnel.env` and the owner secret, and only asks
 before it changes them. To switch between the two choices, run it again and pick the other one: it
@@ -489,6 +491,15 @@ Choice 2. `docker compose logs edge` shows what Caddy did; `./scripts/setup.sh -
   certificate on every start and soon reaches the weekly limit.
 - **The edge does not start** (`address already in use`): another program uses port 80 or 443.
   `sudo ss -ltnp` shows which; stop it, then run `docker compose up -d`.
+- **The edge's config.** The edge runs as root with every capability dropped but binding ports, so
+  it cannot read a file only its owner may read. On a server with a restrictive `umask` (027 from
+  CIS hardening, or 077) a clone leaves `config/edge.Caddyfile` mode 640 or 600, so the edge does
+  not read it directly: on every `docker compose up` the short-lived `edge-config` container (the
+  same Caddy image, no network, one capability: reading that file) copies it into the `edge-config`
+  volume with mode 444, and the edge reads that copy. `docker compose ps -a` lists it as exited
+  (0); after you change `config/edge.Caddyfile`, run `docker compose run --rm edge-config` and then
+  `docker compose restart edge`. `docker compose logs edge-config` shows why a copy failed (1.2.0;
+  before, the edge restarted in a loop with `permission denied`).
 - **Everything works from outside, but not from your own network**: many home routers do not send
   a request for your own public address back inside. Test from another network, for example a phone
   without Wi-Fi.
@@ -506,7 +517,9 @@ survive a stop, a start and a crash. Then it starts choice 2 with `compose.caddy
 edge, using Caddy's own test certificate authority for a test name instead of Let's Encrypt, and
 checks over HTTPS: health, the sign-in end to end, that the edge replaces a `CF-Connecting-IP`,
 `X-Real-IP` or `X-Forwarded-For` the caller sent with the address it saw, and that the edge holds
-none of the server's settings or secrets. Last, in a Compose project of its own, it starts
+none of the server's settings or secrets. Its Caddyfile is mode 600 and not root's, as a clone under
+`umask 077` leaves it, so the edge comes up only through the `edge-config` copy; port 80's redirect to
+https carries no `Server` banner. Last, in a Compose project of its own, it starts
 `compose.history.yaml` in `full` mode with `PLAN_TOOLS=on` (as setup.sh writes it) and checks: the
 build with the history packages, the sign-in with the history and plan tools in the tool list, that
 the database is healthy, publishes no port and shares no network with the edge, that the worker

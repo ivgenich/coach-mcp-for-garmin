@@ -5,9 +5,9 @@
         Install upstream garmin-mcp and the image's packages into this Python
         exactly as the Dockerfile does, every pip step in the Dockerfile's
         order: the hashed build backends (config/requirements-build.txt), the
-        upstream tarball at GARMIN_MCP_REF with --no-deps
-        --no-build-isolation, each hashed `pip install --require-hashes
-        --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
+        upstream tarball at GARMIN_MCP_REF, checked against GARMIN_MCP_SHA256
+        (its #sha256= fragment), with --no-deps --no-build-isolation, each
+        hashed `pip install --require-hashes --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
         config/requirements-core.txt), the `pip uninstall` of the build
         backends, and last the `pip install -c constraints.txt ...` list with
         PIP_NO_INDEX=1, which installs nothing. So every package comes in by
@@ -59,11 +59,17 @@
         says, tunnel.env only for the tunnel, .env only for the app, a volume
         at /data. Then again with the .env lines scripts/setup.sh writes for a
         domain on the server (COMPOSE_FILE=compose.yaml:compose.caddy.yaml,
-        DOMAIN, ACME_EMAIL) and no tunnel.env: app and edge only, the tunnel
-        off; only the edge publishes ports, exactly 80 and 443 (443/udp
-        allowed); the edge gets DOMAIN and ACME_EMAIL and nothing else, runs
-        the Dockerfile's Caddy image, restarts unless stopped, has
-        no-new-privileges, rotated logs and a volume of its own at /data.
+        DOMAIN, ACME_EMAIL) and no tunnel.env: app, edge and edge-config
+        only, the tunnel off; only the edge publishes ports, exactly 80 and
+        443 (443/udp allowed); the edge gets DOMAIN and ACME_EMAIL and nothing
+        else, runs the Dockerfile's Caddy image, restarts unless stopped, has
+        no-new-privileges, every capability dropped but NET_BIND_SERVICE,
+        rotated logs, a volume of its own at /data and its config from the
+        edge-config volume, read-only, after edge-config completed;
+        edge-config (the one-shot copy of config/edge.Caddyfile, readable
+        whatever the host's umask) runs the same image with no network, a
+        read-only file system, no-new-privileges, every capability dropped
+        but DAC_OVERRIDE, no environment and no restart.
         Then both modes again with compose.history.yaml in COMPOSE_FILE
         (history search): db, worker and scheduler publish no port, restart
         unless stopped, have no-new-privileges and rotated logs; app, worker
@@ -254,6 +260,15 @@ def dockerfile_ref(text: str) -> str:
     return refs[0]
 
 
+def dockerfile_sha256(text: str) -> str:
+    """The SHA-256 the upstream tarball is checked against: pip refuses the archive if its bytes differ."""
+    digests = re.findall(r"^ARG GARMIN_MCP_SHA256=([0-9a-f]{64})$", text, re.M)
+    if len(digests) != 1:
+        raise ValueError("the Dockerfile must have exactly one `ARG GARMIN_MCP_SHA256=<64-hex digest>` line "
+                         "(the SHA-256 of the upstream archive at GARMIN_MCP_REF)")
+    return digests[0]
+
+
 def dockerfile_copies(text: str) -> dict[str, str]:
     """{path in the image: path in the repository} for each one-file `COPY src dest`."""
     copies = {}
@@ -265,14 +280,15 @@ def dockerfile_copies(text: str) -> dict[str, str]:
 def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
     """Every pip step of the Dockerfile's RUN lines, in order, as (pip arguments after `pip`, extra
     environment): `pip install` and `pip uninstall`, files mapped back to the repository file the Dockerfile
-    copies there, the upstream URL with GARMIN_MCP_REF filled in, and PIP_NO_INDEX=1 after `export
-    PIP_NO_INDEX=1` in the same RUN. Lines with other shell words (the HISTORY=1 `if`) are not steps.
+    copies there, the upstream URL with GARMIN_MCP_REF and its #sha256=GARMIN_MCP_SHA256 fragment filled
+    in, and PIP_NO_INDEX=1 after `export PIP_NO_INDEX=1` in the same RUN. Lines with other shell words (the HISTORY=1 `if`) are not steps.
     Raises ValueError for a pip command CI does not know, or when the upstream install, the hashed
     installs and the offline `-c constraints.txt` re-check are missing or out of order."""
     ref = dockerfile_ref(text)
+    digest = dockerfile_sha256(text)
     copies = dockerfile_copies(text)
     joined = re.sub(r"\\\n", " ", text)
-    want = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref='${GARMIN_MCP_REF}')}"
+    want = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref='${GARMIN_MCP_REF}')}#sha256=${{GARMIN_MCP_SHA256}}"
     steps: list[tuple[list[str], dict[str, str]]] = []
     upstream_at = reqs_at = None
     hashed_at: list[int] = []
@@ -303,7 +319,11 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
                     raise ValueError(f"the Dockerfile must run `pip install --no-deps [--no-build-isolation] "
                                      f"\"{want}\"`, nothing else in that step")
                 upstream_at = len(steps)
-                steps.append((words[1:-1] + [want.replace("${GARMIN_MCP_REF}", ref)], dict(env)))
+                filled = want.replace("${GARMIN_MCP_REF}", ref).replace("${GARMIN_MCP_SHA256}", digest)
+                steps.append((words[1:-1] + [filled], dict(env)))
+            elif any(w.startswith(UPSTREAM + " @ ") for w in words):
+                raise ValueError(f"the Dockerfile must install upstream as \"{want}\": pinned by commit and by "
+                                 "the archive's SHA-256, nothing else")
             elif words[:4] == ["pip", "install", "-c", CONSTRAINTS_IN_IMAGE]:
                 if env.get("PIP_NO_INDEX") != "1":
                     raise ValueError("the Dockerfile must run `export PIP_NO_INDEX=1` before "
@@ -717,7 +737,8 @@ def cmd_version(args) -> int:
 
 
 def caddy_images(dockerfile: str, compose_caddy: str) -> tuple[list[str], list[str]]:
-    """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml."""
+    """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml
+    (edge-config and edge: one per service)."""
     return (re.findall(r"^FROM (caddy:\S+@sha256:[0-9a-f]{64}) AS caddy$", dockerfile, re.M),
             re.findall(r"^\s+image:\s+(caddy:\S+)\s*$", compose_caddy, re.M))
 
@@ -727,11 +748,12 @@ def caddy_pin_problems(dockerfile: str, compose_caddy: str) -> list[str]:
     image, edge = caddy_images(dockerfile, compose_caddy)
     if len(image) != 1:
         return [f"cannot read one 'FROM caddy:<tag>@sha256:<digest> AS caddy' line from the Dockerfile ({image})"]
-    if len(edge) != 1:
-        return [f"cannot read one caddy image from compose.caddy.yaml ({edge})"]
-    if edge[0] != image[0]:
-        return [f"compose.caddy.yaml's edge runs {edge[0]} but the Dockerfile pins {image[0]}; "
-                "change both together (same tag and digest)"]
+    if len(edge) != 2:
+        return [f"cannot read the two caddy images (edge-config, edge) from compose.caddy.yaml ({edge})"]
+    for found in sorted(set(edge)):
+        if found != image[0]:
+            return [f"compose.caddy.yaml's edge runs {found} but the Dockerfile pins {image[0]}; "
+                    "change them together (same tag and digest)"]
     return []
 
 
@@ -770,12 +792,15 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
     no published port. mode "domain": compose.yaml with compose.caddy.yaml (COMPOSE_FILE in .env), app and
     the Caddy edge; only the edge publishes ports, exactly 80 and 443 (443/udp allowed)."""
     label = f"{mode} mode"
-    want = {"app", "tunnel"} if mode == "tunnel" else {"app", "edge"}
+    want = {"app", "tunnel"} if mode == "tunnel" else {"app", "edge", "edge-config"}
     if set(services) != want:
         return [f"{label}: the services are {', '.join(sorted(services)) or 'none'}, not {', '.join(sorted(want))}"]
     problems = []
     for name, svc in sorted(services.items()):
-        if svc.get("network_mode"):
+        if name == "edge-config":
+            if svc.get("network_mode") != "none":
+                problems.append(f"{label}: edge-config: network_mode is {svc.get('network_mode')!r}, not 'none'")
+        elif svc.get("network_mode"):
             problems.append(f"{label}: {name}: sets network_mode {svc['network_mode']!r}")
         if name != "edge" and svc.get("ports"):
             way_in = "the tunnel" if mode == "tunnel" else "the edge"
@@ -821,6 +846,9 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
         problems.append(f"{label}: edge: restart is {edge.get('restart')!r}, not 'unless-stopped'")
     if "no-new-privileges:true" not in (edge.get("security_opt") or []):
         problems.append(f"{label}: edge: no security_opt no-new-privileges:true")
+    if edge.get("cap_drop") != ["ALL"] or set(edge.get("cap_add") or []) - {"NET_BIND_SERVICE"}:
+        problems.append(f"{label}: edge: capabilities: it must drop ALL and add back NET_BIND_SERVICE only "
+                        f"(cap_drop {edge.get('cap_drop')!r}, cap_add {edge.get('cap_add')!r})")
     logging = edge.get("logging") or {}
     if logging.get("driver") != "json-file" or not (logging.get("options") or {}).get("max-size"):
         problems.append(f"{label}: edge: logs are not rotated (logging: json-file with max-size, like app)")
@@ -829,6 +857,51 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
         problems.append(f"{label}: edge: mounts the app's coach-data volume")
     elif not any(v.get("type") == "volume" and v.get("target") == "/data" for v in volumes):
         problems.append(f"{label}: edge: no named volume of its own at /data for the certificates")
+    return problems + edge_config_problems(services, label, edge_image)
+
+
+def edge_config_problems(services: dict, label: str, edge_image: str | None) -> list[str]:
+    """Security review R-1: the edge (root without CAP_DAC_OVERRIDE) reads config/edge.Caddyfile from the
+    edge-config volume, where the one-shot edge-config service copied it with mode 0444, so a restrictive
+    umask on the host (0640, 0600) cannot stop it. edge-config: the edge's image, no network, read-only,
+    no-new-privileges, every capability dropped but DAC_OVERRIDE, no environment, no restart, rotated logs,
+    and only the Caddyfile (read-only) and the edge-config volume mounted."""
+    problems = []
+    edge, copier = services["edge"], services["edge-config"]
+    mounts = {v.get("target"): v for v in edge.get("volumes") or []}
+    conf = mounts.get("/etc/caddy-edge") or {}
+    if conf.get("type") != "volume" or conf.get("source") != "edge-config" or not conf.get("read_only"):
+        problems.append(f"{label}: edge: the edge-config volume is not mounted read-only at /etc/caddy-edge")
+    if any(v.get("type") == "bind" for v in edge.get("volumes") or []):
+        problems.append(f"{label}: edge: bind-mounts a host file; a restrictive umask would make it unreadable "
+                        "(the config comes from edge-config)")
+    if "/etc/caddy-edge/Caddyfile" not in (edge.get("command") or []):
+        problems.append(f"{label}: edge: the command does not read /etc/caddy-edge/Caddyfile")
+    dep = (edge.get("depends_on") or {}).get("edge-config") or {}
+    if dep.get("condition") != "service_completed_successfully":
+        problems.append(f"{label}: edge: does not wait for edge-config to complete successfully")
+    if edge_image is not None and copier.get("image") != edge_image:
+        problems.append(f"{label}: edge-config: image {copier.get('image')!r} is not the Dockerfile's {edge_image!r}")
+    if copier.get("restart") not in (None, "no"):
+        problems.append(f"{label}: edge-config: restart is {copier.get('restart')!r}; it runs once per up")
+    if not copier.get("read_only"):
+        problems.append(f"{label}: edge-config: the file system is not read-only")
+    if "no-new-privileges:true" not in (copier.get("security_opt") or []):
+        problems.append(f"{label}: edge-config: no security_opt no-new-privileges:true")
+    if copier.get("cap_drop") != ["ALL"] or set(copier.get("cap_add") or []) != {"DAC_OVERRIDE"}:
+        problems.append(f"{label}: edge-config: capabilities: it must drop ALL and add back DAC_OVERRIDE only "
+                        f"(cap_drop {copier.get('cap_drop')!r}, cap_add {copier.get('cap_add')!r})")
+    if copier.get("environment"):
+        problems.append(f"{label}: edge-config: gets {', '.join(sorted(copier['environment']))}; it needs none")
+    if not _rotated(copier):
+        problems.append(f"{label}: edge-config: logs are not rotated (logging: json-file with max-size, like app)")
+    got = sorted((v.get("type"), v.get("target"), bool(v.get("read_only"))) for v in copier.get("volumes") or [])
+    want = [("bind", "/source/Caddyfile", True), ("volume", "/edge-config", False)]
+    sources = {v.get("target"): v.get("source") or "" for v in copier.get("volumes") or []}
+    if got != want or not sources.get("/source/Caddyfile", "").endswith("edge.Caddyfile") \
+            or sources.get("/edge-config") != "edge-config":
+        problems.append(f"{label}: edge-config: mounts {got}; it must mount only config/edge.Caddyfile read-only "
+                        "at /source/Caddyfile and the edge-config volume at /edge-config")
     return problems
 
 

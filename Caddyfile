@@ -81,7 +81,8 @@ http://:{$PORT:8080} {
 	header -Server
 	header -Via
 
-	# Starlette would answer /mcp/ with a 307 to the internal 127.0.0.1 address.
+	# The app answers a trailing slash with 404, never a redirect (Starlette's
+	# would name the internal 127.0.0.1 address); /mcp/ keeps working.
 	rewrite /mcp/ /mcp
 
 	# Probes, no auth. The trailing "?" drops any query string.

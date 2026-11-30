@@ -84,9 +84,37 @@ Details a report may depend on:
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
+- **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
+  different (the owner secret needs 12; 10 is what every `openssl rand -hex 32` token passes), and
+  it must not be built from repeats, runs or common words: counting a run (`abc`, `987`, `aaa`), a
+  stretch seen earlier in the token and a common password word as one piece each, it needs at least
+  16 pieces (a generated token has about one per character; `0123456789` four times has 2). This is
+  a floor against hand-picked tokens, not a strength meter: generate the token.
+  Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
+  address that sends one is logged once an hour (`mcp: refused a bearer token from ...`), never
+  the token: at most 50 addresses an hour one by one, then one line an hour with the count of the
+  rest (`mcp: refused bearer tokens from N more addresses ...`), so new addresses show again the
+  next hour and a flood cannot fill the log.
+- **HSTS.** With an https `PUBLIC_URL` the sign-in page (`/consent`, its pages, redirects and
+  its rate-limit answer, `429`) sends `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge
+  (`config/edge.Caddyfile`) sends it on every answer; no `includeSubDomains`, no `preload`. A
+  loopback http `PUBLIC_URL` gets none. On Railway or behind a Cloudflare Tunnel, HTTPS ends at
+  the host's edge, outside this repository; HSTS on the other paths there is that edge's setting.
+- **Secrets in output.** `scripts/deploy.sh` never prints the owner secret (it says where to read
+  it). `scripts/setup.sh` prints a new one only to a terminal; with output to a file or a pipe
+  (CI, a provisioning log) it says to read it from `.env` instead.
+- **The build.** Every package is installed by hash, the upstream garmin_mcp archive too (by
+  commit and by the SHA-256 of GitHub's archive of it, `GARMIN_MCP_SHA256` in the Dockerfile);
+  CI refuses a Dockerfile without it.
 - **The container.** The Python server runs as the unprivileged user `app` and Caddy as the user
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
-  ([How it works](docs/how-it-works.md#what-runs-where)).
+  ([How it works](docs/how-it-works.md#what-runs-where)). The Docker HTTPS edge
+  (`compose.caddy.yaml`) runs the official Caddy image as root with every capability dropped
+  but `NET_BIND_SERVICE`, a read-only file system and no-new-privileges. It reads its config
+  from a 0444 copy that the one-shot `edge-config` container (same image, no network, every
+  capability dropped but `DAC_OVERRIDE`, read-only, no-new-privileges) makes on each start, so a
+  restrictive host umask never leaves it a file it cannot read. Its answers on port 80 (the
+  redirect to https) carry no `Server` banner either.
 
 ## How plan writes behave
 
@@ -147,6 +175,29 @@ before. Details a report may depend on:
   that no row owns are deleted only with `--orphans`, and only those on the calendar today or later,
   never on an earlier day and never linked to an activity. `HISTORY_FORGET=yes` is refused while such
   workouts remain, since it drops the records that find them.
+
+## How the plan tools behave
+
+Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
+
+- **Bounded work, off the event loop.** `plan_assess` and `plan_preview` build the plan in a worker
+  thread, one build at a time, so a build never holds the health check, the sign-in pages or another
+  tool's call. The next build waits for the worker thread itself, so a caller that is cancelled or
+  drops mid-build cannot start a second build beside the one still running. A call takes at most
+  20 edits (`overrides`, 8000 characters), 4 B races and 60 blocked dates, a race at most 400 days
+  out, and a plan with edits builds no what-if variants
+  (`what_if_skipped`): before 1.2.0 one legal preview (20 edits of a three-sport plan) computed for
+  about 25 s on the server's event loop and stalled every other request.
+- **Read-only hints are true.** A tool hinted read-only never switches the plan the server follows:
+  `plan_preview`, also with `accept_changes` (the weekly review's change ids), stores a proposed
+  version of the active plan, and only `plan_activate` (never read-only) or a commit or apply token
+  (the `plan:write` scope) makes a version current. Before 1.2.0 accepting made it current at once,
+  so a client that runs read-only tools without asking let a model steered by text from Garmin
+  switch the followed plan with no approval step.
+- **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
+  plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
+  history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,
+  among them an activity search and a calendar query from the given date to today.
 
 ## Known advisories
 

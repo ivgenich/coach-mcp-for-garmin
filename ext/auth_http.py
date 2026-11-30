@@ -15,7 +15,11 @@ It limits the sign-in endpoints per client IP:
 
 There is no total (global) budget: any stranger could spend it and lock the
 owner out. /token and /revoke have no limit: tokens and codes are 256-bit, and
-every claude.ai refresh comes from Anthropic's addresses.
+every claude.ai refresh comes from Anthropic's addresses. Neither has /mcp: an
+access token is 256-bit, and MCP_BEARER_TOKEN must have 32+ characters with at
+least 10 different and not be built from repeats, runs or common words
+(auth_config.static_bearer_ok). BearerRefusalLog logs one WARNING per caller
+address for a bearer token /mcp refuses, so a guessing run shows in the log.
 
 Methods no client needs get 405 here, before any rule counts them: HEAD
 /authorize (Starlette adds HEAD to every GET route, and the SDK's handler reads
@@ -46,6 +50,7 @@ carries state and code_challenge there, and /consent the pending request id.
 
 from __future__ import annotations
 
+import asyncio
 import collections
 import ipaddress
 import json
@@ -214,15 +219,22 @@ class SignInRateLimit:
     one past that. Before any rule, a method in NOT_ALLOWED gets 405 and is
     counted nowhere. Only "http" scopes are checked; websocket and lifespan
     scopes pass through.
+
+    hsts_paths: a 429 on these paths carries Strict-Transport-Security
+    (HSTS_VALUE), as the answers of the endpoint behind it do. launch.py
+    passes the consent page's path when PUBLIC_URL is https (security review
+    N-8: without the Docker edge, Railway or a tunnel, nothing else adds it).
     """
 
     def __init__(self, app, rules: Sequence[Rule] = DEFAULT_RULES,
-                 clock: Callable[[], float] = time.monotonic, max_keys: int = 4096) -> None:
+                 clock: Callable[[], float] = time.monotonic, max_keys: int = 4096,
+                 hsts_paths: Sequence[str] = ()) -> None:
         if max_keys < 1:
             raise ValueError("max_keys must be at least 1")
         self.app = app
         self.clock = clock
         self.max_keys = max_keys
+        self.hsts_paths = frozenset(hsts_paths)
         self._rules: List[_RuleState] = [_RuleState(rule) for rule in rules]
 
     def _matching(self, scope):
@@ -264,7 +276,7 @@ class SignInRateLimit:
             kinds = sorted({"per-ip" if states[i].rule.per_ip else "total" for i in retry})
             log.warning("rate limit: %s %s (%s) from %s, retry in %ds",
                         scope.get("method"), scope.get("path"), "+".join(kinds), ip, seconds)
-            await _too_many(send, seconds)
+            await _too_many(send, seconds, hsts=scope.get("path") in self.hsts_paths)
             return
 
         for _, bucket in checked:
@@ -272,20 +284,27 @@ class SignInRateLimit:
         await self.app(scope, receive, send)
 
 
-async def _too_many(send, seconds):
+# The consent page's HSTS (owner_auth.HSTS_VALUE, kept equal by a test): one year, no includeSubDomains, no preload.
+HSTS_VALUE = "max-age=31536000"
+
+
+async def _too_many(send, seconds, hsts=False):
     body = json.dumps({
         "error": "too_many_requests",
         "error_description": f"Too many sign-in requests. Try again in {seconds} seconds.",
     }, separators=(",", ":")).encode("ascii")
+    headers = [
+        (b"content-type", b"application/json"),
+        (b"retry-after", str(seconds).encode("ascii")),
+        (b"cache-control", b"no-store"),
+        (b"content-length", str(len(body)).encode("ascii")),
+    ]
+    if hsts:
+        headers.append((b"strict-transport-security", HSTS_VALUE.encode("ascii")))
     await send({
         "type": "http.response.start",
         "status": 429,
-        "headers": [
-            (b"content-type", b"application/json"),
-            (b"retry-after", str(seconds).encode("ascii")),
-            (b"cache-control", b"no-store"),
-            (b"content-length", str(len(body)).encode("ascii")),
-        ],
+        "headers": headers,
     })
     await send({"type": "http.response.body", "body": body})
 
@@ -304,6 +323,96 @@ async def _method_not_allowed(send, allow):
         ],
     })
     await send({"type": "http.response.body", "body": body})
+
+
+# BearerRefusalLog (security review N-4): at most BEARER_LOG_MAX address lines per BEARER_LOG_WINDOW_S, so a
+# flood cannot fill the log, and one summary line with the count of the rest; the next window logs new addresses
+# again (before: silent after 50 addresses until a restart). BEARER_LOG_SEEN_MAX addresses are remembered (least
+# recently refused dropped first), so a known one is logged at most once per window.
+BEARER_LOG_MAX = 50
+BEARER_LOG_WINDOW_S = 3600
+BEARER_LOG_SEEN_MAX = 4096
+
+
+class BearerRefusalLog:
+    """ASGI middleware: one WARNING per caller address and hour when /mcp answers
+    401 to a request that carried an Authorization header (a wrong, expired or
+    revoked bearer token). The SDK's own 401 writes no log line, so without this a
+    run of guesses at a hand-picked MCP_BEARER_TOKEN shows only as access-log lines.
+
+    Never logs the header's value. Addresses are counted as rate-limit buckets
+    (bucket_key: an IPv6 caller by its /64). A window (`window_s`) logs at most
+    `max_addresses` of them; the rest are counted and one line gives the count
+    when the window ends (a timer on the event loop, or the next refusal after
+    it), and the next window logs new addresses again. `seen_max` bounds the
+    remembered addresses (LRU). Claude's backend sends its expired access token
+    once before refreshing, so an Anthropic address may appear once too. Only
+    "http" scopes on `paths` are watched.
+    """
+
+    def __init__(self, app, paths: Sequence[str] = ("/mcp", "/mcp/"), max_addresses: int = BEARER_LOG_MAX,
+                 window_s: float = BEARER_LOG_WINDOW_S, seen_max: int = BEARER_LOG_SEEN_MAX,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self.app = app
+        self.paths = frozenset(paths)
+        self.max_addresses = max_addresses
+        self.window_s = window_s
+        self.seen_max = seen_max
+        self.clock = clock
+        self._seen: "collections.OrderedDict[str, float]" = collections.OrderedDict()   # bucket -> its window
+        self._window: Optional[float] = None    # when the current window started
+        self._lines = 0                         # address lines in the current window
+        self._unlogged = 0                      # addresses past max_addresses in the current window
+
+    async def __call__(self, scope, receive, send) -> None:
+        if (scope.get("type") != "http" or scope.get("path") not in self.paths
+                or _header(scope, "authorization") is None):
+            await self.app(scope, receive, send)
+            return
+
+        async def watch(message):
+            if message.get("type") == "http.response.start" and message.get("status") == 401:
+                self._refused(client_ip(scope))
+            await send(message)
+
+        await self.app(scope, receive, watch)
+
+    def _flush(self) -> None:
+        if self._unlogged:
+            log.warning("mcp: refused bearer tokens from %d more addresses in %g s, not logged one by one",
+                        self._unlogged, self.window_s)
+            self._unlogged = 0
+
+    def _window_ended(self, window: float) -> None:
+        if self._window == window:
+            self._flush()
+
+    def _refused(self, ip: str) -> None:
+        now = self.clock()
+        if self._window is None or now - self._window >= self.window_s:
+            self._flush()
+            self._window, self._lines = now, 0
+        window = self._window
+        key = bucket_key(ip)
+        if self._seen.get(key) == window:
+            self._seen.move_to_end(key)
+            return
+        self._seen[key] = window
+        self._seen.move_to_end(key)
+        while len(self._seen) > self.seen_max:
+            self._seen.popitem(last=False)
+        if self._lines < self.max_addresses:
+            self._lines += 1
+            log.warning("mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address "
+                        "and hour)", ip)
+            return
+        self._unlogged += 1
+        if self._unlogged == 1:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+            loop.call_later(max(0.0, window + self.window_s - now), self._window_ended, window)
 
 
 class DropQueryString(logging.Filter):
