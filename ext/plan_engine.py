@@ -2363,45 +2363,88 @@ def plans_mp(rules: Mapping[str, Any], inputs: PlanInputs) -> bool:
     return any(str(k).split("_")[0] == "mp" for phase in mix.values() for group in phase for k in group)
 
 
+def goal_out_of_reach(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> bool:
+    """A goal feasibility fails (a fail-level goal check): faster than max_goal_of_lt x the LT speed
+    (goal_vs_threshold) or more than unrealistic_pct faster than Garmin's prediction (goal_unrealistic), with
+    feasibility's own rounding. False without a goal."""
+    goal = inputs.goal_time_s
+    if not goal:
+        return False
+    f = rules["feasibility"]
+    lt = snap.lt_speed_mps
+    limit = float(f[inputs.rules_distance]["max_goal_of_lt"])
+    if lt is not None and round((float(inputs.race_m) / goal) / lt, 3) > limit:
+        return True
+    pred = race_prediction(inputs, snap)
+    if not pred:
+        return False
+    return round(100.0 * (pred - goal) / pred, 1) > float(f["unrealistic_pct"])
+
+
+RACE_PACE_NAMES = (("half", "half-marathon"), ("10k", "10K"), ("5k", "5K"))
+
+
+def race_pace_sessions(inputs: PlanInputs) -> str:
+    """How the pace warnings name the sessions and steps at the race's pace (the "mp" band): "MP sessions" for a
+    marathon, else the distance's race-pace steps ("5K race-pace steps"; 1.2.0 live test A6: a 5K's warnings
+    spoke of MP sessions it does not have)."""
+    if mp_label(inputs) == "mp":
+        return "MP sessions"
+    race = float(inputs.race_m)
+    name = next((label for d, label in RACE_PACE_NAMES
+                 if abs(race - float(DISTANCES[d])) <= 0.01 * float(DISTANCES[d])), f"{km(race)} km")
+    return f"{name} race-pace steps"
+
+
 def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
                   warnings: List[Dict[str, Any]]) -> Optional[MetersPerSecond]:
-    """The race pace of the MP sessions (the half's race pace for a half). With a goal: the goal pace, clamped
-    to mp_of_lt_sanity x LT, but never raised past what feasibility accepts (a warning when the goal itself is
-    beyond it). Without one: the pace of feasibility's corrected goal (Garmin's prediction, or slower), never
-    raised to the sanity band (a warning instead). None without an LT speed, or without a goal or a
-    prediction."""
+    """The race pace of the MP sessions (the half's race pace for a half; a 5K's or 10K's race-pace steps). With
+    a goal: the goal pace, clamped to mp_of_lt_sanity x LT, but never raised past what feasibility accepts (a
+    warning when the goal itself is beyond it). Without one, or with a goal out of reach (goal_out_of_reach: it
+    fails a goal check, 1.2.0 live test A6): the pace of feasibility's corrected goal (Garmin's prediction, or
+    slower), never raised to the sanity band (a warning instead). Before, an out-of-reach goal was clamped to
+    the band's top, a pace neither the goal nor the corrected goal (a fictional 5K in 0:17:00 against a
+    corrected 0:21:00 raced at 110% of LT). None without an LT speed, or without a goal or a prediction."""
     dist = inputs.race_m
     lt = snap.lt_speed_mps
     goal = inputs.goal_time_s
     if lt is None or not (goal or race_prediction(inputs, snap)):
         return None
+    out_of_reach = goal_out_of_reach(inputs, snap, rules)
+    planned = None if out_of_reach else goal   # the goal the race pace follows
     accept = accepted_speed(inputs, snap, rules)
+    accept_planned = accepted_speed(dataclasses.replace(inputs, goal_time_s=planned), snap, rules)
     corrected = corrected_goal_s(inputs, snap, rules)
-    mp = dist / (goal or corrected or 1)
-    what = "goal pace" if goal else f"the corrected goal {hms(corrected or 0)}"
+    mp = dist / (planned or corrected or 1)
+    what = "goal pace" if planned else f"the corrected goal {hms(corrected or 0)}"
+    sessions = race_pace_sessions(inputs)
     lo, hi = (float(x) for x in by_distance(rules, inputs.rules_distance, "mp_of_lt_sanity"))
     ratio = mp / lt
     if ratio > hi:
         mp = lt * hi
     elif ratio < lo and plans_mp(rules, inputs):   # v4: a 5K's or 10K's race pace is never made faster than the goal
-        target = lt * lo if accept is None else min(lt * lo, accept)
+        target = lt * lo if accept_planned is None else min(lt * lo, accept_planned)
         if target > mp:
             mp = target
-    if mp != dist / (goal or corrected or 1):
+    if mp != dist / (planned or corrected or 1):
         warnings.append({"id": "mp_clamped", "dates": [],
-                         "detail": f"{what} at {round(ratio * 100)}% of threshold speed; MP sessions use "
+                         "detail": f"{what} at {round(ratio * 100)}% of threshold speed; {sessions} use "
                                    f"{round(mp / lt * 100)}%"})
     if mp / lt < lo - 1e-9:
         warnings.append({"id": "mp_below_band", "dates": [],
-                         "detail": f"MP sessions at {pace_text(mp)}/km, {round(mp / lt * 100)}% of threshold "
+                         "detail": f"{sessions} at {pace_text(mp)}/km, {round(mp / lt * 100)}% of threshold "
                                    f"speed: below {round(lo * 100)}%, but no faster than feasibility accepts "
                                    f"({what})"})
     if goal and accept is not None and dist / goal > accept + 1e-9:
-        warnings.append({"id": "goal_beyond_feasible", "dates": [],
-                         "detail": f"goal pace {pace_text(dist / goal)}/km is faster than the "
-                                   f"{pace_text(accept)}/km feasibility accepts"
-                                   + (f" (corrected goal {hms(corrected)})" if corrected else "")
-                                   + "; MP sessions keep the goal pace"})
+        detail = (f"goal pace {pace_text(dist / goal)}/km is faster than the {pace_text(accept)}/km "
+                  f"feasibility accepts")
+        if out_of_reach and corrected:
+            detail += (f" and out of reach (a goal check fails): {sessions} use the corrected goal {hms(corrected)} "
+                       f"({pace_text(mp)}/km)")
+        else:
+            detail += ((f" (corrected goal {hms(corrected)})" if corrected else "")
+                       + f"; {sessions} keep the goal pace")
+        warnings.append({"id": "goal_beyond_feasible", "dates": [], "detail": detail})
     return MetersPerSecond(mp)
 
 

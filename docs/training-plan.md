@@ -1021,11 +1021,17 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    - Marathon pace (the race pace of the MP sessions; a half's for a half) and the feasibility check use
      one source. With a goal: the goal pace +-1.5%, clamped to 0.85-0.96 of LT (a half's 0.85-1.02,
      `rules.by_distance`, up to the fastest goal its feasibility accepts) (`mp_clamped`), but never
-     raised past the fastest goal feasibility accepts; a goal faster than that keeps its pace and warns
-     `goal_beyond_feasible` with the corrected goal. Without a goal: the pace of feasibility's
-     `corrected_goal_s` (Garmin's prediction, or the 0.93 x LT time when that is slower), never sped up to
-     the sanity band (`mp_below_band` says so instead). Without a goal or a prediction there are no MP
-     targets (`marathon_pace` missing).
+     raised past the fastest goal feasibility accepts; an ambitious goal faster than that (it fails only
+     `goal_vs_prediction`) keeps its pace and warns `goal_beyond_feasible` with the corrected goal. Without a
+     goal, or with a goal out of reach (it fails `goal_vs_threshold` or `goal_unrealistic`, verdict
+     `unrealistic`): the pace of feasibility's `corrected_goal_s` (Garmin's prediction, or the 0.93 x LT time
+     when that is slower), never sped up to the sanity band (`mp_below_band` says so instead); an
+     out-of-reach goal warns `goal_beyond_feasible` with that pace (`5K race-pace steps use the corrected goal
+     0:21:00 (4:12/km)`). Before the owner's live test of 1.2.0 an out-of-reach goal was clamped to the band's
+     top: a fictional 5K goal of 0:17:00 against a corrected 0:21:00 raced at 110% of LT, neither pace, and
+     the warning said "MP sessions keep the goal pace". The pace warnings name the race's own steps: MP
+     sessions for a marathon, else `5K race-pace steps`, `10K ...`, `half-marathon ...` or `15.0 km ...`.
+     Without a goal or a prediction there are no MP targets (`marathon_pace` missing).
 6. Placement: long run first, then Q1 and Q2, so that no two hard-or-long days touch, counting fixed
    calendar sessions, the races and the weeks before and after. When a session does not fit, a fallback
    (Q2 dropped, long run moved, Q1 as strides, long run dropped) warns with its dates (`q1_dropped` instead

@@ -538,6 +538,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     1500 m (1.00 x at 10 km), up to the whole minute: a fictional 3.8 km goal of 0:50:00 on a 1:52/100 m
     threshold gets 1:11:00. A bike goal has no check (it is the event's duration), so `plan_assess` now says a
     corrected goal comes for a run or swim goal only. G1-G16 are unchanged.
+  - A run goal out of reach (verdict `unrealistic`: it fails `goal_vs_threshold` or `goal_unrealistic`) set its
+    race-pace sessions to the top of the distance's band (1.10 x LT for a 5K), a pace that was neither the goal
+    nor the corrected goal, and the warnings said "MP sessions use 110%" and "MP sessions keep the goal pace"
+    for a 5K, which has no MP sessions and did not keep it. Such a goal is now planned as no goal is: the
+    race-pace sessions and the race step take the corrected goal's pace, and `goal_beyond_feasible` says so
+    (a fictional 5K: `5K race-pace steps use the corrected goal 0:21:00 (4:12/km)`); every pace warning names
+    the race's own steps (MP sessions only for a marathon). An ambitious goal (only `goal_vs_prediction` fails) keeps its pace.
+    G6 and G7 change only in their `goal_minus_5pct` what-if, which no longer adds `mp_clamped`; no week or
+    session of G1-G16 changes.
 
 ## [1.1.3] - 2026-11-29
 
