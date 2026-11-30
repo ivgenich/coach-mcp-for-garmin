@@ -1053,7 +1053,9 @@ round 5):
 - `b_race_capped`'s held long run or ride ("the long run is held at 7.0 km, ...") goes on the same way when a
   later pass takes that long session further down or off its day: a small week's cut or a long ride that gives
   way so an easy ride fits ("; then fitting the week's target left it at 6.7 km"), the load cap's cut or the
-  edits ("; then the load cap's cut (acwr_cut) left no long ride that day"; `plan_engine.held_after_passes`). A
+  edits ("; then the load cap's cut (acwr_cut) left no long ride that day"; `plan_engine.held_after_passes`), and
+  a held long run that is an easy run of its km ("the long run is an easy run of 4.2 km, ...; then the load cap's
+  cut (acwr_cut) left it at 4.0 km", or "left no run that day"). A
   long ride rule 7 holds under one easy ride (45 min) is no long ride, and says so: "no long ride: 11 days
   before the run B race on ..., it would be under 45 min; the minutes it loses are not made up". Until the
   round-5 fuzz the text kept the number rule 7 gave ("held at 30 min" beside the day's 45-minute easy ride).

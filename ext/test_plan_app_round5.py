@@ -335,6 +335,17 @@ class HeldLongSessionsAfterTheWeeksPasses(unittest.TestCase):
                          b_races=(pe.BRace(D(2026, 12, 5), "tri_olympic"),), blocked_dates=(D(2026, 12, 3),))
         self.held(plan, "; then fitting the week's target left no long ride that day")
 
+    def test_a_held_long_run_that_is_an_easy_run_follows_the_load_cap(self):
+        # the long run is an easy run of 4.2 km beside a B race, and the load cap's cut takes it to 4.0 km
+        fixed = (pe.FixedSession(D(2027, 1, 4), "bike", hard=True, long=False, minutes=None, own=False),
+                 pe.FixedSession(D(2026, 12, 20), "bike", hard=False, long=False, minutes=None, own=False))
+        plan = self.plan([0.0] * 8, [1.0, 0.9, 0.9, 0.8, 0.8, 0.7, 0.7, 0.6], [2500.0] * 8, fixed,
+                         dict(lt_pace_s=270, ftp_w=280, swim_pace_s=160, loads=True, garmin_gap=0.03),
+                         race_date=D(2027, 2, 6), rest_days=(1, 2), run_days=(0, 3, 4, 5, 6), long_run_day=5,
+                         sport="tri", race_distance="full", tri_preset="full", swim_days=(0, 5, 6),
+                         long_swim_day=5, b_races=(pe.BRace(D(2026, 12, 22), "tri_olympic"),))
+        self.held(plan, "; then the load cap's cut (acwr_cut) left it at 4.0 km")
+
     def test_the_then_clause_is_the_weeks_planned_km(self):
         fixed = (pe.FixedSession(D(2026, 12, 25), "run", hard=False, long=True, minutes=45.0, own=False),
                  pe.FixedSession(D(2026, 12, 17), "run", hard=True, long=False, minutes=60.0, own=False))

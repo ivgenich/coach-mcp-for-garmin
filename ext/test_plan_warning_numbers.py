@@ -188,7 +188,7 @@ def _peak_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
 
 
 _B_RUNS_AT_MOST = re.compile(r"^race-week runs before a B race are held to at most ([\d.]+) km")
-_B_THEN = re.compile(r"; then .* left (?:it at ([\d.]+) (?:km|min)|no long (?:run|ride) that day)$")
+_B_THEN = re.compile(r"; then .* left (?:it at ([\d.]+) (?:km|min)|no (?:long )?(?:run|ride) that day)$")
 _B_LONG_HELD = re.compile(r"^the long (run|ride) is (?:held at|an easy run of) ([\d.]+) (km|min)\b")
 
 
@@ -214,7 +214,8 @@ def _b_race_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
         sport, field = ("run", "km") if m[1] == "run" else ("bike", "minutes")
         then = _B_THEN.search(text)   # the day's final long session after the week's later passes
         for day in x.get("dates") or []:
-            longs = [float(s.get(field) or 0.0) for s in _on(plan, day, sport) if s.get("role") == "long"]
+            role = "long" if " is held at " in text else "easy"   # "is an easy run of": the day's easy run
+            longs = [float(s.get(field) or 0.0) for s in _on(plan, day, sport) if s.get("role") == role]
             got = [float(s.get(field) or 0.0) for s in _on(plan, day, sport)]
             if then is not None and then[1] is None:
                 if longs:

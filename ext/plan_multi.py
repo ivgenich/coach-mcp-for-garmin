@@ -2999,7 +2999,8 @@ class MultiPlan:
         self.brick_ghosts: List[pe.Session] = []
         # each sport's placed volume per week before the edits (apply_overrides; pe.volume_after_passes)
         self.before_edits: Dict[str, Dict[dt.date, float]] = {}
-        self.before_long: Dict[str, Dict[dt.date, Any]] = {}   # each day's long run or ride before the edits
+        # each day's long (or easy) run or ride before the edits, by (day, role)
+        self.before_long: Dict[str, Dict[Tuple[dt.date, str], Any]] = {}
         self.grid: List[pe.Week] = []
 
     # loads -------------------------------------------------------------------------------------------------
