@@ -882,13 +882,13 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
             # verifier of final6 (F5): a swim day the athlete gave that the week's other sessions, a calendar swim
             # or a B race took is named, not "no free swim day" as if they had given none
             i = ctx.inputs
-            taken = [d.isoformat() for d in w.days() if d.weekday() in i.swim_days and d.weekday() not in i.rest_days
+            gone = [d.isoformat() for d in w.days() if d.weekday() in i.swim_days and d.weekday() not in i.rest_days
                      and d not in i.blocked_dates and (ctx.opens_after or ctx.snapshot.today) < d < i.race_date
                      and d not in days and d not in used]
             rest_why = (f"; the other {int(round(spill))} m are not placed: " +
                         (f"under the shortest swim ({int(session_min)} m)" if free_left else
                          f"no other swim day is open for another easy swim (the week's other sessions, a calendar "
-                         f"swim or a B race take {', '.join(taken)})" if taken else
+                         f"swim or a B race take {', '.join(gone)})" if gone else
                          "no free swim day for another easy swim"))
         # owner's second live test F3: the metres the week swims, not with the blocked dates' share (`got`, which
         # the volume chain counts as placed, so a week said it ended at more metres than it swims); that share is
