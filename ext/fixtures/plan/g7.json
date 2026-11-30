@@ -88,7 +88,7 @@
     ]
    }
   ],
-  "content_hash": "dc613be0c7a224e9e219dc28be5c5213ca665982375c7c344b5a6dc23b3a8e7d",
+  "content_hash": "c0d9702f2f2cec2dca5e480f5a8d4cfe14eed25142d0dae97ac9fa11687d1979",
   "feasibility": {
    "checks": [
     {
@@ -1884,7 +1884,6 @@
       "minutes": 117,
       "pace": null,
       "role": "b_race",
-      "sport": "run",
       "steps": [],
       "structure": "run",
       "weekday": "sun"

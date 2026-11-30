@@ -232,15 +232,16 @@ def _b_race_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
 
 
 def race_sessions(plan: Mapping[str, Any]) -> List[str]:
-    """Every B race session has a sport, km null and the minutes the load model counts (acwr.b_races); a
-    triathlon's race the event's minutes (app test 8a)."""
+    """Every B race session has km null and the minutes the load model counts (acwr.b_races), and a sport
+    other than run when it has one (a run B race has none, as every run session); a triathlon's race the
+    event's minutes (app test 8a)."""
     out = []
     loads = {x["date"]: x["minutes"] for x in (plan.get("acwr") or {}).get("b_races") or []}
     event = (plan.get("race") or {}).get("event_minutes")
     for w in plan.get("weeks") or []:
         for s in w.get("sessions") or []:
             if s.get("role") == "b_race" and not w.get("history"):
-                if not s.get("sport") or s.get("km") is not None or s.get("minutes") is None:
+                if s.get("sport") == "run" or s.get("km") is not None or s.get("minutes") is None:
                     out.append(f"b_race {s.get('date')}: sport {s.get('sport')}, km {s.get('km')}, minutes "
                                f"{s.get('minutes')}")
                 elif s["date"] in loads and loads[s["date"]] != s["minutes"]:

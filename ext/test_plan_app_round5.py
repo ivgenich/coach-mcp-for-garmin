@@ -192,8 +192,11 @@ class RaceSessionsCarryTheirNumbers(unittest.TestCase):
                     self.assertIsNotNone(s["minutes"], s)
                     if s["role"] == "b_race":
                         self.assertIsNone(s["km"], s)
-                        self.assertEqual(s["sport"], {"run": "run", "bike": "bike", "swim": "swim",
-                                                      "tri_olympic": "tri"}[next(b.kind for b in inputs.b_races)])
+                        # a run B race has no sport, as every run session (G7 kept its bytes there)
+                        self.assertEqual(s.get("sport", "run"), {"run": "run", "bike": "bike", "swim": "swim",
+                                                                 "tri_olympic": "tri"}[
+                                                                     next(b.kind for b in inputs.b_races)])
+                        self.assertNotEqual(s.get("sport"), "run")
                         self.assertEqual(loads.get(s["date"], s["minutes"]), s["minutes"])
                 if name == "tri":
                     race = next(s for s in race_sessions(plan) if s["role"] == "race")

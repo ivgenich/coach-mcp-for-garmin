@@ -158,10 +158,11 @@ class PlanProperties(unittest.TestCase):
             if wa["start"] != start:
                 continue
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] - s["km"] + 0.1)   # both rounded to 0.1
-            old = {x["date"]: x["km"] for x in wa["sessions"]}
+            old = {x["date"]: x["km"] for x in wa["sessions"] if x["km"] is not None}   # a B race: km null (8a)
             self.assertNotIn(s["date"], {x["date"] for x in wb["sessions"]})
             for x in wb["sessions"]:
-                self.assertLessEqual(x["km"], old.get(x["date"], 0.0) + 0.05, x["date"])
+                if x["km"] is not None:
+                    self.assertLessEqual(x["km"], old.get(x["date"], 0.0) + 0.05, x["date"])
 
     @settings(**PROPS)
     @given(plan_case(), st.data())
@@ -295,12 +296,13 @@ class GapAndBRaceProperties(unittest.TestCase):
         after = pe.plan_answer(edited)
         self.assertEqual(len(after["overrides"]["applied"]) + len(after["overrides"]["refused"]), len(overrides))
         self.assertTrue(edited["invariants"]["ok"], edited["invariants"]["failed"])
-        km0 = {s["key"]: s["km"] for w in base["weeks"] for s in w["sessions"]}
+        km0 = {s["key"]: s["km"] for w in base["weeks"] for s in w["sessions"] if s["km"] is not None}
         for wa, wb in zip(base["weeks"], after["weeks"]):
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
             self.assertLessEqual(wb["long_km"] or 0, wa["long_km"] or 0, wb["start"])
             for s in wb["sessions"]:
-                self.assertLessEqual(s["km"], km0.get(s["key"], 0.0) + 0.05, s["key"])
+                if s["km"] is not None:   # a B race: km null, its load is its minutes (app test 8a)
+                    self.assertLessEqual(s["km"], km0.get(s["key"], 0.0) + 0.05, s["key"])
         self.assertEqual(long_step_problems(after), [])
         self.assertEqual(_first_long_after_problems(after), [])
         for r in after["overrides"]["refused"]:
@@ -724,7 +726,9 @@ class DistanceProperties(unittest.TestCase):
         # the answer echoes only what the inputs gave: a preset distance has no distance_m, no plan has a sport
         self.assertEqual("distance_m" in plan["inputs"], inputs.race_distance == "custom")
         self.assertNotIn("sport", plan["inputs"])
-        self.assertTrue(all("sport" not in s for w in plan["weeks"] for s in w["sessions"]))
+        # ... and no session a sport, but a B race of another sport (app test 8a: a triathlon B race read as a run)
+        self.assertTrue(all("sport" not in s or (s["role"] == "b_race" and s["sport"] != "run")
+                            for w in plan["weeks"] for s in w["sessions"]))
         # no quality session closer to the race than the distance's own last_quality_days_before_race
         gap = int(rules["last_quality_days_before_race"])
         for s in (s for w in plan["weeks"] for s in w["sessions"] if s["role"] in pe.QUALITY_ROLES):

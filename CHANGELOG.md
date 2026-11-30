@@ -975,10 +975,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     changes.
   - A triathlon's race session had `minutes` null and `km` the sum of its legs; a B race `km` 0.0, `minutes`
     null and, in a run plan, no `sport` (a bike B race read as a 0 km run, while the load model counted its
-    minutes). A B race now has its sport, the minutes the load model counts and `km` null; a triathlon's race
+    minutes). A B race now has its sport when it is not a run (a run B race has none, as every run session),
+    the minutes the load model counts and `km` null; a triathlon's race
     the event's minutes and `km` null; a run race without a race pace the goal's or the realistic time's
-    minutes. G1, G7 and G16 change in their B race session, G13-G16 in the triathlon's race (and their
-    `content_hash`).
+    minutes. G1, G7 and G16 change in their B race session (G7's run B race in `minutes` and `km` only),
+    G13-G16 in the triathlon's race (and their `content_hash`).
   - `race.marathon_pace` was answered for a 5K, a 10K and a custom race too, beside `race_pace`. A marathon and
     a half answer `marathon_pace`, every other distance `race_pace` only (G6, G7 and G8 lose `marathon_pace`).
   - A swim race in a 25 yd plan read "1640 yd race" (its distance in pool yards). The race step is in metres, its

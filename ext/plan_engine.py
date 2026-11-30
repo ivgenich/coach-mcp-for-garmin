@@ -3423,9 +3423,9 @@ def race_sessions_json(week_list: List[Dict[str, Any]], weeks: Sequence[Week], i
                        a_km: Any = ...) -> None:
     """The race sessions of an answer's weeks, with the numbers the plan knows (app test 8a: a triathlon's race
     had minutes null and km the sum of its legs; a B race km 0.0, minutes null and, in a run plan, no sport, so
-    a bike B race read as a 0 km run, while the load model counts its minutes). A B race: its sport (its kind's,
-    "tri" for a triathlon), the minutes the load model counts (b_race_minutes) and km null (no distance is
-    planned). The A race: a_minutes when its own steps give none (a triathlon's event, a run's goal or
+    a bike B race read as a 0 km run, while the load model counts its minutes). A B race: its sport when it is
+    not a run (its kind's, "tri" for a triathlon), the minutes the load model counts (b_race_minutes) and km
+    null (no distance is planned). The A race: a_minutes when its own steps give none (a triathlon's event, a run's goal or
     prediction), and a_km when given (a triathlon: null, its legs are in the structure). The days a rebuilt
     plan keeps as stored are left as they are."""
     raw = {s.key for w in weeks for s in w.sessions if s.raw is not None}
@@ -3436,8 +3436,14 @@ def race_sessions_json(week_list: List[Dict[str, Any]], weeks: Sequence[Week], i
                 continue
             if sj.get("role") == "b_race" and sj.get("date") in b_of:
                 b = b_of[sj["date"]]
-                sj.update(km=None, minutes=int(round(b_race_minutes(b, model, rules))),
-                          sport=plan_sports.B_RACE_KIND_SPORT.get(b.kind, "run"))
+                sj.update(km=None, minutes=int(round(b_race_minutes(b, model, rules))))
+                # its sport only when it is not a run, as every session's (a run B race keeps the bytes of a run
+                # plan, which has no sport anywhere)
+                sport = plan_sports.B_RACE_KIND_SPORT.get(b.kind, "run")
+                if sport != "run":
+                    sj["sport"] = sport
+                else:
+                    sj.pop("sport", None)
             elif sj.get("role") == "race":
                 if sj.get("minutes") is None and a_minutes:
                     sj["minutes"] = int(round(float(a_minutes)))

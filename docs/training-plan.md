@@ -950,8 +950,8 @@ around (`b_race_other_sport`).
   run goes Friday and the long ride Sunday, not Saturday).
 - **One B race session.** The answer has one session per B race (key slot `-b`, role `b_race`, its kind as the
   structure), `b_races` with each window, and `acwr.b_races` with its minutes and load.
-- **Race sessions carry their numbers** (every plan type). A B race session has its `sport` (its kind's: `run`,
-  `bike`, `swim`, or `tri` for a triathlon kind), `minutes` as the load model counts them (`acwr.b_races`, or
+- **Race sessions carry their numbers** (every plan type). A B race session has its `sport` when it is not a run
+  (its kind's: `bike`, `swim`, or `tri` for a triathlon kind; a run B race has none, as every run session), `minutes` as the load model counts them (`acwr.b_races`, or
   the kind's default without a load model) and `km` null (no distance is planned). A triathlon's race session
   has the event's `minutes` (`race.event_minutes`) and `km` null (its legs are in its `structure`); a run race
   whose race step has no pace gets the goal's minutes, else those of the time a plan without a goal paces from.
