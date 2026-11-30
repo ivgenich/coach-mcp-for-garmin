@@ -1,14 +1,19 @@
-"""Paraphrases of template requests by a local open 7-8B instruct model (lab/README.md step 2.3, second source),
-in the notebook. The model only rewords; the label stays the template row's, so a paraphrase is kept only when
+"""Paraphrases of template requests by a local open instruct model (lab/README.md step 2.3, second source), in
+the notebook. The model only rewords; the label stays the template row's, so a paraphrase is kept only when
 keeps_facts() finds the same facts in it (every number, weekday, month and relative-date word; for a Hebrew
 translation every number and at least some Hebrew).
 
-  python lab/cloud/paraphrase.py --model <paraphrase model id> --data lab/data --n 1000 \
-      [--he-share 0.3] [--four-bit] [--out lab/data/train_para.jsonl]
+  python lab/cloud/paraphrase.py --model Qwen/Qwen3-4B-Instruct-2507 --data lab/data --n 3000 \
+      [--he-share 0.3] [--batch 16] [--four-bit] [--out lab/data/train_para.jsonl]
 
 Writes train.jsonl's rows plus the kept paraphrases (new ids "<id>-p", meta.source "paraphrase"), for
 train_sft.py --train-file train_para.jsonl. Only train rows are paraphrased: val and test keep the templates
 (plus the owner's real requests for the real-wording score). Claude's output is never used here.
+
+The model (lab/README.md "Models"): Qwen3-4B-Instruct-2507 (Apache 2.0, 8 GB in bf16/fp16, no 4-bit needed on a
+16 GB GPU), or Qwen3-8B (Apache 2.0, 16 GB; --four-bit on a 16 GB GPU). Sampling follows the Qwen3 cards'
+non-thinking settings (temperature 0.7, top_p 0.8, top_k 20); enable_thinking=False goes to the chat template
+(common.CHAT_TEMPLATE_KWARGS), so Qwen3-8B answers without a <think> block.
 """
 
 from __future__ import annotations
@@ -89,15 +94,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--model", required=True)
     ap.add_argument("--data", default=os.path.join(common.LAB, "data"))
-    ap.add_argument("--n", type=int, default=1000)
+    ap.add_argument("--n", type=int, default=3000)
     ap.add_argument("--he-share", type=float, default=0.3)
     ap.add_argument("--four-bit", action="store_true")
-    ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--out", default="")
     args = ap.parse_args(argv)
     rows = common.read_jsonl(os.path.join(args.data, "train.jsonl"))
     model, tok = common.load_model(args.model, four_bit=args.four_bit)
-    generate = common.make_generate(model, tok, max_new_tokens=160, temperature=0.8)
+    generate = common.make_generate(model, tok, max_new_tokens=160, temperature=0.7, top_p=0.8, top_k=20)
     new = paraphrase_rows(rows, generate, args.n, args.he_share, batch=args.batch)
     out = args.out or os.path.join(args.data, "train_para.jsonl")
     common.write_jsonl(out, list(rows) + new)

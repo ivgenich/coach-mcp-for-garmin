@@ -28,18 +28,21 @@ comparison.
 | Data: plan variations, edits, template requests, negatives | Mac, `python3 lab/build_dataset.py` (stdlib) | $0 |
 | Agent environment and agent evals (oracle, naive, Claude) | Mac, `lab/agent/` (stdlib); Claude through Claude Code | $0 |
 | Bundle for the notebook | Mac, `python3 lab/make_bundle.py` (stdlib) | $0 |
-| Paraphrases (local open 7-8B model, 4-bit) | notebook | $0 |
+| Paraphrases (local open model, Qwen3-4B-Instruct-2507) | notebook | $0 |
 | SFT with LoRA (TRL `SFTTrainer` + PEFT) | notebook | $0 |
-| RL with GRPO (TRL `GRPOTrainer`, engine reward) | notebook | $0 on Kaggle/Colab; RunPod fallback ~$0.3-0.7/h |
+| RL with GRPO (TRL `GRPOTrainer`, engine reward) | notebook | $0 on Kaggle/Colab; RunPod fallback ~$0.4-0.7/h |
 | Small model's evals (single step + agent) | notebook | $0 |
 | MLflow | a local file store (`mlruns/`) inside the notebook, downloaded with the results | $0 |
 | Serving | the notebook, for the evals; local serving on the Mac is optional and later (needs installs) | $0 |
 
-**The notebook** (`lab/cloud/lab_pipeline.ipynb`): first choice **Kaggle** (a weekly free GPU quota; T4 x2 or
-P100; GPU needs a phone-verified account), or **Google Colab free** (T4). Fallback: **RunPod Community Cloud**, a
-24 GB GPU at about $0.3-0.7 an hour (check the console): **load $10 at most, auto-recharge off, terminate the pod
-after each run** (a stopped pod still bills its disk). Runs stay short: a 0.5-1.5B model, LoRA, 4 attempts per
-request, ~150 GRPO steps, a checkpoint every 50 steps.
+**The notebook** (`lab/cloud/lab_pipeline.ipynb`): first choice **Kaggle** (a weekly free GPU quota of about
+30 h; pick **T4 x2**, not P100, which newer torch builds no longer run; GPU needs a phone-verified account), or
+**Google Colab free** (T4). Fallback: **RunPod Community Cloud**, a 24 GB GPU (RTX 4090, A5000, 3090, L4) at
+about $0.4-0.7 an hour: **load $10 at most, auto-recharge off, terminate the pod after each run** (a stopped pod
+still bills its disk). The notebook runs a ~10-minute **smoke test** of every stage first, then the full run:
+about 3.5-4.5 h on an RTX 4090, 5.5-8.5 h on an A5000/3090/L4 (**~$1.5-6** on RunPod), ~6 h on a Kaggle T4
+with smaller settings. Per-stage times are in the notebook's first cell (estimates, not measured; the run
+writes the real ones to `reports/run_info.json`).
 
 ## The task
 
@@ -102,8 +105,9 @@ The answer first, then the words, so every label is right by construction.
    - **Templates** (`lab/phrasing.py`): 1-3 requests per edit list, absolute dates ("Wed 8 Dec") and relative
      ones when unambiguous ("tomorrow", "Thursday", "next Tuesday", "the 8th", "next week", "W5"); a small
      Hebrew bank (lang `he`, ~10%).
-   - **A local open 7-8B model** rewords train requests in the notebook (`lab/cloud/paraphrase.py`); a
-     paraphrase is kept only when every number, weekday, month and relative-date word survives.
+   - **A local open model** (Qwen3-4B-Instruct-2507, see Models) rewords ~2.7k English train requests in the
+     notebook, ~30% of them into Hebrew (`lab/cloud/paraphrase.py`); a paraphrase is kept only when every
+     number, weekday, month and relative-date word survives.
    - **Your own:** 50-100 real requests (see Owner steps).
 4. **Negatives** (~15%): longer long run, longer easy run, higher week, a move onto a rest day or into another
    week, an extra or harder session, dropping a race; expected `[]`. Each one's implied edit is checked: the
@@ -126,13 +130,16 @@ restrict it); Claude appears only as a baseline.
   for the agent, `lab/agent/run.py start/act` lets Claude Code play each episode with the same tools.
 
 ### 4. SFT with LoRA (notebook): `lab/cloud/train_sft.py`
-TRL `SFTTrainer` + PEFT LoRA (r 16, all linear layers), 1-3 epochs, loss on the answer only; saves the adapter
-and a merged model. Stop when validation reward stops improving.
+TRL `SFTTrainer` + PEFT LoRA (r 16, all linear layers), 2 epochs on a 24 GB GPU (1 on a T4), effective batch 16,
+loss on the answer only (conversational prompt-completion data); saves the adapter and a merged model. Stop
+when validation reward stops improving.
 
 ### 5. RL with GRPO (notebook): `lab/cloud/train_grpo.py`
-TRL `GRPOTrainer` from the SFT model, `reward_funcs` = `lab/reward.py` through `lab/cloud/common.py`. Short:
-800 train rows, 4 generations per prompt, ~150 steps, checkpoints every 50 (`--resume` after a session ends).
-Watch for reward hacking: always `[]` earns only ~15%.
+TRL `GRPOTrainer` from the SFT model (a new LoRA on the merged SFT model), `reward_funcs` = `lab/reward.py`
+through `lab/cloud/common.py`. On a 24 GB GPU: 1200 train rows, 8 attempts per request, 300 steps of 32
+completions; on a T4: 600 rows, 4 attempts, 150 steps of 16. No KL term (`beta` 0, TRL's default), LoRA
+learning rate 1e-5, checkpoints every 50 steps (`--resume` after a session ends). Watch for reward hacking:
+always `[]` earns only ~15%.
 
 ### 6. Evaluation: `lab/evaluate.py` (Mac or notebook)
 Mean reward, exact effect, engine-accepted rate, parse failures, refusal accuracy and false refusals,
@@ -165,24 +172,49 @@ The small model runs in the notebook for its evals. Serving it on the Mac (llama
 later: it needs the owner's approval for installs. A cloud endpoint only as an optional short demo, deleted
 right after.
 
-## Models (the owner picks; names not checked)
+## Models (checked on the Hugging Face model cards, 2026-11-30)
 
-These could not be checked against current releases (no network in the session that wrote this): pick the
-newest model that meets the criteria when starting.
+**Student (the model we train): `Qwen/Qwen3-1.7B`.** Apache 2.0, not gated. 1.7B parameters (2.03B with the
+tied embeddings, 1.4B without), a 4.1 GB download (bf16 safetensors), a 32k context (our prompts are ~1.2-1.6k
+tokens), the standard `Qwen3ForCausalLM` architecture (plain transformers + PEFT LoRA + TRL, the family TRL's own
+docs use). Strong at JSON and tool calling for its size, and Hebrew is on Qwen3's list of 119 languages. It is a
+hybrid thinking model: every chat-template call passes `enable_thinking=False` (`lab/cloud/common.py`
+`CHAT_TEMPLATE_KWARGS`: the SFT rows, `GRPOConfig.chat_template_kwargs` and generation), so it answers with the
+JSON and no `<think>` block. Slightly above the 0.5-1.5B range; the times and costs above are for it.
 
-- **Student, 0.5-1.5B instruct:** a licence that allows fine-tuning and sharing adapters (Apache 2.0 or MIT
-  preferred); a chat template; good at instruction following and JSON; a 4k+ context (prompts are ~1.2k
-  tokens); Hebrew support if Hebrew stays in scope. Example families: Qwen2.5 / Qwen3 small instruct models,
-  Llama 3.2 1B Instruct (community licence), Gemma 3 1B (Gemma terms), SmolLM2 1.7B (weak in Hebrew). Download
-  in the notebook: about 1-3.5 GB.
-- **Paraphraser, 7-8B instruct** (loaded in 4-bit, ~5 GB of GPU memory): a licence that allows training other
-  models on its outputs; good English and Hebrew. Example families: Qwen2.5 7B Instruct (Apache 2.0), Llama 3.1
-  8B Instruct (check its terms on outputs), Mistral 7B Instruct (weak in Hebrew). Download in the notebook:
-  about 15 GB.
+**Fallback: `Qwen/Qwen2.5-1.5B-Instruct`.** Apache 2.0, not gated, 1.54B parameters, a 3.1 GB download, 32k
+context, no thinking mode (nothing to switch off), 2 KV heads (a smaller generation cache, so GRPO is a little
+faster). Weaker Hebrew (its card names 29+ languages without listing Hebrew) and older (2024). Switch to it if
+the smoke run shows template trouble or runs out of memory on a T4: change `STUDENT_MODEL` in the settings cell.
+
+Not picked: `Qwen/Qwen3.5-0.8B` (Apache 2.0, newest, 1.7 GB) is a vision-language model with Gated DeltaNet
+linear-attention layers, which need extra kernels to train at speed; too much risk for an untested pipeline.
+`google/gemma-4-E2B-it` is Apache 2.0 now but a multimodal ~5B-parameter model behind its "E2B" name. Llama 3.2
+1B is gated under a community licence; Gemma 3 1B uses the Gemma terms; Granite 4.0 1B (Apache 2.0) has no
+Hebrew; SmolLM2 1.7B is weak in Hebrew.
+
+**Paraphraser: `Qwen/Qwen3-4B-Instruct-2507`.** Apache 2.0, not gated, 4.0B parameters, an 8.0 GB download
+(bf16), loaded in bf16 (fp16 on a T4: 8 GB, no 4-bit needed), non-thinking only. Rewording a one-line request
+and translating it into everyday Hebrew is easy for a 4B model, and the filter drops any paraphrase that loses a
+number, weekday or date word, so the 4B model is good enough: it halves the download and the paraphrase time
+against a 7-8B model. **7-8B option: `Qwen/Qwen3-8B`** (Apache 2.0, 8.2B parameters, a 16.4 GB download;
+`PARAPHRASE_4BIT = True` on a 16 GB GPU, bf16 on 24 GB; the same `enable_thinking=False` switch applies).
+
+**Training another model on its outputs is allowed:** Qwen3's dense models are released under the plain Apache
+License 2.0, which has no clause about outputs at all (unlike the Llama or Gemma terms). Its grant, section 2:
+"each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free,
+irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform,
+sublicense, and distribute the Work and such Derivative Works in Source or Object form." Section 4 only asks
+that redistributed copies of the Work keep the licence and notices; the paraphrases are not the Work.
+
+**Library versions:** TRL 1.19.0, transformers 5.24.1, PEFT 0.22.0, accelerate 1.16.0, datasets 5.2.0,
+bitsandbytes 0.50.2, mlflow 3.18.0, pinned in `lab/cloud/requirements-notebook.txt` (checked against their
+docs, not run; they need Python 3.11+ and torch 2.6+, which Kaggle, Colab and RunPod's PyTorch templates have).
 
 ## Totals
 
-- **Money:** $0-20; expected about $5-10 if RunPod is used, $0 on Kaggle or Colab.
+- **Money:** $0-10; about $1.5-6 for one full run on RunPod (plus ~$0.2 for the smoke run), $0 on Kaggle or
+  Colab.
 - **Claude active time:** about 3-5 hours.
 - **Machine time:** about 15-30 hours (notebook runs, data builds, evals).
 - **Owner:** about 1-2 days: approvals, the real requests, running the notebook, reviewing results.
@@ -192,19 +224,26 @@ newest model that meets the criteria when starting.
 
 ## Owner steps
 
-1. **Approve the downloads and installs inside the cloud runtime** (nothing on the Mac): the packages in
+1. **Approve the downloads and installs inside the cloud runtime** (nothing on the Mac): the pinned packages in
    `lab/cloud/requirements-notebook.txt` (transformers, trl, peft, accelerate, datasets, bitsandbytes, mlflow;
-   torch comes with Kaggle and Colab) and the two models (see Models).
+   torch comes with the runtime) and the two models, `Qwen/Qwen3-1.7B` (4.1 GB) and
+   `Qwen/Qwen3-4B-Instruct-2507` (8.0 GB); both Apache 2.0 and not gated, so no Hugging Face token is needed.
 2. **Real-wording test set:** `lab/testsets/persona_requests.jsonl` holds 89 requests written by AI to read
    like real athletes (`"source": "ai_persona"`, engine-checked by `lab/testsets/check_testset.py`). Optional:
    add requests in your own words as `lab/testsets/real_requests.jsonl` (same fields, `"source": "real"`,
    against G5 or G7: `python3 lab/plan_cases.py G5` prints the plan); they are scored in their own column.
+   Not wired into the notebook yet: `make_bundle.py` leaves `lab/testsets/` out, and `evaluate.py` reads only
+   the generated splits, so for now these sets are scored on the Mac (Claude baseline) only.
 3. **Create a Kaggle account** (phone verification is needed for GPU), or load $10 on RunPod with
    auto-recharge off.
 4. On the Mac: `python3 lab/build_dataset.py`, `python3 lab/agent/run.py episodes`, `python3 lab/make_bundle.py`;
-   **upload `lab/dist/lab_bundle.zip`** (a Kaggle dataset, or Colab / RunPod upload).
-5. **Run the notebook** `lab/cloud/lab_pipeline.ipynb` (fill in the two model ids first).
-6. **Download `results.zip`** (on RunPod: then terminate the pod).
+   **upload `lab/dist/lab_bundle.zip`** (a Kaggle dataset, or Colab `/content`, or RunPod `/workspace`).
+5. **Run the notebook** `lab/cloud/lab_pipeline.ipynb` top to bottom (Kaggle: Save Version -> Save & Run All).
+   The model ids are already filled in. The ~10-minute smoke run goes first and stops the notebook on any
+   error; if it fails on the student model, set `STUDENT_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"` and run again.
+6. **Download `results.zip`** (on RunPod: then terminate the pod). Optional: copy `runs/train_para.jsonl` from it
+   into `lab/data/` before the next `make_bundle.py`, and the next run can skip paraphrasing
+   (`RUN_PARAPHRASE = False`).
 
 ## Layout
 
@@ -230,7 +269,7 @@ lab/
 
 ## Open questions
 
-1. Student and paraphrase models: which current ones (check the licences)?
+1. ~~Student and paraphrase models~~: picked, see Models (Qwen3-1.7B, Qwen3-4B-Instruct-2507).
 2. Hebrew: keep the small Hebrew share from the start, or English first?
 3. Commit the real requests to the repo?
 4. Keep `lab/` in this repo, or move it to a separate repo for the portfolio?

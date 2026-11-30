@@ -67,6 +67,7 @@ class Cloud(unittest.TestCase):
         sft = common.sft_records(self.rows[:2])
         self.assertEqual([m["role"] for m in sft[0]["prompt"]], ["system", "user"])
         self.assertEqual(json.loads(sft[0]["completion"][0]["content"]), self.rows[0]["expected"])
+        self.assertEqual(sft[0]["chat_template_kwargs"], {"enable_thinking": False})   # Qwen3: no <think> block
         g = common.grpo_records(self.rows[:2])
         self.assertEqual(set(g[0]), {"prompt", "case_id", "expected_json"})
 
@@ -89,6 +90,17 @@ class Cloud(unittest.TestCase):
                 self.assertEqual(train_grpo.main(["--model", "m", "--data", data, "--rows", "12", "--dry-run"]), 0)
         self.assertIn('"train_rows": 24', out.getvalue())
         self.assertNotIn("torch", sys.modules)
+
+    def test_grpo_batch_must_be_a_multiple_of_the_generations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = write_tiny(tmp)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(train_grpo.main(["--model", "m", "--data", data, "--batch", "3", "--grad-accum", "1",
+                                                  "--num-generations", "4", "--dry-run"]), 2)
+
+    def test_train_file_is_a_name_in_data_or_a_path(self):
+        self.assertEqual(train_sft.train_path("lab/data", "train.jsonl"), os.path.join("lab/data", "train.jsonl"))
+        self.assertEqual(train_sft.train_path("lab/data", "runs/train_para.jsonl"), "runs/train_para.jsonl")
 
     def test_paraphrase_filter(self):
         orig = "Move the easy run on Tuesday 7 December to the 9th. Keep next week under 40 km."
