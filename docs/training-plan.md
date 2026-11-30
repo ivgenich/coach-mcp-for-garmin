@@ -982,7 +982,8 @@ rest_days` (a list not given says the default it fell back to).
   and G16 in its peak. A triathlon whose brick run never reaches its peak (45 or 30) says so: `brick_held`, with
   its brick weeks and how the brick run grows ("the brick run reaches 40 min, not the 45 min of a 70.3's peak:
   the plan has 6 build and 1 peak week(s) with a brick ..."), and "the plan has no brick" when none fits. Its km
-  come from the easy pace. A brick run counts toward the load, but not toward the run's weekly km (its target and the growth chain
+  come from the easy pace, and its structure reads in minutes ("45 min easy at ..."; before, "2700 s easy").
+  A brick run counts toward the load, but not toward the run's weekly km (its target and the growth chain
   stay the run's own). A week whose long ride is not a long ride after all (rule 7 made it an easy ride after a
   B race, warning `b_race_capped`) has no brick.
 - **The race** is one session (`sport` `tri`, role race) on the race date, its structure the legs (`triathlon:

@@ -146,6 +146,19 @@ def pr_amount(s, sport):
     return float((s.get("km") if sport == "run" else s.get("m")) or 0.0)
 
 
+class BrickStructureText(unittest.TestCase):
+    """C13: a brick run's structure read "2700 s easy at ..."; whole minutes of 10 or more are said in minutes."""
+
+    def test_time_steps_read_in_minutes(self):
+        paces = pe.Paces(None, None, pe.RULES)
+        brick = pe.Session("20271211-brick", D(2027, 12, 11), "easy", pe.Meters(0.0),
+                           (pe.Step("interval", "time", 2700.0, "easy"),), sport="run")
+        self.assertEqual(pe.structure_text(brick, paces), "45 min easy")
+        strides = pe.Session("x", D(2027, 12, 11), "strides", pe.Meters(0.0),
+                             (pe.Step("interval", "time", 20.0, "strides"),), sport="run")
+        self.assertEqual(pe.structure_text(strides, paces), "20 s strides")
+
+
 class LongSaid(unittest.TestCase):
     """long_said fails a normal or deload week whose long session is gone with no warning, and passes it once a
     warning dated in the week says why."""

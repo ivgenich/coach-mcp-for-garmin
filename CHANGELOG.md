@@ -202,6 +202,8 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- A brick run's structure was given in seconds ("2700 s easy at ..."); a time step of whole minutes, 10 or more,
+  now reads in minutes ("45 min easy at ..."). Goldens G13-G16 change only in that text.
 - A deload week could place more than the normal week before it (L1): a swim deload with more free swim days than
   its capped week swam more (418 of 4000 fuzz plans), and a ride or run deload scaled a target the week before
   never reached. Every sport's deload target is now held one rounding step under the week before as placed (its

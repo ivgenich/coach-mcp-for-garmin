@@ -5697,8 +5697,10 @@ def structure_text(s: Session, paces: Paces) -> str:
     def one(st: Step) -> str:
         if st.kind == "repeat":
             return f"{st.times} x (" + ", ".join(one(c) for c in st.children) + ")"
+        # C13: a time step of whole minutes, 10 min or more (a brick run's 45 min), in minutes, not seconds
         size = f"{km(st.value)} km" if st.end == "distance" and st.value >= 1000 else (
-            f"{int(st.value)} m" if st.end == "distance" else f"{int(st.value)} s")
+            f"{int(st.value)} m" if st.end == "distance" else
+            f"{int(st.value) // 60} min" if st.value >= 600 and int(st.value) % 60 == 0 else f"{int(st.value)} s")
         band = paces.mp_label if st.band == "mp" else st.band
         what = {"warmup": "warm-up", "cooldown": "cool-down", "recovery": "jog"}.get(st.kind, band or "run")
         pace = band_text(paces.band(st.band))

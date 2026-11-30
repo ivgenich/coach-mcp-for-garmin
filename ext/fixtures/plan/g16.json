@@ -99,7 +99,7 @@
     ]
    }
   ],
-  "content_hash": "78f803aaf77e85a6c28931363c19152c35901bf0eb419160cbccb926c6cc0bea",
+  "content_hash": "62919cecf3f4fdf1c71f8402d274d1f4fced72572610b9bc357f39f80199dce1",
   "feasibility": {
    "checks": [
     {
@@ -4220,7 +4220,7 @@
         "type": "interval"
        }
       ],
-      "structure": "900 s easy at 6:15-7:09/km",
+      "structure": "15 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -4801,7 +4801,7 @@
         "type": "interval"
        }
       ],
-      "structure": "1200 s easy at 6:15-7:09/km",
+      "structure": "20 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -5120,7 +5120,7 @@
         "type": "interval"
        }
       ],
-      "structure": "1500 s easy at 6:15-7:09/km",
+      "structure": "25 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -5458,7 +5458,7 @@
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "30 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -6086,7 +6086,7 @@
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "30 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -6467,7 +6467,7 @@
         "type": "interval"
        }
       ],
-      "structure": "2100 s easy at 6:15-7:09/km",
+      "structure": "35 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -6746,7 +6746,7 @@
         "type": "interval"
        }
       ],
-      "structure": "2100 s easy at 6:15-7:09/km",
+      "structure": "35 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -7150,7 +7150,7 @@
         "type": "interval"
        }
       ],
-      "structure": "2400 s easy at 6:15-7:09/km",
+      "structure": "40 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -8185,7 +8185,7 @@
         "type": "interval"
        }
       ],
-      "structure": "2400 s easy at 6:15-7:09/km",
+      "structure": "40 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -8589,7 +8589,7 @@
         "type": "interval"
        }
       ],
-      "structure": "2700 s easy at 6:15-7:09/km",
+      "structure": "45 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -8951,7 +8951,7 @@
         "type": "interval"
        }
       ],
-      "structure": "2700 s easy at 6:15-7:09/km",
+      "structure": "45 min easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
