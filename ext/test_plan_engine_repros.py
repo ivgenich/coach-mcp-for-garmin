@@ -756,12 +756,14 @@ class FloorKeepsTheWeekItsRunDaysHold(unittest.TestCase):
 
 class QualityToStridesAfterTheCap(unittest.TestCase):
     def test_a_strides_run_the_cap_dropped_is_not_named(self):
-        # review fuzz 1:21: the taper week's strides run (Q1's place) is dropped by the ACWR cap
+        # review fuzz 1:21: the taper week's strides run (Q1's place) is dropped by the ACWR cap. The second B race
+        # was a bike race; since rule 7 holds no long run before a B race without a run (1.2.0), the cap no longer
+        # drops the strides run there, so an olympic triathlon B race (it has a run) keeps the case
         snap = _snap(D(2026, 12, 2), (19.4, 24.0, 18.0, 17.8, 18.1, 19.2, 22.6, 18.8), 4.9, lt=3.6,
                      predictions=(("5k", 1438), ("half", 6383)), runs=4, loads={})
         trip = tuple(D(2026, 12, 20) + dt.timedelta(days=k) for k in range(7))
         inp = pe.PlanInputs(race_date=D(2027, 3, 13), race_distance="10k",
-                            b_races=(pe.BRace(D(2027, 1, 13), "tri_sprint"), pe.BRace(D(2027, 2, 28), "bike")),
+                            b_races=(pe.BRace(D(2027, 1, 13), "tri_sprint"), pe.BRace(D(2027, 2, 28), "tri_olympic")),
                             run_days=(0, 1, 4, 5), rest_days=(2, 3, 6), long_run_day=4,
                             blocked_dates=(D(2026, 12, 7),) + trip + (D(2027, 1, 7), D(2027, 2, 16)))
         plan = pe.build_plan(inp, snap, what_if_runs=False)

@@ -1642,15 +1642,19 @@ class LoadCapInWeekZero(unittest.TestCase):
         self.assertIn("week 0: run easy 2026-11-26", cut["detail"])
 
     def test_a_week_zero_calendar_session_is_held(self):
-        # a 10 km/week runner with swims and a hard 90-min run of the calendar on Friday: nothing to cut, so held
+        # a 10 km/week runner with swims and a hard 90-min run of the calendar on Friday: nothing to cut. Week 0
+        # plans no session, so since the owner's second live test (F8) Friday and Saturday are acwr_unplanned (no
+        # planned session in their 7 days), the days from Monday on held (acwr_floor)
         snap = pm.sample_snapshot(D(2026, 11, 25), [10.0] * 8, [0.0] * 8, [1000.0] * 8, lt_pace_s=300, ftp_w=None,
                                   fixed=(pe.FixedSession(D(2026, 11, 27), "run", hard=True, minutes=90.0),))
         plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 5, 3), race_distance="10k", plan_sports=("run", "swim"),
                                            rest_days=(1, 4), run_days=(0, 2, 3, 5, 6), long_run_day=6,
                                            swim_days=(3, 5, 6), pool_length_m=50.0), snap, what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        unplanned = next(w for w in plan["warnings"] if w["id"] == "acwr_unplanned")
+        self.assertEqual(unplanned["dates"], ["2026-11-27", "2026-11-28"])
         held = next(w for w in plan["warnings"] if w["id"] == "acwr_floor")
-        self.assertIn("2026-11-27", held["dates"])
+        self.assertEqual(held["dates"][0], "2026-11-30")
 
 
 class RaceSportFeasibility(unittest.TestCase):

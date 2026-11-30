@@ -154,8 +154,39 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   time limit is 40 minutes.
 - The bike, swim and run planners share one weekly-volume chain (`plan_engine.assign_targets_for`) and a
   per-sport planner interface in `plan_multi`; plans of one sport are unchanged (G1-G12 byte for byte).
+- Rule 7 (owner decision): the hold on a long run 5-13 days before a B race (at most 0.70 x the peak long run
+  so far) now applies only to a B race that races a run, a `run` B race or a triathlon. A `bike` B race keeps
+  its other protections in the runs (no run on its day, only easy runs in its window, the hard-day spacing and
+  the first long run after it), and the long ride before it is still held. Before, a 10K with a bike B race
+  lost km from its long runs in the 5-13 days before the race. No golden plan has a bike B race, so G1-G16 do
+  not change.
+- Rule 1 of the swims (owner decision): the long swim is the week's longest swim. In a week with a long swim no
+  easy, technique or quality swim is longer than it; before, a swimmer whose recent swims were longer kept them
+  beside a shorter long swim (a fictional 1.5 km plan: 2400 m technique and threshold swims beside a 1600 m
+  long swim). What that holds back would go to another easy swim on a free swim day, but the week's split
+  already gives every free swim day a swim when its metres allow one of 1200 m, so it is never a whole swim:
+  those metres are not placed, and `volume_capped` says so with the numbers ("...; the other 1600 m are not
+  placed: no free swim day for another easy swim"), also within the rounding slack once they reach 100 m. This
+  costs metres where recent swims are much longer than the race's long swim allows (at most 1.1 x the race): in
+  the fuzz set, swims of 2-3 times a short race's long swim lose up to half their metres; the weeks after still
+  grow from the week's target. Weeks without a long swim keep their swims. The load cap no longer cuts a long
+  swim under the week's other swims or under 1500 m (the combined cap of a plan of several sports cut a reduced
+  week's 1500 m long swim to 900 m). G12 (week 1: technique and easy swims of 1554 m, for 1646 m, beside the
+  1600 m long swim; `volume_capped` with 200 m not placed), G15 (weeks 8 and 12: the technique swim 2100 m, for
+  2200 and 2300 m, with `volume_capped`) and G16 (`volume_capped` names the metres not placed in weeks 10, 11,
+  13 and 14, and now warns in weeks 5, 6, 7 and 9, where 100-200 m were left within the rounding slack; its
+  sessions do not change) change.
 
 ### Fixed
+
+- A plan of several sports whose week needed more 45-minute easy rides than it had days that leave the runs
+  room put the last ones on a run's day, and the runs lost that day's easy run: G15 warned "easy runs stop at
+  the easy cap" in 14 normal weeks. Such a week now rides fewer, longer easy rides (the same minutes, up to 90
+  min; not in a B race's window) on the days that leave the runs room, and each keeps the floor of the
+  45-minute rides it stands for, so the combined load cap cuts no more of the rides than before. G15 changes:
+  runs from 1195.4 to 1235.2 km (weeks 13-32 reach their targets; week 30, 37.0 to 43.8 km), rides from 12178
+  to 12233 min (the 5-minute split rounds less away), the 14 warnings gone; weeks 1 and 11 move a ride the
+  same way (the same totals). G13, G14 and G16 do not change.
 
 - Four running-plan edge cases where a cap or a blocked date could raise a day or a week, found by property
   tests; present since 1.1. The planned-ratio cap could raise a week's target (a blocked week's 100 m rounding
@@ -667,7 +698,7 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     were neither held nor warned about: they are the days the cap does not act on (no planned session in the 7
     days ending on them: the recorded load, the calendar's sessions or a B race over 1.3), and `acwr_floor` names only the days it acts on. A
     new warning `acwr_unplanned` names each such day with its ratio, in run, ride and swim plans (a plan of
-    several sports already held every such day). A swim or bike plan's `inputs` answered the run inputs it
+    several sports held every such day; since the owner's second live test it says `acwr_unplanned` too). A swim or bike plan's `inputs` answered the run inputs it
     never uses (`run_days`, `long_run_day`, `quality_per_week`, `max_long_km`, `long_share`): the answers of
     `plan_preview` and `plan_get` leave them out of a plan without runs (the stored version and
     `content_hash` keep them). `plan_assess` answered `vo2max` null without listing it in `missing`; it does
@@ -846,6 +877,35 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     (a sprint's small swim weeks keep their threshold sets). G12 changes in week 6 (12 x 50 yd intervals for 11
     x 100 yd threshold) and G16 in weeks 19 and 25 (8 and 9 x 50 m intervals for 7 and 8 x 100 m threshold);
     their week volumes and the other goldens do not change.
+  - `long_swim_day_not_a_swim_day` warned "the long-swim day (sun) is not a swim day" to an athlete who never
+    gave `long_swim_day` (Sunday is the default), as if they had set it. Only a `long_swim_day` given warns now;
+    the default Sunday off the swim days is the assumption `long_swim_day` ("no long_swim_day given, and the
+    default (sun) is not one of the swim days: the long swims go on another swim day"), in swim plans and in
+    plans of several sports. No golden plan changes.
+  - A 25 yd pool's sets are in yards, but their paces were per 100 m ("10 x (100 yd threshold at .../100 m)"),
+    while a yard-pool swimmer reads the clock per 100 yd. The structure and the Garmin workout's text now give a
+    yard pool's paces per 100 yd, and each paced step, the session and the race block carry `pace_100yd`
+    (`race_pace_100yd`) beside `pace_100m`. Metre pools keep per 100 m, and the m/s targets Garmin takes do not
+    change. G12 (a 25 yd pool with no threshold, so no paces) changes only in a `pace_100yd: null` on each swim
+    and its `content_hash`.
+  - `long_ride_shortened` in a sprint triathlon said "the 20 km bike leg takes about 44 min, so the long ride
+    needs at most 2 x that (89 min)" beside long rides of 100 min (G13), a cap the plan seemed to break. The
+    twice-the-leg bound limits the long ride's floor, not the long ride, which still takes its share of the
+    week. The text now says "the long ride's floor is at most 2 x that (89
+    min), not your longest ride; the long ride then takes its share of the week (100 min)". G13 changes only in
+    that text.
+  - A bike plan's `long_moved` always said "the long ride moved one day to keep hard days apart", also when the
+    long-ride day was blocked or held a ride on the Garmin calendar, and when the ride moved two days (the
+    run's had the same wording until the second live test). It now names the day it went to and the real
+    reason ("the long ride moved off its day to 2028-01-09: 2028-01-08 is blocked"; not open for a ride, in a B
+    race's window, too near the race, else the hard-day spacing). No golden plan changes.
+  - The combined load cap of a plan of several sports held every day over 1.3 it could not cut, also a day with
+    no planned session in its 7-day window (a 5K with swims whose first session came four days later), and said
+    `acwr_floor` "nothing left to cut (easy sessions at their floors, ...)", where a plan of one sport says
+    `acwr_unplanned`; nor did that text say that the combined cap never cuts a strides run (a run plan's cap
+    shortens one). Such a day is now `acwr_unplanned` (not in `acwr.held`, not counted by the `acwr_cap`
+    invariant), and `acwr_floor` names what the combined cap never cuts: a strides run, a quality swim and a
+    normal week's long session. No golden plan changes.
 
 ### Security
 

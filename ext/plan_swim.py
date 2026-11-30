@@ -134,6 +134,12 @@ class SwimSetup:
     def pool_units(self) -> float:
         return round(self.pool_length_m / self.unit_m, 2)
 
+    @property
+    def pace_per(self) -> str:
+        """The distance a pace is given per: "100 yd" in a yard pool (its sets are in yards, so the swimmer reads
+        the clock per 100 yd; owner's second live test F10), else "100 m"."""
+        return f"100 {self.unit}"
+
 
 def setup_of_ctx(ctx: pe.Context) -> SwimSetup:
     """A swim plan's SwimSetup (plan_engine.Context.swim)."""
@@ -143,17 +149,17 @@ def setup_of_ctx(ctx: pe.Context) -> SwimSetup:
     return setup
 
 
-def pace_text(speed: float) -> str:
-    """m/s -> "m:ss" per 100 m."""
-    seconds = int(round(100.0 / speed))
+def pace_text(speed: float, unit_m: float = 1.0) -> str:
+    """m/s -> "m:ss" per 100 m (per 100 yd with unit_m YARD_M)."""
+    seconds = int(round(100.0 * unit_m / speed))
     return f"{seconds // 60}:{seconds % 60:02d}"
 
 
-def band_text(band: Optional[Tuple[float, float]]) -> Optional[str]:
-    """(slow, fast) m/s -> "1:38-1:42" per 100 m (fast first)."""
+def band_text(band: Optional[Tuple[float, float]], unit_m: float = 1.0) -> Optional[str]:
+    """(slow, fast) m/s -> "1:38-1:42" per 100 m (per 100 yd with unit_m YARD_M; fast first)."""
     if band is None:
         return None
-    return f"{pace_text(band[1])}-{pace_text(band[0])}"
+    return f"{pace_text(band[1], unit_m)}-{pace_text(band[0], unit_m)}"
 
 
 def band(name: Optional[str], setup: SwimSetup, rules: Mapping[str, Any]) -> Optional[Tuple[float, float]]:
@@ -793,10 +799,19 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     capped = each > top + EPS
     withheld = 0.0
     windowed: List[str] = []   # the window days' swims held to their share of the capped full day's
+    spill = 0.0   # the metres the cap holds back (said by volume_capped)
+    free_left = False   # a swim day of the week left free
     if capped:   # a window day's swim keeps its share of the capped full day's (never under the shortest swim)
         held = {d: min(m, max(top * share[d], min(session_min, m))) for d, m in size.items()}
         withheld = math.fsum(max(0.0, min(m, wide) - held[d]) for d, m in size.items())
         windowed = [d.isoformat() for d in sorted(held) if held[d] < min(size[d], top) - EPS]
+        # rule 1 of the swims (owner decision for 1.2.0): the metres the week's long swim holds back would go to
+        # another easy swim on a free swim day. The split above already gives a swim to every free swim day the
+        # week's metres allow at session_min each (n_max), so a week that leaves a swim day free holds back less
+        # than one more swim (every held swim is at least session_min, top at least long_min_m): those metres
+        # are not placed, and volume_capped says so with their numbers, as when no swim day is free
+        spill = math.fsum(m - held[d] for d, m in size.items())
+        free_left = any(x not in plan for x in days)
         each, size = top, held
         dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + math.fsum(size.values()))
     placed_long = done_long or 0.0
@@ -832,9 +847,17 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     w.sessions.sort(key=lambda s: (s.date, s.key))
     got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost
     n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
-    if capped and got < float(sw.target) - 100.0 * max(1, n_got):   # short of the target beyond the rounding
-        why = ("the week's long swim, the long-swim cap or the longest recent swim" if withheld > 0 else
+    held_by_long = long_day is not None or done_long is not None
+    # short of the target beyond the rounding, or (rule 1) metres the week's long swim holds back that no free
+    # swim day took, a 100 m step or more: said with their numbers even within the rounding slack
+    if capped and (got < float(sw.target) - 100.0 * max(1, n_got) or (held_by_long and spill >= 100.0 - EPS)):
+        why = ("the week's long swim is its longest swim" if held_by_long else
                "the long-swim cap or the longest recent swim")
+        rest_why = ""
+        if held_by_long and spill > EPS:   # rule 1: the metres no free swim day took, with their numbers
+            rest_why = (f"; the other {int(round(spill))} m are not placed: " +
+                        (f"under the shortest swim ({int(session_min)} m)" if free_left else
+                         "no free swim day for another easy swim"))
         # owner's second live test F3: the metres the week swims, not with the blocked dates' share (`got`, which
         # the volume chain counts as placed, so a week said it ended at more metres than it swims); that share is
         # said on its own
@@ -846,7 +869,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
                                        + (f"; the blocked date(s) {', '.join(blocked)} take their share "
                                           f"({int(round(lost))} m)" if lost > EPS and blocked else "")
                                        + (f"; the easy swim(s) on {', '.join(windowed)}, in a B race's window, "
-                                          f"take their share of a full day's swim" if windowed else "")})
+                                          f"take their share of a full day's swim" if windowed else "")
+                                       + rest_why})
     sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
@@ -1074,6 +1098,10 @@ def _shorter(s: pe.Session, w: pe.Week, ctx: pe.Context, cut: float, long_ok: bo
         low = max(float(ctx.rules["acwr"]["min_keep_of_target"]) * built, float(sr["long_min_m"]))
         if w.kind == "normal":
             low = max(low, float(w.volumes[SPORT].long_ref))
+        # rule 1 of the swims: the long swim stays the week's longest swim (a cut of the window may leave the
+        # week's other swims outside it as they were)
+        low = max([low] + [float(x.distance) for x in w.sessions if x.sport == SPORT and x.counts
+                           and x is not s and x.role != "long"])
         new = build_session(s.date, "long", max(low, float(s.distance) - cut), ctx, key=s.key)
     elif s.role in QUALITY_SWIMS:
         easy = [st for st in s.steps if st.kind == "interval" and st.band == "easy"]
@@ -1377,11 +1405,12 @@ def easy_cap_m(ctx: pe.Context, longest: float = 0.0) -> float:
 
 def week_cap_m(ctx: pe.Context, long_m: float, longest: float = 0.0) -> float:
     """The longest easy, technique or quality swim of a week whose long swim's target is `long_m`: easy_cap_m, but
-    no longer than the week's long swim or the longest recent swim, whichever is longer (at least long_min_m). A
-    swimmer with no longer recent swim gets no other swim beyond the week's long swim, so the long swim's steps
-    (long_step_m a week) hold for every swim; a strong swimmer whose recent swims were longer keeps them (review
-    1.2.0 MS-5: a novice full-distance triathlete got a 4100 m threshold swim beside a 2800 m long swim)."""
-    floor = max(float(long_m), float(longest), float(swim_rules(ctx.rules)["long_min_m"]))
+    no longer than the week's long swim (at least long_min_m), so the long swim is the week's longest swim and its
+    steps (long_step_m a week) hold for every swim (review 1.2.0 MS-5: a novice full-distance triathlete got a
+    4100 m threshold swim beside a 2800 m long swim). Owner decision for 1.2.0 (rule 1 of the swims): a strong
+    swimmer whose recent swims were longer no longer keeps easy swims longer than the long swim (a 1.5 km plan
+    swam 2000 m easy beside a 1600 m long swim); fill_week moves what that holds back to a free swim day."""
+    floor = max(float(long_m), float(swim_rules(ctx.rules)["long_min_m"]))
     return min(easy_cap_m(ctx, longest), floor)
 
 
@@ -1506,9 +1535,14 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             f"under {int(sr['min_v0_m'])} m of swimming a week recently ({int(round(start.v0_raw))} m): the plan "
             f"starts at {int(sr['start_v0_m'])} m and grows by {int(sr['new_step_m'])} m a normal week")})
     if inputs.long_swim_day not in set(inputs.swim_days) - set(inputs.rest_days):
-        warnings.append({"id": "long_swim_day_not_a_swim_day", "dates": [], "detail": (
-            f"the long-swim day ({pe.WEEKDAYS[inputs.long_swim_day]}) is not a swim day: the long swims go on the "
-            f"nearest swim day")})
+        if inputs.long_swim_day != 6:   # given (Sunday is the default, which the inputs echo leaves out as well)
+            warnings.append({"id": "long_swim_day_not_a_swim_day", "dates": [], "detail": (
+                f"the long-swim day ({pe.WEEKDAYS[inputs.long_swim_day]}) is not a swim day: the long swims go on "
+                f"the nearest swim day")})
+        else:   # owner's second live test N8: a warning about a day the athlete never gave read as their mistake
+            assumptions.append({"id": "long_swim_day", "detail": (
+                "no long_swim_day given, and the default (sun) is not one of the swim days: the long swims go on "
+                "another swim day")})
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
     ctx.born = min(born, today) if born is not None else today
@@ -1611,6 +1645,8 @@ def step_json(st: pe.Step, setup: SwimSetup, rules: Mapping[str, Any]) -> Dict[s
     if b is not None:
         out["speed_mps"] = [b[0], b[1]]
         out["pace_100m"] = band_text(b)
+        if setup.yards:   # F10: a yard pool's swimmer reads the clock per 100 yd
+            out["pace_100yd"] = band_text(b, YARD_M)
     elif st.band and st.band not in ("easy",):
         out["target"] = st.band
     return out
@@ -1626,8 +1662,8 @@ def structure_text(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) ->
             return f"{int(st.value)} s rest"
         size = f"{int(round(st.value / setup.unit_m))} {unit}"
         what = {"warmup": "warm-up", "cooldown": "cool-down"}.get(st.kind, st.band or "swim")
-        pace = band_text(band(st.band, setup, rules))
-        return f"{size} {what}" + (f" at {pace}/100 m" if pace else "")
+        pace = band_text(band(st.band, setup, rules), setup.unit_m)
+        return f"{size} {what}" + (f" at {pace}/{setup.pace_per}" if pace else "")
     return ", ".join(one(st) for st in s.steps)
 
 
@@ -1649,6 +1685,8 @@ def session_json(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) -> D
         "rpe": swim_rules(rules)["rpe"].get(s.role),
         "pool": {"length": setup.pool_units, "unit": setup.unit},
     }
+    if setup.yards:   # F10: per 100 yd beside per 100 m
+        out["pace_100yd"] = band_text(band(main.band, setup, rules), YARD_M) if main is not None else None
     return out
 
 
@@ -1673,6 +1711,8 @@ def race_block(inputs: pe.PlanInputs, setup: Optional[SwimSetup] = None) -> Dict
                            "goal_time": pe.hms(inputs.goal_time_s) if inputs.goal_time_s else None}
     if inputs.goal_time_s:
         out["race_pace_100m"] = pace_text(float(inputs.race_m) / inputs.goal_time_s)
+        if setup is not None and setup.yards:
+            out["race_pace_100yd"] = pace_text(float(inputs.race_m) / inputs.goal_time_s, YARD_M)
     return out
 
 

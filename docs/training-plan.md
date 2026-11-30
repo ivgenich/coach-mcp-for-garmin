@@ -230,8 +230,12 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   20 min a week (so a rider whose longest ride is already past 0.45 of the week still builds toward the event),
   capped at 4 h for an event under
   100 km (or 3:30), 5 h under 150 km (or 5:30), else 6 h, and at `max_long_ride_min` (60 to 360) when given.
-  No long ride above 0.80 of the peak long ride in the last 14 days. On `long_ride_day` (default Saturday).
-  The event's part yields to one easy ride: when a long ride it raised leaves the week, beside its long and
+  No long ride above 0.80 of the peak long ride in the last 14 days. On `long_ride_day` (default Saturday);
+  one that moves off it warns `long_moved` with the day it went to and why, as the run's does ("the long ride
+  moved off its day to 2028-01-09: 2028-01-08 is blocked", "... is not open for a ride", "... is in a B race's
+  window", "... is under 3 days before the race", else "the long ride moved off its day (2028-01-15) to
+  2028-01-16 to keep hard days apart"; before the owner's second live test every move said "moved one day to
+  keep hard days apart"). The event's part yields to one easy ride: when a long ride it raised leaves the week, beside its long and
   quality rides, a leftover under 45 min with a ride day still free, the long ride is shortened so one easy ride
   fits (never under max(0.45 of the week, the longest ride of 8 weeks)); when that is under 45 min, or the week
   is a deload, taper or race week, the long ride goes and easy rides fill the week. Before the 1.2.0 release
@@ -315,7 +319,11 @@ byte for byte the same).
   of the chain are the rides' (above); a week whose swim days the week layout gives to other sessions warns
   `volume_capped`, and `growth_cap` checks the build-up as the rides' does. Each week's answer
   carries `sports.swim` (`unit`, `target`, `planned`, `long`); its `target_km` and `planned_km` stay 0.
-- **Long swim.** One continuous swim on `long_swim_day` (default Sunday; another swim day when it is not one).
+- **Long swim.** One continuous swim on `long_swim_day` (default Sunday; another swim day when it is not one:
+  a `long_swim_day` given that is not a swim day warns `long_swim_day_not_a_swim_day`, the default Sunday that
+  is not one is the assumption `long_swim_day`, "no long_swim_day given, and the default (sun) is not one of the
+  swim days: the long swims go on another swim day"; before the owner's second live test the default warned as
+  if the athlete had given it).
   In a normal week at most the larger of 0.40 x the week and the longest swim of the last 8 weeks, the last
   normal week's long swim + 400 m, the race distance x 1.1, 4200 m and `max_long_swim_m` (1500-4200); never under
   1500 m (a smaller week has none). Within 14 days of the race no long swim above 0.80 x the peak one (judged
@@ -330,11 +338,23 @@ byte for byte the same).
   week's metres are split evenly over its other swims (the long one at its target), but no easy, technique or
   quality swim is longer than the long-swim cap (the race distance x 1.1, 4200 m and `max_long_swim_m`) or the
   longest swim of the last 8 weeks, whichever is longer, and at least 1500 m, as easy runs stop at their limit.
-  In a week with a long swim, none is longer than that long swim either, unless the longest swim of the last 8
-  weeks was longer (at least 1500 m): a swimmer with no longer recent swim never gets an easy or quality swim
-  beyond the week's long swim, so the long swim's step (400 m a week) holds for every swim (1.2.0 re-review
-  MS-5: a new full-distance triathlete got a 4100 m threshold swim beside a 2800 m long swim); a strong swimmer
-  whose recent swims were longer keeps them. With few swim days (a plan of several sports, a blocked day) the
+  In a week with a long swim, none is longer than that long swim either (rule 1 of the swims, owner decision
+  for 1.2.0: the long swim is the week's longest swim), so the long swim's step (400 m a week) holds for every
+  swim (1.2.0 re-review MS-5: a new full-distance triathlete got a 4100 m threshold swim beside a 2800 m long
+  swim). Before the owner's decision a swimmer whose recent swims were longer kept them beside a shorter long
+  swim (a fictional 1.5 km plan: 2400 m technique and threshold swims beside a 1600 m long swim). What the long
+  swim holds back would go to another easy swim on a free swim day (one swim a day, at most two sessions a day,
+  not a rest day or in a B window, at least 1200 m), but the week's split already gives every free swim day a
+  swim as long as its metres allow one of 1200 m, so a week that leaves a swim day free always holds back less
+  than one more swim: those metres are not placed, and `volume_capped` says so with the numbers ("week 1: no swim
+  is longer than 1600 m (the week's long swim is its longest swim), so the week ends at 4800 of 6400 m (3
+  swims); the other 1600 m are not placed: no free swim day for another easy swim", or "...: under the shortest
+  swim (1200 m)"), also within the rounding slack once they reach 100 m. It costs a swimmer whose recent swims
+  are much longer than the race's long swim (at most 1.1 x the race) real metres; the weeks after still grow from
+  the week's target (what the long swim holds back counts as placed for them). Weeks with no long swim (week 0,
+  most deloads, a sprint's weeks) keep their swims' sizes. The load cap never cuts the long swim under the
+  week's other swims nor under 1500 m, in a swim plan and in the combined cap of a plan of several sports (which
+  cut a reduced week's 1500 m long swim to 900 m beside 1200-1500 m swims). With few swim days (a plan of several sports, a blocked day) the
   rest is not placed, and the week ends below its target (warning `volume_capped`; its quality swims' dose caps
   are then shares of the metres it holds), instead of one easy swim of up to three times the long swim; what
   only the week's long swim holds back still counts as placed for the weeks after (as a blocked day's share
@@ -385,7 +405,10 @@ byte for byte the same).
   sun (one hard session a day); give swim_days with more days, or other rest_days, for a long swim"; with more,
   what the layout put on the swim days. Before the owner's second live test it blamed a hard swim, a blocked
   date or a B window the week did not have. Paces are given per 100 m (`pace_100m`, `/100 m` in the
-  structure) in every pool. The rest of this week (week 0) has easy swims only, on its open swim days: each the
+  structure) in a metre pool. In a 25 yd pool, whose sets are in yards, the structure and the Garmin workout's
+  text give them per 100 yd (`/100 yd`), and each paced step, the session and the race block carry `pace_100yd`
+  (`race_pace_100yd`) beside `pace_100m`; the m/s targets Garmin takes are the same. Before the owner's second
+  live test a yard pool's sets read "10 x (100 yd threshold at .../100 m)". The rest of this week (week 0) has easy swims only, on its open swim days: each the
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
   start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
   the whole week's metres used to go into one easy swim the day after today, and its load broke the cap.
@@ -450,7 +473,11 @@ a swim B race, which shapes no run, read as the swim race's). The rides' do too,
 several sports: the long ride's hold ("held at 125 min, 8 days before the olympic triathlon B race on
 2028-04-23", "the first long ride after the ..."), a long ride too soon after a B race and the
 window's 60 min easy rides each name the race and its date. The values are conservative defaults: a B race's input has no duration, so the recovery follows the kind's usual
-length. The long session 5-13 days before any B race is at most 0.70 x the peak long session so far (rule 7).
+length. The long session 5-13 days before a B race is at most 0.70 x the peak long session so far (rule 7): the
+long ride before any B race the rides are planned around, the long run only before a B race that races a run (a
+`run` B race or a triathlon). A `bike` B race holds no long run before it (owner decision for 1.2.0: the hold
+protects the legs for a race's run); its other protections stay: no run on its day, only easy runs (and strides
+on the mini-taper days) in its window, the hard-day spacing and the first long run after it.
 The numbers of the kinds added in 1.2 are in `RULES` `b_recovery_days`, `b_race` and `b_race_v4` (their minutes
 are kept out of `acwr.b_race_minutes`, so every plan's `acwr.rules` echo stays as it was).
 
@@ -610,7 +637,11 @@ rest_days` (a list not given says the default it fell back to).
   (`tri_long_ride_of_leg`: a sprint's 20 km leg about 1.5 h, an olympic's 40 km about 3 h; a 70.3's and a
   full's are over their caps, so they keep it); 0.45 of the week and the event's part still hold. A normal week
   whose long ride that holds under the longest recent ride warns `long_ride_shortened` with the weeks and the
-  reason. Until the 1.2.0 live test a sprint or olympic triathlete whose longest recent ride
+  reason; the leg's bound is the floor's, not the long ride's, so the text says so and gives those weeks' long
+  rides when they take more from their share of the week ("the 20 km bike leg takes about 44 min, so the long
+  ride's floor is at most 2 x that (89 min), not your longest ride; the long ride then takes its share of the
+  week (100 min)", G13; before the owner's second live test it said the long ride "needs at most" 89 min
+  beside 100-min long rides). Until the 1.2.0 live test a sprint or olympic triathlete whose longest recent ride
   took most of the week rode that one ride every normal week (four easy rides in a deload) and no quality ride in the whole
   plan (`quality_too_small` every week). A sprint's
   long-swim cap is under the long-swim minimum, so its plan has no long swim.
@@ -667,7 +698,16 @@ rest_days` (a list not given says the default it fell back to).
     run (a day that holds a run session already, or nothing else), then the days not next to a hard day: before
     the re-review of the owner's second live test the easy ride a triathlon's long ride gave way to (below)
     took a Wednesday that held the quality swim, beside a Sunday holding only the long run, and the runs lost
-    their Wednesday easy run every normal week (their easy runs stopped at the easy cap);
+    their Wednesday easy run every normal week (their easy runs stopped at the easy cap). A week whose rides
+    need more 45-minute easy rides than it has such days rides fewer, longer ones there instead (the same
+    minutes, split in 5-minute steps, at most 90 min a ride; not when a ride would fall in a B race's window,
+    where easy rides stop at 60 min): before the final review G15 put its third 45-minute easy ride on a run's
+    day in 14 normal weeks, and their runs stopped at the easy cap (37.0-41.5 km for targets of about 41 km;
+    now 40.9-43.8 km, with 2 easy rides of 65-90 min instead of 3 of 45-60 min). Each longer ride keeps the
+    floor of the 45-minute rides it stands for (two rides for three: at least 70 min), so the combined load cap
+    cuts no more of the rides than it could before: without that floor the cap shortened them to 45 min, and
+    fuzzed plans lost up to 7% of their rides; with it, rides gain 0.08% over 4000 fuzzed plans and no plan
+    loses more than 1% (the load moves within a week, so a cap can fall on other days);
   - at most one hard or long session a day (a brick's ride and run count as one), with one exception
     (`plan_tri.WeekSpec.swim_share`): when no layout fits otherwise, before a session steps down or drops, a long
     swim may share its day with one bike or run quality session (an aerobic swim and a land session of the other
@@ -802,7 +842,12 @@ rest_days` (a list not given says the default it fell back to).
   week's target shorter. Each cut keeps its sport's floors (a long run: the distance's smallest long run, as in a
   plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`. The
   days of week 0 (the rest of this week, before week 1) are capped too, before week 1: their sessions are cut the
-  same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`).
+  same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`). The
+  combined cap never cuts a strides run, a quality swim or a normal week's long session, and `acwr_floor` says
+  so. A day over 1.3 with no planned session of any sport in the 7 days ending on it is not held: it is
+  `acwr_unplanned`, as in a plan of one sport, and the `acwr_cap` invariant does not count it (before the
+  owner's second live test such a day, four days before a 5K-with-swims plan's first session, was held as
+  `acwr_floor`, "nothing left to cut").
 - **Feasibility.** A triathlon: the weeks to the race against the preset's minimum (fail), then each leg as its
   sport's planner checks a race of that length, at warn level (the three sports share each week): the swim's
   start, peak week and longest swim (`base_m`, `peak_m`, `long_swim_m`: the leg, 2.5 x and 0.8 x it), the
@@ -859,7 +904,8 @@ gets only the B races that shape it (D5: a `run` or `bike` B race the runs and r
 triathlon all three; `plan_multi.sport_b_races`, `plan_engine.windows_for`), and keeps its own race-day and
 recovery rules: no session of that sport on the race day, only easy sessions in its window (strides on the
 mini-taper days for the runs), its B weeks' volume from the window factors and its long session 5-13 days
-before and first after the race limited (rule 7). A B race no planned sport shares a group with is not planned
+before and first after the race limited (rule 7; the long run before it only when the race has a run: a bike B
+race holds no long run before it). A B race no planned sport shares a group with is not planned
 around (`b_race_other_sport`).
 - **One week grid, per-sport kinds.** The weeks are the same for every sport; a week's kind and phase are the
   runs' (else the rides', else the swims'). When a B race shapes only some sports (a run B race in a triathlon),
@@ -1035,7 +1081,8 @@ a ratio cut of a normal week's long run could take it below the last normal week
     reduce-only edit changed or removed as it was built, and a smaller session lowers the chronic load of the
     days after it, so their ratio rises) is not cut for: the warning `acwr_edited` names each such day with
     both ratios ("2028-01-13 (1.35; 1.28 as built)"). So every day `days_over` counts is in `acwr.held`
-    (warning `acwr_floor`), `acwr_unplanned` or `acwr_edited`, in run, ride and swim plans (before the 1.2.0
+    (warning `acwr_floor`), `acwr_unplanned` or `acwr_edited`, in run, ride and swim plans (a plan of several
+    sports: `acwr.held` or `acwr_unplanned`; before the 1.2.0
     live test a swim plan gave `days_over` 2 with neither; before the owner's second live test a run plan with
     edits counted days in `days_over` that were in neither, and no warning said why). Each of
     `acwr.checks` gives the model's and Garmin's ratio, the gap and `signed_gap` (model minus Garmin); when
@@ -1235,11 +1282,15 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    day is 0.6 or 0.5 of a full easy day of the same week (also when the recovery reaches into the next
    week); a window day that would fall under the easy minimum gets no run. A B race in the A-race week (or
    before week 1) is not planned around (`b_race_ignored`); one in the week before it is, with
-   `b_race_in_taper`, and no session is placed on a B race day. Three limits hold for every kind of B race
-   (`rules.b_race`), and each lowers only, warning `b_race_capped` with the dates:
-   - a long run 5 to 13 days before a B race is at most 0.70 x the peak long run so far (rule 3's reference:
-     the longest long run of a normal week 21 or more days before the A race placed before it; before one,
-     the longest run so far; with neither, as in rule 3, no limit);
+   `b_race_in_taper`, and no session is placed on a B race day. Three limits hold (`rules.b_race`), and each
+   lowers only, warning `b_race_capped` with the dates:
+   - a long run 5 to 13 days before a B race that races a run (a `run` B race or a triathlon) is at most 0.70 x
+     the peak long run so far (rule 3's reference: the longest long run of a normal week 21 or more days before
+     the A race placed before it; before one, the longest run so far; with neither, as in rule 3, no limit). A
+     `bike` B race holds no long run before it (owner decision for 1.2.0: the hold keeps the legs fresh for a
+     race's run, and a ride race has none); it keeps its other protections (no run on its day, the easy window
+     days, the hard-day spacing, the first long run after it). Before, a 10K with a bike B race lost its long
+     runs' km 5-13 days before it;
    - each run on a mini-taper day is at most 8.0 km (still 0.6 of a full day and strides; the cap only
      lowers), also when the mini-taper starts in week 0;
    - the first long run after a B race is at most 0.70 x that reference (0.60 after a full-distance
@@ -1254,7 +1305,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    when rule 7 holds or drops that long run anyway, the week's easy runs do not take what the gap took. A
    session labelled long is never shorter than its week's easy runs: when a limit holds the long run under them,
    it is an easy run of the held km and the easy runs keep theirs (warning `b_race_capped`, "the long run is an
-   easy run of ... km, 13 days before the bike B race on ... (no longer than the week's easy runs)"), and the
+   easy run of ... km, 13 days before the run B race on ... (no longer than the week's easy runs)"), and the
    week counts as one with no long run due for the `long_cap` invariant. Before the
    1.2.0 live test a held long run sat beside longer easy runs; the live test's fix stopped the easy runs at the
    held km instead, so a 10K lost several km in each held build week (before the verifiers' review of 1.2.0).

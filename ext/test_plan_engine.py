@@ -1229,7 +1229,8 @@ class BRaceWindow(unittest.TestCase):
 
     def test_long_run_before_a_b_race_is_held_and_not_made_up(self):
         b_day, long_day = D(2028, 1, 28), "2028-01-21"   # a Friday B race: the long run 7 days before it
-        for kind in [k for k in pe.B_RACE_KINDS if pe.b_race_blocks(k, "run")]:   # a swim B race: not (D5)
+        # the kinds that race a run (a swim B race shapes no run, D5; a bike B race holds no long run before it)
+        for kind in [k for k in pe.B_RACE_KINDS if pe.b_race_runs(k)]:
             with self.subTest(kind=kind):
                 inputs = _shape_inputs(pe.BRace(b_day, kind))
                 before, plan = self.build(inputs, rules=NO_B_LIMITS), self.build(inputs)
@@ -1248,6 +1249,22 @@ class BRaceWindow(unittest.TestCase):
                         self.assertLessEqual(s["km"], _runs(before)[s["date"]]["km"] + 0.05, s)
                 self.assertLessEqual(wk_new["planned_km"], wk_old["planned_km"] - (old["km"] - new["km"]) + 0.15)
                 self.assertEqual(wk_new["target_km"], wk_old["target_km"])
+
+    def test_a_bike_b_race_holds_no_long_run_before_it(self):
+        # owner decision for 1.2.0: rule 7's hold 5-13 days before a B race protects the run of a race that has
+        # one. Before, a run plan's long run 7 days before a bike B race was held at 0.70 x the peak, and the km it
+        # lost were not made up; the race's other protections (no run on its day, easy window days) stay
+        b_day, long_day = D(2028, 1, 28), "2028-01-21"
+        inputs = _shape_inputs(pe.BRace(b_day, "bike"))
+        free, plan = self.build(inputs, rules=NO_B_LIMITS), self.build(inputs)
+        self.assertEqual(_runs(plan)[long_day], _runs(free)[long_day])
+        self.assertEqual(_runs(plan)[long_day]["role"], "long")
+        self.assertNotIn(long_day, _capped(plan))
+        self.assertNotIn("days before the bike B race",
+                         " ".join(w["detail"] for w in plan["warnings"] if w["id"] == "b_race_capped"))
+        self.assertNotIn(b_day.isoformat(), _runs(plan))                 # still no run on the race day
+        self.assertFalse(pe.b_race_runs("bike") or pe.b_race_runs("swim"))
+        self.assertTrue(all(pe.b_race_runs(k) for k in ("run", "tri_sprint", "tri_olympic", "tri_half", "tri_full")))
 
     def test_a_long_run_14_days_before_is_not_held(self):
         plan = self.build(_shape_inputs(pe.BRace(D(2028, 1, 28), "tri_half")))

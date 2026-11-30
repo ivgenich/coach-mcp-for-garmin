@@ -429,5 +429,121 @@ class EveryDayOverTheRatioIsSaid(unittest.TestCase):
             self.assertNotIn("acwr_edited", [x["id"] for x in plan["warnings"]])
 
 
+class FloorBoundIsNotTheLongRidesCap(unittest.TestCase):
+    """N9: long_ride_shortened said "the 20 km bike leg takes about 44 min, so the long ride needs at most 2 x that
+    (89 min)" beside long rides of 100 min (G13). The 2 x leg bound limits the long ride's floor (instead of the
+    longest recent ride), and the long ride still takes its share of the week: the text says that, with the long
+    rides of the weeks it lists."""
+
+    def test_the_text_matches_the_long_rides(self):
+        case = MULTI["G13"]
+        plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+        text = next(w for w in plan["warnings"] if w["id"] == "long_ride_shortened")
+        longs = [s["minutes"] for w in plan["weeks"] for s in w["sessions"]
+                 if s["role"] == "long" and s.get("sport") == "bike" and w["start"] in text["dates"]]
+        self.assertTrue(longs)
+        self.assertNotIn("needs at most", text["detail"])
+        self.assertIn("so the long ride's floor is at most 2 x that (89 min), not your longest ride",
+                      text["detail"])
+        self.assertGreater(min(longs), 89)
+        lo, hi = min(longs), max(longs)
+        self.assertTrue(text["detail"].endswith(
+            f"the long ride then takes its share of the week ({lo} min)" if lo == hi
+            else f"the long ride then takes its share of the week ({lo}-{hi} min)"), text["detail"])
+
+
+class LongRideMovedSaysWhy(unittest.TestCase):
+    """Final5 open 2: a bike plan's long_moved always said "the long ride moved one day to keep hard days apart",
+    also when its Saturday was blocked or held a ride on the Garmin calendar, the run's old wording (fixed for
+    the run in the second live test). It now gives the real reason, and the day the long ride went to."""
+
+    def _moved(self, inputs=None, snap=None):
+        case = BIKE["G9"]
+        plan = pe.build_plan(inputs or case["inputs"], snap or case["snapshot"], what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        return [(w["dates"], w["detail"]) for w in plan["warnings"] if w["id"] == "long_moved"]
+
+    def test_a_blocked_saturday(self):
+        inputs = dataclasses.replace(BIKE["G9"]["inputs"], blocked_dates=(D(2028, 1, 8),))
+        self.assertEqual(self._moved(inputs=inputs), [(["2028-01-03", "2028-01-09"],
+                                                       "the long ride moved off its day to 2028-01-09: 2028-01-08 is "
+                                                       "blocked")])
+
+    def test_a_calendar_ride_on_saturday(self):
+        snap = dataclasses.replace(BIKE["G9"]["snapshot"], fixed=(pe.FixedSession(D(2028, 1, 15), "bike"),))
+        self.assertEqual(self._moved(snap=snap), [(["2028-01-10", "2028-01-16"],
+                                                   "the long ride moved off its day to 2028-01-16: 2028-01-15 is not "
+                                                   "open for a ride")])
+
+    def test_the_spacing(self):
+        snap = dataclasses.replace(BIKE["G9"]["snapshot"],
+                                   fixed=(pe.FixedSession(D(2028, 1, 14), "bike", hard=True),))
+        self.assertEqual(self._moved(snap=snap), [(["2028-01-10", "2028-01-16"],
+                                                   "the long ride moved off its day (2028-01-15) to 2028-01-16 to "
+                                                   "keep hard days apart")])
+
+
+class UnplannedDaysAreNoFloor(unittest.TestCase):
+    """F8: the combined load cap of a plan of several sports held every day over the limit it could not cut,
+    also a day with no planned session in its 7-day window (a 5K with swims whose first session was 4 days
+    after the held day), and said acwr_floor "nothing left to cut (easy sessions at their floors ...)", while a
+    plan of one sport says acwr_unplanned for such a day; nor did the text say that the cap never cuts a strides
+    run. Such a day is acwr_unplanned now (not held, not checked by acwr_cap, as in a plan of one sport), and the
+    floor text names what the combined cap never cuts."""
+
+    def test_a_calendar_ride_before_the_first_planned_session(self):
+        snap = pm.sample_snapshot(D(2027, 11, 24), [20] * 8, [0] * 8, [3000] * 8,
+                                  fixed=(pe.FixedSession(D(2027, 11, 25), "bike", hard=True, minutes=240.0),))
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="5k", plan_sports=("run", "swim"),
+                               run_days=(5, 6), swim_days=(5, 6), rest_days=(0, 1, 2, 3, 4), long_run_day=6,
+                               long_swim_day=5)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        first = min(s["date"] for w in plan["weeks"] for s in w["sessions"])
+        self.assertEqual(first, "2027-11-27")
+        warn = {w["id"]: w for w in plan["warnings"]}
+        self.assertEqual(warn["acwr_unplanned"]["dates"], ["2027-11-25", "2027-11-26"])
+        self.assertIn("with no planned session in the 7 days ending on them", warn["acwr_unplanned"]["detail"])
+        held = [h["date"] for h in plan["acwr"]["held"]]
+        self.assertTrue(held)
+        self.assertFalse({"2027-11-25", "2027-11-26"} & set(held + warn["acwr_floor"]["dates"]))
+        self.assertIn("never cuts a strides run, a quality swim or a normal week's long session",
+                      warn["acwr_floor"]["detail"])
+        # every day over the limit is held or unplanned
+        self.assertEqual(plan["acwr"]["days_over"], len(held) + len(warn["acwr_unplanned"]["dates"]))
+
+
+
+class EasyRidesLeaveTheRunsTheirDay(unittest.TestCase):
+    """Open 1 of the final review: a week whose rides needed more 45-minute easy rides than it had days that
+    leave the runs room put the last ones on a run's day, and the runs lost that day's easy run (G15: 14 normal
+    weeks of "easy runs stop at the easy cap", 37.0-41.5 km for targets of about 41 km). Such a week now rides
+    fewer, longer easy rides (up to 90 min, the same minutes) on the days that leave the runs room; each keeps
+    the floor of the 45-minute rides it stands for, so the combined load cap cuts no more of the rides than
+    before."""
+
+    def test_g15_keeps_its_easy_runs_and_its_rides(self):
+        case = MULTI["G15"]
+        plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertFalse([w for w in plan["warnings"] if w["id"] == "volume_capped"
+                          and "easy runs stop" in w["detail"]])
+        answer = pe.plan_answer(plan)
+        week = next(w for w in answer["weeks"] if w["start"] == "2028-02-21")   # week 13
+        self.assertGreaterEqual(week["planned_km"], week["target_km"] - 0.5)
+        easy = [(s["date"], s.get("sport", "run"), s["minutes"]) for s in week["sessions"]
+                if s["role"] == "easy" and s.get("sport", "run") in ("run", "bike")]
+        self.assertEqual(easy, [("2028-02-22", "run", 40), ("2028-02-23", "bike", 70), ("2028-02-24", "bike", 70),
+                                ("2028-02-25", "run", 40), ("2028-02-26", "run", 15)])
+        # the rides keep their minutes: as built before (12178 min over the plan) or more
+        self.assertGreaterEqual(sum(w["sports"]["bike"]["planned"] for w in answer["weeks"]), 12178)
+        # the two 70-minute rides stand for three 45-minute ones: the cap never takes them under 70 min
+        planner = plan["_check"]["multi"].planners["bike"]
+        rides = [s for w in planner.weeks for s in w.sessions if s.role == "easy" and s.date.isoformat() in
+                 ("2028-02-23", "2028-02-24")]
+        self.assertEqual([planner.easy_floor(s) for s in rides], [4200.0, 4200.0])
+        self.assertEqual(planner.easy_floor(), 2700.0)
+
+
 if __name__ == "__main__":
     unittest.main()

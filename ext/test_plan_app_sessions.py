@@ -275,17 +275,22 @@ class BRaceCapNamesItsRace(unittest.TestCase):
     def test_a_swim_b_race_never_holds_a_long_run_and_the_bike_race_is_named(self):
         bike, swim = pe.BRace(D(2028, 2, 6), "bike"), pe.BRace(D(2028, 1, 23), "swim")
         both = self._plan((bike, swim))
-        capped = [w for w in both["warnings"] if w["id"] == "b_race_capped"]
-        self.assertTrue(capped)
-        for w in capped:
+        for w in [w for w in both["warnings"] if w["id"] == "b_race_capped"]:
             self.assertIn("bike B race on 2028-02-06", w["detail"])
             self.assertNotIn("swim", w["detail"])
-        before = [w for w in capped if "days before" in w["detail"]]
+            # owner decision for 1.2.0: a bike B race holds no long run in the 5-13 days before it (rule 7's
+            # hold protects the run of a race that has one)
+            self.assertNotIn("days before", w["detail"])
+        self.assertEqual(_long_runs(both)[8]["date"], "2028-01-30")   # 7 days before the bike B race
+        self.assertEqual(_long_runs(both)[8]["km"], _long_runs(self._plan(()))[8]["km"])
+        run = self._plan((pe.BRace(D(2028, 2, 6), "run"), swim))
+        before = [w for w in run["warnings"] if w["id"] == "b_race_capped" and "days before" in w["detail"]]
         self.assertTrue(before)
         for w in before:
             days = (D(2028, 2, 6) - D.fromisoformat(w["dates"][0])).days
             self.assertTrue(5 <= days <= 13)
-            self.assertIn(f", {days} days before the bike B race", w["detail"])
+            self.assertIn(f", {days} days before the run B race on 2028-02-06", w["detail"])
+            self.assertNotIn("swim", w["detail"])
         # the swim B race alone shapes no run: the long runs are the plan's without a B race
         alone, none = self._plan((swim,)), self._plan(())
         self.assertNotIn("b_race_capped", [w["id"] for w in alone["warnings"]])

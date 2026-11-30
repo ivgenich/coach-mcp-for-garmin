@@ -49,7 +49,6 @@ DEFAULT_BIKE_QUALITY = 2
 
 _FALLBACK_TEXT = {
     "q2_dropped": "the second quality ride did not fit without two hard days in a row",
-    "long_moved": "the long ride moved one day to keep hard days apart",
     "q1_dropped": "the quality ride became an easy ride to keep hard days apart",
     "long_dropped": "no day for the long ride without two hard days in a row (or the days are blocked)",
 }
@@ -180,6 +179,10 @@ class BikePlan:
     tri_need_s: Optional[float] = None
     quality_room: bool = False
     floor_cut: Dict[dt.date, Set[str]] = dataclasses.field(default_factory=dict)
+    # final5 open 1: an easy ride that took the minutes of an easy ride left off a run's day (_easy_rides) keeps
+    # their floor (key -> s): the combined load cap never shortens it under what the 45-minute rides it stands
+    # for would have kept, so leaving the run its day costs the rides nothing under the cap
+    easy_floors: Dict[str, float] = dataclasses.field(default_factory=dict)
 
     @property
     def inputs(self) -> pe.PlanInputs:
@@ -544,9 +547,29 @@ def place_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date], quality: Seq
             continue
         for part in why:
             bp.ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
-                                    "detail": _FALLBACK_TEXT[part]})
+                                    "detail": _long_moved_text(bp, pref, long_day, gap) if part == "long_moved"
+                                    else _FALLBACK_TEXT[part]})
         return long_day, placed
     return None, []
+
+
+def _long_moved_text(bp: BikePlan, pref: dt.date, day: Optional[dt.date], gap: int) -> str:
+    """long_moved's reason in a bike plan, as the run's (plan_engine._long_moved_text): the long-ride day blocked,
+    closed to a ride (not a ride day, a rest day, a calendar ride, a B race day), in a B race's window or too near
+    the race for a long ride; else the hard-day spacing. Owner's second live test (final5 open 2): every move said
+    "moved one day to keep hard days apart", also off a blocked Saturday, and two days when it went that far."""
+    where = f"to {day.isoformat()}" if day is not None else ""
+    if pref in bp.inputs.blocked_dates:
+        why = f"{pref.isoformat()} is blocked"
+    elif not bp.rideable(pref):
+        why = f"{pref.isoformat()} is not open for a ride"
+    elif bp.ctx.window_factor(pref) is not None:
+        why = f"{pref.isoformat()} is in a B race's window"
+    elif (bp.inputs.race_date - pref).days < gap:
+        why = f"{pref.isoformat()} is under {gap} days before the race"
+    else:
+        return f"the long ride moved off its day ({pref.isoformat()}) {where} to keep hard days apart"
+    return f"the long ride moved off its day {where}: {why}"
 
 
 def _hard_share_ok(sessions: Sequence[pe.Session]) -> bool:
@@ -770,6 +793,8 @@ def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: 
     """The easy rides that fill week w's target beside `rides` and `carried`: on the ride days left, those not
     next to a hard day first, an even split of 45-90 min each (warning volume_capped at 90 min)."""
     br = pb.RULES
+    for d in w.days():   # the week's easy rides are planned again: their floors too
+        bp.easy_floors.pop(pe.session_key(d, "bike"), None)
     used = {s.date for s in rides} | {s.date for s in carried}
     left = target - sum(pb.ride_seconds(s) for s in rides)
     easy_min, easy_max = float(br["easy_min_s"]), float(br["easy_max_s"])
@@ -789,6 +814,33 @@ def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: 
     # in a plan with runs, a day where the ride leaves the runs room first (MultiLayout.takes_run_day)
     ranked = sorted(easy_days, key=lambda d: (lay is not None and lay.takes_run_day(pb.SPORT, d),
                                               not _adjacent_ok(d, hard), d))[:k]
+    sizes: Dict[dt.date, float] = {}
+    floor_each = easy_min
+    if lay is not None:
+        # final5 open 1: a week that needs more easy rides than it has days leaving the runs room put the last
+        # ones on a run's day (G15: 14 weeks of "easy runs stop at the easy cap"). As few of them as the week's
+        # easy minutes allow at up to 90 min a ride (none in a B window, where a ride stops at 60 min) keep the
+        # runs their day; the minutes are the same, split in 5-minute steps, and each longer ride keeps the floor
+        # of the 45-minute rides it stands for (bp.easy_floors), so the combined load cap cuts them no more than
+        # it could cut those (without the floor the cap shortened them to 45 min: fuzzed plans lost up to 7% of
+        # their rides)
+        taking = [d for d in ranked if lay.takes_run_day(pb.SPORT, d)]
+        n = max(len(ranked) - len(taking), math.ceil(pb.floor_s(left) / easy_max - 1e-9))
+        if taking and 0 < n < len(ranked):
+            chosen = [d for d in ranked if d not in taking] + taking[:n - (len(ranked) - len(taking))]
+            if all(bp.ctx.window_factor(d) is None for d in chosen):
+                step = float(br["round_s"])
+                total = pb.floor_s(left)
+                base = pb.floor_s(total / n)
+                extra = int(round((total - base * n) / step))
+                sizes = {d: base + (step if i < extra else 0.0) for i, d in enumerate(sorted(chosen))}
+                floor_each = pb.floor_s(easy_min * len(ranked) / n + step - 1e-6)
+                ranked = chosen
+    if sizes:
+        out = [pb.make_ride(pe.session_key(day, "bike"), day, "easy", sizes[day]) for day in sorted(ranked)]
+        for r in out:
+            bp.easy_floors[r.key] = min(pb.ride_seconds(r), floor_each)
+        return out
     per = pb.floor_s(left / len(ranked))
     if per > easy_max:
         per = easy_max
@@ -1330,9 +1382,19 @@ def _say_floor_cut(bp: BikePlan) -> None:
     why = set().union(*(bp.floor_cut[d] for d in days))
     parts = []
     if "event" in why and bp.event_s and bp.tri_need_s:
+        # owner's second live test N9: "the long ride needs at most 2 x that (89 min)" beside long rides of 100 min
+        # (G13) read as a cap the plan broke. The bound limits the floor (history_floor), not the long ride, which
+        # still grows from its share of the week: said so, with the long rides of those weeks
+        longs = [pb.ride_seconds(s) for d in days for s in placed[d].sessions if s.role == "long"
+                 and s.sport == pb.SPORT]
+        lo, hi = pb.minutes(min(longs)), pb.minutes(max(longs))
+        need = pb.minutes(bp.tri_need_s)
+        grows = (f"; the long ride then takes its share of the week ({lo} min)" if lo == hi else
+                 f"; the long ride then takes its share of the week ({lo}-{hi} min)")
         parts.append(f"the {round(float(bp.inputs.distance_m or 0.0) / 1000.0, 1):g} km bike leg takes about "
-                     f"{pb.minutes(float(bp.event_s))} min, so the long ride needs at most "
-                     f"{float(MULTI_RULES['tri_long_ride_of_leg']):g} x that ({pb.minutes(bp.tri_need_s)} min)")
+                     f"{pb.minutes(float(bp.event_s))} min, so the long ride's floor is at most "
+                     f"{float(MULTI_RULES['tri_long_ride_of_leg']):g} x that ({need} min), not your longest ride"
+                     + (grows if hi > need else ""))
     if "quality" in why:
         parts.append("the week's quality ride keeps the rest of its ride time")
     if "easy" in why:
@@ -2634,7 +2696,7 @@ class SportPlanner:
         """The week's "sports" entry: {unit, target, planned, long} in the sport's own unit."""
         raise NotImplementedError
 
-    def easy_floor(self) -> float:
+    def easy_floor(self, s: Optional[pe.Session] = None) -> float:
         raise NotImplementedError
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
@@ -2699,8 +2761,10 @@ class BikePlanner(SportPlanner):
         return {"unit": "min", "target": pb.minutes(self.target(w)), "planned": pb.minutes(planned_s(w)),
                 "long": pb.minutes(max(longs)) if longs else None}
 
-    def easy_floor(self) -> float:
-        return float(pb.RULES["easy_min_s"])
+    def easy_floor(self, s: Optional[pe.Session] = None) -> float:
+        # an easy ride that stands for two 45-minute rides keeps their floor (BikePlan.easy_floors, final5 open 1)
+        base = float(pb.RULES["easy_min_s"])
+        return max(base, self.bp.easy_floors.get(s.key, base)) if s is not None else base
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
         secs = pb.ride_seconds(s)
@@ -2755,7 +2819,7 @@ class SwimPlanner(SportPlanner):
                 "planned": int(round(math.fsum(float(s.distance) for s in swims))),
                 "long": int(round(max(longs))) if longs else None}
 
-    def easy_floor(self) -> float:
+    def easy_floor(self, s: Optional[pe.Session] = None) -> float:
         return float(plan_swim.swim_rules(self.parts.ctx.rules)["floor_m"])
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
@@ -2767,6 +2831,14 @@ class SwimPlanner(SportPlanner):
 
     def easy_share_ok(self, sessions: Sequence[pe.Session]) -> bool:
         return plan_swim._hard_share_ok(sessions, self.parts.ctx.rules)
+
+    def long_floor(self, w: pe.Week, s: pe.Session, built: float) -> float:
+        # the swim planner's own floor (plan_swim._shorter: never under long_min_m, 1500 m) and rule 1 of the swims
+        # (owner decision for 1.2.0): never under the week's other swims. Without them the combined cap cut a
+        # reduced week's 1500 m long swim to 900 m beside 1200-1500 m easy and technique swims
+        low = max(super().long_floor(w, s, built), float(plan_swim.swim_rules(self.rules)["long_min_m"]))
+        return max([low] + [float(x.distance) for x in w.sessions if x.sport == self.sport and x.counts
+                            and x is not s and x.role != "long"])
 
 
 class RunPlanner(SportPlanner):
@@ -2820,7 +2892,7 @@ class RunPlanner(SportPlanner):
         return {"unit": "km", "target": pe.km(w.target), "planned": pe.km(sum(float(s.distance) for s in runs)),
                 "long": pe.km(max(longs)) if longs else None}
 
-    def easy_floor(self) -> float:
+    def easy_floor(self, s: Optional[pe.Session] = None) -> float:
         return float(self.run_ctx.rules["easy_min_km"]) * 1000.0
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
@@ -2965,6 +3037,18 @@ class MultiPlan:
                                                                                        self.rules) * rate
         return loads
 
+    def planned_near(self, day: dt.date) -> bool:
+        """True when a planned session after today (any sport, a brick run, or one an edit removed, which the cap
+        still counts as built) is in the acute window ending on `day`: a day the cap can act on. A day over the
+        limit with none is the recorded load's, the calendar's or a B race's (acwr_unplanned), not a floor."""
+        lo = day - dt.timedelta(days=int(self.rules["acwr"]["acute_days"]) - 1)
+        today = self.snap.today
+        dates = [s.date for _sp, _w, s in self.all_sessions() if s.counts and not s.history]
+        dates += [s.date for s in self.bricks + self.brick_ghosts]
+        dates += [g.date for p in self.planners.values() if p.ctx is not None
+                  for _gw, g in p.ctx.cap_ghosts.values() if g.sport == p.sport]
+        return any(today < d and lo <= d <= day for d in dates)
+
     # cuts --------------------------------------------------------------------------------------------------
     def _week_of(self, sport: str, start: dt.date) -> Optional[pe.Week]:
         return next((w for w in self.planners[sport].weeks if w.start == start), None)
@@ -3006,7 +3090,7 @@ class MultiPlan:
                  "swim": float(cut_rules["swim_easy_m"])}
         for w, p, s in sorted(cands, key=rank):
             if s.role in ("easy", "technique"):
-                new = p.shorter(s, steps[p.sport], p.easy_floor())
+                new = p.shorter(s, steps[p.sport], p.easy_floor(s))
                 if new is not None and self._room_ok(p, w, s, new):
                     return _Cut(p.sport, w, s, new)
         for w, p, s in sorted(cands, key=rank):
@@ -3070,7 +3154,9 @@ class MultiPlan:
                         self.apply(cut, d, r)
                         break
                 else:
-                    self.held += over
+                    # owner's second live test F8: a day with no planned session in its window was held as a
+                    # floor ("nothing left to cut"); it is acwr_unplanned now (multi_acwr), as in a plan of one sport
+                    self.held += [x for x in over if self.planned_near(x[0])]
                     break
 
     def ratios(self) -> List[Tuple[dt.date, float]]:
@@ -3936,11 +4022,20 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
                 f"week {w.number}: {', '.join(parts)}: the planned acute:chronic ratio reached "
                 f"{round(w.acwr_first[1], 2)} on {w.acwr_first[0].isoformat()} (limit {a['max']})")})
     model.cuts = cuts
+    if model.enforced:
+        unplanned = pe.acwr_unplanned_warning([(d, r) for d, r in ratios if r > float(a["max"]) + 1e-9],
+                                              [d for d in over if mp.planned_near(d)], a["max"], "session")
+        if unplanned is not None:
+            mp.warnings.append(unplanned)
     if model.enforced and mp.held:
+        # F8: the text names what the combined cap never cuts (a strides run, a quality swim, a normal week's long
+        # session), so "nothing left to cut" beside an uncut strides run is not read as a cut forgotten
         mp.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in mp.held], "detail": (
             f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(r for _d, r in mp.held), 2)}) "
-            f"with nothing left to cut (easy sessions at their floors, quality at its fewest reps, long sessions at "
-            f"their floors, every sport's week not under {a['min_keep_of_target']} x its target)")})
+            f"with nothing left to cut (easy sessions at their floors, run and ride quality at its fewest reps, a "
+            f"reduced week's long sessions at their floors, every sport's week not under "
+            f"{a['min_keep_of_target']} x its target; the cap of a plan of several sports never cuts a strides run, "
+            f"a quality swim or a normal week's long session)")})
     elif not model.enforced:
         mp.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
         if over:
@@ -4298,7 +4393,7 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
         limit = float(mp.rules["acwr"]["max"])
         held = {d for d, _r in mp.held}
         bad = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r in mp.ratios()
-               if r > limit + 1e-9 and d not in held]
+               if r > limit + 1e-9 and d not in held and mp.planned_near(d)]   # F8: the others acwr_unplanned
         add("acwr_cap", bad)
         if mp.held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r in mp.held]

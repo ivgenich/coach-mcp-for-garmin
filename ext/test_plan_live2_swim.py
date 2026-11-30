@@ -203,6 +203,139 @@ class OneQualitySwimRotates(unittest.TestCase):
         self.assertEqual(set(kinds), {"threshold"})
 
 
+class DefaultLongSwimDayIsNoWarning(unittest.TestCase):
+    """N8: long_swim_day_not_a_swim_day said "the long-swim day (sun) is not a swim day" to an athlete who never
+    gave long_swim_day (Sunday is the default), as if they had made a mistake. Only a long_swim_day the athlete
+    gave warns now; the default that is not a swim day is a neutral assumption."""
+
+    SNAP = swim_snapshot(TODAY, G11_WEEKS)
+
+    def _ids(self, plan):
+        return [w["id"] for w in plan["warnings"]], {a["id"]: a for a in plan["assumptions"]}
+
+    def test_the_default_sunday_off_the_swim_days_is_an_assumption(self):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=(0, 2, 5)), self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        warnings, assumptions = self._ids(plan)
+        self.assertNotIn("long_swim_day_not_a_swim_day", warnings)
+        self.assertEqual(assumptions["long_swim_day"]["detail"],
+                         "no long_swim_day given, and the default (sun) is not one of the swim days: the long swims "
+                         "go on another swim day")
+
+    def test_a_given_long_swim_day_off_the_swim_days_still_warns(self):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=(0, 2, 5), long_swim_day=3), self.SNAP)
+        warnings, assumptions = self._ids(plan)
+        self.assertIn("long_swim_day_not_a_swim_day", warnings)
+        self.assertNotIn("long_swim_day", assumptions)
+
+    def test_a_triathlon_with_the_default_says_no_warning(self):
+        snap = pm.sample_snapshot(TODAY, RUN_KM, [4] * 8, SWIM_M)
+        inputs = pe.PlanInputs(race_date=D(2028, 4, 16), race_distance="olympic", sport="tri", tri_preset="olympic",
+                               swim_days=(0, 2, 5))
+        plan = _plan(inputs, snap)
+        warnings, assumptions = self._ids(plan)
+        self.assertNotIn("long_swim_day_not_a_swim_day", warnings)
+        self.assertIn("long_swim_day", assumptions)
+
+
+class YardPoolPacesPer100Yards(unittest.TestCase):
+    """F10: a 25 yd pool's sets are in yards, but their paces were per 100 m ("10 x (100 yd threshold at
+    2:07-2:13/100 m ...)"), while the swimmer reads the clock per 100 yd. The structure and the Garmin workout's
+    text now give a yard pool's paces per 100 yd, and each step and session carries pace_100yd beside
+    pace_100m; a metre pool keeps per 100 m. The m/s targets Garmin takes do not change."""
+
+    SNAP = swim_snapshot(TODAY, G11_WEEKS)
+
+    def _swims(self, pool):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_threshold_s=120.0, pool_length_m=pool, goal_time_s=30 * 60),
+                     self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        return plan, [s for w in plan["weeks"] for s in w["sessions"] if s.get("sport") == "swim" and s["steps"]]
+
+    def _leaves(self, steps):
+        for st in steps:
+            yield from (self._leaves(st["steps"]) if st["type"] == "repeat" else [st])
+
+    def test_a_yard_pool(self):
+        import plan_dto
+        plan, swims = self._swims(25 * plan_swim.YARD_M)
+        paced = [s for s in swims if s["pace_100m"]]
+        self.assertTrue(paced)
+        for s in paced:
+            self.assertIn("/100 yd", s["structure"])
+            self.assertNotIn("/100 m", s["structure"])
+            for st in self._leaves(s["steps"]):
+                if "speed_mps" in st:
+                    slow, fast = st["speed_mps"]
+                    want = f"{plan_swim.pace_text(fast, plan_swim.YARD_M)}-{plan_swim.pace_text(slow, plan_swim.YARD_M)}"
+                    self.assertEqual(st["pace_100yd"], want)
+                    self.assertIn(f"at {want}/100 yd", s["structure"])
+            self.assertIsNotNone(s["pace_100yd"])
+            text = plan_dto.render(plan_dto.workout_dto(s))
+            self.assertIn("/100 yd", text)
+            self.assertNotIn("/100 m", text)
+        # 2:00/100 m is 1:50/100 yd (x 0.9144)
+        self.assertEqual(plan_swim.pace_text(100.0 / 120.0, plan_swim.YARD_M), "1:50")
+        self.assertEqual(plan["race"]["race_pace_100yd"], "1:50")
+        self.assertEqual(plan["race"]["race_pace_100m"], "2:00")
+
+    def test_a_metre_pool_keeps_per_100_m(self):
+        import plan_dto
+        plan, swims = self._swims(25.0)
+        paced = [s for s in swims if s["pace_100m"]]
+        self.assertTrue(paced)
+        for s in paced:
+            self.assertIn("/100 m", s["structure"])
+            self.assertNotIn("pace_100yd", s)
+            self.assertIn("/100 m", plan_dto.render(plan_dto.workout_dto(s)))
+        self.assertNotIn("race_pace_100yd", plan["race"])
+
+
+class LongSwimIsTheWeeksLongest(unittest.TestCase):
+    """Rule 1 of the swims (owner decision for 1.2.0, A9): the long swim is the week's longest swim. A swimmer whose
+    recent swims (2400 m) were longer than the long swim a 1500 m race allows (1600 m) kept them as easy,
+    technique and quality swims beside it. Every other swim of a week with a long swim now stops at the long
+    swim; the metres that holds back go to a free swim day when one can take a swim (the split already gives
+    every free day one), else they are not placed and volume_capped says so with their numbers. Weeks without
+    a long swim (week 0, deloads here) are unchanged."""
+
+    SNAP = swim_snapshot(TODAY, [(2400, 2000, 2000)] * 8)
+
+    def _plan(self, swim_days=(1, 3, 6)):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=swim_days, long_swim_day=6), self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        return plan
+
+    def test_no_swim_is_longer_than_its_weeks_long_swim(self):
+        plan = self._plan()
+        weeks = 0
+        for w in plan["weeks"]:
+            swims = [s for s in w["sessions"] if s.get("sport") == "swim" and s["role"] not in ("race", "b_race")]
+            longs = [s["m"] for s in swims if s["role"] == "long"]
+            if longs:
+                weeks += 1
+                self.assertLessEqual(max(s["m"] for s in swims), max(longs), w["week"])
+        self.assertGreater(weeks, 5)
+        week1 = plan["weeks"][1]
+        self.assertEqual(week1["sports"]["swim"], {"unit": "m", "target": 6400, "planned": 4800, "long": 1600})
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                    and x["dates"] == [week1["start"]])
+        self.assertEqual(text, "week 1: no swim is longer than 1600 m (the week's long swim is its longest swim), so "
+                               "the week ends at 4800 of 6400 m (3 swims); the other 1600 m are not placed: no free "
+                               "swim day for another easy swim")
+        # week 0 has no long swim: its easy swims keep their size
+        self.assertEqual([s["m"] for s in plan["weeks"][0]["sessions"]], [2100, 2100])
+
+    def test_a_free_swim_day_takes_the_metres_it_can(self):
+        # a fourth swim day: the split gives it a swim, so the week reaches its target under the long swim's size
+        plan = self._plan(swim_days=(1, 3, 5, 6))
+        week1 = plan["weeks"][1]
+        swims = [s["m"] for s in week1["sessions"] if s.get("sport") == "swim"]
+        self.assertEqual(len(swims), 4)
+        self.assertLessEqual(max(swims), week1["sports"]["swim"]["long"])
+        self.assertGreaterEqual(week1["sports"]["swim"]["planned"], week1["sports"]["swim"]["target"] - 400)
+
+
 def _plan_ctx(inputs):
     snap = swim_snapshot(TODAY, G11_WEEKS)
     return pe.build_plan(inputs, snap, what_if_runs=False)["_check"]["ctx"]
