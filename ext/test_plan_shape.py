@@ -268,6 +268,25 @@ class LongRunYields(unittest.TestCase):
                 self.assertLessEqual(s["km"], old.get(s["date"], 0.0), s["date"])
         self.assertNotIn(easy["date"], {s["date"] for w in blocked["weeks"] for s in w["sessions"]})
 
+    def test_a_gap_week_never_frees_rule_7s_cut_of_a_later_b_race_week(self):
+        # CI 1.2.0 final7 (the Hypothesis property's case, fictional numbers): blocking 1 Dec made week 1 a gap
+        # week (rule 3), so week 2's long run got no step (5.0 km, not 5.2) and the B race week's long run, 0.77 x
+        # it, fell under the 4.0 km minimum: no long run, so rule 7 cut nothing and the week placed 8.0 km
+        # against 7.6 km without the block (rule 7 held its 4.0 km long run to 3.6 km, dropped, 0.4 km cut)
+        inputs = pe.PlanInputs(race_date=D(2026, 12, 28), race_distance="marathon", run_days=(0, 1, 2),
+                               rest_days=(3, 4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0,
+                               long_share=0.5, b_races=(pe.BRace(D(2026, 12, 21), "tri_full"),))
+        snap = pe.Snapshot(today=D(2026, 11, 30), week_m=(8000.0,) * 7 + (11666.0,), week_runs=(4,) * 8,
+                           longest_run_8w_m=5000.0, prediction_s=(("marathon", 13200), ("half", 6300)),
+                           fixed=(pe.FixedSession(D(2026, 11, 30), "bike", False, True, None),))
+        base = build(inputs, snap)
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2026, 12, 1),)), snap)
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+        for wa, wb in zip(base["weeks"], blocked["weeks"]):
+            self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
+        b_week = next(w for w in blocked["weeks"] if w["start"] == "2026-12-14")
+        self.assertLessEqual(b_week["planned_km"], 7.6)
+
 
 def counterfactual_slots(plan):
     """Each long or quality slot a multisport plan's week layout dropped (a sport's long session missing from the

@@ -1036,8 +1036,9 @@ class Week:
     kind: str           # normal, deload, b_race, taper, race, week0
     target: Meters = Meters(0.0)
     long_target: Meters = Meters(0.0)
-    # normal week: its long-run target as it would be without rule 3's gap (no step after a gap week): rule 7's
-    # cut counts from it, so a blocked date that lowers a long run rule 7 holds anyway raises no week
+    # its long-run target as it would be without rule 3's gap (no step after a gap week; a reduced week: its
+    # factor of the peak long run without the gap): rule 7's cut counts from it, so a blocked date that lowers a
+    # long run rule 7 holds anyway raises no week
     long_full: Meters = Meters(0.0)
     factor: float = 1.0
     long_ref: Meters = Meters(0.0)   # normal week: the longest long run before it (the 2 km step); reduced week: the long run it scales
@@ -1776,6 +1777,7 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
     last_long = long_step_start(ctx)
     gap = False   # a gap week (long_gap) since the last normal week's long run: the next one gets no step
     peak_long = Meters(0.0)
+    peak_full = Meters(0.0)   # peak_long as it would be without rule 3's gap: what a reduced week's long_full scales
     for w in weeks:
         step_ref = last_long
         w.long_ref = step_ref
@@ -1856,6 +1858,15 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             w.long_target = Meters(0.0)   # no long run under the easy minimum: the easy runs take the week
         if w.kind != "normal":
             w.long_full = w.long_target
+            if peak_full > peak_long + EPS_M and w.kind != "race":
+                # a gap week lowered the peak long run this week scales: rule 7 cuts from the long run it would
+                # scale without the gap (a reduced week left with no long run under the easy minimum included)
+                full = Meters(min(peak_full * w.factor, w.target))
+                if late_cap is not None:
+                    full = Meters(min(full, late_cap))
+                full = _floor_m(full)
+                if full >= float(r["easy_min_km"]) * 1000.0:
+                    w.long_full = Meters(max(w.long_target, full))
         cap_km: Optional[float] = None
         cap_n = 0
         if w.kind == "normal" and capacity is not None and not w.history \
@@ -1923,6 +1934,7 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                 last_long = Meters(placed)
             peak_long = Meters(max(peak_long, placed))
             ctx.peak_long = peak_long
+            peak_full = Meters(max(peak_full, placed + max(0.0, float(w.long_full) - float(w.long_target))))
     if held is not None:
         _held_under(held, weeks, ceiling)
 
@@ -2256,6 +2268,18 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
                 held_long = float(new_m)
         else:
             b_rest = float(rule7_m)   # what rule 7 kept of the long run without the gap (new_m with no gap)
+    elif w.long_target <= 0 < w.long_full and not w.history:
+        # a reduced week whose long run a gap week took under the easy minimum (long_full: the one it would have
+        # without the gap): rule 7 still cuts what it would have cut, so the blocked date moves no km to the
+        # easy runs
+        day = w.start + dt.timedelta(days=long_run_weekday(ctx.inputs))
+        b_cap, soon = b_long_limit(ctx, day)
+        full_m = w.long_full
+        rule7_m = Meters(min(full_m, easy_max)) if soon is not None else \
+            Meters(min(full_m, _floor_m(b_cap))) if b_cap is not None else full_m
+        w.b_cut = float(full_m - rule7_m)
+        if w.b_cut > 0:
+            b_rest = float(rule7_m)
     for role, day in placed:
         if role == "strides":
             continue
