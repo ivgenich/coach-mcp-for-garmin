@@ -687,6 +687,13 @@ class MemoryStore(WriteContract, unittest.TestCase):
 
 
 class Helpers(unittest.TestCase):
+    def test_module_doc_says_accepted_changes_are_a_proposal(self):
+        # security review N-2: after B-2 plan_preview(accept_changes) stores a proposal (adopt=False); the module
+        # docstring said an accepted review change makes a version current
+        doc = " ".join((ps.__doc__ or "").split())
+        self.assertNotIn("accepted review change (adopt=True) makes a version current", doc)
+        self.assertIn("plan_preview(accept_changes) version is a proposal", doc)
+
     def test_day_session_problems(self):
         def body(*sessions):
             return {"weeks": [{"sessions": [dict(s) for s in sessions]}]}
