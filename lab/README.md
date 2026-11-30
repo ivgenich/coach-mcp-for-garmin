@@ -37,7 +37,7 @@ accepted (invariants hold), or refused with the rule it breaks
 - **Input:** the request, plus a compact summary of the plan: weeks, dates, session keys, roles and km.
 - **Output:** a JSON list of edits in the format `plan_preview` takes, or `[]` when the request cannot be
   done safely (for example it would add load).
-- **Edit kinds** (`ext/plan_engine.py:289`, `Override`):
+- **Edit kinds** (`ext/plan_engine.py:289`, `Override`; `weekday` is a name, `mon`..`sun`):
   - `move {key, date}`, `swap {date, date_b}`, `rest {date}`, `easy {key | date}`
   - `cap_week_km {week_start, km}`, `cap_km {key | date, km}`
   - `long_run_day {week_start, weekday}`, `cap_long {date | key, km}`
@@ -52,8 +52,8 @@ accepted (invariants hold), or refused with the rule it breaks
 | Edits as data | `Override` (`:289`), `PlanInputs.overrides` (`:333`) |
 | Check a plan | `check_invariants(plan)` (`:4415`) returns `[{id, ok, detail}]` |
 | Which edits were refused | the built plan's `overrides.applied` / `overrides.refused` |
-| Parse edits from JSON | `parse_overrides`, `ext/plan_tools.py:303` |
-| Sample athletes and plans | `GOLDEN` in `ext/test_plan_engine.py` (inputs + snapshot), output in `ext/fixtures/plan/g1-g16.json` |
+| Parse edits from JSON | `parse_overrides`, `ext/plan_tools.py:303` (imported directly: about 0.1 s, standard library only) |
+| Sample athletes and plans | `GOLDEN` in `ext/test_plan_engine.py` (inputs + snapshot) holds the run plans G1-G8; output in `ext/fixtures/plan/g1-g16.json` (G9-G16, bike, swim and tri, are defined in the other `test_plan_*` files) |
 
 No Garmin, MCP or database is needed. Everything runs offline in Python.
 
@@ -65,6 +65,10 @@ No Garmin, MCP or database is needed. Everything runs offline in Python.
 - Write `lab/spec.md` with 10 hand-made examples, including 3 that must be refused.
 
 ### 1. Reward function (1 day): `lab/reward.py`
+*Built (see `lab/spec.md` "Scoring"). Differences from the sketch below: the completion must be a JSON list (an
+empty text is not `[]`); `same_effect(plan_a, plan_b)` compares two built plans; `[]` for a doable request
+scores 0.0, and a non-empty answer to a must-refuse request scores 0.2 if the engine refuses it, 0.0 if the
+engine lets it through. Plans are built with `what_if_runs=False` (5x faster, same weeks).*
 ```python
 def reward(case, completion, expected) -> float:
     try:
@@ -87,6 +91,9 @@ Generate the answer first, then the words, so every label is correct by construc
 1. **Plans:** vary the `GOLDEN` inputs (race date, distance, training days, rest days, B races,
    weekly km) and build thousands of plans with `build_plan`.
 2. **Edits:** a script picks 1-3 random edits on a plan, and the engine keeps only valid ones.
+   *Built: `lab/gen_edits.py --n N --seed S` on the golden plans G1-G8 as they are (step 2.1 not yet);
+   about 60% of sampled edit lists are kept. Moves are mostly refused: in a plan with five run days and two
+   rest days the only free days are rest days.*
 3. **Words**, three sources:
    - **Templates:** "Skip {day}", "Travelling on {day}, keep the week at {km}".
    - **A local open model** (Ollama or MLX on the Mac) paraphrases them, in English and Hebrew.
@@ -176,9 +183,11 @@ On the test set, for every candidate:
 ```
 lab/
   README.md        this plan
-  spec.md          task spec and hand-made examples
-  reward.py        engine-based reward + tests
-  data/            generators, splits (generated files are not committed)
+  spec.md          task spec and hand-made examples (read by the tests)
+  plan_cases.py    the run golden cases and the plan summary the model sees
+  reward.py        engine-based reward (tests: test_reward.py)
+  gen_edits.py     random accepted edits (tests: test_gen_edits.py)
+  data/            generated files only (.gitignore: never committed)
   train_sft.py
   train_grpo.py
   agent/           offline tool environment, scripted athlete, episode runner

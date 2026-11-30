@@ -1,0 +1,4 @@
+# generated data (lab/gen_edits.py and later generators): rebuilt from a seed, never committed
+data/
+*.jsonl
+__pycache__/
