@@ -1055,7 +1055,10 @@ def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_da
         why.append(f"the blocked date(s) {', '.join(blocked)} take their share ({int(round(lost))} m)")
     if slack > EPS:
         why.append(f"the {int(round(slack))} m left is under the shortest swim ({int(float(sr['session_min_m']))} m)")
-    if n_swims >= n_days and not slack > EPS:
+    if n_days == 0 and ctx.opens_after is not None and w.start <= ctx.opens_after <= w.end:
+        # verifier of final7 (V2-F1): a rebuild's current week whose swim days are all up to today
+        why.append("no swim this week after today: the week's swim days are up to today")
+    elif n_swims >= n_days and not slack > EPS:
         why.append(f"the week's {n_days} open swim day(s) each hold a swim already (one swim a day)")
     if not why:
         why.append("its swims are at their sizes")

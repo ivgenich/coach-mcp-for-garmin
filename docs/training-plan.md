@@ -1152,7 +1152,9 @@ limit on the first long session after it) are not carried into a rebuild yet, as
 sport. In a rebuild's current week the layout has only the days after today: it holds what still fits there,
 every quality count may step down and any long session drop (in the ladder's order, then two, then all;
 warnings `quality_reduced` and `long_dropped`, "this week ..."), so a rebuild on a Thursday to Saturday never
-fails for want of days. Its easy sessions still follow each sport's planner (the runs and rides plan the whole
+fails for want of days. A sport with no day of its own left after today has no long session that week either,
+and `long_dropped` says "no swim day of the week is left after today" (unless its long session is already
+behind, kept from the stored plan); the swims' `volume_capped` then says "no swim this week after today". Its easy sessions still follow each sport's planner (the runs and rides plan the whole
 current week, the swims the days after today), as before.
 
 ### Warning texts and their numbers

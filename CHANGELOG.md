@@ -202,6 +202,11 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- A rebuild of a plan of several sports on the last of a sport's days of the week (a swim on Wednesday and
+  Thursday, rebuilt on Thursday) planned no long session of that sport that week and no warning said why, so
+  `long_said` failed and `plan_preview` gave no commit token. `long_dropped` now says "this week has no long swim
+  session: no swim day of the week is left after today", and the swims' `volume_capped` says "no swim this week
+  after today" instead of "the week's 0 open swim day(s) each hold a swim already".
 - A calendar workout is hard or long by the same rules in the plans as in `get_daily_status` (1.2.0 app test,
   item 1). The plans judged every calendar workout by its name alone, so a structured workout another coach
   wrote could be easy in the plan and hard in the status (a ride with power intervals), or the other way round.
