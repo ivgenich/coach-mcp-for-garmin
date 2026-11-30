@@ -3329,24 +3329,48 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     # slots it filled from then on (ride_cap), so the day it could not fill goes back to the run's or the
     # swim's quality session. A week where no other sport's quality session takes that day keeps its slot (the
     # day stays the rides', for an easy ride, as before). Each week is capped at most once per placed count and
-    # given back at most once, so it ends
+    # given back at most once, so it ends. A cap or a slot given back moves the week's hard days, and so the
+    # hard-day spacing the next week's layout starts from: where that leaves a later week no layout, the caps go
+    # back to those of the last layout that held (good) and stay so (frozen), instead of failing a plan the
+    # first layout fit (fuzz, after N1: a triathlon week given back its second quality ride after the week
+    # before moved its long swim onto Sunday)
     planners = new_planners()
     swims_placed = False
     ride_cap: Dict[dt.date, int] = {}
     ride_slots: Dict[dt.date, int] = {}   # the slots the first layout gave the weeks ride_cap holds
     ride_kept: Set[dt.date] = set()        # weeks whose cap gave no other sport a quality session
     pending: Dict[dt.date, int] = {}       # weeks capped last round: the other sports' quality slots before
+    good: Optional[Tuple[Dict[dt.date, int], Dict[dt.date, int], Set[dt.date]]] = None
+    frozen = False
 
     def others(lay: MultiLayout, start: dt.date) -> int:
         return sum(int(n) for sp, n in lay.week_quality.get(start, {}).items() if sp != "bike")
 
     while True:
-        layout = lay_out()
+        try:
+            layout = lay_out()
+        except pe.PlanError:
+            if good is None:   # no cap changed since a layout held: the plan fails as it did before N1
+                raise
+            cap, slots, kept = good
+            good = None
+            ride_cap.clear()
+            ride_cap.update(cap)
+            ride_slots.clear()
+            ride_slots.update(slots)
+            ride_kept.clear()
+            ride_kept.update(kept)
+            frozen = True
+            pending = {}
+            planners = new_planners()
+            swims_placed = False
+            continue
         if "run" in planners and len(planners) > 1:
             _run_room(layout, grid, planners["run"].inputs, snap, rules)
         useless = [d for d, before in pending.items() if others(layout, d) <= before]
         pending = {}
         if useless:
+            good = (dict(ride_cap), dict(ride_slots), set(ride_kept))
             for d in useless:
                 ride_cap.pop(d, None)
                 ride_slots.pop(d, None)
@@ -3365,7 +3389,8 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
                 swims_placed = False
                 continue
         bike_p = planners.get("bike")
-        if bike_p is None or len(planners) < 2 or not any(q.get("bike") for q in layout.week_quality.values()):
+        if bike_p is None or len(planners) < 2 or frozen \
+                or not any(q.get("bike") for q in layout.week_quality.values()):
             break
         taken, done = copy.deepcopy(layout.taken), set(layout.done)
         probe: List[pe.FixedSession] = []
@@ -3379,6 +3404,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
                      if d not in ride_kept and n < ride_cap.get(d, 99)}
         if not too_small:
             break
+        good = (dict(ride_cap), dict(ride_slots), set(ride_kept))
         for d, n in too_small.items():
             pending[d] = others(layout, d)
             ride_slots.setdefault(d, int(layout.week_quality[d]["bike"]))

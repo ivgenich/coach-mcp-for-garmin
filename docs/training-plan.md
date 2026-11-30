@@ -722,7 +722,10 @@ rest_days` (a list not given says the default it fell back to).
   (`quality_too_small`: the long ride and that quality ride past the week's ride time) keeps only the slots
   they filled, so the day goes back to the run's or the swim's quality session and the long ride keeps the
   time the quality ride would have taken; a week where no other sport's quality session takes that day keeps
-  its slot (and the easy ride on it). Those weeks are said once (`quality_too_small` "N week(s) plan fewer
+  its slot (and the easy ride on it). A cap or a slot given back moves the week's hard days, and so the
+  hard-day spacing the next week starts from: where that leaves a later week no layout, the caps go back to
+  those of the last layout that held and stay so, so a plan the first layout fit never fails for them. Those
+  weeks are said once (`quality_too_small` "N week(s) plan fewer
   quality rides than their week layout first gave them: ...") and a given `bike_quality` counts them in
   `quality_not_kept`. Before the owner's second live test a 70.3 with `bike_quality` 2 kept a Thursday hard
   slot the rides made a 45-minute easy ride, and the run lost its threshold session in those base weeks

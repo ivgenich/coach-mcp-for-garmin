@@ -161,6 +161,24 @@ class RideSlotTooSmallGoesBackToTheRun(unittest.TestCase):
 
 
 
+class RideCapKeepsALayoutThatHeld(unittest.TestCase):
+    """Fuzz after N1: a ride cap or a slot given back moves a week's hard days, and so the hard-day spacing the
+    next week starts from. An olympic with bike_quality 2 and swims on mon, sat and sun had its 2027-01-11 week
+    given back its second quality ride after the week before had moved its long swim onto Sunday: that week then
+    had no layout, and a plan the first layout fit failed no_week_layout."""
+
+    def test_the_plan_builds_with_the_caps_of_the_last_layout_that_held(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [60] * 8, [0] * 8, [0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 3, 27), sport="tri", race_distance="olympic", tri_preset="olympic",
+                               bike_quality=2, rest_days=(2, 4), run_days=(0, 1, 3, 5, 6), swim_days=(0, 5, 6),
+                               long_swim_day=5)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        capped = next(w for w in plan["warnings"] if w["id"] == "quality_too_small"
+                      and "first gave them" in w["detail"])
+        self.assertIn("2027-01-11", capped["dates"])   # the week keeps its cap: given back, it had no layout
+
+
 class FloorHeldLongRideGivesWay(unittest.TestCase):
     """N2: a custom-leg triathlon (0.8, 65, 15 km) with bike_quality 0 held its long ride at the longest recent ride
     (under twice the leg, so never cut) and rode that one ride every normal week, well under its target: the
