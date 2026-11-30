@@ -1321,7 +1321,8 @@ whole plan built again with every edit applied and checked again, up to 2 + 3 x 
 several sports and twice when an edit was refused: the security review measured one legal preview (20 edits
 of a three-sport plan 400 days out) at about 25 s, now about 4 s. `plan_assess` and `plan_preview` build the
 plan in a worker thread, one build at a time, so a build never holds the server's other requests (the health
-check, the sign-in pages, the other tools). The next build waits until the previous worker thread has ended,
+check, the sign-in pages, the other tools). The patch of a reviewed plan (`plan_preview` with `accept_changes`,
+`plan_review_week`'s apply token) checks every changed version again, so it waits its turn with the builds. The next build waits until the previous worker thread has ended,
 also when its caller was cancelled or dropped mid-build, so builds never run side by side. The plan database
 is read and written from worker threads too, also by `plan_preview` with `accept_changes` and by
 `plan_review_week`: before 1.2.0 accepting read the plan, its changes, its links and the account check on the

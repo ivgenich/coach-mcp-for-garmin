@@ -403,7 +403,9 @@ class ReviewService:
             return {"token": None, "why": "Garmin did not answer the plan's numbers"}
         stored = {**plan["version_row"]["body"],
                   "inputs": plan["version_row"]["body"].get("inputs") or plan["version_row"]["inputs"]}
-        answer, _accepted, refused, applied = await asyncio.to_thread(
+        # review 4 L2: CPU work like a plan build (the checks of every patched version), so one at a time with
+        # the builds (plan_tools.off_loop) instead of a thread beside them
+        answer, _accepted, refused, applied = await pt.off_loop(
             patched, stored, [change_for_apply(r) for r in proposed], today, done, snap.lt_speed_mps)
         if not applied:
             out0: Dict[str, Any] = {"token": None, "why": "no proposed change changes a session of the plan (advice "

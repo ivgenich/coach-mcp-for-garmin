@@ -912,6 +912,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   failed the account check answered an internal error. `plan_review_week` asked the database whether its
   tables exist on the loop too, when a read failed. Every plan-database call of both now runs in a worker
   thread, and the failed account check answers the plan database's text.
+- Plan tools: `plan_preview` with `accept_changes` and `plan_review_week`'s apply token patch the stored
+  version and check it again for each change (about 0.4 s of CPU for 6 changes) in a plain worker thread,
+  beside the plan build holding the one-build-at-a-time lock. The patch now takes that lock too, so the
+  server runs one such step at a time.
 - Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
   version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
   without asking let a model steered by text from Garmin switch the plan the server follows, with the

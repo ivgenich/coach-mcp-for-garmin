@@ -340,6 +340,56 @@ class ReviewStoreErrorOffTheLoop(ReviewedPlan):
         self.assertEqual([name for name, thread in self.store.calls if thread is loop_thread], [])
 
 
+class OneCpuStepAtATime(ReviewedPlan):
+    """Review 4 L2: plan_preview(accept_changes) and plan_review_week's apply token patched the stored version
+    (its checks rebuilt for each change, about 0.4 s for 6 changes) in a plain worker thread, beside a build
+    holding the lock. The patch now queues with the builds."""
+
+    def setUp(self):
+        super().setUp()
+        self.review_svc.apply_hook = pw.apply_section
+        self.live: dict = {}
+        self.most = 0
+        self.steps: list = []
+        guard = threading.Lock()
+        for mod, name in ((pe, "build_plan"), (pe, "assess"), (prt, "patched")):
+            real = getattr(mod, name)
+
+            def step(*args, _real=real, _name=name, **kwargs):
+                me = threading.current_thread()
+                with guard:
+                    self.steps.append(_name)
+                    self.live[me] = self.live.get(me, 0) + 1
+                    self.most = max(self.most, len(self.live))
+                try:
+                    time.sleep(0.15)     # widens each step, so two steps side by side cannot miss each other
+                    return _real(*args, **kwargs)
+                finally:
+                    with guard:
+                        self.live[me] -= 1
+                        if not self.live[me]:
+                            del self.live[me]
+            patch = unittest.mock.patch.object(mod, name, step)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_preview_accept_and_review_apply_run_one_step_at_a_time(self):
+        async def main():
+            return await asyncio.gather(
+                self.plans.preview(**tpt.ARGS),
+                self.plans.preview(plan_id=self.pid, accept_changes=",".join(self.ids)),
+                self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat()),
+                self.plans.assess(**tpt.ARGS))
+
+        built, accepted, review, assessed = (json.loads(o) for o in asyncio.run(main()))
+        self.assertEqual((built["kind"], review["kind"], assessed["kind"]),
+                         ("training_plan", "plan_review", "plan_assessment"))
+        self.assertTrue(accepted["changes"]["accepted"], accepted)
+        self.assertIn("apply", review)
+        self.assertEqual(self.steps.count("patched"), 2, self.steps)
+        self.assertEqual(self.most, 1, self.steps)
+
+
 class WhatIfWithEdits(tpt.Base):
     def setUp(self):
         super().setUp()

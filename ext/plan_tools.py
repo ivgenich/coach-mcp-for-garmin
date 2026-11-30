@@ -1544,7 +1544,9 @@ class PlanService:
         open_ids = [r for r in found if r["status"] in ("proposed", "approved")]
         gone = [{"change_id": r["change_id"], "rule": "already_applied", "value": r["status"], "limit": None}
                 for r in found if r not in open_ids]
-        answer, accepted, refused, applied = await asyncio.to_thread(
+        # review 4 L2: the patch rebuilds the checks of every changed version (CPU, about 0.4 s for 6 changes), so
+        # it takes the build lock like any build instead of running beside one
+        answer, accepted, refused, applied = await off_loop(
             prt.patched, stored, [prt.change_for_apply(r) for r in open_ids], today, pr.done_km(stored, links),
             snap.lt_speed_mps)
         if not applied:

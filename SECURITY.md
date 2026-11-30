@@ -181,7 +181,8 @@ before. Details a report may depend on:
 Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
 
 - **Bounded work, off the event loop.** `plan_assess` and `plan_preview` build the plan in a worker
-  thread, one build at a time, so a build never holds the health check, the sign-in pages or another
+  thread, one build at a time (the patch of a reviewed plan, `accept_changes` and the apply token of
+  `plan_review_week`, waits its turn with the builds), so a build never holds the health check, the sign-in pages or another
   tool's call. The next build waits for the worker thread itself, so a caller that is cancelled or
   drops mid-build cannot start a second build beside the one still running. Their plan-database
   calls run in worker threads too, those of `plan_preview` with `accept_changes` and of
