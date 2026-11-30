@@ -33,7 +33,7 @@ plans are the same as in v3):
     6 days; 7 and a warning for a full-distance triathlon); a long run 5-13 days before a B race and the
     first long run after it <= 0.70 x the peak long run so far (0.60 after a full-distance triathlon, and
     not within 10 days of it: an easy run instead), the km taken off not made up (warning b_race_capped), and
-    no easy run of that week longer than the held long run;
+    a held long run shorter than its week's easy runs an easy run instead;
     peak weeks inside a B block become B weeks (warning b_race_in_peak); the A taper never moves;
  8. feasibility (never raises growth to meet a goal) with corrected_goal_s;
  9. check_invariants(): every rule above checked on the finished plan;
@@ -2021,15 +2021,20 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         _cap_mini_days(per_day, ctx)
         if ceiling is not None:
             per_day = {d: Meters(min(p, ceiling.get(d, 0.0))) for d, p in per_day.items()}
-        over = [d for d, p in per_day.items() if held_long is not None and p > held_long + EPS_M]
-        if held_long is not None and over:
-            # rule 7: a session labelled long is never shorter than the week's easy runs; what they lose is
-            # rule 7's cut too (b_cut: not made up, no shortfall)
-            w.b_cut += sum(float(per_day[d]) - held_long for d in over)
-            per_day.update({d: Meters(held_long) for d in over})
-            ctx.warnings.append({"id": "b_race_capped", "dates": [d.isoformat() for d in sorted(over)],
-                                 "detail": f"the easy runs of the week stop at the held long run's "
-                                           f"{km(held_long)} km; the km are not made up"})
+        if held_long is not None and long_day is not None and \
+                any(p > held_long + EPS_M for d, p in per_day.items() if d not in ctx.inputs.blocked_dates):
+            # rule 7: a session labelled long is never shorter than the week's easy runs (live test A5). The
+            # held run is an easy run of its km instead and the easy runs keep theirs (1.2.0 final review: the
+            # easy runs stopped at the held long run's km, and a 10K lost several km in each held build week
+            # for a bike B race, its load low enough for a new load-cap cut in the B week)
+            sessions = [make_session(s.key, s.date, "easy", s.distance, paces, r)
+                        if s.date == long_day and s.role == "long" else s for s in sessions]
+            for x in ctx.warnings[n_warn:]:
+                if x["id"] == "b_race_capped" and x["dates"] == [long_day.isoformat()]:
+                    x["detail"] = (f"the long run is an easy run of {km(held_long)} km, "
+                                   f"{b_long_reason(ctx, long_day) or 'around a B race'} (no longer than the "
+                                   f"week's easy runs); the km are not made up")
+            held_long = None
         for day in sorted(ranked):
             if day in ctx.inputs.blocked_dates or per_day[day] <= 0:
                 continue

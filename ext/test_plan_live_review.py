@@ -197,5 +197,31 @@ class RampedRideWeekShortOfItsTargetSaysSo(unittest.TestCase):
         self.assertTrue(text.endswith("under one 45-minute easy ride, so the week has no easy ride"), text)
 
 
+class HeldLongRunCostsOnlyItsCut(unittest.TestCase):
+    """V1 (live test A5's cost): the live test's fix stopped a week's easy runs at the km rule 7 held its long run
+    at, so a 10K lost several km in each held build week before a bike B race. The held run is an easy run of
+    its km now and the easy runs keep theirs."""
+
+    def test_the_easy_runs_keep_their_km_beside_a_held_run(self):
+        from test_plan_engine import GOLDEN
+        case = GOLDEN["G7"]
+        race = case["inputs"].race_date
+        inputs = dataclasses.replace(case["inputs"], b_races=(pe.BRace(race - dt.timedelta(days=22), "bike"),),
+                                     quality_per_week=1, max_long_km=12.0)
+        plan = pe.build_plan(inputs, case["snapshot"], what_if_runs=False)
+        held = [x["dates"][0] for x in plan["warnings"] if x["id"] == "b_race_capped"
+                and ("held at" in x["detail"] or "easy run of" in x["detail"])]
+        self.assertTrue(held)
+        roomy = 0
+        for w in plan["weeks"]:
+            run = next((s for s in w["sessions"] if s["date"] in held and s["role"] in ("long", "easy")), None)
+            if run is None:
+                continue
+            others = [s["km"] for s in w["sessions"] if s["role"] == "easy" and s is not run]
+            roomy += bool(others) and max(others) > run["km"]
+            self.assertEqual(run["role"], "easy" if others and max(others) > run["km"] else "long")
+        self.assertGreaterEqual(roomy, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

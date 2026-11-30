@@ -643,10 +643,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     swim plan's had none and named deloads ten weeks later). The rule texts give their value against their limit
     with enough digits to differ ("385 min > 385 min" read as no excess; `deload_depth` and `b_windows` gave no
     limit), each with a plain label. G16 changes only in its `override_relaxed` warning.
-  - A long run rule 7 held around a B race could be shorter than the same week's easy runs (a 10K's 9.8 km long
-    run beside 10.1 km easy runs, 13 and 6 days before a bike B race): the easy runs were sized from the week's
-    target with no regard to the held long run. In such a week the easy runs now stop at the held long run's km
-    (warning `b_race_capped`), and what they lose is rule 7's cut, not made up. G1-G16 are unchanged.
+  - A long run rule 7 held around a B race could be shorter than the same week's easy runs (a fictional 10K's
+    long runs held at 8.4 and 9.0 km beside 9.0 and 9.9 km easy runs, before and after a bike B race): the easy
+    runs were sized from the week's target with no regard to the held long run. Such a held run is now an easy
+    run of its km (warning `b_race_capped`: "the long run is an easy run of ... km, ... (no longer than the
+    week's easy runs)"), so no session labelled long is shorter than the easy runs, and the easy runs keep their
+    km (the verifiers' review: the first fix stopped the easy runs at the held km, a 10K's held build weeks
+    several km lighter and a new load-cap cut in its B week). G1-G16 are unchanged.
   - A swim race week held one swim on its first open day and nothing for the four days before the race (a
     1.5 km race: one 2000 m swim on the Tuesday), and `volume_capped` said "swims stop at 2000 m" for that one
     swim: the week's swims were placed earliest first, each at least the 1200 m shortest swim, so a small race

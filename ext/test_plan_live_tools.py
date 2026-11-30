@@ -229,29 +229,31 @@ class RelaxedOnTheFinalPlan(unittest.TestCase):
 
 
 class HeldLongRunIsTheLongest(unittest.TestCase):
-    def test_easy_runs_never_pass_a_long_run_rule_7_holds(self):
+    def test_no_long_run_is_shorter_than_its_weeks_easy_runs(self):
         # a 10K (G7) with one quality session, long runs up to 12 km and a bike B race 22 days before the A race:
-        # rule 7 holds the long runs before and after it at 8.4 and 9.0 km, while the easy runs were 9.0 and 9.9
+        # rule 7 holds the long runs before and after it at 8.4 and 9.0 km, while the easy runs were 9.0 and 9.9.
+        # 1.2.0 final review: such a held run is an easy run of its km and the easy runs keep theirs (the live
+        # test's fix stopped the easy runs at the held km, a 10K's build weeks some 6 km lighter)
         case = GOLDEN["G7"]
         race = case["inputs"].race_date
         inputs = dataclasses.replace(case["inputs"], b_races=(pe.BRace(race - dt.timedelta(days=22), "bike"),),
                                      quality_per_week=1, max_long_km=12.0)
         plan = pe.build_plan(inputs, case["snapshot"], what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-        held = {d for x in plan["warnings"] if x["id"] == "b_race_capped" and "held at" in x["detail"]
-                for d in x["dates"]}
-        self.assertGreaterEqual(len(held), 2)
-        checked = 0
         for w in plan["weeks"]:
-            longs = [s for s in w["sessions"] if s["role"] == "long" and s["date"] in held]
-            if longs:
-                easy = [s["km"] for s in w["sessions"] if s["role"] == "easy"]
-                self.assertTrue(easy)
-                self.assertLessEqual(max(easy), longs[0]["km"], w)
-                checked += 1
-        self.assertGreaterEqual(checked, 2)
-        self.assertIn("the easy runs of the week stop at the held long run's",
-                      " ".join(x["detail"] for x in plan["warnings"] if x["id"] == "b_race_capped"))
+            longs = [s["km"] for s in w["sessions"] if s["role"] == "long"]
+            easy = [s["km"] for s in w["sessions"] if s["role"] == "easy"]
+            if longs and easy:
+                self.assertLessEqual(max(easy), max(longs), w["week"])
+        relabelled = [x for x in plan["warnings"] if x["id"] == "b_race_capped" and "the long run is an easy run of"
+                      in x["detail"]]
+        self.assertGreaterEqual(len(relabelled), 2)
+        days = {s["date"]: s for w in plan["weeks"] for s in w["sessions"]}
+        for x in relabelled:
+            self.assertEqual(days[x["dates"][0]]["role"], "easy")
+            self.assertIn("(no longer than the week's easy runs); the km are not made up", x["detail"])
+        self.assertNotIn("the easy runs of the week stop at",
+                         " ".join(x["detail"] for x in plan["warnings"] if x["id"] == "b_race_capped"))
 
 
 class SwimRaceWeekOpeners(unittest.TestCase):
