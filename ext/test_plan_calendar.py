@@ -225,6 +225,30 @@ class SwimCalendarShareIsSaid(unittest.TestCase):
         self.assertEqual(twn.problems(plan), [])
 
 
+class DeloadCalendarLongSwim(unittest.TestCase):
+    """5.6 (r5-shape) gives a deload whose long swim the factor takes under 1500 m a 1500 m long swim; D-cal
+    (r5-cal) credits a calendar long swim only in a week whose long-swim target is at least 1500 m, and 5.6 ran
+    after that check. So a deload with a long calendar swim got the plan's 1500 m long swim beside it
+    (calendar_counted, 6 plans of 4000 in the synthetic fuzz). A fictional 7000 m swimmer, three swim days, a
+    1500 m race: the deload's long target is 1200 m (its long_ref 1600 m)."""
+
+    def test_the_calendar_long_swim_stands_in_for_the_deloads(self):
+        import test_plan_live2_swim as tl2
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40] * 8, [4] * 8, [7000] * 8, swim_pace_s=110.0)
+        inputs = tl2._swim(pe.monday(D(2026, 11, 25)) + dt.timedelta(days=7 * 16 + 5), 1500.0, swim_days=(1, 3, 6),
+                           long_swim_day=6)
+        week4 = next(w for w in tl2._plan(inputs, snap)["weeks"] if w["week"] == 4)
+        self.assertEqual((week4["kind"], week4["sports"]["swim"]["long"]), ("deload", 1500))   # 5.6
+        wed = D.fromisoformat(week4["start"]) + dt.timedelta(days=2)
+        plan = tl2._plan(inputs, dataclasses.replace(snap, fixed=(
+            pe.FixedSession(wed, "swim", long=True, minutes=40.0, km=1.5),)))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        w = week_of(plan, wed)
+        self.assertFalse(any(s["role"] == "long" for s in w["sessions"]))
+        self.assertTrue(warned(plan, "calendar_long", wed))
+        self.assertFalse([x for x in plan["warnings"] if x["id"] == "long_swim_dropped" and x["dates"] == [w["start"]]])
+
+
 class SeveralCalendarLongs(unittest.TestCase):
     def test_one_warning_names_every_long_calendar_run_of_the_week(self):
         free = run_plan()

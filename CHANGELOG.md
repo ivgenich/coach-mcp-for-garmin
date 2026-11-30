@@ -331,7 +331,8 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   nothing (owner's Claude-app test, 5.6): a 10K with swims had no long swim in weeks 4, 8 and 12 (its 1600 m
   long swims x 0.75 are under 1500 m), while a 70.3 kept one; a 70.3's deloads had no long ride (the leftover
   beside it was under one easy ride, so it went). Such a deload now swims a 1500 m long swim when the week holds
-  at least 3000 m and ends 14 days or more before the race, and keeps a long ride shortened by what one easy ride
+  at least 3000 m and ends 14 days or more before the race (a long calendar swim that week stands in for it, as
+  in a normal week, `calendar_long`), and keeps a long ride shortened by what one easy ride
   needs while it stays over 90 min; otherwise `long_swim_dropped`, `long_ride_dropped` or `long_run_dropped`
   says why, with the numbers (a normal week's long ride that goes, a long ride or run the late-long limit takes
   under its minimum, and a run week whose every long-run day sits next to a hard calendar session, which had

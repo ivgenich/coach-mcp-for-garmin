@@ -727,9 +727,22 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     # D-cal (1.2.0 app test 1.5): the calendar's long swim is the week's long swim (its share of the week stays off
     # the other swims and counts as placed: cal_credit), each hard calendar swim one of its quality swims
     cal = pe.calendar_stand_ins(ctx.fixed, SPORT, w, float(sw.long_target))
+    laid_long: Optional[dt.date] = None
+    laid_q: Optional[List[dt.date]] = None   # a multisport plan's week layout: the hard swims' days
+    if ctx.layout is not None:
+        laid_long, laid_q = ctx.layout.swim_days(w)
+    # fuzz cluster R1: a rebuild on or after the long swim's day carries it (swum or due today); the rest of the
+    # week plans no second one (it did: two long swims, the week over its growth cap), as the bike and run planners
+    done_long = next((float(s.distance) for s in carried if s.role == "long" and s.sport == SPORT), None)
+    # 5.6's deload long swim only in a week without a long calendar swim: a deload's long target under long_min_m
+    # (its long_ref at least that) has the calendar's long swim stand in for it, as a normal week's (the merged
+    # 5.6 and D-cal placed a 1500 m long swim beside the calendar's: calendar_counted, synthetic fuzz)
+    long_m = (deload_long_m(w, ctx, float(sw.long_target), done_long is not None,
+                            laid_q is not None and laid_long is None) if cal.long is None else float(sw.long_target))
+    sized = float(sw.long_target) >= float(sr["long_min_m"]) or (
+        w.kind == "deload" and float(sw.long_ref) >= float(sr["long_min_m"]) - EPS)
     cal_credit = 0.0
-    if cal.long is not None and float(sw.long_target) >= float(sr["long_min_m"]) \
-            and not any(s.role == "long" and s.sport == SPORT for s in carried):
+    if cal.long is not None and sized and not any(s.role == "long" and s.sport == SPORT for s in carried):
         cal_credit = min(float(sw.long_target), max(0.0, target))
         target -= cal_credit
         ctx.warnings.append(pe.calendar_long_warning(SPORT, cal.longs, cal_credit))
@@ -745,15 +758,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
             f"of each kind a day, the hard-day spacing); another swim day leaves room")})
     lost = target * (len(nominal) - len(days)) / len(nominal) if nominal else 0.0
     room = target - lost
-    long_m = float(sw.long_target)
     long_day: Optional[dt.date] = None
-    laid_q: Optional[List[dt.date]] = None   # a multisport plan's week layout: the hard swims' days
-    if ctx.layout is not None:
-        laid_long, laid_q = ctx.layout.swim_days(w)
-    # fuzz cluster R1: a rebuild on or after the long swim's day carries it (swum or due today); the rest of the
-    # week plans no second one (it did: two long swims, the week over its growth cap), as the bike and run planners
-    done_long = next((float(s.distance) for s in carried if s.role == "long" and s.sport == SPORT), None)
-    long_m = deload_long_m(w, ctx, long_m, done_long is not None, laid_q is not None and laid_long is None)
     if long_m >= float(sr["long_min_m"]) and done_long is None and not cal_credit:
         long_day = free_long_day(w, ctx, hard, carried) if laid_q is None else (
             laid_long if laid_long in days else None)

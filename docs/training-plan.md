@@ -413,7 +413,8 @@ byte for byte the same).
   (3000 m) and ends 14 days or more before the race; else it says why (`long_swim_dropped`: "week 4: the
   deload's long swim (1200 m) is under the 1500 m long-swim minimum, and the week's 2000 m are under twice that:
   easy swims instead"). Before the owner's Claude-app test such a deload (a 10K with swims: its 1600 m long swims
-  x 0.75) had no long swim and no word, while a 70.3's 2000 m long swims kept one. A week with no long swim of its
+  x 0.75) had no long swim and no word, while a 70.3's 2000 m long swims kept one. A long calendar swim in such a
+  deload stands in for its long swim (`calendar_long`), as in a normal week, and the plan adds none. A week with no long swim of its
   own (a deload without one, a taper week, a week whose long swim found no day; not the race week's openers)
   stops at the last long swim, at the week's share of that week's target (never above it, never under 1500 m),
   and week 0 at the plan's first long swim (0.40 x the start volume, at most the long-swim cap), with
