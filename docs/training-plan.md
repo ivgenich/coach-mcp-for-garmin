@@ -662,7 +662,12 @@ rest_days` (a list not given says the default it fell back to).
     commit token. A layout quality day a sport's planner still cannot take (under the last-quality gap before
     the race, or no longer open to it) warns `quality_dropped` with the day and the reason, and a quality swim a
     week too small for it beside the long swim warns `swim_quality_dropped`;
-  - at most 2 sessions a day and one per sport (a brick run counts as the run), calendar sessions included;
+  - at most 2 sessions a day and one per sport (a brick run counts as the run), calendar sessions included.
+    The easy rides, placed before the runs, take first a ride day where they leave the runs room for an easy
+    run (a day that holds a run session already, or nothing else), then the days not next to a hard day: before
+    the re-review of the owner's second live test the easy ride a triathlon's long ride gave way to (below)
+    took a Wednesday that held the quality swim, beside a Sunday holding only the long run, and the runs lost
+    their Wednesday easy run every normal week (their easy runs stopped at the easy cap);
   - at most one hard or long session a day (a brick's ride and run count as one), with one exception
     (`plan_tri.WeekSpec.swim_share`): when no layout fits otherwise, before a session steps down or drops, a long
     swim may share its day with one bike or run quality session (an aerobic swim and a land session of the other
@@ -1793,7 +1798,8 @@ long ride Saturday and the long run Sunday, an olympic triathlon B race on Sunda
 runs and easy rides and swims (no long session, no quality, nothing hard on the Saturday before or the Monday
 after), the long ride and run the weekend before are held at 95 minutes and 13.3 km (rule 7), the recovery week
 (22) keeps Monday to Thursday easy and has its first long run on Friday and long ride on Sunday at their
-after-race limits (a long run the day before the long ride is never paired); the override drops week 19's Tuesday easy ride and long swim (307 to 257 minutes, 4600 to
-2800 m), and week 20 still grows from week 19 as built. Its base weeks hold the long swim with Tuesday's
+after-race limits (a long run the day before the long ride is never paired); the override drops week 19's Tuesday easy run and long swim (36.7 to 32.1 km, 4400 to
+2600 m; its easy ride is on Friday, where it leaves the runs their Tuesday), and week 20 still grows from week 19
+as built. Its base weeks hold the long swim with Tuesday's
 quality ride (`swim_share`) and, from week 6, a quality run on Thursday; the quality swim steps down there (13
 weeks, `quality_reduced`).

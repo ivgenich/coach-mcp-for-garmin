@@ -781,8 +781,18 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     longest ride); `long_ride_shortened` says so. A long ride the leg still needs is kept, and the week's
     `volume_capped` now says why ("kept: an easy ride beside it would take it under the 360 min the race's bike
     leg needs"; a long ride already under that need names the longest recent ride that holds it: "kept: your
-    longest ride of the last 8 weeks (60 min), under the 200 min the race's bike leg needs"). No golden plan
-    changes.
+    longest ride of the last 8 weeks (60 min), under the 200 min the race's bike leg needs"). The easy ride
+    it makes room for, and every easy ride of a plan with runs, now takes first a ride day where it leaves the
+    runs room for an easy run (a day that holds a run session already, or nothing else): with swims on
+    Tuesday, Wednesday, Thursday and Sunday that easy ride took Wednesday beside the quality swim, the run lost
+    its Wednesday easy run in every normal week from the build on (`volume_capped` "easy runs stop at the easy
+    cap" in 11 weeks, the deloads smaller), while Sunday held only the long run. The golden plans change in
+    which day holds an easy ride or an easy run: G13 (weeks 1-3: three easy runs of 5.3 km for two of 8.0 km,
+    the easy ride on Wednesday; weeks 4, 8, 12 and 14), G14 (weeks 1-3; week 2 plans 29.4 km for 28.5 km and
+    its load-cap cut and held day are gone), G15 (weeks 12 and 32, ride and run swap days) and G16 (most
+    normal weeks run on four days, Tuesday included, with the easy ride on Friday or Thursday; week 19's rest
+    on Tuesday now rests an easy run and the long swim, so that week plans 32.1 of 36.7 km and keeps its easy
+    ride, and its `override_relaxed` is gone); no week's targets change.
   - `override_relaxed` gave each problem to the latest edited week whose weeks reached it, not to the edit that
     made it: a `rest` the week after a `cap_week_km` carried the long ride's cap and step and the week's growth
     that the cap had made (their limits count from the capped week), with no entry for the cap, and an `easy`

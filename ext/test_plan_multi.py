@@ -68,7 +68,7 @@ GOLDEN = {
     "G16": {
         "note": "Rules v4 (1.2): a 70.3 in 28 weeks, all three sports, training days Tuesday to Sunday, an olympic "
                 "triathlon B race six weeks out (planned around by every sport) and one override: rest on Tuesday "
-                "2028-04-04, given without a sport, rests every sport that day (the easy ride and the long swim).",
+                "2028-04-04, given without a sport, rests every sport that day (an easy run and the long swim).",
         "inputs": pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3",
                                 run_days=(1, 2, 3, 4, 5, 6), rest_days=(0,),
                                 b_races=(pe.BRace(D(2028, 4, 23), "tri_olympic"),),

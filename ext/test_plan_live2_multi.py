@@ -269,6 +269,27 @@ class FloorHeldLongRideGivesWay(unittest.TestCase):
         said = next(x for x in plan["warnings"] if x["id"] == "long_ride_shortened")
         self.assertIn("it gives way so one 45-minute easy ride fits beside it", said["detail"])
 
+    def test_the_easy_ride_leaves_the_runs_their_days(self):
+        # re-review of N2: the easy ride the long ride gives way to took Wednesday, which held the quality swim, so
+        # the run lost its Wednesday easy run every normal week (its easy runs stopped at the easy cap, 11 weeks of
+        # volume_capped) while Sunday held the long run only; it now rides on a day that leaves the runs room
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="custom",
+                                           legs_m=(800.0, 65000.0, 15000.0), swim_days=(1, 2, 3, 6),
+                                           bike_quality=0), self.SNAP, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertFalse([x for x in plan["warnings"] if x["id"] == "volume_capped" and "easy cap" in x["detail"]])
+        for w in pe.plan_answer(plan)["weeks"]:
+            if w["kind"] != "normal":
+                continue
+            by_day: dict = {}
+            for s in w["sessions"]:
+                by_day.setdefault(s["date"], []).append((s.get("sport") or "run", s["role"]))
+            for day, held in by_day.items():
+                sports = {sport for sport, _role in held}
+                if ("bike", "easy") in held and "swim" in sports and "run" not in sports:
+                    self.fail(f"{day}: an easy ride beside a swim takes the run's day ({held})")
+            self.assertGreaterEqual(w["planned_km"], w["target_km"] - 0.3, w["start"])
+
     def test_a_long_ride_under_the_need_names_the_floor(self):
         # re-review of N2: a long ride already under the leg's need is held by the longest recent ride, not by the
         # need ("kept: an easy ride beside it would take it under the 200 min" of a 60-minute ride)

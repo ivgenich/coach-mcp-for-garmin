@@ -785,7 +785,10 @@ def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: 
         return []
     k = min(len(easy_days), int(left // easy_min))
     hard = {s.date for s in list(rides) + list(carried) if s.hard_or_long} | {d for d in w.days() if bp.event_hard(d)}
-    ranked = sorted(easy_days, key=lambda d: (not _adjacent_ok(d, hard), d))[:k]
+    lay = bp.ctx.layout
+    # in a plan with runs, a day where the ride leaves the runs room first (MultiLayout.takes_run_day)
+    ranked = sorted(easy_days, key=lambda d: (lay is not None and lay.takes_run_day(pb.SPORT, d),
+                                              not _adjacent_ok(d, hard), d))[:k]
     per = pb.floor_s(left / len(ranked))
     if per > easy_max:
         per = easy_max
@@ -2404,6 +2407,21 @@ class MultiLayout:
         if sport == "run" or day not in self.run_keep or sport in self.reserved.get(day, set()):
             return True
         return self._used(day, sport) < 1
+
+    def takes_run_day(self, sport: str, day: dt.date) -> bool:
+        """Whether an easy session of `sport` on `day` (placed before the runs) leaves the runs no room there for an
+        easy run: a run day of the plan that holds no run session yet (laid out or placed) and would then hold two
+        sessions. Re-review of the owner's second live test (N2): the easy ride a triathlon's long ride gave way
+        to took a Wednesday that held the quality swim, beside a Sunday that held the long run only, and the run
+        lost its Wednesday easy run every normal week (its easy runs stopped at the easy cap)."""
+        if sport == "run" or "run" not in self.sports or "run" in self.done:
+            return False
+        start = pe.monday(day)
+        if (day - start).days not in self._allowed_days("run", start):
+            return False
+        if "run" in self.reserved.get(day, set()) or self.taken.get(day, {}).get("run", 0):
+            return False
+        return self._used(day, sport) + 1 >= 2
 
     def _allowed_days(self, sport: str, start: dt.date) -> Tuple[int, ...]:
         i = self.inputs

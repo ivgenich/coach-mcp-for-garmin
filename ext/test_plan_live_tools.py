@@ -119,14 +119,16 @@ class WarningsNameEveryDate(unittest.TestCase):
 
     def test_the_load_cap_floor_lists_every_day_it_holds(self):
         # a fictional 70.3 triathlete whose last two weeks were small: the first weeks stay over the cap with
-        # nothing left to cut on more than 5 days (G14 holds one day since a triathlon's targets ramp)
+        # nothing left to cut on more than 5 days (G14 holds none since its easy rides leave the runs their days:
+        # the warning and the held days agree there too)
         snap = pm.sample_snapshot(TODAY, [50] * 6 + [15, 15], [7] * 6 + [2, 2], [4000] * 6 + [1000, 1000])
         inputs = pt.plan_inputs(TODAY, "2028-06-04", sport="tri", tri_preset="70.3")
         for plan in (pe.build_plan(MULTI["G14"]["inputs"], MULTI["G14"]["snapshot"], what_if_runs=False),
                      pe.build_plan(inputs, snap, what_if_runs=False)):
-            floor = next(w for w in plan["warnings"] if w["id"] == "acwr_floor")
-            held = next(h for h in plan["invariants"]["held"] if h["id"] == "acwr_cap")
-            self.assertEqual(len(floor["dates"]), held["days"])
+            floor = next((w for w in plan["warnings"] if w["id"] == "acwr_floor"), None)
+            held = next((h for h in plan["invariants"]["held"] if h["id"] == "acwr_cap"), None)
+            self.assertEqual(len(floor["dates"]) if floor else 0, held["days"] if held else 0)
+        assert held is not None
         self.assertGreater(held["days"], 5)
 
     def test_a_triathlons_own_counting_warnings_list_every_week(self):
