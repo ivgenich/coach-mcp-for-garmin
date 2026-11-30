@@ -166,7 +166,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   long swim). What that holds back would go to another easy swim on a free swim day, but the week's split
   already gives every free swim day a swim when its metres allow one of 1200 m, so it is never a whole swim:
   those metres are not placed, and `volume_capped` says so with the numbers ("...; the other 1600 m are not
-  placed: no free swim day for another easy swim"), also within the rounding slack once they reach 100 m. This
+  placed: no free swim day for another easy swim", or, when the athlete's swim days are there but a calendar
+  swim, a B race or another sport's session takes them, "no other swim day is open for another easy swim (the
+  week's other sessions, a calendar swim or a B race take 2027-11-30)"), also within the rounding slack once
+  they reach 100 m. This
   costs metres where recent swims are much longer than the race's long swim allows (at most 1.1 x the race): in
   the fuzz set, swims of 2-3 times a short race's long swim lose up to half their metres; the weeks after still
   grow from the week's target. The quality swims' dose caps (threshold 18%, intervals 10%) are shares of the

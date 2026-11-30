@@ -349,7 +349,11 @@ byte for byte the same).
   than one more swim: those metres are not placed, and `volume_capped` says so with the numbers ("week 1: no swim
   is longer than 1600 m (the week's long swim is its longest swim), so the week ends at 4800 of 6400 m (3
   swims); the other 1600 m are not placed: no free swim day for another easy swim", or "...: under the shortest
-  swim (1200 m)"), also within the rounding slack once they reach 100 m. It costs a swimmer whose recent swims
+  swim (1200 m)"), also within the rounding slack once they reach 100 m. When swim days the athlete gave are
+  there but taken (a calendar swim, a B race, or in a plan of several sports the layout's long run or long
+  ride), it names them instead: "...: no other swim day is open for another easy swim (the week's other
+  sessions, a calendar swim or a B race take 2027-11-30)" (before the verifier of final6 it said "no free swim
+  day" as if the athlete had given none). It costs a swimmer whose recent swims
   are much longer than the race's long swim (at most 1.1 x the race) real metres; the weeks after still grow from
   the week's target (what the long swim holds back counts as placed for them), and the quality swims' dose caps
   are shares of the week's metres before the hold, never so large that the week's quality work at its caps

@@ -3,6 +3,7 @@ only; the athletes are fictional (synthetic snapshots shaped like the findings, 
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import unittest
 
@@ -421,6 +422,23 @@ class RuleOneHoldsWeeksWithoutALongSwim(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         self.assertFalse(any(w["sports"]["swim"]["long"] for w in plan["weeks"]))
         self.assertFalse(any("the week has no long swim" in x["detail"] for x in plan["warnings"]))
+
+class HeldMetresNameTheSwimDaysTaken(unittest.TestCase):
+    """Verifier of final6 (F5): volume_capped said the metres the long swim holds back were "not placed: no free
+    swim day for another easy swim" when the athlete's swim days were there but taken (a calendar swim, a B
+    race, or in a plan of several sports the layout's long run or long ride), so it read as if they had given
+    none. It now names the swim days taken."""
+
+    def test_a_calendar_swim_on_a_swim_day_is_named(self):
+        snap = dataclasses.replace(swim_snapshot(TODAY, [(2400, 2000, 2000)] * 8),
+                                   fixed=(pe.FixedSession(D(2027, 11, 30), "swim"),))
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=(1, 3, 6), long_swim_day=6), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                    and x["dates"] == ["2027-11-29"])
+        self.assertTrue(text.endswith("are not placed: no other swim day is open for another easy swim (the week's "
+                                      "other sessions, a calendar swim or a B race take 2027-11-30)"), text)
+        self.assertNotIn("no free swim day", text)
 
 def _plan_ctx(inputs):
     snap = swim_snapshot(TODAY, G11_WEEKS)
