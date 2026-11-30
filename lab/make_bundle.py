@@ -76,7 +76,25 @@ def code_files(lab: str = HERE) -> List[str]:
     return out
 
 
-def make(out: str, data: Optional[str] = os.path.join(HERE, "data")) -> List[str]:
+START_FILES = ("adapter_model.safetensors", "adapter_config.json")
+
+
+def start_members(results_zip: str) -> List[tuple]:
+    """(bytes, arcname) of run 1's LoRA adapters (results.zip's runs/{sft,grpo}/adapter) as lab/start/<stage>/adapter,
+    the starting point of lab_run2.ipynb."""
+    out = []
+    with zipfile.ZipFile(results_zip) as z:
+        names = set(z.namelist())
+        for stage in ("sft", "grpo"):
+            for f in START_FILES:
+                src = f"runs/{stage}/adapter/{f}"
+                if src not in names:
+                    raise SystemExit(f"{results_zip} has no {src}")
+                out.append((z.read(src), f"lab/start/{stage}/adapter/{f}"))
+    return out
+
+
+def make(out: str, data: Optional[str] = os.path.join(HERE, "data"), start: Optional[str] = None) -> List[str]:
     """Write the zip; the list of paths in it."""
     members = [(os.path.join(REPO, p), p) for p in code_files()]
     members += [(os.path.join(REPO, "ext", f), f"ext/{f}") for f in ENGINE_FILES]
@@ -86,11 +104,14 @@ def make(out: str, data: Optional[str] = os.path.join(HERE, "data")) -> List[str
             raise SystemExit(f"no {', '.join(missing)} in {data}: run lab/build_dataset.py first (or --no-data)")
         members += [(os.path.join(data, f), f"lab/data/{f}") for f in DATA_FILES + OPTIONAL_DATA
                     if os.path.exists(os.path.join(data, f))]
+    extra = start_members(start) if start else []
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for src, arc in members:
             z.write(src, arc)
-    return [arc for _src, arc in members]
+        for blob, arc in extra:
+            z.writestr(arc, blob)
+    return [arc for _src, arc in members] + [arc for _b, arc in extra]
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -99,6 +120,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--no-data", action="store_true")
     ap.add_argument("--out", default=os.path.join(HERE, "dist", "lab_bundle.zip"))
     ap.add_argument("--check", action="store_true", help="only check ENGINE_FILES against the real imports")
+    ap.add_argument("--start", default="", help="run 1's results.zip: its LoRA adapters go in as lab/start/ "
+                    "(for lab_run2.ipynb)")
     args = ap.parse_args(argv)
     if args.check:
         found = imported_engine_files()
@@ -107,7 +130,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 1
         print(f"ENGINE_FILES matches the imports ({len(found)} files)")
         return 0
-    members = make(args.out, None if args.no_data else args.data)
+    members = make(args.out, None if args.no_data else args.data, args.start or None)
     size = os.path.getsize(args.out) / 1e6
     print(f"wrote {args.out}: {len(members)} files, {size:.1f} MB")
     return 0

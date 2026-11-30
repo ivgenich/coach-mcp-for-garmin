@@ -117,6 +117,66 @@ class Cloud(unittest.TestCase):
         new = paraphrase.paraphrase_rows(self.rows, fake, 10, he_share=0.0)
         self.assertTrue(all(r["meta"]["source"] == "paraphrase" and r["id"].endswith("-p") for r in new))
 
+    def test_casual_paraphrases(self):
+        orig = "Keep next week under 40 km. Make tomorrow's run easy."
+        self.assertTrue(paraphrase.keeps_facts(orig, "nxt wk under 40k pls, and tmrw easy"))
+        self.assertFalse(paraphrase.keeps_facts(orig, "nxt wk under 45k pls, and tmrw easy"))
+        self.assertFalse(paraphrase.keeps_facts(orig, "under 40k pls, and tmrw easy"))   # dropped "next week"
+        prompts = []
+
+        def fake(batch):
+            prompts.extend(m[0]["content"] for m in batch)
+            return ["hey coach " + m[0]["content"].split("Message: ", 1)[1].lower() for m in batch]
+        new = paraphrase.paraphrase_rows(self.rows, fake, 12, he_share=0.0, style="casual", refuse_share=0.5)
+        self.assertTrue(new and all(r["meta"]["source"] == "paraphrase-casual" and "-c" in r["id"] for r in new))
+        self.assertEqual(len({r["id"] for r in new}), len(new))
+        self.assertTrue(all("text message" in p for p in prompts))
+        refuse = sum(1 for r in new if r["kind"] == "refuse")
+        self.assertGreaterEqual(refuse, 4, "refuse_share picks must-refuse rows")
+        self.assertTrue(all(r["expected"] == [] for r in new if r["kind"] == "refuse"))
+
+    def test_sft_takes_several_files_and_extra_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = write_tiny(tmp)
+            extra = os.path.join(tmp, "agent.jsonl")
+            common.write_jsonl(extra, common.sft_records(self.rows[:3]))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(train_sft.main(["--model", "m", "--data", data, "--train-file", "train.jsonl",
+                                                 "--train-file", "val.jsonl", "--extra-records", extra,
+                                                 "--dry-run"]), 0)
+        cfg = json.loads(out.getvalue()[:out.getvalue().index("}") + 1])
+        self.assertEqual(cfg["extra_records"], 3)
+        self.assertGreater(cfg["train_rows"], 24)
+
+    def test_grpo_keeps_the_rows_the_model_gets_wrong(self):
+        rows = self.rows[:20]
+        with tempfile.TemporaryDirectory() as tmp:
+            preds = os.path.join(tmp, "p.jsonl")
+            # right on the first 15, wrong (unparseable) on the last 5
+            common.write_jsonl(preds, [{"id": r["id"], "completion": json.dumps(r["expected"]) if i < 15 else "x"}
+                                       for i, r in enumerate(rows)])
+            kept, info = train_grpo.hard_rows(rows, self.cases, preds, keep_solved=0.0, min_rows=0)
+            self.assertEqual({r["id"] for r in kept}, {r["id"] for r in rows[15:]})
+            self.assertEqual((info["hard_wrong"], info["hard_kept"]), (5, 5))
+            kept, _ = train_grpo.hard_rows(rows, self.cases, preds, keep_solved=0.0, min_rows=8)
+            self.assertEqual(len(kept), 8)
+
+    def test_run2_notebook_is_current(self):
+        import make_run2_notebook as m2
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(m2.main(["--check"]), 0)
+        with open(m2.OUT, encoding="utf-8") as fh:
+            nb = json.load(fh)
+        code = "".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
+        for step in ("merge_start.py", "--style", "sft_data.py", "--extra-records", "--hard-preds", "agent_eval.py",
+                     "results2.zip", "requirements-notebook.txt"):
+            self.assertIn(step, code)
+        for c in nb["cells"]:
+            if c["cell_type"] == "code":
+                compile("".join(c["source"]), c["id"], "exec")   # each cell is valid Python
+        self.assertEqual(len({c["id"] for c in nb["cells"]}), len(nb["cells"]))
+
     def test_prompt(self):
         m = prompting.messages(self.rows[0])
         self.assertIn(self.rows[0]["request"], m[1]["content"])

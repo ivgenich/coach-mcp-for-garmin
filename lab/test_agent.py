@@ -67,6 +67,39 @@ class Episodes(unittest.TestCase):
         chat = run.text_messages(run.start_messages(self.episodes[0]), ag.TOOLS)
         self.assertEqual([m["role"] for m in chat], ["system", "user"])
         self.assertIn("plan_preview(overrides)", chat[0]["content"])
+        self.assertIn("long_run_day{week_start,weekday}", chat[0]["content"])   # the edit kinds reach a text model
+
+    def test_sft_records_replay_the_oracle(self):
+        """Every agent SFT record's completion is the oracle's next action, and the prompt is the text protocol."""
+        from agent import sft_data
+        train = [r for r in self.rows if r["split"] == "train"]
+        res = sft_data.build(train, self.cases, 12, seed=2)
+        self.assertEqual(res["report"]["success_rate"], 1.0)
+        recs = res["records"]
+        self.assertGreater(len(recs), len(res["episodes"]))
+        for rec in recs:
+            self.assertEqual(rec["prompt"][0]["role"], "system")
+            self.assertEqual(rec["prompt"][-1]["role"], "user")
+            action = run.parse_action(rec["completion"][0]["content"])
+            self.assertIn(action["type"], ("tool", "final"))
+            if action["type"] == "tool":
+                self.assertIn(action["name"], ag.TOOL_NAMES)
+        firsts = [r for r in recs if len(r["prompt"]) == 2]
+        self.assertEqual(len(firsts), len(res["episodes"]))
+        self.assertTrue(all(run.parse_action(r["completion"][0]["content"]) == run.tool("plan_get") for r in firsts))
+        # replaying one episode's completions through the env gives the oracle's score
+        ep = res["episodes"][0]
+        n = next(i for i, r in enumerate(recs) if i > 0 and len(r["prompt"]) == 2) if len(res["episodes"]) > 1 \
+            else len(recs)
+        actions = [run.parse_action(r["completion"][0]["content"]) for r in recs[:n]]
+        out = run.run_episode(ep, self.cases[ep.case_id], run.replay(actions))
+        self.assertTrue(out["score"]["success"])
+
+    def test_sft_data_refuses_test_rows(self):
+        from agent import sft_data
+        test = [r for r in self.rows if r["split"] == "test"]
+        with self.assertRaises(SystemExit):
+            sft_data.build(test, self.cases, 4)
 
 
 class Guards(unittest.TestCase):

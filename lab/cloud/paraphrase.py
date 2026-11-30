@@ -39,6 +39,38 @@ PROMPT_EN = ("Rewrite this message from a runner to their coach the way a real p
 PROMPT_HE = ("Translate this message from a runner to their coach into natural, everyday Hebrew. Keep every "
              "number exactly (as digits); keep every date, weekday and request. Reply with the translation only."
              "\n\nMessage: {text}")
+# --style casual (run 2): how people really text a coach. Written here from general knowledge of texting style,
+# not from the persona test set, which stays held out.
+CASUAL_EN = (
+    "Rewrite this message from a runner to their coach as a quick text message typed on a phone: {style}. Keep "
+    "every number as digits and keep every date, weekday and request; do not add or drop anything. Reply with the "
+    "text message only.\n\nMessage: {text}")
+CASUAL_EN_STYLES = (
+    "all lowercase, little punctuation, short",
+    "abbreviations like 'tmrw', 'wk', 'k' for km, 'pls', 'LR' for long run",
+    "chatty, with a short reason (tired legs, busy at work, a trip) before the request",
+    "terse, a few words, no greeting",
+    "friendly with an emoji, a small typo is fine",
+)
+CASUAL_HE = (
+    "Rewrite this message from a runner to their coach as a quick, casual Hebrew text message typed on a phone "
+    "({style}). Keep every number as digits; keep every date, weekday and request. Reply with the text message "
+    "only.\n\nMessage: {text}")
+CASUAL_HE_STYLES = (
+    "everyday slang, short",
+    "mixing in English running words such as long run, easy, tempo, km",
+    "with a short reason before the request",
+)
+ALIASES = {"tomorrow": ("tmrw", "tmr", "tomoro", "2moro", "tmrow"), "next": ("nxt",), "week": ("wk",)}
+
+
+def normalize(text: str) -> str:
+    """Texting abbreviations back to the words facts() looks for ("nxt wk" -> "next week")."""
+    out = text
+    for word, aliases in ALIASES.items():
+        for a in aliases:
+            out = re.sub(rf"\b{a}\b", word, out, flags=re.IGNORECASE)
+    return out
 
 
 def _numbers(text: str) -> collections.Counter:
@@ -55,6 +87,7 @@ def _words(text: str, vocab: Sequence[str], abbrev: bool = True) -> collections.
 
 
 def facts(text: str) -> Dict[str, Any]:
+    text = normalize(text)
     low = " " + text.lower() + " "
     return {"numbers": _numbers(text), "weekdays": _words(text, WEEKDAYS), "months": _words(text, MONTHS),
             "relative": sorted(r.strip() for r in RELATIVE if r in low)}
@@ -69,24 +102,52 @@ def keeps_facts(original: str, new: str, lang: str = "en") -> bool:
     return facts(original) == facts(new) and new.lower() != original.lower()
 
 
-def paraphrase_rows(rows: Sequence[Mapping[str, Any]], generate: Callable[[List[List[Dict[str, str]]]], List[str]],
-                    n: int, he_share: float = 0.3, seed: int = 0, batch: int = 8) -> List[Dict[str, Any]]:
-    """Up to n new rows from English train rows. generate(list of chat message lists) -> replies."""
-    rng = random.Random(f"{seed}-para")
+def prompt_for(text: str, lang: str, style: str, rng: random.Random) -> str:
+    if style == "casual":
+        if lang == "he":
+            return CASUAL_HE.format(text=text, style=rng.choice(CASUAL_HE_STYLES))
+        return CASUAL_EN.format(text=text, style=rng.choice(CASUAL_EN_STYLES))
+    return (PROMPT_HE if lang == "he" else PROMPT_EN).format(text=text)
+
+
+def pick_pool(rows: Sequence[Mapping[str, Any]], n: int, rng: random.Random, refuse_share: Optional[float] = None
+              ) -> List[Mapping[str, Any]]:
+    """n English rows, shuffled; with refuse_share, that share of them must-refuse rows (a must-refuse row may come
+    up to three times: each gets its own sampled rewording and style)."""
     pool = [r for r in rows if r["lang"] == "en"]
     rng.shuffle(pool)
-    pool = pool[:n]
+    if refuse_share is None:
+        return pool[:n]
+    neg = [r for r in pool if r["kind"] == "refuse"]
+    pos = [r for r in pool if r["kind"] != "refuse"]
+    k = min(3 * len(neg), int(round(n * refuse_share)))
+    out = (neg * 3)[:k] + pos[:n - k]
+    rng.shuffle(out)
+    return out
+
+
+def paraphrase_rows(rows: Sequence[Mapping[str, Any]], generate: Callable[[List[List[Dict[str, str]]]], List[str]],
+                    n: int, he_share: float = 0.3, seed: int = 0, batch: int = 8, style: str = "plain",
+                    refuse_share: Optional[float] = None) -> List[Dict[str, Any]]:
+    """Up to n new rows from English train rows. generate(list of chat message lists) -> replies."""
+    rng = random.Random(f"{seed}-para-{style}")
+    pool = pick_pool(rows, n, rng, refuse_share)
     langs = ["he" if rng.random() < he_share else "en" for _ in pool]
+    suffix = "-c" if style == "casual" else "-p"
     out: List[Dict[str, Any]] = []
+    seen: Dict[str, int] = {}
     for i in range(0, len(pool), batch):
         chunk, chunk_langs = pool[i:i + batch], langs[i:i + batch]
-        prompts = [[{"role": "user", "content": (PROMPT_HE if lg == "he" else PROMPT_EN).format(text=r["request"])}]
+        prompts = [[{"role": "user", "content": prompt_for(r["request"], lg, style, rng)}]
                    for r, lg in zip(chunk, chunk_langs)]
         for r, lg, reply in zip(chunk, chunk_langs, generate(prompts)):
             reply = (reply or "").strip().strip('"')
             if keeps_facts(r["request"], reply, lg):
-                out.append(dict(r, id=r["id"] + "-p", request=reply, lang=lg,
-                                meta=dict(r.get("meta") or {}, source="paraphrase", template=r["request"])))
+                seen[r["id"]] = seen.get(r["id"], 0) + 1
+                rid = r["id"] + suffix + (str(seen[r["id"]]) if seen[r["id"]] > 1 else "")
+                source = "paraphrase" if style == "plain" else f"paraphrase-{style}"
+                out.append(dict(r, id=rid, request=reply, lang=lg,
+                                meta=dict(r.get("meta") or {}, source=source, template=r["request"])))
     return out
 
 
@@ -98,14 +159,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--he-share", type=float, default=0.3)
     ap.add_argument("--four-bit", action="store_true")
     ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--style", choices=("plain", "casual"), default="plain")
+    ap.add_argument("--refuse-share", type=float, default=None, help="share of must-refuse rows among the sampled")
+    ap.add_argument("--only-new", action="store_true", help="write only the paraphrases, not train.jsonl's rows")
+    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="")
     args = ap.parse_args(argv)
     rows = common.read_jsonl(os.path.join(args.data, "train.jsonl"))
     model, tok = common.load_model(args.model, four_bit=args.four_bit)
     generate = common.make_generate(model, tok, max_new_tokens=160, temperature=0.7, top_p=0.8, top_k=20)
-    new = paraphrase_rows(rows, generate, args.n, args.he_share, batch=args.batch)
+    new = paraphrase_rows(rows, generate, args.n, args.he_share, seed=args.seed, batch=args.batch, style=args.style,
+                          refuse_share=args.refuse_share)
     out = args.out or os.path.join(args.data, "train_para.jsonl")
-    common.write_jsonl(out, list(rows) + new)
+    common.write_jsonl(out, new if args.only_new else list(rows) + new)
     print(f"kept {len(new)} of {min(args.n, len(rows))} paraphrases; wrote {out}")
     return 0
 

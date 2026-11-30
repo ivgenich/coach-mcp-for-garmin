@@ -36,12 +36,34 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common   # noqa: E402
 
 
+def hard_rows(rows, cases, preds_path: str, keep_solved: float, seed: int = 0, min_rows: int = 16):
+    """The rows the starting model gets wrong (greedy reward < 1) plus a seeded share of the solved ones (topped
+    up to min_rows, so a tiny or nearly solved pool still trains). GRPO
+    learns only from groups whose answers differ; in run 1 most groups were all-correct (reward 1.0, std 0), so
+    the steps were spent on nothing."""
+    import evaluate as ev
+    scored = ev.evaluate_single(rows, cases, ev.predictions_policy(preds_path))["rows"]
+    reward = {r["id"]: r["reward"] for r in scored}
+    rng = random.Random(f"{seed}-hard")
+    wrong = [r for r in rows if reward.get(r["id"], 0.0) < 1.0]
+    solved = [r for r in rows if reward.get(r["id"], 0.0) >= 1.0]
+    rng.shuffle(solved)
+    n_solved = max(sum(1 for _ in solved if rng.random() < keep_solved), min_rows - len(wrong), 0)
+    kept = wrong + solved[:n_solved]
+    return kept, {"hard_pool": len(rows), "hard_wrong": len(wrong), "hard_kept": len(kept)}
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--model", required=True, help="the SFT model (runs/sft/merged) or a base model id")
     ap.add_argument("--data", default=os.path.join(common.LAB, "data"))
     ap.add_argument("--out", default="runs/grpo")
     ap.add_argument("--rows", type=int, default=1200, help="train rows to sample (seeded)")
+    ap.add_argument("--train-file", action="append", default=[],
+                    help="row files in --data (or paths); repeatable; default train.jsonl")
+    ap.add_argument("--hard-preds", default="", help="greedy answers of the starting model on these rows "
+                    "(predict.py output): keep the rows it gets wrong, plus --keep-solved of the others")
+    ap.add_argument("--keep-solved", type=float, default=0.2)
     ap.add_argument("--max-steps", type=int, default=300)
     ap.add_argument("--num-generations", type=int, default=8)
     ap.add_argument("--batch", type=int, default=8, help="completions per device per micro-batch; batch x devices "
@@ -65,14 +87,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"--batch x --grad-accum ({args.batch * args.grad_accum}) must be a multiple of --num-generations "
               f"({args.num_generations}), which must be at least 2", file=sys.stderr)
         return 2
-    rows = common.read_jsonl(os.path.join(args.data, "train.jsonl"))
+    rows = [r for f in args.train_file or ["train.jsonl"] for r in common.read_jsonl(
+        f if os.path.dirname(f) else os.path.join(args.data, f))]
+    cases = common.load_cases(args.data)
+    hard_info = {}
+    if args.hard_preds:
+        rows, hard_info = hard_rows(rows, cases, args.hard_preds, args.keep_solved, args.seed)
     random.Random(args.seed).shuffle(rows)
     rows = rows[:args.rows]
     records = common.grpo_records(rows)
-    cases = common.load_cases(args.data)
     reward_func = common.make_reward_func(cases)
     config = {k: v for k, v in vars(args).items() if k not in ("dry_run", "resume")}
     config["refuse_share"] = round(sum(1 for r in rows if r["kind"] == "refuse") / max(1, len(rows)), 3)
+    config["rows_used"] = len(rows)
+    config.update(hard_info)
     print(json.dumps(config, indent=1))
     if args.dry_run:
         probe = records[:8]

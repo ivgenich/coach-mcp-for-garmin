@@ -144,10 +144,19 @@ TEXT_PROTOCOL = ("Tools:\n{tools}\nEach turn, answer with exactly one JSON objec
                  "{{\"tool\": \"<name>\", \"input\": {{...}}}} to call a tool, or {{\"final\": \"<text>\"}} to finish.")
 
 
+def tool_line(t: Mapping[str, Any]) -> str:
+    """One tool for the text protocol: its name, arguments and description, then each argument's own description
+    (the edit kinds of plan_preview / plan_apply_changes: a model with native tool calls reads them from the
+    schema, so a text model gets them too)."""
+    props = t["input_schema"].get("properties", {})
+    line = f"- {t['name']}({', '.join(props)}): {t['description']}"
+    notes = [f"{name}: {p['description']}" for name, p in props.items() if p.get("description")]
+    return line + ("".join(f" [{n}]" for n in notes))
+
+
 def text_messages(messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]]) -> List[Dict[str, str]]:
     """The conversation as plain chat turns (system, user, assistant) for a model without native tool calls."""
-    tool_lines = "\n".join(f"- {t['name']}({', '.join(t['input_schema'].get('properties', {}))}): {t['description']}"
-                           for t in tools)
+    tool_lines = "\n".join(tool_line(t) for t in tools)
     out: List[Dict[str, str]] = []
     for m in messages:
         if m["role"] == "system":

@@ -35,7 +35,8 @@ MAX_STEPS = 12
 _EDITS = {"type": "array", "items": {"type": "object"},
           "description": "edits, e.g. [{\"kind\": \"rest\", \"date\": \"2027-12-08\"}]: kinds rest{date}, move{key,date}, "
                          "swap{date,date_b}, easy{key|date}, cap_km{key|date,km}, cap_long{date|key,km}, "
-                         "cap_week_km{week_start,km}, long_run_day{week_start,weekday}"}
+                         "cap_week_km{week_start,km}, long_run_day{week_start,weekday}; a session's key is "
+                         "YYYYMMDD-run of its date unless the plan shows another in [ ]"}
 TOOLS: List[Dict[str, Any]] = [
     {"name": "plan_get", "description": "The athlete's saved plan as a compact summary.",
      "input_schema": {"type": "object", "properties": {}}},
