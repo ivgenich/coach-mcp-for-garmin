@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import itertools
+import json
 import unittest
 
 from unittest import mock
@@ -686,6 +688,89 @@ class LongSessionsBuild(unittest.TestCase):
         plan = pe.build_plan(te.GOLDEN["G7"]["inputs"], te.GOLDEN["G7"]["snapshot"], what_if_runs=False)
         plan["warnings"] = [x for x in plan["warnings"] if x["id"] != "long_held"]
         self.assertEqual(flat_long_unsaid(plan), [("run", 1, 7)])
+
+def run_longs(plan):
+    """{week: [km of its long runs]} of a plan's weeks after week 0."""
+    return {w["week"]: [s["km"] for s in w["sessions"] if s.get("sport", "run") == "run" and s["role"] == "long"]
+            for w in plan["weeks"] if w["kind"] != "week0"}
+
+
+def placed_quality(plan):
+    """{(sport, week): the quality sessions placed} of the plan's normal weeks (hard and not long, no race)."""
+    out = {}
+    for w in plan["weeks"]:
+        if w["kind"] == "normal":
+            for s in w["sessions"]:
+                if s.get("hard_or_long") and s["role"] not in ("long", "race", "b_race"):
+                    key = (s.get("sport", "run"), w["week"])
+                    out[key] = out.get(key, 0) + 1
+    return out
+
+
+class Parity(unittest.TestCase):
+    """Parity checks (owner's Claude-app test, process gaps): the same athlete and race give the same answer
+    however the request is put. The week-1 load cap beside swims or rides is StridesRunCut's."""
+
+    def test_a_run_race_beside_rides_or_swims_keeps_the_runs_only_long_runs(self):
+        # D-long changes a triathlon's long run, never a run race's: the rides or swims beside it take no km
+        for dist, race in (("10k", D(2028, 3, 12)), ("half", D(2028, 4, 9))):
+            for run_km, longest in ((25, None), (55, 26000.0)):
+                snap = pm.sample_snapshot(TODAY, [run_km] * 8, [3.0] * 8, [3000] * 8)
+                snap = dataclasses.replace(snap, longest_run_8w_m=longest)
+                alone = run_longs(build(pe.PlanInputs(race_date=race, race_distance=dist, run_days=(1, 3, 5, 6),
+                                                      rest_days=(0,)), snap))
+                for sports in (("run", "bike"), ("run", "swim")):
+                    with self.subTest(dist=dist, run_km=run_km, sports=sports):
+                        self.assertEqual(run_longs(build(pe.PlanInputs(
+                            race_date=race, race_distance=dist, plan_sports=sports, run_days=(1, 3, 5, 6),
+                            rest_days=(0,)), snap)), alone)
+
+    def test_a_no_sport_swap_goes_through_when_the_swaps_of_each_sport_do(self):
+        # 3b: a swap with no sport moves every sport's sessions at once; whenever the swap of each sport, one
+        # after the other, goes through, so does it, to the same days (the reverse need not hold: one sport
+        # moved first can leave a day 3 sessions or 2 hard ones for a moment, max_sessions_per_day)
+        import test_plan_multi as tm
+        tried = 0
+        for name, week in (("G14", 4), ("G14", 5), ("G16", 4)):
+            g = tm.GOLDEN[name]
+            base = build(g["inputs"], g["snapshot"])
+            sports = sorted({s.get("sport", "run") for w in base["weeks"] for s in w["sessions"]} - {"tri"})
+            start = D.fromisoformat(next(w["start"] for w in base["weeks"] if w["week"] == week))
+            for i, j in itertools.combinations(range(7), 2):
+                a, b = start + dt.timedelta(days=i), start + dt.timedelta(days=j)
+
+                def swapped(*sports_, a=a, b=b, g=g):
+                    return build(dataclasses.replace(g["inputs"], overrides=tuple(g["inputs"].overrides) + tuple(
+                        pe.Override(kind="swap", date=a, date_b=b, sport=x) for x in sports_)), g["snapshot"])
+                per = swapped(*sports)
+                if [r for r in per["overrides"]["refused"] if r["rule"] != "nothing_to_swap"]:
+                    continue
+                tried += 1
+                none = swapped(None)
+                days = (a.isoformat(), b.isoformat())
+                with self.subTest(plan=name, days=days):
+                    self.assertEqual([r["rule"] for r in none["overrides"]["refused"]
+                                      if r["rule"] != "nothing_to_swap"], [])
+                    self.assertTrue(none["invariants"]["ok"], none["invariants"]["failed"])
+                    self.assertEqual(day_sessions(none, *days), day_sessions(per, *days))
+        self.assertGreater(tried, 20)
+
+    def test_the_stored_inputs_build_the_plan_and_the_counts_it_resolved(self):
+        # 7: a 70.3 stores quality_per_week 2 and plans one quality run a week (the preset's count, as the
+        # athlete did not give it): what is stored rebuilds the same plan and resolves the same counts, and no
+        # normal week places more quality sessions of a sport than its resolved count
+        import plan_review as pr
+        import test_plan_multi as tm
+        for name, g in sorted(tm.GOLDEN.items()):
+            with self.subTest(plan=name):
+                plan = build(g["inputs"], g["snapshot"])
+                stored = pr.inputs_from_echo(json.loads(json.dumps(plan["inputs"])))
+                preset = plan["_check"]["multi"].preset
+                quality = pm.resolved_quality(g["inputs"], preset)
+                self.assertEqual(pm.resolved_quality(stored, preset), quality)
+                self.assertEqual(build(stored, g["snapshot"])["content_hash"], plan["content_hash"])
+                over = {k: n for k, n in placed_quality(plan).items() if n > quality.get(k[0], 0)}
+                self.assertEqual(over, {})
 
 if __name__ == "__main__":   # pragma: no cover
     unittest.main()

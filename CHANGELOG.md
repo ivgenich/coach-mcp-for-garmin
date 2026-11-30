@@ -187,6 +187,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- Nothing checked that the same athlete and race give the same plan however the request is put (owner's
+  Claude-app test, process gaps: the week-1 load cap beside swims or rides, and a swap with no sport refused
+  where the swim swap went through). New parity tests: a run race beside rides or swims keeps the runs-only
+  plan's long runs; a swap with no sport goes through, to the same days, whenever the swaps of each sport do;
+  a plan's stored inputs rebuild it and resolve the same quality counts, and no normal week places more
+  quality sessions of a sport than its resolved count.
 - A 70.3's or a full's brick run stopped growing at 30 minutes for the whole build and could end under the
   45-minute peak with no word (owner's Claude-app test, 2d): the build's ramp capped at 30 and only the peak
   weeks counted on from there. After 30 the build now adds 5 minutes every other week up to 45, a peak week runs
