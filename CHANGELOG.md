@@ -748,6 +748,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     reason: the swims' one day, the swim days (the default, when not given) less the rest days, what the layout
     gave that day, and to give `swim_days` with more days or other `rest_days`; with more swim days, what the
     layout put on them. No golden plan changes.
+  - A swim B week split its metres evenly over its easy swims, ignoring the B race's window, so the day before
+    a B race (a mini-taper day) got the week's largest easy swim, the long swim three days before the race. An
+    easy swim on a window day now takes the day's factor of a full day's swim, as a run plan's easy days do
+    (mini-taper 0.6, recovery 0.5, relative to the week's other swims, never under the shortest swim; a fictional
+    3.8 km swimmer's Saturday before a Sunday B race: 1900 m beside a 3200 m Tuesday swim, before 3200 m both).
+    G16's B week (a triathlon B race on a Sunday) changes: Tuesday 1500 m and Thursday 1200 m (a mini-taper day),
+    before 1300 m each; its other weeks do not change.
 
 ## [1.1.3] - 2026-11-29
 

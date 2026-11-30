@@ -462,7 +462,12 @@ time is the window factors' share of the last normal week; the long ride 5-13 da
 peak long ride so far and the first one after it at most the kind's share (none within 10 days of a full-distance
 triathlon). The bike invariants then include `b_windows` (only in a plan with a B race to plan around, so the
 B-race-free plans' list of checks stays as it was). **In a swim plan** a B race's window holds no long or quality
-swim and no swim on its day, as before.
+swim and no swim on its day, as before, and an easy swim on a window day takes the day's factor of a full day's
+swim, as a run plan's easy days do (mini-taper 0.6, recovery 0.5, relative to the week's other swims; never under
+the shortest swim, 1200 m, the other swims sharing the rest). In a week held at the longest swim (`volume_capped`)
+the window day keeps its share of the capped full day's swim, and the warning names it ("the easy swim(s) on
+2028-02-19, in a B race's window, take their share of a full day's swim"). Before the owner's second live test the
+week's metres were split evenly, so the day before a B race got the week's largest easy swim.
 
 **Overrides in a bike or swim plan** (`ext/plan_sport_overrides.py`). The same kinds as a run plan's, with the
 same promise: an edit only moves a session within its week or reduces one, and an edit that breaks a rule the

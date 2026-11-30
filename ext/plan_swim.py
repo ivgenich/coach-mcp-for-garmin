@@ -647,7 +647,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     """Places week w's swims (its SportWeek's target and long target): the long swim on the first of its days that
     is open, outside a B window and not next to another hard swim; the quality swims on open days, earliest first,
     not next to a hard swim and at least last_quality_days_before_race before the race; easy swims on the other
-    days. The week's volume is split evenly over its swims (the long one at its target), each at least
+    days. The week's volume is split evenly over its swims (the long one at its target; an easy swim on a B window
+    day takes its window share, _window_sizes), each at least
     session_min_m (fewer swims in a small week: the easy ones go first) and at most week_cap_m(ctx, long target,
     longest) (the rest is not placed: warning volume_capped when the week ends short of its target). The race week
     places its swims latest first, each at least race_week_session_min_m (short openers, the last one or two days
@@ -756,8 +757,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     n_easy = max(0, min(len(rest), n_max - len(extra)))
     for d in rest[:n_easy]:
         plan[d] = "easy"
-    n_other = sum(1 for r in plan.values() if r != "long")
-    each = others / n_other if n_other else 0.0
+    share = window_shares(plan, ctx)
+    size = _window_sizes(share, others, session_min)
+    each = max(size.values(), default=0.0)   # a full day's swim: the quality swims' (never on a window day)
     # Few swim days: no swim longer than the plan's long swim may be (easy_cap_m) nor, in a week with a long swim,
     # than that long swim unless a recent swim was longer (week_cap_m); the rest is not placed, and the quality
     # swims' dose caps are shares of the metres the week can hold instead of its target. What only the week's long
@@ -768,10 +770,14 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
            else week_cap_m(ctx, done_long, longest) if done_long is not None else wide)
     dose_of = float(sw.target)
     capped = each > top + EPS
-    withheld = max(0.0, min(each, wide) - top) * n_other if capped else 0.0
-    if capped:
-        each = top
-        dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + each * n_other)
+    withheld = 0.0
+    windowed: List[str] = []   # the window days' swims held to their share of the capped full day's
+    if capped:   # a window day's swim keeps its share of the capped full day's (never under the shortest swim)
+        held = {d: min(m, max(top * share[d], min(session_min, m))) for d, m in size.items()}
+        withheld = math.fsum(max(0.0, min(m, wide) - held[d]) for d, m in size.items())
+        windowed = [d.isoformat() for d in sorted(held) if held[d] < min(size[d], top) - EPS]
+        each, size = top, held
+        dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + math.fsum(size.values()))
     placed_long = done_long or 0.0
     for d in sorted(plan):
         q = plan[d]
@@ -779,18 +785,19 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         if role == "long":
             s = build_session(d, "long", long_m, ctx)
         else:
-            s = build_session(d, role, each, ctx, cap_m=dose_of * float(sr["dose_caps"].get(role, 0.0)),
+            s = build_session(d, role, size[d], ctx, cap_m=dose_of * float(sr["dose_caps"].get(role, 0.0)),
                               short=q.endswith("_short"), small=race_week)
             if s is None and role in QUALITY_SWIMS:   # too small for the set: technique, else easy
                 hard.discard(d)
-                s = build_session(d, "technique", each, ctx) or build_session(d, "easy", each, ctx, small=race_week)
+                s = (build_session(d, "technique", size[d], ctx)
+                     or build_session(d, "easy", size[d], ctx, small=race_week))
                 ctx.warnings.append({"id": "swim_quality_downgraded", "dates": [d.isoformat()], "detail": (
                     f"week {w.number}: the week is too small for the smallest {role} set (its dose cap "
                     f"{int(float(sr['dose_caps'][role]) * 100)}% of {int(dose_of)} m, or the swim's "
-                    f"{int(each)} m): " + (f"{'an' if s.role == 'easy' else 'a'} {s.role} swim instead"
-                                           if s is not None else "no swim"))})
+                    f"{int(size[d])} m): " + (f"{'an' if s.role == 'easy' else 'a'} {s.role} swim instead"
+                                              if s is not None else "no swim"))})
             elif s is None:
-                s = build_session(d, "easy", each, ctx, small=race_week)
+                s = build_session(d, "easy", size[d], ctx, small=race_week)
         if s is None:
             continue
         if s.role == "long":
@@ -812,7 +819,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
                                        f"week ends at {int(round(got - lost))} of {int(round(float(sw.target)))} m "
                                        f"({n_got} swim{'' if n_got == 1 else 's'})"
                                        + (f"; the blocked date(s) {', '.join(blocked)} take their share "
-                                          f"({int(round(lost))} m)" if lost > EPS and blocked else "")})
+                                          f"({int(round(lost))} m)" if lost > EPS and blocked else "")
+                                       + (f"; the easy swim(s) on {', '.join(windowed)}, in a B race's window, "
+                                          f"take their share of a full day's swim" if windowed else "")})
     sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
@@ -820,6 +829,35 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if w.kind == "normal" and got - lost < float(sw.target) - 100.0 * max(1, n_got):
         _say_short_week(w, ctx, lost, slack, len(days), len(plan), got - lost)
     return got + withheld + sw.credit, n_got, placed_long
+
+
+def window_shares(plan: Mapping[dt.date, str], ctx: pe.Context) -> Dict[dt.date, float]:
+    """Each of the week's swims other than the long one (fill_week's `plan`): its share of a full day's swim. Rule
+    7 per day, as the run's easy days: an easy swim on a B window day takes the day's factor (mini-taper 0.6,
+    recovery 0.5), relative to the week's largest (so with every swim on a window day of one factor, each takes
+    a full day's); every other swim 1 (the quality swims never go on a window day). Owner's second live test F5:
+    the metres were split evenly, so the day before a B race got the week's largest easy swim, the long swim three
+    days before the race)."""
+    weight = {d: (ctx.window_factor(d) or 1.0) if r == "easy" else 1.0 for d, r in plan.items() if r != "long"}
+    top = max(weight.values(), default=1.0)
+    return {d: f / top for d, f in weight.items()}
+
+
+def _window_sizes(weight: Mapping[dt.date, float], others: float, session_min: float) -> Dict[dt.date, float]:
+    """The metres of each swim of `weight` (window_shares), `others` in all, by their shares, but never under the
+    shortest swim (session_min: such a window day takes it, the others share the rest by their shares; fill_week
+    plans no more swims than others holds at session_min each). Without window days the split is even."""
+    fixed: Dict[dt.date, float] = {}
+    while True:
+        free = [d for d in weight if d not in fixed]
+        left = others - math.fsum(fixed.values())
+        total = math.fsum(weight[d] for d in free)
+        out = {d: left * weight[d] / total for d in free} if total > 0 else {}
+        low = [d for d in free if out[d] < session_min - EPS and weight[d] < 1.0]
+        if not low:
+            return {**out, **fixed}
+        for d in low:
+            fixed[d] = min(session_min, left / len(free))
 
 
 def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_days: int, n_swims: int,

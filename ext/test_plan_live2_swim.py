@@ -10,7 +10,7 @@ import plan_engine as pe
 import plan_multi as pm
 import plan_swim
 import plan_tri
-from test_plan_swim import swim_snapshot
+from test_plan_swim import G11_WEEKS, swim_snapshot
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -120,6 +120,41 @@ class LongSwimDroppedSaysTheLayoutsReason(unittest.TestCase):
         self.assertEqual(text, "no day for the long swim: the week layout fits it on none of the swim days (wed, "
                                "sun): they hold a run quality session on wed, the long run on sun (one hard session "
                                "a day and the hard-day spacing)")
+
+
+class BRaceWindowDaysSwimLess(unittest.TestCase):
+    """F5: a swim plan with a swim B race on a Sunday split its B week's metres evenly over its easy swims, so the
+    Saturday before the race (a mini-taper day) got the week's largest easy swim, as large as the Tuesday's. The
+    easy swims on B window days now take the day's factor of a full day's swim (mini-taper 0.6, recovery 0.5),
+    as the run planner's easy days do."""
+
+    def test_the_day_before_a_b_race_is_the_smaller_easy_swim(self):
+        b_day = D(2028, 2, 20)
+        snap = swim_snapshot(TODAY, G11_WEEKS)
+        plan = _plan(_swim(D(2028, 3, 19), 3800.0, b_races=(pe.BRace(b_day, "swim"),)), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        swims = {s["date"]: s for w in plan["weeks"] for s in w["sessions"] if s.get("sport") == "swim"}
+        before, tuesday = swims["2028-02-19"], swims["2028-02-15"]
+        self.assertEqual((before["role"], tuesday["role"]), ("easy", "easy"))
+        self.assertLessEqual(before["m"], 0.6 * tuesday["m"] + 100)   # at most its share, in whole 100 m
+        after, thursday = swims["2028-02-22"], swims["2028-02-24"]   # a recovery day against a normal one
+        self.assertLessEqual(after["m"], 0.5 * thursday["m"] + 100)
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and "week 12" in x["detail"])
+        self.assertIn("the easy swim(s) on 2028-02-19, in a B race's window, take their share", text)
+
+    def test_window_shares_are_relative(self):
+        ctx = _plan_ctx(_swim(D(2028, 3, 19), 3800.0, b_races=(pe.BRace(D(2028, 2, 20), "swim"),)))
+        mini, tue, rec = D(2028, 2, 19), D(2028, 2, 15), D(2028, 2, 21)
+        self.assertEqual(plan_swim.window_shares({tue: "easy", mini: "easy", D(2028, 2, 13): "long"}, ctx),
+                         {tue: 1.0, mini: 0.6})
+        self.assertEqual(plan_swim.window_shares({mini: "easy", rec: "easy"}, ctx), {mini: 1.0, rec: 0.5 / 0.6})
+        sizes = plan_swim._window_sizes({tue: 1.0, mini: 0.6}, 2700.0, 1200.0)   # 1012 m under the shortest
+        self.assertEqual(sizes, {tue: 1500.0, mini: 1200.0})
+
+
+def _plan_ctx(inputs):
+    snap = swim_snapshot(TODAY, G11_WEEKS)
+    return pe.build_plan(inputs, snap, what_if_runs=False)["_check"]["ctx"]
 
 
 if __name__ == "__main__":
