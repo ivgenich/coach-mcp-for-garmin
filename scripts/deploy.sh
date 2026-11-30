@@ -27,9 +27,15 @@
 # first deploy; the CLI needs it when it runs outside a terminal and you have
 # more than one workspace).
 #
-# Needs bash, the Railway CLI and python3 (to read the CLI's JSON). Before it
+# Needs bash, git, the Railway CLI and python3 (to read the CLI's JSON). Before it
 # changes anything it prints the linked project and service, and it stops when
 # the folder's link belongs to another service or comes from a parent folder.
+#
+# It deploys the committed files only: `railway up` uploads a `git archive` of
+# HEAD, unpacked in a temporary folder, never this working folder (which can
+# hold local clutter, such as Claude Code's agent worktrees, whole copies of
+# the repository). So it stops, before it changes anything, when a tracked file
+# has changes that are not committed: they would not be deployed.
 #
 # Sign-in: the first run generates OWNER_SECRET, the secret you type on the
 # server's sign-in page when Claude connects. It is never printed; read it with
@@ -268,6 +274,43 @@ for name in RAILWAY_TOKEN RAILWAY_PROJECT_ID RAILWAY_ENVIRONMENT_ID RAILWAY_SERV
     exit 1
   fi
 done
+
+say "Files to deploy"
+# `railway up` gets a git archive of HEAD (see the top), so this folder must be
+# a git clone whose tracked files are all committed. Untracked files are never
+# uploaded. The CLI must know `railway up --path-as-root PATH` (CLI 5.x), which
+# uploads PATH as the project root while the link still comes from this folder.
+if ! command -v git >/dev/null 2>&1; then
+  warn "deploy.sh needs git: it deploys the committed files of a git clone. Install git, clone the"
+  warn "repository (docs/deploy-railway.md), then re-run. Nothing was changed."
+  exit 1
+fi
+if [[ "$(git --no-optional-locks rev-parse --show-toplevel 2>/dev/null)" != "$(pwd -P)" ]] ||
+  ! DEPLOY_COMMIT="$(git --no-optional-locks rev-parse --verify --quiet 'HEAD^{commit}')"; then
+  warn "This folder is not a git clone with a commit: deploy.sh deploys the committed files of one."
+  warn "Clone the repository (docs/deploy-railway.md), then re-run there. Nothing was changed."
+  exit 1
+fi
+if ! CHANGED="$(git --no-optional-locks diff --name-only HEAD --)"; then
+  warn "Could not read the git status of this folder. Nothing was changed."
+  exit 1
+fi
+if [[ -n $CHANGED ]]; then
+  warn "These tracked files have changes that are not committed, and the deploy would not include them"
+  warn "(it uploads the committed files only):"
+  head -n 10 < <(printf '%s\n' "$CHANGED") | sed 's/^/      /' >&2
+  if [[ $(grep -c '' < <(printf '%s\n' "$CHANGED")) -gt 10 ]]; then
+    warn "      ... and more (git status lists them all)"
+  fi
+  warn "Commit them, or put them aside (git stash push), then re-run. Nothing was changed."
+  exit 1
+fi
+if ! railway up --help 2>/dev/null | grep -q -- '--path-as-root'; then
+  warn "This Railway CLI has no 'railway up --path-as-root', which deploy.sh needs to upload only the committed"
+  warn "files. Update the CLI (brew upgrade railway, or npm i -g @railway/cli), then re-run. Nothing was changed."
+  exit 1
+fi
+echo "Commit ${DEPLOY_COMMIT:0:12} (the committed files only; untracked files are not uploaded)."
 
 say "Login"
 railway whoami >/dev/null 2>&1 || railway login
@@ -652,11 +695,22 @@ else
 fi
 
 TOKEN=""
+# The temporary folder `railway up` uploads (the build step below). It is
+# removed on every way out: right after the upload, else by the EXIT trap
+# (this function, or stopped_early, which calls it).
+STAGE=""
+remove_stage() {
+  if [[ -n $STAGE ]]; then
+    rm -rf "$STAGE"
+    STAGE=""
+  fi
+}
 # Shown wherever the token is not printed: the CLI can always read it back.
 SHOW_TOKEN_CMD="railway variable list --kv | grep ^MCP_BEARER_TOKEN="
 # Set as an EXIT trap once a secret was replaced: if anything below stops the
 # script (a failed build, Ctrl-C) before "Done", say what already changed.
 stopped_early() {
+  remove_stage
   if [[ $ROTATE_SECRET == true ]]; then
     warn "Stopped early. The new OWNER_SECRET is already on Railway, but the old one works until a new deployment starts: fix the problem and run ./scripts/deploy.sh again." >&2
   fi
@@ -745,12 +799,25 @@ else
 fi
 
 say "Building and deploying (a few minutes; stops here if the build or the deploy fails)"
+# The committed files of DEPLOY_COMMIT, unpacked in a new temporary folder:
+# `railway up` uploads that folder, its last argument, as the project root
+# (--path-as-root is a switch; .railwayignore, which is committed, still
+# applies there), so nothing else in this folder is sent.
 # --ci streams the build log, then waits for the deployment: it exits 0 once
 # Railway reports it live (after the /healthz check when that is set) and 1
 # when it failed or crashed. Plain `railway up` keeps streaming runtime logs
 # forever and never reaches the summary below.
-railway up --ci --service "$SERVICE"
-echo "Deployed: Railway reports the new deployment as live."
+if [[ "$(trap -p EXIT)" != *stopped_early* ]]; then
+  trap remove_stage EXIT
+fi
+if ! STAGE="$(mktemp -d "${TMPDIR:-/tmp}/coach-deploy.XXXXXX")" ||
+  ! git --no-optional-locks archive --format=tar "$DEPLOY_COMMIT" | tar -x -f - -C "$STAGE"; then
+  warn "Could not unpack commit ${DEPLOY_COMMIT:0:12} into a temporary folder (disk full?). Nothing was deployed."
+  exit 1
+fi
+railway up --ci --service "$SERVICE" --path-as-root "$STAGE"
+remove_stage
+echo "Deployed: Railway reports the new deployment as live (commit ${DEPLOY_COMMIT:0:12})."
 
 trap - EXIT
 say "Done"

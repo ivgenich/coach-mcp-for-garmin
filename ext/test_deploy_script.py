@@ -8,6 +8,10 @@ Garmin key run the script in a pseudo-terminal and type 0.3 s after the
 prompt, as a person would (text typed before `read -s` turns echo off is
 echoed by the terminal itself).
 
+The temporary folder is a git repository with deploy.sh and config/ committed,
+because deploy.sh uploads a `git archive` of HEAD (`railway up --path-as-root`);
+the fake logs what that upload folder holds.
+
 Every key, secret and token here is built at run time.
 """
 
@@ -32,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, os.pardir))
 DEPLOY = os.path.join(ROOT, "scripts", "deploy.sh")
 BASH = shutil.which("bash")
+GIT = shutil.which("git")
 HAVE_PTY = pty is not None and os.name == "posix" and BASH is not None
 
 # The fake CLI, a python3 script. It keeps the project in a state file and the
@@ -45,7 +50,10 @@ HAVE_PTY = pty is not None and os.name == "posix" and BASH is not None
 # FAKE_OTHER_VOLUME=1 (only another service has a /data volume), FAKE_HC=1
 # (the service checks /healthz), FAKE_HC_OTHER=1 (only another service does).
 # FAKE_EDIT_NOOP=1: the health check edit applies nothing and exits 0;
-# FAKE_SSH_FAIL=1: railway ssh exits 1.
+# FAKE_SSH_FAIL=1: railway ssh exits 1; FAKE_UP_FAIL=1: railway up exits 1;
+# FAKE_OLD_CLI=1: `railway up --help` has no --path-as-root. `railway up`
+# logs its arguments, then "tree-of-upload <path> <files>" with the files of the
+# folder it uploads (relative, sorted, at most 50).
 FAKE_RAILWAY = r"""#!/usr/bin/env python3
 import hashlib, json, os, sys
 
@@ -139,8 +147,18 @@ elif head == "environment edit":
     else:
         state["hc"].append(flag("--service-config"))
         print('{"committed":true,"staged":true}')
+elif args[:2] == ["up", "--help"]:
+    print("Usage: railway up [OPTIONS] [PATH]")
+    if not os.environ.get("FAKE_OLD_CLI"):
+        print("      --path-as-root  Use the path argument as the prefix for the archive")
 elif args[0] in ("up", "ssh"):
     log(" ".join(args))
+    if args[0] == "up" and "--path-as-root" in args:
+        root = args[args.index("--path-as-root") + 1]
+        files = sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+        log("tree-of-upload %s %s" % (root, " ".join(files[:50])))
+    if args[0] == "up" and os.environ.get("FAKE_UP_FAIL"):
+        sys.exit(1)
     if args[0] == "ssh" and os.environ.get("FAKE_SSH_FAIL"):
         sys.exit(1)
 else:
@@ -174,16 +192,28 @@ def fake_key():
     return "k" + secrets.token_urlsafe(18) + "Z"
 
 
-class _Sandbox:
-    """A temporary copy of deploy.sh with the fake CLI on PATH."""
+def sandbox_git(root, *args):
+    """git in the sandbox, with no user or system config (the sandbox's HOME is its own)."""
+    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": root, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": os.devnull, "LC_ALL": "C"}
+    subprocess.run([GIT, "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "-c", "commit.gpgsign=false", *args], env=env, check=True, capture_output=True, timeout=60)
 
-    def __init__(self, vars_text, extra):
+
+class _Sandbox:
+    """A temporary git repository with deploy.sh and config/ committed, and the fake CLI on PATH."""
+
+    def __init__(self, vars_text, extra, git=True):
         self.root = tempfile.mkdtemp(prefix="deploy-test-")
         os.makedirs(os.path.join(self.root, "scripts"))
         self.script = os.path.join(self.root, "scripts", "deploy.sh")
         shutil.copy(DEPLOY, self.script)
         # The tool lists deploy.sh reads (key mode checks GARMIN_ENABLED_TOOLS against them).
         shutil.copytree(os.path.join(ROOT, "config"), os.path.join(self.root, "config"))
+        if git:
+            sandbox_git(self.root, "init", "-q")
+            sandbox_git(self.root, "add", "scripts", "config")
+            sandbox_git(self.root, "commit", "-q", "-m", "sandbox")
         bindir = os.path.join(self.root, "bin")
         os.makedirs(bindir)
         fake = os.path.join(bindir, "railway")
@@ -250,9 +280,12 @@ class _Sandbox:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
-def run(vars_text, extra, args=()):
-    box = _Sandbox(vars_text, extra)
+def run(vars_text, extra, args=(), prepare=None, git=True):
+    """Run deploy.sh without a terminal; prepare(root), when given, changes the sandbox first."""
+    box = _Sandbox(vars_text, extra, git=git)
     try:
+        if prepare is not None:
+            prepare(box.root)
         p = subprocess.run([BASH, box.script, *args], env=box.env, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60)
         return p.returncode, p.stdout + p.stderr, box.log()
@@ -307,7 +340,7 @@ def run_pty(vars_text, extra, typed=None, args=(), answers=()):
         box.close()
 
 
-@unittest.skipUnless(BASH, "needs bash on PATH")
+@unittest.skipUnless(BASH and GIT, "needs bash and git on PATH")
 class DeployScriptFakeRailway(unittest.TestCase):
     maxDiff = None
 
@@ -680,6 +713,85 @@ class DeployScriptFakeRailway(unittest.TestCase):
             with self.subTest(name=name):
                 rc, out, log = run(self.existing_full, {name: "x"})
                 self.check(rc == 1 and name + " is set" in out and log == "", out, log)
+
+
+@unittest.skipUnless(BASH and GIT, "needs bash and git on PATH")
+class DeployScriptUploadsTheCommit(unittest.TestCase):
+    """`railway up` uploads a git archive of HEAD from a temporary folder, never the working folder."""
+
+    def setUp(self):
+        self.vars_text = "GARMIN_AUTH=full\nREPORT_TZ=Europe/London\nOWNER_SECRET=" + fake_secret() + "\n"
+
+    def check(self, cond, out, log):
+        self.assertTrue(cond, "output:\n" + out[-1500:] + "\nlog:\n" + log[-1500:])
+
+    @staticmethod
+    def up_tree(log):
+        (line,) = [x for x in log.splitlines() if x.startswith("tree-of-upload ")]
+        _, root, *files = line.split(" ")
+        return root, files
+
+    def test_only_the_committed_files_are_uploaded(self):
+        def clutter(root):
+            for rel in (".claude/worktrees/agent-x/ext/launch.py", ".claude/settings.local.json", "notes.txt",
+                        "scripts/untracked.sh"):
+                os.makedirs(os.path.dirname(os.path.join(root, rel)) or root, exist_ok=True)
+                with open(os.path.join(root, rel), "w", encoding="utf-8") as f:
+                    f.write("local only\n")
+
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=clutter)
+        self.check(rc == 0 and "up --ci --service coach-mcp-for-garmin --path-as-root " in log, out, log)
+        root, files = self.up_tree(log)
+        self.check("scripts/deploy.sh" in files and "config/enabled-tools.txt" in files, out, log)
+        for local in (".claude", "notes.txt", "untracked.sh", "vars", "log", ".railway", ".git"):
+            with self.subTest(local=local):
+                self.check(not any(local in f.split("/") for f in files), out, log)
+        # The upload folder is a new temporary folder, not the sandbox, and it is gone afterwards.
+        self.check(os.path.basename(root).startswith("coach-deploy.") and not os.path.exists(root), out, log)
+        self.assertRegex(out, r"Commit [0-9a-f]{12} \(the committed files only")
+
+    def test_the_folder_is_removed_when_the_deploy_fails(self):
+        for extra, args in (({"FAKE_UP_FAIL": "1"}, ()), ({"FAKE_UP_FAIL": "1"}, ("--rotate-token",))):
+            with self.subTest(args=args):
+                rc, out, log = run(self.vars_text, {"FAKE_HC": "1", **extra}, args=args)
+                root, _files = self.up_tree(log)
+                self.check(rc != 0 and not os.path.exists(root) and "Deployed:" not in out, out, log)
+                if args:  # the rotated token's notice still comes
+                    self.check("Stopped early. The new MCP_BEARER_TOKEN" in out, out, log)
+
+    def test_uncommitted_changes_to_tracked_files_stop_before_anything_changes(self):
+        def edit(root):
+            with open(os.path.join(root, "config", "enabled-tools.txt"), "a", encoding="utf-8") as f:
+                f.write("# a local edit\n")
+
+        def stage_only(root):
+            edit(root)
+            sandbox_git(root, "add", "config/enabled-tools.txt")
+
+        for prepare in (edit, stage_only):
+            with self.subTest(prepare=prepare.__name__):
+                rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=prepare)
+                self.check(rc == 1 and "have changes that are not committed" in out
+                           and "config/enabled-tools.txt" in out and "Nothing was changed" in out
+                           and log == "", out, log)
+
+    def test_an_untracked_file_alone_does_not_stop_it(self):
+        def untracked(root):
+            with open(os.path.join(root, "scratch.txt"), "w", encoding="utf-8") as f:
+                f.write("x\n")
+
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=untracked)
+        self.check(rc == 0 and "scratch.txt" not in self.up_tree(log)[1], out, log)
+
+    def test_not_a_git_clone_stops(self):
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, git=False)
+        self.check(rc == 1 and "not a git clone with a commit" in out and "Nothing was changed" in out
+                   and log == "", out, log)
+
+    def test_a_cli_without_path_as_root_stops(self):
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1", "FAKE_OLD_CLI": "1"})
+        self.check(rc == 1 and "no 'railway up --path-as-root'" in out and "Nothing was changed" in out
+                   and log == "", out, log)
 
 
 class DeployScriptStatic(unittest.TestCase):

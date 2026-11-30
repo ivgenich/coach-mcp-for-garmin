@@ -103,6 +103,10 @@ Details a report may depend on:
 - **Secrets in output.** `scripts/deploy.sh` never prints the owner secret (it says where to read
   it). `scripts/setup.sh` prints a new one only to a terminal; with output to a file or a pipe
   (CI, a provisioning log) it says to read it from `.env` instead.
+- **The upload.** `scripts/deploy.sh` uploads to Railway a `git archive` of the checked-out
+  commit, unpacked in a temporary folder, never the working folder: untracked local files
+  (Claude Code's agent worktrees, notes) are not sent. It stops when a tracked file has
+  uncommitted changes, which would not be deployed.
 - **The build.** Every package is installed by hash, the upstream garmin_mcp archive too (by
   commit and by the SHA-256 of GitHub's archive of it, `GARMIN_MCP_SHA256` in the Dockerfile);
   CI refuses a Dockerfile without it. The build stops unless `GARMIN_MCP_SHA256` is exactly 64

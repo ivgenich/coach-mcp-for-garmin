@@ -904,6 +904,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   Dockerfile without that check, CI's container smoke test builds with the empty value and expects the stop,
   and `scripts/deploy.sh` stops before it deploys while a Railway variable named `GARMIN_MCP_REF` or
   `GARMIN_MCP_SHA256` is set (the value is not shown).
+- Deploy: `scripts/deploy.sh` ran `railway up` in the working folder, so it uploaded whatever lay there and
+  was not ignored: about 540 MB of Claude Code agent worktrees on a maintainer's machine, notes, and any
+  other local file. It now uploads a `git archive` of the checked-out commit, unpacked in a temporary folder
+  (`railway up --path-as-root`, removed afterwards), and before it changes anything it stops when a tracked
+  file has changes that are not committed (they would not be deployed; the script names them), when the
+  folder is not a git clone, or when the Railway CLI has no `--path-as-root`. Every other step and flag is
+  unchanged. [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and
+  [History worker](docs/history-worker.md#set-it-up-on-railway) give the same staged command for the worker
+  and the scheduler.
 
 - Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
   25 s on the server's event loop and stalled every other request meanwhile: the health check, the
