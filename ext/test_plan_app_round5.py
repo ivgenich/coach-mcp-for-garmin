@@ -282,6 +282,67 @@ class BrickKm(unittest.TestCase):
         self.assertGreater(with_brick, 0)
 
 
+class HeldLongSessionsAfterTheWeeksPasses(unittest.TestCase):
+    """The warning-number checker in the synthetic fuzz (round 5): b_race_capped's "the long run is held at 7.0
+    km" (or "the long ride ... at 65 min") was written when rule 7 capped it, before the week's own later passes
+    (a small week's cut, a long ride that gives way so an easy ride fits), which then left the day 6.7 km or no
+    long ride; a long ride held under one easy ride (45 min) said "held at 30 min" beside the day's easy ride;
+    and volume_capped's "then the load cap's cut left the week at 50.6 of 83.2 km" summed the metres before
+    rounding, beside a planned_km of 50.7. Fictional fuzz inputs (today 2026-11-25)."""
+
+    T = D(2026, 11, 25)
+
+    def plan(self, run, bike, swim, fixed=(), snap=None, **kw):
+        s = pm.sample_snapshot(self.T, run, bike, swim, fixed=tuple(fixed), **(snap or {}))
+        return pe.plan_answer(pe.build_plan(pe.PlanInputs(**kw), s, what_if_runs=False))
+
+    def held(self, plan, text):
+        import test_plan_warning_numbers as twn
+        self.assertEqual(twn.problems(plan), [])
+        said = [x["detail"] for x in plan["warnings"] if x["id"] in ("b_race_capped", "volume_capped")]
+        self.assertTrue(any(text in d for d in said), said)
+
+    def test_a_small_week_takes_the_held_long_run_further(self):
+        plan = self.plan([20.0, 18.9, 17.7, 16.6, 15.4, 14.3, 13.1, 12.0], [5.0] * 5 + [0.0, 5.0, 0.0], [0.0] * 8,
+                         snap=dict(lt_pace_s=None, ftp_w=220, swim_pace_s=140, loads=False, garmin_gap=0.03),
+                         race_date=D(2027, 4, 19), rest_days=(4,), run_days=(0, 1, 2, 3, 5, 6), long_run_day=6,
+                         race_distance="5k", b_races=(pe.BRace(D(2027, 3, 20), "tri_olympic"),))
+        self.held(plan, "; then fitting the week's target left it at ")
+
+    def test_a_long_ride_held_under_one_easy_ride_is_no_long_ride(self):
+        fixed = (pe.FixedSession(D(2026, 12, 28), "swim", hard=True, long=False, minutes=45.0, own=False),
+                 pe.FixedSession(D(2026, 12, 7), "run", hard=False, long=True, minutes=None, own=False),
+                 pe.FixedSession(D(2026, 12, 18), "swim", hard=False, long=False, minutes=60.0, own=False))
+        plan = self.plan([60.0] * 8, [1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0],
+                         [10000.0, 9428.6, 8857.1, 8285.7, 7714.3, 7142.9, 6571.4, 6000.0], fixed,
+                         dict(lt_pace_s=None, ftp_w=160, swim_pace_s=160, loads=True, garmin_gap=0.03),
+                         race_date=D(2027, 1, 31), rest_days=(0, 6), run_days=(1, 2, 3, 4, 5), long_run_day=3,
+                         sport="tri", race_distance="full", tri_preset="full", swim_days=(2, 3), long_swim_day=3,
+                         pool_length_m=25.0, b_races=(pe.BRace(D(2026, 12, 22), "run"),))
+        self.held(plan, "it would be under 45 min; the minutes it loses are not made up")
+
+    def test_a_held_long_ride_that_gives_way_says_so(self):
+        fixed = (pe.FixedSession(D(2026, 12, 4), "swim", hard=True, long=False, minutes=45.0, own=False),
+                 pe.FixedSession(D(2026, 12, 22), "bike", hard=True, long=True, minutes=None, own=False))
+        plan = self.plan([0.0] * 8, [3.0] * 6 + [0.6, 1.2], [15000.0] * 8, fixed,
+                         dict(lt_pace_s=None, ftp_w=160, swim_pace_s=120, loads=True, garmin_gap=0.1),
+                         race_date=D(2027, 1, 24), rest_days=(0,), run_days=(1, 2, 3, 4, 5, 6), long_run_day=6,
+                         sport="tri", race_distance="70.3", tri_preset="70.3", brick_day=5, long_ride_day=4,
+                         bike_quality=1, swim_days=(1, 3, 5, 6), pool_length_m=50.0,
+                         b_races=(pe.BRace(D(2026, 12, 5), "tri_olympic"),), blocked_dates=(D(2026, 12, 3),))
+        self.held(plan, "; then fitting the week's target left no long ride that day")
+
+    def test_the_then_clause_is_the_weeks_planned_km(self):
+        fixed = (pe.FixedSession(D(2026, 12, 25), "run", hard=False, long=True, minutes=45.0, own=False),
+                 pe.FixedSession(D(2026, 12, 17), "run", hard=True, long=False, minutes=60.0, own=False))
+        plan = self.plan([80.0] * 8, [5.0] * 8, [2792.9, 5012.6, 4509.4, 3829.8, 3453.6, 4199.1, 2405.0, 4938.5],
+                         fixed, dict(lt_pace_s=270, ftp_w=320, swim_pace_s=120, loads=True, garmin_gap=0.0),
+                         race_date=D(2027, 2, 7), rest_days=(3, 5), run_days=(0, 1, 2, 4, 6), long_run_day=6,
+                         race_distance="marathon", blocked_dates=tuple(D(2026, 12, d) for d in range(6, 13)))
+        week = next(w for w in plan["weeks"] if w["start"] == "2026-12-14")
+        self.held(plan, f"left the week at {week['planned_km']} of ")
+
+
 class ThresholdAnchorNamesGarminsPrediction(unittest.TestCase):
     """App test 8h: threshold_anchor_conflict in a custom 15 km plan said "the 10K pace", which read like a 10K
     plan's text: it is Garmin's 10K prediction (or the 10K pace converted from the 5K prediction), whatever the

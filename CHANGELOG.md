@@ -995,6 +995,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - Docs: a moved or swapped session keeps its key, whose date part is the day it was planned on (the app test
     read a swapped key as stale); `get_daily_status` gives `plans` only on a day with two sessions or more, and
     a single session in `plan`.
+  - The warning-number checker in the synthetic fuzz: `b_race_capped`'s "the long run is held at 7.0 km" (or
+    the long ride's minutes) was written before the week's later passes, which could leave the day 6.7 km or no
+    long ride; the text goes on with what the day holds ("; then fitting the week's target left it at 6.7 km").
+    A long ride held under one easy ride says "no long ride" instead of "held at 30 min" beside a 45-minute easy
+    ride. A run week's `volume_capped` "then ... left the week at" clause is its `planned_km` (it was 0.1 km
+    off). No golden plan changes.
 
 ### Security
 

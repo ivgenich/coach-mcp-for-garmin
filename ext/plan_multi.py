@@ -1495,9 +1495,11 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     today = snap.today
     ride_placed = pe.placed_of(pb.SPORT, pb.ride_seconds)
     before = {w.start: ride_placed(w) for w in all_weeks} if inputs.overrides else {}
+    long_before = pe.long_of(all_weeks, pb.SPORT, _ride_min) if inputs.overrides else {}
     applied, refused = pso.apply(all_weeks, ctx, bike_ops(bp)) if inputs.overrides else ([], [])   # step E
     pe.volume_after_passes(ctx.warnings, all_weeks, pb.SPORT, ride_placed, before,
                            lambda w: f"{pb.minutes(ride_placed(w))} of {pb.minutes(sw(w).target)} min", 1.0)
+    pe.held_after_passes(ctx.warnings, all_weeks, pb.SPORT, _ride_min, long_before)
     week_list = [week_json(bp, w) for w in all_weeks]
     pe.race_sessions_json(week_list, all_weeks, inputs, ctx.load, ctx.rules)
     echo = inputs.echo()
@@ -1625,6 +1627,14 @@ def b_long_capped(bp: BikePlan, day: dt.date, long_s: float) -> float:
         return 0.0
     if limit is not None and long_s > limit + EPS_S:
         why = pb.b_long_reason_s(bp.ctx, day, weeks) or "around a B race"
+        if pb.floor_s(limit) < float(pb.RULES["easy_min_s"]) - EPS_S:
+            # under one easy ride the day has no long ride (fill_week places none), as rule 7's run text says;
+            # "held at 30 min" stood beside the day's 45-minute easy ride (fuzz of the warning-number checker)
+            bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
+                                    "detail": f"no long ride: {why}, it would be under "
+                                              f"{pb.minutes(float(pb.RULES['easy_min_s']))} min; the minutes it loses "
+                                              f"are not made up"})
+            return pb.floor_s(limit)
         bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
                                 "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min, {why}; "
                                           f"the minutes taken off are not made up"})
@@ -2989,6 +2999,7 @@ class MultiPlan:
         self.brick_ghosts: List[pe.Session] = []
         # each sport's placed volume per week before the edits (apply_overrides; pe.volume_after_passes)
         self.before_edits: Dict[str, Dict[dt.date, float]] = {}
+        self.before_long: Dict[str, Dict[dt.date, Any]] = {}   # each day's long run or ride before the edits
         self.grid: List[pe.Week] = []
 
     # loads -------------------------------------------------------------------------------------------------
@@ -4437,6 +4448,17 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     return out
 
 
+def _ride_min(s: pe.Session) -> int:
+    return pb.minutes(pb.ride_seconds(s))
+
+
+def _run_km(s: pe.Session) -> float:
+    return pe.km(s.distance)
+
+
+_LONG_SHOWN = {"run": _run_km, pb.SPORT: _ride_min}
+
+
 def _volume_after_passes(mp: MultiPlan, p: SportPlanner) -> None:
     """pe.volume_after_passes for one sport's planner of a plan of several sports: its volume_capped warnings go on
     with the week's final numbers after the combined load cap's cuts and the edits (app test 6b)."""
@@ -4449,6 +4471,8 @@ def _volume_after_passes(mp: MultiPlan, p: SportPlanner) -> None:
         return f"{block['planned']} of {block['target']} {block['unit']}"
 
     pe.volume_after_passes(p.ctx.warnings, weeks, p.sport, placed, mp.before_edits.get(p.sport, {}), say, 1.0)
+    if p.sport in _LONG_SHOWN:   # b_race_capped's held long run or ride, after the same passes
+        pe.held_after_passes(p.ctx.warnings, weeks, p.sport, _LONG_SHOWN[p.sport], mp.before_long.get(p.sport, {}))
 
 
 def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: Optional[dt.date]) -> Dict[str, Any]:
@@ -4706,6 +4730,8 @@ def apply_overrides(mp: MultiPlan) -> None:
     running = {sport: set(b) for sport, b in base.items()}   # each sport's relaxed problems after the edits so far
     mp.before_edits = {sport: {w.start: pe.placed_of(p.sport, p.measure)(w) for w in _planner_weeks(p)}
                        for sport, p in mp.planners.items()}
+    mp.before_long = {sport: pe.long_of(_planner_weeks(p), sport, _LONG_SHOWN[sport])
+                      for sport, p in mp.planners.items() if sport in _LONG_SHOWN and mp.inputs.overrides}
     for o in mp.inputs.overrides:
         sports, why = override_sports(mp, o)
         if why is not None:

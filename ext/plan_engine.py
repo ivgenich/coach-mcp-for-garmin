@@ -3529,6 +3529,45 @@ def volume_after_passes(warnings: Sequence[Dict[str, Any]], weeks: Sequence[Week
             x["detail"] = f"{x['detail']}; then {' and '.join(causes)} left the week at {say(w)}"
 
 
+_B_HELD = re.compile(r"^the long (run|ride) is held at ([\d.]+) (km|min), ")
+
+
+def long_of(weeks: Sequence[Week], slot: str, shown: Callable[[Session], Any]) -> Dict[dt.date, Any]:
+    """Each day's long session of one sport, as the answer shows it (`shown`): held_after_passes' "before"."""
+    return {s.date: shown(s) for w in weeks for s in w.sessions
+            if s.role == "long" and s.counts and s.key.endswith("-" + slot)}
+
+
+def held_after_passes(warnings: Sequence[Dict[str, Any]], weeks: Sequence[Week], slot: str,
+                      shown: Callable[[Session], Any], before: Mapping[dt.date, Any]) -> None:
+    """Fuzz of the warning-number checker (round 5): b_race_capped says "the long run is held at 7.0 km" (or "the
+    long ride ... at 30 min") when rule 7 caps it, before the week's own later passes: a small week's cut
+    (_cap_week), a long ride that gives way so an easy ride fits (_event_long_yields), the load cap's cut or the
+    athlete's edits can take that long session further down or off its day, and the text then named a number
+    the day no longer held. The text goes on with what the day holds in the end ("...; then fitting the week's
+    target left it at 6.7 km", "...; then the load cap's cut (acwr_cut) left no long ride that day").
+    `before`: each day's long session before the edits (long_of; empty without edits)."""
+    longs = long_of(weeks, slot, shown)
+    by_day = {d: w for w in weeks for d in w.days()}
+    for x in warnings:
+        m = _B_HELD.match(str(x.get("detail", "")))
+        if x.get("id") != "b_race_capped" or m is None or not x.get("dates") or "; then " in str(x["detail"]):
+            continue
+        if (m[1] == "run") != (slot == "run"):
+            continue
+        day = dt.date.fromisoformat(str(x["dates"][0]))
+        now = longs.get(day)
+        if now is not None and str(now) == m[2]:
+            continue
+        w = by_day.get(day)
+        cut = w is not None and any(k.startswith(day.strftime("%Y%m%d")) and k.endswith("-" + slot) and
+                                    float(op[2]) < float(op[1]) for k, op in w.acwr_ops.items())
+        cause = ("your edits (overrides.applied)" if before and before.get(day) != now else
+                 "the load cap's cut (acwr_cut)" if cut else "fitting the week's target")
+        x["detail"] = (f"{x['detail']}; then {cause} left it at {now} {m[3]}" if now is not None else
+                       f"{x['detail']}; then {cause} left no long {m[1]} that day")
+
+
 # Rule 4's smallest quality sessions (quality_work's minimums): an ACWR cut takes reps off down to these.
 QUALITY_MIN_REPS = {"threshold": 1, "intervals": 3}
 EASY_ROLES = ("easy", "strides")
@@ -5127,11 +5166,16 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     weeks, ctx = _build_core(engine_inputs, snap, rules, born, history)
     run_placed = placed_of("run", lambda s: float(s.distance))
     before = {w.start: run_placed(w) for w in weeks} if inputs.overrides else {}
+    long_before = long_of(weeks, "run", lambda s: km(s.distance)) if inputs.overrides else {}
     applied, refused = apply_overrides(weeks, ctx)
     q1_strides_after_cuts(weeks, ctx)   # an applied move can make the cap drop a strides run too
     b_notes(weeks, ctx)
+    # the week's km as its sessions show them (shown_km, as planned_km): km(run_placed) summed the metres first,
+    # so the clause could say 0.1 km off the week's planned_km (fuzz of the warning-number checker, round 5)
     volume_after_passes(ctx.warnings, weeks, "run", run_placed, before,
-                        lambda w: f"{km(run_placed(w))} of {km(w.target)} km", 1.0)
+                        lambda w: f"{shown_km(s for s in w.sessions if s.counts and s.key.endswith('-run'))} of "
+                                  f"{km(w.target)} km", 1.0)
+    held_after_passes(ctx.warnings, weeks, "run", lambda s: km(s.distance), long_before)
     paces = ctx.paces
     if inputs.easy_band_slowdown:
         # Stage 4 (plan_review A4): the easy and long runs keep their planned distances, only their pace band

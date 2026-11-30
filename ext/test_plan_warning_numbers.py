@@ -188,6 +188,7 @@ def _peak_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
 
 
 _B_RUNS_AT_MOST = re.compile(r"^race-week runs before a B race are held to at most ([\d.]+) km")
+_B_THEN = re.compile(r"; then .* left (?:it at ([\d.]+) (?:km|min)|no long (?:run|ride) that day)$")
 _B_LONG_HELD = re.compile(r"^the long (run|ride) is (?:held at|an easy run of) ([\d.]+) (km|min)\b")
 
 
@@ -211,10 +212,22 @@ def _b_race_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     m = _B_LONG_HELD.match(text)
     if m is not None:
         sport, field = ("run", "km") if m[1] == "run" else ("bike", "minutes")
+        then = _B_THEN.search(text)   # the day's final long session after the week's later passes
         for day in x.get("dates") or []:
+            longs = [float(s.get(field) or 0.0) for s in _on(plan, day, sport) if s.get("role") == "long"]
             got = [float(s.get(field) or 0.0) for s in _on(plan, day, sport)]
-            if got and float(m[2]) not in got:
+            if then is not None and then[1] is None:
+                if longs:
+                    out.append(f"b_race_capped {day}: 'no long {m[1]} that day', that day holds {longs}")
+            elif then is not None:
+                if float(then[1]) not in longs:
+                    out.append(f"b_race_capped {day}: the long {m[1]} 'left at {then[1]}', that day holds {longs}")
+            elif got and float(m[2]) not in got:
                 out.append(f"b_race_capped {day}: the long {m[1]} 'held at {m[2]} {m[3]}', that day holds {got}")
+    elif text.startswith("no long ride: "):
+        for day in x.get("dates") or []:
+            if any(s.get("role") == "long" for s in _on(plan, day, "bike")):
+                out.append(f"b_race_capped {day}: 'no long ride', that day has one")
     return out
 
 

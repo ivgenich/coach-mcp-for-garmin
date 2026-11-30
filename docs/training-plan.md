@@ -1048,7 +1048,15 @@ round 5):
   (overrides.applied) left the week at 0 of 389 min" (`plan_engine.volume_after_passes`). Before the app test the
   text stayed as written: a 10K with swims said "the week ends at 3200 of 3800 m" beside 3100 m of swims the cap
   had cut, and a gran fondo week whose rides were all rested still said its easy rides stopped at 90 min. G5
-  changes in that text (one week, after the load cap's cut).
+  changes in that text (one week, after the load cap's cut). A run week's total there is its `planned_km`, the
+  sum of its runs as shown (the fuzz found it 0.1 km off, the metres summed before rounding).
+- `b_race_capped`'s held long run or ride ("the long run is held at 7.0 km, ...") goes on the same way when a
+  later pass takes that long session further down or off its day: a small week's cut or a long ride that gives
+  way so an easy ride fits ("; then fitting the week's target left it at 6.7 km"), the load cap's cut or the
+  edits ("; then the load cap's cut (acwr_cut) left no long ride that day"; `plan_engine.held_after_passes`). A
+  long ride rule 7 holds under one easy ride (45 min) is no long ride, and says so: "no long ride: 11 days
+  before the run B race on ..., it would be under 45 min; the minutes it loses are not made up". Until the
+  round-5 fuzz the text kept the number rule 7 gave ("held at 30 min" beside the day's 45-minute easy ride).
 
 ### Weekly review and what-if in every sport
 
