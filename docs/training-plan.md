@@ -1236,7 +1236,9 @@ is, which the plan does not do. Before the 1.2.0 live test it was worked out aft
 plan's had no dates and named weeks the edit did not touch, and `deload_depth` and `b_windows` gave no limit. They are still refused for what
 can raise load or break the other rules: `raises_load`, the B-race limits (`b_windows`), `easy_min_km`. An
 edit that names the A race or a B race (its key, such as `20270307-race`, or for `easy`, `cap_km` and `cap_long`
-its day) is refused as `race_session` ("the A race and the B races cannot be edited"), in every sport.
+its day, when no other session of the plan is on it) is refused as `race_session` ("the A race and the B races
+cannot be edited"), in every sport and in plans of several sports (before the verifiers' review of 1.2.0 a
+triathlon or a run plan with swims refused an edit naming the race only by its day as `unknown_session`).
 
 | kind | fields | does |
 |---|---|---|

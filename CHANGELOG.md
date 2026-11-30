@@ -697,6 +697,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     while on a future day it comes as often from a Garmin calendar session or a B race's modelled load in
     the 7 days before it. The text now says "the recorded load, the Garmin calendar's sessions or a B race's
     modelled load take it there". No golden plan changes.
+  - In a plan of several sports an edit that named the race only by its day (`easy`, `cap_km` or `cap_long`
+    with the A race's or a B race's date) was still refused as `unknown_session`: the live test's fix
+    checked the race's key only, and a date-only edit resolved no sport. Such an edit on a day that holds no
+    other session of the plan is now refused as `race_session`, as in a plan of one sport. No golden plan
+    changes.
 
 ## [1.1.3] - 2026-11-29
 

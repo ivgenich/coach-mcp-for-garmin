@@ -83,5 +83,23 @@ class AcwrUnplannedNamesEverySource(unittest.TestCase):
         self.assertTrue(w["detail"].endswith(": 2027-01-18 (2.34)"), w["detail"])
 
 
+class RaceDayEditsInAPlanOfSeveralSports(unittest.TestCase):
+    """V2-2: in a plan of several sports, an edit naming the race only by its day was refused as unknown_session
+    (the live test's A13 fix covered the race's key only)."""
+
+    def test_easy_and_cap_long_on_the_race_day_are_race_sessions(self):
+        race = D(2027, 4, 18)
+        snap = pm.sample_snapshot(D(2026, 11, 25), [30] * 8, [4] * 8, [3000] * 8)
+        for name, kw in (("tri", dict(sport="tri", race_distance="olympic", tri_preset="olympic")),
+                         ("run+swim", dict(race_distance="10k", plan_sports=("run", "swim")))):
+            for o in (pe.Override("easy", date=race), pe.Override("cap_long", date=race, km=5.0),
+                      pe.Override("cap_km", date=race, km=5.0)):
+                with self.subTest(plan=name, kind=o.kind):
+                    plan = pe.build_plan(pe.PlanInputs(race_date=race, overrides=(o,), **kw), snap,
+                                         what_if_runs=False)
+                    refused = plan["overrides"]["refused"]
+                    self.assertEqual([(r["rule"], r["value"]) for r in refused], [("race_session", "2027-04-18")])
+
+
 if __name__ == "__main__":
     unittest.main()
