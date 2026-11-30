@@ -276,7 +276,10 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   the week (a long ride at its cap) counts it as ridden (rule 2) and says so: `volume_capped` "week 14: the
   rides stop at 265 of 305 min: the long ride (210 min) and 1 quality ride (55 min) leave 40 min, under one
   45-minute easy ride, so the week has no easy ride" (before the verifiers' review of 1.2.0 a 70.3's ramped
-  build weeks rode more than 10% under target with no word).
+  build weeks rode more than 10% under target with no word). The threshold is `cut_long_yield_share` (0.10): a
+  normal week whose rides end 10% or less under its target (a 300-minute week riding 270 minutes or more) says
+  nothing; more than 10% under says why (`volume_capped`). So a full's build weeks a few percent under their target
+  with no warning are by design (owner's Claude-app test, 5c).
 - **Rides.** Easy rides 45 to 90 min (5-min steps); quality rides from a fixed library, a 15 min warm-up and
   a 10 min cool-down around: sweet spot (3 or 2 x 20/16/12 min at 88-94% FTP, 5 min easy between), threshold
   (2 x 20/15 min at 95-105%), intervals (5, 4 or 3 x 4 min at 106-120%, 4 min easy between). The work is capped
@@ -1301,7 +1304,12 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    Reduced weeks scale it. Within 21 days of the A race no long run is longer than 0.80 x the peak long run
    (the longest long run of a normal week 21 days or more out; before there is one, the longest run so far:
    the longest of the last 8 weeks or a long run placed before it). The cap applies on the day the long run
-   lands, also when it moved a day, before the 80%-easy check and the easy runs fill the week. After a gap,
+   lands, also when it moved a day, before the 80%-easy check and the easy runs fill the week. So a peak week
+   inside those 21 days (14 for a 5K or 10K) has a shorter long run than the build weeks before it, by design:
+   the longest long run of the plan comes 3-4 weeks out and the last ones keep the legs fresh for the race
+   (owner's Claude-app test, 2b: the "peak" week's long run was under the build's; G16's peak weeks run 19.1 km,
+   then 15.2 km, 14 days out, after 18.9 km in the build; G4's 25.6 km after 32.0 km). The week's `phase` names
+   its place in the build-up of volume, not of the long run. After a gap,
    a normal or deload week with no long run that has a blocked run day or no run at all (travel, a week
    off), the first normal week's long run returns to the last normal week's long run before the gap, with
    no +2 km that week; the step resumes the week after. Deload and B-race long runs in between change

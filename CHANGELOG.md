@@ -187,6 +187,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- The docs did not say why a plan's peak week can have a shorter long run than its build weeks, or below what
+  shortfall a ride week says nothing (owner's Claude-app test, 2b and 5c; both by design). They now do: within
+  `late_long_days` (21 days for a half, a marathon and a triathlon's run, 14 for a 5K or 10K) no long run is
+  over 0.80 x the peak long run, so a "peak" week inside that window runs less than the build (the phase names
+  the volume's build-up, not the long run's); and a normal ride week 10% or less under its target
+  (`cut_long_yield_share`) has no `volume_capped`.
 - Nothing checked that the same athlete and race give the same plan however the request is put (owner's
   Claude-app test, process gaps: the week-1 load cap beside swims or rides, and a swap with no sport refused
   where the swim swap went through). New parity tests: a run race beside rides or swims keeps the runs-only
