@@ -9,6 +9,7 @@ import unittest
 
 import plan_engine as pe
 import plan_multi as pm
+import plan_tools as pt
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -110,6 +111,37 @@ class NoLongShortOfRaceWithoutANormalWeek(unittest.TestCase):
         plan = _tri("sprint", D(2026, 12, 5), snap)
         self.assertFalse([w for w in plan["weeks"] if w["kind"] == "normal"])
         self.assertFalse([x for x in plan["warnings"] if x["id"] == "long_short_of_race"], plan["warnings"])
+
+
+class DefaultSwimDaysKeepTheRestDaysRunDaysImply(unittest.TestCase):
+    """V2-4: the live test's A2 fix left the swims' default days out of the rest days not given, so a triathlete
+    giving only run_days lost every rest day run_days used to imply (swims Tue/Thu/Sat/Sun), with nothing said."""
+
+    TODAY = D(2026, 11, 30)
+
+    def _inputs(self, **kw):
+        return pt.plan_inputs(self.TODAY, "2027-05-02", **kw)
+
+    def test_run_days_alone_still_imply_rest_days(self):
+        i = self._inputs(sport="tri", tri_preset="olympic", race_distance="olympic", run_days="mon,tue,wed,thu,fri")
+        self.assertEqual(i.rest_days, (5, 6))
+        i = self._inputs(sport="tri", tri_preset="olympic", race_distance="olympic", run_days="mon,wed,fri",
+                         bike_days="tue,sat")
+        self.assertEqual(i.rest_days, (3, 6))
+
+    def test_default_swim_days_stay_out_of_the_rest_days_while_one_remains(self):
+        i = self._inputs(race_distance="10k", plan_sports="run,swim", run_days="mon,wed,sat")
+        self.assertEqual(i.rest_days, (4,))
+
+    def test_given_swim_days_are_never_rest_days(self):
+        i = self._inputs(race_distance="10k", plan_sports="run,swim", run_days="tue,thu,sat,sun",
+                         swim_days="mon,wed,fri")
+        self.assertEqual(i.rest_days, ())
+
+    def test_default_swims_with_no_day_left_still_get_their_days(self):
+        # the run days imply Tue, Thu, Sat and Sun as rest days, every default swim day: the swims keep them
+        i = self._inputs(race_distance="10k", plan_sports="run,swim", run_days="mon,wed,fri")
+        self.assertEqual((i.rest_days, i.swim_days), ((), (1, 3, 5, 6)))
 
 
 if __name__ == "__main__":

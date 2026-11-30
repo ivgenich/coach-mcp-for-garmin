@@ -519,9 +519,15 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
     run_t = run if run is not None else tuple(d for d in range(7) if d not in rest_t)
     if rest is None:
         # v4: rest days not given are never a ride day given in bike_days; 1.2 (live test A2): nor a swim day
-        # (swim_days, else the swims' default days), so they are the days in none of the plan's day lists
-        swims = (swim_given if swim_given is not None else defaults.swim_days) if swims_planned else ()
-        rest_t = tuple(d for d in rest_t if d not in bikes and d not in swims)
+        # (swim_days, else the swims' default days), so they are the days in none of the plan's day lists.
+        # 1.2.0 final review V2-4: the swims' default days are left out only while a rest day remains, or when the
+        # swims would have no day at all: before, a triathlete giving only run_days (mon-fri) trained every day of
+        # the week, the rest days run_days implied (sat, sun) all taken by the default swim days, with nothing said
+        rest_t = tuple(d for d in rest_t if d not in bikes and d not in (swim_given or ()))
+        if swims_planned and swim_given is None:
+            without = tuple(d for d in rest_t if d not in defaults.swim_days)
+            if without or not set(defaults.swim_days) - set(rest_t):
+                rest_t = without
     b = parse_b_races(b_races)
     if any(not today < x.date < race for x in b):
         raise BadInput("every B race must be after today and before race_date")

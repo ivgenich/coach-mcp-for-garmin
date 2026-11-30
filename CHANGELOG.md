@@ -706,6 +706,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     week), saying the longest bike and run sessions were "none" and blaming the long-session share and the
     weekly caps, while the cause is that there is no build week. A plan with no normal week left to plan no
     longer warns it; the feasibility's `weeks` check already fails there. No golden plan changes.
+  - The live test's rest-day fix (rest days not given are the days in none of the plan's day lists) also left
+    the swims' default days out when the athlete gave no `swim_days`, so a triathlete giving only `run_days`
+    (`mon-fri`, or `mon,wed,fri` with `bike_days` `tue,sat`) lost every rest day `run_days` used to imply and
+    trained every day of the week, with nothing said. The default swim days now stay out of the rest days only
+    while a rest day remains (`run_days` `mon,wed,sat` with swims: Friday rest, swims on their four default
+    days), or when the swims would otherwise have no day; else the rest days `run_days` implies stand and the
+    swims take their default days outside them. Given `swim_days` are never rest days. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

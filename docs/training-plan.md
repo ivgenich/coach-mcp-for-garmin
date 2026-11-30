@@ -501,7 +501,9 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
 `easy_band_slowdown`; `tri_preset`, `legs` and `brick_day` are refused outside a triathlon. When `rest_days` is
 not given, the rest days are the days in none of the plan's day lists: the days that are not `run_days` (Monday
 and Friday when neither is given), less `bike_days` and the swim days (`swim_days`, else the swims' default
-Tuesday, Thursday, Saturday and Sunday). So `run_days` `tue,thu,sat,sun` with `swim_days` `mon,wed,fri` plans
+Tuesday, Thursday, Saturday and Sunday; those defaults only while a rest day remains, or when the swims would
+otherwise have no day: `run_days` `mon-fri` alone keeps Saturday and Sunday as rest days, the swims on Tuesday and
+Thursday, as before the live test). So `run_days` `tue,thu,sat,sun` with `swim_days` `mon,wed,fri` plans
 every day (before the owner's live test of 1.2.0 the swim days stayed rest days and the plan failed with "no swim
 day is left once the rest days are taken out", about rest days the athlete never gave). A sport with no day left
 once the rest days are taken out is refused with the arguments named: `no swim day is left once the rest days are
