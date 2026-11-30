@@ -5331,7 +5331,7 @@ def says_long_gone(x: Mapping[str, Any], sport: str) -> bool:
     within 2 days of another week's long calendar session)."""
     wid, detail = str(x.get("id")), str(x.get("detail"))
     if wid == "acwr_cut":
-        return True
+        return acwr_cut_names_long(detail, sport)
     if wid not in LONG_GONE_WARNINGS[sport]:
         return False
     if wid == "calendar_long":
@@ -5341,6 +5341,22 @@ def says_long_gone(x: Mapping[str, Any], sport: str) -> bool:
     if wid == "volume_capped":
         return "no swim this week" in detail
     return True
+
+
+# the start of each one-sport planner's acwr_cut detail ("run km cut from ...", "ride time cut ...", "swim metres ...")
+_ACWR_CUT_HEAD = {"run": "run km cut", "bike": "ride time cut", "swim": "swim metres cut"}
+
+
+def acwr_cut_names_long(detail: str, sport: str) -> bool:
+    """An acwr_cut detail cuts `sport`'s long session (verifier of final7, V2-F7: any acwr_cut excused any sport's
+    missing long session in long_said): a plan of several sports names "<sport> long <date>"; a one-sport
+    planner's own cut ("run km cut ...", "ride time cut ...", "swim metres cut ...") names "long run", "long
+    ride" or a swim's "long <date>"."""
+    if f"{sport} long " in detail:
+        return True
+    if not detail.startswith(_ACWR_CUT_HEAD[sport]):
+        return False
+    return LONG_NOUN[sport] in detail or re.search(r"[(,] ?long \d{4}-", detail) is not None
 
 
 def _long_exempt(w: Week, ctx: Context, sport: str) -> bool:

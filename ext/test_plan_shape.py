@@ -119,6 +119,26 @@ class LongSaid(unittest.TestCase):
         self.assertTrue(pe.says_long_gone({"id": "long_dropped", "detail": pe._FALLBACK_TEXT["long_dropped"]},
                                           "run"))
 
+    def test_an_acwr_cut_says_only_its_own_sports_long_session_is_gone(self):
+        """Verifier of final7 (V2-F7): any acwr_cut excused any sport's missing long session, a ride's cut a
+        missing long run and the other way round. It now counts only when it names the sport's long session."""
+        ride_cut = {"id": "acwr_cut", "detail": "week 3: bike easy 2026-12-15 60 -> 30 min: the planned acute:chronic "
+                                                "ratio reached 1.6 on 2026-12-15 (limit 1.5)"}
+        self.assertFalse(pe.says_long_gone(ride_cut, "run"))
+        self.assertFalse(pe.says_long_gone(ride_cut, "bike"))
+        long_ride = dict(ride_cut, detail="week 3: bike long 2026-12-19 180 -> 120 min: the planned ratio ...")
+        self.assertTrue(pe.says_long_gone(long_ride, "bike"))
+        self.assertFalse(pe.says_long_gone(long_ride, "swim"))
+        run = {"id": "acwr_cut", "detail": "run km cut from 40.0 to 30.0 km (long run 2026-12-20 dropped): ..."}
+        self.assertTrue(pe.says_long_gone(run, "run"))
+        self.assertFalse(pe.says_long_gone(run, "bike"))
+        ride = {"id": "acwr_cut", "detail": "ride time cut from 300 to 200 min (long ride 2026-12-19 dropped): ..."}
+        self.assertTrue(pe.says_long_gone(ride, "bike"))
+        self.assertFalse(pe.says_long_gone(ride, "run"))
+        swim = {"id": "acwr_cut", "detail": "swim metres cut from 6000 to 4000 m (long 2026-12-20 dropped): ..."}
+        self.assertTrue(pe.says_long_gone(swim, "swim"))
+        self.assertFalse(pe.says_long_gone(swim, "run"))
+
     def test_the_check_is_listed_in_every_kind_of_plan(self):
         swim = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 12), sport="swim", race_distance="custom",
                                            distance_m=3800.0),

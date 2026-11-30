@@ -202,6 +202,9 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- `long_said` took any `acwr_cut` dated in a week as the reason any sport's long session was missing there: a
+  ride's cut excused a missing long run, and the other way round. An `acwr_cut` now counts only when it names
+  that sport's long session ("bike long ...", "long run ...").
 - A rebuild of a plan of several sports on the last of a sport's days of the week (a swim on Wednesday and
   Thursday, rebuilt on Thursday) planned no long session of that sport that week and no warning said why, so
   `long_said` failed and `plan_preview` gave no commit token. `long_dropped` now says "this week has no long swim

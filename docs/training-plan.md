@@ -1051,7 +1051,8 @@ rest_days` (a list not given says the default it fell back to).
   1.2.0 release review a run week capped at 3 km failed the plan), `long_said` (every normal or deload week, on
   the sport's own grid, of a sport with long sessions holds one, or a warning dated in the week says why: the
   layout's `long_dropped` naming the sport, `long_run_dropped`, `long_ride_dropped`, `long_swim_dropped`, the
-  load cap's `acwr_cut`, a B race's `b_race_capped`, a `calendar_long` of the sport (a calendar session of at
+  load cap's `acwr_cut` when it names the sport's long session (a ride's cut says nothing of a missing long
+  run), a B race's `b_race_capped`, a `calendar_long` of the sport (a calendar session of at
   least 0.8 x the week's long target that `get_daily_status` does not call long, or the week's days for one
   within 2 days of another week's long calendar session); or the week is too small for one by the sport's rule 3, or
   holds a B race, a blocked date, a long or hard calendar session of the sport or the athlete's own edit; owner's
@@ -1641,7 +1642,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    `no_adjacent_hard`, `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
    `one_run_per_day`, `peak_ceiling`, `calendar_counted`, `long_said`: every normal or deload week holds a long
    run, or a warning dated in the week says why, `long_dropped`, `long_run_dropped`, `b_race_capped`, the load
-   cap's `acwr_cut`, a `calendar_long` of runs; a week too small for a long run by this rule, a B race, a blocked date, a long or hard
+   cap's `acwr_cut` that names the long run, a `calendar_long` of runs; a week too small for a long run by this rule, a B race, a blocked date, a long or hard
    calendar run or the athlete's own edit that week needs no word), plus `dto_valid` (upstream's workout checks pass on every workout
    JSON, and every step's values are sane: a distance of 1 m to 50 km or a time of 1 s to 6 h, repeats 1 to
    50 times, a pace target slower < faster within 1.5-7.0 m/s) and
