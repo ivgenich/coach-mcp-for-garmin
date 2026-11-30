@@ -66,8 +66,14 @@ STATIC_BEARER_RE = re.compile(r"[A-Za-z0-9._~-]{32,512}")
 # A hand-picked MCP_BEARER_TOKEN such as "a" * 32 or "password" * 4 skips the owner-secret page:
 # refuse one with few different characters. 10, not the owner secret's 12: a 64-digit hex token
 # (`openssl rand -hex 32`, deploy.sh --rotate-token) has at most 16 and has fewer than 10 about
-# once in 10^12, while 12 would refuse about 1.6 in 10^7 and 16 about one in four.
+# once in 10^12, while 12 would refuse about 1.6 in 10^7 and 16 about one in four. A shorter token
+# needs 7 (STATIC_BEARER_MIN_DISTINCT_SHORT, under 64 characters): 32 hex digits (`openssl rand -hex
+# 16`) have fewer than 10 different once in 10^4 (9.5 x 10^-5, verifier of final6 F3: a generated
+# token refused, and a flaky test), fewer than 7 about twice in 10^10; bearer_pieces below is what
+# refuses a hand-picked token of 7-9 different characters.
 STATIC_BEARER_MIN_DISTINCT = 10
+STATIC_BEARER_MIN_DISTINCT_SHORT = 7
+STATIC_BEARER_LONG = 64   # from this length the token needs STATIC_BEARER_MIN_DISTINCT
 # Different characters alone pass "0123456789" * 4 or "passwordpassword" + "password12345678" (security
 # review N-3). bearer_pieces() also counts a run (aaa, abc, 321), a stretch already seen earlier in the token
 # (passwordpassword) and a common password word as one piece each, case ignored: at least 16 pieces. A random
@@ -96,7 +102,8 @@ ERR_A5 = "OWNER_SECRET must be 32 to 256 printable ASCII characters, with no spa
 ERR_A6 = "OWNER_SECRET is too simple: use at least 12 different characters"
 ERR_A7 = "OWNER_SECRET must not be the same as MCP_BEARER_TOKEN"
 ERR_A8 = ("MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
-          "at least 10 of them different, and not built from repeats, runs such as abc or 123, or common "
+          "at least 7 of them different (10 from 64 characters), and not built from repeats, runs such as "
+          "abc or 123, or common "
           "words: generate it, e.g. openssl rand -hex 32")
 ERR_A9 = "AUTH_DB must be an absolute file path, e.g. /data/auth.sqlite"
 ERR_A10 = "ALLOWED_REDIRECT_URIS: entry {n} must be an https:// URL with a host and no fragment or user info"
@@ -321,10 +328,16 @@ def bearer_pieces(token: str) -> int:
     return pieces
 
 
+def bearer_min_distinct(token: str) -> int:
+    """The different characters a token of this length needs (STATIC_BEARER_MIN_DISTINCT from
+    STATIC_BEARER_LONG characters, else STATIC_BEARER_MIN_DISTINCT_SHORT)."""
+    return STATIC_BEARER_MIN_DISTINCT if len(token) >= STATIC_BEARER_LONG else STATIC_BEARER_MIN_DISTINCT_SHORT
+
+
 def static_bearer_ok(token: str) -> bool:
-    """A8: the alphabet and length, STATIC_BEARER_MIN_DISTINCT different characters, STATIC_BEARER_MIN_PIECES
-    pieces (bearer_pieces)."""
-    return (STATIC_BEARER_RE.fullmatch(token) is not None and len(set(token)) >= STATIC_BEARER_MIN_DISTINCT
+    """A8: the alphabet and length, bearer_min_distinct different characters, STATIC_BEARER_MIN_PIECES pieces
+    (bearer_pieces)."""
+    return (STATIC_BEARER_RE.fullmatch(token) is not None and len(set(token)) >= bearer_min_distinct(token)
             and bearer_pieces(token) >= STATIC_BEARER_MIN_PIECES)
 
 

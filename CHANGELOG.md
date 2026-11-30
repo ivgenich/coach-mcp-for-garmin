@@ -941,7 +941,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   (no `includeSubDomains`, no `preload`). Nothing sent it before, so after a plain-http visit to the host name
   someone on the browser's network path could keep it on http and serve a copy of the page. A local run on
   `http://127.0.0.1` is unchanged.
-- `MCP_BEARER_TOKEN` needs at least 10 different characters, and the server logs a bearer token `/mcp`
+- `MCP_BEARER_TOKEN` needs at least 10 different characters (7 under 64 characters), and the server logs a
+  bearer token `/mcp`
   refuses, once per caller address and hour (`mcp: refused a bearer token from <address>`, never the
   token; at most 50 addresses an hour one by one, then one line with the count of the rest, and the next
   hour logs new addresses again). The static token skips the sign-in page, yet a hand-picked one such as 32
@@ -950,7 +951,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   `password` three times and `12345678`, so a token built from repeats, runs (`abc`, `987`) or common
   words is refused too (fewer than 16 pieces when each run, repeat and word counts as one). Every
   generated token (`openssl rand -hex 32`, `deploy.sh --rotate-token`, also `openssl rand -hex 16`)
-  passes; a too-simple one now stops the server at startup with the A8 line.
+  passes; a too-simple one now stops the server at startup with the A8 line. A flat 10 refused about one
+  `openssl rand -hex 16` token in 10^4 (32 hex digits with 9 or fewer different), so a token of under 64
+  characters needs 7, which a generated one misses about twice in 10^10; the pieces count refuses a
+  hand-picked one.
 - A trailing slash on a sign-in path (`/consent/?req=...`, `/authorize/?...`, `POST /token/`, `/register/`,
   `/revoke/`) answered `307` to the internal `http://127.0.0.1:8000/...`, query string kept: Starlette builds
   that redirect from the Host Caddy presents, so a mangled link sent the browser (or a client that follows a

@@ -85,7 +85,9 @@ Details a report may depend on:
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
 - **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
-  different (the owner secret needs 12; 10 is what every `openssl rand -hex 32` token passes), and
+  different from 64 characters, 7 under that (the owner secret needs 12; 10 is what every `openssl
+  rand -hex 32` token passes, 7 what every `openssl rand -hex 16` token passes: 32 hex digits have
+  fewer than 10 different about once in 10^4, fewer than 7 about twice in 10^10), and
   it must not be built from repeats, runs or common words: counting a run (`abc`, `987`, `aaa`), a
   stretch seen earlier in the token and a common password word as one piece each, it needs at least
   16 pieces (a generated token has about one per character; `0123456789` four times has 2). This is

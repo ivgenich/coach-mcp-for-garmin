@@ -302,8 +302,22 @@ class StaticBearer(unittest.TestCase):
         for token in ("a" * 32, "a" * 512, "password" * 4, "0" * 31 + "1", "Az09._~-" * 5, "abcdefghi" * 4):
             with self.subTest(token=token[:12]):
                 self.assertEqual(self.errors(token), [ERR_A8])
-        self.assertEqual(ac.STATIC_BEARER_MIN_DISTINCT, 10)
-        self.assertIn("at least 10 of them different", ERR_A8)
+        self.assertEqual((ac.STATIC_BEARER_MIN_DISTINCT, ac.STATIC_BEARER_MIN_DISTINCT_SHORT), (10, 7))
+        self.assertIn("at least 7 of them different (10 from 64 characters)", ERR_A8)
+        for token in ("abcdef" * 6, "a1b2c3" * 11):   # 6 different characters, short and long
+            with self.subTest(token=token[:12]):
+                self.assertEqual(self.errors(token), [ERR_A8])
+
+    def test_a_short_generated_token_with_few_different_characters_passes(self):
+        # Verifier of final6 (F3): 32 hex digits (`openssl rand -hex 16`) have fewer than 10 different characters
+        # about once in 10^4 (9.5 x 10^-5), so a generated token was refused about once in 10^4 and the test that
+        # draws 500 of them failed about 1 run in 21. This one came from secrets.token_hex(16): 9 different.
+        token = "c4f243f244c355c4f22452122c501904"
+        self.assertEqual(len(set(token)), 9)
+        self.assertGreaterEqual(ac.bearer_pieces(token), ac.STATIC_BEARER_MIN_PIECES)
+        self.assertEqual(self.errors(token), [])
+        # from 64 characters the floor stays 10: a 64-character token of 9 different characters is refused
+        self.assertEqual(self.errors((token * 2)[:64]), [ERR_A8])
 
     def test_a8_repeats_runs_and_common_words(self):
         # Security review N-3: 10 different characters, yet trivially guessable. Runs (abc, 987, aaa), a stretch

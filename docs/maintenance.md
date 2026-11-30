@@ -70,7 +70,7 @@ header wherever you use it (Claude Code: `claude mcp remove garmin`, then add it
 To turn it off: `railway variable delete MCP_BEARER_TOKEN`.
 
 The token skips the sign-in page, so generate it, never pick it by hand: the server refuses to
-start with one under 32 characters, with fewer than 10 different characters, or built from repeats,
+start with one under 32 characters, with fewer than 7 different characters (10 from 64 characters), or built from repeats,
 runs such as `abc` or `123`, or common words (`0123456789` four times, `password` and a year). `/mcp`
 has no limit on wrong tokens; the server log shows `mcp: refused a bearer token from <address>` once per
 caller address and hour (past 50 addresses in an hour, one line with the count of the rest), which is
