@@ -450,7 +450,11 @@ a swim B race, which shapes no run, read as the swim race's). The rides' do too,
 several sports: the long ride's hold ("held at 125 min, 8 days before the olympic triathlon B race on
 2028-04-23", "the first long ride after the ..."), a long ride too soon after a B race and the
 window's 60 min easy rides each name the race and its date. The values are conservative defaults: a B race's input has no duration, so the recovery follows the kind's usual
-length. The long session 5-13 days before any B race is at most 0.70 x the peak long session so far (rule 7).
+length. The long session 5-13 days before a B race is at most 0.70 x the peak long session so far (rule 7): the
+long ride before any B race the rides are planned around, the long run only before a B race that races a run (a
+`run` B race or a triathlon). A `bike` B race holds no long run before it (owner decision for 1.2.0: the hold
+protects the legs for a race's run); its other protections stay: no run on its day, only easy runs (and strides
+on the mini-taper days) in its window, the hard-day spacing and the first long run after it.
 The numbers of the kinds added in 1.2 are in `RULES` `b_recovery_days`, `b_race` and `b_race_v4` (their minutes
 are kept out of `acwr.b_race_minutes`, so every plan's `acwr.rules` echo stays as it was).
 
@@ -859,7 +863,8 @@ gets only the B races that shape it (D5: a `run` or `bike` B race the runs and r
 triathlon all three; `plan_multi.sport_b_races`, `plan_engine.windows_for`), and keeps its own race-day and
 recovery rules: no session of that sport on the race day, only easy sessions in its window (strides on the
 mini-taper days for the runs), its B weeks' volume from the window factors and its long session 5-13 days
-before and first after the race limited (rule 7). A B race no planned sport shares a group with is not planned
+before and first after the race limited (rule 7; the long run before it only when the race has a run: a bike B
+race holds no long run before it). A B race no planned sport shares a group with is not planned
 around (`b_race_other_sport`).
 - **One week grid, per-sport kinds.** The weeks are the same for every sport; a week's kind and phase are the
   runs' (else the rides', else the swims'). When a B race shapes only some sports (a run B race in a triathlon),
@@ -1235,11 +1240,15 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    day is 0.6 or 0.5 of a full easy day of the same week (also when the recovery reaches into the next
    week); a window day that would fall under the easy minimum gets no run. A B race in the A-race week (or
    before week 1) is not planned around (`b_race_ignored`); one in the week before it is, with
-   `b_race_in_taper`, and no session is placed on a B race day. Three limits hold for every kind of B race
-   (`rules.b_race`), and each lowers only, warning `b_race_capped` with the dates:
-   - a long run 5 to 13 days before a B race is at most 0.70 x the peak long run so far (rule 3's reference:
-     the longest long run of a normal week 21 or more days before the A race placed before it; before one,
-     the longest run so far; with neither, as in rule 3, no limit);
+   `b_race_in_taper`, and no session is placed on a B race day. Three limits hold (`rules.b_race`), and each
+   lowers only, warning `b_race_capped` with the dates:
+   - a long run 5 to 13 days before a B race that races a run (a `run` B race or a triathlon) is at most 0.70 x
+     the peak long run so far (rule 3's reference: the longest long run of a normal week 21 or more days before
+     the A race placed before it; before one, the longest run so far; with neither, as in rule 3, no limit). A
+     `bike` B race holds no long run before it (owner decision for 1.2.0: the hold keeps the legs fresh for a
+     race's run, and a ride race has none); it keeps its other protections (no run on its day, the easy window
+     days, the hard-day spacing, the first long run after it). Before, a 10K with a bike B race lost its long
+     runs' km 5-13 days before it;
    - each run on a mini-taper day is at most 8.0 km (still 0.6 of a full day and strides; the cap only
      lowers), also when the mini-taper starts in week 0;
    - the first long run after a B race is at most 0.70 x that reference (0.60 after a full-distance
@@ -1254,7 +1263,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    when rule 7 holds or drops that long run anyway, the week's easy runs do not take what the gap took. A
    session labelled long is never shorter than its week's easy runs: when a limit holds the long run under them,
    it is an easy run of the held km and the easy runs keep theirs (warning `b_race_capped`, "the long run is an
-   easy run of ... km, 13 days before the bike B race on ... (no longer than the week's easy runs)"), and the
+   easy run of ... km, 13 days before the run B race on ... (no longer than the week's easy runs)"), and the
    week counts as one with no long run due for the `long_cap` invariant. Before the
    1.2.0 live test a held long run sat beside longer easy runs; the live test's fix stopped the easy runs at the
    held km instead, so a 10K lost several km in each held build week (before the verifiers' review of 1.2.0).

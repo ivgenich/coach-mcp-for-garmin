@@ -30,8 +30,8 @@ plans are the same as in v3):
  6. placement: long run, Q1, Q2 so that no two hard-or-long days touch (fixed calendar sessions, the races
     and the next and previous weeks included), with fallbacks that each warn with dates;
  7. B races: a 4-day mini-taper (x0.6, strides only, each run <= 8 km), the race, then easy recovery (x0.5,
-    6 days; 7 and a warning for a full-distance triathlon); a long run 5-13 days before a B race and the
-    first long run after it <= 0.70 x the peak long run so far (0.60 after a full-distance triathlon, and
+    6 days; 7 and a warning for a full-distance triathlon); a long run 5-13 days before a run or triathlon B
+    race and the first long run after any B race <= 0.70 x the peak long run so far (0.60 after a full-distance triathlon, and
     not within 10 days of it: an easy run instead), the km taken off not made up (warning b_race_capped), and
     a held long run shorter than its week's easy runs an easy run instead;
     peak weeks inside a B block become B weeks (warning b_race_in_peak); the A taper never moves;
@@ -97,6 +97,14 @@ TEXT_B_RACE_KIND = "a B race kind must be tri_full, tri_half, tri_olympic, tri_s
 def spacing_group(sport: str) -> str:
     """D5: "water" for swims, "land" for runs, rides and other land sessions."""
     return "water" if sport == "swim" else "land"
+
+
+def b_race_runs(kind: str) -> bool:
+    """True when a B race of `kind` races a run (a run B race or a triathlon). Owner decision for 1.2.0: rule 7's
+    hold on the long run 5-13 days before a B race protects the running legs of a race that has a run; a bike B
+    race keeps its other protections in a run plan (no run on its day, easy-only window days, the hard-day
+    spacing, the first long run after it), and its long ride keeps its own hold (plan_bike.b_long_limit_s)."""
+    return "run" in B_RACE_SPORTS.get(kind, ("swim", "bike", "run"))
 
 
 def b_race_blocks(kind: str, sport: str) -> bool:
@@ -1341,7 +1349,8 @@ def b_first_long_day(ctx: Context, bw: BWindow) -> dt.date:
 def b_long_limit(ctx: Context, day: dt.date, weeks: Optional[Sequence[Week]] = None,
                  skip: Optional[Session] = None) -> Tuple[Optional[Meters], Optional[BRace]]:
     """Rule 7 for a long run on `day`: (the most it may be, or None; the B race it is too soon after, or None).
-    A long run 5-13 days before a B race: <= 0.70 x b_long_ref; the first long run after a B race, the one of
+    A long run 5-13 days before a B race that races a run (b_race_runs: a run B race or a triathlon, not a bike
+    one): <= 0.70 x b_long_ref; the first long run after a B race, the one of
     its first long-run day after the recovery days (b_first_long_day; it may move a day: up to the day after
     it), whether or not a long run is placed that day: <= 0.70 x it (0.60 after a full-distance triathlon); a full-distance triathlon's
     long runs under 10 days after it are easy runs (the B race is returned), its first long-run day the first
@@ -1357,7 +1366,7 @@ def b_long_limit(ctx: Context, day: dt.date, weeks: Optional[Sequence[Week]] = N
     for bw in ctx.windows:
         b = bw.race
         before = (b.date - day).days
-        if lo <= before <= hi:
+        if lo <= before <= hi and b_race_runs(b.kind):
             f = float(br["long_before_of_peak"])
         elif before < 0 and day <= b_first_long_day(ctx, bw) + dt.timedelta(days=1):
             f = float(br["long_after_of_peak"][b.kind])
@@ -1396,7 +1405,7 @@ def b_long_reason(ctx: Context, day: dt.date) -> str:
         b = bw.race
         before = (b.date - day).days
         what = f"{B_KIND_TEXT.get(b.kind, b.kind)} B race on {b.date.isoformat()}"
-        if lo <= before <= hi:
+        if lo <= before <= hi and b_race_runs(b.kind):
             f, text = float(br["long_before_of_peak"]), f"{before} days before the {what}"
         elif before < 0 and day <= b_first_long_day(ctx, bw) + dt.timedelta(days=1):
             f, text = float(br["long_after_of_peak"][b.kind]), f"the first long run after the {what}"

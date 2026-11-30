@@ -154,6 +154,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   time limit is 40 minutes.
 - The bike, swim and run planners share one weekly-volume chain (`plan_engine.assign_targets_for`) and a
   per-sport planner interface in `plan_multi`; plans of one sport are unchanged (G1-G12 byte for byte).
+- Rule 7 (owner decision): the hold on a long run 5-13 days before a B race (at most 0.70 x the peak long run
+  so far) now applies only to a B race that races a run, a `run` B race or a triathlon. A `bike` B race keeps
+  its other protections in the runs (no run on its day, only easy runs in its window, the hard-day spacing and
+  the first long run after it), and the long ride before it is still held. Before, a 10K with a bike B race
+  lost km from its long runs in the 5-13 days before the race. No golden plan has a bike B race, so G1-G16 do
+  not change.
 
 ### Fixed
 

@@ -232,13 +232,14 @@ class RelaxedOnTheFinalPlan(unittest.TestCase):
 
 class HeldLongRunIsTheLongest(unittest.TestCase):
     def test_no_long_run_is_shorter_than_its_weeks_easy_runs(self):
-        # a 10K (G7) with one quality session, long runs up to 12 km and a bike B race 22 days before the A race:
-        # rule 7 holds the long runs before and after it at 8.4 and 9.0 km, while the easy runs were 9.0 and 9.9.
+        # a 10K (G7) with one quality session, long runs up to 12 km and a sprint triathlon B race 22 days before
+        # the A race (a bike B race until the owner's 1.2.0 decision that rule 7's hold before a B race is for
+        # races with a run): rule 7 holds the long runs before and after it at 8.4 and 9.0 km, while the easy runs were 9.0 and 9.9.
         # 1.2.0 final review: such a held run is an easy run of its km and the easy runs keep theirs (the live
         # test's fix stopped the easy runs at the held km, a 10K's build weeks some 6 km lighter)
         case = GOLDEN["G7"]
         race = case["inputs"].race_date
-        inputs = dataclasses.replace(case["inputs"], b_races=(pe.BRace(race - dt.timedelta(days=22), "bike"),),
+        inputs = dataclasses.replace(case["inputs"], b_races=(pe.BRace(race - dt.timedelta(days=22), "tri_sprint"),),
                                      quality_per_week=1, max_long_km=12.0)
         plan = pe.build_plan(inputs, case["snapshot"], what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
