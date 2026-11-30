@@ -202,6 +202,9 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- A short 70.3's or full's brick run jumped from 20 to 35 minutes in its first peak week (the peak grew from at
+  least 30, whatever the build reached), against `brick_held`'s "+5 ... each peak week". The peak now steps 5
+  minutes from the build's last brick (15 without one). Goldens unchanged (their builds reach 30 or more).
 - A brick run's structure was given in seconds ("2700 s easy at ..."); a time step of whole minutes, 10 or more,
   now reads in minutes ("45 min easy at ..."). Goldens G13-G16 change only in that text.
 - A deload week could place more than the normal week before it (L1): a swim deload with more free swim days than

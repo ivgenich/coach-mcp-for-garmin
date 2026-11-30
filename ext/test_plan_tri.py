@@ -191,8 +191,10 @@ class Bricks(unittest.TestCase):
         self.assertEqual([tri.brick_run("build", "olympic", i) for i in range(5)], [15, 20, 25, 30, 30])
         self.assertEqual([tri.brick_run("peak", "olympic", i) for i in range(3)], [30, 30, 30])
         self.assertEqual([tri.brick_run("peak", "sprint", i) for i in range(2)], [30, 30])
-        self.assertEqual([tri.brick_run("peak", "70.3", i) for i in range(4)], [35, 40, 45, 45])
-        self.assertEqual([tri.brick_run("peak", "full", i) for i in range(4)], [35, 40, 45, 45])
+        # V2-F5: from the build's last brick (a 6-week build's 30 min; none: 15 min), +5 a peak week
+        self.assertEqual([tri.brick_run("peak", "70.3", i, build_weeks=4) for i in range(4)], [35, 40, 45, 45])
+        self.assertEqual([tri.brick_run("peak", "full", i, build_weeks=4) for i in range(4)], [35, 40, 45, 45])
+        self.assertEqual([tri.brick_run("peak", "70.3", i) for i in range(4)], [15, 20, 25, 30])
 
     def test_a_long_race_build_keeps_growing_its_brick_run(self):
         # owner's Claude-app test, 2d: a 70.3's build held its brick run at 30 min for 10 weeks, then 35 and 40

@@ -159,6 +159,17 @@ class BrickStructureText(unittest.TestCase):
         self.assertEqual(pe.structure_text(strides, paces), "20 s strides")
 
 
+class BrickPeakStep(unittest.TestCase):
+    """V2-F5: a short 70.3's build bricks of 15 and 20 min jumped to 35 in its peak week (the peak started from
+    at least 30); brick_held says "+5 ... each peak week". The peak now steps 5 from the build's last brick."""
+
+    def test_the_peak_steps_from_the_builds_last_brick(self):
+        import plan_tri
+        self.assertEqual([plan_tri.brick_run("peak", "70.3", k, build_weeks=2) for k in range(3)], [25, 30, 35])
+        self.assertEqual(plan_tri.brick_run("peak", "full", 0, build_weeks=0), 15)
+        self.assertEqual(plan_tri.brick_run("peak", "70.3", 0, build_weeks=12), 45)
+
+
 class LongSaid(unittest.TestCase):
     """long_said fails a normal or deload week whose long session is gone with no warning, and passes it once a
     warning dated in the week says why."""

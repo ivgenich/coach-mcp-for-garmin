@@ -976,7 +976,8 @@ rest_days` (a list not given says the default it fell back to).
 - **Bricks.** In build and peak normal weeks: the week's long ride, then a run straight after it (session key
   slot `-brick`, `brick: true`, role easy, timed): build weeks 15 minutes, then 5 more a week, up to 30; for a
   70.3 and a full then 5 more every other build week (`build_long_every`), up to 45, and each peak week 5 more
-  than the build's last (at least 30: 35, 40, 45), up to 45; sprint and olympic 30. Before the owner's Claude-app
+  than the build's last brick (15 without one; a short plan whose build ended at 20 minutes peaks at 25, 30,
+  35, no longer jumping to 35), up to 45; sprint and olympic 30. Before the owner's Claude-app
   test (2d) a 70.3's build held its brick run at 30 minutes for every build week after the third and its peak
   reached 40 (G16; G14 and G15 grew no further than 35 and 40 either); now G14 and G15 reach 45 in their build
   and G16 in its peak. A triathlon whose brick run never reaches its peak (45 or 30) says so: `brick_held`, with
