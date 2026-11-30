@@ -788,8 +788,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     size = _window_sizes(share, others, session_min)
     each = max(size.values(), default=0.0)   # a full day's swim: the quality swims' (never on a window day)
     # Few swim days: no swim longer than the plan's long swim may be (easy_cap_m) nor, in a week with a long swim,
-    # than that long swim unless a recent swim was longer (week_cap_m); the rest is not placed, and the quality
-    # swims' dose caps are shares of the metres the week can hold instead of its target. What only the week's long
+    # than that long swim (week_cap_m, rule 1 of the swims: the long swim caps every swim of its week); the rest is
+    # not placed (reported by volume_capped, never moved to another day), and the quality swims' dose caps are
+    # shares of the metres the week can hold instead of its target. What only the week's long
     # swim holds back (`withheld`) counts as placed for the chain, as a blocked day's share does: the long swim's
     # step limits the other swims, not the weeks after (else a week of two swim days shrank every week after it).
     wide = easy_cap_m(ctx, longest)
@@ -1420,8 +1421,9 @@ def week_cap_m(ctx: pe.Context, long_m: float, longest: float = 0.0) -> float:
     no longer than the week's long swim (at least long_min_m), so the long swim is the week's longest swim and its
     steps (long_step_m a week) hold for every swim (review 1.2.0 MS-5: a novice full-distance triathlete got a
     4100 m threshold swim beside a 2800 m long swim). Owner decision for 1.2.0 (rule 1 of the swims): a strong
-    swimmer whose recent swims were longer no longer keeps easy swims longer than the long swim (a 1.5 km plan
-    swam 2000 m easy beside a 1600 m long swim); fill_week moves what that holds back to a free swim day."""
+    swimmer whose recent swims were longer no longer keeps swims longer than the long swim (a fictional 1.5 km
+    plan: 2400 m technique and threshold swims beside a 1600 m long swim); fill_week reports what that holds
+    back (volume_capped), it does not move it."""
     floor = max(float(long_m), float(swim_rules(ctx.rules)["long_min_m"]))
     return min(easy_cap_m(ctx, longest), floor)
 
