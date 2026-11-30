@@ -238,7 +238,15 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   review such a week held its long ride only and the leftover counted as ridden: a 1 h/week rider's normal
   weeks planned 30-45% under their target, with deloads bigger than the weeks around them. A long ride whose
   history floor was cut (a short triathlon's leg, the week's quality ride: below) yields the same way, down to
-  0.45 of the week, when the leftover is over 10% of the week (`cut_long_yield_share`; 1.2.0 live test).
+  0.45 of the week, when the leftover is over 10% of the week (`cut_long_yield_share`; 1.2.0 live test). In a
+  triathlon week with no quality ride, a long ride held at that floor itself (the longest recent ride, under twice
+  the leg) yields too, down to what the race's bike leg needs (its estimated duration, at most the preset's longest ride), so it never
+  falls under that (`long_ride_shortened` "it gives way so one 45-minute easy ride fits beside it"); one the leg
+  still needs is kept, and `volume_capped` says so ("the long ride (215 min, kept: an easy ride beside it would
+  take it under the 360 min the race's bike leg needs)"). Before the owner's second live test a custom-leg
+  triathlon with `bike_quality` 0 rode its one long ride every normal week, well under its target. A week with a
+  quality ride keeps a long ride that built up to the floor (a 70.3's build would otherwise dip from it in the
+  odd week whose leftover just reaches the 10%).
   A normal week whose long and quality rides still leave a leftover under one easy ride that is over 10% of
   the week (a long ride at its cap) counts it as ridden (rule 2) and says so: `volume_capped` "week 14: the
   rides stop at 265 of 305 min: the long ride (210 min) and 1 quality ride (55 min) leave 40 min, under one

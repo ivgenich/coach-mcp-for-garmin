@@ -765,6 +765,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     nothing else takes it keeps the slot). `quality_too_small` names those weeks once and `quality_not_kept`
     still counts them. G14 changes only in its `bike_quality_2` what-if variant, which no longer adds
     `quality_reduced`.
+  - A triathlon whose long ride sat at its floor (the longest recent ride, under twice the bike leg) rode that
+    one ride every normal week when no quality ride shared the week (`bike_quality` 0): a race with custom
+    legs planned well under its ride target week after week, the leftover under one 45-minute easy
+    ride. In a week with no quality ride such a long ride now gives way so one easy ride fits, as a long ride the
+    leg or the quality ride cut already did, but never under what the race's bike leg needs (its estimated duration, at most the preset's
+    longest ride); `long_ride_shortened` says so. A long ride the leg still needs is kept, and the week's
+    `volume_capped` now says why ("kept: an easy ride beside it would take it under the 360 min the race's bike
+    leg needs"). No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

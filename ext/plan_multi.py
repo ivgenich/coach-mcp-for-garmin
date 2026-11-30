@@ -654,13 +654,26 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
         return
     longs = [pb.ride_seconds(s) for s in rides if s.role == "long"]
     quality = [pb.ride_seconds(s) for s in rides if s.role in pb.QUALITY_ROLES]
-    held = (f"the long ride ({pb.minutes(max(longs))} min)" if longs else "no long ride") + (
+    kept = ""
+    if longs and bp.tri_need_s is not None and not quality and max(longs) >= pb.floor_s(bp.longest) - EPS_S \
+            and max(longs) - (float(br["easy_min_s"]) - left) < tri_leg_need_s(bp) - EPS_S:
+        # owner's second live test (N2): a long ride at the longest recent ride that does not give way to an easy
+        # ride, as the race's bike leg needs it (_event_long_yields)
+        kept = (f", kept: an easy ride beside it would take it under the {pb.minutes(tri_leg_need_s(bp))} min the "
+                f"race's bike leg needs")
+    held = (f"the long ride ({pb.minutes(max(longs))} min{kept})" if longs else "no long ride") + (
         f" and {len(quality)} quality ride{'s' if len(quality) > 1 else ''} ({pb.minutes(sum(quality))} min)"
         if quality else "")
     bp.ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
         f"week {w.number}: the rides stop at {pb.minutes(planned)} of {pb.minutes(target)} min: {held} leave "
         f"{pb.minutes(left)} min, under one {pb.minutes(float(br['easy_min_s']))}-minute easy ride, so the week "
         f"has no easy ride")})
+
+
+def tri_leg_need_s(bp: BikePlan) -> float:
+    """What a triathlon's bike leg needs of the long ride: its estimated duration, at most the preset's longest
+    ride (bp.cap there; long_short_of_race reads the same); 0 without the leg's duration."""
+    return min(float(bp.event_s), float(bp.cap)) if bp.event_s else 0.0
 
 
 def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carried: Sequence[pe.Session],
@@ -690,14 +703,27 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
     # part (B4: a ramped week's leftover under one easy ride otherwise held a sprint's week 25% under its target),
     # when that leftover is over cut_long_yield_share of the week (a week a few minutes short keeps its long ride)
     hist, cut_why = history_floor(bp, target)
-    yields = bool(cut_why) and left > float(MULTI_RULES["cut_long_yield_share"]) * target
+    # owner's second live test (N2): in a triathlon a long ride held at the floor itself (the longest recent ride,
+    # under twice the leg) yields the same way, down to what the race's bike leg needs (tri_leg_need_s): with no
+    # quality ride (bike_quality 0) a custom-leg triathlon rode that one long ride every normal week, well under
+    # its target, as the B2 shape did before; a long ride the leg still needs is kept (and said: volume_capped).
+    # Only in a week with no quality ride: one with a quality ride keeps a long ride that built up to the floor
+    # (a 70.3's build weeks otherwise dipped from it in the odd week whose leftover just reached the yield)
+    at_floor = (bp.tri_need_s is not None and not cut_why
+                and not any(s.role in pb.QUALITY_ROLES for s in rides)
+                and pb.ride_seconds(long_ride) >= pb.floor_s(hist) - EPS_S)
+    yields = (bool(cut_why) or at_floor) and left > float(MULTI_RULES["cut_long_yield_share"]) * target
     own = max(float(br["long_share"]) * target, 0.0 if yields else hist)
+    if at_floor and yields:
+        own = max(own, min(tri_leg_need_s(bp), hist))
     raised = pb.ride_seconds(long_ride) > pb.floor_s(own) + EPS_S
     if not bp.event_s or (not raised and w.kind == "normal"):
         return easy
     cut = pb.floor_s(pb.ride_seconds(long_ride) - (easy_min - left))
     if raised and cut >= max(pb.floor_s(own), easy_min):
         rides[rides.index(long_ride)] = pb.make_ride(long_ride.key, long_ride.date, "long", cut)
+        if at_floor and yields and w.kind == "normal" and cut < bp.longest - EPS_S:
+            bp.floor_cut.setdefault(w.start, set()).add("easy")
     elif own < easy_min or w.kind != "normal":
         rides.remove(long_ride)
     else:
@@ -1298,6 +1324,9 @@ def _say_floor_cut(bp: BikePlan) -> None:
                      f"{float(MULTI_RULES['tri_long_ride_of_leg']):g} x that ({pb.minutes(bp.tri_need_s)} min)")
     if "quality" in why:
         parts.append("the week's quality ride keeps the rest of its ride time")
+    if "easy" in why:
+        parts.append(f"it gives way so one {pb.minutes(float(pb.RULES['easy_min_s']))}-minute easy ride fits beside it "
+                     f"(the week's ride time past the long ride was under one easy ride)")
     bp.ctx.warnings.append({"id": "long_ride_shortened", "dates": [d.isoformat() for d in days], "detail": (
         f"{len(days)} week(s) plan the long ride under your longest ride of the last "
         f"{pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} min): " + "; ".join(parts))})

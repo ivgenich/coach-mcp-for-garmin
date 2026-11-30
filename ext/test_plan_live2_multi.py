@@ -157,5 +157,48 @@ class RideSlotTooSmallGoesBackToTheRun(unittest.TestCase):
         self.assertTrue(set(self.WEEKS) <= set(kept["dates"]), kept)
 
 
+
+class FloorHeldLongRideGivesWay(unittest.TestCase):
+    """N2: a custom-leg triathlon (0.8, 65, 15 km) with bike_quality 0 held its long ride at the longest recent ride
+    (under twice the leg, so never cut) and rode that one ride every normal week, well under its target: the
+    leftover was under one 45-minute easy ride. In a week with no quality ride the long ride now gives way so one
+    easy ride fits, down to what the leg needs; a long ride the leg still needs is kept, and said. A week with a
+    quality ride keeps its long ride as before (test_plan_live_tri: a 70.3 builds to the floor and keeps it)."""
+
+    SNAP = dataclasses.replace(pm.sample_snapshot(TODAY, RUN_KM, [4.0] * 8, [4000] * 8),
+                               longest_ride_8w_s=pe.Seconds(3.5 * 3600))
+
+    def test_one_easy_ride_fits_beside_the_long_ride(self):
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="custom",
+                                           legs_m=(800.0, 65000.0, 15000.0), swim_days=(1, 2, 3, 6),
+                                           bike_quality=0), self.SNAP, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        bp = plan["_check"]["multi"].planners["bike"].bp
+        need = min(bp.event_s, bp.cap) / 60.0   # the leg's estimated duration, at most the preset's longest ride
+        normal = [w for w in pe.plan_answer(plan)["weeks"] if w["kind"] == "normal"]
+        self.assertTrue(normal)
+        for w in normal:
+            bike = w["sports"]["bike"]
+            rides = [s for s in w["sessions"] if s.get("sport") == "bike"]
+            self.assertGreaterEqual(len(rides), 2, w["start"])                     # one ride a week before
+            self.assertGreaterEqual(bike["planned"], 0.95 * bike["target"], w["start"])
+            self.assertGreaterEqual(bike["long"], need, w["start"])
+        said = next(x for x in plan["warnings"] if x["id"] == "long_ride_shortened")
+        self.assertIn("it gives way so one 45-minute easy ride fits beside it", said["detail"])
+
+    def test_a_long_ride_the_leg_needs_is_kept_and_said(self):
+        plan = _tri("full", D(2028, 7, 2), dataclasses.replace(self.SNAP, bike_week_s=(3.8 * 3600,) * 8),
+                    bike_quality=0)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        held = [x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and "kept:" in x["detail"]]
+        self.assertTrue(held)
+        self.assertIn("the 360 min the race's bike leg needs", held[0])
+        longest = self.SNAP.longest_ride_8w_s / 60.0
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        for x in plan["warnings"]:
+            if x["id"] == "volume_capped" and "kept:" in x["detail"]:
+                self.assertGreaterEqual(weeks[x["dates"][0]]["sports"]["bike"]["long"], int(longest // 5 * 5))
+
+
 if __name__ == "__main__":
     unittest.main()
