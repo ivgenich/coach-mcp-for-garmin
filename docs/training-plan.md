@@ -1314,6 +1314,15 @@ the answer (`kind` `plan_overrides`) names the current version with `stored.chan
 call changes (a new B race, days, a goal) still make a new version, with the refused edits listed (1.2). Name a session by its `date` where
 the edit takes one.
 
+A call takes at most 20 edits (`Invalid input: overrides takes at most 20 edits`, 8000 characters at most).
+A plan with edits, given or carried from the stored version, builds no what-if variants: `what_if` is `[]` and
+the warning `what_if_skipped` says why; a preview without edits answers them (1.2.0). Each variant is the
+whole plan built again with every edit applied and checked again, up to 2 + 3 x 2 of them for a plan of
+several sports and twice when an edit was refused: the security review measured one legal preview (20 edits
+of a three-sport plan 400 days out) at about 25 s, now about 4 s. `plan_assess` and `plan_preview` build the
+plan in a worker thread, one build at a time, so a build never holds the server's other requests (the health
+check, the sign-in pages, the other tools).
+
 A new preview of a stored plan (`plan_id`) with no `overrides` argument keeps the stored version's edits: those
 that still name a day after today are applied to the rebuilt plan, each by its rule as above. One that no longer
 fits it (new inputs, or today's numbers, changed what it edits) is listed in `overrides.refused` with
@@ -1428,8 +1437,10 @@ local-only, like `log_feedback`; only the switch adds it.
   shows the current version and names the newer one (`stored.proposed_version`). The plan switches only on
   the user's agreement: `plan_activate(plan_id, version, "start")` with the proposed version, or (with
   `PLAN_WRITES=on`) running that preview's commit token, which adopts its version before it writes. Accepting
-  reviewed changes (`plan_preview` with `accept_changes`, or `plan_apply_changes`) is agreement too: that
-  version becomes current at once. A draft's previews are current at once, as before.
+  reviewed changes with `plan_apply_changes` is agreement too: that version becomes current at once.
+  `plan_preview` with `accept_changes` stores a proposal like any other preview of the active plan, so
+  `plan_activate` (or that preview's commit token) makes it current (1.2.0, security review B-2: it was
+  current at once, from a tool hinted read-only). A draft's previews are current at once, as before.
 - `action` `start` (the default) needs `version`, the `stored.version` the user approved (from `plan_get` or
   `plan_preview`). On the active plan, a newer stored version (a proposal) is adopted (`changed: true`); an
   older one answers the fixed old-version text. Only an open draft's current version starts; an older version answers a fixed text (show
@@ -1483,7 +1494,10 @@ annotated additive, idempotent and local-only, never read-only.
 With `PLAN_TRACKING=on`, `plan_review_week(plan_id, week_start)` reviews one week of the active plan
 (`plan_id` empty: the active plan; a draft, named or as the default, answers the same fixed text as
 `log_feedback`; `week_start` a Monday that has begun, empty: the last week that has ended,
-or this week on a Sunday). It reads from Garmin the activities from two weeks before the week to today, the
+or this week on a Sunday). A `week_start` that is not a week of the plan is refused (`Invalid input:
+week_start is not a week of this plan`) before any Garmin call, and so is one more than 800 days back
+(twice the 400 days a plan can reach); before 1.2.0 the check came after all the reads, and a Monday in year 1
+ended as an internal error. It reads from Garmin the activities from two weeks before the week to today, the
 calendar, four weeks of HRV, the week's nights and Garmin's training status at the week's end (today's daily
 status only when the plan has a quality session today), refreshes the plan's links, reads the stored
 feedback and applies [Plan review rules v1](#plan-review-rules-v1). The answer: `metrics` (planned, due and
@@ -1504,7 +1518,12 @@ Nothing in the plan changes until the user approves:
   runs at the 2 km step. The patch is checked again (see the rules below); `changes.accepted`,
   `changes.applied` and `changes.refused` (each with the rule that blocks it, or `unknown_change`) say what
   happened. When no accepted change patches a session (advice only, or the plan already at or below them) no
-  new version is stored. The other arguments are not used. It writes nothing to Garmin.
+  new version is stored. The other arguments are not used. It writes nothing to Garmin. The new version of
+  the active plan is a proposal (`stored.proposed`, the note names it): tracking, the status reports and the
+  next review follow the current version until `plan_activate(plan_id, version, "start")`, or the answer's
+  commit token with `PLAN_WRITES=on`, makes it current. `plan_preview` is hinted read-only, so it never
+  switches the plan the server follows on its own (1.2.0; before, accepting made the version current at
+  once).
 - With `PLAN_WRITES=on` too, `plan_review_week` answers `apply`: a token (`at1.`, 30 minutes to first use)
   bound to the plan, its current version, the accepted change ids, the new version's content and the exact
   ops (the plan's own days on Garmin from tomorrow on, rewritten as a commit would; today only for an A8

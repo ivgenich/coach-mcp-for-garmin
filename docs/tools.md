@@ -92,7 +92,7 @@ share hard-day spacing with; `overrides` for every sport, a bike plan's caps in 
 the sport read from `sport`, else the key, the unit or the day, and `rest` without a sport rests every sport that
 day; a new preview of a stored plan, `plan_id` with no `overrides`, keeps the stored version's edits, refusing
 with `carried` the ones that no longer fit, while given `overrides` replace them and `overrides.dropped` lists
-the ones left out) and `plan_get`
+the ones left out; at most 20 edits a call, and a plan with edits answers no what-if variants, `what_if_skipped`) and `plan_get`
 (the stored plan, without Garmin: the one with `plan_id`, else the active plan, else the draft previewed
 most recently). They only read: nothing is written to Garmin unless plan writes are
 on too (below). Like the history tools they are not in `config/enabled-tools.txt`.
@@ -143,7 +143,8 @@ and virtual rides count), swims in metres (pool and open water); a plan with rid
 and `metrics.by_sport`, and each change names its `sport`
 ([in every sport](training-plan.md#weekly-review-and-what-if-in-every-sport)). It is annotated read-only: it stores its proposals in the app's own database only, the same
 bookkeeping as the links. A proposal changes nothing until you approve it: `plan_preview` with
-`accept_changes` patches the stored plan version with them, and with `PLAN_WRITES=on` too `plan_apply_changes`
+`accept_changes` patches the stored plan version with them into a proposed version that `plan_activate` starts
+once you agree, and with `PLAN_WRITES=on` too `plan_apply_changes`
 (destructive, idempotent; the `plan:write` scope, as `plan_commit`) writes that version's workouts with the
 review's apply token. [Training plans: weekly review](training-plan.md#weekly-review).
 

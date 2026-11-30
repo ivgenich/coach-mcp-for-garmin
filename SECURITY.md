@@ -166,6 +166,26 @@ before. Details a report may depend on:
   never on an earlier day and never linked to an activity. `HISTORY_FORGET=yes` is refused while such
   workouts remain, since it drops the records that find them.
 
+## How the plan tools behave
+
+Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
+
+- **Bounded work, off the event loop.** `plan_assess` and `plan_preview` build the plan in a worker
+  thread, one build at a time, so a build never holds the health check, the sign-in pages or another
+  tool's call. A call takes at most 20 edits (`overrides`, 8000 characters), 4 B races and 60 blocked
+  dates, a race at most 400 days out, and a plan with edits builds no what-if variants
+  (`what_if_skipped`): before 1.2.0 one legal preview (20 edits of a three-sport plan) computed for
+  about 25 s on the server's event loop and stalled every other request.
+- **Read-only hints are true.** A tool hinted read-only never switches the plan the server follows:
+  `plan_preview`, also with `accept_changes` (the weekly review's change ids), stores a proposed
+  version of the active plan, and only `plan_activate` (never read-only) or a commit or apply token
+  (the `plan:write` scope) makes a version current. Before 1.2.0 accepting made it current at once,
+  so a client that runs read-only tools without asking let a model steered by text from Garmin
+  switch the followed plan with no approval step.
+- **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
+  plan (or more than 800 days back) before any Garmin call; before 1.2.0 it sent its 15 reads first,
+  among them an activity search and a calendar query from the given date to today.
+
 ## Known advisories
 
 - **PYSEC-2026-3467** (CVE-2026-54447): garminconnect 0.3.4 and older save the Garmin login

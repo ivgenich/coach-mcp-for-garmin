@@ -883,6 +883,26 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the
   same checked bytes. If GitHub ever serves other bytes for that archive, the build stops instead.
 
+- Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
+  25 s on the server's event loop and stalled every other request meanwhile: the health check, the
+  sign-in pages and the other tools' calls. `plan_assess` and `plan_preview` now build the plan in a
+  worker thread, one build at a time, and a plan with edits builds no what-if variants (`what_if` is `[]`
+  with the warning `what_if_skipped`; each variant rebuilt the whole plan with every edit). The same
+  preview now takes about 4 s and holds the loop for none of it. The limit of 20 edits a call stays.
+- Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
+  version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
+  without asking let a model steered by text from Garmin switch the plan the server follows, with the
+  change ids `plan_review_week` (read-only too) hands out. The accepted version is now a proposal like
+  any other preview of the active plan (`stored.proposed`, and the note says so); `plan_activate` start
+  with its version, or its commit token with `PLAN_WRITES=on`, makes it current. `plan_apply_changes`
+  (destructive, the `plan:write` scope) still makes its version current, as before.
+- Plan tools: `plan_review_week` took any past Monday as `week_start` and sent its Garmin reads (15
+  requests, among them an activity search and a calendar query from that date to today) before it
+  checked that the week belongs to the plan; a Monday in year 1 overflowed the date arithmetic and
+  answered an internal error. The week is now checked against the plan before any Garmin call, and a
+  `week_start` more than 800 days back is refused outright (`Invalid input: week_start is not a week of
+  this plan`).
+
 ## [1.1.3] - 2026-11-29
 
 Docker gets a second HTTPS choice: a domain pointed at your own server, with Caddy getting a free
