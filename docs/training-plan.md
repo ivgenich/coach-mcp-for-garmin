@@ -368,7 +368,7 @@ byte for byte the same).
   days latest first (its interval set too, at least 2 days before the race), each at least 800 m (an easy swim of
   4-8 x 100 when 4 x 200 does not fit), so a 2300 m race week holds two swims, the last one or two days before
   the race. Before the 1.2.0 live test the week's swims went earliest first and each was at least 1200 m: a
-  1.5 km race's week held one 2000 m swim on its Tuesday and nothing for four days. The review checks
+  1.5 km race's week (G12) held one swim on its Monday and nothing for the days before the race. The review checks
   (`swim_session_min`) take the race week's 800 m openers; `cap_km` on one is refused (`min_size`, 1200 m),
   `rest` and `easy` work.
 - **Threshold pace.** The median of the three fastest paces per 100 m (moving time) of the pool swims of at

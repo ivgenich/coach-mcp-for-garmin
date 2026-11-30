@@ -650,8 +650,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     week's easy runs)"), so no session labelled long is shorter than the easy runs, and the easy runs keep their
     km (the verifiers' review: the first fix stopped the easy runs at the held km, a 10K's held build weeks
     several km lighter and a new load-cap cut in its B week). G1-G16 are unchanged.
-  - A swim race week held one swim on its first open day and nothing for the four days before the race (a
-    1.5 km race: one 2000 m swim on the Tuesday), and `volume_capped` said "swims stop at 2000 m" for that one
+  - A swim race week held one swim on its first open day and nothing for the days before the race (G12, a
+    fictional 1.5 km race: one swim on the Monday), and `volume_capped` said "swims stop at ... m" for that one
     swim: the week's swims were placed earliest first, each at least the 1200 m shortest swim, so a small race
     week held one. The race week now places its swims latest first, each at least 800 m (an easy opener of 100s
     when 200s do not fit), so it holds two or three openers, the last one or two days before the race. The
