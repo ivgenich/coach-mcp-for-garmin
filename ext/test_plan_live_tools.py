@@ -9,6 +9,8 @@ each kept as a regression test. Standard library only; fictional numbers.
    "swims stop at 2000 m" for it: the race week now holds short openers on the days nearest the race.
 4. A swim plan's acwr counted days over the cap (days_over) with no held day and no warning; a swim or bike
    plan answered the run inputs it never uses; plan_assess answered vo2max null without listing it missing.
+5. plan_preview with a plan_id and new inputs dropped the stored version's applied edits: they are carried into
+   the rebuild (a stored edit that no longer fits is refused and said so), and given overrides replace them.
 """
 
 from __future__ import annotations
@@ -347,6 +349,95 @@ class AnswerSaysWhatItHolds(unittest.TestCase):
         self.assertIn("vo2max", pe.assess(case["inputs"], none)["missing"])
         given = dataclasses.replace(case["snapshot"], vo2max=52.0)
         self.assertNotIn("vo2max", pe.assess(case["inputs"], given)["missing"])
+
+
+class RebuildKeepsTheStoredEdits(unittest.TestCase):
+    """Live test A4/B11: plan_preview with a plan_id and new inputs built the new version from the call's inputs
+    alone: the stored version's applied edits were gone, with nothing said."""
+
+    def setUp(self):
+        import json
+
+        import plan_store as ps
+        import plan_tools as pt
+        import test_plan_tools as tpt
+
+        self.json, self.tpt = json, tpt
+        self.store = ps.MemoryPlanStore()
+        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("123456")
+        client = tpt.FakeClient()
+        self.svc = pt.PlanService(lambda: client, lambda: self.store, lambda: tpt.TODAY)
+
+    def preview(self, **kw):
+        return self.json.loads(self.tpt.run(self.svc.preview(**{**self.tpt.ARGS, **kw})))
+
+    def _stored(self, pid):
+        return self.store.get_plan(self.store.account_fp("123456"), pid)["version_row"]
+
+    def _edited(self):
+        first = self.preview()
+        pid = first["stored"]["plan_id"]
+        long_s = next(s for w in first["weeks"] if w["kind"] == "taper" for s in w["sessions"] if s["role"] == "long")
+        edit = {"kind": "cap_long", "date": long_s["date"], "km": 12.0}
+        out = self.preview(plan_id=pid, overrides=self.json.dumps([edit]))
+        self.assertEqual(out["overrides"]["applied"], [edit])
+        return pid, edit, long_s
+
+    def test_new_inputs_without_overrides_keep_the_stored_edits(self):
+        pid, edit, long_s = self._edited()
+        b_races = self.tpt.ARGS["b_races"] + ",2028-02-05:run"
+        out = self.preview(plan_id=pid, b_races=b_races)
+        self.assertEqual(out["stored"]["version"], 3)
+        self.assertEqual(out["overrides"]["applied"], [edit])
+        self.assertEqual(out["inputs"]["overrides"], [edit])
+        self.assertEqual(self._stored(pid)["inputs"]["overrides"], [edit])
+        self.assertEqual(next(s for w in out["weeks"] for s in w["sessions"] if s["key"] == long_s["key"])["km"],
+                         12.0)
+        self.assertNotIn("dropped", out["overrides"])
+
+    def test_a_stored_edit_that_no_longer_fits_is_refused_and_said_so(self):
+        pid, edit, long_s = self._edited()
+        # long runs of at most 10 km: the cap of 12 km now raises the taper's long run, so it no longer applies
+        out = self.preview(plan_id=pid, max_long_km="10")
+        self.assertEqual(out["stored"]["version"], 3)
+        self.assertEqual(out["overrides"]["applied"], [])
+        refused = out["overrides"]["refused"]
+        self.assertEqual([r["edit"] for r in refused], [edit])
+        self.assertTrue(refused[0]["carried"])
+        self.assertEqual(refused[0]["reason"], "no longer fits the rebuilt plan")
+        self.assertTrue(refused[0]["rule"])
+        warn = next(w for w in out["warnings"] if w["id"] == "overrides_not_carried")
+        self.assertEqual(warn["dates"], [long_s["date"]])
+        self.assertIn("1 of the 1 edits of the stored version no longer fits the rebuilt plan", warn["detail"])
+        self.assertEqual(self._stored(pid)["inputs"]["overrides"], [])
+
+    def test_given_overrides_replace_the_stored_ones_and_name_the_dropped(self):
+        pid, edit, long_s = self._edited()
+        easy_s = next(s for w in self.preview()["weeks"] if w["kind"] == "taper" for s in w["sessions"]
+                      if s["role"] == "easy")
+        other = {"kind": "rest", "date": easy_s["date"]}
+        out = self.preview(plan_id=pid, overrides=self.json.dumps([other]))
+        self.assertEqual(out["overrides"]["applied"], [other])
+        self.assertEqual(out["overrides"]["dropped"], [edit])
+        body = self._stored(pid)["body"]
+        self.assertNotIn("dropped", body["overrides"])
+        # an empty list clears them
+        cleared = self.preview(plan_id=pid, overrides="[]")
+        self.assertEqual(cleared["overrides"]["applied"], [])
+        self.assertEqual(cleared["overrides"]["dropped"], [other])
+        self.assertEqual(self._stored(pid)["inputs"]["overrides"], [])
+
+    def test_an_edit_of_the_days_up_to_today_is_not_carried(self):
+        import plan_tools as pt
+
+        today = D(2027, 11, 24)
+        prior = {"inputs": {"overrides": [{"kind": "rest", "date": "2027-11-24"},
+                                          {"kind": "easy", "key": "20271125-run"},
+                                          {"kind": "cap_week_km", "week_start": "2027-11-22", "km": 30.0},
+                                          {"kind": "swap", "date": "2027-11-20", "date_b": "2027-11-23"}]}}
+        kept = pt.stored_edits(prior, today)
+        self.assertEqual([o.kind for o in kept], ["easy", "cap_week_km"])
+        self.assertEqual(pt.stored_edits({"inputs": {"overrides": [{"date": "x"}]}}, today), ())
 
 
 if __name__ == "__main__":

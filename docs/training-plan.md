@@ -1114,6 +1114,16 @@ the answer (`kind` `plan_overrides`) names the current version with `stored.chan
 call changes (a new B race, days, a goal) still make a new version, with the refused edits listed (1.2). Name a session by its `date` where
 the edit takes one.
 
+A new preview of a stored plan (`plan_id`) with no `overrides` argument keeps the stored version's edits: those
+that still name a day after today are applied to the rebuilt plan, each by its rule as above. One that no longer
+fits it (new inputs, or today's numbers, changed what it edits) is listed in `overrides.refused` with
+`"carried": true`, `"reason": "no longer fits the rebuilt plan"` and the rule it now breaks, the warning
+`overrides_not_carried` names its days, and the new version is stored without it (a refused carried edit never
+returns the unchanged version). Given `overrides` replace the stored ones: `overrides.dropped` lists the stored
+edits the call left out (answered, never stored), and `overrides` `[]` clears them. Before the 1.2.0 live test a
+new preview of a stored plan was built from the call's inputs alone, and the stored edits were gone with nothing
+said.
+
 The reduce-only edits (`rest`, `easy`, `cap_km`, `cap_long`, `cap_week_km`) are never refused for the long-run
 step and cap (`long_step`, `long_cap`) or 80% easy (`easy_share`): an athlete who is ill can always rest. Those
 rules count the sessions such an edit changed or removed as they were built (as the ratio cap of rule 12 does),

@@ -427,14 +427,14 @@ def review_week(plan_id: str, body: Mapping[str, Any], week_start: dt.date, toda
 # of the current week too), and only the sessions a change targets are shortened, dropped or turned into easy runs
 # at the bands the stored plan already uses. Nothing is rebuilt from today's numbers.
 
-def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
-    """PlanInputs from PlanInputs.echo() (a stored version's inputs). Raises ValueError or KeyError when the
-    stored inputs are not an echo."""
+def overrides_from_echo(items: Any) -> Tuple[pe.Override, ...]:
+    """The edits of a PlanInputs.echo()'s "overrides" list. Raises ValueError, KeyError or TypeError when they
+    are not an echo."""
     def day(value: Any) -> Optional[dt.date]:
         return dt.date.fromisoformat(str(value)) if value else None
 
     overrides = []
-    for o in echo.get("overrides") or []:
+    for o in items or []:
         weekday = o.get("weekday")
         km_value = o.get("km")
         overrides.append(pe.Override(
@@ -445,6 +445,16 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
             sport=str(o["sport"]) if o.get("sport") else None,
             minutes=float(o["minutes"]) if o.get("minutes") is not None else None,
             m=float(o["m"]) if o.get("m") is not None else None))
+    return tuple(overrides)
+
+
+def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
+    """PlanInputs from PlanInputs.echo() (a stored version's inputs). Raises ValueError or KeyError when the
+    stored inputs are not an echo."""
+    def day(value: Any) -> Optional[dt.date]:
+        return dt.date.fromisoformat(str(value)) if value else None
+
+    overrides = overrides_from_echo(echo.get("overrides"))
     goal = echo.get("goal_time_s")
     course = echo.get("course_id")
     # v4 (step C): the swim inputs the echo lists when they are not their defaults

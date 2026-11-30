@@ -560,6 +560,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `plan_preview` and `plan_get` leave them out of a plan without runs (the stored version and
     `content_hash` keep them). `plan_assess` answered `vo2max` null without listing it in `missing`; it does
     now. No golden plan changes.
+  - `plan_preview` with a `plan_id` and new inputs (a B race, days, a goal) built the new version from the call's
+    inputs alone: the edits the stored version had applied were gone, with nothing said. With no `overrides`
+    argument the stored version's edits (those that still name a day after today) are now carried into the
+    rebuild; one that no longer fits is listed in `overrides.refused` with `carried` true and the reason "no
+    longer fits the rebuilt plan", with the warning `overrides_not_carried`. Given `overrides` replace the stored
+    ones, and `overrides.dropped` lists those left out (`[]` clears them). The tool description, docs/tools.md and
+    the coach-project instructions say so.
 
 ## [1.1.3] - 2026-11-29
 
