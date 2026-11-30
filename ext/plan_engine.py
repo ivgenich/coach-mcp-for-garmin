@@ -923,6 +923,9 @@ class SportWeek:
     # D-cal (1.2.0 app test 1.5): the long target a long calendar session of the sport stands in for (part of
     # credit for a ride; the load cap's floor is min_keep_of_target x the target less it)
     cal_credit: float = 0.0
+    # L1: what the week counts as placed for the chain but did not place or credit (the swims' metres the long swim
+    # holds back): not what a deload after it stays under
+    withheld: float = 0.0
 
 
 def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rules: Mapping[str, Any], *,
@@ -965,6 +968,9 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
     growth = 1 + float(rules["growth_max"])
     last, peak, last_long, peak_long = float(start), 0.0, float(longest), 0.0
     capped: Optional[dt.date] = None
+    # L1 (1.2.0 decision): what the week before placed and counts (place's `got`: the sessions and their credit,
+    # the calendar's and the blocked days' share) when it was a normal week, else None; a deload stays under it
+    prev_got: Optional[float] = None
 
     def rounded(value: float) -> float:
         return float(_floor_m(value, rounding)) if spec.unit == "m" else float(round(value))
@@ -999,6 +1005,8 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
         elif w.kind == "deload":
             w.factor = float(rules["deload_factor"])
             target, long_t = last * w.factor, ref_long * w.factor
+            if prev_got is not None and not w.history:   # L1: lower than the normal week before it as placed
+                target = min(target, max(0.0, prev_got - float(rounding)))
         elif w.kind == "b_race":
             factors = [window_factor(d) for d in w.days()]
             w.factor = sum(1.0 if f is None else f for f in factors) / 7.0
@@ -1014,6 +1022,7 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
             long_t = min(long_t, cap_late)
         sw.target, sw.long_target = r_target(target), r_long(long_t)
         got, n_got, placed_long = place(w)
+        prev_got = float(got) - float(sw.withheld) if w.kind == "normal" else None
         if w.kind == "normal":
             if not (w.history and sw.base > 0):
                 sw.base = sw.target if got >= sw.target - rounding * max(1, n_got) else min(sw.target, got)
@@ -1842,7 +1851,10 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
     last_long = long_step_start(ctx)
     gap = False   # a gap week (long_gap) since the last normal week's long run: the next one gets no step
     peak_long = Meters(0.0)
+    prev_week: Optional[Week] = None   # L1: the week before (a deload stays under it, if it was normal)
     for w in weeks:
+        if w.kind != "week0" and prev_week is not None and prev_week.kind == "week0":
+            prev_week = None
         step_ref = last_long
         w.long_ref = step_ref
         # Reduced weeks scale the longest long run placed so far (before one is placed: what a normal week
@@ -1893,6 +1905,12 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
         elif w.kind == "deload":
             w.factor = float(r["deload_factor"])
             w.target = Meters(last_placed * w.factor)
+            if prev_week is not None and prev_week.kind == "normal" and not w.history \
+                    and not any(d in ctx.inputs.blocked_dates for d in prev_week.days()):
+                # L1 (1.2.0 decision): never above the normal week before it as placed (its load-cap cut
+                # included), with what its calendar and rule 7 count
+                w.target = Meters(min(float(w.target), max(0.0, _planned(prev_week) + prev_week.cal_credit
+                                                               + prev_week.b_cut - 100.0)))
             w.long_target = _floor_m(ref_long * w.factor)
         elif w.kind == "b_race":
             factors = [ctx.window_factor(d) for d in w.days()]
@@ -1978,6 +1996,7 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             last_placed = w.base if w.base_placed is None else Meters(min(w.base_placed, w.base))
             last_normal = w.base
             peak_placed = Meters(max(peak_placed, last_placed))
+        prev_week = w
         if longs and w.kind == "normal":
             gap = False   # the return week is placed: the +2 km step resumes from it
         elif not longs and long_gap(w, ctx):
@@ -5296,6 +5315,10 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)
     add("deload_depth", probs["deload_depth"])
+    add("deload_lower", deload_lower_problems(
+        weeks, ctx, "run", lambda x: float(planned(x)),
+        lambda x: x.cal_credit + x.b_cut + acwr_taken(x),
+        lambda x: 100.0 * max(1, sum(1 for s in x.sessions if s.counts)), lambda v: f"{km(v)} km"))
     add("long_cap", probs["long_cap"])
     add("long_step", probs["long_step"])
     # peak long run >= 21 days before the A race and outside the B windows
@@ -5525,6 +5548,43 @@ def long_said(weeks: Sequence[Week], warnings: Sequence[Mapping[str, Any]], spor
             continue
         problems.append(f"week {w.number} ({kind}): no {LONG_NOUN[sport]} and no warning says why")
     return {"id": rule, "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
+
+
+def deload_lower_problems(weeks: Sequence[Week], ctx: Context, sport: str, amount: Callable[[Week], float],
+                          credit: Callable[[Week], float], slack: Callable[[Week], float],
+                          unit: Callable[[float], str]) -> List[str]:
+    """The invariant deload_lower (L1, 1.2.0 decision): a deload week of `sport` places no more than the normal
+    week right before it as placed (amount) with what that week counts besides (credit: its calendar's share,
+    rule 7's cut; the load cap's cut, which can come after the deload was placed: a later pass, or a plan of
+    several sports' combined cap),
+    within slack(deload) of rounding. Not for a week kept as stored, nor a pair the athlete's edits, a blocked date
+    or a B race touches (they say why themselves)."""
+    out: List[str] = []
+    real = [w for w in weeks if w.kind != "week0"]
+    for prev, w in zip(real, real[1:]):
+        if prev.kind != "normal" or w.kind != "deload" or w.history or prev.history:
+            continue
+        days = prev.days() + w.days()
+        if any(d in ctx.inputs.blocked_dates or ctx.b_race_on(d) is not None for d in days) \
+                or edited_week(prev, ctx.inputs.overrides, sport) or edited_week(w, ctx.inputs.overrides, sport):
+            continue
+        # a plan of several sports routes the edits to the planners, whose own inputs hold none: the applied ones
+        # and the sessions an edit changed or removed
+        edits = list(ctx.applied_overrides)
+        edited = set(ctx.cap_as) | set(ctx.cap_ghosts)
+        if edited_week(prev, edits, sport) or edited_week(w, edits, sport) \
+                or any(s.key in edited for s in prev.sessions + w.sessions):
+            continue
+        have, ref = amount(w), amount(prev) + credit(prev)
+        if have > ref + slack(w) + 1e-6:
+            out.append(f"week {w.number}: the deload places {unit(have)}, more than the normal week before it "
+                       f"({unit(ref)})")
+    return out
+
+
+def acwr_taken(w: Week) -> float:
+    """What the load cap's cuts took off week w (its unit)."""
+    return math.fsum(float(op[1]) - float(op[2]) for op in w.acwr_ops.values())
 
 
 def _leaves(steps: Iterable[Step]) -> Iterable[Step]:

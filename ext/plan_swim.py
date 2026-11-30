@@ -1013,6 +1013,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if cal_credit > long_credit + EPS:
         ctx.warnings.append(pe.calendar_volume_warning(
             SPORT, cal_counted, cal_vol, float(sw.target), long_gone))
+    sw.withheld = float(withheld)
     return got + withheld + sw.credit, n_got, placed_long
 
 
@@ -2194,6 +2195,17 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)
     add("deload_depth", p["deload_depth"])
+
+    def swum(x: pe.Week) -> float:
+        return math.fsum(float(s.distance) for s in x.sessions if s.counts and s.sport == SPORT)
+
+    def counted(x: pe.Week) -> float:   # the calendar's metres and the blocked days' share (SportWeek.credit)
+        v = x.volumes.get(SPORT) or pe.SportWeek()
+        return float(v.cal_credit) + float(v.credit) + pe.acwr_taken(x)
+    add("deload_lower", pe.deload_lower_problems(
+        weeks, ctx, SPORT, swum, counted,
+        lambda x: 100.0 * max(1, sum(1 for s in x.sessions if s.counts and s.sport == SPORT)),
+        lambda v: f"{int(round(v))} m"))
     add("long_cap", p["long_cap"])
     add("long_step", p["long_step"])
     late: List[str] = []

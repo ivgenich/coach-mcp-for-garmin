@@ -202,6 +202,11 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- A deload week could place more than the normal week before it (L1): a swim deload with more free swim days than
+  its capped week swam more (418 of 4000 fuzz plans), and a ride or run deload scaled a target the week before
+  never reached. Every sport's deload target is now held one rounding step under the week before as placed (its
+  calendar's share counted), and the new check `deload_lower` (each sport, `run.deload_lower` ... in a plan of
+  several sports) fails a deload that places more. Every golden lists the new check.
 - A calendar session's volume did not count toward its week (coach review of D-cal, C1): only a long calendar
   session's share stayed off the plan's sessions, so a 10K week of 43 km beside 65 km of calendar runs got 17 km
   more of the plan's, and a calendar run's lost day moved its km onto the other runs. Every calendar session of

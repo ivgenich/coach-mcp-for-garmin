@@ -112,6 +112,40 @@ class DeloadLongSession(unittest.TestCase):
                                 or warned(plan, "long_run_dropped", w))
 
 
+class DeloadLower(unittest.TestCase):
+    """L1 (1.2.0 decision): a deload week places less than the normal week before it, in every sport. A swim's
+    deload had more free swim days than the capped week before it and swam more (418 fuzz plans of final6); the
+    chain now holds each sport's deload target under the week before as placed, and the check deload_lower fails a
+    deload that places more."""
+
+    def test_every_deload_is_lower_and_a_bigger_one_fails(self):
+        plan = ten_k_with_swims(SWIM_M)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertIn("swim.deload_lower", plan["invariants"]["checked"])
+        weeks = [w for w in plan["weeks"] if w["kind"] != "week0"]
+        for prev, w in zip(weeks, weeks[1:]):
+            if prev["kind"] == "normal" and w["kind"] == "deload":
+                for sport in ("run", "swim"):
+                    with self.subTest(week=w["week"], sport=sport):
+                        self.assertLess(sum(pr_amount(s, sport) for s in w["sessions"]),
+                                        sum(pr_amount(s, sport) for s in prev["sessions"]))
+        merged = plan["_check"]["weeks"]
+        dl = next(w for w in merged if w.kind == "deload")
+        swim = next(s for s in dl.sessions if s.sport == "swim")
+        dl.sessions.append(dataclasses.replace(swim, key=swim.key + "x", distance=pe.Meters(9000.0)))
+        ctx = plan["_check"]["multi"].planners["swim"].ctx
+        problems = pe.deload_lower_problems(merged, ctx, "swim",
+                                            lambda x: sum(float(s.distance) for s in x.sessions if s.sport == "swim"),
+                                            lambda x: 0.0, lambda x: 100.0, lambda v: f"{int(v)} m")
+        self.assertTrue(any(f"week {dl.number}: the deload places" in p for p in problems), problems)
+
+
+def pr_amount(s, sport):
+    if (s.get("sport") or "run") != sport or s["role"] in ("race", "b_race"):
+        return 0.0
+    return float((s.get("km") if sport == "run" else s.get("m")) or 0.0)
+
+
 class LongSaid(unittest.TestCase):
     """long_said fails a normal or deload week whose long session is gone with no warning, and passes it once a
     warning dated in the week says why."""

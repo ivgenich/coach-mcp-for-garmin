@@ -1264,6 +1264,12 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)
     add("deload_depth", probs["deload_depth"])
+    add("deload_lower", pe.deload_lower_problems(
+        weeks, bp.ctx, pb.SPORT, lambda x: math.fsum(pb.ride_seconds(s) for s in x.sessions if s.counts),
+        lambda x: float(sw(x).cal_credit) + float(sw(x).credit)
+        + pe.acwr_taken(x),
+        lambda x: float(pb.RULES["round_s"]) * max(1, sum(1 for s in x.sessions if s.counts)),
+        lambda v: f"{pb.minutes(v)} min"))
     add("long_cap", probs["long_cap"])
     add("long_step", probs["long_step"])
     late: List[str] = []
@@ -1886,7 +1892,7 @@ PLACE_ORDER: Tuple[str, ...] = ("swim", "bike", "run")   # placement: swims (the
 TRI_ALIASES = ("tri", "triathlon")
 TEXT_TRI_ONLY = "tri_preset, legs and brick_day are for a triathlon (sport tri)"
 # the per-sport invariants each planner checks on its own sessions (ids prefixed "<sport>.")
-SPORT_INVARIANTS: Tuple[str, ...] = ("growth_cap", "deload_depth", "long_cap", "long_step", "peak_long_timing",
+SPORT_INVARIANTS: Tuple[str, ...] = ("growth_cap", "deload_depth", "deload_lower", "long_cap", "long_step", "peak_long_timing",
                                      "easy_share", "peak_ceiling", "bands_match_roles", "a_taper", "last_quality")
 
 

@@ -1061,7 +1061,11 @@ rest_days` (a list not given says the default it fell back to).
   within 2 days of another week's long calendar session); or the week is too small for one by the sport's rule 3, or
   holds a B race, a blocked date, a long or hard calendar session of the sport or the athlete's own edit; owner's
   Claude-app test: a 10K with swims had no long swim in its deloads and a 70.3 no long ride in its deloads, with no
-  word), `slot_unused` (every long or quality slot the week layout gives a sport in a normal or deload week holds
+  word), `deload_lower` (L1, each sport: a deload week places less than the normal week right before it as placed, with
+  what that week counts besides: its calendar's share, rule 7's cut and a load-cap cut made after the deload was
+  placed; not where a blocked date, a B race or the athlete's edit touches the pair. The chain holds every
+  sport's deload target one rounding step under the week before as placed, so a swim deload with more free swim
+  days than its capped week no longer swims more), `slot_unused` (every long or quality slot the week layout gives a sport in a normal or deload week holds
   that sport's long or quality session, or a warning dated in the week says why, as for `long_said` and
   `quality_said`; a week too small for the long session, a technique or soft quality swim and the facts
   `long_said` names need none); then each sport's
@@ -1651,7 +1655,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    feasible); a long run under the distance's minimum only warns.
 9. Invariants: every rule above is checked again on the finished plan, from the placed sessions (the
    planned weeks and the long run the 2 km step counts from, recomputed by the check) (`growth_cap`, `no_makeup`,
-   `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`, `easy_share`,
+   `deload_cadence`, `deload_depth`, `deload_lower` (a deload places less than the normal week before it, L1),
+   `long_cap`, `long_step`, `peak_long_timing`, `easy_share`,
    `no_adjacent_hard`, `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
    `one_run_per_day`, `peak_ceiling`, `calendar_counted`, `long_said`: every normal or deload week holds a long
    run, or a warning dated in the week says why, `long_dropped`, `long_run_dropped`, `b_race_capped`, the load

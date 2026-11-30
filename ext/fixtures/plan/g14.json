@@ -178,6 +178,7 @@
    "checked": [
     "run.growth_cap",
     "run.deload_depth",
+    "run.deload_lower",
     "run.long_cap",
     "run.long_step",
     "run.peak_long_timing",
@@ -188,6 +189,7 @@
     "run.last_quality",
     "bike.growth_cap",
     "bike.deload_depth",
+    "bike.deload_lower",
     "bike.long_cap",
     "bike.long_step",
     "bike.peak_long_timing",
