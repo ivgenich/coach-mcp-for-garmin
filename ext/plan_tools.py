@@ -1154,11 +1154,45 @@ def build_rebuilt(inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any, *,
 # one at a time per event loop, and a preview with edits builds no what-if variants: each variant is the whole
 # plan built again with every edit applied and checked again (up to 2 + 3 x 2 of them, twice when an edit was
 # refused), about 85% of the work.
-_BUILD_LOCKS: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = weakref.WeakKeyDictionary()
+#
+# Review 4 L3: the queue had no bound, so a burst of calls (a client retrying a slow preview) stacked builds
+# behind the lock for minutes, each holding its request and its Garmin snapshot. One build runs and at most
+# BUILD_QUEUE_MAX calls wait for it; the next call gets TEXT_BUSY at once and builds nothing. "At once" means
+# before its Garmin reads too: each tool asks build_queue_full() before it fetches its snapshot (an overflow
+# call made every Garmin read first, then got TEXT_BUSY), and off_loop's own check stays the gate for a call
+# that passed while the queue was still short.
+BUILD_QUEUE_MAX = 4
+TEXT_BUSY = "Error: plan builder busy (other plan calls are queued); try again in a minute."
+
+
+class Busy(Exception):
+    """off_loop: BUILD_QUEUE_MAX calls already wait for the build lock (review 4 L3); answer TEXT_BUSY."""
+
+
+class _BuildQueue:
+    """One event loop's build lock and the number of calls waiting for it."""
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.waiting = 0
+
+
+_BUILD_QUEUES: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, _BuildQueue]" = weakref.WeakKeyDictionary()
 WHAT_IF_SKIPPED = {
     "id": "what_if_skipped", "dates": [],
     "detail": "the what-if variants are left out of a plan with edits (overrides, the stored version's included): "
               "each would build the whole plan again with every edit; a preview without edits answers them"}
+
+
+def build_queue_full() -> bool:
+    """True when BUILD_QUEUE_MAX calls already wait for this event loop's build lock: the call would get Busy
+    from off_loop, so it answers TEXT_BUSY before any Garmin or store read. Reserves nothing (review 4 L3)."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    queue = _BUILD_QUEUES.get(loop)
+    return queue is not None and queue.waiting >= BUILD_QUEUE_MAX
 
 
 async def off_loop(fn: Callable[..., Any], *args: Any) -> Any:
@@ -1168,12 +1202,21 @@ async def off_loop(fn: Callable[..., Any], *args: Any) -> Any:
     The lock is held until the worker thread ends, not until the caller stops waiting: a thread cannot be
     cancelled, so a caller cancelled mid-build (a dropped client) leaves its build running, and releasing the
     lock then let the next call start a second build beside it (security review N-6/R-3). The worker is shielded
-    from the caller's cancellation and its done-callback releases the lock."""
+    from the caller's cancellation and its done-callback releases the lock.
+
+    Raises Busy, before waiting or building anything, when BUILD_QUEUE_MAX calls already wait (review 4 L3)."""
     loop = asyncio.get_running_loop()
-    lock = _BUILD_LOCKS.get(loop)
-    if lock is None:
-        lock = _BUILD_LOCKS[loop] = asyncio.Lock()
-    await lock.acquire()
+    queue = _BUILD_QUEUES.get(loop)
+    if queue is None:
+        queue = _BUILD_QUEUES[loop] = _BuildQueue()
+    if queue.waiting >= BUILD_QUEUE_MAX:
+        raise Busy()
+    lock = queue.lock
+    queue.waiting += 1
+    try:
+        await lock.acquire()     # a waiter cancelled here leaves the queue (asyncio.Lock) and the count
+    finally:
+        queue.waiting -= 1
     try:
         worker = asyncio.ensure_future(asyncio.to_thread(fn, *args))
     except BaseException:
@@ -1359,6 +1402,21 @@ def _store_error_text(store: Any) -> str:
         return TEXT_DB
 
 
+def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[str]:
+    """None when Garmin account `profile` owns the plan stored under `account_fp`, else the text to answer. A
+    store call (the fingerprint's salt): run it in a worker thread, never on the event loop (review 4 L1)."""
+    if profile is None:
+        return TEXT_NO_ACCOUNT
+    try:
+        mine = store.account_fp(profile)
+    except ps.StoreError as exc:
+        log.warning("plans: the account could not be checked (%s)", type(exc).__name__)
+        return _store_error_text(store)
+    except ValueError:
+        return TEXT_NO_ACCOUNT
+    return None if mine == account_fp else TEXT_NO_ACCOUNT
+
+
 class PlanService:
     """The three tools' work, Garmin client and store passed in (tests use fakes)."""
 
@@ -1374,12 +1432,17 @@ class PlanService:
             inputs = plan_inputs(today, **args)
         except BadInput as exc:
             return bad_input_text(str(exc))
+        if build_queue_full():
+            return TEXT_BUSY
         try:
             snap, _pid, failed = await fetch_snapshot(self._client(), today, inputs.race_date,
                                                       own_ids=await self._own_ids(), sports=inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
-        answer = await off_loop(pe.assess, inputs, snap)
+        try:
+            answer = await off_loop(pe.assess, inputs, snap)
+        except Busy:
+            return TEXT_BUSY
         answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
         answer.update(_sources(failed))
         answer["note"] = NOTE
@@ -1401,6 +1464,8 @@ class PlanService:
             days = _commit_days(commit_days) if self.commit_hook is not None else None
         except BadInput as exc:
             return bad_input_text(str(exc))
+        if build_queue_full():
+            return TEXT_BUSY
         try:
             snap, profile, failed = await fetch_snapshot(self._client(), today, inputs.race_date, inputs.course_id,
                                                          await self._own_ids(), inputs.sports)
@@ -1423,6 +1488,8 @@ class PlanService:
             built, kept_inputs = await off_loop(self._built, inputs, snap, prior, pid, profile, carried, dropped)
         except pe.PlanError as exc:
             return bad_input_text(str(exc))
+        except Busy:
+            return TEXT_BUSY
         if kept_inputs is None:
             return sc.compact_json(built)
         answer, inputs = built, kept_inputs
@@ -1505,18 +1572,12 @@ class PlanService:
             return bad_input_text(str(exc).replace("change_ids", "accept_changes"))
         except BadInput as exc:
             return bad_input_text(str(exc))
-        store = None
-        try:
-            store = self._store()
-            fp = store.history_account()
-            row = store.get_plan(fp, pid) if fp is not None else None
-            if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
-                return TEXT_NOT_FOUND if fp is not None else TEXT_NO_ACCOUNT
-            found = store.changes_of(pid, ids)
-            links = {str(r["workout_key"]): r.get("link_status") for r in store.links(pid)}
-        except (ps.StoreError, ValueError) as exc:
-            log.warning("plans: plan_preview could not read the changes (%s)", type(exc).__name__)
-            return _store_error_text(store) if store is not None else TEXT_DB
+        if build_queue_full():
+            return TEXT_BUSY
+        rows = await asyncio.to_thread(self._accept_rows, pid, ids)
+        if isinstance(rows, str):
+            return rows
+        store, row, found, links = rows
         try:
             inputs = pr.inputs_from_echo(row["version_row"]["inputs"])
         except (KeyError, ValueError, TypeError):
@@ -1529,16 +1590,22 @@ class PlanService:
                                                          inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
-        if profile is None or store.account_fp(profile) != row["account_fp"]:
-            return TEXT_NO_ACCOUNT
+        other = await asyncio.to_thread(_not_owner, store, profile, row["account_fp"])
+        if other is not None:
+            return other
         stored = {**row["version_row"]["body"],
                   "inputs": row["version_row"]["body"].get("inputs") or row["version_row"]["inputs"]}
         open_ids = [r for r in found if r["status"] in ("proposed", "approved")]
         gone = [{"change_id": r["change_id"], "rule": "already_applied", "value": r["status"], "limit": None}
                 for r in found if r not in open_ids]
-        answer, accepted, refused, applied = await asyncio.to_thread(
-            prt.patched, stored, [prt.change_for_apply(r) for r in open_ids], today, pr.done_km(stored, links),
-            snap.lt_speed_mps)
+        # review 4 L2: the patch rebuilds the checks of every changed version (CPU, about 0.4 s for 6 changes), so
+        # it takes the build lock like any build instead of running beside one
+        try:
+            answer, accepted, refused, applied = await off_loop(
+                prt.patched, stored, [prt.change_for_apply(r) for r in open_ids], today, pr.done_km(stored, links),
+                snap.lt_speed_mps)
+        except Busy:
+            return TEXT_BUSY
         if not applied:
             # Advice only, or the plan already at or below every accepted change: no new version (and no token).
             return sc.compact_json({
@@ -1571,6 +1638,27 @@ class PlanService:
         if saved.get("proposed"):
             answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
         return sc.compact_json(answer)
+
+    def _accept_rows(self, pid: str, ids: Sequence[str]
+                     ) -> str | Tuple[Any, Dict[str, Any], List[Dict[str, Any]], Dict[str, Any]]:
+        """accept_changes' store reads, run in a worker thread: (store, the plan's row, its rows of `ids`, the
+        link status of each workout key), or the text to answer (no account recorded, no such open plan, a
+        store that does not answer). Review 4 L1 (1.2.0): these ran on the server's event loop, and
+        PgPlanStore opens a connection for each call, so every other request waited for four round trips
+        (1.2 s with 0.3 s stand-ins)."""
+        store = None
+        try:
+            store = self._store()
+            fp = store.history_account()
+            row = store.get_plan(fp, pid) if fp is not None else None
+            if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
+                return TEXT_NOT_FOUND if fp is not None else TEXT_NO_ACCOUNT
+            found = store.changes_of(pid, list(ids))
+            links = {str(r["workout_key"]): r.get("link_status") for r in store.links(pid)}
+        except (ps.StoreError, ValueError) as exc:
+            log.warning("plans: plan_preview could not read the changes (%s)", type(exc).__name__)
+            return _store_error_text(store) if store is not None else TEXT_DB
+        return store, row, found, links
 
     def _commit(self, answer: Dict[str, Any], snap: pe.Snapshot, saved: Dict[str, Any], today: dt.date,
                 days: Any, profile: Optional[str]) -> Dict[str, Any]:

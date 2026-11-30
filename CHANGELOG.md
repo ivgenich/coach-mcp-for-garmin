@@ -1006,7 +1006,26 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   mid-build cannot start a second build beside the one still running), and a plan with edits builds no
   what-if variants (`what_if` is `[]` with the warning `what_if_skipped`; each variant rebuilt the whole
   plan with every edit). The same preview now takes about 4 s and holds the loop for none of it. The
-  limit of 20 edits a call stays.
+  limit of 20 edits a call stays. A test holds a pure-Python stand-in build (0.5 s holding the GIL, as the
+  planner does) to it: a sleeping stand-in releases the GIL and says nothing of the real work.
+- Plan tools: `plan_preview` with `accept_changes` read the plan, its changes, its workouts' links and the
+  account check from the plan database on the server's event loop, and PostgreSQL opens a connection for
+  each, so every other request waited for four round trips (1.2 s with 0.3 s stand-ins); a database that
+  failed the account check answered an internal error. `plan_review_week` asked the database whether its
+  tables exist on the loop too, when a read failed. Every plan-database call of both now runs in a worker
+  thread, and the failed account check answers the plan database's text.
+- Plan tools: `plan_preview` with `accept_changes` and `plan_review_week`'s apply token patch the stored
+  version and check it again for each change (about 0.4 s of CPU for 6 changes) in a plain worker thread,
+  beside the plan build holding the one-build-at-a-time lock. The patch now takes that lock too, so the
+  server runs one such step at a time.
+- Plan tools: the queue of calls waiting for the one-build-at-a-time lock had no bound, so a burst of
+  calls (a client retrying a slow preview) stacked builds for minutes, each call holding its request and its
+  Garmin numbers meanwhile. One build runs and at most 4 calls wait; the next `plan_assess`, `plan_preview`
+  or `accept_changes` answers `Error: plan builder busy (other plan calls are queued); try again in a minute.`
+  at once, before it reads Garmin or the plan database, and builds nothing, and `plan_review_week` answers
+  its review with `apply.token` null and that reason, without fetching the snapshot for the patch. (A call
+  that passed while fewer waited and finds the queue full when its build is due still gets the busy answer
+  then.)
 - Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
   version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
   without asking let a model steered by text from Garmin switch the plan the server follows, with the
