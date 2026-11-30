@@ -205,6 +205,10 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   has none and when no planned workout needed it, so it was not read (1.2.0 app test 9c). The new
   `thresholds_read` lists the `thresholds_athlete` keys the status read from Garmin; a null outside it was not
   read (a null inside it is listed in `missing`, as before).
+- `plan_review_week` with no `week_start` on a plan's first days refused "week_start is not a week of this plan"
+  (1.2.0 app test 9d): the default week, the last week that has ended, came before the plan's first week. It
+  now answers "No data: no week of this plan has ended yet; the first review is possible on" the plan's first
+  Sunday, before any Garmin read; an explicit `week_start` outside the plan is still refused.
 - The calendar's long and hard sessions count in the plan, in every sport and plan (1.2.0 app test, item 1.5).
   The plans placed their own long run and quality sessions beside the calendar's: a week with a long run on
   the calendar got a second long run, or one the day after, and a week whose long run had no day spread the

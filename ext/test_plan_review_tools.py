@@ -200,6 +200,28 @@ class Flow(unittest.TestCase):
                       run(self.review_svc.review(plan_id=self.pid, week_start="2025-12-01")))
         self.assertTrue(run(self.review_svc.review(plan_id="f" * 32)).startswith("No data"))
 
+    def test_no_week_start_before_the_plans_first_week_ended_says_when(self):
+        # 1.2.0 app test 9d: on the plan's first days (built on Wednesday 24 Nov, week 0 ends Sunday 28 Nov) the
+        # default week (the last week that has ended, Monday 15 Nov) precedes the plan. With no week_start given
+        # the review refused "week_start is not a week of this plan"; it now says when the first review can be,
+        # before any Garmin read. An explicit week_start outside the plan is still refused.
+        reads = len(self.garmin.reads.calls)
+        self.today = BUILT
+        text = "No data: no week of this plan has ended yet; the first review is possible on 2027-11-28."
+        self.assertEqual(run(self.review_svc.review(plan_id=self.pid)), text)
+        self.assertEqual(run(self.review_svc.review()), text)
+        self.assertEqual(run(self.review_svc.review(week_start="  ")), text)
+        self.assertEqual(len(self.garmin.reads.calls), reads)
+        self.assertEqual(run(self.review_svc.review(week_start="2027-11-15")),
+                         pt.bad_input_text("week_start is not a week of this plan"))
+        self.assertEqual(prt.not_yet_text(self.store.get_plan(self.store.account_fp("123456"), self.pid),
+                                          dt.date(2027, 11, 22)), None)   # week 0 is a week of the plan
+        # the load step answers the same (the plan found again by the account Garmin answers for)
+        self.assertEqual(self.review_svc._load("123456", self.pid, dt.date(2027, 11, 15), BUILT, {}, True, True),
+                         text)
+        with self.assertRaises(pt.BadInput):
+            self.review_svc._load("123456", self.pid, dt.date(2027, 11, 15), BUILT, {}, True, False)
+
     def test_a_week_outside_the_plan_reads_no_garmin(self):
         # security review B-3 (1.2.0): the week is checked against the plan before any Garmin call. Year 1
         # overflowed the reads' date arithmetic (an internal error); 1900 sent all 15 reads, an activity search

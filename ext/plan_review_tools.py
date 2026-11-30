@@ -92,6 +92,19 @@ def parse_week_start(value: Any, today: dt.date) -> dt.date:
     return day
 
 
+def not_yet_text(plan: Mapping[str, Any], week: dt.date) -> Optional[str]:
+    """1.2.0 app test 9d: the fixed answer to a review with no week_start before any week of the plan has ended
+    (the default week, the last week that has ended, precedes the plan: the plan's first day, say), with the
+    plan's first Sunday; None when the default week is not before the plan (a week outside it is refused)."""
+    body = (plan.get("version_row") or {}).get("body") or {}
+    weeks = [w for w in body.get("weeks") or [] if isinstance(w, dict)]
+    starts = sorted(str(w.get("start")) for w in weeks)
+    ends = sorted(str(w.get("end")) for w in weeks)
+    if not starts or week.isoformat() >= starts[0]:
+        return None
+    return f"No data: no week of this plan has ended yet; the first review is possible on {ends[0]}."
+
+
 def week_in_plan(plan: Mapping[str, Any], week: dt.date) -> bool:
     """True when `week` (a Monday) falls in one of the stored version's weeks."""
     body = (plan.get("version_row") or {}).get("body") or {}
@@ -261,7 +274,8 @@ class ReviewService:
         try:
             pid = pt.parse_plan_id(plan_id)
             week = parse_week_start(week_start, today)
-            early = await asyncio.to_thread(self._precheck, pid, week)
+            defaulted = not str(week_start or "").strip()
+            early = await asyncio.to_thread(self._precheck, pid, week, defaulted)
         except pt.BadInput as exc:
             return pt.bad_input_text(str(exc))
         if early is not None:
@@ -280,7 +294,7 @@ class ReviewService:
             return "No data: Garmin did not give the account id this time, so the plan cannot be found. Try again."
         try:
             loaded = await asyncio.to_thread(self._load, profile, pid, week, today, data,
-                                             "activities" not in failed)
+                                             "activities" not in failed, defaulted)
         except pt.BadInput as exc:
             return pt.bad_input_text(str(exc))
         except (ps.StoreError, ValueError) as exc:
@@ -330,13 +344,15 @@ class ReviewService:
         call), so it runs in a worker thread, never on the event loop (review 4 L1)."""
         return pt._store_error_text(self._store_or_none())
 
-    def _precheck(self, pid: Optional[str], week: dt.date) -> Optional[str]:
+    def _precheck(self, pid: Optional[str], week: dt.date, defaulted: bool = False) -> Optional[str]:
         """Before any Garmin call (security review B-3 and N-5, 1.2.0): the plan of the account the history index
         recorded. No account recorded (or another account's), a store that does not answer, no such open plan
         (an unknown plan_id, or no active plan) and a draft answer their fixed texts, and a week outside the plan
         is refused (BadInput), so no Garmin read is spent on a review that cannot happen; plan_get,
         plan_activate and log_feedback scope plans to that account the same way. None: go on (_load checks the
-        plan again against the account Garmin answers for)."""
+        plan again against the account Garmin answers for). defaulted (no week_start given): a default week before
+        the plan's first week answers not_yet_text instead (app test 9d: the plan's first day refused a review the
+        user gave no week for)."""
         store = None
         try:
             store = self._store()
@@ -352,11 +368,14 @@ class ReviewService:
         if plan["status"] == "draft":
             return pt.TEXT_DRAFT
         if not week_in_plan(plan, week):
+            not_yet = not_yet_text(plan, week) if defaulted else None
+            if not_yet is not None:
+                return not_yet
             raise pt.BadInput(TEXT_NOT_IN_PLAN)
         return None
 
     def _load(self, profile: str, pid: Optional[str], week: dt.date, today: dt.date, data: Mapping[str, Any],
-              activities_ok: bool = True) -> Any:
+              activities_ok: bool = True, defaulted: bool = False) -> Any:
         """(plan, links, linked, feedback) after refreshing the links, or a fixed text. When the activity search
         failed nothing is settled from it (activities None); when it filled its one page the oldest days may be
         missing (cut)."""
@@ -368,6 +387,9 @@ class ReviewService:
         if plan["status"] == "draft":   # only the active plan is tracked and reviewed
             return pt.TEXT_DRAFT
         if not week_in_plan(plan, week):
+            not_yet = not_yet_text(plan, week) if defaulted else None
+            if not_yet is not None:
+                return not_yet
             raise pt.BadInput(TEXT_NOT_IN_PLAN)
         zone = plan_tracking._zone_or_utc()
         raw = data.get("activities")
