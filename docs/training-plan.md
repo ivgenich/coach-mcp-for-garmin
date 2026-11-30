@@ -314,7 +314,11 @@ byte for byte the same).
   week), deload (x0.78), taper (x0.70) and race-week (x0.45, pro rata) factors. Volume is metres a week, from
   every recorded swim of the last 4 full weeks (pool and open water). A swimmer under 2000 m a week starts at
   2000 m and grows by 500 m a week (warning `sport_new`). Peak ceiling: the larger of 1.3 x the biggest week of
-  the last 8 and the start + 6 km, at most 4 x the race distance (warning `peak_capped`). The calendar's share
+  the last 8 and the start + 6 km, at most 4 x the race distance, never under the start (warning `peak_capped`,
+  which names the term that holds first, with its number: "held at 6000 m: 4.0 x the 1500 m a supporting swim
+  plans for; the larger of 1.3 x the biggest week of the last 8 (5000 m) and the start + 6000 m would be 11000
+  m"; a triathlon's swim says "the 750 m swim leg"; until the app test the text listed both terms, then "at most
+  4.0 x the race distance", which a 10K plan's reader took for the 10 km run). The calendar's share
   of the swim days, a leftover under the shortest swim with a swim day free and 0.78 x the start as the floor
   of the chain are the rides' (above); a week whose swim days the week layout gives to other sessions warns
   `volume_capped`, and `growth_cap` checks the build-up as the rides' does. Each week's answer
@@ -991,8 +995,8 @@ round 5):
   reads the known texts and compares their metres, km, minutes and times with the final sessions, weeks and
   inputs (after the load cap's cuts, the edits, a yard pool's whole-yard sets and the display rounding). It runs
   on G1-G16 and on fictional plans in the unit tests, and on every plan of the scratchpad fuzz harness. It
-  reads the swims' `volume_capped` (longest swim, metres, swims, metres not placed) and every `volume_capped`'s
-  final numbers (below).
+  reads the swims' `volume_capped` (longest swim, metres, swims, metres not placed), every `volume_capped`'s
+  final numbers (below) and `peak_capped` (the ceiling against its terms and every week's target).
 - `volume_capped` describes a week as its planner built it. When the load cap later cuts a session of that sport
   in the week (`acwr_cut`; in a plan of several sports the combined cap) or the athlete's edits change its sessions
   (`overrides.applied`), the text goes on with what the week holds in the end, in every sport: "week 3: no swim is

@@ -331,7 +331,7 @@
     "dates": [
      "2027-11-29"
     ],
-    "detail": "weekly swim volume held at 3400 m: the larger of 1.3 x the biggest week of the last 8 (3600 m) and the start + 6000 m, at most 4.0 x the race distance; deloads still apply",
+    "detail": "weekly swim volume held at 3400 m: the start (4.0 x the 750 m swim leg, 3000 m, is under it, and the ceiling is never under the start); deloads still apply",
     "id": "peak_capped"
    },
    {

@@ -930,6 +930,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     rides were all rested still said "easy rides stop at 90 min". The text now goes on with the week's final
     numbers and what changed them ("...; then the load cap's cut (acwr_cut) left the week at 3100 of 3800 m"), in
     every sport. G5 changes in one such text.
+  - The swims' `peak_capped` said "held at 6000 m: the larger of 1.3 x the biggest week of the last 8 (5000 m)
+    and the start + 6000 m, at most 4.0 x the race distance" in a 10K with swims (fictional numbers): the larger
+    term far above 6000 m, and "the race distance" read as the 10 km run. It now names the term that holds
+    first, with its number ("4.0 x the 1500 m a supporting swim plans for; the larger of ... would be 11000 m";
+    "the 750 m swim leg" in a
+    triathlon; "the start" when the race cap is under it). G11, G12 and G13 change in that text.
 
 ### Security
 

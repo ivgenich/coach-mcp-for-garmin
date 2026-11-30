@@ -1636,14 +1636,39 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             + (f", never under the start {int(pe._floor_m(start.v0))} m" if start.ceiling <= start.v0 + EPS else "")
             + "; deloads still apply")})
     elif capped is not None:
-        pc = sr["peak_ceiling"]
-        warnings.append({"id": "peak_capped", "dates": [capped.isoformat()], "detail": (
-            f"weekly swim volume held at {int(start.ceiling)} m: the larger of {pc['of_max_week']} x the biggest week "
-            f"of the last {sr['history_weeks']} ({int(round(start.biggest))} m) and the start + {int(pc['over_v0_m'])} "
-            f"m, at most {pc['of_race']} x the race distance; deloads still apply")})
+        warnings.append({"id": "peak_capped", "dates": [capped.isoformat()],
+                         "detail": peak_capped_text(inputs, start, rules, layout)})
     for w in all_weeks:   # week 0 too: it owns the days after it until week 1's first swim
         enforce(w, ctx, built=True)
     return SwimParts(ctx, all_weeks, start, setup, assumptions)
+
+
+def peak_capped_text(inputs: pe.PlanInputs, start: _Start, rules: Mapping[str, Any], layout: Any) -> str:
+    """peak_capped of the swims: the ceiling (_start: the larger of of_max_week x the biggest week and the start +
+    over_v0_m, at most of_race x the race distance, never under the start), the term that holds it named first with
+    its number. App test 6c: a 10K's supporting swim said "held at 6000 m: the larger of 1.3 x the biggest week of
+    the last 8 (5000 m) and the start + 6000 m, at most 4.0 x the race distance" (fictional numbers), the larger
+    term far above 6000 m and "the race distance" read as the 10 km run; the race cap held it, at 4.0 x the 1500 m
+    a supporting swim plans for."""
+    sr = swim_rules(rules)
+    pc = sr["peak_ceiling"]
+    ceiling = int(start.ceiling)
+    larger = max(float(pc["of_max_week"]) * start.biggest, start.v0 + float(pc["over_v0_m"]))
+    race_m = int(round(float(inputs.race_m)))
+    main = getattr(layout, "inputs", None)
+    race = (f"the {race_m} m race" if main is None or main.sport == "swim" else
+            f"the {race_m} m swim leg" if main.sport == "tri" else f"the {race_m} m a supporting swim plans for")
+    terms = (f"the larger of {pc['of_max_week']} x the biggest week of the last {sr['history_weeks']} "
+             f"({int(round(start.biggest))} m) and the start + {int(pc['over_v0_m'])} m")
+    race_cap = float(pc["of_race"]) * race_m
+    if start.v0 >= min(larger, race_cap) - EPS:   # never under the start
+        held = (f"the start ({pc['of_race']} x {race}, {int(round(race_cap))} m, is under it, and the ceiling is "
+                f"never under the start)")
+    elif race_cap < larger:   # the race cap holds it
+        held = f"{pc['of_race']} x {race}; {terms} would be {int(round(larger))} m"
+    else:
+        held = f"{terms}, under {pc['of_race']} x {race} ({int(round(race_cap))} m)"
+    return f"weekly swim volume held at {ceiling} m: {held}; deloads still apply"
 
 
 def summary(weeks: Sequence[pe.Week]) -> Dict[str, Any]:

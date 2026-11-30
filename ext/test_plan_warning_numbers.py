@@ -128,7 +128,66 @@ def _swim_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     return out
 
 
-CHECKS = {"volume_capped": (_swim_capped, _then_clause)}
+_PEAK_LARGER = re.compile(r"^weekly (km|ride time) held at ([\d.]+) (km|min), the larger of ([\d.]+) x the biggest "
+                          r"week of the last \d+ \(([\d.]+) (?:km|min)\) and the start ([\d.]+) (?:km|min) \+ "
+                          r"([\d.]+) (?:km|min);")
+_PEAK_SWIM = re.compile(r"^weekly swim volume held at (\d+) m: (.*); deloads still apply$")
+_SWIM_RACE_CAP = re.compile(r"^([\d.]+) x the (\d+) m (?:race|swim leg|a supporting swim plans for); .* would be (\d+) m$")
+_SWIM_UNDER = re.compile(r"^the larger of .*, under ([\d.]+) x the (\d+) m .*\((\d+) m\)$")
+
+
+def _targets(plan: Mapping[str, Any], sport: str) -> List[float]:
+    out = []
+    for w in plan.get("weeks") or []:
+        if w.get("kind") == "week0":
+            continue
+        block = _sport_block(w, sport)
+        if block is not None:
+            out.append(block["target"])
+    return out
+
+
+def _peak_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
+    """peak_capped: the ceiling it names is what the weeks grow to (no week's target above it) and follows from the
+    numbers beside it: the larger of the two terms (runs and rides, within their display rounding), or a swim's
+    race cap (of_race x the swims' race distance, the 100 m step) when the text names it as what holds."""
+    text = str(x.get("detail", ""))
+    out: List[str] = []
+    m = _PEAK_LARGER.match(text)
+    if m is not None:
+        sport, unit = ("run", "km") if m[1] == "km" else ("bike", "min")
+        ceiling, factor, biggest, start, over = (float(m[i]) for i in (2, 4, 5, 6, 7))
+        want = max(factor * biggest, start + over)
+        slack = (0.05 * factor + 0.1) if unit == "km" else (0.5 * factor + 1.0)
+        if abs(ceiling - want) > slack:
+            out.append(f"peak_capped: held at {ceiling:g} {unit}, the larger of {factor:g} x {biggest:g} and "
+                       f"{start:g} + {over:g} is {want:g} {unit}")
+        top = max(_targets(plan, sport), default=0.0)
+        if top > ceiling + (0.05 if unit == "km" else 1.0):
+            out.append(f"peak_capped: held at {ceiling:g} {unit}, a week's {sport} target is {top:g} {unit}")
+        return out
+    m = _PEAK_SWIM.match(text)
+    if m is None:
+        return out
+    ceiling = float(m[1])
+    top = max(_targets(plan, "swim"), default=0.0)
+    if top > ceiling + 1.0:
+        out.append(f"peak_capped: swims held at {ceiling:g} m, a week's swim target is {top:g} m")
+    cap = _SWIM_RACE_CAP.match(m[2])
+    if cap is not None:
+        want = (float(cap[1]) * float(cap[2])) // 100 * 100
+        if abs(ceiling - want) > 1.0:
+            out.append(f"peak_capped: swims held at {ceiling:g} m by {cap[1]} x {cap[2]} m = {want:g} m")
+        if float(cap[3]) <= ceiling:
+            out.append(f"peak_capped: the larger term ({cap[3]} m) would not be held by {ceiling:g} m")
+    under = _SWIM_UNDER.match(m[2])
+    if under is not None and (ceiling > float(under[3]) + 1.0
+                              or abs(float(under[1]) * float(under[2]) - float(under[3])) > 1.0):
+        out.append(f"peak_capped: swims held at {ceiling:g} m, 'under {under[1]} x {under[2]} m ({under[3]} m)'")
+    return out
+
+
+CHECKS = {"volume_capped": (_swim_capped, _then_clause), "peak_capped": (_peak_capped,)}
 
 
 def problems(plan: Mapping[str, Any]) -> List[str]:
@@ -232,6 +291,18 @@ class WarningNumbers(unittest.TestCase):
             self.assertIn("your edits (overrides.applied)", x["detail"])
             self.assertTrue(x["detail"].endswith(f"left the week at 0 of {target} min"), x["detail"])
         self.assertEqual(problems(edited), [])
+
+    def test_a_supporting_swim_names_the_race_cap_that_holds_it(self):
+        # app test 6c: "held at 6000 m: the larger of 1.3 x the biggest week of the last 8 (5000 m) and the start +
+        # 6000 m, at most 4.0 x the race distance" -- the larger term far above 6000 m, "the race distance" read
+        # as the 10K
+        snap = pm.sample_snapshot(TODAY, [30] * 8, [3] * 8, [5000] * 8)
+        plan = pe.plan_answer(pe.build_plan(RAMP_10K_SWIMS, snap, what_if_runs=False))
+        said = [x["detail"] for x in plan["warnings"] if x["id"] == "peak_capped" and "swim" in x["detail"]]
+        self.assertEqual(said, ["weekly swim volume held at 6000 m: 4.0 x the 1500 m a supporting swim plans for; the "
+                                "larger of 1.3 x the biggest week of the last 8 (5000 m) and the start + 6000 m would "
+                                "be 11000 m; deloads still apply"])
+        self.assertEqual(problems(plan), [])
 
     def test_the_checker_catches_a_stale_number(self):
         plan = fictional_plans()[0]
