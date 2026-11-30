@@ -114,6 +114,8 @@ CALL_TIMEOUT_S = 30.0
 # The training-plan counts (PLAN_TRACKING=on) get this long after the Garmin calls; slower: no training_plan.
 PLAN_TIMEOUT_S = 3.0
 _PLAN_COUNT_KEYS = ("planned", "done", "partial", "missed", "replaced", "moved", "open")
+# v4: training_plan.by_sport's names in the text (a multisport plan).
+_PLAN_SPORT_EN = {"swim": "swim", "bike": "bike", "run": "run", "tri": "triathlon"}
 # FIT download + parse of a long ride: fitparse is slow on a 3-4 h file.
 FIT_TIMEOUT_S = 45.0
 # Finished drift results, newest last: decoding a long FIT file costs seconds
@@ -1183,7 +1185,12 @@ def plan_counts_out(value: Any) -> Optional[Dict[str, Any]]:
     """plan_tracking.week_counts()'s answer with its documented keys only (None stays None)."""
     if not isinstance(value, dict):
         return None
-    return {key: value.get(key) for key in _PLAN_COUNT_KEYS}
+    out: Dict[str, Any] = {key: value.get(key) for key in _PLAN_COUNT_KEYS}
+    by_sport = value.get("by_sport")
+    if isinstance(by_sport, dict) and by_sport:   # v4: a multisport plan only (a single-sport plan's is as before)
+        out["by_sport"] = {str(sport): {key: counts.get(key) for key in _PLAN_COUNT_KEYS}
+                           for sport, counts in by_sport.items() if isinstance(counts, dict)}
+    return out
 
 
 async def plan_counts(data: Mapping[str, Any], start: dt.date, end: dt.date, zone: Any = None,
@@ -1506,7 +1513,13 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
         extra = [f"{n(training[k])} {word}" for k, word in (
             ("partial", "partly done"), ("moved", "moved"), ("replaced", "replaced"), ("missed", "missed"),
             ("open", "still open")) if training.get(k)]
-        item(text + (", " + ", ".join(extra) if extra else ""))
+        text += ", " + ", ".join(extra) if extra else ""
+        by_sport = training.get("by_sport")
+        if isinstance(by_sport, dict) and by_sport:   # v4: a multisport plan's done per sport
+            text += " (" + ", ".join(
+                f"{_PLAN_SPORT_EN.get(sport, sport)} {n(c.get('done'))} of {n(c.get('planned'))}"
+                for sport, c in by_sport.items() if isinstance(c, dict)) + ")"
+        item(text)
     long_session = status.get("long_session")
     if not long_session:
         if volume.get("total_hours") is None:

@@ -6,6 +6,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import datetime as dt
+import json
 import unittest
 
 import plan_engine as pe
@@ -255,11 +256,73 @@ class Accept(unittest.TestCase):
         self.assertEqual(pr.no_raise(self.stored, new, today), [])
         self.assertEqual(set(pr.patch_problems(new, today)) - set(pr.patch_problems(self.stored, today)), set())
 
+    def test_a_run_linked_to_a_multisport_activity_counts_no_distance(self):
+        """A brick run tracked with the multisport activity of its whole brick (review 1.2.0 TW-3): its km is
+        the brick's, not the run's, so done counts the planned km and partial nothing, as without a distance."""
+        key = _k(W, 1)
+        brick = {9: pr.Run(pr.Km(74.0), None, sport="other")}
+        self.assertEqual(pr.done_km(body(), {key: "done"}, {key: 9}, brick)[key], 10.0)
+        self.assertEqual(pr.done_km(body(), {key: "partial"}, {key: 9}, brick)[key], 0.0)
+        run = {9: pr.Run(pr.Km(6.5), None, sport="run")}
+        self.assertEqual(pr.done_km(body(), {key: "partial"}, {key: 9}, run)[key], 6.5)
+
     def test_inputs_round_trip(self):
         full = dataclasses.replace(INPUTS, overrides=(pe.Override("cap_week_km", week_start=W, km=30.0),
                                                       pe.Override("long_run_day", week_start=W, weekday=5)),
                                    easy_band_slowdown=0.03, course_id=12)
         self.assertEqual(pr.inputs_from_echo(full.echo()), full)
+
+    def test_inputs_round_trip_every_field_every_sport(self):
+        """Review 1.2.0 RUN-4/TW-4: inputs_from_echo dropped tri_preset, legs_m and brick_day. EVERY sets each
+        PlanInputs field off its default (a field added later fails here until it is set and read back)."""
+        every = dict(
+            race_date=dt.date(2028, 6, 4), race_distance="custom", goal_time_s=5 * 3600 + 30 * 60,
+            b_races=(pe.BRace(dt.date(2028, 4, 2), "tri_olympic"), pe.BRace(dt.date(2028, 3, 5), "run")),
+            run_days=(0, 2, 3, 5), rest_days=(1, 4, 6), long_run_day=3, quality_per_week=1, max_long_km=24.5,
+            blocked_dates=(dt.date(2028, 1, 1), dt.date(2028, 2, 2)),
+            overrides=(pe.Override("cap_km", key="20280105-run", km=8.0, sport="run"),
+                       pe.Override("cap_week_km", week_start=dt.date(2028, 1, 3), minutes=300.0, sport="bike"),
+                       pe.Override("cap_long", date=dt.date(2028, 1, 9), m=2000.0, sport="swim"),
+                       pe.Override("long_run_day", week_start=dt.date(2028, 1, 10), weekday=0),
+                       pe.Override("swap", date=dt.date(2028, 1, 11), date_b=dt.date(2028, 1, 12))),
+            long_share=0.45, course_id=77, easy_band_slowdown=0.03, sport="tri", distance_m=51500.0,
+            plan_sports=("swim", "bike", "run"), bike_days=(0, 2, 5), long_ride_day=5, bike_quality=1,
+            max_long_ride_min=240.0, swim_days=(0, 3), long_swim_day=3, swim_quality=1, max_long_swim_m=3000.0,
+            swim_threshold_s=105.0, pool_length_m=22.86, tri_preset="70.3", legs_m=(1500.0, 40000.0, 10000.0),
+            brick_day=5, quality_given=("run", "swim"), long_swim_day_given=True)
+        default = pe.PlanInputs(race_date=dt.date(2000, 1, 1))
+        for f in dataclasses.fields(pe.PlanInputs):
+            self.assertIn(f.name, every, f"EVERY lacks the PlanInputs field {f.name}")
+            self.assertNotEqual(every[f.name], getattr(default, f.name), f.name)
+        cases = {
+            "every": pe.PlanInputs(**every),
+            "run custom": pe.PlanInputs(race_date=dt.date(2028, 6, 4), race_distance="custom", distance_m=15000.0),
+            "bike": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="bike", race_distance="custom",
+                                  distance_m=90000.0, plan_sports=("bike",), long_ride_day=0, bike_quality=0),
+            "swim": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="swim", race_distance="custom",
+                                  distance_m=3800.0, swim_days=(), long_swim_day=0, swim_quality=0),
+            "tri preset": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="tri", tri_preset="olympic",
+                                        brick_day=0),
+            "tri legs": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="tri",
+                                      legs_m=(1900.0, 90000.0, 21100.0), brick_day=6),
+            "run+bike": pe.PlanInputs(race_date=dt.date(2028, 6, 4), plan_sports=("run", "bike"), bike_days=(1, 3)),
+            # F6 (verifier of final6): a long_swim_day of Sunday the athlete gave is listed and read back as given
+            "swim, a given sun": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="swim", race_distance="custom",
+                                               distance_m=1500.0, long_swim_day=6, long_swim_day_given=True),
+        }
+        for name, inputs in cases.items():
+            with self.subTest(name):
+                stored = json.loads(json.dumps(inputs.echo()))
+                self.assertEqual(pr.inputs_from_echo(stored), inputs)
+                self.assertEqual(pr.inputs_from_echo(stored).echo(), inputs.echo())
+        import plan_tools as pt   # the review's repro: the stored triathlon inputs check again
+        for kw in (dict(tri_preset="olympic", brick_day="sat"), dict(legs="1.9,90,21.1", brick_day="sat"),
+                   dict(tri_preset="70.3", quality_per_week=2, swim_quality="2")):   # F5: quality_given
+            with self.subTest(**kw):
+                inputs = pt.plan_inputs(dt.date(2026, 11, 29), race_date="2027-06-14", sport="tri", **kw)
+                stored = pr.inputs_from_echo(json.loads(json.dumps(inputs.echo())))
+                self.assertEqual(stored, inputs)
+                pe.check_inputs(stored)
 
     def test_a_cap_on_monday_wednesday_and_saturday_keeps_the_rest_of_the_week(self):
         start = "2027-12-06"
@@ -337,6 +400,13 @@ class Accept(unittest.TestCase):
         for key, s in old.items():
             if s["date"] <= today.isoformat() or s["role"] not in ("easy", "long", "strides"):
                 self.assertEqual(now[key], s)
+            elif s["role"] == "long":
+                # the km stay unless the long run no longer fits 3 h at the slower band's slow edge: then it fits
+                edge = now[key]["steps"][0]["speed_mps"][0]
+                pace = max(1000 / edge, round(1000 / edge))
+                self.assertLessEqual(now[key]["km"] * pace, 10800 + 1e-6)
+                self.assertEqual(now[key]["km"], s["km"] if s["km"] * pace <= 10800 else int(10800 / pace * 10) / 10)
+                self.assertLess(now[key]["steps"][0]["speed_mps"][1], s["steps"][0]["speed_mps"][1])
             else:
                 # strides: the jog between them is shorter at the slower easy pace
                 self.assertLessEqual(now[key]["km"], s["km"])
@@ -359,6 +429,24 @@ class Accept(unittest.TestCase):
                 mid = sum(s["steps"][0]["speed_mps"]) / 2
                 self.assertLessEqual(s["km"] * 1000 / mid, pe.RULES["easy_max_min"] * 60 + 1e-6, s)
         self.assertLess(self.sessions(new)[later[0]["key"]]["km"], 14.0)
+        self.assertEqual(pr.no_raise(stored, new, today), [])
+
+    def test_a_slower_band_keeps_the_long_run_within_its_time_cap(self):
+        # 1.2.0 app test: A4 kept the long run's km, so at the slower band's slow edge it could run over long_max_s
+        # (3 h for a marathon): a long run that fit 3 h at the stored band is shortened to fit at the slower one
+        today = dt.date(2027, 12, 8)
+        stored = copy.deepcopy(self.stored)
+        later = [s for w in stored["weeks"] for s in w["sessions"] if s["role"] == "long" and s["date"] > today.isoformat()]
+        slow = pr._bands(stored)["long"][0]
+        later[0]["km"] = int(10800 * slow / 100) / 10   # 3 h at the stored slow edge, 100 m down
+        new, _acc, _ref, applied = pr.apply_changes(
+            stored, [self.change("c" + "4" * 16, {"op": "easy_band", "slowdown": 0.05}, kind="easy_band")], today)
+        self.assertEqual(applied, ["c" + "4" * 16])
+        for s in self.sessions(new).values():
+            if s["role"] == "long" and s["date"] > today.isoformat():
+                edge = s["steps"][0]["speed_mps"][0]
+                self.assertLessEqual(s["km"] * max(1000 / edge, round(1000 / edge)), 10800 + 1e-6, s)
+        self.assertLess(self.sessions(new)[later[0]["key"]]["km"], later[0]["km"])
         self.assertEqual(pr.no_raise(stored, new, today), [])
 
     def test_a_shorter_long_run_keeps_the_step_and_too_short_is_refused(self):

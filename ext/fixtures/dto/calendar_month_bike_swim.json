@@ -1,0 +1,21 @@
+{
+ "_note": "Synthetic, in the shape of spike S1's calendar month read: workout items carry sportTypeKey and itemType. Fictional ids, dates and titles.",
+ "calendarItems": [
+  {
+   "date": "2026-11-28",
+   "id": 910000001,
+   "itemType": "workout",
+   "sportTypeKey": "cycling",
+   "title": "Coach Sweet spot",
+   "workoutId": 900000001
+  },
+  {
+   "date": "2026-11-29",
+   "id": 910000002,
+   "itemType": "workout",
+   "sportTypeKey": "swimming",
+   "title": "Coach Swim",
+   "workoutId": 900000003
+  }
+ ]
+}

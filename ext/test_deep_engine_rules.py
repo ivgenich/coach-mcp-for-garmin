@@ -230,7 +230,7 @@ class OverridesRefused(OverrideBase):
             (pe.Override("move", key="20401105-run", date=start), "unknown_session"),
             (pe.Override("move", key="", date=start), "unknown_session"),
             (pe.Override("move", key=self.key(self.base["weeks"][-1], "race"), date=RACE - dt.timedelta(days=1)),
-             "unknown_session"),
+             "race_session"),   # live test A13: the race's own key is no unknown session
             (pe.Override("move", key=q, date=_day(self.sessions[lg]["date"]) - dt.timedelta(days=1)),
              "no_adjacent_hard"),
         ]
@@ -252,6 +252,9 @@ class OverridesRefused(OverrideBase):
         self.inputs = dataclasses.replace(self.inputs, blocked_dates=())
         self.snap = snapshot(TODAY, PROFILES["club40"], fixed=(pe.FixedSession(free, "run", False, False, 40.0),))
         self.base = pe.plan_answer(build(self.inputs, self.snap))
+        # C1 (1.2.0): the calendar run counts toward the week, which can plan one run fewer: a run of that week
+        w = next(x for x in self.base["weeks"] if x["start"] == w["start"])
+        e = next(x["key"] for x in w["sessions"] if x["date"] != free.isoformat() and x["role"] != "long")
         self.refused(pe.Override("move", key=e, date=free), "one_run_per_day")
         # week 0: today and before are past
         self.snap = snapshot(TODAY, PROFILES["club40"])
@@ -315,7 +318,7 @@ class OverridesRefused(OverrideBase):
             (pe.Override("rest"), "date_required"),
             (pe.Override("easy", key=e), "already_easy"),
             (pe.Override("easy", date=empty), "unknown_session"),
-            (pe.Override("easy", date=RACE), "unknown_session"),
+            (pe.Override("easy", date=RACE), "race_session"),
             (pe.Override("cap_km", key=e, km=self.sessions[e]["km"] + 0.2), "raises_load"),
             (pe.Override("cap_km", key=e, km=3.9), "easy_min_km"),
             (pe.Override("cap_km", key=e), "km_required"),
@@ -585,10 +588,17 @@ class Feasibility(unittest.TestCase):
         self.assertFalse(self.check(h, "goal_vs_threshold")["ok"])
 
     def test_corrected_goal(self):
+        # with a goal: the fastest goal that passes every goal check (3% under the prediction, at most 0.95 x
+        # LT), up to the whole minute (app test 8g: it was the slower of the prediction and 0.93 x LT)
         f = self.feas(goal=12600, pred=13000, lt=3.7)
-        by_lt = 42195 / (0.93 * 3.7)
-        self.assertEqual(f["corrected_goal_s"], int(math.ceil(max(13000, by_lt) / 60) * 60))
+        fastest = max(13000 * 0.97, 42195 / (0.95 * 3.7))
+        self.assertEqual(f["corrected_goal_s"], int(math.ceil(fastest / 60) * 60))
         self.assertEqual(f["corrected_goal"], pe.hms(f["corrected_goal_s"]))
+        self.assertEqual(self.feas(goal=f["corrected_goal_s"], pred=13000, lt=3.7)["verdict"], "feasible")
+        self.assertNotEqual(self.feas(goal=f["corrected_goal_s"] - 60, pred=13000, lt=3.7)["verdict"], "feasible")
+        # without a goal: the slower of the prediction and 0.93 x LT, up to the whole minute
+        self.assertEqual(self.feas(pred=13000, lt=3.7)["corrected_goal_s"],
+                         int(math.ceil(max(13000, 42195 / (0.93 * 3.7)) / 60) * 60))
         self.assertEqual(self.feas(pred=12001)["corrected_goal_s"], 12060)
         self.assertEqual(self.feas(pred=12000)["corrected_goal_s"], 12000)
         self.assertEqual(self.feas(dist="half", lt=4.0)["corrected_goal_s"],
@@ -616,7 +626,11 @@ class Feasibility(unittest.TestCase):
         fast = pe.plan_answer(build(pe.PlanInputs(race_date=RACE, goal_time_s=2 * 3600 + 30 * 60), snap))
         self.assertEqual([w["target_km"] for w in slow["weeks"]], [w["target_km"] for w in fast["weeks"]])
         self.assertEqual(fast["feasibility"]["verdict"], "unrealistic")
-        self.assertIn("mp_clamped", [w["id"] for w in fast["warnings"]])
+        # an out-of-reach goal paces its MP sessions at the corrected goal (1.2.0 live test A6), not the band's top
+        ids = [w["id"] for w in fast["warnings"]]
+        self.assertNotIn("mp_clamped", ids)
+        beyond = next(w for w in fast["warnings"] if w["id"] == "goal_beyond_feasible")
+        self.assertIn("MP sessions use the corrected goal", beyond["detail"])
 
 
 class WhatIfAndAssess(Oracle):

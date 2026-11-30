@@ -105,13 +105,13 @@ class Bounds(Base):
             with self.subTest(location=location):
                 pain = 0 if location == "none" else 2
                 self.assertEqual(self.ok(pain=pain, pain_location=location)["pain_location"], location)
-        self.assertEqual(len(ps.PAIN_LOCATIONS), 13)
+        self.assertEqual(len(ps.PAIN_LOCATIONS), 18)   # 13, and five for rides and swims (1.2.0)
         self.assertEqual(self.ok(pain=0, pain_location="")["pain_location"], "none")
         self.assertEqual(self.ok(pain=0, pain_location=None)["pain_location"], "none")
         self.assertEqual(self.ok(pain=2, pain_location=" Lower_Back ")["pain_location"], "lower_back")
 
     def test_invalid_pain_locations(self):
-        for location in ("elbow", "lower back", "lowerback", "knee,calf", FREE_TEXT, "kn ee", "none;drop", 5, ["knee"]):
+        for location in ("forearm", "lower back", "lowerback", "knee,calf", FREE_TEXT, "kn ee", "none;drop", 5, ["knee"]):
             with self.subTest(location=location):
                 text = self.refused(pain=2, pain_location=location)
                 self.assertIn("pain_location must be one of: none, foot", text)
@@ -155,7 +155,7 @@ class Bounds(Base):
     def test_the_server_guard_agrees(self):
         ok = {"workout_key": "20261202-run", "rpe": 5, "pain": 0, "pain_location": "none", "sharp": False, "plan_id": ""}
         self.assertIsNone(garmin_paths.refused_argument("log_feedback", ok))
-        for name, value in (("rpe", 0), ("rpe", 11), ("pain", -1), ("pain", 11), ("pain_location", "elbow"),
+        for name, value in (("rpe", 0), ("rpe", 11), ("pain", -1), ("pain", 11), ("pain_location", "forearm"),
                             ("sharp", 1), ("sharp", "true"), ("workout_key", FREE_TEXT), ("plan_id", FREE_TEXT)):
             with self.subTest(name=name, value=value):
                 refused = garmin_paths.refused_argument("log_feedback", {**ok, name: value})
@@ -186,6 +186,25 @@ class Storage(Base):
         self.assertEqual(set(out), {"stored", "updated", "plan_id", "workout_key", "date", "role", "rpe", "pain",
                                     "pain_location", "sharp", "progression_hold", "note"})
         self.assertEqual((out["plan_id"], out["date"], out["role"]), (self.pid, "2026-12-01", "easy"))
+
+    def test_feedback_on_a_ride_a_swim_and_a_brick_run(self):
+        # v4 (step D): a multisport version's -bike, -swim and -brick sessions take feedback, with the ride and
+        # swim pain locations
+        b = body()
+        b["weeks"][0]["sessions"] += [
+            {"key": "20261201-bike", "date": day(1).isoformat(), "role": "long", "sport": "bike", "km": None,
+             "minutes": 150},
+            {"key": "20261201-brick", "date": day(1).isoformat(), "role": "easy", "km": 3.0, "minutes": 20},
+            {"key": "20261203-swim", "date": day(2).isoformat(), "role": "easy", "sport": "swim", "km": 2.0,
+             "minutes": 45}]
+        b["weeks"][0]["sessions"] = [s for s in b["weeks"][0]["sessions"] if s["key"] != "20261202-run"]
+        self.store.save_preview(self.fp, self.pid, RACE, 4, {}, b, hashlib.sha256(b"multi").hexdigest())
+        for key, loc in (("20261201-bike", "neck"), ("20261201-brick", "calf"), ("20261203-swim", "shoulder")):
+            with self.subTest(key=key):
+                out = self.ok(workout_key=key, pain=2, pain_location=loc)
+                self.assertEqual((out["workout_key"], out["pain_location"]), (key, loc))
+        self.assertEqual({f["workout_key"] for f in self.store.feedback(self.pid)},
+                         {"20261201-bike", "20261201-brick", "20261203-swim"})
 
     def test_unknown_key_and_session_dates(self):
         self.assertIn("not a session of the plan", self.refused(workout_key="20310118-run"))

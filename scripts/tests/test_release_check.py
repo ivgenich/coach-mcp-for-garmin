@@ -196,6 +196,37 @@ class FailureTest(Base):
                 self.assertEqual(self.status(out, "R7"), "FAIL", out)
                 self.assertIn(rel, out)
 
+    def test_claude_local_settings(self):
+        # Claude Code's per-person settings, at any depth; a shared .claude/settings.json is fine.
+        for rel in (".claude/settings.local.json", "ext/.claude/settings.local.json"):
+            with self.subTest(rel=rel):
+                repo = livefakes.good_repo(os.path.join(self.tmp, "r-" + str(abs(hash(rel)))))
+                repo.write(rel, "{}\n")
+                repo.write(".claude/settings.json", "{}\n")
+                repo.git("add", "-f", rel, ".claude/settings.json")
+                repo.git("commit", "-q", "-m", "add")
+                repo.sync_changelog()
+                self.repo = repo
+                code, out = self.rc()
+                self.assertEqual(self.status(out, "R7"), "FAIL", out)
+                self.assertIn("1 of the forbidden kinds: " + rel, out)
+                self.assertNotIn(".claude/settings.json", out)
+
+    def test_gitlink(self):
+        # A nested repository or a submodule (mode 160000): `git add` of an agent worktree records one, and
+        # the tree then points at a commit nobody can fetch.
+        nested = livefakes.GitRepo(os.path.join(self.repo.path, ".claude", "worktrees", "agent-x"))
+        nested.write("x.txt", "fake\n")
+        nested.commit("nested")
+        self.repo.git("add", ".claude/worktrees/agent-x")
+        self.repo.commit("gitlink")
+        self.repo.sync_changelog()
+        self.assertIn("160000 ", self.repo.git("ls-files", "-s", ".claude"))
+        code, out = self.rc()
+        self.assertIn("1 gitlinks (a submodule or a nested repository, mode 160000): .claude/worktrees/agent-x",
+                      out)
+        self.assertOnlyFails(out, "R7")
+
     def test_env_example_and_missing_required(self):
         code, out = self.rc()
         self.assertEqual(self.status(out, "R7"), "PASS")  # .env.example is tracked in good_repo

@@ -74,8 +74,10 @@ PAGE_HEADERS = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+    "strict-transport-security": "max-age=31536000",   # PUBLIC is https
 }
-REDIRECT_HEADERS = {"cache-control": "no-store", "pragma": "no-cache", "referrer-policy": "no-referrer"}
+REDIRECT_HEADERS = {"cache-control": "no-store", "pragma": "no-cache", "referrer-policy": "no-referrer",
+                    "strict-transport-security": "max-age=31536000"}
 MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 INITIALIZE = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
               "params": {"protocolVersion": "2025-11-25", "capabilities": {},
@@ -1184,6 +1186,18 @@ class Consent(SignInCase):
             self.assertEqual(response.headers.get(name), value, name)
         self.assertTrue(response.headers["location"].startswith(starts_with), "wrong redirect target")
         return query_of(response.headers["location"])
+
+    def test_hsts_only_when_public_url_is_https(self):
+        # The page where the owner secret is typed: HSTS (no includeSubDomains, no preload) with an https
+        # PUBLIC_URL; none for a loopback http one, a local run.
+        self.assertEqual(self.get_page().headers["strict-transport-security"], "max-age=31536000")
+        self.assertEqual(self.get_page("unknown").headers["strict-transport-security"], "max-age=31536000")
+        local = self.new_client(self.build(public_url="http://127.0.0.1:8334",
+                                           db_path=os.path.join(self.tmp, "local.sqlite")))
+        for response in (local.get("/consent", params={"req": "unknown"}), local.post("/consent", data={})):
+            self.assertIn(response.status_code, (400, 403), why(response))
+            self.assertNotIn("strict-transport-security", response.headers)
+            self.assertEqual(response.headers["x-frame-options"], "DENY")
 
     def test_the_page(self):
         response = self.get_page()

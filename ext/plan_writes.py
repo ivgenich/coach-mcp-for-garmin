@@ -32,8 +32,14 @@ MAX_WRITES write requests, none started after WRITE_START_S; then `partial`, "ca
 Every workout this server writes carries the marker `coach-mcp <install-tag> <plan_id> <key> h<hash8>` in its
 description and "Coach <role>" as its name (no reasons, no feedback: linked apps and coaches see names). The
 database is the authority: a workout is ours only when its Garmin id is in plan_workouts. A workout of another
-install (another tag) or any other workout on the calendar is never touched; a same-day run that is not ours
-makes that day a `conflict`, skipped.
+install (another tag) or any other workout on the calendar is never touched; a same-day workout of the session's
+own sport that is not ours (a run for a run or a brick run, a ride for a ride, a swim for a swim) makes that
+session a `conflict`, skipped.
+
+Multisport plans (v4, 1.2.0): a day holds at most two sessions, one per key slot and one run (plan_store.
+check_day_sessions, checked again before the ops are built). A day's creates go in WRITE_ORDER: the swim, then the
+ride, then the brick run (or the day's run). Only the sports the plan schedules are written (written_sports: the
+inputs' plan_sports, else the race's sport, all three for a triathlon); a sport left to the calendar never is.
 
 Nothing here logs a value from Garmin or from the caller: only counts, states and exception class names.
 """
@@ -278,6 +284,35 @@ def _hard_dates(entries: Optional[Sequence[Mapping[str, Any]]], our_ids: Set[int
     return sorted(out)
 
 
+# v4: the order of a day's writes: a swim, then a ride, then the run of a brick (after the ride); a run of a day
+# with a swim after the swim. Days keep the plan's own order.
+WRITE_ORDER = {"swim": 0, "bike": 1, "run": 2, "brick": 3, "race": 4, "b": 5}
+ALL_SPORTS = ("swim", "bike", "run")
+
+
+def written_sports(plan: Mapping[str, Any]) -> Tuple[str, ...]:
+    """The sports a plan writes to Garmin: its inputs' plan_sports, else the race's own sport (run without one), and
+    all three for a race sport that is not one of them (a triathlon). A sport not listed is never written: the plan
+    reads it from the Garmin calendar as fixed sessions (decision D3)."""
+    raw = plan.get("inputs")
+    inputs: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    chosen = inputs.get("plan_sports")
+    if isinstance(chosen, (list, tuple)) and chosen:
+        return tuple(x for x in ALL_SPORTS if x in chosen)
+    sport = inputs.get("sport") or "run"
+    return (str(sport),) if sport in ALL_SPORTS else ALL_SPORTS
+
+
+def ordered_sessions(pairs: Sequence[Tuple[Mapping[str, Any], Dict[str, Any]]]
+                     ) -> List[Tuple[Mapping[str, Any], Dict[str, Any]]]:
+    """(session, DTO) pairs with each day's sessions in WRITE_ORDER (swim, ride, brick run); the days stay in the
+    order the plan first names them, so a plan with one session a day keeps its order exactly."""
+    first: Dict[str, int] = {}
+    for s, _ in pairs:
+        first.setdefault(str(s["date"]), len(first))
+    return sorted(pairs, key=lambda p: (first[str(p[0]["date"])], WRITE_ORDER.get(plan_dto.session_slot(p[0]), 9)))
+
+
 def commit_ops(plan: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], *, today: dt.date, days: int, tag: str,
                plan_id: str, fixed_hard: Sequence[str], lt_speed: Optional[float]) -> Dict[str, Any]:
     """The ops of a commit token. Rows are matched to sessions by key, which names the same planned session in
@@ -292,16 +327,20 @@ def commit_ops(plan: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], *, to
     path either: a session whose key's row sits on today but which is now planned on another day (a moved session
     kept next to a fresh one with its key) writes nothing. Deletes only rows on Garmin, unlinked, after today (and
     retired rows from today on: their replacement is already on Garmin)."""
+    ps.check_day_sessions(plan)   # v4: at most one session per slot, one run and two sessions a day (ValueError)
     last = today + dt.timedelta(days=days - 1)
     by_key = {str(r["workout_key"]): r for r in rows}
     creates: List[Dict[str, Any]] = []
     deletes: List[Dict[str, Any]] = []
     planned: Set[str] = set()
-    for s, dto in plan_dto.session_dtos(plan):
+    sports = written_sports(plan)
+    for s, dto in ordered_sessions(plan_dto.session_dtos(plan)):
         day = dt.date.fromisoformat(s["date"])
         if day < today:
             continue
         key = str(s["key"])
+        if plan_dto.session_sport(s) not in sports:
+            continue   # v4: a sport the plan does not schedule is never written (its row, if any, is removed below)
         planned.add(key)
         digest = plan_dto.dto_hash(dto)
         row = by_key.get(key)
@@ -713,7 +752,7 @@ class Executor:
                               "garmin_workout_id": None, "garmin_schedule_id": None, "linked_activity_id": None}
             row = self._save(key)
         if row["state"] in CREATE_STATES:
-            if self._conflict(day):
+            if self._conflict(day, sc.sport_group((op["dto"].get("sportType") or {}).get("sportTypeKey"))):
                 self._save(key, state="conflict")
                 self.out["conflicts"].append({"key": key, "date": day})
                 return
@@ -743,11 +782,13 @@ class Executor:
         if row["state"] == "uploaded":
             self._schedule(key, day)
 
-    def _conflict(self, day: str) -> bool:
+    def _conflict(self, day: str, sport: str = "run") -> bool:
+        """Another workout of the session's own sport (v4: a ride for a ride) on its day, not one of ours."""
         for e in self.entries:
             if str(e.get("scheduleDate") or "")[:10] != day or _pos_int(e.get("workoutId")) in self.our_ids:
                 continue
-            if sc.sport_group(e.get("workoutType")) == "run" or str(e.get("workoutType") or "") == "running":
+            if sc.sport_group(e.get("workoutType")) == sport \
+                    or (sport == "run" and str(e.get("workoutType") or "") == "running"):
                 return True
         return False
 
@@ -1439,6 +1480,9 @@ def commit_section(store: Any, answer: Mapping[str, Any], snap: Any, saved: Mapp
         return {"token": None, "why": "the preview was not stored"}
     if not (answer.get("invariants") or {}).get("ok", False):
         return {"token": None, "why": "a plan rule check failed (invariants.failed): no token while any fails"}
+    crowded = ps.day_session_problems(answer)
+    if crowded:   # v4: never stored either (save_preview); kept here so no token is issued for such a plan
+        return {"token": None, "why": f"a day holds too many sessions ({crowded[0]})"}
     try:
         if profile in (None, ""):
             return {"token": None, "why": "Garmin did not give the account id this time"}

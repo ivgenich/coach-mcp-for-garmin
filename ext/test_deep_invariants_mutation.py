@@ -132,9 +132,10 @@ class EveryInvariantIsCovered(unittest.TestCase):
             self.assertTrue(any(rule in n for n in names), f"no mutation test names {rule}")
 
 
-ENGINE_INVARIANTS = ("growth_cap", "no_makeup", "deload_cadence", "deload_depth", "long_cap", "long_step",
-                     "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
-                     "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day", "acwr_cap")
+ENGINE_INVARIANTS = ("growth_cap", "no_makeup", "deload_cadence", "deload_depth", "deload_lower", "long_cap",
+                     "long_step", "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
+                     "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day", "acwr_cap",
+                     "calendar_counted", "long_said")
 
 
 class Volume(Mutation):
@@ -178,6 +179,11 @@ class Volume(Mutation):
         remake(plan, "20280119-run", add_km=12)
         self.caught(plan, "deload_depth")
 
+    def test_deload_lower_g1_deload_week_above_the_week_before(self):
+        plan = self.start("G1", "deload_lower")
+        remake(plan, "20271222-run", add_km=30)   # deload week 4 over normal week 3
+        self.caught(plan, "deload_lower")
+
     def test_peak_ceiling_g4_peak_week_over_the_ceiling(self):
         plan = self.start("G4", "peak_ceiling")
         remake(plan, "20280223-run", add_km=10)   # week 13 is at the 73 km ceiling
@@ -217,6 +223,13 @@ class LongRuns(Mutation):
         remake(plan, "20280206-run", km=23.0)   # a short week (travel): long run 23 km
         self.assertAlmostEqual(session(plan, "20280213-run").distance / 23000.0, 32.0 / 23.0)   # +39% next week
         self.caught(plan, "long_step")
+
+    def test_long_said_g4_deload_long_run_made_easy_with_no_word(self):
+        plan = self.start("G4", "long_said")
+        w = next(w for w in plan["_check"]["weeks"] if w.kind == "deload")
+        long_run = next(s for s in w.sessions if s.role == "long")
+        remake(plan, long_run.key, role="easy")   # the deload's long run gone, and no warning says why
+        self.caught(plan, "long_said")
 
     def test_peak_long_timing_g1_long_run_in_the_last_21_days(self):
         plan = self.start("G1", "peak_long_timing")
@@ -348,6 +361,12 @@ class Calendar(Mutation):
         plan = self.start("G4", "one_run_per_day")
         remake(plan, "20280108-run", date=D(2028, 1, 5))   # onto the Wednesday easy run's day
         self.caught(plan, "one_run_per_day")
+
+    def test_calendar_counted_g5_long_run_in_the_week_of_the_calendar_long_run(self):
+        # D-cal: the calendar's long run on 18 Dec is week 3's long run; a long run of the plan beside it fails
+        plan = self.start("G5", "calendar_counted")
+        remake(plan, "20271219-run", role="long", km=20.0)
+        self.caught(plan, "calendar_counted")
 
     def test_one_run_per_day_g5_run_on_the_fixed_run_day(self):
         plan = self.start("G5", "one_run_per_day")

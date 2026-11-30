@@ -14,8 +14,9 @@ This is the advanced path. CI builds `compose.yaml` from source on amd64 and arm
 server behind a stand-in for the tunnel, and behind the real Caddy edge of choice 2 with a test
 certificate, sign-in included ([How this path is tested](#how-this-path-is-tested)). The real
 Cloudflare Tunnel and a real Let's Encrypt certificate are still untested: those steps follow
-Cloudflare's and Caddy's documentation and were not yet tested end to end. History search is not
-available here yet: it needs Railway ([History search](history-search.md)).
+Cloudflare's and Caddy's documentation and were not yet tested end to end. History search and
+training plans (preview only) are one setup.sh question away:
+[History search and training plans](#history-search-and-training-plans).
 
 `scripts/setup.sh` does the setup for you: it asks a few questions, writes the two settings files,
 builds and starts the server, and prints the connector URL. If you'd rather type each step
@@ -28,8 +29,8 @@ image to download.
 
 - A computer that stays on, with Docker and Docker Compose 2.20 or newer. The image runs on 64-bit
   x86 (amd64) and 64-bit ARM (arm64), such as Apple silicon or a Raspberry Pi 4 or 5 with a 64-bit
-  system. 32-bit ARM is not supported. Plan for 1 GB of free memory, and turn off sleep: while
-  the computer sleeps, Claude cannot reach the server.
+  system. 32-bit ARM is not supported. Plan for 1 GB of free memory (about 2 GB with history
+  search), and turn off sleep: while the computer sleeps, Claude cannot reach the server.
 - For choice 1, a Cloudflare Tunnel: a Cloudflare account and a domain on Cloudflare. Cloudflare
   requires one to publish an application through a tunnel ([Cloudflare](https://developers.cloudflare.com/tunnel/get-started/),
   checked November 2026). If your domain is not on Cloudflare yet, add it first: you change its
@@ -151,8 +152,11 @@ It checks Docker and Compose, then asks:
   example if a renewal keeps failing),
 - the Garmin mode (`key` is the default and the simpler one),
 - your time zone (Enter takes your computer's),
-- in `key` mode, the Garmin Personal API key, and for choice 1 the tunnel token. These two are
-  read at a prompt that does not show what you paste.
+- in `key` mode, the Garmin Personal API key,
+- whether to turn on history search and training plans (default no;
+  [More](#history-search-and-training-plans)),
+- for choice 1, the tunnel token. The key and the token are read at a prompt that does not show
+  what you paste.
 
 It writes `.env` (only you may read it: mode 600) and, for choice 1, `tunnel.env` (mode 600 too),
 and generates your owner secret. For choice 2 it adds three lines to `.env`:
@@ -160,7 +164,9 @@ and generates your owner secret. For choice 2 it adds three lines to `.env`:
 folder start the Caddy edge in `compose.caddy.yaml` instead of the tunnel, `DOMAIN` (your host name)
 and `ACME_EMAIL`. Only these two reach the edge container, never your secrets. With
 `COMPOSE_FILE` set, Compose no longer reads a `compose.override.yaml` on its own: if you keep one,
-add it to the line (`COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml`). A
+add it to the line (`COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.override.yaml`). setup.sh
+never rewrites a `COMPOSE_FILE` line of your own: when a choice needs another one, it stops, changes
+nothing and prints the line to put in `.env`. A
 `COMPOSE_FILE` or `DOMAIN` set in your shell wins over `.env`, so don't export them. Before it starts the
 server, it checks that the host name points at one of this machine's addresses, and warns if not
 (it asks no outside service for your public address, so behind a router or a cloud's NAT the
@@ -172,8 +178,10 @@ server is healthy, and checks the tunnel (choice 1) or that Caddy obtained the c
 ([More](garmin-login.md#with-docker)). At the end it prints:
 - the connector URL, `https://<your-host>/mcp`, and a link that opens claude.ai's **Add custom
   connector** form with it filled in;
-- your **owner secret**, once. Save it in your password manager right away. Later you can read it
-  with `grep '^OWNER_SECRET=' .env`.
+- your **owner secret**, once, when the output is a terminal. Save it in your password manager
+  right away. Later you can read it with `grep '^OWNER_SECRET=' .env`. When the output goes to a
+  file or a pipe (a provisioning script, CI), it is not printed, so it never lands in a log: read
+  it from `.env` on the server.
 
 Run it again at any time: it keeps `.env`, `tunnel.env` and the owner secret, and only asks
 before it changes them. To switch between the two choices, run it again and pick the other one: it
@@ -202,10 +210,73 @@ was obtained, or that getting one failed) and whether the host name points at th
 problem comes with a next step. Before the `full`-mode Garmin login, `/readyz` answers 503: that is
 expected until you log in.
 
+## History search and training plans
+
+History search (`search_history`, `find_similar_weeks`: [History search](history-search.md)) and,
+in `full` mode, training plans you preview with Claude (`plan_assess`, `plan_preview`, `plan_get`:
+[Training plans](training-plan.md)) run on Docker too. Answer yes to this setup.sh question:
+
+```
+History search and training plans? (needs about 1 GB more RAM) [y/N]
+```
+
+Without a terminal: `SETUP_HISTORY=yes` (or `no`). It adds four things, all on this machine:
+
+| Service | What it does | Reachable from |
+|---|---|---|
+| `app` | the same server, built with the history packages (`HISTORY=1`) | the tunnel or the edge, as before |
+| `db` | Postgres with pgvector, its data on the volume `history-db` | `app`, `worker` and `scheduler` only |
+| `worker` | fills the index from Garmin in the background (`ROLE=worker`) | nothing: it publishes no port |
+| `scheduler` | adds the day's jobs at start and then every 24 hours (`ROLE=enqueue`) | nothing |
+
+They live in `compose.history.yaml`, which setup.sh adds to the `COMPOSE_FILE` line in `.env`
+(`compose.yaml:compose.history.yaml`, or `compose.yaml:compose.caddy.yaml:compose.history.yaml`
+with a domain). The database is on an internal network with no way out, and the tunnel or the edge
+never joins it. The scheduler is on that network only: it never reaches the internet. The worker
+also reaches the internet, to call Garmin and to download the search model once (34 MB, kept on
+its own volume, `worker-data`). Its Garmin calls share one budget with yours and run only from
+12:00 to 22:00 in `REPORT_TZ` ([History worker](history-worker.md)). The first full index of a
+long Garmin history takes days, a few days each run.
+
+setup.sh writes these lines to `.env` (mode 600) and never shows a secret:
+
+- `HISTORY_SEARCH=on`;
+- `POSTGRES_PASSWORD`: a new random database password (40 letters and digits). Compose builds the
+  database URL from it for `app`, `worker` and `scheduler`. setup.sh never makes a new one while
+  the line is there, and refuses to run if the database volume exists but `.env` has no password
+  for it: the old data could not be opened. Keep this `.env`;
+- in `full` mode, `HISTORY_TOKEN_KEY` (32 random bytes in base64): the app stores your Garmin login
+  in the database sealed with it, and the worker opens it there;
+- in `full` mode, `PLAN_TOOLS=on`. Plans are previews only: nothing is written to your Garmin
+  calendar. `PLAN_WRITES` stays off; setup.sh never turns it on
+  ([Training plans](training-plan.md)). In `key` mode you get history search only: Garmin's
+  Personal API key does not serve the sources a plan needs.
+
+The worker and the scheduler get only the settings they need, never the owner secret or the
+bearer token. After the first start, in claude.ai choose **Refresh tools list** on the connector.
+`./scripts/setup.sh --check` then also reports the three new containers: whether `db` is healthy,
+the worker's job queue (how many jobs are queued, running, done and failed, read from the
+database; a failed job is a problem) and what the scheduler's last run added.
+
+Run the scheduler once now, for example after a restore: `docker compose exec scheduler /entrypoint.sh`.
+Adding the same jobs twice changes nothing.
+
+To turn it off, run setup.sh again and answer no (or `SETUP_HISTORY=no`). It removes
+`HISTORY_SEARCH`, the plan switches and `compose.history.yaml` from `COMPOSE_FILE`, and stops the
+three services. It keeps the database volume and its `POSTGRES_PASSWORD` (and `HISTORY_TOKEN_KEY`),
+so turning it on again finds your history. To delete the history for good after that:
+`docker volume rm coach-mcp-for-garmin_history-db coach-mcp-for-garmin_worker-data` (the names
+start with your Compose project's name; setup.sh prints the exact command). If you turned
+`PLAN_WRITES` on yourself, setup.sh refuses to turn history off until you delete the plan's
+workouts (`docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup`) and remove
+that line. For the same reason it refuses to switch to `key` mode while `PLAN_WRITES=on` is there:
+run the cleanup in `full` mode first. Every refusal comes before setup.sh writes anything.
+
 ## Backup and restore
 
-The `coach-data` volume holds all the server keeps: the Garmin login (`full` mode) or the key's
-token cache (`key` mode), and the sign-ins.
+The `coach-data` volume holds the Garmin login (`full` mode) or the key's token cache (`key`
+mode), and the sign-ins. With history search on, the `history-db` volume holds the stored history,
+the job queue and the plans.
 
 ```
 ./scripts/setup.sh --backup            # into backups/ in the project folder
@@ -216,7 +287,10 @@ It stops the server for a few seconds, so the sign-in database is copied whole, 
 `coach-data-<date>-<time>.tar.gz` (mode 600) with the server's own image (it pulls no other
 image), and starts the server again. The file holds your Garmin login: keep it as private as
 `.env`. It does not hold `.env` or `tunnel.env`: keep copies of them in your password manager.
-git and the image build both ignore `backups/`.
+git and the image build both ignore `backups/`. With history search on, it also writes
+`history-db-<date>-<time>.dump` (mode 600, the same date and time) with `pg_dump` inside the `db`
+container: one consistent copy, while the server keeps running. In `full` mode the dump holds your
+Garmin login sealed with `HISTORY_TOKEN_KEY`: keep it as private as `.env`.
 
 Restore a backup, on this computer or on a new one where `.env` and `tunnel.env` are in place:
 
@@ -225,7 +299,15 @@ Restore a backup, on this computer or on a new one where `.env` and `tunnel.env`
 ```
 
 It asks first, stops the server, replaces everything on the volume with the backup, and starts
-the server again.
+the server again. With history search on and the matching `history-db-<date>-<time>.dump` next to
+the archive, it restores in this order: first the volume, then the database (it stops `app`,
+`worker` and `scheduler`, checks that the dump is readable, drops the database, creates it again
+and loads the dump in one transaction), then it starts everything. `--restore` with the `.dump`
+file alone restores only the database.
+
+On a new computer: put back `.env` (with the same `POSTGRES_PASSWORD`; the dump does not hold the
+database password) and `tunnel.env`, run `./scripts/setup.sh` once (it builds and starts, which
+creates the empty database), then `./scripts/setup.sh --restore backups/coach-data-<date>-<time>.tar.gz`.
 
 ## Upgrade and roll back
 
@@ -238,7 +320,10 @@ them):
 
 It refuses to run if the checkout has local changes. It makes a backup first, then runs
 `git fetch --tags`, checks out the tag, runs `docker compose up -d --build` and waits until the
-server is healthy. Your settings and the volume stay. At the end it prints the rollback command:
+server is healthy. Your settings and the volumes stay. With history search on, the backup it
+makes first includes the database: a new release may update the database tables when it starts,
+so going back to an older release needs that dump (`./scripts/setup.sh --restore <the dump it
+made>`). At the end it prints the rollback command:
 the same command with the tag you came from, such as `./scripts/setup.sh --upgrade v1.1.1`. If
 the CHANGELOG says a release changed the sign-in database, roll back with the backup too:
 `./scripts/setup.sh --restore <the backup it made>`. A release of this project also updates the
@@ -253,11 +338,13 @@ use the commands in [Upgrade and roll back by hand](#upgrade-and-roll-back-by-ha
 docker compose logs -f app       # the server; Ctrl+C stops following
 docker compose logs tunnel       # the tunnel (choice 1)
 docker compose logs edge         # Caddy and the certificate (choice 2)
+docker compose logs worker       # history search: the job worker
+docker compose logs scheduler    # history search: the daily run
 ```
 
 Remove everything: `docker compose down --volumes --rmi all` deletes the containers, the images
-and the volumes, with the Garmin login or key cache, every sign-in and, for choice 2, the
-certificate. Then run `rm .env tunnel.env`, delete `backups/` if you made backups, and delete the
+and the volumes, with the Garmin login or key cache, every sign-in, the stored history and, for
+choice 2, the certificate. Then run `rm .env tunnel.env`, delete `backups/` if you made backups, and delete the
 tunnel and its DNS record in Cloudflare, or your domain's DNS record
 ([Uninstall and revoke](../README.md#uninstall-and-revoke)). Do this only to remove the server for
 good: a plain `docker compose down` keeps the volumes.
@@ -310,6 +397,18 @@ ACME_EMAIL=you@example.com
 ```
 
 `DOMAIN` is the host name in `PUBLIC_URL`, without `https://`.
+
+History search only (optional): add `:compose.history.yaml` at the end of the `COMPOSE_FILE` line
+(with the tunnel, add the line `COMPOSE_FILE=compose.yaml:compose.history.yaml`), then add
+`HISTORY_SEARCH=on` and, in `full` mode, `PLAN_TOOLS=on`. These commands add the database password
+and, in `full` mode, the token key, and print nothing:
+
+```
+(umask 077; P="$(LC_ALL=C tr -dc A-Za-z0-9 </dev/urandom | head -c 40)"; grep -v '^POSTGRES_PASSWORD=' .env > .env.tmp; printf 'POSTGRES_PASSWORD=%s\n' "$P" >> .env.tmp && mv .env.tmp .env)
+(umask 077; K="$(head -c 32 /dev/urandom | base64)"; grep -v '^HISTORY_TOKEN_KEY=' .env > .env.tmp; printf 'HISTORY_TOKEN_KEY=%s\n' "$K" >> .env.tmp && mv .env.tmp .env)
+```
+
+Never change `POSTGRES_PASSWORD` once the database exists: the volume keeps the first one.
 
 ### Tunnel token by hand
 
@@ -392,6 +491,15 @@ Choice 2. `docker compose logs edge` shows what Caddy did; `./scripts/setup.sh -
   certificate on every start and soon reaches the weekly limit.
 - **The edge does not start** (`address already in use`): another program uses port 80 or 443.
   `sudo ss -ltnp` shows which; stop it, then run `docker compose up -d`.
+- **The edge's config.** The edge runs as root with every capability dropped but binding ports, so
+  it cannot read a file only its owner may read. On a server with a restrictive `umask` (027 from
+  CIS hardening, or 077) a clone leaves `config/edge.Caddyfile` mode 640 or 600, so the edge does
+  not read it directly: on every `docker compose up` the short-lived `edge-config` container (the
+  same Caddy image, no network, one capability: reading that file) copies it into the `edge-config`
+  volume with mode 444, and the edge reads that copy. `docker compose ps -a` lists it as exited
+  (0); after you change `config/edge.Caddyfile`, run `docker compose run --rm edge-config` and then
+  `docker compose restart edge`. `docker compose logs edge-config` shows why a copy failed (1.2.0;
+  before, the edge restarted in a loop with `permission denied`).
 - **Everything works from outside, but not from your own network**: many home routers do not send
   a request for your own public address back inside. Test from another network, for example a phone
   without Wi-Fi.
@@ -409,5 +517,14 @@ survive a stop, a start and a crash. Then it starts choice 2 with `compose.caddy
 edge, using Caddy's own test certificate authority for a test name instead of Let's Encrypt, and
 checks over HTTPS: health, the sign-in end to end, that the edge replaces a `CF-Connecting-IP`,
 `X-Real-IP` or `X-Forwarded-For` the caller sent with the address it saw, and that the edge holds
-none of the server's settings or secrets. It never runs the real tunnel, never asks Let's Encrypt
-for a certificate and never calls Garmin.
+none of the server's settings or secrets. Its Caddyfile is mode 600 and not root's, as a clone under
+`umask 077` leaves it, so the edge comes up only through the `edge-config` copy; port 80's redirect to
+https carries no `Server` banner. Last, in a Compose project of its own, it starts
+`compose.history.yaml` in `full` mode with `PLAN_TOOLS=on` (as setup.sh writes it) and checks: the
+build with the history packages, the sign-in with the history and plan tools in the tool list, that
+the database is healthy, publishes no port and shares no network with the edge, that the worker
+starts and connects to the database, that the scheduler runs at start and once more on demand and
+puts jobs in the queue, the database tables, that
+the worker and the scheduler get none of the app's own settings, that a `down` and `up` keeps the
+data, and that no secret reaches a log. It never runs the real tunnel, never asks Let's Encrypt for
+a certificate and never calls Garmin.

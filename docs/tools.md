@@ -69,7 +69,7 @@ list** the same way, since claude.ai keeps the old descriptions too.
 | `get_personal_record` | Personal records | yes | no |
 | `get_progress_summary_between_dates` | Totals per sport between two dates | yes | no |
 
-With history search on (`HISTORY_SEARCH=on`, Railway only for now), the server also has
+With history search on (`HISTORY_SEARCH=on`, on Railway or on Docker), the server also has
 `find_similar_weeks` (past weeks most like a given week) and `search_history` (stored days and
 weeks that match words, flags or dates), in both modes. They read only your own Postgres and
 never call Garmin. They are not in `config/enabled-tools.txt`: the switch adds them, and
@@ -77,9 +77,24 @@ never call Garmin. They are not in `config/enabled-tools.txt`: the switch adds t
 [History search](history-search.md).
 
 With training plans on as well (`PLAN_TOOLS=on`, full mode only), the server also has `plan_assess`
-(is a race goal realistic, for the plan the same arguments would build, B races and the dates you cannot run
-(`blocked_dates`) included), `plan_preview` (the whole plan to race day, stored as a draft) and `plan_get`
-(the stored draft, without Garmin). They only read: nothing is written to Garmin unless plan writes are
+(is a running race goal realistic: a 5K, 10K, half, marathon or custom distance from 3 km to the marathon
+(`race_distance`, `distance_km`), for the plan the same arguments would build, B races and the dates you cannot run
+(`blocked_dates`) included; or a bike race, `sport` `bike` with `distance_km` from 20 to 400, answered per sport
+with the ride minutes and the FTP; or a swim race of 0.4 to 10 km in a pool or open water, `sport` `swim` with
+`distance_km`, `swim_days`, `long_swim_day`, `swim_quality`, `max_long_swim_m`, `swim_threshold` per 100 m and
+`pool_length` 25m, 50m or 25yd), `plan_preview` (the whole plan to race day, stored as a draft; for a bike race
+timed rides with % FTP or heart-rate zone targets, with `bike_days`, `long_ride_day`, `bike_quality`,
+`max_long_ride_min` and `plan_sports`; for a swim race pool sets in the pool's unit; B races of any kind,
+`tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`, `run`, `bike` or `swim`, planned around by the sports they
+share hard-day spacing with; `overrides` for every sport, a bike plan's caps in `minutes` and a swim plan's in
+`m`, with an optional `sport`; a triathlon (`sport` `tri` with `tri_preset` or `legs`) or a race with several
+`plan_sports` takes B races, overrides and what-if variants too: each override goes to its sport's sessions,
+the sport read from `sport`, else the key, the unit or the day, and `rest` without a sport rests every sport that
+day; a new preview of a stored plan, `plan_id` with no `overrides`, keeps the stored version's edits, refusing
+with `carried` the ones that no longer fit, while given `overrides` replace them and `overrides.dropped` lists
+the ones left out; at most 20 edits a call, and a plan with edits answers no what-if variants, `what_if_skipped`) and `plan_get`
+(the stored plan, without Garmin: the one with `plan_id`, else the active plan, else the draft previewed
+most recently). They only read: nothing is written to Garmin unless plan writes are
 on too (below). Like the history tools they are not in `config/enabled-tools.txt`.
 [Training plans](training-plan.md).
 
@@ -95,6 +110,11 @@ change Garmin data, annotated as writes (`readOnlyHint` false), so a client can 
 - `plan_cancel` (destructive): without a token, shows which future workouts of the plan it would delete and
   gives a cancel token; with the token, deletes them. Today's and past workouts, workouts linked to an activity
   and any workout the server did not write (a coach's, another app's) are kept.
+
+For a multisport plan (1.2.0), `plan_commit`, `plan_apply_changes` and `plan_cancel` handle runs, rides, swims and
+brick runs the same way. A day with two sessions is written swim first, then ride, then brick run. Only the sports
+the plan schedules (`plan_sports`) are written. Another app's workout blocks a session only when it is the same
+sport.
 
 Both run only for a sign-in where you ticked "Also allow this app to change my Garmin calendar" on the consent
 page (the `plan:write` scope; older sign-ins keep read access), never for the static bearer token. Where the
@@ -118,9 +138,13 @@ conversation. With `PLAN_WRITES=on`, `plan_commit` also starts a plan.
 
 The same switch adds `plan_review_week`, the weekly review: it reads the week from Garmin and the plan database
 and proposes changes for the next week by fixed rules that only hold or reduce load, each with a reason and
-its evidence. It is annotated read-only: it stores its proposals in the app's own database only, the same
+its evidence. Every sport the plan schedules is reviewed in its own unit: runs in km, rides in minutes (indoor
+and virtual rides count), swims in metres (pool and open water); a plan with rides or swims answers `sports`
+and `metrics.by_sport`, and each change names its `sport`
+([in every sport](training-plan.md#weekly-review-and-what-if-in-every-sport)). It is annotated read-only: it stores its proposals in the app's own database only, the same
 bookkeeping as the links. A proposal changes nothing until you approve it: `plan_preview` with
-`accept_changes` patches the stored plan version with them, and with `PLAN_WRITES=on` too `plan_apply_changes`
+`accept_changes` patches the stored plan version with them into a proposed version that `plan_activate` starts
+once you agree (a second accept before that builds on the first: `changes.carried`), and with `PLAN_WRITES=on` too `plan_apply_changes`
 (destructive, idempotent; the `plan:write` scope, as `plan_commit`) writes that version's workouts with the
 review's apply token. [Training plans: weekly review](training-plan.md#weekly-review).
 

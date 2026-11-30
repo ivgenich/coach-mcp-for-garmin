@@ -10,8 +10,9 @@ Stage 1 stores previews: a plan (draft) and its versions (rules version, inputs,
 content hash). A preview with the same content as the plan's current version stores nothing new. A preview of
 an active plan (save_preview(..., adopt=False)) is stored as a proposed version: current_version stays, so
 tracking and the reports follow the version the user agreed to, until adopt_version (plan_activate "start", a
-commit token for that version) or an accepted review change (adopt=True) makes a version current. get_plan
-gives latest_version beside current_version. The tables
+commit token for that version, or plan_apply_changes' apply token) makes a version current. Since 1.2.0 a
+plan_preview(accept_changes) version is a proposal like any other preview of the active plan (security review
+B-2): no plan tool passes adopt=True for an active plan. get_plan gives latest_version beside current_version. The tables
 for Garmin writes, tokens, feedback and changes exist (migration 003). Stage 3 (PLAN_TRACKING=on, plan_tracking)
 stores each tracked session's link in plan_workouts (a `local` row when Garmin has no workout for it; a later
 Garmin write takes the row over through put_workout and keeps its link) and log_feedback's numbers in
@@ -46,7 +47,7 @@ import logging
 import re
 import secrets
 import threading
-from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Protocol, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Protocol, Set, Tuple
 
 LOG = logging.getLogger("garmin_ext.plans")
 
@@ -179,7 +180,9 @@ LINK_STATUSES = ("done", "done_early", "done_late", "partial", "partial_early", 
                  "missed")
 # log_feedback's fixed pain locations: no free text is stored.
 PAIN_LOCATIONS = ("none", "foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad", "hip",
-                  "glute", "lower_back", "other")
+                  "glute", "lower_back", "other",
+                  # v4 (1.2.0): where a ride or a swim hurts
+                  "shoulder", "neck", "elbow", "wrist", "upper_back")
 
 
 def _small_int(value: Any, low: int, high: int, name: str) -> int:
@@ -281,7 +284,9 @@ def check_feedback(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> Tuple
 CHANGE_ID_RE = re.compile(r"c[0-9a-f]{16}", re.ASCII)
 CHANGE_STATUSES = ("proposed", "approved", "applied")
 CHANGE_KINDS = ("repeat_volume", "early_deload", "long_run_km", "easy_band", "cut_week", "threshold_retest",
-                "hold_progression", "drop_quality", "cap_after_missed_week", "easy_today", "pain_advice")
+                "hold_progression", "drop_quality", "cap_after_missed_week", "easy_today", "pain_advice",
+                # v4 step E: rule A3 for a ride (minutes) and a swim (metres)
+                "long_ride_min", "long_swim_m")
 MAX_CHANGE_JSON_BYTES = 8_000
 MAX_CHANGES = 40
 _REASON_RE = re.compile(r"[ -~]{1,400}", re.ASCII)
@@ -378,10 +383,63 @@ TOKEN_FIRST_USE = dt.timedelta(minutes=30)
 TOKEN_RESUME = dt.timedelta(hours=24)
 # A session key is the day the plan placed the session and its slot (plan_engine.session_key): it does not move
 # when the plan is rebuilt on a later day. A retired row (replaced by a new workout) keeps "~<hash8>[-<n>]" after it.
-SESSION_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b)", re.ASCII)
-WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b)(~[0-9a-f]{8}(-[1-9][0-9]{0,2})?)?", re.ASCII)
+# The slots are plan_sports.SESSION_SLOTS (1.2.0 adds bike, swim and brick; the sport is read from the key, so the
+# stored rows need no migration).
+SESSION_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
+WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)(~[0-9a-f]{8}(-[1-9][0-9]{0,2})?)?", re.ASCII)
 ROLE_RE = re.compile(r"[a-z_]{1,16}", re.ASCII)
 MAX_GARMIN_ID = 10 ** 19 - 1
+
+# --- sessions per day (v4, 1.2.0) ------------------------------------------------------------------------------
+# A day of a plan holds at most one session per key slot, at most one run (slots "run" and "brick" together: the
+# run of a brick is the day's run) and at most MAX_SESSIONS_PER_DAY sessions. check_day_sessions holds every
+# version body to that before it is stored (save_preview) and every plan to it before its writes (plan_writes.
+# commit_ops). It counts only sessions with a session key (SESSION_KEY_RE), by the day in the key (the day the plan
+# placed the session): a moved session keeps its key, and a rebuilt plan may keep a moved session next to a fresh
+# one on one date (tracking matches both), so the session's "date" is not what is counted. The engine's own
+# invariants (one_run_per_day, max_sessions_per_day) judge the planned dates.
+MAX_SESSIONS_PER_DAY = 2
+RUN_SLOTS = ("run", "brick")
+
+
+def _body_sessions(body: Any) -> Iterator[Mapping[str, Any]]:
+    weeks = body.get("weeks") if isinstance(body, Mapping) else None
+    for w in weeks if isinstance(weeks, list) else []:
+        sessions = w.get("sessions") if isinstance(w, Mapping) else None
+        for s in sessions if isinstance(sessions, list) else []:
+            if isinstance(s, Mapping):
+                yield s
+
+
+def day_session_problems(body: Any) -> List[str]:
+    """What breaks the sessions-per-day rule in a plan body (fixed texts with the day, no other value): [] when
+    every day holds at most one session per slot, at most one run (-run and -brick) and at most two sessions."""
+    by_day: Dict[str, List[str]] = {}
+    keys: Set[str] = set()
+    problems: List[str] = []
+    for s in _body_sessions(body):
+        key = s.get("key")
+        if not isinstance(key, str) or not SESSION_KEY_RE.fullmatch(key):
+            continue
+        day = f"{key[:4]}-{key[4:6]}-{key[6:8]}"
+        if key in keys:   # one session per slot a day: a key is its day and its slot
+            problems.append(f"{day}: a session key appears twice")
+            continue
+        keys.add(key)
+        by_day.setdefault(day, []).append(key[9:])
+    for day, slots in sorted(by_day.items()):
+        if sum(1 for slot in slots if slot in RUN_SLOTS) > 1:
+            problems.append(f"{day}: more than one run (a brick run counts as the day's run)")
+        if len(slots) > MAX_SESSIONS_PER_DAY:
+            problems.append(f"{day}: more than {MAX_SESSIONS_PER_DAY} sessions")
+    return problems
+
+
+def check_day_sessions(body: Any) -> None:
+    """ValueError with a plain text when day_session_problems finds anything (the first problem)."""
+    problems = day_session_problems(body)
+    if problems:
+        raise ValueError(f"plans: a day holds too many sessions ({problems[0]})")
 
 # --- old session keys (before the date keys): migration 004 and MemoryPlanStore.upgrade_keys ------------------
 # Plans stored before session keys were dates have keys numbered by week ("w03-long", "w00-e1", "w05-race",
@@ -585,6 +643,7 @@ class MemoryPlanStore:
         fp = _fp(account_fp)
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
         inputs, body = _json(inputs, "inputs"), _json(body, "body")
+        check_day_sessions(body)
         now = self._clock()
         with self._lock:
             if plan_id is None:
@@ -1045,6 +1104,7 @@ class PgPlanStore:
         fp = _fp(account_fp)
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
         inputs, body = _json(inputs, "inputs"), _json(body, "body")
+        check_day_sessions(body)
         with self.transaction() as c:
             status = "draft"
             if plan_id is None:

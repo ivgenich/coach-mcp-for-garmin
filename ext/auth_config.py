@@ -63,6 +63,27 @@ EVICT_IDLE_DAYS = 7               # eviction tier 2: idle this long
 OWNER_SECRET_MIN, OWNER_SECRET_MAX = 32, 256
 OWNER_SECRET_MIN_DISTINCT = 12
 STATIC_BEARER_RE = re.compile(r"[A-Za-z0-9._~-]{32,512}")
+# A hand-picked MCP_BEARER_TOKEN such as "a" * 32 or "password" * 4 skips the owner-secret page:
+# refuse one with few different characters. 10, not the owner secret's 12: a 64-digit hex token
+# (`openssl rand -hex 32`, deploy.sh --rotate-token) has at most 16 and has fewer than 10 about
+# once in 10^12, while 12 would refuse about 1.6 in 10^7 and 16 about one in four. A shorter token
+# needs 7 (STATIC_BEARER_MIN_DISTINCT_SHORT, under 64 characters): 32 hex digits (`openssl rand -hex
+# 16`) have fewer than 10 different once in 10^4 (9.5 x 10^-5, verifier of final6 F3: a generated
+# token refused, and a flaky test), fewer than 7 about twice in 10^10; bearer_pieces below is what
+# refuses a hand-picked token of 7-9 different characters.
+STATIC_BEARER_MIN_DISTINCT = 10
+STATIC_BEARER_MIN_DISTINCT_SHORT = 7
+STATIC_BEARER_LONG = 64   # from this length the token needs STATIC_BEARER_MIN_DISTINCT
+# Different characters alone pass "0123456789" * 4 or "passwordpassword" + "password12345678" (security
+# review N-3). bearer_pieces() also counts a run (aaa, abc, 321), a stretch already seen earlier in the token
+# (passwordpassword) and a common password word as one piece each, case ignored: at least 16 pieces. A random
+# token loses almost nothing to that: 64 hex digits keep about 62 pieces (none under 49 in 10^5 draws), 43
+# token_urlsafe characters about 42, and even 32 hex digits (`openssl rand -hex 16`) about 31 (none under 21
+# in 2 x 10^5), so a generated token is never refused; "Az09._~-bc" * 4 has 11, "0123456789" * 4 has 2.
+STATIC_BEARER_MIN_PIECES = 16
+WEAK_WORDS = ("password", "passw0rd", "secret", "token", "bearer", "admin", "login", "letmein", "welcome",
+              "changeme", "qwerty", "asdf", "zxcv", "iloveyou", "monkey", "dragon", "master", "garmin", "coach",
+              "test")
 MAX_REDIRECT_LEN = 512
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")   # as urlsplit().hostname spells them
@@ -80,7 +101,10 @@ ERR_A4 = ("OWNER_SECRET is not set: on Railway ./scripts/deploy.sh generates one
 ERR_A5 = "OWNER_SECRET must be 32 to 256 printable ASCII characters, with no space at the start or end"
 ERR_A6 = "OWNER_SECRET is too simple: use at least 12 different characters"
 ERR_A7 = "OWNER_SECRET must not be the same as MCP_BEARER_TOKEN"
-ERR_A8 = "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -"
+ERR_A8 = ("MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
+          "at least 7 of them different (10 from 64 characters), and not built from repeats, runs such as "
+          "abc or 123, or common "
+          "words: generate it, e.g. openssl rand -hex 32")
 ERR_A9 = "AUTH_DB must be an absolute file path, e.g. /data/auth.sqlite"
 ERR_A10 = "ALLOWED_REDIRECT_URIS: entry {n} must be an https:// URL with a host and no fragment or user info"
 ERR_A11 = "ALLOWED_REDIRECT_URIS: at most 10 entries"
@@ -275,6 +299,48 @@ def _redirect_ok(uri: str) -> bool:
     return parts.scheme == "https" and bool(hostname) and "@" not in parts.netloc and port != 0
 
 
+def bearer_pieces(token: str) -> int:
+    """How many pieces the token falls into when, case ignored, a run of 3+ characters that step by the same
+    -1, 0 or +1 (aaa, abc, 987), a stretch of 3+ characters that already occurs earlier in the token (overlap
+    allowed: "abab" + "abab" is "ab", then one repeat) and a WEAK_WORDS word each count as one piece, longest
+    first; every other character is a piece of its own. Pure, linear in the pieces times the token's length."""
+    t = token.lower()
+    n, i, pieces = len(t), 0, 0
+    while i < n:
+        best = 1
+        if i + 2 < n:
+            step = ord(t[i + 1]) - ord(t[i])
+            if -1 <= step <= 1:
+                j = i + 1
+                while j + 1 < n and ord(t[j + 1]) - ord(t[j]) == step:
+                    j += 1
+                best = max(best, j - i + 1)
+        for start in range(i):
+            k = 0
+            while i + k < n and t[start + k] == t[i + k]:
+                k += 1
+            best = max(best, k)
+        for word in WEAK_WORDS:
+            if t.startswith(word, i):
+                best = max(best, len(word))
+        i += best if best >= 3 else 1
+        pieces += 1
+    return pieces
+
+
+def bearer_min_distinct(token: str) -> int:
+    """The different characters a token of this length needs (STATIC_BEARER_MIN_DISTINCT from
+    STATIC_BEARER_LONG characters, else STATIC_BEARER_MIN_DISTINCT_SHORT)."""
+    return STATIC_BEARER_MIN_DISTINCT if len(token) >= STATIC_BEARER_LONG else STATIC_BEARER_MIN_DISTINCT_SHORT
+
+
+def static_bearer_ok(token: str) -> bool:
+    """A8: the alphabet and length, bearer_min_distinct different characters, STATIC_BEARER_MIN_PIECES pieces
+    (bearer_pieces)."""
+    return (STATIC_BEARER_RE.fullmatch(token) is not None and len(set(token)) >= bearer_min_distinct(token)
+            and bearer_pieces(token) >= STATIC_BEARER_MIN_PIECES)
+
+
 def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig], List[str]]:
     """Pure: no file system, no network, never raises for a bad value. (config, []) or (None, errors).
 
@@ -300,7 +366,7 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     secret = _set(environ, "OWNER_SECRET")
     secret_errors = _owner_secret_errors(secret)
     static = _set(environ, "MCP_BEARER_TOKEN") or None   # an empty value counts as unset
-    static_ok = static is None or STATIC_BEARER_RE.fullmatch(static) is not None
+    static_ok = static is None or static_bearer_ok(static)
     errors += secret_errors
     if not secret_errors and static is not None and static_ok:
         # Both are printable ASCII here, so compare_digest takes them as str.

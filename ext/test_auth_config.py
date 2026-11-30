@@ -273,7 +273,9 @@ class OwnerSecret(unittest.TestCase):
         secret = fake_secret()
         self.assertEqual(self.errors(secret, MCP_BEARER_TOKEN=secret), [ERR_A7])
         # Checked only when both values are valid on their own.
-        self.assertEqual(self.errors("ab" * 16, MCP_BEARER_TOKEN="ab" * 16), [ERR_A6])
+        # 10 different characters: a valid bearer, a too simple owner secret.
+        ten = "q7xk2m9wz4zw7q4kx92mk9mzq2w74xm4z9xq7k2w"
+        self.assertEqual(self.errors(ten, MCP_BEARER_TOKEN=ten), [ERR_A6])
         spaced = "a b c d e f g h i j k l m n o p q"   # a valid owner secret, not a valid bearer
         self.assertEqual(self.errors(spaced, MCP_BEARER_TOKEN=spaced), [ERR_A8])
 
@@ -289,9 +291,65 @@ class StaticBearer(unittest.TestCase):
                 self.assertEqual(self.errors(token), [ERR_A8])
 
     def test_valid(self):
-        for token in ("a" * 32, "a" * 512, "Az09._~-" * 5, secrets.token_urlsafe(32)):
+        for token in ("q7xk2m9wz4zw7q4kx92mk9mzq2w74xm4z9xq7k2w", "Kq3vZ8pW1xLr7NdY0sHf4cJm9bTg6uEa.~_-",
+                      ("Kq3vZ8pW1xLr7NdY0sHf4cJm9bTg6uEaQ2wR5yI-" + secrets.token_urlsafe(384))[:512],
+                      secrets.token_urlsafe(32), secrets.token_hex(32), secrets.token_hex(16)):
             with self.subTest(length=len(token)):
                 self.assertEqual(self.errors(token), [])
+
+    def test_a8_too_few_different_characters(self):
+        # Hand-picked tokens that skip the owner-secret page: refused like a too-simple owner secret.
+        for token in ("a" * 32, "a" * 512, "password" * 4, "0" * 31 + "1", "Az09._~-" * 5, "abcdefghi" * 4):
+            with self.subTest(token=token[:12]):
+                self.assertEqual(self.errors(token), [ERR_A8])
+        self.assertEqual((ac.STATIC_BEARER_MIN_DISTINCT, ac.STATIC_BEARER_MIN_DISTINCT_SHORT), (10, 7))
+        self.assertIn("at least 7 of them different (10 from 64 characters)", ERR_A8)
+        for token in ("abcdef" * 6, "a1b2c3" * 11):   # 6 different characters, short and long
+            with self.subTest(token=token[:12]):
+                self.assertEqual(self.errors(token), [ERR_A8])
+
+    def test_a_short_generated_token_with_few_different_characters_passes(self):
+        # Verifier of final6 (F3): 32 hex digits (`openssl rand -hex 16`) have fewer than 10 different characters
+        # about once in 10^4 (9.5 x 10^-5), so a generated token was refused about once in 10^4 and the test that
+        # draws 500 of them failed about 1 run in 21. This one came from secrets.token_hex(16): 9 different.
+        token = "c4f243f244c355c4f22452122c501904"
+        self.assertEqual(len(set(token)), 9)
+        self.assertGreaterEqual(ac.bearer_pieces(token), ac.STATIC_BEARER_MIN_PIECES)
+        self.assertEqual(self.errors(token), [])
+        # from 64 characters the floor stays 10: a 64-character token of 9 different characters is refused
+        self.assertEqual(self.errors((token * 2)[:64]), [ERR_A8])
+
+    def test_a8_repeats_runs_and_common_words(self):
+        # Security review N-3: 10 different characters, yet trivially guessable. Runs (abc, 987, aaa), a stretch
+        # repeated from earlier in the token and a common password word count as one piece each, case ignored.
+        for token in ("0123456789" * 4, "passwordpasswordpassword12345678", "a" * 31 + "bcdefghij",
+                      "abcdefghij" * 4, "0123456789" * 51 + "ab", "Az09._~-bc" * 4, "PasswordPassword2026Password2026",
+                      "abcdefghijklmnopqrstuvwxyz012345", "zyxwvutsrqponmlkjihgfedcba987654",
+                      "qwertyQWERTYasdfASDFzxcvZXCV1234567890", "TokenSecretAdminLogin-garmin-coach-test"):
+            with self.subTest(token=token[:12]):
+                self.assertGreaterEqual(len(set(token)), ac.STATIC_BEARER_MIN_DISTINCT)
+                self.assertLess(ac.bearer_pieces(token), ac.STATIC_BEARER_MIN_PIECES)
+                self.assertEqual(self.errors(token), [ERR_A8])
+        self.assertIn("not built from repeats, runs such as abc or 123, or common words", ERR_A8)
+
+    def test_bearer_pieces(self):
+        self.assertEqual(ac.bearer_pieces("abc"), 1)
+        self.assertEqual(ac.bearer_pieces("ab"), 2)            # a run needs 3 characters
+        self.assertEqual(ac.bearer_pieces("abab" * 2), 3)      # a, b, then "ababab" repeats from the start
+        self.assertEqual(ac.bearer_pieces("x9PASSWORDq"), 4)   # case ignored
+        self.assertEqual(ac.bearer_pieces("k2q8"), 4)
+
+    def test_generated_urlsafe_and_short_hex_tokens_pass(self):
+        for _ in range(500):
+            for token in (secrets.token_urlsafe(32), secrets.token_hex(16)):
+                self.assertEqual(self.errors(token), [], ac.bearer_pieces(token))
+
+    def test_generated_hex_tokens_pass(self):
+        # deploy.sh --rotate-token and the docs use `openssl rand -hex 32`: 64 hex digits, at most 16
+        # different. Fewer than 10 happens about once in 10^12, so a rotation never stops the server.
+        for _ in range(2000):
+            token = secrets.token_hex(32)
+            self.assertEqual(self.errors(token), [], len(set(token)))
 
 
 class AuthDb(unittest.TestCase):

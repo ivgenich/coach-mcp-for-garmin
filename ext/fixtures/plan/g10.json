@@ -1,0 +1,2069 @@
+{
+ "name": "G10",
+ "note": "Rules v4 step B: a fictional cyclist with no FTP (cycling heart-rate zones, threshold 158 bpm), 100 km in 3:45, about 4 h a week, no recorded training load (the load cap only reported).",
+ "plan": {
+  "acwr": {
+   "b_races": [],
+   "cap_max": null,
+   "checks": [],
+   "cuts": [],
+   "days_over": 0,
+   "enforced": false,
+   "held": [],
+   "load_per_min": {},
+   "planned_max": null,
+   "reason": "no recorded activity with a Garmin training load, so planned sessions have no load",
+   "rules": {
+    "acute_days": 7,
+    "b_race_minutes": {
+     "run": 120,
+     "tri_full": 750,
+     "tri_half": 330
+    },
+    "check_days_ago": [
+     0,
+     14,
+     28
+    ],
+    "chronic_days": 28,
+    "cut_step": 0.05,
+    "marginal_band": 0.02,
+    "max": 1.3,
+    "min_checks": 2,
+    "min_keep_of_target": 0.6,
+    "track_tolerance": 0.15
+   }
+  },
+  "assumptions": [
+   {
+    "detail": "the race takes about 3:45:00 (the goal time)",
+    "id": "event_duration",
+    "minutes": 225
+   }
+  ],
+  "b_races": [],
+  "content_hash": "100b63da91c390d28047090da1c4bf9893070b3993cdfd9a5e877823794df67c",
+  "feasibility": {
+   "checks": [
+    {
+     "id": "weeks",
+     "level": "fail",
+     "limit": 6,
+     "ok": true,
+     "value": 16
+    },
+    {
+     "id": "base_min",
+     "level": "warn",
+     "limit": 120,
+     "ok": true,
+     "value": 242
+    },
+    {
+     "id": "long_ride_min",
+     "level": "warn",
+     "limit": 135,
+     "ok": true,
+     "value": 225
+    },
+    {
+     "id": "peak_min",
+     "level": "warn",
+     "limit": 338,
+     "ok": true,
+     "value": 420
+    }
+   ],
+   "corrected_goal": null,
+   "corrected_goal_s": null,
+   "missing": [],
+   "verdict": "feasible"
+  },
+  "inputs": {
+   "b_races": [],
+   "bike_days": [
+    "tue",
+    "thu",
+    "sat",
+    "sun"
+   ],
+   "bike_quality": 1,
+   "blocked_dates": [],
+   "distance_m": 100000.0,
+   "goal_time_s": 13500,
+   "long_run_day": "sun",
+   "long_share": 0.5,
+   "max_long_km": 32.0,
+   "overrides": [],
+   "plan_sports": [
+    "bike"
+   ],
+   "quality_per_week": 2,
+   "race_date": "2028-03-18",
+   "race_distance": "custom",
+   "rest_days": [
+    "mon",
+    "fri"
+   ],
+   "run_days": [
+    "tue",
+    "wed",
+    "thu",
+    "sat",
+    "sun"
+   ],
+   "sport": "bike"
+  },
+  "invariants": {
+   "checked": [
+    "growth_cap",
+    "deload_cadence",
+    "deload_depth",
+    "deload_lower",
+    "long_cap",
+    "long_step",
+    "peak_long_timing",
+    "easy_share",
+    "peak_ceiling",
+    "no_adjacent_hard",
+    "bands_match_roles",
+    "a_taper",
+    "last_quality",
+    "rest_days",
+    "one_session_per_sport_per_day",
+    "max_sessions_per_day",
+    "slot_matches_sport",
+    "calendar_counted",
+    "long_said"
+   ],
+   "failed": [],
+   "held": [],
+   "not_enforced": [
+    {
+     "detail": "not enforced: no recorded activity with a Garmin training load, so planned sessions have no load",
+     "id": "acwr_cap"
+    }
+   ],
+   "ok": true
+  },
+  "kind": "training_plan",
+  "missing": [
+   "ftp",
+   "training_load"
+  ],
+  "overrides": {
+   "applied": [],
+   "refused": []
+  },
+  "race": {
+   "date": "2028-03-18",
+   "distance": "custom",
+   "distance_km": 100.0,
+   "event_minutes": 225,
+   "goal_time": "3:45:00",
+   "sport": "bike"
+  },
+  "rules_version": 4,
+  "start": {
+   "bike_min0": 242,
+   "ftp_w": null,
+   "longest_ride_8w_min": 150,
+   "targets": "hr"
+  },
+  "summary": {
+   "peak_km": null,
+   "peak_long_km": null,
+   "peak_long_min": 225.0,
+   "peak_min": 420.0,
+   "weeks": 16.0
+  },
+  "warnings": [
+   {
+    "dates": [],
+    "detail": "no cycling FTP from Garmin: the rides target the watch's cycling heart-rate zones",
+    "id": "bike_targets_hr"
+   },
+   {
+    "dates": [
+     "2028-01-31"
+    ],
+    "detail": "weekly ride time held at 422 min, the larger of 1.3 x the biggest week of the last 8 (264 min) and the start 242 min + 180 min; deloads still apply",
+    "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2028-01-10",
+     "2028-01-24",
+     "2028-01-31",
+     "2028-02-07",
+     "2028-02-21",
+     "2028-02-28"
+    ],
+    "detail": "the long ride holds at 225 min in 6 normal weeks in a row (weeks 7 to 14): its share of weeks whose ride time grows too little for the next step",
+    "id": "long_held"
+   },
+   {
+    "dates": [],
+    "detail": "no recorded activity with a Garmin training load, so planned sessions have no load",
+    "id": "acwr_not_enforced"
+   }
+  ],
+  "weeks": [
+   {
+    "end": "2027-11-28",
+    "kind": "week0",
+    "long_km": null,
+    "phase": "base",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2027-11-25",
+      "hard_or_long": false,
+      "key": "20271125-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-11-27",
+      "hard_or_long": false,
+      "key": "20271127-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     },
+     {
+      "date": "2027-11-28",
+      "hard_or_long": false,
+      "key": "20271128-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": null,
+      "planned_min": 180,
+      "target_min": 180
+     }
+    },
+    "start": "2027-11-22",
+    "target_km": 0.0,
+    "week": 0
+   },
+   {
+    "end": "2027-12-05",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "base",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2027-11-30",
+      "hard_or_long": true,
+      "key": "20271130-bike",
+      "km": null,
+      "minutes": 59,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (12 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-02",
+      "hard_or_long": false,
+      "key": "20271202-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-04",
+      "hard_or_long": true,
+      "key": "20271204-bike",
+      "km": null,
+      "minutes": 155,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 9300,
+        "type": "interval"
+       }
+      ],
+      "structure": "155 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 155,
+      "planned_min": 259,
+      "target_min": 261
+     }
+    },
+    "start": "2027-11-29",
+    "target_km": 0.0,
+    "week": 1
+   },
+   {
+    "end": "2027-12-12",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "base",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2027-12-07",
+      "hard_or_long": true,
+      "key": "20271207-bike",
+      "km": null,
+      "minutes": 59,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (12 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-09",
+      "hard_or_long": false,
+      "key": "20271209-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-11",
+      "hard_or_long": true,
+      "key": "20271211-bike",
+      "km": null,
+      "minutes": 165,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 9900,
+        "type": "interval"
+       }
+      ],
+      "structure": "165 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 165,
+      "planned_min": 279,
+      "target_min": 282
+     }
+    },
+    "start": "2027-12-06",
+    "target_km": 0.0,
+    "week": 2
+   },
+   {
+    "end": "2027-12-19",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "base",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2027-12-14",
+      "hard_or_long": true,
+      "key": "20271214-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (16 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-16",
+      "hard_or_long": false,
+      "key": "20271216-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-18",
+      "hard_or_long": true,
+      "key": "20271218-bike",
+      "km": null,
+      "minutes": 180,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 10800,
+        "type": "interval"
+       }
+      ],
+      "structure": "180 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 180,
+      "planned_min": 302,
+      "target_min": 304
+     }
+    },
+    "start": "2027-12-13",
+    "target_km": 0.0,
+    "week": 3
+   },
+   {
+    "end": "2027-12-26",
+    "kind": "deload",
+    "long_km": null,
+    "phase": "base",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2027-12-21",
+      "hard_or_long": true,
+      "key": "20271221-bike",
+      "km": null,
+      "minutes": 59,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (12 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-23",
+      "hard_or_long": false,
+      "key": "20271223-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2027-12-25",
+      "hard_or_long": true,
+      "key": "20271225-bike",
+      "km": null,
+      "minutes": 130,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 7800,
+        "type": "interval"
+       }
+      ],
+      "structure": "130 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 130,
+      "planned_min": 234,
+      "target_min": 237
+     }
+    },
+    "start": "2027-12-20",
+    "target_km": 0.0,
+    "week": 4
+   },
+   {
+    "end": "2028-01-02",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "base",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2027-12-28",
+      "hard_or_long": true,
+      "key": "20271228-bike",
+      "km": null,
+      "minutes": 76,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 3 x (12 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2027-12-30",
+      "hard_or_long": false,
+      "key": "20271230-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-01",
+      "hard_or_long": true,
+      "key": "20280101-bike",
+      "km": null,
+      "minutes": 195,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 11700,
+        "type": "interval"
+       }
+      ],
+      "structure": "195 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 195,
+      "planned_min": 326,
+      "target_min": 329
+     }
+    },
+    "start": "2027-12-27",
+    "target_km": 0.0,
+    "week": 5
+   },
+   {
+    "end": "2028-01-09",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "build",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-01-04",
+      "hard_or_long": true,
+      "key": "20280104-bike",
+      "km": null,
+      "minutes": 76,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 3 x (12 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-06",
+      "hard_or_long": false,
+      "key": "20280106-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-08",
+      "hard_or_long": true,
+      "key": "20280108-bike",
+      "km": null,
+      "minutes": 210,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 12600,
+        "type": "interval"
+       }
+      ],
+      "structure": "210 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 210,
+      "planned_min": 351,
+      "target_min": 355
+     }
+    },
+    "start": "2028-01-03",
+    "target_km": 0.0,
+    "week": 6
+   },
+   {
+    "end": "2028-01-16",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "build",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-01-11",
+      "hard_or_long": true,
+      "key": "20280111-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "threshold",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 4,
+          "time_s": 900,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (15 min threshold at HR zone 4, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 4",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-13",
+      "hard_or_long": false,
+      "key": "20280113-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-15",
+      "hard_or_long": true,
+      "key": "20280115-bike",
+      "km": null,
+      "minutes": 225,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 13500,
+        "type": "interval"
+       }
+      ],
+      "structure": "225 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-01-16",
+      "hard_or_long": false,
+      "key": "20280116-bike",
+      "km": null,
+      "minutes": 45,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 2700,
+        "type": "interval"
+       }
+      ],
+      "structure": "45 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 225,
+      "planned_min": 380,
+      "target_min": 383
+     }
+    },
+    "start": "2028-01-10",
+    "target_km": 0.0,
+    "week": 7
+   },
+   {
+    "end": "2028-01-23",
+    "kind": "deload",
+    "long_km": null,
+    "phase": "build",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-01-18",
+      "hard_or_long": true,
+      "key": "20280118-bike",
+      "km": null,
+      "minutes": 67,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 960,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (16 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-20",
+      "hard_or_long": false,
+      "key": "20280120-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3300,
+        "type": "interval"
+       }
+      ],
+      "structure": "55 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-22",
+      "hard_or_long": true,
+      "key": "20280122-bike",
+      "km": null,
+      "minutes": 175,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 10500,
+        "type": "interval"
+       }
+      ],
+      "structure": "175 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 175,
+      "planned_min": 297,
+      "target_min": 299
+     }
+    },
+    "start": "2028-01-17",
+    "target_km": 0.0,
+    "week": 8
+   },
+   {
+    "end": "2028-01-30",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "build",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-01-25",
+      "hard_or_long": true,
+      "key": "20280125-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "threshold",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 4,
+          "time_s": 900,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (15 min threshold at HR zone 4, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 4",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-01-27",
+      "hard_or_long": false,
+      "key": "20280127-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-01-29",
+      "hard_or_long": true,
+      "key": "20280129-bike",
+      "km": null,
+      "minutes": 225,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 13500,
+        "type": "interval"
+       }
+      ],
+      "structure": "225 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-01-30",
+      "hard_or_long": false,
+      "key": "20280130-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 225,
+      "planned_min": 410,
+      "target_min": 414
+     }
+    },
+    "start": "2028-01-24",
+    "target_km": 0.0,
+    "week": 9
+   },
+   {
+    "end": "2028-02-06",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "build",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-02-01",
+      "hard_or_long": true,
+      "key": "20280201-bike",
+      "km": null,
+      "minutes": 75,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 1200,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (20 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-03",
+      "hard_or_long": false,
+      "key": "20280203-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-05",
+      "hard_or_long": true,
+      "key": "20280205-bike",
+      "km": null,
+      "minutes": 225,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 13500,
+        "type": "interval"
+       }
+      ],
+      "structure": "225 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-02-06",
+      "hard_or_long": false,
+      "key": "20280206-bike",
+      "km": null,
+      "minutes": 60,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3600,
+        "type": "interval"
+       }
+      ],
+      "structure": "60 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 225,
+      "planned_min": 420,
+      "target_min": 422
+     }
+    },
+    "start": "2028-01-31",
+    "target_km": 0.0,
+    "week": 10
+   },
+   {
+    "end": "2028-02-13",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "build",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-02-08",
+      "hard_or_long": true,
+      "key": "20280208-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "threshold",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 4,
+          "time_s": 900,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (15 min threshold at HR zone 4, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 4",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-10",
+      "hard_or_long": false,
+      "key": "20280210-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-12",
+      "hard_or_long": true,
+      "key": "20280212-bike",
+      "km": null,
+      "minutes": 225,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 13500,
+        "type": "interval"
+       }
+      ],
+      "structure": "225 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-02-13",
+      "hard_or_long": false,
+      "key": "20280213-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 225,
+      "planned_min": 420,
+      "target_min": 422
+     }
+    },
+    "start": "2028-02-07",
+    "target_km": 0.0,
+    "week": 11
+   },
+   {
+    "end": "2028-02-20",
+    "kind": "deload",
+    "long_km": null,
+    "phase": "build",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-02-15",
+      "hard_or_long": true,
+      "key": "20280215-bike",
+      "km": null,
+      "minutes": 76,
+      "pace": null,
+      "role": "sweetspot",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 3,
+          "time_s": 720,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 3 x (12 min sweetspot at HR zone 3, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 3",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-17",
+      "hard_or_long": false,
+      "key": "20280217-bike",
+      "km": null,
+      "minutes": 75,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 4500,
+        "type": "interval"
+       }
+      ],
+      "structure": "75 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-19",
+      "hard_or_long": true,
+      "key": "20280219-bike",
+      "km": null,
+      "minutes": 175,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 10500,
+        "type": "interval"
+       }
+      ],
+      "structure": "175 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 175,
+      "planned_min": 326,
+      "target_min": 329
+     }
+    },
+    "start": "2028-02-14",
+    "target_km": 0.0,
+    "week": 12
+   },
+   {
+    "end": "2028-02-27",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "peak",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-02-22",
+      "hard_or_long": true,
+      "key": "20280222-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "threshold",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 4,
+          "time_s": 900,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (15 min threshold at HR zone 4, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 4",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-02-24",
+      "hard_or_long": false,
+      "key": "20280224-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-02-26",
+      "hard_or_long": true,
+      "key": "20280226-bike",
+      "km": null,
+      "minutes": 225,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 13500,
+        "type": "interval"
+       }
+      ],
+      "structure": "225 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-02-27",
+      "hard_or_long": false,
+      "key": "20280227-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 225,
+      "planned_min": 420,
+      "target_min": 422
+     }
+    },
+    "start": "2028-02-21",
+    "target_km": 0.0,
+    "week": 13
+   },
+   {
+    "end": "2028-03-05",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "peak",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-02-29",
+      "hard_or_long": true,
+      "key": "20280229-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "threshold",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 4,
+          "time_s": 900,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (15 min threshold at HR zone 4, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 4",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-02",
+      "hard_or_long": false,
+      "key": "20280302-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-04",
+      "hard_or_long": true,
+      "key": "20280304-bike",
+      "km": null,
+      "minutes": 225,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 13500,
+        "type": "interval"
+       }
+      ],
+      "structure": "225 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     },
+     {
+      "date": "2028-03-05",
+      "hard_or_long": false,
+      "key": "20280305-bike",
+      "km": null,
+      "minutes": 65,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 3900,
+        "type": "interval"
+       }
+      ],
+      "structure": "65 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 225,
+      "planned_min": 420,
+      "target_min": 422
+     }
+    },
+    "start": "2028-02-28",
+    "target_km": 0.0,
+    "week": 14
+   },
+   {
+    "end": "2028-03-12",
+    "kind": "taper",
+    "long_km": null,
+    "phase": "taper",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-03-07",
+      "hard_or_long": true,
+      "key": "20280307-bike",
+      "km": null,
+      "minutes": 55,
+      "pace": null,
+      "role": "threshold",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 4,
+          "time_s": 600,
+          "type": "interval"
+         },
+         {
+          "time_s": 300,
+          "type": "recovery"
+         }
+        ],
+        "times": 2,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 2 x (10 min threshold at HR zone 4, 5 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 4",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-09",
+      "hard_or_long": false,
+      "key": "20280309-bike",
+      "km": null,
+      "minutes": 85,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 5100,
+        "type": "interval"
+       }
+      ],
+      "structure": "85 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-11",
+      "hard_or_long": true,
+      "key": "20280311-bike",
+      "km": null,
+      "minutes": 155,
+      "pace": null,
+      "role": "long",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 9300,
+        "type": "interval"
+       }
+      ],
+      "structure": "155 min long at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": 155,
+      "planned_min": 295,
+      "target_min": 295
+     }
+    },
+    "start": "2028-03-06",
+    "target_km": 0.0,
+    "week": 15
+   },
+   {
+    "end": "2028-03-19",
+    "kind": "race",
+    "long_km": null,
+    "phase": "race",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2028-03-14",
+      "hard_or_long": true,
+      "key": "20280314-bike",
+      "km": null,
+      "minutes": 43,
+      "pace": null,
+      "role": "intervals",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 900,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "hr_zone": 5,
+          "time_s": 180,
+          "type": "interval"
+         },
+         {
+          "time_s": 180,
+          "type": "recovery"
+         }
+        ],
+        "times": 3,
+        "type": "repeat"
+       },
+       {
+        "hr_zone": 2,
+        "time_s": 600,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "15 min warm-up at HR zone 2, 3 x (3 min intervals at HR zone 5, 3 min easy spin), 10 min cool-down at HR zone 2",
+      "target": "HR zone 5",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-16",
+      "hard_or_long": false,
+      "key": "20280316-bike",
+      "km": null,
+      "minutes": 90,
+      "pace": null,
+      "role": "easy",
+      "sport": "bike",
+      "steps": [
+       {
+        "hr_zone": 2,
+        "time_s": 5400,
+        "type": "interval"
+       }
+      ],
+      "structure": "90 min easy at HR zone 2",
+      "target": "HR zone 2",
+      "weekday": "thu"
+     },
+     {
+      "date": "2028-03-18",
+      "hard_or_long": true,
+      "key": "20280318-race",
+      "km": 100.0,
+      "minutes": 225,
+      "pace": null,
+      "role": "race",
+      "sport": "bike",
+      "steps": [
+       {
+        "time_s": 13500,
+        "type": "interval"
+       }
+      ],
+      "structure": "225 min ride",
+      "target": null,
+      "weekday": "sat"
+     }
+    ],
+    "sports": {
+     "bike": {
+      "long_min": null,
+      "planned_min": 133,
+      "target_min": 135
+     }
+    },
+    "start": "2028-03-13",
+    "target_km": 0.0,
+    "week": 16
+   }
+  ],
+  "what_if": [
+   {
+    "checks_failed": [],
+    "checks_passed": [],
+    "delta_peak": -5.0,
+    "delta_peak_long": -15.0,
+    "goal_time": "3:33:45",
+    "invariants_ok": true,
+    "peak": 415.0,
+    "peak_long": 210.0,
+    "quality": 1,
+    "unit": "min",
+    "variant": "goal_minus_5pct",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "checks_failed": [],
+    "checks_passed": [],
+    "delta_peak": 0.0,
+    "delta_peak_long": 10.0,
+    "goal_time": "3:56:15",
+    "invariants_ok": true,
+    "peak": 420.0,
+    "peak_long": 235.0,
+    "quality": 1,
+    "unit": "min",
+    "variant": "goal_plus_5pct",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": [
+     "long_held"
+    ]
+   },
+   {
+    "checks_failed": [],
+    "checks_passed": [],
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "3:45:00",
+    "invariants_ok": true,
+    "peak": 420.0,
+    "peak_long": 225.0,
+    "quality": 0,
+    "unit": "min",
+    "variant": "bike_quality_0",
+    "verdict": "feasible",
+    "warnings_added": [],
+    "warnings_removed": []
+   },
+   {
+    "checks_failed": [],
+    "checks_passed": [],
+    "delta_peak": 0.0,
+    "delta_peak_long": 0.0,
+    "goal_time": "3:45:00",
+    "invariants_ok": true,
+    "peak": 420.0,
+    "peak_long": 225.0,
+    "quality": 2,
+    "unit": "min",
+    "variant": "bike_quality_2",
+    "verdict": "feasible",
+    "warnings_added": [
+     "quality_dropped",
+     "quality_shortened"
+    ],
+    "warnings_removed": [
+     "long_held"
+    ]
+   }
+  ]
+ }
+}

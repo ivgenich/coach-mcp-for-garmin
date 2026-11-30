@@ -61,7 +61,10 @@ UPSTREAM_MODULES = (
 A2 = "PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], and never on Railway)"
 A3 = "PUBLIC_URL must be an origin only (scheme, host, optional port): no path, query, fragment or user info"
 A5 = "OWNER_SECRET must be 32 to 256 printable ASCII characters, with no space at the start or end"
-A8 = "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -"
+A8 = ("MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
+      "at least 7 of them different (10 from 64 characters), and not built from repeats, runs such as "
+      "abc or 123, or common "
+      "words: generate it, e.g. openssl rand -hex 32")
 # GARMIN_AUTH is required (no default): every test that runs the config check or main() sets it,
 # full mode unless the test is about key mode. The key-mode settings a test may set; any other value the test
 # runner happens to have is cleared.

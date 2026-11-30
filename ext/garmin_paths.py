@@ -87,10 +87,10 @@ def _course_id_ok(value):
     if isinstance(value, int):
         return 0 <= value < 10 ** 15
     return isinstance(value, str) and (value in ("", "0") or _COURSE_ID_RE.fullmatch(value) is not None)
-_WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b)", re.ASCII)
+_WORKOUT_KEY_RE = re.compile(r"[0-9]{8}-(run|race|b|bike|swim|brick)", re.ASCII)
 # plan_store.PAIN_LOCATIONS (test_plan_tracking checks they agree); "" means none.
 PAIN_LOCATIONS = frozenset({"", "none", "foot", "ankle", "achilles", "calf", "shin", "knee", "hamstring", "quad",
-                            "hip", "glute", "lower_back", "other"})
+                            "hip", "glute", "lower_back", "other", "shoulder", "neck", "elbow", "wrist", "upper_back"})
 
 
 def _workout_key_ok(value):
@@ -145,49 +145,114 @@ def _optional_date_ok(value):
 
 
 # plan_preview's overrides (plan_engine.OVERRIDE_KINDS and plan_tools.parse_overrides; test_deep_config_paths
-# checks the kinds agree). Keys are checked by their shape only: plan_tools checks the session-key format.
+# checks the kinds, the fields and the limits agree). Keys are checked by their shape only: plan_tools checks the
+# session-key format. 1.2: the v4 fields sport, minutes (a ride) and m (a swim) are known here too (before, an edit
+# naming them, or a cap_long with minutes or m, was refused here with a detail that named no argument).
 OVERRIDE_KINDS = frozenset({"move", "swap", "rest", "easy", "cap_week_km", "long_run_day", "cap_km", "cap_long"})
-_OVERRIDE_FIELDS = frozenset({"kind", "key", "date", "date_b", "week_start", "km", "weekday"})
+_OVERRIDE_FIELDS = frozenset({"kind", "key", "date", "date_b", "week_start", "km", "weekday", "sport", "minutes",
+                              "m"})
+_OVERRIDE_SIZES = (("km", 300), ("minutes", 1000), ("m", 20000))   # plan_tools.parse_overrides' limits
+_OVERRIDE_SPORTS = frozenset({"run", "bike", "swim"})
 _OVERRIDE_KEY_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}", re.ASCII)
 _WEEKDAY_NAMES = frozenset({"mon", "tue", "wed", "thu", "fri", "sat", "sun"})
 MAX_OVERRIDES = 20                 # plan_tools.MAX_OVERRIDES
 MAX_OVERRIDES_CHARS = 8000
+# The bad-input details: each names the argument and what is wrong (plan_tools.parse_overrides' own words).
+OVERRIDES_DETAIL = "overrides must be a JSON list of edits"
+OVERRIDES_TEXT_DETAIL = "overrides must be text: a JSON list of edits written as a string"
+OVERRIDES_LONG_DETAIL = f"overrides must be a JSON list of edits of at most {MAX_OVERRIDES_CHARS} characters"
+OVERRIDES_COUNT_DETAIL = f"overrides takes at most {MAX_OVERRIDES} edits"
+OVERRIDE_FIELDS_DETAIL = "an override needs a known kind and only the fields named in the tool description"
+OVERRIDE_KEY_DETAIL = "an override key is a session's key, for example 20261206-run"
+OVERRIDE_WEEKDAY_DETAIL = "an override weekday must be a weekday name: mon, tue, wed, thu, fri, sat or sun"
+OVERRIDE_SPORT_DETAIL = "an override sport must be run, bike or swim"
+CAP_LONG_DETAIL = ("a cap_long override needs km (minutes for a ride, m for a swim) and the long session's date "
+                   "(or its key)")
 
 
-def _override_ok(o):
-    if not isinstance(o, dict) or set(o) - _OVERRIDE_FIELDS or o.get("kind") not in OVERRIDE_KINDS:
-        return False
+def _number_ok(value, top):
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and 0 <= value <= top
+
+
+def _override_problem(o):
+    """The bad-input detail for one edit, or None when it passes."""
+    if not isinstance(o, dict):
+        return OVERRIDES_DETAIL
+    # a kind or sport that is a JSON list or object is refused by name, not by a TypeError (unhashable) that the
+    # launch check turned into its generic answer (release review T4)
+    if set(o) - _OVERRIDE_FIELDS or not isinstance(o.get("kind"), str) or o["kind"] not in OVERRIDE_KINDS:
+        return OVERRIDE_FIELDS_DETAIL
     key = o.get("key")
     if key not in (None, "") and not (isinstance(key, str) and _OVERRIDE_KEY_RE.fullmatch(key)):
-        return False
+        return OVERRIDE_KEY_DETAIL
     for name in ("date", "date_b", "week_start"):
         if o.get(name) not in (None, "") and not _iso_date_ok(o[name]):
-            return False
-    km = o.get("km")
-    if km is not None and (isinstance(km, bool) or not isinstance(km, (int, float)) or not 0 <= km <= 300):
-        return False
+            return f"an override {name} must be a date written YYYY-MM-DD"
+    for name, top in _OVERRIDE_SIZES:
+        if o.get(name) is not None and not _number_ok(o[name], top):
+            return f"an override {name} must be a number from 0 to {top}"
     weekday = o.get("weekday")
     if weekday not in (None, "") and not (isinstance(weekday, str) and weekday.strip().lower()[:3] in _WEEKDAY_NAMES
                                           and weekday.isascii()):
-        return False
-    if o["kind"] == "cap_long" and (km is None or not (o.get("date") or key)):
-        return False
-    return True
+        return OVERRIDE_WEEKDAY_DETAIL
+    if o.get("sport") is not None and (not isinstance(o["sport"], str) or o["sport"] not in _OVERRIDE_SPORTS):
+        return OVERRIDE_SPORT_DETAIL
+    if o["kind"] == "cap_long" and (all(o.get(name) is None for name, _top in _OVERRIDE_SIZES)
+                                    or not (o.get("date") or key)):
+        return CAP_LONG_DETAIL
+    return None
 
 
-def _overrides_ok(value):
-    """Blank (no edits), or a JSON list of at most MAX_OVERRIDES edits, each a known kind with only the known
-    fields: ISO dates, km a number from 0 to 300, a weekday name, a key of lower-case letters, digits and
-    dashes; cap_long needs km and a date or key."""
-    if not isinstance(value, str) or len(value) > MAX_OVERRIDES_CHARS:
-        return False
+def _override_ok(o):
+    return _override_problem(o) is None
+
+
+def overrides_problem(value):
+    """The bad-input detail for plan_preview's overrides, or None when they pass: blank (no edits), or a JSON
+    list of at most MAX_OVERRIDES edits, each a known kind with only the known fields: ISO dates, km a number from
+    0 to 300 (minutes 0 to 1000, m 0 to 20000), a weekday name, a key of lower-case letters, digits and dashes,
+    sport run, bike or swim; cap_long needs km, minutes or m and a date or key."""
+    if not isinstance(value, str):   # a JSON list sent as a list, not as the text the tool takes
+        return OVERRIDES_TEXT_DETAIL
+    if len(value) > MAX_OVERRIDES_CHARS:
+        return OVERRIDES_LONG_DETAIL
     if not value.strip():
-        return True
+        return None
     try:
         raw = json.loads(value)
     except (ValueError, RecursionError):   # deep nesting: refused, not an error
-        return False
-    return isinstance(raw, list) and len(raw) <= MAX_OVERRIDES and all(_override_ok(o) for o in raw)
+        return OVERRIDES_DETAIL
+    if not isinstance(raw, list):
+        return OVERRIDES_DETAIL
+    if len(raw) > MAX_OVERRIDES:
+        return OVERRIDES_COUNT_DETAIL
+    return next((p for p in map(_override_problem, raw) if p is not None), None)
+
+
+def _overrides_ok(value):
+    return overrides_problem(value) is None
+
+
+# The plan tools' bad-input details (1.2): each names its argument and the reason ("Invalid input" says which
+# argument to fix, the server instructions promise).
+PLAN_ID_DETAIL = "plan_id must be empty or a plan id from plan_preview or plan_get (32 lowercase hex characters)"
+RACE_DATE_DETAIL = "race_date must be a real calendar date written YYYY-MM-DD"
+WEEK_START_DETAIL = "week_start must be empty or a real calendar date written YYYY-MM-DD"
+COURSE_ID_DETAIL = "course_id must be empty or a course id from get_courses (digits only)"
+ACCEPT_DETAIL = (f"accept_changes must be change_ids from plan_review_week (c and 16 hex characters), at most "
+                 f"{MAX_CHANGE_IDS}, separated by commas")
+CHANGE_IDS_DETAIL = (f"change_ids must be change_ids from plan_review_week (c and 16 hex characters), 1 to "
+                     f"{MAX_CHANGE_IDS}, separated by commas")
+COMMIT_TOKEN_DETAIL = "commit_token must be the commit token from plan_preview (ct1. and 32 characters)"
+CANCEL_TOKEN_DETAIL = "cancel_token must be empty or the cancel token from plan_cancel (xt1. and 32 characters)"
+APPLY_TOKEN_DETAIL = "apply_token must be the apply token from plan_review_week (at1. and 32 characters)"
+WORKOUT_KEY_DETAIL = "workout_key must be a session key from plan_get or get_daily_status, for example 20261206-run"
+RPE_DETAIL = "rpe must be a whole number from 1 to 10"
+PAIN_DETAIL = "pain must be a whole number from 0 to 10"
+PAIN_LOCATION_DETAIL = "pain_location must be empty or one of the locations named in the tool description"
+SHARP_DETAIL = "sharp must be true or false"
+VERSION_DETAIL = "version must be a whole number from 1 to 1000000 (0: not given)"
+ACTION_DETAIL = "action must be start, stop or empty"
 
 
 ARGUMENT_CHECKS = {
@@ -195,48 +260,49 @@ ARGUMENT_CHECKS = {
     "get_vo2max_trend": {"start_date": (_iso_date_ok, tool_errors.DATE_DETAIL),
                          "end_date": (_iso_date_ok, tool_errors.DATE_DETAIL)},
     # The plan tools put one caller value into a Garmin path, plan_preview's course_id (the course read); it and
-    # their other ids and dates are refused here, before the call guard counts a call.
-    "plan_assess": {"race_date": (_iso_date_ok, tool_errors.DATE_DETAIL)},
-    "plan_preview": {"race_date": (_iso_date_ok, tool_errors.DATE_DETAIL),
-                     "plan_id": (_plan_id_ok, tool_errors.GENERIC_DETAIL),
-                     "course_id": (_course_id_ok, tool_errors.GENERIC_DETAIL),
-                     "overrides": (_overrides_ok, tool_errors.GENERIC_DETAIL),
-                     "accept_changes": (lambda v: _change_ids_ok(v, empty=True), tool_errors.GENERIC_DETAIL)},
-    "plan_get": {"plan_id": (_plan_id_ok, tool_errors.GENERIC_DETAIL)},
+    # their other ids and dates are refused here, before the call guard counts a call. Each plan tool's detail
+    # names the argument; a detail may be a function of the value (overrides: what is wrong with them).
+    "plan_assess": {"race_date": (_iso_date_ok, RACE_DATE_DETAIL)},
+    "plan_preview": {"race_date": (_iso_date_ok, RACE_DATE_DETAIL),
+                     "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+                     "course_id": (_course_id_ok, COURSE_ID_DETAIL),
+                     "overrides": (_overrides_ok, overrides_problem),
+                     "accept_changes": (lambda v: _change_ids_ok(v, empty=True), ACCEPT_DETAIL)},
+    "plan_get": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL)},
     # log_feedback (PLAN_TRACKING=on) writes only the app's database; its values are checked here first too.
-    "log_feedback": {"workout_key": (_workout_key_ok, tool_errors.RANGE_VALUE_DETAIL),
-                     "rpe": (lambda v: _small_int_ok(v, 1, 10), tool_errors.RANGE_VALUE_DETAIL),
-                     "pain": (lambda v: _small_int_ok(v, 0, 10), tool_errors.RANGE_VALUE_DETAIL),
-                     "pain_location": (_pain_location_ok, tool_errors.RANGE_VALUE_DETAIL),
-                     "sharp": (lambda v: isinstance(v, bool), tool_errors.RANGE_VALUE_DETAIL),
-                     "plan_id": (_plan_id_ok, tool_errors.GENERIC_DETAIL)},
+    "log_feedback": {"workout_key": (_workout_key_ok, WORKOUT_KEY_DETAIL),
+                     "rpe": (lambda v: _small_int_ok(v, 1, 10), RPE_DETAIL),
+                     "pain": (lambda v: _small_int_ok(v, 0, 10), PAIN_DETAIL),
+                     "pain_location": (_pain_location_ok, PAIN_LOCATION_DETAIL),
+                     "sharp": (lambda v: isinstance(v, bool), SHARP_DETAIL),
+                     "plan_id": (_plan_id_ok, PLAN_ID_DETAIL)},
     # plan_activate (PLAN_TRACKING=on) writes only the app's database: plan_id, version (0: not given) and action.
-    "plan_activate": {"plan_id": (_plan_id_ok, tool_errors.GENERIC_DETAIL),
-                      "version": (lambda v: _small_int_ok(v, 0, 1_000_000), tool_errors.RANGE_VALUE_DETAIL),
-                      "action": (lambda v: isinstance(v, str) and v in ("", "start", "stop"),
-                                 tool_errors.RANGE_VALUE_DETAIL)},
-    "plan_commit": {"plan_id": (_plan_id_ok, tool_errors.GENERIC_DETAIL),
-                    "commit_token": (_commit_token_ok, tool_errors.GENERIC_DETAIL)},
-    "plan_cancel": {"plan_id": (_plan_id_ok, tool_errors.GENERIC_DETAIL),
-                    "cancel_token": (_cancel_token_ok, tool_errors.GENERIC_DETAIL)},
+    "plan_activate": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+                      "version": (lambda v: _small_int_ok(v, 0, 1_000_000), VERSION_DETAIL),
+                      "action": (lambda v: isinstance(v, str) and v in ("", "start", "stop"), ACTION_DETAIL)},
+    "plan_commit": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+                    "commit_token": (_commit_token_ok, COMMIT_TOKEN_DETAIL)},
+    "plan_cancel": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+                    "cancel_token": (_cancel_token_ok, CANCEL_TOKEN_DETAIL)},
     # Stage 4: the weekly review (PLAN_TRACKING=on) and its Garmin write (PLAN_WRITES=on too).
-    "plan_review_week": {"plan_id": (_plan_id_ok, tool_errors.GENERIC_DETAIL),
-                         "week_start": (_optional_date_ok, tool_errors.DATE_DETAIL)},
-    "plan_apply_changes": {"plan_id": (_plan_id_ok, tool_errors.GENERIC_DETAIL),
-                           "apply_token": (_apply_token_ok, tool_errors.GENERIC_DETAIL),
-                           "change_ids": (_change_ids_ok, tool_errors.GENERIC_DETAIL)},
+    "plan_review_week": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+                         "week_start": (_optional_date_ok, WEEK_START_DETAIL)},
+    "plan_apply_changes": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+                           "apply_token": (_apply_token_ok, APPLY_TOKEN_DETAIL),
+                           "change_ids": (_change_ids_ok, CHANGE_IDS_DETAIL)},
 }
 
 
 def refused_argument(name, arguments):
     """(argument name, bad-input detail) for the first argument of tool `name` that fails its check in
-    ARGUMENT_CHECKS, or None. Arguments that are absent, and tools without a row, are not checked here."""
+    ARGUMENT_CHECKS, or None. Arguments that are absent, and tools without a row, are not checked here. A detail
+    that is a function is called with the value (its text never echoes the value)."""
     checks = ARGUMENT_CHECKS.get(name)
     if not checks or not isinstance(arguments, dict):
         return None
     for argument, (check, detail) in checks.items():
         if argument in arguments and not check(arguments[argument]):
-            return argument, detail
+            return argument, (detail(arguments[argument]) if callable(detail) else detail)
     return None
 
 

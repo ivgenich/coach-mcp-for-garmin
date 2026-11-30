@@ -26,10 +26,19 @@ FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f59
 # upstream tarball (hatchling) and fitparse's sdist (setuptools). Their build
 # backends come first, by hash, from config/requirements-build.txt, and both
 # builds run with --no-build-isolation, so pip fetches nothing unhashed; the
-# backends are uninstalled again before the re-check. Bump GARMIN_MCP_REF, the
-# list, constraints.txt, config/requirements-core.txt and (when upstream's
-# build-system changes) config/requirements-build.txt together.
+# backends are uninstalled again before the re-check. The upstream tarball is
+# pinned by commit and by the SHA-256 of GitHub's archive of that commit, so pip
+# refuses other bytes. An empty GARMIN_MCP_SHA256 (`--build-arg
+# GARMIN_MCP_SHA256=`, or an empty Railway service variable of that name, which
+# Railway passes as a build argument) would leave `#sha256=` in the URL, and pip
+# then checks nothing and installs any bytes: so the RUN first stops the build
+# unless the value is exactly 64 lowercase hex characters (`${X##*[!0-9a-f]*}`
+# is empty when X has any other character). scripts/ci-checks.py requires that
+# guard. Bump GARMIN_MCP_REF, GARMIN_MCP_SHA256 (`curl -sSL <the archive URL> |
+# shasum -a 256`), the list, constraints.txt, config/requirements-core.txt and
+# (when upstream's build-system changes) config/requirements-build.txt together.
 ARG GARMIN_MCP_REF=202913fde53c9d15890d661fc9748dc6d0d5af52
+ARG GARMIN_MCP_SHA256=4e4f2e8167325d60ba4e54957d21d7d4bfa369eeb762838777246976f713e4a5
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -40,9 +49,13 @@ COPY constraints.txt /tmp/constraints.txt
 COPY config/requirements-build.txt /tmp/requirements-build.txt
 COPY config/requirements-core.txt /tmp/requirements-core.txt
 COPY config/garmin-key-client.txt /tmp/garmin-key-client.txt
-RUN pip install --require-hashes --no-deps -r /tmp/requirements-build.txt \
+RUN if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-f]*}" ]; then \
+        echo "GARMIN_MCP_SHA256 must be the upstream archive's SHA-256, 64 lowercase hex characters (empty turns pip's hash check off)" >&2; \
+        exit 1; \
+    fi \
+    && pip install --require-hashes --no-deps -r /tmp/requirements-build.txt \
     && pip install --no-deps --no-build-isolation \
-        "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/${GARMIN_MCP_REF}.tar.gz" \
+        "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/${GARMIN_MCP_REF}.tar.gz#sha256=${GARMIN_MCP_SHA256}" \
     && pip install --require-hashes --no-deps --no-build-isolation -r /tmp/requirements-core.txt \
     && pip install --require-hashes --no-deps -r /tmp/garmin-key-client.txt \
     && pip uninstall --yes -r /tmp/requirements-build.txt \

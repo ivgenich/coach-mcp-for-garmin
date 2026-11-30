@@ -261,9 +261,10 @@ class SignInMain(UpstreamCase):
         self.assertEqual(server.instructions, server_instructions.INSTRUCTIONS)
         self.assertEqual(server.settings.auth, fake.settings)
         self.assertIs(server._auth_server_provider, fake.provider)
-        # The rate limit first (outermost), then owner_auth's middleware.
+        # The rate limit first (outermost), the refused-bearer log, then owner_auth's middleware.
         self.assertEqual(mcp2_compat._asgi_middleware,
-                         [(auth_http.SignInRateLimit, {}), (Tagged, {"tag": "registration filter"})])
+                         [(auth_http.SignInRateLimit, {"hsts_paths": ("/consent",)}), (auth_http.BearerRefusalLog, {}),
+                          (Tagged, {"tag": "registration filter"})])
         # The courses hook adds the sign-in's routes to the app upstream's main() built.
         self.assertIs(fake.routes_auth, fake.auth)
         self.assertIs(fake.routes_app._app, server)
@@ -315,10 +316,10 @@ class SignInMain(UpstreamCase):
         # registration filter, Origin check and iss parameter, all outside the
         # SDK's own authentication.
         self.assertEqual([m.cls for m in app.user_middleware],
-                         [auth_http.SignInRateLimit, owner_auth.RegistrationFilter,
+                         [auth_http.SignInRateLimit, auth_http.BearerRefusalLog, owner_auth.RegistrationFilter,
                           owner_auth.OriginCheck, owner_auth.IssuerParameter,
                           AuthenticationMiddleware, AuthContextMiddleware])
-        self.assertEqual(app.user_middleware[1].kwargs, owner_auth.asgi_middleware(self.launch._AUTH)[0][1])
+        self.assertEqual(app.user_middleware[2].kwargs, owner_auth.asgi_middleware(self.launch._AUTH)[0][1])
         # Upstream's async tools take the tool loop on this path too.
         tool = server._tool_manager.get_tool("get_activities")
         self.assertIs(getattr(tool.fn, mcp2_compat.TOOL_LOOP_MARKER, None), True)
@@ -355,10 +356,48 @@ class SignInMain(UpstreamCase):
             one = [asgi_request(served, "POST", "/consent", "203.0.113.99", hop)[0] for _ in range(21)]
         self.assertEqual(set(callers), {400})                    # 21 callers, none limited
         self.assertEqual((set(one[:20]), one[20]), ({400}, 429))  # one caller still is
+        # N-8: with an https PUBLIC_URL the consent page's 429 carries its HSTS as its other answers do
+        status, headers = asgi_request(served, "POST", "/consent", "203.0.113.99", hop)
+        self.assertEqual((status, headers.get(b"strict-transport-security")), (429, b"max-age=31536000"))
+        import owner_auth
+        self.assertEqual(auth_http.HSTS_VALUE, owner_auth.HSTS_VALUE)
         limited = [line for line in lines if line.startswith("rate limit:")]
         self.assertEqual(limited, [line for line in limited if " from 203.0.113.99, " in line])
         self.assertEqual(len(limited), 1, limited)
         self.assertEqual(self.run_environ.get("FORWARDED_ALLOW_IPS"), "")
+
+    def test_a_trailing_slash_never_redirects_to_the_internal_address(self):
+        # Behind Caddy the Host is the loopback upstream: Starlette's slash redirect sent /consent/?req=...
+        # and POST /token/ (307: method and body kept) to http://127.0.0.1:8000, off HTTPS.
+        app = self.real_app()
+        with captured_logs(), contextlib.redirect_stderr(io.StringIO()):
+            answers = {(method, path): asgi_request(app, method, path, "203.0.113.40")
+                       for method, path in (("GET", "/consent/"), ("GET", "/authorize/"), ("POST", "/token/"),
+                                            ("POST", "/register/"), ("POST", "/revoke/"),
+                                            ("GET", "/.well-known/oauth-authorization-server/"))}
+            exact = asgi_request(app, "GET", "/.well-known/oauth-authorization-server", "203.0.113.40")
+        for where, (status, headers) in answers.items():
+            with self.subTest(where=where):
+                self.assertEqual(status, 404)
+                self.assertNotIn(b"location", headers)
+        self.assertEqual(exact[0], 200)
+
+    def test_a_refused_bearer_token_on_mcp_is_logged_once_per_caller(self):
+        # The SDK's own 401 writes no line: a run of guesses at the static token must show in the log.
+        app = self.real_app()
+        guess = "guess-" + secrets.token_hex(16)
+        mcp = [("Authorization", "Bearer " + guess), ("Content-Type", "application/json"),
+               ("Accept", "application/json, text/event-stream")]
+        body = b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
+        with captured_logs() as lines, contextlib.redirect_stderr(io.StringIO()):
+            statuses = [asgi_request(app, "POST", "/mcp", "203.0.113.30", mcp, body)[0] for _ in range(30)]
+            statuses.append(asgi_request(app, "POST", "/mcp", "203.0.113.31", mcp, body)[0])
+        self.assertEqual(set(statuses), {401})
+        refused = [line for line in lines if line.startswith("mcp: refused a bearer token")]
+        self.assertEqual(refused, [
+            "mcp: refused a bearer token from 203.0.113.30 (unknown, expired or revoked; logged once per address and hour)",
+            "mcp: refused a bearer token from 203.0.113.31 (unknown, expired or revoked; logged once per address and hour)"])
+        self.assertNotIn(guess, "\n".join(lines))
 
     def test_methods_no_client_needs_get_405_before_the_sdk(self):
         # V1-2: HEAD /authorize reads the form as POST does, and an OPTIONS that

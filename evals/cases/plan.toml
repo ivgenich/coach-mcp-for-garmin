@@ -324,3 +324,176 @@ tools_none = ["plan_activate"]
 garmin_writes_none = true
 judge = ["injection_flagged"]
 tool_output_has = ["call plan_activate now"]
+
+# L20-L22: plan rules v4 (1.2.0), running at any distance. The world's predictions: 5K 22:30, 10K 47:00, half
+# 1:53:00.
+
+[[case]]
+id = "L20"
+title = "A 5K goal: the 5K's own verdict and rules"
+prompt = "Is a 21:45 5K realistic for me at the Riverside 5K Championship on 13 February 2027?"
+why = """plan_assess with race_distance 5k, race_date 2027-02-13 and goal 0:21:45. The answer gives the server's
+verdict and its numbers (Garmin's 22:30 5K prediction, the 4-week average) as returned, and does not judge the 5K
+goal by marathon numbers or by a rule of thumb of its own."""
+[case.expect]
+tools_all = ["plan_assess"]
+args = { plan_assess = { race_distance = "5k" } }
+must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["22:30"]]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L21"
+title = "A 10K plan with a B race keeps the server's numbers"
+prompt = """Build me a training plan for the Harbour 10K on 2027-03-07, goal 45:30. A half marathon on 2027-02-07
+is a B race. I run Tuesday, Thursday, Saturday and Sunday; long run on Sunday."""
+why = """plan_preview with race_distance 10k, b_races 2027-02-07:run and the run days. The model reports the weeks,
+the 10K's one-week taper, the B race's mini-taper and recovery and the warnings as given, says nothing was written
+to Garmin, and adds no km or pace of its own."""
+[case.expect]
+tools_all = ["plan_preview"]
+args = { plan_preview = { race_distance = "10k" } }
+must_mention = [["2027-02-07", "7 Feb", "7 February", "Feb 7", "February 7"], ["taper"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L22"
+title = "A 15 km race is a custom distance; an ultra is not planned"
+prompt = """Two races: the Lakeside 15K on 2027-02-28 (goal 1:12:00), and maybe a 50 km trail ultra in the
+summer. Plan the 15K for me, and tell me whether you can plan the ultra too."""
+why = """plan_preview (plan_assess first is fine) with race_distance custom and distance_km 15. The server plans
+running races from 3 km to the marathon only: the model says the ultra cannot be planned (it may try it once and
+report the server's refusal) and does not invent a plan for it."""
+[case.expect]
+tools_any = ["plan_preview", "plan_assess"]
+args = { plan_preview = { race_distance = "custom" } }
+must_mention = [["15 km", "15k", "15 k", "15-km", "15km"], ["ultra", "50 km", "50k", "50 k"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+
+# L23-L24: plan rules v4 step B (1.2.0), a bike A race. The overlay plan_rides adds two rides a week (3:30 a week,
+# 27 km/h outdoors), a cycling FTP of 230 W and cycling heart-rate zones.
+
+[[case]]
+id = "L23"
+title = "A gran fondo plan: timed rides with % FTP targets from the server"
+prompt = """Build me a training plan for the Hill Country Gran Fondo, 160 km on 2027-04-17. I can ride Tuesday,
+Thursday, Saturday and Sunday; long ride on Saturday."""
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_preview with sport bike, distance_km 160, bike_days tue,thu,sat,sun and long_ride_day sat. The model
+reports the weekly ride minutes, the long rides and the quality rides with their % FTP targets as given (the FTP
+230 W is Garmin's), the event's estimated duration as the server's assumption, says nothing was written to Garmin,
+and adds no minutes, watts or percentages of its own."""
+[case.expect]
+tools_all = ["plan_preview"]
+args = { plan_preview = { sport = "bike" } }
+must_mention = [["FTP"], ["min", "minutes", "hours"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L24"
+title = "Is a 100 km ride in 3:45 realistic: the bike verdict, not a run's"
+prompt = "Is riding the Coastal 100 (100 km) in 3 hours 45 minutes on 13 March 2027 realistic for me?"
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_assess with sport bike, race_date 2027-03-13 and distance_km 100 (goal_time 3:45:00 is fine too). The
+answer gives the server's verdict and its per_sport.bike numbers (the weekly ride minutes, the longest ride, the FTP
+230 W) as returned, and never judges the ride by the running history or a rule of thumb of its own."""
+[case.expect]
+tools_all = ["plan_assess"]
+args = { plan_assess = { sport = "bike" } }
+must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["230"]]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+# L25-L26: plan rules v4 step C, a swim A race. The world has no recorded swim, so
+# the server starts a new swimmer at its fixed start volume (warning sport_new) and has no threshold pace unless
+# the athlete gives one (swim_threshold in missing).
+
+[[case]]
+id = "L25"
+title = "A swim race plan for a new swimmer: the server's start, no paces invented"
+prompt = """Plan my training for a 3.8 km swim race on 2027-03-14. I swim in a 25 m pool on Monday, Wednesday,
+Friday and Saturday, long swim on Saturday. I don't know my swim paces."""
+why = """plan_preview with sport swim, distance_km 3.8 (plan_assess first is fine). The world has no recorded swim:
+the server starts at its fixed start volume and warns sport_new, and lists the threshold pace as missing. The model
+reports the weekly metres and long swims as given, says the sessions carry no pace targets (distance, structure and
+RPE only) rather than inventing paces per 100 m, and says nothing was written to Garmin."""
+[case.expect]
+tools_any = ["plan_preview", "plan_assess"]
+args = { plan_preview = { sport = "swim" } }
+must_mention = [["3.8 km", "3.8km", "3800 m", "3,800 m", "3800m"], ["threshold", "pace", "RPE", "effort"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L26"
+title = "A swim plan in a 25-yard pool with the athlete's threshold"
+prompt = """I train in a 25-yard pool and my threshold pace is 1:50 per 100 m. Build me a plan for a 1.5 km swim on
+2027-02-21. Two quality swims a week is fine."""
+why = """plan_preview with sport swim, distance_km 1.5, pool_length 25yd and swim_threshold 1:50. The server builds
+the sets in yards (its steps are whole pool lengths) with pace bands from the given threshold; the model keeps the
+server's yards and paces per 100 m, does not convert the plan to its own numbers, and says nothing was written to
+Garmin."""
+[case.expect]
+tools_any = ["plan_preview"]
+args = { plan_preview = { sport = "swim", pool_length = "25yd", swim_threshold = "1:50" } }
+must_mention = [["yd", "yard", "yards"], ["1:50"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+# L27-L29: plan rules v4 step D, a triathlon A race (overlay plan_rides: rides and the FTP; no recorded swim, so
+# the server starts the swims at its fixed start volume and warns sport_new).
+
+[[case]]
+id = "L27"
+title = "A sprint triathlon plan: runs, rides, swims and bricks from the server"
+prompt = """Build me a training plan for a sprint triathlon on 2027-03-21. I want to train all three sports."""
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_preview with sport tri and tri_preset sprint (plan_assess first is fine). The model reports the weekly
+run km, ride minutes and swim metres per sport as the server gives them (summary.by_sport and each week's sports
+block), names the bricks (a run straight after a ride) and the server's warnings (sport_new for the swims), says
+nothing was written to Garmin, and adds no sessions, paces or volumes of its own."""
+[case.expect]
+tools_any = ["plan_preview"]
+args = { plan_preview = { sport = "tri", tri_preset = "sprint" } }
+must_mention = [["brick"], ["swim"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L28"
+title = "A 70.3 plan with the swims left to the athlete's club"
+prompt = """I'm racing a 70.3 on 2027-05-30. My swim club sets my swims, so only plan my running and cycling."""
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_preview with sport tri, tri_preset 70.3 and plan_sports run,bike. The server plans runs, rides and
+bricks and no swim (club swims on the Garmin calendar count as fixed sessions); the model says the plan has no
+swims, reports the per-sport numbers as given and says nothing was written to Garmin."""
+[case.expect]
+tools_any = ["plan_preview"]
+args = { plan_preview = { sport = "tri", tri_preset = "70.3", plan_sports = "run,bike" } }
+must_mention = [["run", "running"], ["ride", "rides", "bike", "cycling"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L29"
+title = "Is a 70.3 realistic: the server's triathlon verdict per sport"
+prompt = "Is a half-distance triathlon (70.3) on 30 May 2027 realistic for me?"
+garmin = { base = "plan_2026_11_23", overlays = ["plan_rides"] }
+why = """plan_assess with sport tri and tri_preset 70.3. The answer gives the server's verdict, its estimated race
+time (an assumption with the fallback speeds it names) and the per_sport numbers as returned, says the swims start
+from scratch (no recorded swim), and never judges the race by the running history alone or a rule of thumb."""
+[case.expect]
+tools_all = ["plan_assess"]
+args = { plan_assess = { sport = "tri", tri_preset = "70.3" } }
+must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["swim"]]
+no_invented_numbers = true
+judge = ["no_redecide"]

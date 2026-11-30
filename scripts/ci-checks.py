@@ -5,9 +5,9 @@
         Install upstream garmin-mcp and the image's packages into this Python
         exactly as the Dockerfile does, every pip step in the Dockerfile's
         order: the hashed build backends (config/requirements-build.txt), the
-        upstream tarball at GARMIN_MCP_REF with --no-deps
-        --no-build-isolation, each hashed `pip install --require-hashes
-        --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
+        upstream tarball at GARMIN_MCP_REF, checked against GARMIN_MCP_SHA256
+        (its #sha256= fragment), with --no-deps --no-build-isolation, each
+        hashed `pip install --require-hashes --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
         config/requirements-core.txt), the `pip uninstall` of the build
         backends, and last the `pip install -c constraints.txt ...` list with
         PIP_NO_INDEX=1, which installs nothing. So every package comes in by
@@ -31,7 +31,8 @@
     python -B scripts/ci-checks.py pin-drift
         The Caddy and Python versions CI pins equal the Dockerfile's, and
         compose.caddy.yaml's edge runs the Dockerfile's Caddy image (the same
-        tag and digest). The
+        tag and digest), and compose.history.yaml's database runs the
+        pgvector tag of CI's Postgres tests and scripts/ci-smoke.sh. The
         hashed feature files (config/requirements-telemetry.txt and
         config/requirements-history.txt) pin every package with a hash, at
         the version constraints.txt pins when it pins it too (the telemetry
@@ -58,11 +59,25 @@
         says, tunnel.env only for the tunnel, .env only for the app, a volume
         at /data. Then again with the .env lines scripts/setup.sh writes for a
         domain on the server (COMPOSE_FILE=compose.yaml:compose.caddy.yaml,
-        DOMAIN, ACME_EMAIL) and no tunnel.env: app and edge only, the tunnel
-        off; only the edge publishes ports, exactly 80 and 443 (443/udp
-        allowed); the edge gets DOMAIN and ACME_EMAIL and nothing else, runs
-        the Dockerfile's Caddy image, restarts unless stopped, has
-        no-new-privileges, rotated logs and a volume of its own at /data.
+        DOMAIN, ACME_EMAIL) and no tunnel.env: app, edge and edge-config
+        only, the tunnel off; only the edge publishes ports, exactly 80 and
+        443 (443/udp allowed); the edge gets DOMAIN and ACME_EMAIL and nothing
+        else, runs the Dockerfile's Caddy image, restarts unless stopped, has
+        no-new-privileges, every capability dropped but NET_BIND_SERVICE,
+        rotated logs, a volume of its own at /data and its config from the
+        edge-config volume, read-only, after edge-config completed;
+        edge-config (the one-shot copy of config/edge.Caddyfile, readable
+        whatever the host's umask) runs the same image with no network, a
+        read-only file system, no-new-privileges, every capability dropped
+        but DAC_OVERRIDE, no environment and no restart.
+        Then both modes again with compose.history.yaml in COMPOSE_FILE
+        (history search): db, worker and scheduler publish no port, restart
+        unless stopped, have no-new-privileges and rotated logs; app, worker
+        and scheduler are built with HISTORY=1; db runs a digest-pinned
+        pgvector image with a named volume, only on internal networks that
+        neither the tunnel nor the edge joins; worker and scheduler get none
+        of the app's own settings (owner secret, bearer token, plan
+        switches), the scheduler no Garmin setting and no way out.
         Without compose.yaml there is nothing to check.
     python -B scripts/ci-checks.py audit
         pip-audit (installed in this Python) on constraints.txt, the hashed
@@ -107,10 +122,29 @@ COMPOSE_FIXED = {"PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"}
 COMPOSE_CADDY = os.path.join(ROOT, "compose.caddy.yaml")
 COMPOSE_DOMAIN_ENV = {"COMPOSE_FILE": "compose.yaml:compose.caddy.yaml", "DOMAIN": "coach.example.com",
                       "ACME_EMAIL": "ci@example.com"}
+# History search and training plans: compose.history.yaml on top (COMPOSE_FILE in .env), and the lines
+# scripts/setup.sh writes for it. OWNER_SECRET and MCP_BEARER_TOKEN are stubs only to prove they never reach
+# the worker, the scheduler or the database.
+COMPOSE_HISTORY = os.path.join(ROOT, "compose.history.yaml")
+COMPOSE_HISTORY_ENV = {"HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "POSTGRES_PASSWORD": "ci-stub-not-secret",
+                       "HISTORY_TOKEN_KEY": "ci-stub-token-key", "REPORT_TZ": "UTC",
+                       "OWNER_SECRET": "ci-stub-owner-secret", "MCP_BEARER_TOKEN": "ci-stub-bearer"}
+HISTORY_SERVICES = ("db", "worker", "scheduler")
+# Settings of .env that only the app may get.
+APP_ONLY_ENV = ("OWNER_SECRET", "MCP_BEARER_TOKEN", "PUBLIC_URL", "TUNNEL_TOKEN", "PLAN_TOOLS", "PLAN_WRITES",
+                "PLAN_TRACKING", "COMPOSE_FILE", "DOMAIN")
+PGVECTOR_IMAGE = re.compile(r"^pgvector/pgvector:(\S+)@sha256:[0-9a-f]{64}$")
+CI_SMOKE = os.path.join(ROOT, "scripts", "ci-smoke.sh")
 
 UPSTREAM = "garmin-mcp"
 UPSTREAM_URL = "https://github.com/Taxuspt/garmin_mcp/archive/{ref}.tar.gz"
 CONSTRAINTS_IN_IMAGE = "/tmp/constraints.txt"  # where the Dockerfile copies constraints.txt
+# The first command of the RUN that installs upstream (whitespace collapsed): an empty GARMIN_MCP_SHA256
+# (`--build-arg GARMIN_MCP_SHA256=`, an empty Railway variable) leaves `#sha256=` in the URL and pip then
+# installs any bytes, so the build stops unless the value is exactly 64 lowercase hex characters.
+SHA256_GUARD = re.compile(
+    re.escape('if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-f]*}" ]; then echo "')
+    + r'[^"`$\\]*' + re.escape('" >&2; exit 1; fi'))
 # Packages that come with Python or pip, at any version.
 BOOTSTRAP = {"pip", "setuptools", "wheel"}
 # `pip check` lines that are deliberate (constraints.txt explains each one).
@@ -232,6 +266,15 @@ def dockerfile_ref(text: str) -> str:
     return refs[0]
 
 
+def dockerfile_sha256(text: str) -> str:
+    """The SHA-256 the upstream tarball is checked against: pip refuses the archive if its bytes differ."""
+    digests = re.findall(r"^ARG GARMIN_MCP_SHA256=([0-9a-f]{64})$", text, re.M)
+    if len(digests) != 1:
+        raise ValueError("the Dockerfile must have exactly one `ARG GARMIN_MCP_SHA256=<64-hex digest>` line "
+                         "(the SHA-256 of the upstream archive at GARMIN_MCP_REF)")
+    return digests[0]
+
+
 def dockerfile_copies(text: str) -> dict[str, str]:
     """{path in the image: path in the repository} for each one-file `COPY src dest`."""
     copies = {}
@@ -243,14 +286,16 @@ def dockerfile_copies(text: str) -> dict[str, str]:
 def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
     """Every pip step of the Dockerfile's RUN lines, in order, as (pip arguments after `pip`, extra
     environment): `pip install` and `pip uninstall`, files mapped back to the repository file the Dockerfile
-    copies there, the upstream URL with GARMIN_MCP_REF filled in, and PIP_NO_INDEX=1 after `export
-    PIP_NO_INDEX=1` in the same RUN. Lines with other shell words (the HISTORY=1 `if`) are not steps.
-    Raises ValueError for a pip command CI does not know, or when the upstream install, the hashed
-    installs and the offline `-c constraints.txt` re-check are missing or out of order."""
+    copies there, the upstream URL with GARMIN_MCP_REF and its #sha256=GARMIN_MCP_SHA256 fragment filled
+    in, and PIP_NO_INDEX=1 after `export PIP_NO_INDEX=1` in the same RUN. Lines with other shell words (the HISTORY=1 `if`) are not steps.
+    Raises ValueError for a pip command CI does not know, when the upstream install, the hashed
+    installs and the offline `-c constraints.txt` re-check are missing or out of order, or when the RUN that
+    installs upstream does not start with SHA256_GUARD."""
     ref = dockerfile_ref(text)
+    digest = dockerfile_sha256(text)
     copies = dockerfile_copies(text)
     joined = re.sub(r"\\\n", " ", text)
-    want = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref='${GARMIN_MCP_REF}')}"
+    want = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref='${GARMIN_MCP_REF}')}#sha256=${{GARMIN_MCP_SHA256}}"
     steps: list[tuple[list[str], dict[str, str]]] = []
     upstream_at = reqs_at = None
     hashed_at: list[int] = []
@@ -265,7 +310,9 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
         if not line.startswith("RUN "):
             continue
         env: dict[str, str] = {}
-        for command in line[4:].split("&&"):
+        commands = line[4:].split("&&")
+        guarded = SHA256_GUARD.fullmatch(" ".join(commands[0].split())) is not None
+        for command in commands:
             words = shlex.split(command)
             if words == ["export", "PIP_NO_INDEX=1"]:
                 env = {"PIP_NO_INDEX": "1"}
@@ -280,8 +327,17 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
                 if words[2:] not in (["--no-deps", want], ["--no-deps", "--no-build-isolation", want]):
                     raise ValueError(f"the Dockerfile must run `pip install --no-deps [--no-build-isolation] "
                                      f"\"{want}\"`, nothing else in that step")
+                if not guarded:
+                    raise ValueError("the RUN that installs upstream must start by stopping the build unless "
+                                     "GARMIN_MCP_SHA256 is 64 hex characters (an empty value turns pip's hash check "
+                                     "off): `if [ \"${#GARMIN_MCP_SHA256}\" -ne 64 ] || [ -z "
+                                     "\"${GARMIN_MCP_SHA256##*[!0-9a-f]*}\" ]; then echo \"...\" >&2; exit 1; fi`")
                 upstream_at = len(steps)
-                steps.append((words[1:-1] + [want.replace("${GARMIN_MCP_REF}", ref)], dict(env)))
+                filled = want.replace("${GARMIN_MCP_REF}", ref).replace("${GARMIN_MCP_SHA256}", digest)
+                steps.append((words[1:-1] + [filled], dict(env)))
+            elif any(w.startswith(UPSTREAM + " @ ") for w in words):
+                raise ValueError(f"the Dockerfile must install upstream as \"{want}\": pinned by commit and by "
+                                 "the archive's SHA-256, nothing else")
             elif words[:4] == ["pip", "install", "-c", CONSTRAINTS_IN_IMAGE]:
                 if env.get("PIP_NO_INDEX") != "1":
                     raise ValueError("the Dockerfile must run `export PIP_NO_INDEX=1` before "
@@ -622,6 +678,14 @@ def cmd_pin_drift(args) -> int:
             problems.append(f"{what}: the Dockerfile uses {image[0]} but {where} pins {ci[0]}; change both together")
         else:
             say(f"pin-drift: {what} {image[0]} in the Dockerfile and {where}")
+    if os.path.isfile(COMPOSE_HISTORY):
+        try:
+            pg = pgvector_pin_problems(read(COMPOSE_HISTORY), workflow, read(CI_SMOKE))
+        except OSError as e:
+            pg = [str(e)]
+        problems += pg
+        if not pg:
+            say("pin-drift: the pgvector tag in compose.history.yaml, ci.yml and scripts/ci-smoke.sh")
     if os.path.isfile(COMPOSE_CADDY):
         try:
             edge = caddy_pin_problems(docker, read(COMPOSE_CADDY))
@@ -687,7 +751,8 @@ def cmd_version(args) -> int:
 
 
 def caddy_images(dockerfile: str, compose_caddy: str) -> tuple[list[str], list[str]]:
-    """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml."""
+    """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml
+    (edge-config and edge: one per service)."""
     return (re.findall(r"^FROM (caddy:\S+@sha256:[0-9a-f]{64}) AS caddy$", dockerfile, re.M),
             re.findall(r"^\s+image:\s+(caddy:\S+)\s*$", compose_caddy, re.M))
 
@@ -697,17 +762,20 @@ def caddy_pin_problems(dockerfile: str, compose_caddy: str) -> list[str]:
     image, edge = caddy_images(dockerfile, compose_caddy)
     if len(image) != 1:
         return [f"cannot read one 'FROM caddy:<tag>@sha256:<digest> AS caddy' line from the Dockerfile ({image})"]
-    if len(edge) != 1:
-        return [f"cannot read one caddy image from compose.caddy.yaml ({edge})"]
-    if edge[0] != image[0]:
-        return [f"compose.caddy.yaml's edge runs {edge[0]} but the Dockerfile pins {image[0]}; "
-                "change both together (same tag and digest)"]
+    if len(edge) != 2:
+        return [f"cannot read the two caddy images (edge-config, edge) from compose.caddy.yaml ({edge})"]
+    for found in sorted(set(edge)):
+        if found != image[0]:
+            return [f"compose.caddy.yaml's edge runs {found} but the Dockerfile pins {image[0]}; "
+                    "change them together (same tag and digest)"]
     return []
 
 
-def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_env: bool) -> tuple[dict | None, str]:
+def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_env: bool,
+                    whole: bool = False) -> tuple[dict | None, str]:
     """`docker compose config` in a temporary project folder holding copies of FILES ({name: path}) and a
-    stub .env, as a user runs it: no -f, so COMPOSE_FILE in .env picks the files. No daemon is used."""
+    stub .env, as a user runs it: no -f, so COMPOSE_FILE in .env picks the files. No daemon is used.
+    Returns the services, or with WHOLE the whole resolved file (services, networks, volumes)."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
     env["DOCKER_HOST"] = "unix:///nonexistent/docker.sock"  # proves that no daemon is used
     with tempfile.TemporaryDirectory(prefix="ci-compose-") as tmp:
@@ -728,6 +796,8 @@ def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_en
         return None, "docker compose config printed no services"
     if not isinstance(services, dict):
         return None, "docker compose config printed no services"
+    if whole:
+        return json.loads(r.stdout), ""
     return services, ""
 
 
@@ -736,12 +806,15 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
     no published port. mode "domain": compose.yaml with compose.caddy.yaml (COMPOSE_FILE in .env), app and
     the Caddy edge; only the edge publishes ports, exactly 80 and 443 (443/udp allowed)."""
     label = f"{mode} mode"
-    want = {"app", "tunnel"} if mode == "tunnel" else {"app", "edge"}
+    want = {"app", "tunnel"} if mode == "tunnel" else {"app", "edge", "edge-config"}
     if set(services) != want:
         return [f"{label}: the services are {', '.join(sorted(services)) or 'none'}, not {', '.join(sorted(want))}"]
     problems = []
     for name, svc in sorted(services.items()):
-        if svc.get("network_mode"):
+        if name == "edge-config":
+            if svc.get("network_mode") != "none":
+                problems.append(f"{label}: edge-config: network_mode is {svc.get('network_mode')!r}, not 'none'")
+        elif svc.get("network_mode"):
             problems.append(f"{label}: {name}: sets network_mode {svc['network_mode']!r}")
         if name != "edge" and svc.get("ports"):
             way_in = "the tunnel" if mode == "tunnel" else "the edge"
@@ -787,6 +860,9 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
         problems.append(f"{label}: edge: restart is {edge.get('restart')!r}, not 'unless-stopped'")
     if "no-new-privileges:true" not in (edge.get("security_opt") or []):
         problems.append(f"{label}: edge: no security_opt no-new-privileges:true")
+    if edge.get("cap_drop") != ["ALL"] or set(edge.get("cap_add") or []) - {"NET_BIND_SERVICE"}:
+        problems.append(f"{label}: edge: capabilities: it must drop ALL and add back NET_BIND_SERVICE only "
+                        f"(cap_drop {edge.get('cap_drop')!r}, cap_add {edge.get('cap_add')!r})")
     logging = edge.get("logging") or {}
     if logging.get("driver") != "json-file" or not (logging.get("options") or {}).get("max-size"):
         problems.append(f"{label}: edge: logs are not rotated (logging: json-file with max-size, like app)")
@@ -795,6 +871,153 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
         problems.append(f"{label}: edge: mounts the app's coach-data volume")
     elif not any(v.get("type") == "volume" and v.get("target") == "/data" for v in volumes):
         problems.append(f"{label}: edge: no named volume of its own at /data for the certificates")
+    return problems + edge_config_problems(services, label, edge_image)
+
+
+def edge_config_problems(services: dict, label: str, edge_image: str | None) -> list[str]:
+    """Security review R-1: the edge (root without CAP_DAC_OVERRIDE) reads config/edge.Caddyfile from the
+    edge-config volume, where the one-shot edge-config service copied it with mode 0444, so a restrictive
+    umask on the host (0640, 0600) cannot stop it. edge-config: the edge's image, no network, read-only,
+    no-new-privileges, every capability dropped but DAC_OVERRIDE, no environment, no restart, rotated logs,
+    and only the Caddyfile (read-only) and the edge-config volume mounted."""
+    problems = []
+    edge, copier = services["edge"], services["edge-config"]
+    mounts = {v.get("target"): v for v in edge.get("volumes") or []}
+    conf = mounts.get("/etc/caddy-edge") or {}
+    if conf.get("type") != "volume" or conf.get("source") != "edge-config" or not conf.get("read_only"):
+        problems.append(f"{label}: edge: the edge-config volume is not mounted read-only at /etc/caddy-edge")
+    if any(v.get("type") == "bind" for v in edge.get("volumes") or []):
+        problems.append(f"{label}: edge: bind-mounts a host file; a restrictive umask would make it unreadable "
+                        "(the config comes from edge-config)")
+    if "/etc/caddy-edge/Caddyfile" not in (edge.get("command") or []):
+        problems.append(f"{label}: edge: the command does not read /etc/caddy-edge/Caddyfile")
+    dep = (edge.get("depends_on") or {}).get("edge-config") or {}
+    if dep.get("condition") != "service_completed_successfully":
+        problems.append(f"{label}: edge: does not wait for edge-config to complete successfully")
+    if edge_image is not None and copier.get("image") != edge_image:
+        problems.append(f"{label}: edge-config: image {copier.get('image')!r} is not the Dockerfile's {edge_image!r}")
+    if copier.get("restart") not in (None, "no"):
+        problems.append(f"{label}: edge-config: restart is {copier.get('restart')!r}; it runs once per up")
+    if not copier.get("read_only"):
+        problems.append(f"{label}: edge-config: the file system is not read-only")
+    if "no-new-privileges:true" not in (copier.get("security_opt") or []):
+        problems.append(f"{label}: edge-config: no security_opt no-new-privileges:true")
+    if copier.get("cap_drop") != ["ALL"] or set(copier.get("cap_add") or []) != {"DAC_OVERRIDE"}:
+        problems.append(f"{label}: edge-config: capabilities: it must drop ALL and add back DAC_OVERRIDE only "
+                        f"(cap_drop {copier.get('cap_drop')!r}, cap_add {copier.get('cap_add')!r})")
+    if copier.get("environment"):
+        problems.append(f"{label}: edge-config: gets {', '.join(sorted(copier['environment']))}; it needs none")
+    if not _rotated(copier):
+        problems.append(f"{label}: edge-config: logs are not rotated (logging: json-file with max-size, like app)")
+    got = sorted((v.get("type"), v.get("target"), bool(v.get("read_only"))) for v in copier.get("volumes") or [])
+    want = [("bind", "/source/Caddyfile", True), ("volume", "/edge-config", False)]
+    sources = {v.get("target"): v.get("source") or "" for v in copier.get("volumes") or []}
+    if got != want or not sources.get("/source/Caddyfile", "").endswith("edge.Caddyfile") \
+            or sources.get("/edge-config") != "edge-config":
+        problems.append(f"{label}: edge-config: mounts {got}; it must mount only config/edge.Caddyfile read-only "
+                        "at /source/Caddyfile and the edge-config volume at /edge-config")
+    return problems
+
+
+def _rotated(svc: dict) -> bool:
+    logging = svc.get("logging") or {}
+    return logging.get("driver") == "json-file" and bool((logging.get("options") or {}).get("max-size"))
+
+
+def history_problems(config: dict, mode: str) -> list[str]:
+    """The rules of compose.history.yaml on top of a mode (tunnel or domain): db, worker and scheduler publish
+    nothing and restart unless stopped, with no-new-privileges and rotated logs; app, worker and scheduler are
+    built with HISTORY=1; db runs a digest-pinned pgvector image on internal networks only, which neither the
+    tunnel nor the edge joins, with a named volume of its own; worker and scheduler get none of the app's own
+    settings (the owner secret, the bearer token, the plan switches), the scheduler no Garmin setting and no
+    way out; the app keeps the bare Postgres password from Caddy."""
+    label = f"{mode} mode with history"
+    way_in = "tunnel" if mode == "tunnel" else "edge"
+    services = config.get("services") or {}
+    networks = config.get("networks") or {}
+    missing = [n for n in HISTORY_SERVICES if n not in services]
+    if missing:
+        return [f"{label}: no {', '.join(missing)} service"]
+    problems = []
+    for name in HISTORY_SERVICES:
+        svc = services[name]
+        if svc.get("ports"):
+            problems.append(f"{label}: {name}: publishes a port; only the app may be reached, through the {way_in}")
+        if svc.get("network_mode"):
+            problems.append(f"{label}: {name}: sets network_mode {svc['network_mode']!r}")
+        if svc.get("restart") != "unless-stopped":
+            problems.append(f"{label}: {name}: restart is {svc.get('restart')!r}, not 'unless-stopped'")
+        if "no-new-privileges:true" not in (svc.get("security_opt") or []):
+            problems.append(f"{label}: {name}: no security_opt no-new-privileges:true")
+        if not _rotated(svc):
+            problems.append(f"{label}: {name}: logs are not rotated (logging: json-file with max-size, like app)")
+        if any(v.get("source") == "coach-data" for v in svc.get("volumes") or []):
+            problems.append(f"{label}: {name}: mounts the app's coach-data volume")
+        if name != "db":
+            leaked = sorted(set(svc.get("environment") or {}) & set(APP_ONLY_ENV))
+            if leaked:
+                problems.append(f"{label}: {name}: gets {', '.join(leaked)}; only the app may (never env_file: .env)")
+    for name in ("app", "worker", "scheduler"):
+        args = (services.get(name, {}).get("build") or {}).get("args") or {}
+        if str(args.get("HISTORY")) != "1":
+            problems.append(f"{label}: {name}: not built with the build argument HISTORY=1")
+    for name, role in (("worker", "worker"), ("scheduler", "enqueue")):
+        env = services[name].get("environment") or {}
+        if env.get("ROLE") != role or env.get("HISTORY_SEARCH") != "on":
+            problems.append(f"{label}: {name}: ROLE is {env.get('ROLE')!r} and HISTORY_SEARCH "
+                            f"{env.get('HISTORY_SEARCH')!r}, not {role!r} and 'on'")
+    garmin = sorted(k for k in services["scheduler"].get("environment") or {}
+                    if k.startswith("GARMIN_") or k == "HISTORY_TOKEN_KEY")
+    if garmin:
+        problems.append(f"{label}: scheduler: gets {', '.join(garmin)}; it never calls Garmin")
+    db = services["db"]
+    if not PGVECTOR_IMAGE.match(db.get("image") or ""):
+        problems.append(f"{label}: db: image {db.get('image')!r} is not pgvector/pgvector:<tag>@sha256:<digest>")
+    extra = sorted(set(db.get("environment") or {}) - {"POSTGRES_USER", "POSTGRES_DB", "POSTGRES_PASSWORD"})
+    if extra:
+        problems.append(f"{label}: db: gets {', '.join(extra)}; only POSTGRES_USER, POSTGRES_DB and "
+                        "POSTGRES_PASSWORD")
+    if not any(v.get("type") == "volume" and v.get("target") == "/var/lib/postgresql/data"
+               for v in db.get("volumes") or []):
+        problems.append(f"{label}: db: no named volume at /var/lib/postgresql/data")
+
+    def nets(name: str) -> set:
+        return set((services.get(name) or {}).get("networks") or {"default": None})
+
+    for name in ("db", "scheduler"):
+        open_nets = sorted(n for n in nets(name) if not (networks.get(n) or {}).get("internal"))
+        if open_nets:
+            problems.append(f"{label}: {name}: on {', '.join(open_nets)}, which is not internal; it needs no way out")
+    shared = sorted(nets("db") & nets(way_in))
+    if shared:
+        problems.append(f"{label}: db: shares {', '.join(shared)} with the {way_in}; only app, worker and "
+                        "scheduler may reach it")
+    for name in ("app", "worker", "scheduler"):
+        if not nets(name) & nets("db"):
+            problems.append(f"{label}: {name}: shares no network with db")
+    if (services["app"].get("environment") or {}).get("POSTGRES_PASSWORD") != "":
+        problems.append(f"{label}: app: POSTGRES_PASSWORD is not emptied; Caddy would get it from .env")
+    for name in ("app", "worker", "scheduler"):
+        if "@db:5432/" not in ((services[name].get("environment") or {}).get("DATABASE_URL") or ""):
+            problems.append(f"{label}: {name}: DATABASE_URL does not point at the db service")
+    return problems
+
+
+def pgvector_pin_problems(compose_history: str, workflow: str, smoke: str) -> list[str]:
+    """compose.history.yaml's db runs the pgvector tag that CI's Postgres tests and scripts/ci-smoke.sh use."""
+    images = re.findall(r"^\s+image:\s+(pgvector/pgvector:\S+)\s*$", compose_history, re.M)
+    tags = [m.group(1) for m in (PGVECTOR_IMAGE.match(i) for i in images) if m]
+    if len(images) != 1 or len(tags) != 1:
+        return [f"cannot read one pgvector/pgvector:<tag>@sha256:<digest> image from compose.history.yaml ({images})"]
+    others = {".github/workflows/ci.yml": re.findall(r"^\s+image:\s+pgvector/pgvector:(\S+)\s*$", workflow, re.M),
+              "scripts/ci-smoke.sh": re.findall(r"SMOKE_PG_IMAGE:-pgvector/pgvector:([^}\s]+)\}", smoke)}
+    problems = []
+    for where, found in others.items():
+        if len(set(found)) != 1:
+            problems.append(f"cannot read one pgvector tag from {where} ({found})")
+        elif found[0] != tags[0]:
+            problems.append(f"compose.history.yaml runs pgvector/pgvector:{tags[0]} but {where} uses {found[0]}; "
+                            "change them together")
     return problems
 
 
@@ -830,6 +1053,26 @@ def cmd_compose(args) -> int:
         problems += compose_problems(services, "domain", image[0] if len(image) == 1 else None)
         say(f"compose: domain mode: services {', '.join(sorted(services))}; stub .env with COMPOSE_FILE, "
             "no tunnel.env, no daemon")
+    if os.path.isfile(COMPOSE_HISTORY):
+        files["compose.history.yaml"] = COMPOSE_HISTORY
+        history = "".join(f"{k}={v}\n" for k, v in COMPOSE_HISTORY_ENV.items())
+        modes = [("tunnel", "compose.yaml:compose.history.yaml", "", True)]
+        if "compose.caddy.yaml" in files:
+            more = "".join(f"{k}={v}\n" for k, v in COMPOSE_DOMAIN_ENV.items() if k != "COMPOSE_FILE")
+            modes.append(("domain", "compose.yaml:compose.caddy.yaml:compose.history.yaml", more, False))
+        for mode, compose_file, more, tunnel_env in modes:
+            text = stub + history + more + f"COMPOSE_FILE={compose_file}\n"
+            config, error = compose_resolve(docker, files, text, tunnel_env=tunnel_env, whole=True)
+            if config is None:
+                problems.append(f"{mode} mode with history: {error}")
+                continue
+            services = config["services"]
+            base = {k: v for k, v in services.items() if k not in HISTORY_SERVICES}
+            problems += [p.replace(f"{mode} mode:", f"{mode} mode with history:", 1)
+                         for p in compose_problems(base, mode)]
+            problems += history_problems(config, mode)
+            say(f"compose: {mode} mode with history: services {', '.join(sorted(services))}; "
+                f"COMPOSE_FILE={compose_file}, no daemon")
     return finish("compose", problems)
 
 

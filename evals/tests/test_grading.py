@@ -949,6 +949,11 @@ class LiveRunSonnet20261125(unittest.TestCase):
         for pace in ("5:29/km", "5:30/km"):
             self.assertTrue(N.check(f"A 3:52 marathon needs about {pace}.", [assess]).passed, pace)
         self.assertFalse(N.check("A 3:52 marathon needs about 5:20/km.", [assess]).passed)
+        # Plan rules v4: a 10K's and a custom race's length and goal pace (1:12:00 over 15 km: 4:48/km).
+        ten = json.dumps({"race": {"date": "2027-03-07", "distance": "10k", "goal_time": "0:45:30"}})
+        self.assertTrue(N.check("A 45:30 10K needs 4:33/km over the full 10000 m.", [ten]).passed)
+        custom = json.dumps({"race": {"distance": "custom", "distance_km": 15.0, "goal_time": "1:12:00"}})
+        self.assertTrue(N.check("A 1:12 15K needs about 4:48/km.", [custom]).passed)
         # Numbers of the tool descriptions the model was given (L04: "max_long_km 10 to 32").
         nodata = "No data: no plan is stored yet. Call plan_preview to build one."
         answer = "Longest long run: a cap between 10 and 32 km, if you want one."

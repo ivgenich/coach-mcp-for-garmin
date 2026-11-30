@@ -35,7 +35,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "b01179b7c5ece323b5bc4510dd6ba187abe867466499451768922b37bb558f56",
+  "content_hash": "993be36f0aed3eb04515df997d482add35b9e69ab91c6b2b1f68bebfc65bc20f",
   "feasibility": {
    "checks": [
     {
@@ -101,6 +101,7 @@
     "no_makeup",
     "deload_cadence",
     "deload_depth",
+    "deload_lower",
     "long_cap",
     "long_step",
     "peak_long_timing",
@@ -112,7 +113,9 @@
     "a_taper",
     "last_quality",
     "rest_days",
-    "one_run_per_day"
+    "one_run_per_day",
+    "calendar_counted",
+    "long_said"
    ],
    "failed": [],
    "held": [],
@@ -138,7 +141,7 @@
    "goal_time": null,
    "marathon_pace": "5:55"
   },
-  "rules_version": 3,
+  "rules_version": 4,
   "start": {
    "km0": 15.5,
    "longest_run_8w_km": 7.0,
@@ -521,9 +524,9 @@
    {
     "end": "2027-12-26",
     "kind": "deload",
-    "long_km": 7.5,
+    "long_km": 6.2,
     "phase": "base",
-    "planned_km": 12.5,
+    "planned_km": 15.2,
     "sessions": [
      {
       "date": "2027-12-21",
@@ -566,16 +569,38 @@
       "weekday": "tue"
      },
      {
+      "date": "2027-12-23",
+      "hard_or_long": false,
+      "key": "20271223-run",
+      "km": 4.0,
+      "minutes": 29,
+      "pace": "6:52-7:33",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:52-7:33",
+        "speed_mps": [
+         2.209,
+         2.425
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:52-7:33/km",
+      "weekday": "thu"
+     },
+     {
       "date": "2027-12-26",
       "hard_or_long": true,
       "key": "20271226-run",
-      "km": 7.5,
-      "minutes": 53,
+      "km": 6.2,
+      "minutes": 44,
       "pace": "6:43-7:33",
       "role": "long",
       "steps": [
        {
-        "distance_m": 7500,
+        "distance_m": 6200,
         "pace": "6:43-7:33",
         "speed_mps": [
          2.209,
@@ -584,7 +609,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.5 km long at 6:43-7:33/km",
+      "structure": "6.2 km long at 6:43-7:33/km",
       "weekday": "sun"
      }
     ],
@@ -1686,7 +1711,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "2.0 km warm-up at 6:52-7:33/km, 4.0 km mp at 5:50-6:01/km, 2.0 km cool-down at 6:52-7:33/km",
+      "structure": "2.0 km warm-up at 6:52-7:33/km, 4.0 km race pace at 5:50-6:01/km, 2.0 km cool-down at 6:52-7:33/km",
       "weekday": "tue"
      },
      {
@@ -1805,7 +1830,7 @@
         "type": "interval"
        }
       ],
-      "structure": "21.1 km mp at 5:50-6:01/km",
+      "structure": "21.1 km race pace at 5:50-6:01/km",
       "weekday": "sun"
      }
     ],
@@ -1816,6 +1841,11 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "long_run_km",
+     "peak_km"
+    ],
+    "checks_passed": [],
     "delta_peak_km": -6.8,
     "delta_peak_long_km": -6.7,
     "goal_time": null,
@@ -1831,6 +1861,10 @@
     ]
    },
    {
+    "checks_failed": [
+     "long_run_km"
+    ],
+    "checks_passed": [],
     "delta_peak_km": -0.6,
     "delta_peak_long_km": -1.7,
     "goal_time": null,

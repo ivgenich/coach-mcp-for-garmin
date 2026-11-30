@@ -1,0 +1,703 @@
+{
+ "note": "L23-L24: plan_2026_11_23 with two rides a week as well (ids 74100001-16, 2026-09-30..11-21): a 60 min indoor ride on Wednesday and a 150 min, 67.5 km road ride on Saturday (3:30 a week, 27 km/h outdoors); cycling FTP 230 W (manual) and cycling heart-rate zones with a 160 bpm threshold. The activity list replaces the base's (the same runs plus the rides).",
+ "responses": {
+  "connectapi": {
+   "/activitylist-service/activities/search/activities": [
+    {
+     "activityId": 74000032,
+     "activityName": "Synthetic Long Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-22 07:00:00",
+     "startTimeGMT": "2026-11-22 07:00:00",
+     "distance": 14000.0,
+     "duration": 4666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100016,
+     "activityName": "Synthetic Long Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-11-21 08:00:00",
+     "startTimeGMT": "2026-11-21 08:00:00",
+     "distance": 67500.0,
+     "duration": 9000.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000031,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-20 07:00:00",
+     "startTimeGMT": "2026-11-20 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000030,
+     "activityName": "Synthetic Tempo Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-19 07:00:00",
+     "startTimeGMT": "2026-11-19 07:00:00",
+     "distance": 10000.0,
+     "duration": 3333.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100015,
+     "activityName": "Synthetic Indoor Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-11-18 08:00:00",
+     "startTimeGMT": "2026-11-18 08:00:00",
+     "distance": 0.0,
+     "duration": 3600.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000029,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-17 07:00:00",
+     "startTimeGMT": "2026-11-17 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000028,
+     "activityName": "Synthetic Long Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-15 07:00:00",
+     "startTimeGMT": "2026-11-15 07:00:00",
+     "distance": 19600.0,
+     "duration": 6533.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100014,
+     "activityName": "Synthetic Long Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-11-14 08:00:00",
+     "startTimeGMT": "2026-11-14 08:00:00",
+     "distance": 67500.0,
+     "duration": 9000.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000027,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-13 07:00:00",
+     "startTimeGMT": "2026-11-13 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000026,
+     "activityName": "Synthetic Tempo Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-12 07:00:00",
+     "startTimeGMT": "2026-11-12 07:00:00",
+     "distance": 10000.0,
+     "duration": 3333.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100013,
+     "activityName": "Synthetic Indoor Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-11-11 08:00:00",
+     "startTimeGMT": "2026-11-11 08:00:00",
+     "distance": 0.0,
+     "duration": 3600.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000025,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-10 07:00:00",
+     "startTimeGMT": "2026-11-10 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000024,
+     "activityName": "Synthetic Long Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-08 07:00:00",
+     "startTimeGMT": "2026-11-08 07:00:00",
+     "distance": 14000.0,
+     "duration": 4666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100012,
+     "activityName": "Synthetic Long Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-11-07 08:00:00",
+     "startTimeGMT": "2026-11-07 08:00:00",
+     "distance": 67500.0,
+     "duration": 9000.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000023,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-06 07:00:00",
+     "startTimeGMT": "2026-11-06 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000022,
+     "activityName": "Synthetic Tempo Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-05 07:00:00",
+     "startTimeGMT": "2026-11-05 07:00:00",
+     "distance": 10000.0,
+     "duration": 3333.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100011,
+     "activityName": "Synthetic Indoor Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-11-04 08:00:00",
+     "startTimeGMT": "2026-11-04 08:00:00",
+     "distance": 0.0,
+     "duration": 3600.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000021,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-03 07:00:00",
+     "startTimeGMT": "2026-11-03 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000020,
+     "activityName": "Synthetic Long Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-11-01 07:00:00",
+     "startTimeGMT": "2026-11-01 07:00:00",
+     "distance": 14000.0,
+     "duration": 4666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100010,
+     "activityName": "Synthetic Long Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-31 08:00:00",
+     "startTimeGMT": "2026-10-31 08:00:00",
+     "distance": 67500.0,
+     "duration": 9000.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000019,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-30 07:00:00",
+     "startTimeGMT": "2026-10-30 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000018,
+     "activityName": "Synthetic Tempo Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-29 07:00:00",
+     "startTimeGMT": "2026-10-29 07:00:00",
+     "distance": 10000.0,
+     "duration": 3333.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100009,
+     "activityName": "Synthetic Indoor Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-28 08:00:00",
+     "startTimeGMT": "2026-10-28 08:00:00",
+     "distance": 0.0,
+     "duration": 3600.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000017,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-27 07:00:00",
+     "startTimeGMT": "2026-10-27 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000016,
+     "activityName": "Synthetic Long Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-25 07:00:00",
+     "startTimeGMT": "2026-10-25 07:00:00",
+     "distance": 14000.0,
+     "duration": 4666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100008,
+     "activityName": "Synthetic Long Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-24 08:00:00",
+     "startTimeGMT": "2026-10-24 08:00:00",
+     "distance": 67500.0,
+     "duration": 9000.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000015,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-23 07:00:00",
+     "startTimeGMT": "2026-10-23 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000014,
+     "activityName": "Synthetic Tempo Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-22 07:00:00",
+     "startTimeGMT": "2026-10-22 07:00:00",
+     "distance": 10000.0,
+     "duration": 3333.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100007,
+     "activityName": "Synthetic Indoor Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-21 08:00:00",
+     "startTimeGMT": "2026-10-21 08:00:00",
+     "distance": 0.0,
+     "duration": 3600.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000013,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-20 07:00:00",
+     "startTimeGMT": "2026-10-20 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000012,
+     "activityName": "Synthetic Long Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-18 07:00:00",
+     "startTimeGMT": "2026-10-18 07:00:00",
+     "distance": 14000.0,
+     "duration": 4666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100006,
+     "activityName": "Synthetic Long Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-17 08:00:00",
+     "startTimeGMT": "2026-10-17 08:00:00",
+     "distance": 67500.0,
+     "duration": 9000.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000011,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-16 07:00:00",
+     "startTimeGMT": "2026-10-16 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000010,
+     "activityName": "Synthetic Tempo Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-15 07:00:00",
+     "startTimeGMT": "2026-10-15 07:00:00",
+     "distance": 10000.0,
+     "duration": 3333.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100005,
+     "activityName": "Synthetic Indoor Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-14 08:00:00",
+     "startTimeGMT": "2026-10-14 08:00:00",
+     "distance": 0.0,
+     "duration": 3600.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000009,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-13 07:00:00",
+     "startTimeGMT": "2026-10-13 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000008,
+     "activityName": "Synthetic Long Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-11 07:00:00",
+     "startTimeGMT": "2026-10-11 07:00:00",
+     "distance": 14000.0,
+     "duration": 4666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100004,
+     "activityName": "Synthetic Long Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-10 08:00:00",
+     "startTimeGMT": "2026-10-10 08:00:00",
+     "distance": 67500.0,
+     "duration": 9000.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000007,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-09 07:00:00",
+     "startTimeGMT": "2026-10-09 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000006,
+     "activityName": "Synthetic Tempo Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-08 07:00:00",
+     "startTimeGMT": "2026-10-08 07:00:00",
+     "distance": 10000.0,
+     "duration": 3333.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100003,
+     "activityName": "Synthetic Indoor Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-07 08:00:00",
+     "startTimeGMT": "2026-10-07 08:00:00",
+     "distance": 0.0,
+     "duration": 3600.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000005,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-06 07:00:00",
+     "startTimeGMT": "2026-10-06 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000004,
+     "activityName": "Synthetic Long Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-04 07:00:00",
+     "startTimeGMT": "2026-10-04 07:00:00",
+     "distance": 14000.0,
+     "duration": 4666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100002,
+     "activityName": "Synthetic Long Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-10-03 08:00:00",
+     "startTimeGMT": "2026-10-03 08:00:00",
+     "distance": 67500.0,
+     "duration": 9000.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000003,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-02 07:00:00",
+     "startTimeGMT": "2026-10-02 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000002,
+     "activityName": "Synthetic Tempo Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-10-01 07:00:00",
+     "startTimeGMT": "2026-10-01 07:00:00",
+     "distance": 10000.0,
+     "duration": 3333.3,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74100001,
+     "activityName": "Synthetic Indoor Ride",
+     "activityType": {
+      "typeId": 2,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+     },
+     "startTimeLocal": "2026-09-30 08:00:00",
+     "startTimeGMT": "2026-09-30 08:00:00",
+     "distance": 0.0,
+     "duration": 3600.0,
+     "ownerId": 71000001
+    },
+    {
+     "activityId": 74000001,
+     "activityName": "Synthetic Easy Run",
+     "activityType": {
+      "typeId": 1,
+      "typeKey": "running",
+      "parentTypeId": 17
+     },
+     "startTimeLocal": "2026-09-29 07:00:00",
+     "startTimeGMT": "2026-09-29 07:00:00",
+     "distance": 8000.0,
+     "duration": 2666.7,
+     "ownerId": 71000001
+    }
+   ],
+   "/biometric-service/heartRateZones": [
+    {
+     "sport": "DEFAULT",
+     "trainingMethod": "HR_RESERVE",
+     "lactateThresholdHeartRateUsed": 168
+    },
+    {
+     "sport": "CYCLING",
+     "trainingMethod": "LACTATE_THRESHOLD",
+     "lactateThresholdHeartRateUsed": 160
+    }
+   ]
+  },
+  "get_cycling_ftp": {
+   "*": {
+    "calendarDate": "2026-10-20T09:00:00.0",
+    "functionalThresholdPower": 230,
+    "sport": "CYCLING",
+    "isStale": false,
+    "biometricSourceType": "MANUAL"
+   }
+  }
+ },
+ "faults": {}
+}

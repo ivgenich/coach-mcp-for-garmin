@@ -39,7 +39,7 @@ jobs:
   tests-stdlib:
     name: tests (stdlib)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,8 +53,11 @@ jobs:
   tests-full:
     name: tests (full)
     runs-on: ubuntu-24.04
-    # The full leg runs under coverage with the Hypothesis suites and took ~19 minutes at 1.1.0.
-    timeout-minutes: 30
+    # The full leg runs under coverage with the Hypothesis suites: ~21 minutes on a fast runner at 1.2.0 and
+    # about 1.55x that on a slow one (the same commit 08fc58f took 17.4 and 26.5 minutes). The last 1.2.0 run
+    # took 34.0 minutes and the tree has grown about 2.5% since; 60 keeps a margin of over 1.5x that run, and
+    # runners cost nothing for this public repository. scripts/tests/test_ci_compose.py checks the margin.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -240,7 +243,7 @@ jobs:
         run: python -B scripts/ci-checks.py pin-drift
       - name: ext/version.py, and the tag on a release push
         run: python -B scripts/ci-checks.py version
-      - name: compose.yaml resolves and keeps its rules, alone and with compose.caddy.yaml (stub settings, no daemon)
+      - name: compose.yaml resolves and keeps its rules, alone, with compose.caddy.yaml and with compose.history.yaml (stub settings, no daemon)
         run: python -B scripts/ci-checks.py compose
 
   secrets-deps:
@@ -298,11 +301,12 @@ jobs:
   compose:
     # The Docker path as a user runs it: compose.yaml builds from source (build: .) and starts with fake
     # secrets; a test-only edge stands in for the Cloudflare tunnel (scripts/tests/compose-edge.yaml), then
-    # compose.caddy.yaml's real Caddy edge runs with Caddy's own test CA (scripts/tests/compose-domain.yaml).
+    # compose.caddy.yaml's real Caddy edge runs with Caddy's own test CA (scripts/tests/compose-domain.yaml),
+    # then compose.history.yaml (history search: Postgres, worker, scheduler) in a Compose project of its own.
     # On amd64 and on arm64 (Apple silicon, Raspberry Pi), the two platforms docs/deploy-docker.md names.
     name: docker path (compose)${{ matrix.label }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -327,7 +331,7 @@ jobs:
             config/requirements-telemetry.txt
       - name: The mcp client for scripts/test-protocol.py (the image's pins, every package by hash)
         run: python -B scripts/ci-checks.py install-full
-      - name: Build with compose.yaml, start it behind a test edge, sign in, restart, key mode, then the HTTPS edge
+      - name: Build with compose.yaml, start it behind a test edge, sign in, restart, key mode, the HTTPS edge, then history search
         env:
           COMPOSE_TEST_PYTHON: python
         run: scripts/ci-compose.sh

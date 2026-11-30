@@ -14,6 +14,7 @@ import re
 import time
 import unittest
 
+import garmin_paths
 import history_store as hs
 import plan_store as ps
 
@@ -283,6 +284,34 @@ class StoreContract:
                                                  {"weeks": [], "content": "e"}, h("e"), adopt=False), (draft, 2, True))
         self.assertEqual(self.store.get_plan(self.fp, draft)["current_version"], 2)
 
+    def test_feedback_on_every_sports_key(self):
+        # v4: a ride, a swim and a brick run take feedback like a run, with the swim and bike pain locations
+        pid, _, _ = self.save()
+        for key, loc in (("20261202-bike", "neck"), ("20261203-swim", "shoulder"), ("20261202-brick", "calf"),
+                         ("20261204-swim", "upper_back"), ("20261205-bike", "wrist"), ("20261206-swim", "elbow")):
+            with self.subTest(key=key):
+                self.assertTrue(self.store.save_feedback(pid, key, 5, 2, loc, False))
+        self.assertEqual(len(self.store.feedback(pid)), 6)
+        with self.assertRaises(ValueError):
+            self.store.save_feedback(pid, "20261202-tri", 5, 0, "none", False)
+
+    def test_a_multisport_day_is_stored_and_a_crowded_day_refused(self):
+        def body(sessions):
+            return {"weeks": [{"sessions": [{"key": k, "date": d} for k, d in sessions]}]}
+
+        ok = body([("20261202-bike", "2026-12-02"), ("20261202-brick", "2026-12-02"),
+                   ("20261203-swim", "2026-12-03"), ("20261203-run", "2026-12-03")])
+        pid, version, changed = self.store.save_preview(self.fp, None, RACE, 4, {}, ok, h("multi"))
+        self.assertEqual((version, changed), (1, True))
+        for sessions in ([("20261202-bike", "2026-12-02"), ("20261202-brick", "2026-12-02"),
+                          ("20261202-swim", "2026-12-02")],
+                         [("20261202-run", "2026-12-02"), ("20261202-brick", "2026-12-02")],
+                         [("20261202-swim", "2026-12-02"), ("20261202-swim", "2026-12-02")]):
+            with self.subTest(sessions=sessions):
+                with self.assertRaisesRegex(ValueError, r"^plans: a day holds too many sessions \(2026-12-02: "):
+                    self.store.save_preview(self.fp, pid, RACE, 4, {}, body(sessions), h(str(sessions)))
+        self.assertEqual(self.store.get_plan(self.fp, pid)["current_version"], 1)
+
     def test_feedback_update_keeps_the_fields_not_given(self):
         # 1.1.1: a correction of one value ("the effort was 8") keeps a logged pain, so the review still sees it
         pid, _, _ = self.save()
@@ -331,6 +360,16 @@ class WriteContract(StoreContract):
         row = self.store.token_row(token, pid, "commit")
         self.assertEqual((row["status"], row["result"]), ("done", {"status": "done", "written": []}))
         self.assertIsNotNone(row["done_at"])
+
+    def test_workout_rows_of_every_slot(self):
+        # v4: a ride, a swim and a brick run are stored rows like a run (the sport is read from the key)
+        pid, version, _ = self.save()
+        keys = ["20261202-bike", "20261202-brick", "20261203-swim", "20261203-run", "20261204-bike~abcdef01-2"]
+        for key in keys:
+            self.store.put_workout(pid, {"workout_key": key, "version": version, "date_local": dt.date(2026, 12, 2),
+                                         "role": "easy", "dto_hash": h(key), "state": "scheduled",
+                                         "garmin_workout_id": 100 + len(key), "garmin_schedule_id": None})
+        self.assertEqual(sorted(r["workout_key"] for r in self.store.write_rows(pid)), sorted(keys))
 
     def test_workout_rows_and_plan_moves(self):
         pid, version, _ = self.save()
@@ -648,6 +687,50 @@ class MemoryStore(WriteContract, unittest.TestCase):
 
 
 class Helpers(unittest.TestCase):
+    def test_module_doc_says_accepted_changes_are_a_proposal(self):
+        # security review N-2: after B-2 plan_preview(accept_changes) stores a proposal (adopt=False); the module
+        # docstring said an accepted review change makes a version current
+        doc = " ".join((ps.__doc__ or "").split())
+        self.assertNotIn("accepted review change (adopt=True) makes a version current", doc)
+        self.assertIn("plan_preview(accept_changes) version is a proposal", doc)
+
+    def test_day_session_problems(self):
+        def body(*sessions):
+            return {"weeks": [{"sessions": [dict(s) for s in sessions]}]}
+
+        def s(key, date=None):
+            return {"key": key, **({"date": date} if date else {})}
+
+        self.assertEqual(ps.day_session_problems(body(s("20261202-bike"), s("20261202-brick"), s("20261203-swim"),
+                                                      s("20261203-run"), s("20261204-race"))), [])
+        self.assertEqual(ps.day_session_problems(body(s("20261202-run"), s("20261202-brick"))),
+                         ["2026-12-02: more than one run (a brick run counts as the day's run)"])
+        self.assertEqual(ps.day_session_problems(body(s("20261202-swim"), s("20261202-bike"), s("20261202-brick"))),
+                         ["2026-12-02: more than 2 sessions"])
+        # counted by the key's day: a moved session (its key kept) next to a fresh one on one date is stored
+        self.assertEqual(ps.day_session_problems(body(s("20261202-run"), s("20261203-run", "2026-12-02"))), [])
+        self.assertEqual(ps.day_session_problems(body(s("20261202-run", "2026-12-05"), s("20261202-brick"))),
+                         ["2026-12-02: more than one run (a brick run counts as the day's run)"])
+        self.assertEqual(ps.day_session_problems(body(s("20261202-run"), s("20261202-run")))[0],
+                         "2026-12-02: a session key appears twice")
+        # old keys, foreign shapes and empty bodies are not this check's business
+        for odd in ({}, {"weeks": None}, {"weeks": [{"sessions": [s("w03-long"), s("w03-long"), s("w03-e1"),
+                                                                  "x", None]}]}, [], None):
+            self.assertEqual(ps.day_session_problems(odd), [])
+        ps.check_day_sessions(body(s("20261202-bike"), s("20261202-brick")))
+        with self.assertRaisesRegex(ValueError, "too many sessions"):
+            ps.check_day_sessions(body(s("20261202-run"), s("20261202-brick")))
+
+    def test_every_slot_is_a_key_and_a_store_key(self):
+        import plan_sports
+
+        for slot in plan_sports.SESSION_SLOTS:
+            self.assertTrue(ps.key_ok(f"20261202-{slot}"), slot)
+            self.assertTrue(ps.key_ok(f"20261202-{slot}~abcdef12-2"), slot)
+            self.assertIsNotNone(garmin_paths._WORKOUT_KEY_RE.fullmatch(f"20261202-{slot}"), slot)
+        for bad in ("20261202-tri", "20261202-brickx", "20261302-bike", "20261202-Bike"):
+            self.assertFalse(ps.key_ok(bad), bad)
+
     def test_fingerprint_matches_history_store(self):
         salt = "11" * 32
         self.assertEqual(ps.fingerprint(salt, " 42 "), hs.fingerprint(salt, "42"))

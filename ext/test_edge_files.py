@@ -42,6 +42,7 @@ EXT_README = os.path.join(HERE, "README.md")
 COMPOSE = os.path.join(ROOT, "compose.yaml")
 DOCKERIGNORE = os.path.join(ROOT, ".dockerignore")
 GITIGNORE = os.path.join(ROOT, ".gitignore")
+RAILWAYIGNORE = os.path.join(ROOT, ".railwayignore")
 DOCS_DIR = os.path.join(ROOT, "docs")
 SECURITY_MD = os.path.join(ROOT, "SECURITY.md")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
@@ -294,6 +295,40 @@ class EdgeCaddyfile(unittest.TestCase):
         # The header the edge sets is the one compose.yaml makes the app trust.
         self.assertIn("EDGE_CLIENT_IP_HEADER: CF-Connecting-IP", read(COMPOSE))
 
+    def test_errors_are_not_logged_with_the_request(self):
+        # The app down while the edge is up (restart, upgrade, recreate): without an error route Caddy
+        # logs each 502 at ERROR with the URI, its query string (the /consent request id, /authorize
+        # state) and every request header but the four it redacts. The image's Caddyfile has the same route.
+        site = caddy_block(self.lines, "{$DOMAIN}")
+        self.assertEqual(caddy_block(self.lines, "handle_errors"),
+                         ["header -Server", "header -Via", 'respond "" {err.status_code}'])
+        self.assertIn("handle_errors {", site)
+        self.assertEqual(caddy_block(code_lines(read(CADDYFILE)), "handle_errors"),
+                         caddy_block(self.lines, "handle_errors"))
+        # No software banners on proxied answers either, and no access log in this container.
+        before_proxy = site[:site.index("reverse_proxy app:8080 {")]
+        self.assertIn("header -Server", before_proxy)
+        self.assertIn("header -Via", before_proxy)
+        self.assertFalse([line for line in self.lines if line == "log" or line.startswith("log ")])
+
+    def test_port_80_has_no_banner(self):
+        # N-7: Caddy's automatic http->https redirect sends "Server: Caddy" and the site's header -Server does not
+        # reach it. An http site for DOMAIN and a catch-all one redirect the same way, without the banner.
+        for opener in ("http://{$DOMAIN}", "http://"):
+            self.assertEqual(caddy_block(self.lines, opener), ["header -Server", "redir https://{host}{uri} 308"])
+
+    def test_hsts_where_https_ends(self):
+        # HTTPS ends at this edge: HSTS for a year, without includeSubDomains or preload (DOMAIN may be a
+        # subdomain of a domain the owner uses for other things).
+        site = caddy_block(self.lines, "{$DOMAIN}")
+        self.assertIn('header Strict-Transport-Security "max-age=31536000"', site)
+        text = "\n".join(self.lines)
+        for banned in ("includeSubDomains", "preload"):
+            self.assertNotIn(banned, text)
+        # The image's Caddyfile serves plain http behind Railway or a tunnel: no HSTS there (the app sets it
+        # on the sign-in page when PUBLIC_URL is https).
+        self.assertNotIn("Strict-Transport-Security", "\n".join(code_lines(read(CADDYFILE))))
+
     @unittest.skipUnless(CADDY, "no caddy binary found")
     def test_adapt(self):
         with tempfile.TemporaryDirectory(prefix="caddy-edge-") as tmp:
@@ -308,8 +343,18 @@ class EdgeCaddyfile(unittest.TestCase):
             self.assertNotIn("not formatted", result.stderr)
             config = json.loads(result.stdout)
             self.assertTrue(config["admin"]["disabled"])
-            (server,) = config["apps"]["http"]["servers"].values()
-            self.assertEqual(server["listen"], [":443"])
+            servers = {tuple(s["listen"]): s for s in config["apps"]["http"]["servers"].values()}
+            self.assertEqual(sorted(servers), [(":443",), (":80",)])
+            server, plain = servers[(":443",)], servers[(":80",)]
+            # Port 80 (N-7): DOMAIN's own http site, then the catch-all, both a 308 to https without a banner;
+            # Caddy adds no redirect of its own for a name served over http.
+            self.assertEqual([r.get("match") for r in plain["routes"]], [[{"host": ["coach.example.com"]}], None])
+            for route in plain["routes"]:
+                (redirect,) = handlers(route, "static_response")
+                self.assertEqual((redirect["status_code"], redirect["headers"]["Location"]),
+                                 (308, ["https://{http.request.host}{http.request.uri}"]))
+                (strip,) = handlers(route, "headers")
+                self.assertEqual(strip["response"]["delete"], ["Server"])
             self.assertNotIn("automatic_https", server)  # on: certificates and the http->https redirect
             self.assertEqual(server["routes"][0]["match"], [{"host": ["coach.example.com"]}])
             (proxy,) = handlers(server["routes"], "reverse_proxy")
@@ -318,6 +363,19 @@ class EdgeCaddyfile(unittest.TestCase):
             self.assertEqual(proxy["headers"]["request"], {"set": {"Cf-Connecting-Ip": ["{http.request.remote.host}"]},
                                                            "delete": ["X-Real-IP", "X-Forwarded-For"]})
             self.assertNotIn("trusted_proxies", json.dumps(server))  # no caller's header is ever trusted here
+            # Error answers have a route of their own (so no ERROR line with the request) and no banners.
+            errors = server["errors"]["routes"]
+            self.assertEqual([h["status_code"] for h in handlers(errors, "static_response")],
+                             ["{http.error.status_code}"])
+            for where in (errors, server["routes"]):
+                deleted = set()
+                for handler in handlers(where, "headers"):
+                    deleted.update(handler.get("response", {}).get("delete", []))
+                self.assertTrue({"Server", "Via"} <= deleted, sorted(deleted))
+            self.assertNotIn("logs", config.get("logging", {}))  # no access log
+            hsts = [h["response"]["set"]["Strict-Transport-Security"] for h in handlers(server["routes"], "headers")
+                    if "Strict-Transport-Security" in h.get("response", {}).get("set", {})]
+            self.assertEqual(hsts, [["max-age=31536000"]])
             (policy,) = config["apps"]["tls"]["automation"]["policies"]
             self.assertEqual(policy["subjects"], ["coach.example.com"])
             self.assertEqual(policy["issuers"], [{"module": "acme"}])  # Let's Encrypt, no email
@@ -946,6 +1004,9 @@ class DockerfileFeatures(unittest.TestCase):
         # The build backends by hash first; both source builds (upstream, fitparse) without build isolation, so
         # pip fetches no unhashed backend; the backends leave again before the offline re-check.
         self.assertIn("COPY config/requirements-build.txt /tmp/requirements-build.txt", text)
+        # First of all, the build stops unless GARMIN_MCP_SHA256 is 64 hex characters: empty, it would turn
+        # pip's hash check of the upstream archive off (scripts/ci-checks.py SHA256_GUARD has the exact form).
+        self.assertTrue(steps.pop(0).startswith('if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || '), run)
         self.assertEqual(steps[0], "pip install --require-hashes --no-deps -r /tmp/requirements-build.txt")
         self.assertTrue(steps[1].startswith("pip install --no-deps --no-build-isolation \"garmin-mcp @ "), steps[1])
         self.assertEqual(steps[2:6], [
@@ -1653,6 +1714,10 @@ class ComposeFile(unittest.TestCase):
         self.assertNotIn("--loglevel", text)
 
 
+# Claude Code's local files: one person's settings and the agent worktrees (whole copies of the repository).
+CLAUDE_LOCAL = (".claude/settings.local.json", ".claude/worktrees/agent-x/ext/launch.py")
+
+
 def ignore_lines(path):
     return [line.strip() for line in read(path).splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
@@ -1706,12 +1771,53 @@ class IgnoreFiles(unittest.TestCase):
         for shipped in ("ext/key_mode.py", "ext/version.py"):
             with self.subTest(shipped=shipped):
                 self.assertFalse(dockerignore_hides(lines, shipped))
+        # Claude Code's folder: the agent worktrees are whole copies of the repository (about 1.5 GB on a
+        # maintainer's machine), and settings.local.json is one person's.
+        for hidden in CLAUDE_LOCAL:
+            with self.subTest(hidden=hidden):
+                self.assertTrue(dockerignore_hides(lines, hidden))
 
     def test_gitignore(self):
         lines = ignore_lines(GITIGNORE)
-        for needed in ("tunnel.env", "*garmin_tokens.base64*", "garmin-key/"):
+        for needed in ("tunnel.env", "*garmin_tokens.base64*", "garmin-key/", ".claude/settings.local.json",
+                       ".claude/worktrees/"):
             with self.subTest(needed=needed):
                 self.assertIn(needed, lines)
+        # Not the whole folder: a shared .claude/settings.json or .claude/agents/ stays committable.
+        for whole in (".claude", ".claude/", "/.claude", "/.claude/", ".claude/*", ".claude/**"):
+            with self.subTest(whole=whole):
+                self.assertNotIn(whole, lines)
+
+    def test_railwayignore(self):
+        """`railway up` leaves Claude Code's folder out of the upload (gitignore syntax, any depth)."""
+        lines = ignore_lines(RAILWAYIGNORE)
+        self.assertIn(".claude/", lines)
+        for hidden in CLAUDE_LOCAL:
+            with self.subTest(hidden=hidden):
+                self.assertTrue(dockerignore_hides(lines, hidden))
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_gitignore_as_git_reads_it(self):
+        """git itself, in a throwaway repository holding only this .gitignore (no global excludes file,
+        no system or user config): the local files are ignored, the shared ones are not."""
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(GITIGNORE, os.path.join(tmp, ".gitignore"))
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
+                   "GIT_CONFIG_GLOBAL": os.devnull}
+            subprocess.run(["git", "init", "-q", tmp], env=env, check=True, capture_output=True, timeout=60)
+
+            def ignored(path):
+                proc = subprocess.run(["git", "-C", tmp, "-c", "core.excludesFile=" + os.devnull, "check-ignore",
+                                       "--no-index", "-q", path], env=env, capture_output=True, timeout=60)
+                self.assertIn(proc.returncode, (0, 1), proc.stderr)
+                return proc.returncode == 0
+
+            for path in CLAUDE_LOCAL + ("CLAUDE.local.md",):
+                with self.subTest(ignored=path):
+                    self.assertTrue(ignored(path))
+            for path in (".claude/settings.json", ".claude/agents/reviewer.md", ".claude/commands/x.md"):
+                with self.subTest(kept=path):
+                    self.assertFalse(ignored(path))
 
 
 if __name__ == "__main__":

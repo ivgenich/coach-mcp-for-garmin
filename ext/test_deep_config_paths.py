@@ -427,7 +427,7 @@ CASES = {
     "rpe": ((1, 5, 10), (0, 11, -1, True, False, 5.0, "5", None, 10 ** 30)),
     "pain": ((0, 5, 10), (-1, 11, True, 0.0, "0", None)),
     "pain_location": (("", "none", "knee", "lower_back", "other"),
-                      ("Knee", "knee ", " knee", "lower back", "lower-back", "kne", "elbow", "\u043a", 1, None)),
+                      ("Knee", "knee ", " knee", "lower back", "lower-back", "kne", "forearm", "\u043a", 1, None)),
     "sharp": ((True, False), (0, 1, "true", "false", None, "")),
     "week_start": (("", "2026-11-02"), ("2026-02-30", "2026-11-02T00:00", "x", 0)),
     "version": ((0, 1, 7, 1_000_000), (-1, 1_000_001, True, False, 1.0, "1", None, 10 ** 30)),
@@ -437,8 +437,22 @@ CASES = {
                    '[{"kind": "rest", "date": "2026-12-01"}, {"kind": "long_run_day", "week_start": "2026-12-07", '
                    '"weekday": "sat"}, {"kind": "swap", "date": "2026-12-01", "date_b": "2026-12-02"}]',
                    '[{"kind": "cap_week_km", "week_start": "2026-12-07", "km": 0}]',
-                   '[{"kind": "easy", "key": "20261216-run"}]', json.dumps([{"kind": "rest", "date": "2026-12-01"}] * 20)),
+                   '[{"kind": "easy", "key": "20261216-run"}]', json.dumps([{"kind": "rest", "date": "2026-12-01"}] * 20),
+                   # 1.2 (app test 6.1): the v4 fields of a ride's or a swim's edit pass here too
+                   '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 120}]',
+                   '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 120, "sport": "bike"}]',
+                   '[{"kind": "cap_long", "key": "20270116-bike", "km": 40, "sport": "bike"}]',
+                   '[{"kind": "cap_long", "date": "2027-01-17", "m": 2500, "sport": "swim"}]',
+                   '[{"kind": "rest", "date": "2026-12-01", "sport": "run"}]'),
                   ("{}", '{"kind": "rest"}', "[1]", '[{"kind": "grow"}]', '[{"kind": "rest", "extra": 1}]',
+                   '[{"kind": "cap_long", "date": "2027-01-16", "minutes": 1001}]',
+                   '[{"kind": "cap_long", "date": "2027-01-16", "m": -1}]',
+                   '[{"kind": "cap_long", "date": "2027-01-16", "minutes": "120"}]',
+                   '[{"kind": "rest", "date": "2026-12-01", "sport": "row"}]',
+                   # release review T4: a kind or sport that is a list or an object raised TypeError (unhashable)
+                   '[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]',
+                   '[{"kind": "rest", "date": "2027-01-09", "sport": {"bike": 1}}]',
+                   '[{"kind": ["rest"], "date": "2027-01-09"}]', '[{"kind": {"rest": 1}, "date": "2027-01-09"}]',
                    '[{"kind": "cap_long", "date": "2027-01-15"}]', '[{"kind": "cap_long", "km": 15}]',
                    '[{"kind": "cap_long", "date": "2027-02-30", "km": 15}]',
                    '[{"kind": "cap_long", "date": "2027-01-15", "km": "15"}]',
@@ -496,7 +510,11 @@ class ArgumentChecks(unittest.TestCase):
                         continue   # optional: blank means no changes accepted, no edits
                     with self.subTest(tool=tool, argument=argument, bad=repr(value)[:40]):
                         self.assertFalse(check(value))
-                        self.assertEqual(garmin_paths.refused_argument(tool, {argument: value}), (argument, detail))
+                        want = detail(value) if callable(detail) else detail
+                        self.assertEqual(garmin_paths.refused_argument(tool, {argument: value}), (argument, want))
+                        if tool.startswith("plan_") or tool == "log_feedback":
+                            # 1.2: a plan tool's detail names the argument (or the override field) it refuses
+                            self.assertTrue(want.startswith((argument, "an override", "a cap_long")), want)
 
     def test_override_kinds_agree_with_the_engine(self):
         import plan_engine
@@ -504,6 +522,7 @@ class ArgumentChecks(unittest.TestCase):
 
         self.assertEqual(garmin_paths.OVERRIDE_KINDS, frozenset(plan_engine.OVERRIDE_KINDS))
         self.assertEqual(garmin_paths.MAX_OVERRIDES, plan_tools.MAX_OVERRIDES)
+        self.assertEqual(garmin_paths._OVERRIDE_FIELDS, frozenset(plan_tools._OVERRIDE_FIELDS))   # 1.2 (app 6.1)
         check = garmin_paths.ARGUMENT_CHECKS["plan_preview"]["overrides"][0]
         good, bad = cases_for("overrides")
         for value in good:   # what the check lets through, plan_tools parses
@@ -515,6 +534,16 @@ class ArgumentChecks(unittest.TestCase):
                     self.assertFalse(check(value))
                     with self.assertRaises(plan_tools.BadInput):
                         plan_tools.parse_overrides(value)
+
+    def test_an_override_list_or_object_is_named(self):
+        # release review T4: the pre-check raised TypeError, so the launch check answered its generic text
+        for value, detail in (('[{"kind": "rest", "date": "2027-01-09", "sport": ["bike"]}]',
+                               garmin_paths.OVERRIDE_SPORT_DETAIL),
+                              ('[{"kind": ["rest"], "date": "2027-01-09"}]', garmin_paths.OVERRIDE_FIELDS_DETAIL)):
+            with self.subTest(value=value):
+                self.assertEqual(garmin_paths.overrides_problem(value), detail)
+                self.assertEqual(garmin_paths.refused_argument("plan_preview", {"overrides": value}),
+                                 ("overrides", detail))
 
     def test_workout_ids(self):
         check = garmin_paths.ARGUMENT_CHECKS["get_workout_by_id"]["workout_id"][0]
@@ -623,6 +652,23 @@ class RefusedBeforeTheCall(UpstreamCase):
         result = self.call("plan_commit", {"plan_id": "", "commit_token": "ct1." + TOKEN_BODY})
         self.assertFalse(result.is_error)
         self.assertEqual(self.ran, ["plan_get", "plan_commit"])
+
+    def test_a_ride_cap_long_reaches_the_tool_and_a_bad_edit_is_named(self):
+        # 1.2 (app test 6.1/6.4): a bike session's cap_long (minutes, or km with sport) was refused here with
+        # "check the arguments against the tool description"; it now reaches plan_preview, whose own rules answer
+        quiet(self, "mcp")
+        for edit in ({"kind": "cap_long", "date": "2027-01-16", "minutes": 120},
+                     {"kind": "cap_long", "date": "2027-01-16", "km": 40, "sport": "bike"}):
+            with self.subTest(edit=edit):
+                result = self.call("plan_preview", {"race_date": "2027-04-15", "overrides": json.dumps([edit])})
+                self.assertFalse(result.is_error, result.content[0].text)
+        self.assertEqual(self.ran, ["plan_preview"] * 2)
+        with captured_records():
+            result = self.call("plan_preview", {"overrides": '[{"kind": "cap_long", "date": "2027-01-16"}]'})
+            self.assertEqual(result.content[0].text, tool_errors.client_text(tool_errors.BAD_INPUT,
+                                                                              detail=garmin_paths.CAP_LONG_DETAIL))
+            result = self.call("plan_get", {"plan_id": "x"})
+            self.assertIn("plan_id must be", result.content[0].text)
 
     def test_a_check_that_breaks_refuses(self):
         quiet(self, "mcp")

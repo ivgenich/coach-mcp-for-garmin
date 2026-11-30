@@ -65,7 +65,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "6da618c777199d28ab78875d908d8b168a1c360bb088ae2896a12a351d87d42f",
+  "content_hash": "3b67852fa105fda04ed233b5e18b10ea2441e866e1e57ae068c8aa29f602ee5b",
   "feasibility": {
    "checks": [
     {
@@ -131,6 +131,7 @@
     "no_makeup",
     "deload_cadence",
     "deload_depth",
+    "deload_lower",
     "long_cap",
     "long_step",
     "peak_long_timing",
@@ -142,7 +143,9 @@
     "a_taper",
     "last_quality",
     "rest_days",
-    "one_run_per_day"
+    "one_run_per_day",
+    "calendar_counted",
+    "long_said"
    ],
    "failed": [],
    "held": [],
@@ -170,7 +173,7 @@
    "goal_time": null,
    "marathon_pace": null
   },
-  "rules_version": 3,
+  "rules_version": 4,
   "start": {
    "km0": 48.0,
    "longest_run_8w_km": 24.0,
@@ -1136,7 +1139,7 @@
     "kind": "deload",
     "long_km": 24.9,
     "phase": "build",
-    "planned_km": 56.8,
+    "planned_km": 56.7,
     "sessions": [
      {
       "date": "2028-01-18",
@@ -1674,7 +1677,7 @@
     "kind": "deload",
     "long_km": 24.9,
     "phase": "build",
-    "planned_km": 56.8,
+    "planned_km": 56.7,
     "sessions": [
      {
       "date": "2028-02-15",
@@ -2269,6 +2272,10 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "long_run_km"
+    ],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": -6.5,
     "goal_time": null,
@@ -2284,6 +2291,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": null,

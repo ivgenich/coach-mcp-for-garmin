@@ -9,22 +9,28 @@
 #
 #   scripts/setup.sh                    install, or re-run to start again (keeps .env and tunnel.env)
 #   scripts/setup.sh --check            read-only: settings by name, containers, /readyz, the public URL
-#   scripts/setup.sh --backup [dir]     back up the coach-data volume (default dir: backups)
-#   scripts/setup.sh --restore <file>   put a backup back on the volume (asks first)
+#   scripts/setup.sh --backup [dir]     back up the coach-data volume and the history database (default dir: backups)
+#   scripts/setup.sh --restore <file>   put a backup back (asks first): a coach-data .tar.gz, or a history-db .dump
 #   scripts/setup.sh --upgrade <tag>    back up, check out the release tag, rebuild, start
 #
 # Without a terminal (tests, CI) set SETUP_NONINTERACTIVE=1 and the answers as
 # environment variables, never as arguments: SETUP_HTTPS (tunnel, the default,
 # or domain), SETUP_HOST (coach.example.com), SETUP_AUTH (key or full),
 # SETUP_TZ (else the machine's zone), SETUP_KEY (key mode), SETUP_TUNNEL_TOKEN
-# (tunnel), SETUP_ACME_EMAIL (domain, optional), and SETUP_YES=1 to confirm a
-# restore. It then never changes an existing .env or tunnel.env and never
-# starts the Garmin login. SETUP_WAIT_S (default 240) bounds the wait for a
-# healthy app, SETUP_EDGE_WAIT_S (default 60) the wait for the certificate.
+# (tunnel), SETUP_ACME_EMAIL (domain, optional), SETUP_HISTORY (yes or no:
+# history search and training plans, compose.history.yaml), and SETUP_YES=1 to
+# confirm a restore. It then never changes an existing .env or tunnel.env (only
+# the history lines, when SETUP_HISTORY is set) and never starts the Garmin
+# login. SETUP_WAIT_S (default 240) bounds the wait for a healthy app,
+# SETUP_EDGE_WAIT_S (default 60) the wait for the certificate.
 #
 # Secrets (the owner secret, the Garmin key, the tunnel token) are read with
 # read -s, written to .env and tunnel.env (mode 600) with shell builtins, and
-# never put on a command line. A new owner secret is shown once, at the end.
+# never put on a command line. A new owner secret is shown once, at the end,
+# and only when the output is a terminal; with output to a file or a pipe
+# (CI, a provisioning log) it is not printed: read it from .env.
+# The history database password and HISTORY_TOKEN_KEY are made here, written
+# to .env and never shown.
 set -euo pipefail
 set +x
 # Byte-wise character classes and messages, whatever the user's locale.
@@ -47,6 +53,9 @@ EDGE_WAIT_S="${SETUP_EDGE_WAIT_S:-60}"
 # HTTPS choice 2 (a domain pointed at this server): this COMPOSE_FILE line in
 # .env makes every docker compose command in this folder add compose.caddy.yaml.
 CADDY_COMPOSE_FILE="compose.yaml:compose.caddy.yaml"
+# History search and training plans: compose.history.yaml goes last in COMPOSE_FILE.
+HISTORY_FILE="compose.history.yaml"
+HISTORY=no
 HTTPS=tunnel
 COMPOSE_MAJOR=0
 COMPOSE_MINOR=0
@@ -70,7 +79,7 @@ die() {
 	exit 1
 }
 usage() {
-	sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 trim() {
 	local s=$1
@@ -273,6 +282,157 @@ env_unset() {
 			[[ $line == "$name="* ]] || printf '%s\n' "$line"
 		done <"$file"
 	} | write_private "$file"
+}
+env_has() { [[ -f $1 ]] && grep -q "^$2=" "$1"; }
+# env_ensure FILE NAME VALUE: env_set only when NAME is not VALUE yet, so a re-run leaves the file as it is.
+env_ensure() {
+	[[ $(env_get "$1" "$2" 2>/dev/null || true) == "$3" ]] || env_set "$1" "$2" "$3"
+}
+
+# --- history search and training plans (compose.history.yaml) -------------------
+# compose_file_for HTTPS HISTORY: the COMPOSE_FILE line for that choice ("" for the tunnel without history).
+compose_file_for() {
+	local f=""
+	[[ $1 == domain ]] && f=$CADDY_COMPOSE_FILE
+	if [[ $2 == yes ]]; then f="${f:-compose.yaml}:$HISTORY_FILE"; fi
+	printf '%s' "$f"
+}
+# compose_file_ours VALUE: true when VALUE is a COMPOSE_FILE line setup.sh writes (or none).
+compose_file_ours() {
+	case "$1" in
+	"" | "compose.yaml:$HISTORY_FILE" | "$CADDY_COMPOSE_FILE" | "$CADDY_COMPOSE_FILE:$HISTORY_FILE") return 0 ;;
+	esac
+	return 1
+}
+# compose_file_line CURRENT HTTPS HISTORY: the COMPOSE_FILE line that choice needs. For a line of
+# setup.sh's own, compose_file_for; for one of your own, the same files with compose.caddy.yaml
+# second (domain only) and compose.history.yaml last (history only).
+compose_file_line() {
+	local f out="" parts=() rest=() IFS=:
+	if compose_file_ours "$1"; then
+		compose_file_for "$2" "$3"
+		return 0
+	fi
+	read -ra parts <<<"$1"
+	for f in ${parts[@]+"${parts[@]}"}; do
+		[[ -z $f || $f == compose.caddy.yaml || $f == "$HISTORY_FILE" ]] || rest+=("$f")
+	done
+	if ((${#rest[@]} > 0)); then
+		out=${rest[0]}
+		[[ $2 == domain ]] && out="$out:compose.caddy.yaml"
+		((${#rest[@]} > 1)) && out="$out:${rest[*]:1}"
+	elif [[ $2 == domain ]]; then
+		out=compose.caddy.yaml
+	fi
+	if [[ $3 == yes ]]; then out="${out:+$out:}$HISTORY_FILE"; fi
+	printf '%s' "$out"
+}
+# compose_file_fits LINE HTTPS HISTORY: true when LINE adds compose.caddy.yaml for a domain only and
+# compose.history.yaml for history only (the order of the files is yours).
+compose_file_fits() {
+	local caddy=no hist=no want_caddy=no
+	[[ $1 == *compose.caddy.yaml* ]] && caddy=yes
+	[[ $1 == *"$HISTORY_FILE"* ]] && hist=yes
+	[[ $2 == domain ]] && want_caddy=yes
+	[[ $caddy == "$want_caddy" && $hist == "$3" ]]
+}
+# compose_file_precheck HTTPS HISTORY: refuses when .env has a COMPOSE_FILE line of your own that does
+# not fit the choice. setup.sh never rewrites such a line; it names the one to use.
+compose_file_precheck() {
+	local cur want
+	cur="$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
+	compose_file_ours "$cur" && return 0
+	compose_file_fits "$cur" "$1" "$2" && return 0
+	want="$(compose_file_line "$cur" "$1" "$2")"
+	if [[ -z $want ]]; then
+		die "COMPOSE_FILE in .env is your own line ($cur), and setup.sh does not change it. This choice needs no COMPOSE_FILE: remove the line from .env and run this again. Nothing was changed."
+	fi
+	die "COMPOSE_FILE in .env is your own line ($cur), and setup.sh does not change it. For this choice, change it in .env to: COMPOSE_FILE=$want and run this again. Nothing was changed."
+}
+# plan_writes_precheck AUTH: key mode with PLAN_WRITES=on would leave the plan's workouts on the Garmin
+# calendar: --plan-cleanup needs full mode.
+plan_writes_precheck() {
+	local writes
+	writes="$(lower "$(trim "$(env_get .env PLAN_WRITES 2>/dev/null || true)")")"
+	if [[ $1 == key && $writes == on ]]; then
+		die "PLAN_WRITES=on in .env: key mode would leave the plan's workouts on your Garmin calendar (the plan tools need full mode). First delete them, still in full mode: docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup; then remove the PLAN_WRITES line from .env and run this again. Nothing was changed."
+	fi
+	return 0
+}
+# env_history FILE: "yes" when FILE's COMPOSE_FILE adds compose.history.yaml or it sets HISTORY_SEARCH=on.
+env_history() {
+	local cf hs
+	cf="$(trim "$(env_get "$1" COMPOSE_FILE 2>/dev/null || true)")"
+	hs="$(lower "$(trim "$(env_get "$1" HISTORY_SEARCH 2>/dev/null || true)")")"
+	if [[ $cf == *"$HISTORY_FILE"* || $hs == on ]]; then echo yes; else echo no; fi
+}
+# The database password goes into DATABASE_URL (compose.history.yaml): letters and digits only.
+pg_password_ok() { [[ $1 =~ ^[A-Za-z0-9]{32,128}$ ]]; }
+# HISTORY_TOKEN_KEY: 32 bytes in base64 (standard or URL-safe), as the server reads it.
+token_key_ok() { [[ $1 =~ ^[A-Za-z0-9+/_-]{43}=?$ ]]; }
+# new_pg_password: 40 letters and digits (about 238 bits). Prints it: call it only as P="$(new_pg_password)".
+new_pg_password() {
+	local raw
+	for _ in 1 2 3 4 5; do
+		raw="$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')" || raw=""
+		raw="${raw:0:40}"
+		if ((${#raw} == 40)); then
+			printf '%s\n' "$raw"
+			return 0
+		fi
+	done
+	return 1
+}
+# new_token_key: 32 random bytes in standard base64. Prints it: call it only as K="$(new_token_key)".
+new_token_key() {
+	local k
+	k="$(head -c 32 /dev/urandom | base64 | tr -d '\n\r ')" || k=""
+	token_key_ok "$k" || return 1
+	printf '%s\n' "$k"
+}
+# The Compose project name, as docker compose picks it: COMPOSE_PROJECT_NAME, else compose.yaml's name:.
+project_name() {
+	local p="${COMPOSE_PROJECT_NAME:-}"
+	[[ -n $p ]] || p="$(trim "$(env_get .env COMPOSE_PROJECT_NAME 2>/dev/null || true)")"
+	[[ -n $p ]] || p="$(sed -n 's/^name:[[:space:]]*\([A-Za-z0-9_.-]*\).*/\1/p' compose.yaml 2>/dev/null | head -n 1)"
+	[[ -n $p ]] || p="$(basename "$PWD")"
+	lower "$p"
+}
+db_volume() { printf '%s_history-db' "$(project_name)"; }
+db_volume_exists() { docker volume inspect "$(db_volume)" >/dev/null 2>&1; }
+# history_precheck WANT(yes|no): the refusals, before anything changes. Turning history off with
+# PLAN_WRITES=on would leave the plan's workouts on the Garmin calendar with no way to delete them;
+# a database volume without its password in .env could never be opened again.
+history_precheck() {
+	local pw writes
+	writes="$(lower "$(trim "$(env_get .env PLAN_WRITES 2>/dev/null || true)")")"
+	if [[ $1 == no && $writes == on && $(env_history .env 2>/dev/null || echo no) == yes ]]; then
+		die "PLAN_WRITES=on in .env: turning history off would leave the plan's workouts on your Garmin calendar. First delete them: docker compose exec app python /opt/garmin-ext/launch.py --plan-cleanup; then remove the PLAN_WRITES line from .env and run this again. Nothing was changed."
+	fi
+	[[ $1 == yes ]] || return 0
+	pw="$(env_get .env POSTGRES_PASSWORD 2>/dev/null || true)"
+	if [[ -n $pw ]] && ! pg_password_ok "$pw"; then
+		pw=""
+		die "POSTGRES_PASSWORD in .env is not 32 to 128 letters and digits (it goes into a URL). If the database volume $(db_volume) has no data you need: docker volume rm $(db_volume), remove the line and run this again. Nothing was changed."
+	fi
+	if [[ -z $pw ]] && db_volume_exists; then
+		die "The database volume $(db_volume) exists, but .env has no POSTGRES_PASSWORD for it. Put back the .env you kept (its POSTGRES_PASSWORD line), or delete the old history for good: docker volume rm $(db_volume). Nothing was changed."
+	fi
+	pw="$(trim "$(env_get .env HISTORY_TOKEN_KEY 2>/dev/null || true)")"
+	if [[ -n $pw ]] && ! token_key_ok "$pw"; then
+		pw=""
+		die "HISTORY_TOKEN_KEY in .env is not 32 bytes in base64. Remove the line and run this again: a new key is made. Nothing was changed."
+	fi
+	pw=""
+}
+# history_wanted: SETUP_HISTORY as yes, no or "" (not set); dies on anything else.
+history_wanted() {
+	case "$(lower "$(trim "${SETUP_HISTORY:-}")")" in
+	"") echo "" ;;
+	yes | y | on | 1) echo yes ;;
+	no | n | off | 0) echo no ;;
+	*) return 1 ;;
+	esac
 }
 
 # --- docker -------------------------------------------------------------------
@@ -480,7 +640,7 @@ check_edge_state() {
 	local h=$1 s c
 	s="$(service_state edge)"
 	if [[ $s != running* ]]; then
-		problem "edge: ${s:-no container}." "docker compose logs edge; then docker compose up -d (port 80 or 443 may be taken by another program: sudo ss -ltnp)."
+		problem "edge: ${s:-no container}." "docker compose logs edge edge-config; then docker compose up -d (port 80 or 443 may be taken by another program: sudo ss -ltnp)."
 	else
 		c="$(edge_cert)"
 		if [[ -n $h ]] && local_https "$h"; then
@@ -626,7 +786,7 @@ write_new_env() {
 
 do_install() {
 	local e_secret="" e_auth="" e_tz="" e_url="" e_key="" e_host="" missing=() keep_env=0 change=0 t_token="" def_tz=""
-	local e_mode="" e_domain="" e_cf="" e_email=""
+	local e_mode="" e_domain="" e_cf="" e_email="" h_want="" cf_own=0
 	say "Checks"
 	check_docker
 	info "docker compose: OK"
@@ -638,6 +798,11 @@ do_install() {
 	fi
 	if [[ $NONINTERACTIVE != 1 && ! -t 0 ]]; then
 		die "Run this in a terminal, or set SETUP_NONINTERACTIVE=1 with SETUP_HTTPS, SETUP_HOST, SETUP_AUTH, SETUP_TZ, SETUP_KEY and SETUP_TUNNEL_TOKEN or SETUP_ACME_EMAIL (scripts/setup.sh, top)."
+	fi
+	if [[ $NONINTERACTIVE == 1 ]]; then
+		h_want="$(history_wanted)" || die "SETUP_HISTORY must be yes or no. Nothing was changed."
+		# The refusals come first, so a refused run changes nothing.
+		[[ -z $h_want ]] || history_precheck "$h_want"
 	fi
 
 	say "HTTPS"
@@ -673,11 +838,13 @@ do_install() {
 		e_cf="$(trim "$(env_get .env COMPOSE_FILE || true)")"
 		e_domain="$(lower "$(trim "$(env_get .env DOMAIN || true)")")"
 		e_email="$(trim "$(env_get .env ACME_EMAIL || true)")"
+		# A COMPOSE_FILE line of your own is never rewritten: compose_file_precheck (below) names the one to use.
+		if compose_file_ours "$e_cf"; then cf_own=0; else cf_own=1; fi
 		if [[ $HTTPS == domain ]]; then
-			[[ $e_cf == "$CADDY_COMPOSE_FILE" ]] || missing+=(COMPOSE_FILE)
+			[[ $cf_own == 1 || $e_cf == "$CADDY_COMPOSE_FILE" || $e_cf == "$CADDY_COMPOSE_FILE:$HISTORY_FILE" ]] || missing+=(COMPOSE_FILE)
 			[[ -n $e_host && $e_domain == "$e_host" ]] || missing+=("DOMAIN (the host name in PUBLIC_URL)")
 			[[ -z $e_email ]] || email_ok "$e_email" || { e_email=""; missing+=(ACME_EMAIL); }
-		elif [[ $e_mode == domain ]]; then
+		elif [[ $e_mode == domain && $cf_own == 0 ]]; then
 			missing+=("COMPOSE_FILE (it adds compose.caddy.yaml, for a domain on this server; the tunnel needs it gone)")
 		fi
 		if ((${#missing[@]} == 0)); then
@@ -730,6 +897,15 @@ do_install() {
 		if [[ $HTTPS == tunnel ]] && ((${#dots} > 2)); then
 			warn "$HOST is deeper than a first-level subdomain: Cloudflare's free certificate does not cover it (it needs an Advanced Certificate)."
 		fi
+	fi
+	# Every refusal comes before the first write to .env, so a refused run changes nothing.
+	if [[ $NONINTERACTIVE != 1 ]]; then
+		h_want="$(ask_history)"
+		history_precheck "$h_want"
+	fi
+	plan_writes_precheck "$AUTH"
+	compose_file_precheck "$HTTPS" "${h_want:-$(env_history .env)}"
+	if [[ $keep_env != 1 ]]; then
 		if [[ $change == 1 ]]; then
 			secret_ok "$e_secret" || { NEW_SECRET="$(new_owner_secret)" || die "Could not make an owner secret (/dev/urandom)."; env_set .env OWNER_SECRET "$NEW_SECRET"; }
 			env_set .env GARMIN_AUTH "$AUTH"
@@ -738,10 +914,10 @@ do_install() {
 			if [[ $AUTH == key && -n $KEY ]]; then env_set .env GARMIN_PERSONAL_API_KEY "'$KEY'"; fi
 			if [[ $AUTH == full && -n ${e_key:-} ]]; then env_unset .env GARMIN_PERSONAL_API_KEY; info "Removed GARMIN_PERSONAL_API_KEY: full mode does not start with it."; fi
 			if [[ $HTTPS == domain ]]; then
-				env_set .env COMPOSE_FILE "$CADDY_COMPOSE_FILE"
+				[[ $cf_own == 1 ]] || env_set .env COMPOSE_FILE "$CADDY_COMPOSE_FILE"
 				env_set .env DOMAIN "$HOST"
 				env_set .env ACME_EMAIL "$EMAIL"
-			elif [[ $e_mode == domain ]]; then
+			elif [[ $e_mode == domain && $cf_own == 0 ]]; then
 				env_unset .env COMPOSE_FILE
 				env_unset .env DOMAIN
 				env_unset .env ACME_EMAIL
@@ -755,6 +931,7 @@ do_install() {
 		fi
 		KEY=""
 	fi
+	do_history "$h_want" "$keep_env" "$cf_own"
 
 	if [[ $HTTPS == domain ]]; then
 		say "DNS and ports"
@@ -810,6 +987,129 @@ do_tunnel_env() {
 	t_token=""
 }
 
+# ask_history: the history question in a terminal; prints yes or no. The default is what .env has now.
+ask_history() {
+	local def=n
+	echo "History search finds past weeks like this one (search_history, find_similar_weeks); in full mode it also" >&2
+	echo "adds training plans you preview with Claude (nothing is written to Garmin). It adds a Postgres database," >&2
+	echo "a worker that indexes your Garmin history in the background, and a daily scheduler. docs/deploy-docker.md" >&2
+	[[ $(env_history .env) == yes ]] && def=y
+	if yes_no "History search and training plans? (needs about 1 GB more RAM)" "$def"; then echo yes; else echo no; fi
+}
+
+# do_history WANT(yes|no|""; "" keeps it as it is, without a terminal) KEEP(1: .env was kept)
+# OWN(1: COMPOSE_FILE is your own line, never rewritten): writes the history lines of .env and sets
+# HISTORY. do_install has run the refusals (history_precheck and the rest) before any write.
+do_history() {
+	local want=$1 cur pw key cf plan writes
+	say "History search and training plans (preview)"
+	cur="$(env_history .env)"
+	if [[ -z $want ]]; then
+		want=$cur
+		if [[ $2 == 1 ]]; then
+			HISTORY=$cur
+			if [[ $cur == yes ]]; then info "On, as in .env (SETUP_HISTORY=no turns it off)."; else info "Off (SETUP_HISTORY=yes turns it on)."; fi
+			return 0
+		fi
+	fi
+	HISTORY=$want
+	if [[ $want == yes ]]; then
+		if ! env_has .env HISTORY_SEARCH && ! env_has .env POSTGRES_PASSWORD; then
+			printf '%s\n' "" "# History search and training plans (docs/deploy-docker.md): COMPOSE_FILE adds compose.history.yaml," \
+				"# the database, the worker and the scheduler. POSTGRES_PASSWORD and HISTORY_TOKEN_KEY are secrets made" \
+				"# by scripts/setup.sh. Keep this .env: the database cannot be opened without its POSTGRES_PASSWORD." >>.env
+		fi
+		pw="$(env_get .env POSTGRES_PASSWORD 2>/dev/null || true)"
+		if [[ -z $pw ]]; then
+			pw="$(new_pg_password)" || die "Could not make a database password (/dev/urandom)."
+			env_set .env POSTGRES_PASSWORD "$pw"
+			info "Made a new database password (POSTGRES_PASSWORD in .env; it is not shown)."
+		else
+			info "Kept the database password in .env."
+		fi
+		pw=""
+		env_ensure .env HISTORY_SEARCH on
+		if [[ $AUTH == full ]]; then
+			key="$(trim "$(env_get .env HISTORY_TOKEN_KEY 2>/dev/null || true)")"
+			if [[ -z $key ]]; then
+				key="$(new_token_key)" || die "Could not make HISTORY_TOKEN_KEY (/dev/urandom, base64)."
+				env_set .env HISTORY_TOKEN_KEY "$key"
+				info "Made HISTORY_TOKEN_KEY (it seals the Garmin login the worker reads from the database; not shown)."
+			else
+				info "Kept HISTORY_TOKEN_KEY in .env."
+			fi
+			key=""
+			plan="$(lower "$(trim "$(env_get .env PLAN_TOOLS 2>/dev/null || true)")")"
+			if [[ $plan == off ]]; then
+				info "PLAN_TOOLS=off in .env: kept off (set it to on for the training plans)."
+			else
+				env_ensure .env PLAN_TOOLS on
+				info "History search and training plans on (PLAN_TOOLS=on: plans are previews; nothing is written to Garmin)."
+			fi
+		else
+			info "Key mode: history search only. Training plans need GARMIN_AUTH=full: Garmin's Personal API key does not serve the plan's sources."
+			for plan in PLAN_TOOLS PLAN_TRACKING PLAN_WRITES; do
+				if env_has .env "$plan"; then
+					env_unset .env "$plan"
+					info "Removed $plan: the plan tools need full mode."
+				fi
+			done
+		fi
+		writes="$(lower "$(trim "$(env_get .env PLAN_WRITES 2>/dev/null || true)")")"
+		if [[ $writes == on ]]; then info "PLAN_WRITES=on is in .env (you set it; this script never turns it on)."; fi
+	else
+		for plan in HISTORY_SEARCH PLAN_TOOLS PLAN_TRACKING PLAN_WRITES; do
+			if env_has .env "$plan"; then env_unset .env "$plan"; fi
+		done
+		if [[ $cur == yes ]]; then
+			info "Turned off: removed HISTORY_SEARCH and the plan switches; db, worker and scheduler stop."
+			info "Kept: the database volume $(db_volume) and its POSTGRES_PASSWORD (and HISTORY_TOKEN_KEY) in .env,"
+			info "so turning it on again finds your history. To delete the history for good, after this run:"
+			info "  docker volume rm $(db_volume) $(project_name)_worker-data"
+		else
+			info "Off. Turn it on later: run scripts/setup.sh again and answer yes."
+		fi
+	fi
+	if [[ $3 == 1 ]]; then
+		info "Kept your own COMPOSE_FILE line in .env."
+		return 0
+	fi
+	cf="$(compose_file_for "$HTTPS" "$HISTORY")"
+	if [[ -n $cf ]]; then
+		env_ensure .env COMPOSE_FILE "$cf"
+	elif env_has .env COMPOSE_FILE; then
+		env_unset .env COMPOSE_FILE
+	fi
+}
+
+# check_history_services: after a start, the database, the worker and the scheduler (problems, never fatal).
+check_history_services() {
+	local s name
+	if wait_db; then
+		info "db: running, healthy"
+	else
+		s="$(service_state db)"
+		problem "db: ${s:-no container}." "docker compose logs db"
+	fi
+	for name in worker scheduler; do
+		s="$(service_state "$name")"
+		case "$s" in
+		running*) info "$name: running" ;;
+		*) problem "$name: ${s:-no container}." "docker compose logs $name (a launch: config error line names the setting to fix in .env)" ;;
+		esac
+	done
+}
+# wait_db: waits up to WAIT_S for a healthy db container.
+wait_db() {
+	local end=$((SECONDS + WAIT_S)) s
+	while :; do
+		s="$(service_state db)"
+		[[ $s == "running healthy" ]] && return 0
+		((SECONDS >= end)) && return 1
+		sleep "$POLL_S"
+	done
+}
+
 install_rest() {
 	local code
 	code="$(readyz_code)"
@@ -840,6 +1140,13 @@ install_rest() {
 		check_tunnel
 	fi
 
+	if [[ $HISTORY == yes ]]; then
+		say "History search (database, worker, scheduler)"
+		check_history_services
+		info "The worker indexes your Garmin history in the background (Garmin calls only from 12:00 to 22:00 in REPORT_TZ)."
+		info "In claude.ai, choose Refresh tools list on the connector to see the new tools."
+	fi
+
 	local url="https://$HOST/mcp"
 	say "Connect Claude"
 	info "Connector URL (exactly, no trailing slash): $url"
@@ -854,10 +1161,17 @@ install_rest() {
 		info "no Under Attack mode (docs/deploy-docker.md, Cloudflare settings that block Claude)."
 	fi
 	info "Check everything later: scripts/setup.sh --check"
-	if [[ -n $NEW_SECRET ]]; then
+	# The new secret goes to a terminal only: output kept in a file or a pipe (CI,
+	# a provisioning log, cloud-init) must not carry it, as in scripts/deploy.sh.
+	if [[ -n $NEW_SECRET && -t 1 ]]; then
 		say "Your owner secret (save it now in your password manager; it is not shown again)"
 		printf '    %s\n' "$NEW_SECRET"
 		info "You type it on the server's sign-in page when Claude connects. Later: grep '^OWNER_SECRET=' .env"
+		NEW_SECRET=""
+	elif [[ -n $NEW_SECRET ]]; then
+		say "A new owner secret is in .env (not printed: the output is not a terminal)"
+		info "Read it on this machine with: grep '^OWNER_SECRET=' .env"
+		info "You type it on the server's sign-in page when Claude connects."
 		NEW_SECRET=""
 	else
 		info "The owner secret is unchanged: grep '^OWNER_SECRET=' .env"
@@ -870,6 +1184,97 @@ install_rest() {
 }
 
 # --- check --------------------------------------------------------------------
+# check_history_settings AUTH: --check's look at the history lines of .env, by name only; sets HISTORY.
+check_history_settings() {
+	local auth=$1 cf v
+	cf="$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
+	v="$(lower "$(trim "$(env_get .env HISTORY_SEARCH 2>/dev/null || true)")")"
+	if [[ $cf != *"$HISTORY_FILE"* ]]; then
+		HISTORY=no
+		if [[ $v == on ]]; then
+			problem "HISTORY_SEARCH=on, but COMPOSE_FILE does not add $HISTORY_FILE: the app would not start (no database)." \
+				"Run scripts/setup.sh and answer the history question (yes adds the database, no removes the line)."
+		else
+			info "History search: off"
+		fi
+		return 0
+	fi
+	HISTORY=yes
+	info "History search: on (COMPOSE_FILE adds $HISTORY_FILE)"
+	if [[ $v == on ]]; then info "HISTORY_SEARCH: on"; else problem "HISTORY_SEARCH: not on, although COMPOSE_FILE adds $HISTORY_FILE." "Run scripts/setup.sh and answer yes to the history question."; fi
+	v="$(env_get .env POSTGRES_PASSWORD 2>/dev/null || true)"
+	if pg_password_ok "$v"; then info "POSTGRES_PASSWORD: set"; else problem "POSTGRES_PASSWORD: missing or not 32-128 letters and digits." "Put back the .env you kept; on a new install, run scripts/setup.sh."; fi
+	v="$(trim "$(env_get .env HISTORY_TOKEN_KEY 2>/dev/null || true)")"
+	if [[ $auth == full ]]; then
+		if token_key_ok "$v"; then info "HISTORY_TOKEN_KEY: set"; else problem "HISTORY_TOKEN_KEY: missing or not 32 bytes in base64 (full mode needs it)." "Remove the line and run scripts/setup.sh: it makes a new one."; fi
+	fi
+	v=""
+	v="$(lower "$(trim "$(env_get .env PLAN_TOOLS 2>/dev/null || true)")")"
+	if [[ $auth == key && $v == on ]]; then
+		problem "PLAN_TOOLS=on in key mode: the server does not start (plans need GARMIN_AUTH=full)." "Run scripts/setup.sh: it removes the plan lines in key mode."
+	elif [[ $v == on ]]; then
+		info "PLAN_TOOLS: on (training plans, previews only)"
+	else
+		info "PLAN_TOOLS: off"
+	fi
+	v="$(lower "$(trim "$(env_get .env PLAN_WRITES 2>/dev/null || true)")")"
+	if [[ $v == on ]]; then info "PLAN_WRITES: on (set by you; scripts/setup.sh never turns it on)"; fi
+	return 0
+}
+# check_job_queue: --check's look at the worker's queue (history.jobs) through the db container:
+# the jobs by status, and failed jobs as a problem. A queue it cannot read is not a problem.
+check_job_queue() {
+	local out line st n counts="" failed=0 ok=1
+	out="$(docker compose exec -T db psql -U coach -d coach -Atc \
+		"select status, count(*) from history.jobs group by 1 order by 1" 2>/dev/null)" || ok=0
+	if [[ $ok == 1 ]]; then
+		while IFS= read -r line; do
+			line="${line%$'\r'}"
+			[[ -z $line ]] && continue
+			st="${line%%|*}" n="${line#*|}"
+			if [[ $st =~ ^(queued|running|done|failed)$ && $n =~ ^[0-9]+$ ]]; then
+				counts="${counts:+$counts, }$n $st"
+				[[ $st == failed ]] && failed=$n
+			else
+				ok=0
+			fi
+		done <<<"$out"
+	fi
+	if [[ $ok != 1 ]]; then
+		info "worker: running (job queue not readable)"
+	elif [[ -z $counts ]]; then
+		info "worker: running; job queue: empty (the scheduler adds the day's jobs)"
+	else
+		info "worker: running; job queue: $counts"
+	fi
+	if ((failed > 0)); then
+		problem "worker: $failed failed job(s) in the queue." \
+			"docker compose logs worker shows why; docs/history-worker.md (Watching it) shows how to list them and run one again."
+	fi
+	return 0
+}
+# check_history_state: --check's read-only look at db, worker and scheduler.
+check_history_state() {
+	local s log
+	s="$(service_state db)"
+	case "$s" in
+	"running healthy") info "db: running, healthy" ;;
+	*) problem "db: ${s:-no container}." "docker compose logs db; then docker compose up -d." ;;
+	esac
+	s="$(service_state worker)"
+	if [[ $s == running* ]]; then
+		check_job_queue
+	else
+		problem "worker: ${s:-no container}." "docker compose logs worker (a launch: config error line names the setting to fix in .env); then docker compose up -d."
+	fi
+	s="$(service_state scheduler)"
+	if [[ $s == running* ]]; then
+		log="$(docker compose logs --no-color --tail 2000 scheduler 2>/dev/null | grep -o 'enqueue: [0-9]* job(s) planned, [0-9]* new' | tail -n 1 || true)"
+		if [[ -n $log ]]; then info "scheduler: running; last run: $log"; else warn "scheduler: running; its log shows no finished run yet (docker compose logs scheduler)."; fi
+	else
+		problem "scheduler: ${s:-no container}." "docker compose logs scheduler; then docker compose up -d."
+	fi
+}
 do_check() {
 	local auth="" url="" host="" secret="" tz="" key="" code="" s="" t_token="" v="" major="" minor="" rest=""
 	say "Settings (names only)"
@@ -894,11 +1299,16 @@ do_check() {
 		url="$(trim "$(env_get .env PUBLIC_URL || true)")"
 		if [[ $url == https://* ]] && parse_host "$url"; then host=$PARSED_HOST; info "PUBLIC_URL: set"; else host=""; problem "PUBLIC_URL: missing or not https:// plus a host name." "Set PUBLIC_URL=https://<the server's host name> in .env."; fi
 		HTTPS="$(env_mode .env)"
+		check_history_settings "$auth"
 	fi
 	if [[ $HTTPS == domain ]]; then
 		info "HTTPS: a domain pointed at this server (COMPOSE_FILE adds compose.caddy.yaml)"
 		v="$(trim "$(env_get .env COMPOSE_FILE || true)")"
-		[[ $v == "$CADDY_COMPOSE_FILE" ]] || problem "COMPOSE_FILE is $v, not $CADDY_COMPOSE_FILE." "Run scripts/setup.sh and let it fill it in."
+		if ! compose_file_ours "$v"; then
+			info "COMPOSE_FILE: your own line ($v)"
+		elif [[ $v != "$(compose_file_for domain "$HISTORY")" ]]; then
+			problem "COMPOSE_FILE is $v, not $(compose_file_for domain "$HISTORY")." "Run scripts/setup.sh and let it fill it in."
+		fi
 		v="$(lower "$(trim "$(env_get .env DOMAIN || true)")")"
 		if [[ -n $host && $v == "$host" ]]; then info "DOMAIN: set, the host name in PUBLIC_URL"; else problem "DOMAIN: missing or not the host name in PUBLIC_URL." "Set DOMAIN=<the host name in PUBLIC_URL> in .env, then docker compose up -d."; fi
 		v="$(trim "$(env_get .env ACME_EMAIL || true)")"
@@ -935,6 +1345,7 @@ do_check() {
 			"") problem "app: no container." "scripts/setup.sh (or docker compose up -d --build)." ;;
 			*) problem "app: $s." "docker compose logs app shows why; after fixing .env: docker compose up -d --force-recreate app." ;;
 			esac
+			if [[ $HISTORY == yes ]]; then check_history_state; fi
 			if [[ $HTTPS == domain ]]; then
 				check_edge_state "$host"
 			else
@@ -1000,14 +1411,53 @@ need_files() {
 	if [[ -f .env && $(env_mode .env) == domain ]]; then return 0; fi
 	[[ -f .env && -f tunnel.env ]] || die "Run this in the project folder, after scripts/setup.sh (it needs .env and tunnel.env)."
 }
+# history_on: .env adds compose.history.yaml (the database exists only then).
+history_on() { [[ -f .env && $(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)") == *"$HISTORY_FILE"* ]]; }
+# db_file_for BACKUP: the history-db dump that belongs to a coach-data backup (same folder, same time stamp).
+db_file_for() {
+	local base=${1##*/} dir
+	dir="$(dirname "$1")"
+	base=${base#coach-data-}
+	printf '%s/history-db-%s.dump' "$dir" "${base%.tar.gz}"
+}
+# db_up: starts db alone when it is not running (sets DB_STARTED=1), and waits until it is healthy.
+DB_STARTED=0
+db_up() {
+	DB_STARTED=0
+	if [[ $(service_state db) != running* ]]; then
+		docker compose up -d --no-deps db >/dev/null || return 1
+		DB_STARTED=1
+	fi
+	wait_db
+}
+# backup_db FILE: a pg_dump of the whole history database (custom format) to FILE, mode 600.
+# pg_dump reads one consistent snapshot, so app and worker keep running.
+backup_db() {
+	local file=$1 tmp="$1.part" magic=""
+	say "Backup of the history database (pg_dump: the stored history, the job queue, the plans)"
+	db_up || die "The database did not start (docker compose logs db). The coach-data backup was written; the database was not."
+	if ! (umask 077 && docker compose exec -T db pg_dump -U coach -d coach --format=custom >"$tmp"); then
+		rm -f "$tmp"
+		if ((DB_STARTED)); then docker compose stop db >/dev/null 2>&1 || true; fi
+		die "The database backup failed (docker compose logs db); the coach-data backup was written."
+	fi
+	if ((DB_STARTED)); then docker compose stop db >/dev/null 2>&1 || true; fi
+	[[ -s $tmp ]] && magic="$(head -c 5 "$tmp")"
+	if [[ $magic != PGDMP ]]; then
+		rm -f "$tmp"
+		die "The database backup is empty or broken; the coach-data backup was written."
+	fi
+	chmod 600 "$tmp" && mv -f "$tmp" "$file"
+	info "Wrote $file (mode 600). It holds your stored history and, in full mode, the Garmin login sealed with HISTORY_TOKEN_KEY: keep it private."
+}
 do_backup() { # do_backup DIR; sets LAST_BACKUP
-	local dir=${1:-backups} stamp file tmp running=0
+	local dir=${1:-backups} stamp file tmp running=0 dbfile=""
 	need_files
 	(umask 077 && mkdir -p "$dir") || die "Cannot make the folder $dir."
 	stamp="$(date -u +%Y%m%d-%H%M%S)"
 	file="$dir/coach-data-$stamp.tar.gz"
 	local n=2
-	while [[ -e $file ]]; do
+	while [[ -e $file || -e $(db_file_for "$file") ]]; do
 		file="$dir/coach-data-$stamp-$n.tar.gz"
 		n=$((n + 1))
 	done
@@ -1034,36 +1484,91 @@ do_backup() { # do_backup DIR; sets LAST_BACKUP
 	chmod 600 "$tmp" && mv -f "$tmp" "$file"
 	LAST_BACKUP=$file
 	info "Wrote $file (mode 600). It holds your Garmin login and sign-ins: keep it private, like .env."
+	if history_on; then
+		dbfile="$(db_file_for "$file")"
+		backup_db "$dbfile"
+	fi
 	if [[ -f tunnel.env ]]; then
 		info "It does not hold .env and tunnel.env: keep copies of them too (your password manager is a good place)."
 	else
 		info "It does not hold .env: keep a copy of it too (your password manager is a good place)."
 	fi
-	info "Restore it (this computer, or a new one with the same .env): scripts/setup.sh --restore $file"
+	if [[ -n $dbfile ]]; then
+		info "The database opens only with the POSTGRES_PASSWORD in that .env."
+		info "Restore both (this computer, or a new one after scripts/setup.sh with the same .env): scripts/setup.sh --restore $file"
+		info "It puts the volume back first, then the database from $dbfile."
+	else
+		info "Restore it (this computer, or a new one with the same .env): scripts/setup.sh --restore $file"
+	fi
 }
-do_restore() {
-	local file=$1 bad
-	[[ -n $file ]] || die "Usage: scripts/setup.sh --restore <backup file>"
-	[[ -f $file && -r $file ]] || die "Cannot read $file."
-	need_files
-	if ! tar -tzf "$file" >/dev/null 2>&1; then die "$file is not a .tar.gz backup."; fi
-	bad="$(tar -tzf "$file" | grep -E '(^/|(^|/)\.\.(/|$))' | head -n 1 || true)"
-	[[ -z $bad ]] || die "$file has a path outside the volume; it was not made by setup.sh. Nothing was changed."
-	say "Restore $file to the coach-data volume"
-	info "This replaces everything on the volume (the Garmin login or key cache, and the sign-ins)."
+# restore_db FILE: replaces the history database with a dump made by --backup. app, worker and scheduler are
+# stopped first, so nothing writes while the database is rebuilt; the caller starts everything again.
+restore_db() {
+	local file=$1
+	info "Restoring the history database from $file."
+	docker compose stop app worker scheduler >/dev/null 2>&1 || true
+	db_up || die "The database did not start (docker compose logs db). The database was not changed."
+	docker compose exec -T db pg_restore --list <"$file" >/dev/null 2>&1 ||
+		die "The database cannot read $file (pg_restore --list failed). The database was not changed; start again with docker compose up -d."
+	if ! docker compose exec -T db dropdb -U coach --if-exists --force coach ||
+		! docker compose exec -T db createdb -U coach -O coach coach ||
+		! docker compose exec -T db pg_restore -U coach -d coach --no-owner --exit-on-error --single-transaction <"$file"; then
+		die "The database restore failed. Run scripts/setup.sh --restore $file again; until then the history is empty."
+	fi
+	info "Database restored."
+}
+# confirm_restore QUESTION: SETUP_YES=1 without a terminal, else the question (default no).
+confirm_restore() {
 	if [[ $NONINTERACTIVE == 1 ]]; then
 		[[ ${SETUP_YES:-} == 1 ]] || die "Set SETUP_YES=1 to confirm the restore. Nothing was changed."
 	else
-		yes_no "Stop the server and replace the volume's contents?" n || die "Nothing was changed."
+		yes_no "$1" n || die "Nothing was changed."
 	fi
-	docker compose stop app >/dev/null 2>&1 || true
-	if ! docker compose run --rm --no-deps -T --entrypoint sh app -c 'find /data -mindepth 1 -delete && tar -xzf - -C /data' <"$file"; then
-		die "The restore failed. The volume may be half restored: run scripts/setup.sh --restore again."
-	fi
+}
+start_after_restore() {
 	info "Restored. Starting the server."
 	docker compose up -d || die "docker compose up -d failed: docker compose logs app"
 	if wait_healthy; then info "app: healthy"; else die "app is not healthy: docker compose logs app"; fi
 	info "Check it: scripts/setup.sh --check"
+}
+do_restore() {
+	local file=$1 bad dbfile="" magic=""
+	[[ -n $file ]] || die "Usage: scripts/setup.sh --restore <backup file>"
+	[[ -f $file && -r $file ]] || die "Cannot read $file."
+	need_files
+	if [[ $file == *.dump ]]; then
+		magic="$(head -c 5 "$file")"
+		[[ $magic == PGDMP ]] || die "$file is not a database dump made by scripts/setup.sh --backup. Nothing was changed."
+		history_on || die "History search is off here (no $HISTORY_FILE in COMPOSE_FILE): there is no database to restore into. Turn it on with scripts/setup.sh first. Nothing was changed."
+		say "Restore $file to the history database"
+		info "This replaces the whole history database (the stored history, the job queue, the plans)."
+		confirm_restore "Stop the server and replace the database?"
+		restore_db "$file"
+		start_after_restore
+		return 0
+	fi
+	if ! tar -tzf "$file" >/dev/null 2>&1; then die "$file is not a .tar.gz backup."; fi
+	bad="$(tar -tzf "$file" | grep -E '(^/|(^|/)\.\.(/|$))' | head -n 1 || true)"
+	[[ -z $bad ]] || die "$file has a path outside the volume; it was not made by setup.sh. Nothing was changed."
+	if history_on && [[ -f $(db_file_for "$file") ]]; then
+		dbfile="$(db_file_for "$file")"
+		magic="$(head -c 5 "$dbfile")"
+		[[ $magic == PGDMP ]] || die "$dbfile is not a database dump made by scripts/setup.sh --backup. Nothing was changed."
+	fi
+	say "Restore $file to the coach-data volume"
+	info "This replaces everything on the volume (the Garmin login or key cache, and the sign-ins)."
+	if [[ -n $dbfile ]]; then
+		info "Then it replaces the history database with $dbfile (the dump of the same backup)."
+	elif history_on; then
+		warn "No history-db dump of the same backup next to it: the history database stays as it is."
+	fi
+	confirm_restore "Stop the server and replace the volume's contents?"
+	docker compose stop app >/dev/null 2>&1 || true
+	if ! docker compose run --rm --no-deps -T --entrypoint sh app -c 'find /data -mindepth 1 -delete && tar -xzf - -C /data' <"$file"; then
+		die "The restore failed. The volume may be half restored: run scripts/setup.sh --restore again."
+	fi
+	[[ -z $dbfile ]] || restore_db "$dbfile"
+	start_after_restore
 }
 
 # --- upgrade ------------------------------------------------------------------
@@ -1100,6 +1605,10 @@ do_upgrade() {
 		info "scripts/setup.sh --restore $LAST_BACKUP"
 	else
 		info "If the CHANGELOG says the sign-in database changed, also run: scripts/setup.sh --restore $LAST_BACKUP"
+	fi
+	if history_on; then
+		info "The history database was backed up first too ($(db_file_for "$LAST_BACKUP")). The new release may update its"
+		info "tables when it starts; going back to an older release, restore it: scripts/setup.sh --restore $(db_file_for "$LAST_BACKUP")"
 	fi
 	((ok)) || return 1
 	info "If the CHANGELOG says tools were added or changed, choose Refresh tools list on the connector in claude.ai."

@@ -15,7 +15,7 @@ import dataclasses
 import datetime as dt
 import math
 import unittest
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import plan_engine as pe
 
@@ -84,6 +84,15 @@ def _day(text: str) -> dt.date:
     return D.fromisoformat(text)
 
 
+def _long_weekday(a) -> int:
+    """Rule 6 from the answer: the long-run weekday, or when it is a rest day or not a run day, the run day
+    nearest to it (the later of two equally near)."""
+    want = pe.WEEKDAYS.index(a["inputs"]["long_run_day"])
+    days = {pe.WEEKDAYS.index(d) for d in a["inputs"]["run_days"]} - \
+        {pe.WEEKDAYS.index(d) for d in a["inputs"]["rest_days"]}
+    return want if want in days or not days else min(days, key=lambda d: (abs(d - want), -d))
+
+
 def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -> List[str]:
     """Every documented rule an answer can be checked against, from the answer alone. [problem strings]."""
     a = pe.plan_answer(plan)
@@ -126,7 +135,7 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
     recs = [(_day(b["recovery"][0]), _day(b["recovery"][1])) for b in a["b_races"]]
     lt = snap.lt_speed_mps
     easy_cap = 14.0
-    e_lo, e_hi = _easy_band(inputs, snap, a["race"]["marathon_pace"], False) if lt else (0.0, 0.0)
+    e_lo, e_hi = _easy_band(inputs, snap, _race_pace(a), False) if lt else (0.0, 0.0)
     if lt and e_lo >= 1.5 and e_hi <= 7.0:
         easy_cap = min(easy_cap, int((e_lo + e_hi) / 2 * 74 * 60 / 100) / 10.0)   # 74 min at mid easy, 100 m steps
         if (e_lo, e_hi) != _easy_band(inputs, snap, None, False):
@@ -194,7 +203,7 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
                     if not 1.5 <= lo <= hi <= 7.0:
                         out.append(f"{s['key']}: band {lo}-{hi} outside the speed limits")
                     if s["role"] in ("easy", "long") and lt:
-                        out += _easy_band_problems(s, lo, hi, inputs, snap, a["race"]["marathon_pace"])
+                        out += _easy_band_problems(s, lo, hi, inputs, snap, _race_pace(a))
     if races != [race]:
         out.append(f"race sessions on {races}")
     for d, k in runs.items():
@@ -257,22 +266,30 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
                                         + [k for d, k in all_longs if d < day])
         for b in a["b_races"]:
             bd = _day(b["date"])
-            after = sorted((d, k) for d, k in all_longs if d > bd)
+            # the first long run after it goes by dates: the one of the first long-run day after the recovery
+            # days (and long_after_min_days out), or of the day before or after it; none when none is planned
+            first = max(bd + dt.timedelta(days=max(1, int(R["b_race"]["long_after_min_days"][b["kind"]]))),
+                        _day(b["recovery"][-1]) + dt.timedelta(days=1))
+            first += dt.timedelta(days=(_long_weekday(a) - first.weekday()) % 7)
+            after = sorted((d, k) for d, k in all_longs if bd < d <= first + dt.timedelta(days=1))
+            # the hold before it only for a B race that races a run (owner decision for 1.2.0): not a bike race
+            # (a swim race is not planned around in a run plan at all)
+            holds = b["kind"] not in ("bike", "swim")
             for d, k in all_longs:
-                if 5 <= (bd - d).days <= 13 and top_before(d) and k > 0.7 * top_before(d) + 0.1:
+                if holds and 5 <= (bd - d).days <= 13 and top_before(d) and k > 0.7 * top_before(d) + 0.1:
                     out.append(f"{d}: long {k} km {(bd - d).days} days before a B race")
-            if after:
-                d, k = after[0]
-                f = 0.6 if b["kind"] == "tri_full" else 0.7
+                if b["kind"] == "tri_full" and 0 < (d - bd).days < 10:
+                    out.append(f"{d}: a long run {(d - bd).days} days after a full-distance triathlon")
+            for d, k in after:
+                # v4 (step E): 0.80 after a sprint triathlon, 0.75 after an olympic one or a bike race
+                f = {"tri_full": 0.6, "tri_sprint": 0.8, "tri_olympic": 0.75, "bike": 0.75}.get(b["kind"], 0.7)
                 if top_before(d) and k > f * top_before(d) + 0.1:   # no reference (as rule 3): no limit
                     out.append(f"{d}: first long {k} km after a B race")
-                if b["kind"] == "tri_full" and (d - bd).days < 10:
-                    out.append(f"{d}: a long run {(d - bd).days} days after a full-distance triathlon")
     # rule 4: at least 80% of each week's time easy (by distance without an LT speed); a step without a pace target
     # at its band's documented speed (easy and long by rule 5, MP without one at the corrected goal's pace)
     def speed_of(band: Optional[str]) -> Optional[float]:
         if band in ("easy", "long"):
-            lo, hi = _easy_band(inputs, snap, a["race"]["marathon_pace"], band == "long")
+            lo, hi = _easy_band(inputs, snap, _race_pace(a), band == "long")
             return (lo + hi) / 2
         if band == "mp":
             return _accepted_speed(dataclasses.replace(inputs, goal_time_s=None), snap)
@@ -296,19 +313,25 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
             out.append(f"week {w['week']}: {round(100 * (1 - hard_t / total_t), 1)}% easy")
     # rule 5: mp band clamped to 0.85-0.96 of LT (a half's 0.85-1.02), but never raised past the fastest race pace
     # feasibility accepts
-    if lt and a["race"]["marathon_pace"]:
-        m, s_ = a["race"]["marathon_pace"].split(":")
+    if lt and _race_pace(a):
+        m, s_ = _race_pace(a).split(":")
         speed = 1000.0 / (int(m) * 60 + int(s_))
-        accept = _accepted_speed(inputs, snap)
+        # 1.2.0 live test A6: a goal out of reach (a fail-level goal check) is paced at the corrected goal: the
+        # fastest goal that passes every goal check, up to the whole minute (app test 8g; before, as no goal)
+        planned = inputs if not _goal_out_of_reach(inputs, snap) else dataclasses.replace(
+            inputs, goal_time_s=_corrected_goal(inputs, snap))
+        accept = _accepted_speed(planned, snap)
         s_lo, s_hi = (0.85, 1.02) if inputs.race_distance == "half" else (0.85, 0.96)
         floor = s_lo * lt if accept is None else min(s_lo * lt, accept)
-        if not inputs.goal_time_s and accept is not None:   # the corrected goal's pace, at most the band's top
+        if not planned.goal_time_s and accept is not None:   # the corrected goal's pace, at most the band's top
             floor = min(accept, s_hi * lt)
+        if planned is not inputs and planned.goal_time_s:   # the corrected goal goes up to the whole minute
+            floor = min(floor, (21097.5 if inputs.race_distance == "half" else 42195.0) / planned.goal_time_s)
         if not floor - 0.02 <= speed <= s_hi * lt + 0.02:
-            out.append(f"marathon pace {a['race']['marathon_pace']} outside {s_lo}-{s_hi} of LT")
-        goal_speed = (21097.5 if inputs.race_distance == "half" else 42195.0) / (inputs.goal_time_s or 1e9)
+            out.append(f"marathon pace {_race_pace(a)} outside {s_lo}-{s_hi} of LT")
+        goal_speed = (21097.5 if inputs.race_distance == "half" else 42195.0) / (planned.goal_time_s or 1e9)
         if accept is not None and speed > max(accept, goal_speed) + 0.02:
-            out.append(f"marathon pace {a['race']['marathon_pace']} faster than feasibility accepts")
+            out.append(f"marathon pace {_race_pace(a)} faster than feasibility accepts")
     return out
 
 
@@ -357,6 +380,20 @@ def _easy_band_problems(s: Dict[str, Any], lo: float, hi: float, inputs: pe.Plan
     return out
 
 
+def _goal_out_of_reach(inputs: pe.PlanInputs, snap: pe.Snapshot) -> bool:
+    """A goal feasibility fails, from the documented numbers: faster than 0.95 (half 1.02) x LT, or more than 7%
+    faster than the prediction."""
+    goal = inputs.goal_time_s
+    if not goal:
+        return False
+    half = inputs.race_distance == "half"
+    dist = 21097.5 if half else 42195.0
+    lt = snap.lt_speed_mps
+    pred = snap.prediction(inputs.race_distance)
+    return bool((lt and round(dist / goal / lt, 3) > (1.02 if half else 0.95))
+                or (pred and round(100.0 * (pred - goal) / pred, 1) > 7.0))
+
+
 def _accepted_speed(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Optional[float]:
     """The fastest race pace feasibility accepts, from the documented numbers: with a goal the slower of
     0.95 (half 1.02) x LT and 3% faster than the prediction; without one the corrected goal's pace (the
@@ -370,6 +407,21 @@ def _accepted_speed(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Optional[float]
         return min(limits) if limits else None
     times = ([float(pred)] if pred else []) + ([dist / ((0.97 if half else 0.93) * lt)] if lt else [])
     return dist / (math.ceil(max(times) / 60.0) * 60) if times else None
+
+
+def _race_pace(a: Mapping[str, Any]) -> Optional[str]:
+    """The answer's race pace: marathon_pace for a marathon or a half, race_pace for any other distance."""
+    race = a["race"]
+    return race["marathon_pace"] if "marathon_pace" in race else race.get("race_pace")
+
+
+def _corrected_goal(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Optional[int]:
+    """The corrected goal of a plan with a goal, from the documented numbers: the race at the fastest pace
+    feasibility accepts (_accepted_speed), up to the whole minute; None when that is unknown."""
+    accept = _accepted_speed(inputs, snap)
+    if not inputs.goal_time_s or accept is None:
+        return None
+    return int(math.ceil((21097.5 if inputs.race_distance == "half" else 42195.0) / accept / 60.0 - 1e-9) * 60)
 
 
 def _times(s: Dict[str, Any], by_time: bool,
@@ -413,9 +465,10 @@ class Oracle(unittest.TestCase):
         # acwr_cap is checked while the planned ratio is enforced, else listed as not enforced (never "ok")
         enforced = plan["acwr"]["enforced"]
         self.assertEqual(plan["invariants"]["checked"], [
-            "growth_cap", "no_makeup", "deload_cadence", "deload_depth", "long_cap", "long_step",
+            "growth_cap", "no_makeup", "deload_cadence", "deload_depth", "deload_lower", "long_cap", "long_step",
             "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
-            "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day"] + (["acwr_cap"] if enforced else []))
+            "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day"] + (["acwr_cap"] if enforced else [])
+            + ["calendar_counted", "long_said"])
         self.assertEqual([i["id"] for i in plan["invariants"]["not_enforced"]], [] if enforced else ["acwr_cap"])
         self.assertEqual(check_plan(inputs, snap, plan), [], msg)
         return plan
@@ -449,7 +502,10 @@ class ProfileMatrix(Oracle):
     EVERY_DAY = dict(run_days=tuple(range(7)), rest_days=())
 
     def test_peak_ceiling_binds_for_a_big_runner(self):
-        snap = snapshot(TODAY, PROFILES["runner90"])
+        # predictions that match the 3:37/km LT: the profile's 3:40 marathon anchors the long band's slow edge at
+        # 6:22/km, so the long run's 3 h cap holds it at 28.2 km and seven easy-capped days cannot reach the ceiling
+        snap = dataclasses.replace(snapshot(TODAY, PROFILES["runner90"]),
+                                   prediction_s=(("marathon", 2 * 3600 + 50 * 60), ("half", 3600 + 21 * 60)))
         plan = self.assertSound(pe.PlanInputs(race_date=race_in(TODAY, 20, 6), **self.EVERY_DAY), snap)
         hist = list(snap.week_m)
         ceiling = max(1.3 * max(hist), sum(hist[-4:]) / 4 + 25000) / 1000
@@ -647,7 +703,7 @@ class BRaces(Oracle):
                   "taper": _day(next(w for w in weeks if w["phase"] == "taper")["start"]) + dt.timedelta(days=0),
                   "week_before_a_saturday": self.RACE - dt.timedelta(days=8)}
         for where, day in places.items():
-            for kind in pe.B_RACE_KINDS:
+            for kind in ("tri_full", "tri_half", "run"):   # the kinds added in 1.2: test_plan_braces
                 for loads in (None, {}):
                     with self.subTest(where=where, kind=kind, loads=loads):
                         _i, _s, plan = self.plan(pe.BRace(day, kind), loads=loads)
@@ -683,7 +739,7 @@ class BRaces(Oracle):
         # Rule 7 per day: a mini-taper day runs 0.6 and a recovery day 0.5 of a full easy day of the same week,
         # also where the recovery reaches into the next week (a Wednesday B race: recovery to Tuesday).
         for day in (D(2027, 1, 13), D(2027, 1, 16)):
-            for kind in pe.B_RACE_KINDS:
+            for kind in ("tri_full", "tri_half", "run", "tri_olympic"):   # a 4-day mini-taper: no full day before it
                 with self.subTest(day=day, kind=kind):
                     _i, _s, plan = self.plan(pe.BRace(day, kind))
                     b = plan["b_races"][0]
@@ -799,7 +855,20 @@ class Inputs(Oracle):
         self.assertSound(pe.PlanInputs(race_date=self.RACE, max_long_km=32.0), self.snap("runner120"))
 
     def test_input_refusals(self):
-        bad = [(dict(race_distance="10k"), "race_distance must be marathon or half"),
+        bad = [(dict(race_distance="50k"), "race_distance must be 5k, 10k, half, marathon or custom"),
+               (dict(race_distance="custom"), "a custom race_distance needs distance_km"),
+               (dict(race_distance="custom", distance_m=42196.0),
+                "distance_km above 42.195 is an ultra: the plan rules cover running races from 3 km to the marathon"),
+               (dict(race_distance="custom", distance_m=2999.0), "distance_km must be from 3.0 to 42.195"),
+               (dict(distance_m=10000.0), "distance_km is only for race_distance custom"),
+               (dict(sport="swim"), "a swim A race needs its distance (distance_km)"),
+               (dict(sport="rowing"), "sport must be run, bike, swim or tri"),
+               (dict(race_distance="5k", goal_time_s=599), "goal_time must be from 0:10:00 to 1:30:00"),
+               (dict(race_distance="10k", goal_time_s=3 * 3600 + 1), "goal_time must be from 0:20:00 to 3:00:00"),
+               (dict(race_distance="custom", distance_m=15000.0, goal_time_s=1799),
+                "goal_time must be from 0:30:00 to 4:30:00"),
+               (dict(race_distance="5k", max_long_km=5.9), "max_long_km must be from 6 to 32"),
+               (dict(race_distance="10k", max_long_km=7.9), "max_long_km must be from 8 to 32"),
                (dict(run_days=(7,)), "run_days and rest_days are weekdays"),
                (dict(rest_days=(-1,)), "run_days and rest_days are weekdays"),
                (dict(long_run_day=7), "long_run_day must be a weekday"),
@@ -809,7 +878,7 @@ class Inputs(Oracle):
                (dict(long_share=0.61), "long_share must be from 0.2 to 0.6"),
                (dict(goal_time_s=3599), "goal_time must be from 1:00:00 to 8:00:00"),
                (dict(goal_time_s=8 * 3600 + 1), "goal_time must be from 1:00:00 to 8:00:00"),
-               (dict(b_races=(pe.BRace(D(2027, 1, 9), "ironman"),)), "a B race kind must be tri_full, tri_half or run"),
+               (dict(b_races=(pe.BRace(D(2027, 1, 9), "ironman"),)), pe.TEXT_B_RACE_KIND),
                (dict(overrides=(pe.Override("delete"),)), "unknown override kind"),
                (dict(easy_band_slowdown=0.11), "easy_band_slowdown must be from 0 to 0.1"),
                (dict(easy_band_slowdown=-0.01), "easy_band_slowdown must be from 0 to 0.1")]

@@ -29,7 +29,7 @@ import plan_review as pr
 from test_deep_engine_matrix import PROFILES, check_plan, snapshot
 
 try:
-    from hypothesis import HealthCheck, assume, given, settings
+    from hypothesis import HealthCheck, assume, example, given, settings
     from hypothesis import strategies as st
     HAVE_HYPOTHESIS = True
 except ImportError:  # the classes below are skipped; the shim only lets the module load
@@ -54,7 +54,7 @@ except ImportError:  # the classes below are skipped; the shim only lets the mod
             return fn
         return keep
 
-    settings = given
+    settings = example = given
 
     def assume(condition: Any) -> bool:
         return True
@@ -183,10 +183,35 @@ def overrides_for(draw: Any, plan: Dict[str, Any]) -> Tuple[pe.Override, ...]:
     return tuple(out)
 
 
+# CI 1.2.0 final7's falsifying case (fictional numbers): a long run 7 days before a bike B race, which rule 7 no
+# longer holds (owner decision, b3eda48: the hold protects the running legs of a B race that has a run)
+BIKE_B_RACE_CASE = (
+    pe.PlanInputs(race_date=D(2026, 12, 14), race_distance="marathon", b_races=(pe.BRace(D(2026, 12, 7), "bike"),),
+                  run_days=(0,), rest_days=(), long_run_day=0, quality_per_week=0, max_long_km=10.0,
+                  long_share=0.2),
+    pe.Snapshot(today=D(2026, 11, 23), week_m=(7000.0, 8000.0, 6000.0, 7500.0, 8500.0, 7000.0, 7500.0, 8000.0),
+                week_runs=(4,) * 8, longest_run_8w_m=7000.0, lt_speed_mps=3.0,
+                prediction_s=(("marathon", 9000), ("half", 4000))))
+
+# found by CI 1.2.0 final7's override property once its null-km check passed (fictional numbers): a half goal out
+# of reach is paced at the corrected goal, up to the whole minute (1:58:00, 5:36/km), and the oracle's floor was
+# the unrounded pace
+HALF_CORRECTED_GOAL_CASE = (
+    pe.PlanInputs(race_date=D(2026, 12, 7), race_distance="half", goal_time_s=3600, run_days=(0,), rest_days=(),
+                  long_run_day=0, quality_per_week=0, max_long_km=10.0, long_share=0.2,
+                  blocked_dates=tuple(D(2026, 11, 23) + dt.timedelta(days=i) for i in range(7))),
+    pe.Snapshot(today=D(2026, 11, 23), week_m=(18000.0, 20500.0, 19000.0, 22000.0, 19500.0, 21000.0, 18500.0,
+                                               21000.0),
+                week_runs=(4,) * 8, longest_run_8w_m=19600.0, lt_speed_mps=3.7,
+                prediction_s=(("marathon", 9000), ("half", 7238))))
+
+
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
 class EngineProperties(unittest.TestCase):
     @settings(**props(500))
     @given(plan_case())
+    @example(BIKE_B_RACE_CASE)
+    @example(HALF_CORRECTED_GOAL_CASE)
     def test_every_rule_holds_and_the_plan_is_deterministic(self, case: Tuple[pe.PlanInputs, pe.Snapshot]) -> None:
         inputs, snap = case
         try:
@@ -220,6 +245,10 @@ class EngineProperties(unittest.TestCase):
         assume(base["invariants"]["ok"])
         overrides = data.draw(overrides_for(base))
         assume(overrides)
+        self._never_raises(inputs, snap, base, overrides)
+
+    def _never_raises(self, inputs: pe.PlanInputs, snap: pe.Snapshot, base: Dict[str, Any],
+                      overrides: Tuple[pe.Override, ...]) -> None:
         edited_inputs = dataclasses.replace(inputs, overrides=overrides)
         edited = pe.build_plan(edited_inputs, snap, what_if_runs=False)
         a, b = pe.plan_answer(base), pe.plan_answer(edited)
@@ -232,16 +261,34 @@ class EngineProperties(unittest.TestCase):
                     # placed before any override (plan_engine Context.peak_long), the oracle recounts it
                     and ": late long " not in p]
         self.assertEqual(problems, [])
-        km0 = {s["key"]: s["km"] for w in a["weeks"] for s in w["sessions"]}
+        # a B race has km null (8a: a triathlon or a bike race in a run plan is no run km): counted as 0
+        km0 = {s["key"]: s["km"] or 0.0 for w in a["weeks"] for s in w["sessions"]}
         for wa, wb in zip(a["weeks"], b["weeks"]):
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
             self.assertLessEqual(wb["long_km"] or 0.0, wa["long_km"] or 0.0, wb["start"])
             self.assertLessEqual(sum(1 for s in wb["sessions"] if s["role"] in pe.QUALITY_ROLES),
                                  sum(1 for s in wa["sessions"] if s["role"] in pe.QUALITY_ROLES))
             for s in wb["sessions"]:
-                self.assertLessEqual(s["km"], km0.get(s["key"], 0.0) + 0.05, s["key"])
+                self.assertLessEqual(s["km"] or 0.0, km0.get(s["key"], 0.0) + 0.05, s["key"])
         for r in b["overrides"]["refused"]:
             self.assertTrue(r["rule"])
+
+    def test_an_override_beside_a_b_race_with_no_km(self) -> None:
+        # CI 1.2.0 final7's falsifying case: a full-distance triathlon B race in a run plan has km null, and the
+        # check added None + 0.05 (fictional numbers)
+        snap = pe.Snapshot(today=D(2026, 11, 23), week_m=(7000.0, 8000.0, 6000.0, 7500.0, 8500.0, 7000.0, 7500.0,
+                                                          8000.0),
+                           week_runs=(4,) * 8, longest_run_8w_m=7000.0, lt_speed_mps=3.0,
+                           prediction_s=(("marathon", 9000), ("half", 4000)))
+        inputs = pe.PlanInputs(race_date=D(2026, 12, 7), race_distance="marathon",
+                               b_races=(pe.BRace(D(2026, 11, 23), "tri_full"),), run_days=(0,), rest_days=(),
+                               long_run_day=0,
+                               quality_per_week=0, max_long_km=10.0, long_share=0.2,
+                               blocked_dates=tuple(D(2026, 11, 23) + dt.timedelta(days=i) for i in range(7)))
+        base = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(base["invariants"]["ok"])
+        self.assertIn(None, [s["km"] for w in pe.plan_answer(base)["weeks"] for s in w["sessions"]])
+        self._never_raises(inputs, snap, base, (pe.Override("move", key="20261130-run", date=D(2026, 11, 30)),))
 
     @settings(**props(60))
     @given(plan_case())
@@ -257,9 +304,10 @@ class EngineProperties(unittest.TestCase):
             if v["invariants_ok"]:
                 continue
             goal = inputs.goal_time_s
-            delta = {"goal_minus_5min": -300, "goal_plus_5min": 300}.get(v["variant"], 0)
-            variant = dataclasses.replace(inputs, long_share=v["long_share"],
-                                          goal_time_s=goal + delta if goal is not None else None)
+            if v["variant"].startswith("goal_") and v["goal_time"]:   # 5 min, or 5% of a 5K's or 10K's goal
+                h, m, sec = (int(x) for x in v["goal_time"].split(":"))
+                goal = h * 3600 + m * 60 + sec
+            variant = dataclasses.replace(inputs, long_share=v["long_share"], goal_time_s=goal)
             self.assertTrue(_known_trim_bug(variant, pe.build_plan(variant, snap, what_if_runs=False)), v)
 
 

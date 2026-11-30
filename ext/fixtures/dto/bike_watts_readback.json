@@ -1,0 +1,41 @@
+{
+ "_note": "Synthetic, in the shape of spike S1: absolute watts posted as id 6 power.between came back keyed pace.zone (same id 6), so the plans never write absolute watts.",
+ "posted": {
+  "endCondition": {
+   "conditionTypeId": 2,
+   "conditionTypeKey": "time"
+  },
+  "endConditionValue": 1200.0,
+  "stepOrder": 1,
+  "stepType": {
+   "stepTypeId": 3,
+   "stepTypeKey": "interval"
+  },
+  "targetType": {
+   "workoutTargetTypeId": 6,
+   "workoutTargetTypeKey": "power.between"
+  },
+  "targetValueOne": 220.0,
+  "targetValueTwo": 240.0,
+  "type": "ExecutableStepDTO"
+ },
+ "read_back": {
+  "endCondition": {
+   "conditionTypeId": 2,
+   "conditionTypeKey": "time"
+  },
+  "endConditionValue": 1200.0,
+  "stepOrder": 1,
+  "stepType": {
+   "stepTypeId": 3,
+   "stepTypeKey": "interval"
+  },
+  "targetType": {
+   "workoutTargetTypeId": 6,
+   "workoutTargetTypeKey": "pace.zone"
+  },
+  "targetValueOne": 220.0,
+  "targetValueTwo": 240.0,
+  "type": "ExecutableStepDTO"
+ }
+}

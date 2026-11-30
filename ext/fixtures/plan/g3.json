@@ -35,7 +35,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "cc89c44255d7bc65d9ccbd63b65a2ad9044daef27fc9fb907cf2706d37a2540b",
+  "content_hash": "987c7dc2b60991ec6d01237c62244e8f7c60b8011098e4ff9c0b440eaae9366c",
   "feasibility": {
    "checks": [
     {
@@ -88,8 +88,8 @@
      "value": -1.0
     }
    ],
-   "corrected_goal": "1:44:00",
-   "corrected_goal_s": 6240,
+   "corrected_goal": "1:41:00",
+   "corrected_goal_s": 6060,
    "missing": [],
    "verdict": "unrealistic"
   },
@@ -122,6 +122,7 @@
     "no_makeup",
     "deload_cadence",
     "deload_depth",
+    "deload_lower",
     "long_cap",
     "long_step",
     "peak_long_timing",
@@ -133,7 +134,9 @@
     "a_taper",
     "last_quality",
     "rest_days",
-    "one_run_per_day"
+    "one_run_per_day",
+    "calendar_counted",
+    "long_said"
    ],
    "failed": [],
    "held": [],
@@ -159,7 +162,7 @@
    "goal_time": "1:45:00",
    "marathon_pace": "4:59"
   },
-  "rules_version": 3,
+  "rules_version": 4,
   "start": {
    "km0": 32.2,
    "longest_run_8w_km": 16.0,
@@ -663,7 +666,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "2.0 km warm-up at 5:43-6:16/km, 5.0 km mp at 4:54-5:03/km, 2.0 km cool-down at 5:43-6:16/km",
+      "structure": "2.0 km warm-up at 5:43-6:16/km, 5.0 km race pace at 4:54-5:03/km, 2.0 km cool-down at 5:43-6:16/km",
       "weekday": "thu"
      },
      {
@@ -910,7 +913,7 @@
         "type": "interval"
        }
       ],
-      "structure": "21.1 km mp at 4:54-5:03/km",
+      "structure": "21.1 km race pace at 4:54-5:03/km",
       "weekday": "thu"
      }
     ],
@@ -921,6 +924,10 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "goal_vs_prediction"
+    ],
+    "checks_passed": [],
     "delta_peak_km": -1.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "1:40:00",
@@ -936,6 +943,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "1:50:00",
@@ -951,6 +960,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": -0.1,
     "delta_peak_long_km": -1.4,
     "goal_time": "1:45:00",
@@ -964,6 +975,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": -0.1,
     "delta_peak_long_km": -1.4,
     "goal_time": "1:45:00",

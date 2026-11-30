@@ -9,11 +9,18 @@ Rules (fixed; docs/training-plan.md "Tracking"):
 - Matching is status_common.match_completion_pairs with one day early or late (MAX_EARLY_DAYS,
   MAX_LATE_DAYS) and not_before = the plan's activation (its creation for a row without one), so an activity from before
   the plan never completes one of its sessions. Each activity completes at most one session (an id listed
-  twice counts once); the most sessions are completed and, of those ways, the most on their own day.
+  twice counts once; a brick's multisport activity its ride and its run); the most sessions are completed
+  and, of those ways, the most on their own day.
 - On one day the bigger run is offered first (by distance, then time, not by start time), so a warm-up jog
   before a long run does not turn the long run partial; of two sessions on one day the long or quality one
   is offered the run first, and a run too short for it goes to the easy one when it is a full run for that
   (the two swap runs when each is a full run for the other's session).
+- v4: a session pairs only with activities of its own sport (session_sport: its "sport", else its key's slot):
+  a run, the brick run (-brick) included, with a run; a ride with a ride (indoor and virtual ones too); a swim
+  with a pool or open-water swim; a triathlon race with Garmin's multisport activity, and a brick recorded
+  as one multisport activity settles the day's -bike and -brick together (_multisport_bricks). A run moves
+  to another session of the day only when that session is of its sport. Two sessions on a day are settled each on its
+  own, and an activity of the sport of another session planned that day never counts toward `replaced`.
 - A matched run under PARTIAL_SHARE (80%) of the planned distance or of the planned time is `partial`;
   otherwise `done` (exactly 80% is done: _under_share compares exactly); a day early or late adds
   `_early` / `_late`.
@@ -41,8 +48,9 @@ import hashlib
 import json
 import logging
 import threading
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
+import plan_sports
 import plan_store as ps
 import status_common as sc
 
@@ -52,9 +60,16 @@ MAX_EARLY_DAYS = 1
 MAX_LATE_DAYS = 1
 PARTIAL_SHARE = 0.80
 REPLACED_SHARE = 0.80
-# Sessions tracked: every run role. A B race (a triathlon) is not a run the matcher could pair.
+# Sessions tracked: every role of the plan's own sessions. A B race (a triathlon) is not one the matcher could pair.
 UNTRACKED_ROLES = frozenset({"b_race"})
-SPORT = "run"
+SPORT = "run"   # a session without a sport (every session of a run plan); v4: a session's own "sport" wins
+SPORTS = ("run", "bike", "swim")
+# v4: a session without a "sport" takes it from its key's slot (plan_sports.session_sport): -bike rides, -swim
+# swims; -run, -race, -b and the brick run (-brick) are runs. A triathlon race (sport "tri" or "triathlon") pairs
+# with Garmin's multisport activity.
+TRI = "tri"
+TRI_SPORTS = frozenset({"tri", "triathlon"})
+TRI_TYPE_KEYS = frozenset({"multi_sport", "multisport", "triathlon"})
 DONE = ("done", "done_early", "done_late")
 PARTIAL = ("partial", "partial_early", "partial_late")
 SETTLED_POSITIVE = DONE + PARTIAL + ("replaced",)
@@ -124,8 +139,29 @@ def plan_sessions(body: Any) -> List[Dict[str, Any]]:
             minutes = sc.num(s.get("minutes"))
             text = json.dumps(s, sort_keys=True, separators=(",", ":"), default=str)
             out.append({"key": key, "date": day, "role": role, "km": km, "minutes": minutes,
-                        "dto_hash": hashlib.sha256(text.encode("utf-8")).hexdigest()})
+                        "dto_hash": hashlib.sha256(text.encode("utf-8")).hexdigest(), "sport": session_sport(s, key),
+                        "hard_or_long": bool(s.get("hard_or_long"))})
     return sorted(out, key=lambda x: (x["date"], x["key"]))
+
+
+def session_sport(session: Mapping[str, Any], key: str) -> str:
+    """A stored session's sport: its own "sport" (run, bike, swim; tri or triathlon: TRI), else its key's slot
+    (plan_sports.SLOT_SPORT; any other slot, the brick run's included, is a run)."""
+    slot = plan_sports.key_slot(key)
+    sport = plan_sports.session_sport(session, slot)
+    if sport in SPORTS:
+        return sport
+    if sport in TRI_SPORTS:
+        return TRI
+    return plan_sports.session_sport({}, slot)   # a sport this module does not track: its key's slot
+
+
+def _activity_sport(type_key: Any) -> str:
+    """status_common.completion_sport (indoor and virtual rides are rides, pool and open water swims swims), and
+    Garmin's multisport (triathlon) activity TRI."""
+    if isinstance(type_key, str) and type_key.strip().lower() in TRI_TYPE_KEYS:
+        return TRI
+    return sc.completion_sport(type_key)
 
 
 def _not_before(plan: Mapping[str, Any], tz: dt.tzinfo) -> Optional[dt.datetime]:
@@ -148,9 +184,19 @@ def _int_id(value: Any) -> Optional[int]:
     return None
 
 
+def _parts(item: Mapping[str, Any]) -> Optional[FrozenSet[str]]:
+    """The sports (run, bike, swim) of a multisport activity's legs from Garmin's childTypes (transitions and
+    other types left out), or None when the list item does not give them."""
+    types = item.get("childTypes")
+    if not isinstance(types, list) or not types:
+        return None
+    return frozenset(g for g in (sc.sport_group(t) for t in types if isinstance(t, str)) if g in SPORTS)
+
+
 def normalize_activities(activities: Any, tz: dt.tzinfo) -> List[Dict[str, Any]]:
-    """Garmin activity-list items -> {id, date, start, sport, distance_m, duration_s}, by start time. An
-    activity id listed twice (a list page repeated) counts once: its first item."""
+    """Garmin activity-list items -> {id, date, start, sport, distance_m, duration_s, parts}, by start time
+    (parts: a multisport activity's leg sports, _parts; None otherwise). An activity id listed twice (a list
+    page repeated) counts once: its first item."""
     out = []
     seen: Set[int] = set()
     for a in activities if isinstance(activities, list) else []:
@@ -163,10 +209,11 @@ def normalize_activities(activities: Any, tz: dt.tzinfo) -> List[Dict[str, Any]]
         seen.add(aid)
         distance = sc.num(a.get("distance"))
         duration = sc.num(a.get("duration")) or sc.num(a.get("movingDuration"))
-        out.append({"id": aid, "date": day, "start": start,
-                    "sport": sc.completion_sport(sc.dig(a, "activityType", "typeKey")),
+        sport = _activity_sport(sc.dig(a, "activityType", "typeKey"))
+        out.append({"id": aid, "date": day, "start": start, "sport": sport,
                     "distance_m": distance if distance is not None and distance > 0 else None,
-                    "duration_s": duration if duration is not None and duration > 0 else None})
+                    "duration_s": duration if duration is not None and duration > 0 else None,
+                    "parts": _parts(a) if sport == TRI else None})
     return sorted(out, key=lambda x: (x["start"] or dt.datetime(x["date"].year, x["date"].month, x["date"].day),
                                       x["id"]))
 
@@ -191,7 +238,10 @@ def _under_share(done: float, planned: float, share: float) -> bool:
 
 
 def _partial(session: Mapping[str, Any], act: Mapping[str, Any]) -> bool:
+    """Under PARTIAL_SHARE of the planned distance or of the planned time; a ride (v4) by its minutes only."""
     km, minutes = session.get("km"), session.get("minutes")
+    if session.get("sport", SPORT) == "bike":
+        km = None
     if km and act.get("distance_m") is not None and _under_share(act["distance_m"], km * 1000, PARTIAL_SHARE):
         return True
     return bool(minutes and act.get("duration_s") is not None
@@ -261,7 +311,7 @@ def compute_links(sessions: Sequence[Mapping[str, Any]], rows: Iterable[Mapping[
     sched = []
     for s in candidates:
         wid = (stored.get(s["key"]) or {}).get("garmin_workout_id")
-        sched.append({"date": s["date"].isoformat(), "sport": SPORT,
+        sched.append({"date": s["date"].isoformat(), "sport": s.get("sport", SPORT),
                       "activity_id": garmin.get(wid) if wid is not None else None})
     pairs = sc.match_completion_pairs(
         sched, [{"date": a["date"].isoformat(), "start": a["start"], "sport": a["sport"], "id": a["id"]}
@@ -269,11 +319,14 @@ def compute_links(sessions: Sequence[Mapping[str, Any]], rows: Iterable[Mapping[
         max_early_days=MAX_EARLY_DAYS, max_late_days=MAX_LATE_DAYS, not_before=not_before)
     _hand_to_the_fitting_session(candidates, sched, pairs, acts)
     used = {acts[p[0]]["id"] for p in pairs if p is not None and p[0] is not None}
+    bricks = _multisport_bricks(candidates, pairs, acts, used, not_before)
     out = []
     for s, pair, item in zip(candidates, pairs, sched):
         status: Optional[str] = None
         linked: Optional[int] = None
-        if pair is not None and pair[0] is None:
+        if s["key"] in bricks:
+            status, linked = bricks[s["key"]]
+        elif pair is not None and pair[0] is None:
             status, linked = "done", item["activity_id"]
         elif pair is not None and pair[0] is not None:
             act = acts[pair[0]]
@@ -282,8 +335,13 @@ def compute_links(sessions: Sequence[Mapping[str, Any]], rows: Iterable[Mapping[
             status = base if item["activity_id"] is not None else _shifted(base, pair[1])
             linked = act["id"]
         elif _settles(s, settle_first, last, today):
-            others = [a for a in acts if a["date"] == s["date"] and a["sport"] != SPORT and a["id"] not in used
-                      and a["duration_s"] and (not_before is None or _start_of(a) >= not_before)]
+            # v4: of another sport than the session's, and not the sport of another planned session that day (a
+            # ride on a day with a run and a planned ride is that ride's, not the run's replacement)
+            mine = s.get("sport", SPORT)
+            planned = {x.get("sport", SPORT) for x in sessions if x["date"] == s["date"] and x["key"] != s["key"]}
+            others = [a for a in acts if a["date"] == s["date"] and a["sport"] != mine and a["sport"] not in planned
+                      and a["id"] not in used and a["duration_s"]
+                      and (not_before is None or _start_of(a) >= not_before)]
             total = sum(a["duration_s"] for a in others)
             if s.get("minutes") and others and not _under_share(total, s["minutes"] * 60, REPLACED_SHARE):
                 best = max(others, key=lambda a: (a["duration_s"], -a["id"]))
@@ -302,6 +360,51 @@ def compute_links(sessions: Sequence[Mapping[str, Any]], rows: Iterable[Mapping[
     return sorted(out, key=lambda x: (x["date_local"], x["workout_key"]))
 
 
+def _multisport_bricks(candidates: Sequence[Mapping[str, Any]], pairs: Sequence[Optional[Tuple[Optional[int], int]]],
+                       acts: Sequence[Mapping[str, Any]], used: Set[int],
+                       not_before: Optional[dt.datetime]) -> Dict[str, Tuple[str, int]]:
+    """v4: a brick recorded as one Garmin multisport activity (the watch's multisport or triathlon profile).
+    The day's brick run (-brick) and its ride (the day's -bike session), those of them the matcher left without
+    an activity, pair together with one unused multisport activity from a day before to a day after (the
+    nearest day first, then the one holding more of them, then the longest): `partial` when it lasted under
+    PARTIAL_SHARE of their planned minutes together, else `done`, with `_early` / `_late` as any match. When
+    Garmin lists the activity's legs (childTypes) it pairs only the sessions whose sport is among them (a brick
+    stopped after the ride: the ride, judged on its own minutes; the run stays unpaired, so missed) and none
+    when it holds neither. Session key -> (status, activity id); the activities paired are added to `used`."""
+    out: Dict[str, Tuple[str, int]] = {}
+    for n, brick in enumerate(candidates):
+        if plan_sports.key_slot(brick["key"]) != "brick":
+            continue
+        group = [m for m, s in enumerate(candidates)
+                 if s["date"] == brick["date"] and pairs[m] is None
+                 and (m == n or (s.get("sport", SPORT) == "bike" and plan_sports.key_slot(s["key"]) == "bike"))]
+        if not group:
+            continue
+        fits = []
+        for a in acts:
+            if a["sport"] != TRI or a["id"] in used \
+                    or not -MAX_EARLY_DAYS <= (a["date"] - brick["date"]).days <= MAX_LATE_DAYS \
+                    or (not_before is not None and _start_of(a) < not_before):
+                continue
+            # its legs, when Garmin lists them, pick the sessions it holds: a brick stopped after the ride
+            # (childTypes cycling only) pairs with the ride, and the run is left to the missed path
+            held = [m for m in group if a.get("parts") is None or candidates[m].get("sport", SPORT) in a["parts"]]
+            if held:
+                fits.append((a, held))
+        if not fits:
+            continue
+        act, held = min(fits, key=lambda f: (abs((f[0]["date"] - brick["date"]).days), -len(f[1]),
+                                             -(f[0]["duration_s"] or 0.0), f[0]["id"]))
+        planned = sum(float(candidates[m].get("minutes") or 0.0) for m in held)
+        short = bool(planned and act["duration_s"] is not None
+                     and _under_share(act["duration_s"], planned * 60, PARTIAL_SHARE))
+        status = _shifted("partial" if short else "done", (act["date"] - brick["date"]).days)
+        for m in held:
+            out[candidates[m]["key"]] = (status, act["id"])
+        used.add(act["id"])
+    return out
+
+
 def _hand_to_the_fitting_session(candidates: Sequence[Mapping[str, Any]], sched: Sequence[Mapping[str, Any]],
                                  pairs: List[Optional[Tuple[Optional[int], int]]],
                                  acts: Sequence[Mapping[str, Any]]) -> None:
@@ -317,7 +420,7 @@ def _hand_to_the_fitting_session(candidates: Sequence[Mapping[str, Any]], sched:
             continue
         for m, other in enumerate(candidates):
             if (m == n or sched[m]["activity_id"] is not None or other["date"] != candidates[n]["date"]
-                    or _partial(other, act)):
+                    or other.get("sport", SPORT) != candidates[n].get("sport", SPORT) or _partial(other, act)):
                 continue
             mine = pairs[m]
             if mine is None:
@@ -429,12 +532,32 @@ def _feedback_keys(store: Any, plan_id: str) -> Set[str]:
     return {r["workout_key"] for r in store.feedback(plan_id)}
 
 
+def main_session(sessions: Sequence[Mapping[str, Any]]) -> Optional[Mapping[str, Any]]:
+    """The one session a day's `plan` shows (v4): the hard or long one, else the run, else the first (sessions
+    in plan_sessions' order). None for no session."""
+    hard = [s for s in sessions if s.get("hard_or_long") or s.get("role") in FIRST_ROLES]
+    runs = [s for s in sessions if s.get("sport", SPORT) == SPORT]
+    for found in (hard, runs, list(sessions)):
+        if found:
+            return found[0]
+    return None
+
+
+def _session_view(s: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]) -> Dict[str, Any]:
+    return {"workout_key": s["key"], "role": s["role"], "sport": s.get("sport", SPORT), "planned_km": s["km"],
+            "planned_min": int(s["minutes"]) if s["minutes"] is not None else None,
+            "link_status": (rows.get(s["key"]) or {}).get("link_status")}
+
+
 def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                ) -> Optional[Dict[str, Any]]:
     """Today's session of the tracked plan: {workout_key, date, role, sport, planned_km, planned_min,
     link_status, feedback_due, feedback_for}. A day of the plan without a run gives role "rest" and None
     session fields. feedback_for is the key of yesterday's or today's done or partial session that has no
-    feedback yet (feedback_due: there is one). None without a plan, outside its weeks, or on a failure.
+    feedback yet (feedback_due: there is one). On a day with more than one session (v4: a swim and a run, a
+    brick's ride and run) the session fields are main_session()'s and `plans` lists every session of the day
+    ({workout_key, role, sport, planned_km, planned_min, link_status}, by key); a day with one session or none
+    has no `plans`. None without a plan, outside its weeks, or on a failure.
     state: refresh_links()'s answer (None: no plan), else the plan is read here."""
     try:
         got = _state(store, account_fp, state)
@@ -450,19 +573,40 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
         given = _feedback_keys(store, plan["plan_id"])
         due = [s["key"] for s in sessions if day - dt.timedelta(days=1) <= s["date"] <= day
                and (rows.get(s["key"]) or {}).get("link_status") in DONE + PARTIAL and s["key"] not in given]
-        today = next((s for s in sessions if s["date"] == day), None)
+        todays = [s for s in sessions if s["date"] == day]
+        today = main_session(todays)
         out: Dict[str, Any] = {"workout_key": None, "date": day.isoformat(), "role": "rest", "sport": None,
                                "planned_km": None, "planned_min": None, "link_status": None}
         if today is not None:
-            out.update(workout_key=today["key"], role=today["role"], sport=SPORT, planned_km=today["km"],
-                       planned_min=int(today["minutes"]) if today["minutes"] is not None else None,
-                       link_status=(rows.get(today["key"]) or {}).get("link_status"))
+            out.update(_session_view(today, rows))
         out["feedback_due"] = bool(due)
         out["feedback_for"] = due[-1] if due else None
+        if len(todays) > 1:   # v4: only on a day with more than one session, so run plans keep their answers
+            out["plans"] = [_session_view(s, rows) for s in todays]
         return out
     except Exception as exc:  # noqa: BLE001
         LOG.warning("plans: today's plan session could not be read (%s)", type(exc).__name__)
         return None
+
+
+def day_sessions(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+                 ) -> List[Dict[str, Any]]:
+    """Every session of the tracked plan on `day` for get_daily_status' recommendation (1.2.0 app test 9a):
+    {workout_key, role, sport, hard_or_long, link_status, garmin_workout_id} (garmin_workout_id None while the
+    session has no Garmin workout: plan writes off, or not committed). [] without a plan or on a failure.
+    state: refresh_links()'s answer (None: no plan), else the plan is read here."""
+    try:
+        got = _state(store, account_fp, state)
+        if got is None:
+            return []
+        return [{"workout_key": s["key"], "role": s["role"], "sport": s.get("sport", SPORT),
+                 "hard_or_long": bool(s.get("hard_or_long")),
+                 "link_status": (got.rows.get(s["key"]) or {}).get("link_status"),
+                 "garmin_workout_id": _int_id((got.rows.get(s["key"]) or {}).get("garmin_workout_id"))}
+                for s in got.sessions if s["date"] == day and s["role"] not in UNTRACKED_ROLES]
+    except Exception as exc:  # noqa: BLE001
+        LOG.warning("plans: the day's plan sessions could not be read (%s)", type(exc).__name__)
+        return []
 
 
 def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterable[Any], *,
@@ -482,11 +626,26 @@ def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterab
         return {}
 
 
+def _counts(statuses: List[Any]) -> Dict[str, Any]:
+    return {"planned": len(statuses), "done": sum(st in DONE for st in statuses),
+            "partial": sum(st in PARTIAL for st in statuses),
+            "replaced": statuses.count("replaced"), "missed": statuses.count("missed"),
+            "open": statuses.count(None), "moved": sum(st in MOVED for st in statuses)}
+
+
+def _sport_order(sport: str) -> Tuple[int, str]:
+    """Swim, bike, run (the race's order), then any other (a triathlon race) by name."""
+    order = ("swim", "bike", "run")
+    return (order.index(sport), "") if sport in order else (len(order), sport)
+
+
 def week_counts(store: Any, account_fp: Optional[str], week_start: dt.date, *, state: Any = _READ
-                ) -> Optional[Dict[str, int]]:
+                ) -> Optional[Dict[str, Any]]:
     """The tracked plan's sessions in the 7 days from week_start by stored link: planned, done, partial,
-    replaced, missed, open (not settled yet) and moved (done or partial a day early or late). None without
-    a plan, without sessions that week, or on a failure. state: as for today_plan."""
+    replaced, missed, open (not settled yet) and moved (done or partial a day early or late). A multisport
+    plan (v4: its sessions are of more than one sport) adds by_sport: the same counts per sport with sessions
+    that week (swim, bike, run, then a triathlon race as "tri"). None without a plan, without sessions that
+    week, or on a failure. state: as for today_plan."""
     try:
         got = _state(store, account_fp, state)
         if got is None:
@@ -496,11 +655,13 @@ def week_counts(store: Any, account_fp: Optional[str], week_start: dt.date, *, s
         week = [s for s in sessions if week_start <= s["date"] <= end]
         if not week:
             return None
-        statuses = [(rows.get(s["key"]) or {}).get("link_status") for s in week]
-        return {"planned": len(week), "done": sum(st in DONE for st in statuses),
-                "partial": sum(st in PARTIAL for st in statuses),
-                "replaced": statuses.count("replaced"), "missed": statuses.count("missed"),
-                "open": statuses.count(None), "moved": sum(st in MOVED for st in statuses)}
+        out = _counts([(rows.get(s["key"]) or {}).get("link_status") for s in week])
+        sports = sorted({s.get("sport", SPORT) for s in sessions}, key=_sport_order)
+        if len(sports) > 1:   # v4: a multisport plan only, so single-sport plans keep their answers
+            out["by_sport"] = {sport: _counts([(rows.get(s["key"]) or {}).get("link_status") for s in week
+                                               if s.get("sport", SPORT) == sport])
+                               for sport in sports if any(s.get("sport", SPORT) == sport for s in week)}
+        return out
     except Exception as exc:  # noqa: BLE001
         LOG.warning("plans: the plan's week could not be read (%s)", type(exc).__name__)
         return None

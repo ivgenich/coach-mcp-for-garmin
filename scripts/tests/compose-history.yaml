@@ -1,0 +1,17 @@
+# Test only: scripts/ci-compose.sh starts the repository's real compose.yaml,
+# scripts/tests/compose-edge.yaml and compose.history.yaml (history search and
+# training plans) with this file on top. Never use it on a real server. Needs
+# Docker Compose 2.24.4 or newer (the !override tag).
+#   app     joins the test's internal network "inside" (the test edge's way
+#           in) and compose.history.yaml's internal network "history" (the
+#           database), never the default network: no way out.
+#   worker  joins only "history": in the test it must not reach Garmin or
+#           download the search model. On a real server it also joins the
+#           default network for both.
+# db and scheduler stay exactly as compose.history.yaml has them.
+services:
+  app:
+    networks: !override [inside, history]
+
+  worker:
+    networks: !override [history]

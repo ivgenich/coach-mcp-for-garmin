@@ -11,6 +11,7 @@ import unittest
 import unittest.mock
 
 import garmin_paths
+import plan_activate as pa
 import plan_engine as pe
 import plan_review as pr
 import plan_review_tools as prt
@@ -57,6 +58,9 @@ class Garmin(tpw.FakeGarmin):
 
     def get_max_metrics(self, d):
         return self.reads.get_max_metrics(d)
+
+    def get_cycling_ftp(self):
+        return self.reads.get_cycling_ftp()
 
     def get_hrv_data(self, d):
         return {}
@@ -196,21 +200,139 @@ class Flow(unittest.TestCase):
                       run(self.review_svc.review(plan_id=self.pid, week_start="2025-12-01")))
         self.assertTrue(run(self.review_svc.review(plan_id="f" * 32)).startswith("No data"))
 
+    def test_no_week_start_before_the_plans_first_week_ended_says_when(self):
+        # 1.2.0 app test 9d: on the plan's first days (built on Wednesday 24 Nov, week 0 ends Sunday 28 Nov) the
+        # default week (the last week that has ended, Monday 15 Nov) precedes the plan. With no week_start given
+        # the review refused "week_start is not a week of this plan"; it now says when the first review can be,
+        # before any Garmin read. An explicit week_start outside the plan is still refused.
+        reads = len(self.garmin.reads.calls)
+        self.today = BUILT
+        text = "No data: no week of this plan has ended yet; the first review is possible on 2027-11-28."
+        self.assertEqual(run(self.review_svc.review(plan_id=self.pid)), text)
+        self.assertEqual(run(self.review_svc.review()), text)
+        self.assertEqual(run(self.review_svc.review(week_start="  ")), text)
+        self.assertEqual(len(self.garmin.reads.calls), reads)
+        self.assertEqual(run(self.review_svc.review(week_start="2027-11-15")),
+                         pt.bad_input_text("week_start is not a week of this plan"))
+        self.assertEqual(prt.not_yet_text(self.store.get_plan(self.store.account_fp("123456"), self.pid),
+                                          dt.date(2027, 11, 22)), None)   # week 0 is a week of the plan
+        # the load step answers the same (the plan found again by the account Garmin answers for)
+        self.assertEqual(self.review_svc._load("123456", self.pid, dt.date(2027, 11, 15), BUILT, {}, True, True),
+                         text)
+        with self.assertRaises(pt.BadInput):
+            self.review_svc._load("123456", self.pid, dt.date(2027, 11, 15), BUILT, {}, True, False)
+
+    def test_a_week_outside_the_plan_reads_no_garmin(self):
+        # security review B-3 (1.2.0): the week is checked against the plan before any Garmin call. Year 1
+        # overflowed the reads' date arithmetic (an internal error); 1900 sent all 15 reads, an activity search
+        # and a calendar query spanning a century, before the refusal.
+        reads, calls = len(self.garmin.reads.calls), len(self.garmin.calls)
+        clients = []
+        real = self.review_svc._client
+        self.review_svc._client = lambda: clients.append(1) or real()
+        for week in ("0001-01-01", "0001-01-08", "1900-01-01", "2025-12-01", "2027-11-15"):
+            self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)),
+                             pt.bad_input_text("week_start is not a week of this plan"), week)
+            self.assertEqual(run(self.review_svc.review(week_start=week)),
+                             pt.bad_input_text("week_start is not a week of this plan"), week)
+        self.assertEqual((clients, len(self.garmin.reads.calls), len(self.garmin.calls)), ([], reads, calls))
+        self.assertEqual(self.store.changes_of(self.pid), [])
+        # a week of the plan still reads Garmin and reviews
+        self.assertEqual(self.review(week_start="2027-11-29")["week_start"], "2027-11-29")
+        self.assertEqual(clients, [1])
+        # N-5: without an account recorded by the history index the plans are not shown (as for plan_get and
+        # plan_activate), answered before any Garmin read; a week more than twice MAX_PLAN_DAYS back is refused
+        # as bad input first, as before
+        self.store.meta.pop(ps.META_ACCOUNT)
+        for week in ("2025-12-01", "2027-11-29", ""):
+            self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)), pt.TEXT_NO_ACCOUNT, week)
+            self.assertEqual(run(self.review_svc.review(week_start=week)), pt.TEXT_NO_ACCOUNT, week)
+        for week in ("1900-01-01", "0001-01-01"):
+            self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)),
+                             pt.bad_input_text("week_start is not a week of this plan"), week)
+        self.assertEqual(len(clients), 1)   # only the reviewed week read Garmin
+
+    def test_no_such_plan_reads_no_garmin(self):
+        # N-5: an unknown plan_id, another account's plan, no open plan at all and a store that does not answer are
+        # answered before any Garmin read (before: the 15 reads ran first, then _load refused)
+        clients = []
+        real = self.review_svc._client
+        self.review_svc._client = lambda: clients.append(1) or real()
+        reads = len(self.garmin.reads.calls)
+        self.assertEqual(run(self.review_svc.review(plan_id="f" * 32, week_start="2027-11-29")), pt.TEXT_NOT_FOUND)
+        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("999999")      # another Garmin account's index
+        self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start="2027-11-29")), pt.TEXT_NOT_FOUND)
+        self.assertEqual(run(self.review_svc.review(week_start="2027-11-29")), prt.TEXT_NO_PLAN)
+        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("123456")
+
+        def down(*args, **kwargs):
+            raise ps.StoreError("synthetic")
+        with unittest.mock.patch.object(self.store, "get_plan", down), self.assertLogs("garmin_ext.plans") as logs:
+            self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start="2027-11-29")),
+                             pt._store_error_text(self.store))
+        self.assertEqual(logs.output, ["WARNING:garmin_ext.plans:plans: plan_review_week could not read the store "
+                                       "(StoreError)"])
+        self.assertEqual((clients, len(self.garmin.reads.calls)), ([], reads))
+
     def test_accept_changes_builds_a_checked_version(self):
         out = self.review(week_start="2027-11-29")
         ids = [c["change_id"] for c in out["changes"]]
         acc = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(ids + ["c" + "0" * 16]))))
         self.assertTrue(acc["invariants"]["ok"], acc["invariants"]["failed"])
         self.assertEqual(acc["stored"]["version"], 2)
-        # accepting reviewed changes is the user's agreement: the active plan follows the new version at once
-        self.assertNotIn("proposed", acc["stored"])
+        # security review B-2 (1.2.0): plan_preview is hinted read-only, so the accepted version is a proposal;
+        # the active plan follows it only after plan_activate start with its version (the user agreed)
+        self.assertEqual((acc["stored"]["proposed"], acc["stored"]["current_version"]), (True, 1))
+        self.assertIn("plan_activate(plan_id, version 2", acc["note"])
+        self.assertEqual(self.store.tracked_plan(self.store.history_account())["current_version"], 1)
+        started = json.loads(pa.ActivateService(lambda: self.store, lambda: self.today).activate(self.pid, 2))
+        self.assertEqual((started["version"], started["changed"]), (2, True))
         self.assertEqual(self.store.tracked_plan(self.store.history_account())["current_version"], 2)
         self.assertEqual(sorted(acc["changes"]["accepted"]), sorted(ids))
         self.assertEqual(acc["changes"]["refused"][-1]["rule"], "unknown_change")
+        # release review T6: the accepted version answers the calendar's next 14 days as plan_preview does
+        self.assertIsInstance(acc["calendar"], list)
+        self.assertNotIn("calendar", self.store.get_plan(self.store.history_account(), self.pid)["version_row"]["body"])
         statuses = {r["change_id"]: r["status"] for r in self.store.changes_of(self.pid)}
         self.assertEqual(set(statuses.values()), {"approved"})
         self.assertTrue(run(self.plans.preview(plan_id="", accept_changes=ids[0])).startswith("Error: Invalid"))
         self.assertTrue(run(self.plans.preview(plan_id=self.pid, accept_changes="x")).startswith("Error: Invalid"))
+
+    def test_a_second_accept_before_activation_keeps_the_first(self):
+        """Verifier of final6 (F2): accepting stores a proposal (B-2), so a second accept before plan_activate
+        patched the current version with the second batch only: the latest proposal lost the first batch's
+        sessions although its changes stood "approved". It now patches the earlier approved changes in first."""
+        out = self.review(week_start="2027-11-29")
+        kinds = {c["change_id"]: c["kind"] for c in out["changes"]}
+        first = sorted(c for c, k in kinds.items() if k == "easy_band")
+        second = sorted(c for c, k in kinds.items() if k in ("repeat_volume", "hold_progression"))
+        self.assertTrue(first and second, kinds)
+
+        def sessions(version):
+            body = self.store.versions[(self.pid, version)]["body"]
+            return {s["key"]: s.get("km") for w in body["weeks"] for s in w["sessions"]}
+
+        a1 = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(first))))
+        self.assertEqual((a1["stored"]["version"], a1["stored"]["current_version"]), (2, 1))
+        a2 = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(second))))
+        self.assertEqual((a2["stored"]["version"], a2["stored"]["current_version"]), (3, 1))
+        v1, v2, v3 = sessions(1), sessions(2), sessions(3)
+        changed_first = {k for k in v1 if v1[k] != v2.get(k)}
+        self.assertTrue(changed_first)
+        for k in changed_first:   # every session the first accept changed stays changed in the latest proposal
+            self.assertEqual(v3.get(k), v2.get(k), k)
+        self.assertTrue({k for k in v1 if v1[k] != v3.get(k)} - changed_first)   # and the second batch's change
+        self.assertEqual(sorted(a2["changes"]["carried"]), sorted(a1["changes"]["applied"]))
+        self.assertTrue(set(a2["changes"]["applied"]) <= set(second) and a2["changes"]["applied"])
+        self.assertIn("changes.carried", a2["note"])
+        self.assertEqual(sorted(self.store.get_plan(self.store.history_account(), self.pid)["version_row"]["body"]
+                                .get("review", {}).get("applied") or []), [])
+        self.assertEqual(sorted(self.store.versions[(self.pid, 3)]["body"]["review"]["applied"]),
+                         sorted(a1["changes"]["applied"] + a2["changes"]["applied"]))
+        # once the latest proposal is current, a further accept has nothing earlier to carry
+        pa.ActivateService(lambda: self.store, lambda: self.today).activate(self.pid, 3)
+        a3 = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(second))))
+        self.assertNotIn("carried", a3["changes"])
 
     def test_apply_writes_once_and_replays(self):
         out = self.review(week_start="2027-11-29")
@@ -333,6 +455,144 @@ class RedDay(Flow):
         body = self.store.get_plan(fp, self.pid)["version_row"]["body"]
         q = next(s for w in body["weeks"] for s in w["sessions"] if s["key"] == "20271214-run")
         self.assertEqual(q["role"], "easy")
+
+
+def _sport_data(sport):
+    """The fake Garmin's reads for a bike or swim plan: 8 weeks of rides (indoor ones included) or pool swims."""
+    import test_plan_bike as tpb
+
+    first = pe.monday(BUILT) - dt.timedelta(days=56)
+    if sport == "bike":
+        data = tpb._bike_data()
+        for week in range(8):   # about 7 h a week, so the weeks hold easy rides beside the quality and long ones
+            for offset, minutes in ((2, 75), (4, 75)):
+                day = first + dt.timedelta(days=7 * week + offset)
+                data["activities"].append({"activityType": {"typeKey": "virtual_ride"}, "duration": minutes * 60.0,
+                                           "distance": minutes * 450.0, "activityTrainingLoad": minutes * 1.2,
+                                           "startTimeLocal": f"{day.isoformat()} 07:00:00"})
+        return data
+    data = tpt.default_data()
+    for week in range(8):
+        for off, m in ((1, 2200), (3, 2600), (6, 3000)):
+            day = first + dt.timedelta(days=7 * week + off)
+            data["activities"].append({"activityType": {"typeKey": "lap_swimming"}, "distance": float(m),
+                                       "duration": m / 100 * 125.0, "movingDuration": m / 100 * 115.0,
+                                       "activityTrainingLoad": m / 100 * 1.8, "poolLength": 2500.0,
+                                       "unitOfPoolLength": {"unitKey": "meter", "factor": 100.0},
+                                       "startTimeLocal": f"{day.isoformat()} 07:00:00"})
+    return data
+
+
+class SportFlow(unittest.TestCase):
+    """v4 step E: a bike plan's and a swim plan's weekly review end to end: the rides reviewed in minutes, the swims
+    in metres, accepted with plan_preview(accept_changes) and written with plan_apply_changes."""
+
+    SPORT = "bike"
+    ARGS = {"bike": {"race_date": "2028-04-15", "sport": "bike", "distance_km": "160", "race_distance": ""},
+            "swim": {"race_date": "2028-03-19", "sport": "swim", "distance_km": "3.8", "race_distance": ""}}
+
+    def setUp(self):
+        garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
+        self.addCleanup(garmin_paths.allow_plan_writes, ())
+        self.garmin = Garmin()
+        self.garmin.reads.data = _sport_data(self.SPORT)
+        self.addCleanup(self._release)
+        self.clock = tpw.Clock(T0)
+        self.today = BUILT
+        self.store = ps.MemoryPlanStore(clock=self.clock)
+        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("123456")
+        self.may_write = True
+        self.confirm_answer = "unsupported"
+        self.confirm_calls = []
+        self.plans = pt.PlanService(lambda: self.garmin, lambda: self.store, lambda: self.today)
+        self.plans.commit_hook = pw.commit_section
+
+        async def confirm(ctx, **summary):
+            return self.confirm_answer
+
+        self.writes = pw.WriteService(lambda: self.garmin, lambda: self.store, lambda: self.today,
+                                      may_write=lambda: self.may_write, confirm=confirm,
+                                      executor_options={"sleep": lambda s: None, "join_s": 0.3})
+        self.review_svc = prt.ReviewService(lambda: self.garmin, lambda: self.store, lambda: self.today,
+                                            daily_level=self._level)
+        self.review_svc.apply_hook = pw.apply_section
+        self.level = None
+        out = json.loads(run(self.plans.preview(**self.ARGS[self.SPORT], commit_days=14)))
+        self.assertTrue(out["invariants"]["ok"], out["invariants"]["failed"])
+        self.pid = out["stored"]["plan_id"]
+        for _ in range(6):
+            done = json.loads(run(self.writes.commit(plan_id=self.pid, commit_token=out["commit"]["token"])))
+            if done["status"] != "partial":
+                break
+        self.assertEqual(done["status"], "done", done)
+        self.stored = out
+        self.today = REVIEW
+        self.clock.advance(days=12)
+        easy = {"bike": ("easy",), "swim": ("easy", "technique")}[self.SPORT]
+        week0, week1 = ([s["key"] for s in w["sessions"] if s["role"] in easy] for w in out["weeks"][:2])
+        self.store.save_feedback(self.pid, week0[0], 6, 0, "none", False)
+        self.store.save_feedback(self.pid, week1[0], 6, 5, "shoulder", False)
+
+    async def _level(self, client, day):
+        return self.level
+
+    def _release(self):
+        self.garmin.blocked.set()
+        self.assertTrue(pw.join_write_threads(10))
+
+    def apply(self, token, ids):
+        for _ in range(6):
+            out = json.loads(run(self.writes.apply(self.pid, token, ids)))
+            if out.get("status") != "partial":
+                return out
+        return out
+
+    def review(self, **kw):
+        return json.loads(run(self.review_svc.review(**{"plan_id": self.pid, **kw})))
+
+    def test_review_accept_and_apply_in_the_sports_unit(self):
+        out = self.review(week_start="2027-11-29")
+        unit = {"bike": "min", "swim": "m"}[self.SPORT]
+        self.assertEqual(out["sports"], [self.SPORT])
+        self.assertNotIn("run_only", out)
+        self.assertEqual(out["metrics"]["by_sport"][self.SPORT]["unit"], unit)
+        self.assertTrue(out["changes"])
+        self.assertTrue(all(c["sport"] == self.SPORT for c in out["changes"]))
+        rules = {c["rule"]: c for c in out["changes"]}
+        self.assertIn("A4", rules)               # easy sessions at RPE 6 two weeks running: next week 10% shorter
+        self.assertIn("A6", rules)               # pain 5 after a session of the sport
+        field = {"bike": "minutes", "swim": "m"}[self.SPORT]
+        for c in out["changes"]:
+            self.assertEqual(set(c["evidence"]) >= {"metric", "value", "threshold"}, True)
+            if c["kind"] in ("cut_week", "repeat_volume", "hold_progression"):
+                self.assertLess(c["to"][field], c["from"][field])
+                self.assertIn(f" {unit}", c["reason"])
+        self.assertTrue(out["apply"]["token"].startswith("at1."), out["apply"])
+        ids = [c["change_id"] for c in out["changes"]]
+        acc = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(ids))))
+        self.assertTrue(acc["invariants"]["ok"], acc["invariants"]["failed"])
+        self.assertEqual(acc["stored"]["version"], 2)
+        self.assertTrue(acc["changes"]["applied"])
+        new = {s["key"]: s for w in acc["weeks"] for s in w["sessions"]}
+        old = {s["key"]: s for w in self.stored["weeks"] for s in w["sessions"]}
+        next_week = [k for k, s in old.items() if "2027-12-07" <= s["date"] <= "2027-12-12" and s["role"] != "race"]
+        self.assertLess(sum(pr.amount_of(new[k], self.SPORT) for k in next_week if k in new),
+                        sum(pr.amount_of(old[k], self.SPORT) for k in next_week))
+        for k, s in old.items():
+            if s["date"] <= REVIEW.isoformat():
+                self.assertEqual(new.get(k), s, k)
+
+    def test_apply_writes_the_patched_sessions(self):
+        apply = self.review(week_start="2027-11-29")["apply"]
+        done = self.apply(apply["token"], ",".join(apply["change_ids"]))
+        self.assertEqual(done["status"], "done", done)
+        self.assertEqual(done["version"], 2)
+        self.assertTrue(all(o["date"] > REVIEW.isoformat() for o in apply["ops"]) if isinstance(apply["ops"], list)
+                        else True)
+
+
+class SwimFlow(SportFlow):
+    SPORT = "swim"
 
 
 class Units(unittest.TestCase):
