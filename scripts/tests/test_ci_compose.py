@@ -306,5 +306,22 @@ class Workflow(unittest.TestCase):
         self.assertRegex(self.text, r"(?m)^permissions:\n  contents: read$")
 
 
+class FullLegTimeLimit(unittest.TestCase):
+    """The full leg's time limit has room for a slow runner: its last 1.2.0 run took 34.0 minutes, and a
+    limit hit midway fails CI with no test result at all."""
+
+    def test_the_limit_is_at_least_one_and_a_half_times_the_slowest_run(self):
+        text = read(WORKFLOW)
+        job = blocks(section(text, "jobs"), 2)["tests-full"]
+        (limit,) = [int(m.group(1)) for m in map(re.compile(r"^\s*timeout-minutes: (\d+)$").match, job) if m]
+        self.assertGreaterEqual(limit, 60)
+        # The comment above the limit names the run times it was set from (minutes, one decimal).
+        start = text.index("\n  tests-full:\n")
+        comment = text[start:text.index("timeout-minutes:", start)]
+        runs = [float(x) for x in re.findall(r"(\d+\.\d) minutes", comment)]
+        self.assertIn(34.0, runs, comment)
+        self.assertGreaterEqual(limit, 1.5 * max(runs), comment)
+
+
 if __name__ == "__main__":
     unittest.main()

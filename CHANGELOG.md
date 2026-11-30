@@ -152,6 +152,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   `PLAN_TOOLS=on` behind the test edge, and `scripts/ci-checks.py compose` checks its rules in both
   HTTPS modes; `pin-drift` keeps its pgvector tag equal to CI's Postgres tests. The Compose job's
   time limit is 40 minutes.
+- CI: the full test leg's time limit is 60 minutes (it was 45). Its last 1.2.0 run took 34.0 minutes on a
+  slow runner and the tree has grown since; a limit hit midway fails CI with no test result at all.
 - The bike, swim and run planners share one weekly-volume chain (`plan_engine.assign_targets_for`) and a
   per-sport planner interface in `plan_multi`; plans of one sport are unchanged (G1-G12 byte for byte).
 
