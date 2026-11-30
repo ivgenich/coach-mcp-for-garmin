@@ -303,9 +303,49 @@ def _prediction(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     return out
 
 
+_CORRECTED = re.compile(r"uses? the corrected goal (\d+):(\d\d):(\d\d) \((\d+):(\d\d)/(km|100 m)\)")
+
+
+def _race_m(race: Mapping[str, Any]) -> float:
+    if race.get("distance_m"):
+        return float(race["distance_m"])
+    if race.get("distance_km"):
+        return 1000.0 * float(race["distance_km"])
+    return float(pe.DISTANCES.get(str(race.get("distance")), 0.0))
+
+
+def _corrected_goal(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
+    """goal_beyond_feasible for a goal out of reach: "use the corrected goal H:MM:SS (P/km)" names feasibility's
+    corrected goal and its pace over the race distance, and the race block's race pace is that pace unless the
+    sanity band clamped it (mp_clamped) (app test 8c and 8g)."""
+    m = _CORRECTED.search(str(x.get("detail", "")))
+    if m is None:
+        return []
+    out = []
+    goal = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
+    said = f"{m[1]}:{m[2]}:{m[3]}"
+    feas = plan.get("feasibility") or {}
+    if feas.get("corrected_goal_s") is not None and int(feas["corrected_goal_s"]) != goal:
+        out.append(f"goal_beyond_feasible: corrected goal {said}, feasibility says {feas.get('corrected_goal')}")
+    race = plan.get("race") or {}
+    dist = _race_m(race)
+    if dist <= 0:
+        return out
+    per = 1000.0 if m[6] == "km" else 100.0
+    pace = f"{m[4]}:{m[5]}"
+    if abs(int(m[4]) * 60 + int(m[5]) - goal / dist * per) > 1.0:
+        out.append(f"goal_beyond_feasible: {pace}/{m[6]} is not the pace of {said}")
+    shown = race.get("race_pace_100m") if m[6] == "100 m" else race.get("race_pace") or race.get("marathon_pace")
+    clamped = any(w.get("id") == "mp_clamped" for w in plan.get("warnings") or [])
+    if shown and shown != pace and not clamped:
+        out.append(f"goal_beyond_feasible: {pace}/{m[6]}, the race block says {shown}")
+    return out
+
+
 CHECKS = {"volume_capped": (_swim_capped, _then_clause), "peak_capped": (_peak_capped,),
           "b_race_capped": (_b_race_capped,), "long_ride_shortened": (_long_ride_shortened,),
-          "mp_below_band": (_prediction,), "mp_clamped": (_prediction,), "goal_beyond_feasible": (_prediction,)}
+          "mp_below_band": (_prediction,), "mp_clamped": (_prediction,),
+          "goal_beyond_feasible": (_prediction, _corrected_goal)}
 
 
 def problems(plan: Mapping[str, Any]) -> List[str]:
@@ -447,6 +487,27 @@ class WarningNumbers(unittest.TestCase):
         for t in said:
             self.assertIn("Garmin's prediction 4:20:20, rounded up to 4:21:00", t)
         self.assertEqual(problems(plan), [])
+
+    def test_an_out_of_reach_goal_says_the_corrected_goal_and_its_pace(self):
+        # app test 8c and 8g: the race pace and the warning's corrected goal and pace agree (a fictional 5K goal
+        # far beyond its prediction, and a 1.5 km swim goal beyond its threshold)
+        from test_plan_engine import _snap
+        snap = _snap(TODAY, (40, 42, 38, 44, 41, 43, 40, 44), 14.0, lt=4.2, predictions=(("5k", 20 * 60 + 15),))
+        run = pe.plan_answer(pe.build_plan(pe.PlanInputs(race_date=D(2028, 2, 13), race_distance="5k",
+                                                         goal_time_s=17 * 60), snap, what_if_runs=False))
+        from test_plan_swim import G12_WEEKS, swim_inputs, swim_snapshot
+        swim = pe.plan_answer(pe.build_plan(
+            swim_inputs(D(2028, 2, 6), 1500.0, swim_days=(0, 2, 4, 6), rest_days=(1, 5), run_days=(0, 2, 3, 4, 6),
+                        swim_quality=1, pool_length_m=25.0, goal_time_s=18 * 60),
+            swim_snapshot(TODAY, G12_WEEKS, pool_m=25.0, pace_s=128.0, gap=None), what_if_runs=False))
+        for plan in (run, swim):
+            said = [x for x in plan["warnings"] if x["id"] == "goal_beyond_feasible"]
+            self.assertTrue(said)
+            self.assertTrue(_CORRECTED.search(said[0]["detail"]), said[0]["detail"])
+            self.assertEqual(problems(plan), [])
+        stale = dict(run, warnings=[dict(x, detail=x["detail"].replace("0:20:00", "0:21:00"))
+                                    for x in run["warnings"]])
+        self.assertTrue(any("feasibility says" in p for p in problems(stale)))
 
     def test_the_checker_catches_a_stale_number(self):
         plan = fictional_plans()[0]

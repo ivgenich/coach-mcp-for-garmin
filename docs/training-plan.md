@@ -1028,8 +1028,10 @@ round 5):
   final numbers (below), `peak_capped` (the ceiling against its terms and every week's target), `b_race_capped`
   (the race-week runs at most its km, the long run or ride it holds that long), `long_ride_shortened` (the long
   rides under the longest recent ride and its share of the week as their minutes), "Garmin's prediction" in
-  `mp_below_band`, `mp_clamped` and `goal_beyond_feasible` (a time off the whole minute never stands alone) and
-  each week's totals (below).
+  `mp_below_band`, `mp_clamped` and `goal_beyond_feasible` (a time off the whole minute never stands alone),
+  `goal_beyond_feasible`'s corrected goal (feasibility's, its pace over the race distance, and the race block's
+  race pace), the race sessions (a B race's sport, `km` null and the minutes `acwr.b_races` counts; a
+  triathlon's event minutes), each week's totals (below) and `brick_km`.
 - A week's `planned_km` is the sum of its runs' `km` as shown (one decimal each), and a swim week's
   `sports.swim.planned` (and `summary.peak_km`, `peak_m`) the sum of its swims' whole metres, so the week adds up
   to what its sessions say. Until the app test the metres were summed before rounding, so a week could say 0.1
