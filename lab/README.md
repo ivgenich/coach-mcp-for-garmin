@@ -195,9 +195,10 @@ newest model that meets the criteria when starting.
 1. **Approve the downloads and installs inside the cloud runtime** (nothing on the Mac): the packages in
    `lab/cloud/requirements-notebook.txt` (transformers, trl, peft, accelerate, datasets, bitsandbytes, mlflow;
    torch comes with Kaggle and Colab) and the two models (see Models).
-2. **Write 50-100 real requests** into `lab/data/real_requests.txt`, one per line, plain text, the way you
-   would ask, against the G5 or G7 plan (`python3 lab/plan_cases.py G5` prints it). They are the real-wording test set and hold no personal data; by default they are not committed
-   (`lab/data/` is ignored) - committing them is fine if you agree.
+2. **Real-wording test set:** `lab/testsets/persona_requests.jsonl` holds 89 requests written by AI to read
+   like real athletes (`"source": "ai_persona"`, engine-checked by `lab/testsets/check_testset.py`). Optional:
+   add requests in your own words as `lab/testsets/real_requests.jsonl` (same fields, `"source": "real"`,
+   against G5 or G7: `python3 lab/plan_cases.py G5` prints the plan); they are scored in their own column.
 3. **Create a Kaggle account** (phone verification is needed for GPU), or load $10 on RunPod with
    auto-recharge off.
 4. On the Mac: `python3 lab/build_dataset.py`, `python3 lab/agent/run.py episodes`, `python3 lab/make_bundle.py`;
