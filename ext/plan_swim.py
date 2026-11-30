@@ -866,9 +866,14 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if capped and (got < float(sw.target) - 100.0 * max(1, n_got) or (held_by_long and spill >= 100.0 - EPS)):
         why = ("the week's long swim is its longest swim" if held_by_long else
                "the long-swim cap or the longest recent swim")
+        # app test 6a: the numbers of the swims as built. A yard pool builds whole yard sets, so a 1600 m cap
+        # swims 1554 m (1700 yd): G12 said "no swim is longer than 1600 m" and "the other 200 m are not placed"
+        # (the cap's arithmetic) beside 1554 m swims and 337 m not placed
+        top_built = max((float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT), default=top)
+        unplaced = float(sw.target) - got
         rest_why = ""
-        if held_by_long and spill > EPS:   # rule 1: the metres no free swim day took, with their numbers
-            rest_why = (f"; the other {int(round(spill))} m are not placed: " +
+        if held_by_long and spill > EPS and unplaced >= 0.5:   # rule 1: the metres no swim took, with their numbers
+            rest_why = (f"; the other {int(round(unplaced))} m are not placed: " +
                         (f"under the shortest swim ({int(session_min)} m)" if free_left else
                          "no free swim day for another easy swim"))
         # owner's second live test F3: the metres the week swims, not with the blocked dates' share (`got`, which
@@ -876,9 +881,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         # said on its own
         blocked = sorted(d.isoformat() for d in w.days() if d in ctx.inputs.blocked_dates and d in nominal)
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
-                             "detail": f"week {w.number}: no swim is longer than {int(top)} m ({why}), so the "
-                                       f"week ends at {int(round(got - lost))} of {int(round(float(sw.target)))} m "
-                                       f"({n_got} swim{'' if n_got == 1 else 's'})"
+                             "detail": f"week {w.number}: no swim is longer than {int(round(top_built))} m "
+                                       f"({why}), so the week ends at {int(round(got - lost))} of "
+                                       f"{int(round(float(sw.target)))} m ({n_got} swim{'' if n_got == 1 else 's'})"
                                        + (f"; the blocked date(s) {', '.join(blocked)} take their share "
                                           f"({int(round(lost))} m)" if lost > EPS and blocked else "")
                                        + (f"; the easy swim(s) on {', '.join(windowed)}, in a B race's window, "

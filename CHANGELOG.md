@@ -919,6 +919,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     swim instead", "a olympic triathlon B race". The article now follows the word ("an intervals ride"), and a
     new lint test fails on any hard-coded article before a placeholder and on any rendered text with "a"
     before a vowel or yards at a per-100-m pace. G13, G14 and G16 change only in that text.
+  - A 25 yd pool's `volume_capped` said "no swim is longer than 1600 m ... the other 200 m are not placed" beside
+    swims of 1554 m (1700 yd: whole yard sets) and 337 m not placed (G12): the cap and its arithmetic, not the
+    swims.
+    It now gives the swims as built. A new checker compares every number of the known warning texts with the
+    final plan, on the goldens and fictional plans in the unit tests and in the fuzz harness. G12 week 1
+    changes in that text (1554 m and 337 m for 1600 m and 200 m).
 
 ### Security
 

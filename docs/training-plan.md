@@ -374,7 +374,11 @@ byte for byte the same).
   ("week 14: no swim is longer than 1800 m (...), so the week ends at 1800 of 2300 m (1 swim)"): the metres
   placed (`sports.swim.planned`), with a blocked date's share named apart ("...; the blocked date(s) 2028-01-11
   take their share (1933 m)"). Before the owner's second live test that number counted the blocked share as
-  placed (a fictional week "ended at 5433" of a week that swims 3500 m). The sets:
+  placed (a fictional week "ended at 5433" of a week that swims 3500 m). Its longest swim and the metres "not
+  placed" are the swims as built: a yard pool builds whole yard sets, so a 1600 m cap swims 1554 m (1700 yd) and
+  the text says 1554 m and the target less what the week swims (until the app test it gave the cap and its
+  arithmetic: G12 week 1 said "no swim is longer than 1600 m ... the other 200 m are not placed" beside 1554 m
+  swims and 337 m not placed). The sets:
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|
@@ -983,6 +987,11 @@ round 5):
   change only in that text). `test_plan_text_lint` fails on any "a {...}" written into the plan modules' source,
   and lints every text of the goldens and of fictional plans of every role and pool unit for "a" before a
   vowel, "an" before a consonant and yards paired with a per-100-m pace (or metres with a per-100-yd one).
+- Every number a warning states about the plan matches the answer: `test_plan_warning_numbers.problems(plan)`
+  reads the known texts and compares their metres, km, minutes and times with the final sessions, weeks and
+  inputs (after the load cap's cuts, the edits, a yard pool's whole-yard sets and the display rounding). It runs
+  on G1-G16 and on fictional plans in the unit tests, and on every plan of the scratchpad fuzz harness. It
+  reads the swims' `volume_capped` (longest swim, metres, swims, metres not placed).
 
 ### Weekly review and what-if in every sport
 
