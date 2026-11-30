@@ -726,7 +726,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     45-minute easy ride, which rule 2 counts as ridden, so only the quality and long rides were placed. Such a
     week, its leftover over 10% of the week, now warns `volume_capped` with its numbers (a fictional 70.3:
     "week 14: the rides stop at 265 of 305 min: the long ride (210 min) and 1 quality ride (55 min) leave 40
-    min, under one 45-minute easy ride, so the week has no easy ride"). The plan's sessions do not change. No
+    min, under one 45-minute easy ride, so the week has no easy ride"). It applies to every plan with rides (a
+    gran fondo whose long ride `max_long_ride_min` holds says it too). The plan's sessions do not change. No
     golden plan changes.
 
 ## [1.1.3] - 2026-11-29
