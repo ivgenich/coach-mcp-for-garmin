@@ -974,8 +974,12 @@ triathlon has no goal variants. Per scheduled sport one quality session a week f
 so `quality_per_week_2` and `swim_quality_2` plan two sessions, not the default), left out when the quality the
 plan resolves does not change, when no week layout fits it, or when its plan is the base plan again (the same
 weeks session for session, the same verdict and warnings; 1.2). Each variant: `variant`, `goal_time`, `quality` (per sport), `by_sport` (per sport `unit`, `peak`,
-`peak_long`, `delta_peak`, `delta_peak_long`), `verdict`, `warnings_added`, `warnings_removed`, `invariants_ok`.
-At most 2 + 3 x 2 rebuilds; a triathlon builds in well under a second (G16 with its variants: about 0.4 s on a
+`peak_long`, `delta_peak`, `delta_peak_long`), `verdict`, `checks_failed` and `checks_passed` (the feasibility
+checks it fails that the base plan passes, and the other way round, each as `<sport>.<id>` when the check has a
+sport: `swim.peak_m`), `warnings_added`, `warnings_removed`, `invariants_ok`. The plan's own answer gives
+`quality_resolved`, the quality sessions a week each sport plans from (the layout's counts): the inputs echo
+keeps what was given or its default, so a 70.3 echoes `quality_per_week` 2 and plans from 1 (its preset), which
+until the app test only the what-if variants' `quality` showed. At most 2 + 3 x 2 rebuilds; a triathlon builds in well under a second (G16 with its variants: about 0.4 s on a
 laptop). `what_if` is not part of `content_hash`.
 
 Not yet for plans of several sports: a course. Tracking, the daily `plans`, the weekly `by_sport`, the weekly
@@ -1072,8 +1076,8 @@ numbers as [Plan review rules v1](#plan-review-rules-v1) (`REVIEW_RULES_VERSION`
   only with a goal time, the event's duration) and one quality session a week fewer and one more
   (`bike_quality`, `swim_quality`, 0 to 2). The long-run share variants stay run-only: a ride's and swim's long
   share is a fixed rule of its sport. Each variant: `variant`, `goal_time`, `quality`, `unit` (`min` or `m`),
-  `peak`, `peak_long`, `delta_peak`, `delta_peak_long`, `verdict`, `warnings_added`, `warnings_removed` and
-  `invariants_ok`. A variant the planner refuses is left out, and so is one whose plan is the base plan again
+  `peak`, `peak_long`, `delta_peak`, `delta_peak_long`, `verdict`, `checks_failed`, `checks_passed`,
+  `warnings_added`, `warnings_removed` and `invariants_ok`. A variant the planner refuses is left out, and so is one whose plan is the base plan again
   (the same weeks session for session, the same verdict and warnings; 1.2): with one ride a week there is no
   quality ride to drop. A quality variant can change sessions but not the volume: its deltas are then 0.
   `what_if` is not part of `content_hash`.
@@ -1408,7 +1412,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    50 times, a pace target slower < faster within 1.5-7.0 m/s) and
    `cross_engine` (every session `get_daily_status` would call hard or long is one the plan marks so).
 10. What-if: the goal 5 minutes faster and slower, and a long-run share of 0.35 and 0.45, each with its peak,
-    long run, verdict and warnings.
+    long run, verdict and warnings, and the feasibility checks it fails that the base plan passes
+    (`checks_failed`) and the other way round (`checks_passed`); in every sport (until the app test a variant
+    could turn the verdict ambitious with nothing to say why: G2's `long_share_0.35` now names `long_run_km` and
+    `peak_km`).
 11. Blocked dates get no run and their volume is not made up: the run a blocked date would have had is
     dropped, and the other days keep their km. Overrides only move or reduce load, and never put a run after
    the A race (`after_race`).

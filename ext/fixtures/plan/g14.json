@@ -219,6 +219,10 @@
    "applied": [],
    "refused": []
   },
+  "quality_resolved": {
+   "bike": 1,
+   "run": 1
+  },
   "race": {
    "date": "2028-06-04",
    "distance": "70.3",
@@ -6655,6 +6659,8 @@
       "unit": "km"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -6683,6 +6689,8 @@
       "unit": "km"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -6713,6 +6721,8 @@
       "unit": "km"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -6744,6 +6754,8 @@
       "unit": "km"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {

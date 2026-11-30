@@ -92,6 +92,44 @@ class EasyWithItsUnit(unittest.TestCase):
         self.assertEqual([(r["rule"], r["value"], r["limit"]) for r in out], [("unit", "km", "minutes")])
 
 
+VERDICT_RANK = {"feasible": 0, "ambitious": 1, "unrealistic": 2}
+
+
+class QualityResolvedAndWhatIfChecks(unittest.TestCase):
+    """App test 7e: a 70.3 echoed quality_per_week 2 (the run plan's default) and planned one quality run a week,
+    and a what-if variant turned the verdict ambitious with nothing to say why. The answer gives the counts the
+    plan resolved (quality_resolved), and each variant the checks it fails that the base passes (checks_failed)
+    and the other way round (checks_passed)."""
+
+    def test_a_triathlon_says_the_counts_it_plans_and_why_a_variant_is_worse(self):
+        snap = pm.sample_snapshot(TODAY, [40] * 8, [8.0] * 8, [4000] * 8)
+        plan = pe.plan_answer(pe.build_plan(pt.plan_inputs(TODAY, "2028-06-04", sport="tri", tri_preset="70.3"), snap))
+        self.assertEqual(plan["inputs"]["quality_per_week"], 2)
+        self.assertEqual(plan["quality_resolved"], {"run": 1, "bike": 1, "swim": 1})
+        weeks = [w for w in plan["weeks"] if w["kind"] == "normal"]
+        runs_q = {sum(1 for s in w["sessions"] if s.get("sport") == "run" and s["role"] not in
+                      ("easy", "long", "recovery", "strides", "race", "b_race")) for w in weeks}
+        self.assertLessEqual(max(runs_q), 1)
+        self.assertEqual(plan["feasibility"]["verdict"], "feasible")
+        worse = [v for v in plan["what_if"] if VERDICT_RANK[v["verdict"]] > 0]
+        self.assertTrue(worse)
+        for v in plan["what_if"]:
+            with self.subTest(variant=v["variant"]):
+                self.assertIn("checks_failed", v)
+                self.assertIn("checks_passed", v)
+                if VERDICT_RANK[v["verdict"]] > 0:
+                    self.assertTrue(v["checks_failed"], v)
+        self.assertEqual(next(v for v in worse if v["variant"] == "bike_quality_2")["checks_failed"], ["swim.peak_m"])
+
+    def test_checks_changed(self):
+        base = {"feasibility": {"checks": [{"id": "weeks", "ok": True}, {"id": "peak_min", "sport": "bike", "ok": True},
+                                           {"id": "peak_m", "sport": "swim", "ok": False}]}}
+        other = {"feasibility": {"checks": [{"id": "weeks", "ok": True}, {"id": "peak_min", "sport": "bike", "ok": False},
+                                            {"id": "peak_m", "sport": "swim", "ok": True}]}}
+        self.assertEqual(pe.checks_changed(base, other), {"checks_failed": ["bike.peak_min"],
+                                                          "checks_passed": ["swim.peak_m"]})
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

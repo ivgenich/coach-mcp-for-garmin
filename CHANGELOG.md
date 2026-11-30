@@ -959,6 +959,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     ride) was refused as `unit` with no limit: the bike and swim planners refused any size on an edit that takes
     none. The plan's own unit there now names the sport and sizes nothing (as `km` on a run plan's `easy`);
     another sport's unit is refused as `unit` with the unit the plan takes.
+  - A 70.3 echoed `quality_per_week` 2 (the default) and planned one quality run a week, and a what-if variant
+    turned the verdict ambitious with no word why. A plan of several sports answers `quality_resolved` (the
+    counts it plans from), and every what-if variant, in every sport, `checks_failed` and `checks_passed` (the
+    feasibility checks that differ from the base plan's). Every golden plan's `what_if` gains the two lists
+    (G1, G2, G3, G4, G6, G7 and G8 name checks: the goal and long-share variants whose verdict is worse), and
+    G13-G16 `quality_resolved`. A `swim_quality_2` variant is still left out when its plan is the base plan
+    again, as documented.
 
 ### Security
 

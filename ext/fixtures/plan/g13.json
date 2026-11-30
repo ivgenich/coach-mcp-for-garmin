@@ -241,6 +241,11 @@
    "applied": [],
    "refused": []
   },
+  "quality_resolved": {
+   "bike": 1,
+   "run": 1,
+   "swim": 1
+  },
   "race": {
    "date": "2028-03-12",
    "distance": "sprint",
@@ -5076,6 +5081,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5117,6 +5124,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5156,6 +5165,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5199,6 +5210,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5238,6 +5251,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5277,6 +5292,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {

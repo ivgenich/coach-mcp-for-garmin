@@ -3551,6 +3551,8 @@
   ],
   "what_if": [
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak": 0.0,
     "delta_peak_long": 0.0,
     "goal_time": "1:11:15",
@@ -3565,6 +3567,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak": 0.0,
     "delta_peak_long": 0.0,
     "goal_time": "1:18:45",
@@ -3579,6 +3583,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak": 0.0,
     "delta_peak_long": 0.0,
     "goal_time": "1:15:00",

@@ -2269,6 +2269,10 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "long_run_km"
+    ],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": -6.5,
     "goal_time": null,
@@ -2284,6 +2288,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": null,

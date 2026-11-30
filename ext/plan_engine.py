@@ -5266,11 +5266,24 @@ def what_if(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
             "peak_km": os_["peak_km"], "peak_long_km": os_["peak_long_km"],
             "delta_peak_km": round((os_["peak_km"] or 0) - (bs["peak_km"] or 0), 1),
             "delta_peak_long_km": round((os_["peak_long_km"] or 0) - (bs["peak_long_km"] or 0), 1),
-            "verdict": other["feasibility"]["verdict"],
+            "verdict": other["feasibility"]["verdict"], **checks_changed(base, other),
             "warnings_added": sorted(ids - base_ids), "warnings_removed": sorted(base_ids - ids),
             "invariants_ok": other["invariants"]["ok"],
         })
     return out
+
+
+def checks_changed(base: Mapping[str, Any], other: Mapping[str, Any]) -> Dict[str, List[str]]:
+    """A what-if variant's feasibility checks against the base plan's (app test 7e: a variant turned the verdict
+    ambitious with nothing to say why): checks_failed, the ids of the checks the base passes and the variant
+    fails; checks_passed, the other way round. Each id with its sport ("bike.peak_min") in a plan of several
+    sports, as the checks carry it."""
+    def ok(plan: Mapping[str, Any]) -> Dict[str, bool]:
+        return {(f"{c['sport']}.{c['id']}" if c.get("sport") else str(c["id"])): bool(c.get("ok"))
+                for c in (plan.get("feasibility") or {}).get("checks") or []}
+    b, o = ok(base), ok(other)
+    return {"checks_failed": sorted(k for k, v in o.items() if not v and b.get(k, True)),
+            "checks_passed": sorted(k for k, v in o.items() if v and not b.get(k, True))}
 
 
 def what_if_unchanged(base: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
@@ -5315,7 +5328,7 @@ def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
                   rules: Mapping[str, Any] = RULES, born: Optional[dt.date] = None,
                   history: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     """A bike or swim plan's what-if variants: [{variant, goal_time, quality, unit, peak, peak_long, delta_peak,
-    delta_peak_long, verdict, warnings_added, warnings_removed, invariants_ok}]."""
+    delta_peak_long, verdict, checks_failed, checks_passed, warnings_added, warnings_removed, invariants_ok}]."""
     unit, peak_key, long_key = WHAT_IF_SPORT_UNITS[inputs.sport]
     variants: List[Tuple[str, PlanInputs]] = []
     delta, names = what_if_goal_delta(inputs, rules)
@@ -5351,7 +5364,7 @@ def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
             "peak": os_.get(peak_key), "peak_long": os_.get(long_key),
             "delta_peak": round(float(os_.get(peak_key) or 0) - float(bs.get(peak_key) or 0), 1),
             "delta_peak_long": round(float(os_.get(long_key) or 0) - float(bs.get(long_key) or 0), 1),
-            "verdict": other["feasibility"]["verdict"],
+            "verdict": other["feasibility"]["verdict"], **checks_changed(base, other),
             "warnings_added": sorted(ids - base_ids), "warnings_removed": sorted(base_ids - ids),
             "invariants_ok": other["invariants"]["ok"],
         })

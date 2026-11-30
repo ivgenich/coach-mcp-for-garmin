@@ -4495,6 +4495,10 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
         "overrides": {"applied": list(mp.applied), "refused": list(mp.refused)},
         "acwr": acwr,
         "inputs": echo,
+        # app test 7e: the quality sessions a week each sport plans from (the layout's count), beside the inputs
+        # echo, whose quality_per_week is the run plan's default 2 where a triathlon's preset resolves 1
+        "quality_resolved": {sport: int(mp.layout.quality.get(sport, 0)) for sport in SPORT_ORDER
+                             if sport in mp.planners},
         "content_hash": pe.content_hash(pe.RULES_VERSION, echo, week_list),
         "_check": {"weeks": merged, "ctx": first_ctx, "multi": mp, "basis": basis,
                    "invariants": lambda _plan, _rules, _as_built: (multi_invariants(mp, merged)
@@ -4758,7 +4762,8 @@ def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str
                      rules: Mapping[str, Any] = pe.RULES, born: Optional[dt.date] = None,
                      history: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     """A multisport plan's what-if variants: [{variant, goal_time, quality {sport: n}, by_sport {sport: {unit,
-    peak, peak_long, delta_peak, delta_peak_long}}, verdict, warnings_added, warnings_removed, invariants_ok}]."""
+    peak, peak_long, delta_peak, delta_peak_long}}, verdict, checks_failed, checks_passed, warnings_added,
+    warnings_removed, invariants_ok}]."""
     variants: List[Tuple[str, pe.PlanInputs]] = []
     if inputs.goal_time_s and inputs.sport != "tri":
         delta, names = pe.what_if_goal_delta(inputs, rules)
@@ -4804,7 +4809,7 @@ def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str
             "goal_time": pe.hms(var.goal_time_s) if var.goal_time_s else None,
             "quality": resolved_quality(var, preset_name),
             "by_sport": by,
-            "verdict": other["feasibility"]["verdict"],
+            "verdict": other["feasibility"]["verdict"], **pe.checks_changed(base, other),
             "warnings_added": sorted(ids - base_ids), "warnings_removed": sorted(base_ids - ids),
             "invariants_ok": other["invariants"]["ok"],
         })

@@ -2341,6 +2341,10 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "goal_vs_prediction"
+    ],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:47:00",
@@ -2356,6 +2360,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:57:00",
@@ -2371,6 +2377,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": -3.3,
     "delta_peak_long_km": -5.7,
     "goal_time": "3:52:00",
@@ -2388,6 +2396,8 @@
     ]
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:52:00",
