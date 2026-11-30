@@ -99,7 +99,7 @@
     ]
    }
   ],
-  "content_hash": "6f739c85b600bead500e2446bdeef48683b6e50dc65d85f45072ae9bb674a752",
+  "content_hash": "e1cff0ce1047a1a98050a1ceebcd24497d0dec6e7a11008991a257abc42bb50e",
   "feasibility": {
    "checks": [
     {
@@ -335,7 +335,7 @@
      "hard_or_long": 24,
      "peak": 4600,
      "peak_long": 1800,
-     "sessions": 60,
+     "sessions": 61,
      "unit": "m"
     }
    },
@@ -364,7 +364,10 @@
      "2028-02-21",
      "2028-03-06",
      "2028-03-13",
-     "2028-03-27"
+     "2028-03-27",
+     "2028-04-10",
+     "2028-05-08",
+     "2028-05-22"
     ],
     "detail": "8 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
     "id": "quality_reduced"
@@ -375,7 +378,8 @@
      "2028-02-28",
      "2028-03-20",
      "2028-04-03",
-     "2028-05-01"
+     "2028-05-01",
+     "2028-05-15"
     ],
     "detail": "6 brick week(s) plan no run quality session: no week layout fit one beside the brick and the week's other quality sessions (one hard session a day, nothing hard the day before or after the brick, the hard-day spacing), so the brick run off the long ride stands for it; in 6 of them the week held the run or the swim quality session, not both, and gave it to the swim, which had none the normal week before (they take turns)",
     "id": "brick_run_quality"
@@ -384,35 +388,35 @@
     "dates": [
      "2028-01-31"
     ],
-    "detail": "week 10: swims stop at 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends below its target",
+    "detail": "week 10: no swim is longer than 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends at 3600 of 3900 m (2 swims)",
     "id": "volume_capped"
    },
    {
     "dates": [
      "2028-02-07"
     ],
-    "detail": "week 11: swims stop at 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends below its target",
+    "detail": "week 11: no swim is longer than 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends at 3600 of 4000 m (2 swims)",
     "id": "volume_capped"
    },
    {
     "dates": [
      "2028-02-21"
     ],
-    "detail": "week 13: swims stop at 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends below its target",
+    "detail": "week 13: no swim is longer than 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends at 3600 of 4000 m (2 swims)",
     "id": "volume_capped"
    },
    {
     "dates": [
      "2028-02-28"
     ],
-    "detail": "week 14: swims stop at 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends below its target",
+    "detail": "week 14: no swim is longer than 1800 m (the week's long swim, the long-swim cap or the longest recent swim), so the week ends at 3600 of 4100 m (2 swims)",
     "id": "volume_capped"
    },
    {
     "dates": [
      "2028-06-01"
     ],
-    "detail": "week 27: the week is too small for the smallest intervals set (its dose cap 10% of 1700 m, or the swim's 1700 m): a technique swim instead",
+    "detail": "week 27: the week is too small for the smallest intervals set (its dose cap 10% of 1700 m, or the swim's 850 m): an easy swim instead",
     "id": "swim_quality_downgraded"
    },
    {
@@ -475,7 +479,7 @@
     "dates": [
      "2028-04-15"
     ],
-    "detail": "the long ride is held at 120 min, 8 days before the olympic triathlon B race on 2028-04-23 (rule 7); the minutes taken off are not made up",
+    "detail": "the long ride is held at 120 min, 8 days before the olympic triathlon B race on 2028-04-23; the minutes taken off are not made up",
     "id": "b_race_capped"
    },
    {
@@ -514,8 +518,11 @@
     "id": "quality_too_small"
    },
    {
-    "dates": [],
-    "detail": "rest below the plan's rules, as the plan now is: b_windows: week 21: 180 min; b_windows: week 22: 215 min; growth_cap: week 20: 295 min > 262 min",
+    "dates": [
+     "2028-04-03",
+     "2028-04-09"
+    ],
+    "detail": "rest below the plan's rules, as the plan now is (the weeks after count the sessions as built): growth_cap: week 20: 295 min > 262 min (the week's growth over its cap)",
     "id": "override_relaxed"
    },
    {
@@ -9292,37 +9299,22 @@
       "date": "2028-06-01",
       "hard_or_long": false,
       "key": "20280601-swim",
-      "km": 1.7,
-      "m": 1700,
-      "minutes": 45,
+      "km": 0.8,
+      "m": 800,
+      "minutes": 19,
       "pace": null,
       "pace_100m": null,
       "pool": {
        "length": 25.0,
        "unit": "m"
       },
-      "role": "technique",
+      "role": "easy",
       "rpe": "3-4",
       "sport": "swim",
       "steps": [
        {
         "distance_m": 200,
         "type": "warmup"
-       },
-       {
-        "steps": [
-         {
-          "distance_m": 50,
-          "target": "drill",
-          "type": "interval"
-         },
-         {
-          "time_s": 15,
-          "type": "rest"
-         }
-        ],
-        "times": 8,
-        "type": "repeat"
        },
        {
         "steps": [
@@ -9335,16 +9327,59 @@
           "type": "rest"
          }
         ],
-        "times": 9,
+        "times": 5,
         "type": "repeat"
        },
        {
-        "distance_m": 200,
+        "distance_m": 100,
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 8 x (50 m drill, 15 s rest), 9 x (100 m easy, 15 s rest), 200 m cool-down",
+      "structure": "200 m warm-up, 5 x (100 m easy, 15 s rest), 100 m cool-down",
       "weekday": "thu"
+     },
+     {
+      "date": "2028-06-03",
+      "hard_or_long": false,
+      "key": "20280603-swim",
+      "km": 0.8,
+      "m": 800,
+      "minutes": 19,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 200,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 100,
+          "type": "interval"
+         },
+         {
+          "time_s": 15,
+          "type": "rest"
+         }
+        ],
+        "times": 5,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 100,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "200 m warm-up, 5 x (100 m easy, 15 s rest), 100 m cool-down",
+      "weekday": "sat"
      },
      {
       "date": "2028-06-04",
@@ -9369,7 +9404,7 @@
      },
      "swim": {
       "long": null,
-      "planned": 1700,
+      "planned": 1600,
       "target": 1700,
       "unit": "m"
      }

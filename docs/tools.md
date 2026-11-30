@@ -90,7 +90,9 @@ share hard-day spacing with; `overrides` for every sport, a bike plan's caps in 
 `m`, with an optional `sport`; a triathlon (`sport` `tri` with `tri_preset` or `legs`) or a race with several
 `plan_sports` takes B races, overrides and what-if variants too: each override goes to its sport's sessions,
 the sport read from `sport`, else the key, the unit or the day, and `rest` without a sport rests every sport that
-day) and `plan_get`
+day; a new preview of a stored plan, `plan_id` with no `overrides`, keeps the stored version's edits, refusing
+with `carried` the ones that no longer fit, while given `overrides` replace them and `overrides.dropped` lists
+the ones left out) and `plan_get`
 (the stored plan, without Garmin: the one with `plan_id`, else the active plan, else the draft previewed
 most recently). They only read: nothing is written to Garmin unless plan writes are
 on too (below). Like the history tools they are not in `config/enabled-tools.txt`.

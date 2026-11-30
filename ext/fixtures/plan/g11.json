@@ -76,7 +76,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "36dff8a9a3e640e590df235571a1e40af1b3afb0e0728a8b4524529c40d52de4",
+  "content_hash": "80654e3280c88476fca746df2341bd0a959da0f3a4a6f00a3876ba4de57eb258",
   "feasibility": {
    "checks": [
     {
@@ -3369,8 +3369,51 @@
     "sessions": [
      {
       "date": "2028-03-14",
-      "hard_or_long": true,
+      "hard_or_long": false,
       "key": "20280314-swim",
+      "km": 1.7,
+      "m": 1700,
+      "minutes": 39,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
+          "type": "interval"
+         },
+         {
+          "time_s": 15,
+          "type": "rest"
+         }
+        ],
+        "times": 6,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 m warm-up, 6 x (200 m easy, 15 s rest), 200 m cool-down",
+      "weekday": "tue"
+     },
+     {
+      "date": "2028-03-16",
+      "hard_or_long": true,
+      "key": "20280316-swim",
       "km": 1.7,
       "m": 1700,
       "minutes": 38,
@@ -3417,49 +3460,6 @@
        }
       ],
       "structure": "200 m warm-up, 900 m easy, 8 x (50 m intervals at 1:44-1:49/100 m, 20 s rest), 200 m cool-down",
-      "weekday": "tue"
-     },
-     {
-      "date": "2028-03-16",
-      "hard_or_long": false,
-      "key": "20280316-swim",
-      "km": 1.7,
-      "m": 1700,
-      "minutes": 39,
-      "pace": null,
-      "pace_100m": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "m"
-      },
-      "role": "easy",
-      "rpe": "3-4",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 300,
-        "type": "warmup"
-       },
-       {
-        "steps": [
-         {
-          "distance_m": 200,
-          "type": "interval"
-         },
-         {
-          "time_s": 15,
-          "type": "rest"
-         }
-        ],
-        "times": 6,
-        "type": "repeat"
-       },
-       {
-        "distance_m": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 m warm-up, 6 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "thu"
      },
      {

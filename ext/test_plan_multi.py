@@ -1106,7 +1106,7 @@ class AppTest120(unittest.TestCase):
         bricks = next(w for w in plan["warnings"] if w["id"] == "brick_run_quality")
         self.assertIn("nothing hard the day before or after the brick", bricks["detail"])
         self.assertEqual(len(mp.layout.brick_weeks), int(bricks["detail"].split()[0]))
-        self.assertEqual(bricks["dates"], mp.layout.brick_weeks[:5])
+        self.assertEqual(bricks["dates"], mp.layout.brick_weeks)   # every week it counts (live test B7)
         for start in mp.layout.brick_weeks:
             week = next(w for w in plan["weeks"] if w["start"] == start)
             self.assertFalse(any(s.get("sport") is None and s["role"] in pe.QUALITY_ROLES for s in week["sessions"]))

@@ -613,6 +613,63 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the same 10K's runs alone for the whole plan, while removing the calendar made them equal). The dry runs
     now see the layout's days without the calendar's sessions (the B races still count), so the calendar's share
     of a week is credit as in a plan of runs alone. G1-G16 are unchanged.
+- From the owner's live test of the 1.2.0 release candidate (tools, overrides and texts):
+  - Warnings named internal design codes: `b_race_other_sport` said "(hard-day spacing, D5)" and a ride's
+    `b_race_capped` "(rule 7)". They now say it in plain words (a swim race shapes only the swims, a run, bike
+    or triathlon race the runs and rides). G16 changes only in that text.
+  - An edit naming the race's own key (`easy` on `20270307-race`) was refused as `unknown_session`, "a session
+    key (or a day with a run) of this plan", although the key is one. An edit that names the A race or a B race
+    (its key, or the day of `easy`, `cap_km` or `cap_long`) is now refused as `race_session`, "the A race and the
+    B races cannot be edited", in run, bike, swim and multisport plans.
+  - A warning's `dates` stopped at 5 while its text counted more weeks or days (`quality_reduced` "16 week(s)",
+    `long_dropped`, `long_day_moved`, `long_run_before_ride`, `brick_run_quality`, `acwr_high` "on N days", the
+    load cap's `acwr_floor` and `long_run_acwr_cut`): every warning now lists every week or day it counts. G5
+    (its `acwr_floor` text named 7 days, its dates 5), G13, G14, G15 and G16 change only in those dates.
+  - A 70.3's long swim moved to Thursday, a default swim day holding the plan's easy swim and a threshold run,
+    was refused as `not_a_swim_day` ("a swim day that is not a rest day, a blocked date, ..."): the swim's day
+    check folded in the other sports' sessions and the layout's free days. A ride or swim move now says
+    `not_a_ride_day` or `not_a_swim_day` only for the sport's own day rules; a day with the plan's own swim (ride)
+    is `one_session_per_sport_per_day` (with a hint to `swap`), and another sport's session that day is refused by
+    the plan-wide rule it breaks (`one_hard_per_day`, `max_sessions_per_day`). No golden plan changes.
+  - `override_relaxed` was worked out after each edit, not on the final plan: with `rest` on a week's only easy
+    run and then `easy` on its quality run, it said "week 6: no easy run" although the final week had one. It is
+    now worked out once after every edit (in a plan of several sports after every sport's edits), names only what
+    the edits added from the edited week to the next normal week (and the next one with a long session), and its
+    `dates` are the edited week (a bike or
+    swim plan's had none and named deloads ten weeks later). The rule texts give their value against their limit
+    with enough digits to differ ("385 min > 385 min" read as no excess; `deload_depth` and `b_windows` gave no
+    limit), each with a plain label. G16 changes only in its `override_relaxed` warning.
+  - A long run rule 7 held around a B race could be shorter than the same week's easy runs (a 10K's 9.8 km long
+    run beside 10.1 km easy runs, 13 and 6 days before a bike B race): the easy runs were sized from the week's
+    target with no regard to the held long run. In such a week the easy runs now stop at the held long run's km
+    (warning `b_race_capped`), and what they lose is rule 7's cut, not made up. G1-G16 are unchanged.
+  - A swim race week held one swim on its first open day and nothing for the four days before the race (a
+    1.5 km race: one 2000 m swim on the Tuesday), and `volume_capped` said "swims stop at 2000 m" for that one
+    swim: the week's swims were placed earliest first, each at least the 1200 m shortest swim, so a small race
+    week held one. The race week now places its swims latest first, each at least 800 m (an easy opener of 100s
+    when 200s do not fit), so it holds two or three openers, the last one or two days before the race. The
+    `volume_capped` text gives the week's metres against its target and its swim count ("no swim is longer than
+    1800 m (...), so the week ends at 1800 of 2300 m (1 swim)"). Golden race weeks change: G11 (its intervals
+    swim moves from Tuesday to Thursday), G12 (two openers on Wednesday and Friday for one Monday swim), G13
+    (its one swim moves to the day before the race), G15 (two 1100 m swims for one 2300 m on the Wednesday; the
+    Friday run gives its day to the swim, the week's run km kept over three runs) and G16 (two 800 m openers);
+    the other weeks change only in that text.
+  - Three answers said less than they held. A swim plan's `acwr.days_over` counted days over the load cap that
+    were neither held nor warned about: they are the days the cap does not act on (no planned session in the 7
+    days ending on them, the recorded load alone over 1.3), and `acwr_floor` names only the days it acts on. A
+    new warning `acwr_unplanned` names each such day with its ratio, in run, ride and swim plans (a plan of
+    several sports already held every such day). A swim or bike plan's `inputs` answered the run inputs it
+    never uses (`run_days`, `long_run_day`, `quality_per_week`, `max_long_km`, `long_share`): the answers of
+    `plan_preview` and `plan_get` leave them out of a plan without runs (the stored version and
+    `content_hash` keep them). `plan_assess` answered `vo2max` null without listing it in `missing`; it does
+    now. No golden plan changes.
+  - `plan_preview` with a `plan_id` and new inputs (a B race, days, a goal) built the new version from the call's
+    inputs alone: the edits the stored version had applied were gone, with nothing said. With no `overrides`
+    argument the stored version's edits (those that still name a day after today) are now carried into the
+    rebuild; one that no longer fits is listed in `overrides.refused` with `carried` true and the reason "no
+    longer fits the rebuilt plan", with the warning `overrides_not_carried`. Given `overrides` replace the stored
+    ones, and `overrides.dropped` lists those left out (`[]` clears them). The tool description, docs/tools.md and
+    the coach-project instructions say so.
 
 ## [1.1.3] - 2026-11-29
 

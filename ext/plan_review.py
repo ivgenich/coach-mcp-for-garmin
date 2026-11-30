@@ -427,14 +427,14 @@ def review_week(plan_id: str, body: Mapping[str, Any], week_start: dt.date, toda
 # of the current week too), and only the sessions a change targets are shortened, dropped or turned into easy runs
 # at the bands the stored plan already uses. Nothing is rebuilt from today's numbers.
 
-def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
-    """PlanInputs from PlanInputs.echo() (a stored version's inputs). Raises ValueError or KeyError when the
-    stored inputs are not an echo."""
+def overrides_from_echo(items: Any) -> Tuple[pe.Override, ...]:
+    """The edits of a PlanInputs.echo()'s "overrides" list. Raises ValueError, KeyError or TypeError when they
+    are not an echo."""
     def day(value: Any) -> Optional[dt.date]:
         return dt.date.fromisoformat(str(value)) if value else None
 
     overrides = []
-    for o in echo.get("overrides") or []:
+    for o in items or []:
         weekday = o.get("weekday")
         km_value = o.get("km")
         overrides.append(pe.Override(
@@ -445,6 +445,16 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
             sport=str(o["sport"]) if o.get("sport") else None,
             minutes=float(o["minutes"]) if o.get("minutes") is not None else None,
             m=float(o["m"]) if o.get("m") is not None else None))
+    return tuple(overrides)
+
+
+def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
+    """PlanInputs from PlanInputs.echo() (a stored version's inputs). Raises ValueError or KeyError when the
+    stored inputs are not an echo."""
+    def day(value: Any) -> Optional[dt.date]:
+        return dt.date.fromisoformat(str(value)) if value else None
+
+    overrides = overrides_from_echo(echo.get("overrides"))
     goal = echo.get("goal_time_s")
     course = echo.get("course_id")
     # v4 (step C): the swim inputs the echo lists when they are not their defaults
@@ -1823,8 +1833,11 @@ def sport_patch_problems(body: Mapping[str, Any], sport: str, today: dt.date) ->
         later = [s for s in own if str(s.get("date")) > today.isoformat()]
         if not later:
             continue
+        # a swim race week's openers are shorter (plan_swim's race_week_session_min_m; live test A9)
+        least = float(plan_swim.SWIM_RULES["race_week_session_min_m"]) - 100.0 \
+            if sport == "swim" and w.get("kind") == "race" else smallest
         for s in later:
-            if s.get("role") in SPORT_EASY[sport] + ("long",) and amount_of(s, sport) < smallest - 1.0:
+            if s.get("role") in SPORT_EASY[sport] + ("long",) and amount_of(s, sport) < least - 1.0:
                 out.setdefault(f"{sport}_session_min", []).append(
                     f"{s.get('date')}: {_fmt_u(amount_of(s, sport), sport)}")
         hard = total = 0.0

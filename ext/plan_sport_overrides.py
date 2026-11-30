@@ -55,6 +55,7 @@ class SportOps:
     resizable: Tuple[str, ...] = ("easy", "long")                 # the roles cap_km may shorten
     # after an edit that moves a session: the load cap's cuts again where the move raised the planned ratio
     reenforce: Optional[Callable[[List[pe.Week]], None]] = None
+    easy_share_min: float = 0.80                                  # the sport's easy share (override_relaxed's text)
 
 
 def mine(s: pe.Session, ops: SportOps) -> bool:
@@ -97,11 +98,22 @@ def _problem_set(inv: Sequence[Dict[str, Any]]) -> Set[Tuple[str, str]]:
     return {(i["id"], p) for i in inv if not i["ok"] for p in (i.get("problems") or [i["detail"]])}
 
 
-def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def relaxed_set(weeks: Sequence[pe.Week], ops: SportOps) -> Set[Tuple[str, str]]:
+    """(rule, problem) of the COMPARATIVE rules on the plan exactly as it is (override_relaxed's)."""
+    return {p for p in _problem_set(ops.problems(list(weeks))) if p[0] in COMPARATIVE}
+
+
+def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, relaxed: bool = True
+          ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """The inputs' overrides on the finished plan, one at a time and in order: ([applied edits], [refused edits
-    {edit, rule, value, limit}]). The applied ones are also in ctx.applied_overrides (plan_tools stores those)."""
+    {edit, rule, value, limit}]). The applied ones are also in ctx.applied_overrides (plan_tools stores those).
+    relaxed: the warning override_relaxed on the final plan (plan_engine.relaxed_warnings; False: the caller
+    warns, plan_multi after all its sports' edits)."""
     applied: List[Dict[str, Any]] = []
     refused: List[Dict[str, Any]] = []
+    base = relaxed_set(weeks, ops) if relaxed and any(o.kind in pe.REDUCE_ONLY_OVERRIDES
+                                                      for o in ctx.inputs.overrides) else None
+    reduced: List[Tuple[pe.Override, Optional[dt.date]]] = []
     for o in ctx.inputs.overrides:
         saved = [copy.deepcopy(w.sessions) for w in weeks]
         saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
@@ -109,7 +121,6 @@ def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps) -> Tuple[List[Di
         saved_warnings = len(ctx.warnings)
         before = _problem_set(merged(weeks, ctx, ops.problems))
         reduce_only = o.kind in pe.REDUCE_ONLY_OVERRIDES
-        relaxed_before = _problem_set(ops.problems(weeks)) if reduce_only else set()
         was = {s.key: (w, s) for w in weeks for s in w.sessions}
         ok, no = _apply_one(weeks, ctx, ops, o)
         if ok and reduce_only:
@@ -135,14 +146,12 @@ def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps) -> Tuple[List[Di
                                           "the plan's rules"))
                 continue
             if reduce_only:
-                new = sorted(p for p in _problem_set(ops.problems(weeks)) - relaxed_before if p[0] in COMPARATIVE)
-                if new:
-                    ctx.warnings.append({"id": "override_relaxed", "dates": [], "detail": (
-                        f"{o.kind} below the plan's rules, as the plan now is: "
-                        + "; ".join(f"{r}: {p}" for r, p in new[:3]))})
+                reduced.append((o, pe.edit_day(o, was)))
             ctx.applied_overrides.append(o)
         applied += ok
         refused += no
+    if base is not None and reduced:
+        ctx.warnings.extend(pe.relaxed_warnings(reduced, weeks, base, relaxed_set(weeks, ops), ops.easy_share_min))
     return applied, refused
 
 
@@ -207,6 +216,9 @@ def _refusal(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, o: pe.Overrid
             found = _find(weeks, ops, day=o.date)
         else:
             found = _find(weeks, ops, key=o.key, day=None if o.kind == "move" else o.date)
+        race = pe.race_named(weeks, o, by_date=o.kind != "move") if found is None else None
+        if race is not None:
+            return (pe.RACE_SESSION_RULE, o.key or race.date.isoformat(), pe.RACE_SESSION_LIMIT)
         if found is None:
             return ("unknown_session", o.key or (o.date.isoformat() if o.date else None),
                     f"a session key (or a day with a {ops.sport} session) of this plan")

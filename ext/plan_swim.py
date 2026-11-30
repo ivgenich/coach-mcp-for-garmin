@@ -65,9 +65,12 @@ SWIM_RULES: Dict[str, Any] = {
                     "peak": [["threshold", "intervals"]], "taper": [["threshold_short"]],
                     "race": [["intervals_short"]]},
     "session_min_m": 1200.0,
+    # live test A9: the race week's swims are short openers (at least this, easy reps of 100 when 200s do not fit),
+    # placed on the days nearest the race
+    "race_week_session_min_m": 800.0,
     "warmup_u": [[2500, 400], [1800, 300], [0, 200]],      # (session at least, warm-up), in pool units
     "cooldown_u": [[1500, 200], [0, 100]],
-    "easy": {"reps": [4, 8], "rep_u": 200, "big_rep_u": 400, "rest_s": 15},
+    "easy": {"reps": [4, 8], "rep_u": 200, "big_rep_u": 400, "small_rep_u": 100, "rest_s": 15},
     "technique": {"drill_u": 50, "drill_reps": [4, 8], "drill_share": 0.4, "rep_u": 100, "reps": [4, 10],
                   "rest_s": 15},
     # min_reps (1.2.0 live test): a week whose dose cap holds fewer than 8 x 100 takes the set down to 6 x 100
@@ -325,17 +328,21 @@ def _wrap(size_u: float, main_u: float) -> Tuple[float, float, float]:
     return wu, cd, size_u - wu - cd - main_u
 
 
-def easy_steps(size_u: float, setup: SwimSetup, rules: Mapping[str, Any]) -> Optional[Tuple[pe.Step, ...]]:
+def easy_steps(size_u: float, setup: SwimSetup, rules: Mapping[str, Any],
+               small: bool = False) -> Optional[Tuple[pe.Step, ...]]:
     """Warm-up, 4-8 x 200 with short rests, cool-down; what the reps leave goes to the warm-up (up to 300). x 400
     only in a big session: when 8 x 200 and the warm-up's 300 cannot hold its main set and it holds at least 5 x
     400, more than 8 x 200 (1.2.0 app test: a 2300 m easy swim was 4 x 400, the metres of 8 x 200, from 100 more
-    than 8 x 200). None when the session is too small for 4 reps."""
+    than 8 x 200). small (a race week's opener): x 100 when 4 x 200 does not fit. None when the session is too
+    small for 4 reps."""
     e = swim_rules(rules)["easy"]
     wu, cd, main = _wrap(size_u, 0.0)
     lo, hi = (int(x) for x in e["reps"])
     rep, big = float(e["rep_u"]), float(e["big_rep_u"])
     if main > hi * rep + 300 and int(main // big) * big > hi * rep:
         rep = big
+    if small and int(main // rep) < lo:
+        rep = float(e.get("small_rep_u", rep))
     n = min(hi, int(main // rep))
     if n < lo:
         return None
@@ -455,8 +462,9 @@ def make_swim(day: dt.date, role: str, steps: Tuple[pe.Step, ...], key: Optional
 
 
 def build_session(day: dt.date, role: str, size_m: float, ctx: pe.Context, cap_m: float = 0.0,
-                  short: bool = False, key: Optional[str] = None) -> Optional[pe.Session]:
-    """A swim of `role` of about size_m metres on `day` (None: it does not fit)."""
+                  short: bool = False, key: Optional[str] = None, small: bool = False) -> Optional[pe.Session]:
+    """A swim of `role` of about size_m metres on `day` (None: it does not fit). small: a race week's easy opener
+    (easy_steps' x 100)."""
     setup = setup_of_ctx(ctx)
     rules = ctx.rules
     size_u = _units(size_m, setup)
@@ -468,7 +476,7 @@ def build_session(day: dt.date, role: str, size_m: float, ctx: pe.Context, cap_m
     elif role in QUALITY_SWIMS:
         steps = quality_steps(role, size_u, _units(cap_m, setup, 50.0), setup, rules, short)
     else:
-        steps = easy_steps(size_u, setup, rules)
+        steps = easy_steps(size_u, setup, rules, small)
     return make_swim(day, role, steps, key) if steps else None
 
 
@@ -507,6 +515,23 @@ def open_day(ctx: pe.Context, day: dt.date, after: Optional[dt.date] = None) -> 
 
 def swimmable(ctx: pe.Context, day: dt.date) -> bool:
     return open_day(ctx, day) and day not in ctx.inputs.blocked_dates
+
+
+def swim_day_refusal(ctx: pe.Context, day: dt.date) -> Optional[Tuple[str, Any, Any]]:
+    """Why an override may not put a swim on `day` by the swim's own day rules, or None (the edits'
+    plan_sport_overrides day check). Live test B10: open_day also folds in the other sports' sessions of a plan of
+    several sports (fixed own sessions and the layout's free days), and a move refused for those read as
+    not_a_swim_day on a swim day; they are left to the plan-wide rules (one_hard_per_day, max_sessions_per_day),
+    which name them. The calendar's own sessions still count: at most two sessions a day."""
+    i = ctx.inputs
+    if (day.weekday() not in i.swim_days or day.weekday() in i.rest_days or day in i.blocked_dates
+            or _fixed_swim(ctx, day) or day == i.race_date or ctx.b_race_on(day) is not None
+            or not (ctx.opens_after or ctx.snapshot.today) < day < i.race_date):
+        return ("not_a_swim_day", day.isoformat(),
+                "a swim day that is not a rest day, a blocked date, a race day or a day with a fixed swim")
+    if sum(1 for f in ctx.fixed.get(day, ()) if not f.own) >= 2:
+        return ("max_sessions_per_day", day.isoformat(), "at most two sessions a day: the calendar holds two")
+    return None
 
 
 def fixed_hard_swim(ctx: pe.Context, day: dt.date) -> bool:
@@ -594,7 +619,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     not next to a hard swim and at least last_quality_days_before_race before the race; easy swims on the other
     days. The week's volume is split evenly over its swims (the long one at its target), each at least
     session_min_m (fewer swims in a small week: the easy ones go first) and at most week_cap_m(ctx, long target,
-    longest) (the rest is not placed: warning volume_capped when the week ends short of its target). (volume counted as placed
+    longest) (the rest is not placed: warning volume_capped when the week ends short of its target). The race week
+    places its swims latest first, each at least race_week_session_min_m (short openers, the last one or two days
+    before the race; live test A9). (volume counted as placed
     with the blocked days' share, sessions, long swim metres) for assign_targets_for."""
     sr = swim_rules(ctx.rules)
     sw = w.volumes[SPORT]
@@ -641,6 +668,11 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         plan[long_day] = "long"
         hard.add(long_day)
     race_gap = int(sr["last_quality_days_before_race"])
+    # live test A9: the race week's swims go on the days nearest the race (latest first), each at least the race
+    # week's shorter minimum, so a 2000 m race week holds two openers, the last one or two days before the race,
+    # not one swim on its Tuesday and nothing for four days
+    race_week = w.kind == "race"
+    session_min = float(sr["race_week_session_min_m" if race_week else "session_min_m"])
     quality = list(w.quality)
     for c in carried:   # a rebuild in the week: a kind swum already (up to today) is not planned again
         done = next((q for q in quality if c.role in (q, q[:-len("_short")] if q.endswith("_short") else q)), None)
@@ -662,7 +694,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         pool = days if laid_q is None or not is_hard else [d for d in laid_q if d in days]
         if laid_q is not None and not is_hard:
             pool = [d for d in days if d not in laid_q]
-        day = next((d for d in pool if d not in plan and not _window(ctx, d)
+        day = next((d for d in (pool[::-1] if race_week else pool) if d not in plan and not _window(ctx, d)
                     and (not is_hard or (pe._adjacent_ok(d, hard) and d not in hard
                                          and (ctx.inputs.race_date - d).days >= race_gap))), None)
         if day is None:
@@ -674,10 +706,10 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         plan[day] = q
         if is_hard:
             hard.add(day)
-    rest = [d for d in days if d not in plan]
+    rest = [d for d in days if d not in plan][::-1 if race_week else 1]
     others = room - (long_m if long_day is not None else 0.0)
     keep = sorted(plan.items())
-    n_max = max(0, int(others // float(sr["session_min_m"])))
+    n_max = max(0, int(others // session_min))
     # rule 2 (1.2.0 app test): a leftover under the shortest swim, with a swim day still free, is no shortfall
     slack = others if n_max == 0 and 0 < others and rest else 0.0
     extra = [k for k in keep if k[1] != "long"]
@@ -717,16 +749,17 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
             s = build_session(d, "long", long_m, ctx)
         else:
             s = build_session(d, role, each, ctx, cap_m=dose_of * float(sr["dose_caps"].get(role, 0.0)),
-                              short=q.endswith("_short"))
+                              short=q.endswith("_short"), small=race_week)
             if s is None and role in QUALITY_SWIMS:   # too small for the set: technique, else easy
                 hard.discard(d)
-                s = build_session(d, "technique", each, ctx) or build_session(d, "easy", each, ctx)
+                s = build_session(d, "technique", each, ctx) or build_session(d, "easy", each, ctx, small=race_week)
                 ctx.warnings.append({"id": "swim_quality_downgraded", "dates": [d.isoformat()], "detail": (
                     f"week {w.number}: the week is too small for the smallest {role} set (its dose cap "
                     f"{int(float(sr['dose_caps'][role]) * 100)}% of {int(dose_of)} m, or the swim's "
-                    f"{int(each)} m): " + (f"a {s.role} swim instead" if s is not None else "no swim"))})
+                    f"{int(each)} m): " + (f"{'an' if s.role == 'easy' else 'a'} {s.role} swim instead"
+                                           if s is not None else "no swim"))})
             elif s is None:
-                s = build_session(d, "easy", each, ctx)
+                s = build_session(d, "easy", each, ctx, small=race_week)
         if s is None:
             continue
         if s.role == "long":
@@ -740,8 +773,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         why = ("the week's long swim, the long-swim cap or the longest recent swim" if withheld > 0 else
                "the long-swim cap or the longest recent swim")
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
-                             "detail": f"week {w.number}: swims stop at {int(top)} m ({why}), so the week ends "
-                                       f"below its target"})
+                             "detail": f"week {w.number}: no swim is longer than {int(top)} m ({why}), so the "
+                                       f"week ends at {int(round(got))} of {int(round(float(sw.target)))} m "
+                                       f"({n_got} swim{'' if n_got == 1 else 's'})"})
     sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
@@ -1048,6 +1082,7 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
     loads = pe.day_loads(weeks, ctx)
     top: Optional[Tuple[float, dt.date]] = None
     over: List[dt.date] = []
+    over_r: List[Tuple[dt.date, float]] = []
     for w in weeks:
         for d in pe._report_days(w, ctx):
             r = pe.acwr_on(d, loads, ctx.rules)
@@ -1057,6 +1092,7 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
                 top = (r, d)
             if r > float(a["max"]) + 1e-9:
                 over.append(d)
+                over_r.append((d, r))
     cuts = []
     for w in weeks:
         if not w.acwr_ops or w.acwr_first is None:
@@ -1076,14 +1112,18 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
     cap_top: Optional[Tuple[float, dt.date]] = None
     held: List[Tuple[dt.date, float, pe.Week]] = []
     if model.enforced:
-        for d, r, _o in _cap_days(weeks, ctx):
+        cap_days = _cap_days(weeks, ctx)
+        for d, r, _o in cap_days:
             if cap_top is None or r > cap_top[0] + 1e-12:
                 cap_top = (r, d)
+        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "swim")
+        if unplanned is not None:
+            ctx.warnings.append(unplanned)
         held, _bad = acwr_held(weeks, ctx)
         for w in weeks:
             days = [(d, r) for d, r, owner in held if owner is w]
             if days:
-                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days[:5]],
+                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days],
                                      "detail": f"the planned acute:chronic ratio stays above {a['max']} (up to "
                                                f"{round(max(r for _d, r in days), 2)}) with nothing of week "
                                                f"{w.number} left to cut for it (easy swims at "
@@ -1094,7 +1134,7 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
     else:
         ctx.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
         if over:
-            ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over[:5]],
+            ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
                                  "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} "
                                            f"days (up to {round(top[0], 2) if top else None}); not enforced"})
     b_loads = []
@@ -1686,9 +1726,10 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
         else:
             prev_reduced = True
             if w.kind == "deload" and v > last_normal * float(rules["deload_factor"]) + EPS:
-                p["deload_depth"].append(f"week {w.number}: {int(v)} m")
+                p["deload_depth"].append(f"week {w.number}: "
+                                         + pe.over_text(v, last_normal * float(rules["deload_factor"]), "m"))
             if w.kind == "b_race" and v > last_normal * w.factor + EPS:
-                p["b_windows"].append(f"week {w.number}: {int(v)} m")
+                p["b_windows"].append(f"week {w.number}: " + pe.over_text(v, last_normal * w.factor, "m"))
             if w.kind in ("taper", "race"):
                 f = float(rules["taper_factor" if w.kind == "taper" else "race_week_factor"])
                 if w.kind == "race":
@@ -1874,7 +1915,9 @@ def swim_ops(ctx: pe.Context, start: _Start) -> pso.SportOps:
 
     def at_most(day: dt.date, role: str, meters: float, key: str) -> Optional[pe.Session]:
         for k in range(20):   # the session's own rounding: the largest one not over `meters`
-            new = build_session(day, role, meters - 50.0 * k, ctx, key=key)
+            # small: a race week's opener (under the shortest swim) keeps its 100s when it is made easy
+            new = build_session(day, role, meters - 50.0 * k, ctx, key=key,
+                                small=meters < float(sr["session_min_m"]) - EPS)
             if new is not None and float(new.distance) <= meters + EPS:
                 return new
         return None
@@ -1892,12 +1935,13 @@ def swim_ops(ctx: pe.Context, start: _Start) -> pso.SportOps:
             return ("move_within_week", day.isoformat(), f"{w.start.isoformat()}..{w.end.isoformat()}")
         if day <= ctx.snapshot.today:
             return ("past_day", day.isoformat(), ctx.snapshot.today.isoformat())
-        if not swimmable(ctx, day):
-            return ("not_a_swim_day", day.isoformat(),
-                    "a swim day that is not a rest day, a blocked date, a race day or a day with a fixed swim")
+        why = swim_day_refusal(ctx, day)
+        if why is not None:
+            return why
         if any(x is not s and all(x is not y for y in ignore) and x.date == day and pso.mine(x, ops)
                for x in w.sessions):
-            return ("one_session_per_sport_per_day", day.isoformat(), "one swim a day")
+            return ("one_session_per_sport_per_day", day.isoformat(),
+                    "one swim a day (swap {date, date_b} exchanges two days' swims)")
         return None
 
     def problems(weeks: List[pe.Week]) -> List[Dict[str, Any]]:
@@ -1909,5 +1953,5 @@ def swim_ops(ctx: pe.Context, start: _Start) -> pso.SportOps:
             enforce(w, ctx, built=True)
 
     ops = pso.SportOps(SPORT, "m", size, resize, easy, float(sr["session_min_m"]), day_ok, problems, QUALITY_SWIMS,
-                       ("easy", "long", "technique"), reenforce)
+                       ("easy", "long", "technique"), reenforce, easy_share_min=float(sr["easy_share_min"]))
     return ops

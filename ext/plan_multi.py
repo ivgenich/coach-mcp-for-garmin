@@ -878,6 +878,7 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
     loads = pe.day_loads(weeks, ctx)
     top: Optional[Tuple[float, dt.date]] = None
     over: List[dt.date] = []
+    over_r: List[Tuple[dt.date, float]] = []
     for w in weeks:
         for d in w.days():
             if not bp.today < d < bp.inputs.race_date:
@@ -889,6 +890,7 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
                 top = (ratio, d)
             if ratio > float(a["max"]) + 1e-9:
                 over.append(d)
+                over_r.append((d, ratio))
     cuts = []
     names = {"easy": "easy ride", "long": "long ride", "sweetspot": "sweet spot", "threshold": "threshold",
              "intervals": "intervals"}
@@ -913,14 +915,18 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
     cap_top: Optional[Tuple[float, dt.date]] = None
     held: List[Tuple[dt.date, float, pe.Week]] = []
     if model.enforced:
-        for d, ratio, _o in pe.acwr_cap_days(weeks, ctx):
+        cap_days = pe.acwr_cap_days(weeks, ctx)
+        for d, ratio, _o in cap_days:
             if cap_top is None or ratio > cap_top[0] + 1e-12:
                 cap_top = (ratio, d)
+        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "ride")
+        if unplanned is not None:
+            ctx.warnings.append(unplanned)
         held, _bad = acwr_held(bp, weeks)
         for w in weeks:
             days = [(d, ratio) for d, ratio, owner in held if owner is w]
             if days:
-                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days[:5]],
+                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days],
                                      "detail": f"the planned acute:chronic ratio stays above {a['max']} (up to "
                                                f"{round(max(x for _d, x in days), 2)}) with nothing of week "
                                                f"{w.number} left to cut for it (quality at its fewest reps, easy "
@@ -936,7 +942,7 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
                                        f"margin: the deciding check's gap between the model's and Garmin's ratio is "
                                        f"{round(gap, 3)} against the {a['track_tolerance']} tolerance"})
     if not model.enforced and over:
-        ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over[:5]],
+        ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
                              "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} days (up "
                                        f"to {round(top[0], 2) if top else None}); not enforced"})
     return {"enforced": model.enforced, "reason": model.reason, "rules": rules_echo,
@@ -984,16 +990,16 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
                 peak_long = max(peak_long, lmax)
             continue
         if max(p, v.target) > bp.ceiling + EPS_S:
-            probs["peak_ceiling"].append(f"week {w.number}: {pb.minutes(max(p, v.target))} min > "
-                                         f"{pb.minutes(bp.ceiling)} min")
+            probs["peak_ceiling"].append(f"week {w.number}: "
+                                         + pe.over_text(max(p, v.target) / 60.0, bp.ceiling / 60.0, "min"))
         if w.kind == "normal":
             allowed = min(growth_limit(bp, last_normal), bp.ceiling)
             if p > allowed + EPS_S:
-                probs["growth_cap"].append(f"week {w.number}: {pb.minutes(p)} min > {pb.minutes(allowed)} min")
+                probs["growth_cap"].append(f"week {w.number}: " + pe.over_text(p / 60.0, allowed / 60.0, "min"))
             limit = min(long_room(bp, v.target), last_long + float(br["long_step_s"]),
                         bp.cap) + EPS_S
             if lmax > limit:
-                probs["long_cap"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min > {pb.minutes(limit)} min")
+                probs["long_cap"].append(f"week {w.number}: long ride " + pe.over_text(lmax / 60.0, limit / 60.0, "min"))
             if lmax > last_long + float(br["long_step_s"]) + EPS_S:
                 probs["long_step"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min > "
                                           f"{pb.minutes(last_long)} min + {pb.minutes(float(br['long_step_s']))} min")
@@ -1018,12 +1024,14 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
         else:
             b_last[w.number] = last_normal   # v4 (step E): a B week's ride time is of the last normal week
             if w.kind == "deload" and p > last_normal * float(r["deload_factor"]) + EPS_S:
-                probs["deload_depth"].append(f"week {w.number}: {pb.minutes(p)} min")
+                probs["deload_depth"].append(f"week {w.number}: "
+                                             + pe.over_text(p / 60.0, last_normal * float(r["deload_factor"]) / 60.0,
+                                                            "min"))
             if w.kind in ("taper", "race"):
                 f = float(r["taper_factor" if w.kind == "taper" else "race_week_factor"])
                 if p > (peak or last_normal) * f + EPS_S:
-                    probs["a_taper"].append(f"week {w.number}: {pb.minutes(p)} min > "
-                                            f"{pb.minutes((peak or last_normal) * f)} min")
+                    probs["a_taper"].append(f"week {w.number}: "
+                                            + pe.over_text(p / 60.0, (peak or last_normal) * f / 60.0, "min"))
             ref = peak_long if peak_long > 0 else long_cap(bp, last_normal, last_long)
             if lmax > ref + EPS_S:
                 probs["long_step"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min in a reduced week")
@@ -1485,8 +1493,8 @@ def b_long_capped(bp: BikePlan, day: dt.date, long_s: float) -> float:
     if limit is not None and long_s > limit + EPS_S:
         why = pb.b_long_reason_s(bp.ctx, day, weeks) or "around a B race"
         bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
-                                "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min, {why} "
-                                          f"(rule 7); the minutes taken off are not made up"})
+                                "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min, {why}; "
+                                          f"the minutes taken off are not made up"})
         return pb.floor_s(limit)
     return long_s
 
@@ -1534,12 +1542,18 @@ def bike_ops(bp: BikePlan) -> pso.SportOps:
             return ("move_within_week", day.isoformat(), f"{w.start.isoformat()}..{w.end.isoformat()}")
         if day <= bp.today:
             return ("past_day", day.isoformat(), bp.today.isoformat())
-        if not bp.rideable(day):
+        i = bp.inputs
+        # live test B10: the ride's own day rules only; the other sports' sessions that day (a plan of several
+        # sports) are the plan-wide rules', which name them (one_hard_per_day, max_sessions_per_day)
+        if (day.weekday() not in ride_days(i) or day in i.blocked_dates or bp.ctx.b_race_on(day) is not None
+                or any(f.sport == pb.SPORT and not f.own for f in bp.ctx.fixed.get(day, ()))
+                or not (bp.ctx.opens_after or bp.today) < day < i.race_date):
             return ("not_a_ride_day", day.isoformat(),
                     "a ride day that is not a rest day, a blocked date, a race day or a day with a fixed ride")
         if any(x is not s and all(x is not y for y in ignore) and x.date == day and pso.mine(x, ops)
                for x in w.sessions):
-            return ("one_session_per_sport_per_day", day.isoformat(), "one ride a day")
+            return ("one_session_per_sport_per_day", day.isoformat(),
+                    "one ride a day (swap {date, date_b} exchanges two days' rides)")
         return None
 
     def reenforce(weeks: List[pe.Week]) -> None:
@@ -1547,7 +1561,8 @@ def bike_ops(bp: BikePlan) -> pso.SportOps:
             enforce_acwr(bp, w)
 
     ops = pso.SportOps(pb.SPORT, "minutes", size, resize, easy, float(br["easy_min_s"]) / 60.0, day_ok,
-                       lambda ws: bike_invariants(bp, ws), pb.QUALITY_ROLES, reenforce=reenforce)
+                       lambda ws: bike_invariants(bp, ws), pb.QUALITY_ROLES, reenforce=reenforce,
+                       easy_share_min=float(br["easy_share_min"]))
     return ops
 # =============================================================================================================
 # Multisport plans (step D): the coordinator
@@ -3231,64 +3246,64 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         planners = new_planners()
         swims_placed = False
     for sport, days in sorted(layout.long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: with the calendar's sessions no week layout fit "
             f"one")})
     for sport, days in sorted(layout.b_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} B race week(s) without a long {sport} session: no day outside the B race's days fit one "
             f"with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.partial_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"this week has no long {sport} session: the days left after today hold no day for it with one hard "
             f"session a day and the hard-day spacing")})
     for sport, days in sorted(layout.partial_reduced.items()):
-        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"this week plans fewer {sport} quality sessions: the days left after today hold no day for them "
             f"with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.blocked_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) with blocked dates without a long {sport} session: the days left hold no day for "
             f"it with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.blocked_reduced.items()):
-        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{len(days)} week(s) with blocked dates plan fewer {sport} quality sessions: the days left hold no "
             f"day for them with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.blocked_out_long.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: every {sport} day of the week is a blocked date")})
     for sport, days in sorted(layout.blocked_out_reduced.items()):
-        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{len(days)} week(s) without a {sport} quality session: every {sport} day of the week is a blocked "
             f"date")})
     for sport, days in sorted(layout.support_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: a supporting sport's long session yields first, "
             f"so the race's own sport keeps its long session and as many quality sessions as fit (one hard session "
             f"a day and the hard-day spacing)")})
     for sport, days in sorted(layout.tight_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: on the plan's days no week layout fit every long "
             f"session with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.moved.items()):
-        warnings.append({"id": "long_day_moved", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_day_moved", "dates": days, "detail": (
             f"{len(days)} week(s) have the long {sport} session on another day than the one asked: no week layout "
             f"fit it there with one hard session a day and the hard-day spacing")})
     if layout.run_first:
-        warnings.append({"id": "long_run_before_ride", "dates": layout.run_first[:5], "detail": (
+        warnings.append({"id": "long_run_before_ride", "dates": layout.run_first, "detail": (
             f"{len(layout.run_first)} week(s) have the long run the day before the long ride, as the days you chose "
             f"put them (long_run_day {pe.WEEKDAYS[inputs.long_run_day]}): two days of running load in a row with "
             f"the brick run; the usual order is the long ride, then the long run the day after")})
     for sport, days in sorted(layout.reduced.items()):
         small = [d for d in days if dt.date.fromisoformat(d) in layout.soft_quality.get(sport, ())]
-        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
             f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days)
             + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
                f"be a technique swim), so the swim yields first" if small else ""))})
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
     if bricks:
-        warnings.append({"id": "brick_run_quality", "dates": bricks[:5], "detail": (
+        warnings.append({"id": "brick_run_quality", "dates": bricks, "detail": (
             f"{len(bricks)} brick week(s) plan no run quality session: no week layout fit one beside the brick and "
             f"the week's other quality sessions (one hard session a day, nothing hard the day before or after the "
             f"brick, the hard-day spacing), so the brick run off the long ride stands for it"
@@ -3586,14 +3601,14 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
                 f"{round(w.acwr_first[1], 2)} on {w.acwr_first[0].isoformat()} (limit {a['max']})")})
     model.cuts = cuts
     if model.enforced and mp.held:
-        mp.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in mp.held[:5]], "detail": (
+        mp.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in mp.held], "detail": (
             f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(r for _d, r in mp.held), 2)}) "
             f"with nothing left to cut (easy sessions at their floors, quality at its fewest reps, long sessions at "
             f"their floors, every sport's week not under {a['min_keep_of_target']} x its target)")})
     elif not model.enforced:
         mp.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
         if over:
-            mp.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over[:5]], "detail": (
+            mp.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over], "detail": (
                 f"the planned acute:chronic ratio passes {a['max']} on {len(over)} days (up to "
                 f"{round(top[1], 2) if top else None}); not enforced")})
     return {"enforced": model.enforced, "reason": model.reason, "rules": rules_echo,
@@ -4054,6 +4069,10 @@ def override_sports(mp: MultiPlan, o: pe.Override) -> Tuple[List[str], Optional[
         slot = plan_sports.key_slot(o.key)
         if slot == "brick":
             return [], ("brick_session", o.key, "a brick's run goes with its ride: rest {date} rests both")
+        races = {mp.inputs.race_date.strftime("%Y%m%d") + "-race"} | {
+            b.date.strftime("%Y%m%d") + "-b" for b in mp.inputs.b_races}
+        if o.key in races:   # live test A13: the race's own key is no unknown session
+            return [], (pe.RACE_SESSION_RULE, o.key, pe.RACE_SESSION_LIMIT)
         sport = plan_sports.SLOT_SPORT.get(slot)
         if sport is None or sport not in mp.planners:
             return [], ("unknown_session", o.key, f"a session key of this plan ({names})")
@@ -4106,13 +4125,26 @@ def _apply_sport(p: SportPlanner, o: pe.Override) -> Tuple[List[Dict[str, Any]],
     ctx.inputs = dataclasses.replace(saved, overrides=(o,))
     try:
         if isinstance(p, RunPlanner):
-            return pe.apply_overrides(p.weeks, p.run_ctx)
+            return pe.apply_overrides(p.weeks, p.run_ctx, relaxed=False)
         if isinstance(p, BikePlanner):
-            return pso.apply(p.weeks, p.bp.ctx, bike_ops(p.bp))
+            return pso.apply(p.weeks, p.bp.ctx, bike_ops(p.bp), relaxed=False)
         assert isinstance(p, SwimPlanner)
-        return pso.apply(p.parts.weeks, p.parts.ctx, plan_swim.swim_ops(p.parts.ctx, p.parts.start))
+        return pso.apply(p.parts.weeks, p.parts.ctx, plan_swim.swim_ops(p.parts.ctx, p.parts.start), relaxed=False)
     finally:
         ctx.inputs = saved
+
+
+def _relaxed_of(p: SportPlanner) -> Tuple[Set[Tuple[str, str]], float]:
+    """One sport's override_relaxed problems on the plan as it is (plan_engine.relaxed_set, plan_sport_overrides.
+    relaxed_set) and its easy share."""
+    if isinstance(p, RunPlanner):
+        return pe.relaxed_set(p.weeks, p.run_ctx), float(p.run_ctx.rules["easy_share_min"])
+    if isinstance(p, BikePlanner):
+        ops = bike_ops(p.bp)
+    else:
+        assert isinstance(p, SwimPlanner)
+        ops = plan_swim.swim_ops(p.parts.ctx, p.parts.start)
+    return pso.relaxed_set(_planner_weeks(p), ops), ops.easy_share_min
 
 
 def _save(mp: MultiPlan) -> Dict[str, Any]:
@@ -4159,12 +4191,16 @@ def _volumes(mp: MultiPlan) -> Dict[Tuple[str, dt.date, str], float]:
 
 def apply_overrides(mp: MultiPlan) -> None:
     """The inputs' overrides on the finished multisport plan, one at a time and in order (mp.applied, mp.refused,
-    mp.applied_overrides)."""
+    mp.applied_overrides). Then each sport's warning override_relaxed, once, on the final plan (live test A12)."""
+    base = ({sport: _relaxed_of(p)[0] for sport, p in mp.planners.items()}
+            if any(o.kind in pe.REDUCE_ONLY_OVERRIDES for o in mp.inputs.overrides) else {})
+    reduced: Dict[str, List[Tuple[pe.Override, Optional[dt.date]]]] = {}
     for o in mp.inputs.overrides:
         sports, why = override_sports(mp, o)
         if why is not None:
             mp.refused.append(pe._refuse(o, *why))
             continue
+        was = {s.key: (w, s) for p in mp.planners.values() for w in _planner_weeks(p) for s in w.sessions}
         bricks = [b for b in mp.bricks if o.kind == "rest" and b.date == o.date and o.sport in (None, "bike", "run")]
         if o.kind == "rest" and o.sport == "run" and bricks and not any(
                 sp == "run" for sp, _s in _sessions_on(mp, bricks[0].date)):
@@ -4200,6 +4236,14 @@ def apply_overrides(mp: MultiPlan) -> None:
             continue
         mp.applied.append(o.echo())
         mp.applied_overrides.append(o)
+        if o.kind in pe.REDUCE_ONLY_OVERRIDES:
+            for sport in sports:
+                reduced.setdefault(sport, []).append((o, pe.edit_day(o, was)))
+    for sport, edits in reduced.items():
+        p = mp.planners[sport]
+        assert p.ctx is not None
+        now, share = _relaxed_of(p)
+        p.ctx.warnings.extend(pe.relaxed_warnings(edits, _planner_weeks(p), base[sport], now, share))
 
 
 # --- what-if for a multisport plan (1.2) ----------------------------------------------------------------------------

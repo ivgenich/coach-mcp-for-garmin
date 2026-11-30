@@ -159,7 +159,10 @@ PREVIEW_DESCRIPTION = (
     "the same edits in its own unit: cap_week_km, cap_km and cap_long with minutes (bike) or m (swim, metres) "
     "instead of km; an edit may name its sport (run, bike or swim; a sport the plan does not schedule is "
     "refused). plan_id: the draft to add a "
-    "version to (empty: a new draft); for the active plan the new version is stored as a proposal (stored.proposed) "
+    "version to (empty: a new draft). With a plan_id and no overrides, the stored version's edits are kept: one "
+    "that no longer fits the rebuilt plan is in overrides.refused (carried: true, with its rule) and the warning "
+    "overrides_not_carried; given overrides replace the stored ones (overrides.dropped lists those left out; [] "
+    "clears them). For the active plan the new version is stored as a proposal (stored.proposed) "
     "and the plan keeps following its current version until the user agrees (plan_activate start with the new "
     "version; with Garmin writes on, also running this preview's commit token). course_id: the A race's course from get_courses (empty: none) adds "
     "race_pacing, per-segment paces at the goal time from the course's climbs. 'acwr' says whether the planned "
@@ -1038,10 +1041,31 @@ async def fetch_snapshot(client: Any, today: dt.date, race_date: dt.date, course
 
 # --- answers ---------------------------------------------------------------------------------------------------
 
+# the inputs only a plan with runs uses (shown_inputs)
+RUN_ONLY_INPUTS = ("run_days", "long_run_day", "quality_per_week", "max_long_km", "long_share", "easy_band_slowdown")
+
+
+def shown_inputs(echo: Any) -> Any:
+    """The answered inputs: the stored echo (hashed into content_hash, parsed back for a rebuild) without the run
+    inputs when the plan has no runs. Live test A17: a swim or bike plan answered run_days, long_run_day,
+    quality_per_week, max_long_km and long_share, which it never uses. The stored version keeps them."""
+    if not isinstance(echo, Mapping):
+        return echo
+    sport = str(echo.get("sport") or "run")
+    given = echo.get("plan_sports")
+    sports = [str(x) for x in given] if isinstance(given, list) and given else \
+        (["swim", "bike", "run"] if sport == "tri" else [sport])
+    if "run" in sports:
+        return dict(echo)
+    return {k: v for k, v in echo.items() if k not in RUN_ONLY_INPUTS}
+
+
 def _slim(plan: Mapping[str, Any]) -> Dict[str, Any]:
     """The plan answer without each session's step list (its "structure" text says the same) and without the
-    stored plan_basis (what a rebuild grows from)."""
+    stored plan_basis (what a rebuild grows from); its inputs as shown_inputs gives them."""
     out = {k: v for k, v in plan.items() if k != "basis"}
+    if "inputs" in out:
+        out["inputs"] = shown_inputs(out["inputs"])
     out["weeks"] = [{**w, "sessions": [{k: v for k, v in s.items() if k != "steps"} for s in w["sessions"]]}
                     for w in plan.get("weeks") or []]
     return out
@@ -1208,6 +1232,66 @@ def goal_feasibility(feas: Any, inputs: pe.PlanInputs) -> Any:
     return {**feas, "corrected_goal_s": None, "corrected_goal": None}
 
 
+# live test A4/B11: a stored edit carried into a rebuild that no longer applies
+CARRIED_REASON = "no longer fits the rebuilt plan"
+
+
+def _edit_last_day(o: pe.Override) -> Optional[dt.date]:
+    """The last day an edit names (its date, date_b, its key's date or its week's Sunday); None: none."""
+    days = [d for d in (o.date, o.date_b) if d is not None]
+    if o.week_start is not None:
+        days.append(o.week_start + dt.timedelta(days=6))
+    m = re.match(r"^(\d{8})-", o.key or "")
+    if m:
+        try:
+            days.append(dt.datetime.strptime(m.group(1), "%Y%m%d").date())
+        except ValueError:
+            pass
+    return max(days) if days else None
+
+
+def stored_edits(prior: Any, today: dt.date) -> Tuple[pe.Override, ...]:
+    """The applied edits of a stored version (its inputs' overrides) that still name a day after today: a
+    rebuild keeps the days up to today as stored, so an edit of those days has nothing left to change."""
+    import plan_review as pr
+
+    echo = prior.get("inputs") if isinstance(prior, Mapping) else None
+    if not isinstance(echo, Mapping):
+        return ()
+    try:
+        edits = pr.overrides_from_echo(echo.get("overrides"))
+    except (KeyError, ValueError, TypeError):
+        return ()
+    return tuple(o for o in edits if (_edit_last_day(o) or today + dt.timedelta(days=1)) > today)
+
+
+def _carried_answer(answer: Dict[str, Any], carried: Sequence[Mapping[str, Any]],
+                    dropped: Sequence[Mapping[str, Any]]) -> None:
+    """Marks the refused edits that were carried from the stored version (carried, reason CARRIED_REASON), warns
+    overrides_not_carried with their days, and answers the stored edits the call's overrides replaced
+    (overrides.dropped)."""
+    ov = answer.get("overrides")
+    if not isinstance(ov, dict):
+        return
+    lost = []
+    for r in ov.get("refused") or []:
+        if isinstance(r, dict) and r.get("edit") in carried:
+            r.update(carried=True, reason=CARRIED_REASON)
+            lost.append(r)
+    if lost:
+        days = sorted({str(r["edit"][k]) for r in lost for k in ("date", "date_b", "week_start")
+                       if r["edit"].get(k)} | {f"{str(r['edit']['key'])[:4]}-{str(r['edit']['key'])[4:6]}-"
+                                               f"{str(r['edit']['key'])[6:8]}" for r in lost
+                                               if re.match(r"^\d{8}-", str(r["edit"].get("key") or ""))})
+        answer.setdefault("warnings", []).append({
+            "id": "overrides_not_carried", "dates": days,
+            "detail": f"{len(lost)} of the {len(carried)} edits of the stored version {CARRIED_REASON} and "
+                      f"{'is' if len(lost) == 1 else 'are'} not in this version (overrides.refused, carried: "
+                      f"each with the rule it now breaks); the others are kept"})
+    if dropped:
+        ov["dropped"] = [dict(o) for o in dropped]
+
+
 def _without_overrides(echo: Mapping[str, Any]) -> Dict[str, Any]:
     """A plan's inputs echo without its overrides and the review's slower bands (no tool argument sets those):
     whether a call changes anything but its edits."""
@@ -1269,15 +1353,28 @@ class PlanService:
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
         prior = await asyncio.to_thread(self._prior, pid, profile) if pid is not None else None
+        # Live test A4/B11: a new version of a stored plan built from the call's inputs alone lost the edits the
+        # stored version had applied. With no overrides argument they are carried into the rebuild (the ones
+        # that no longer apply are refused with CARRIED_REASON); given overrides replace them (overrides.dropped).
+        carried: List[Dict[str, Any]] = []
+        dropped: List[Dict[str, Any]] = []
+        stored = stored_edits(prior, today)
+        if stored and not str(args.get("overrides") or "").strip():
+            inputs = dataclasses.replace(inputs, overrides=stored)
+            carried = [o.echo() for o in stored]
+        elif stored:
+            given = [o.echo() for o in inputs.overrides]
+            dropped = [o.echo() for o in stored if o.echo() not in given]
         try:
             plan = build_rebuilt(inputs, snap, prior)
             refused = plan["overrides"]["refused"]
             if refused:
                 # A refused edit is never stored: the version keeps only the edits that applied (its inputs and
-                # content_hash), and with none applied to a stored plan no new version is made.
+                # content_hash), and with none applied to a stored plan no new version is made (not when a
+                # carried edit is refused: the stored version holds it, the rebuilt plan cannot).
                 kept = tuple(plan["_check"]["ctx"].applied_overrides)
                 inputs = dataclasses.replace(inputs, overrides=kept)
-                if pid is not None and not kept:
+                if pid is not None and not kept and not any(r.get("edit") in carried for r in refused):
                     # only when the call changes nothing else: new B races, days or a goal in the same call
                     # still make a new version (app test 6.3)
                     same = await asyncio.to_thread(self._unchanged, pid, profile, refused, inputs)
@@ -1288,6 +1385,7 @@ class PlanService:
         except pe.PlanError as exc:
             return bad_input_text(str(exc))
         answer = pe.plan_answer(plan)
+        _carried_answer(answer, carried, dropped)
         answer["feasibility"] = goal_feasibility(answer.get("feasibility"), inputs)
         answer["basis"] = pe.plan_basis(plan)   # stored with the version for the next rebuild, never answered
         if prior is not None:
@@ -1450,8 +1548,9 @@ class PlanService:
             store = self._store()
             fp = store.account_fp(profile)
             body = {k: v for k, v in answer.items() if k not in ("window", "sources_failed")}
-            if isinstance(body.get("overrides"), dict):   # refused edits are answered, never stored
-                body["overrides"] = {**body["overrides"], "refused": []}
+            if isinstance(body.get("overrides"), dict):   # refused and dropped edits are answered, never stored
+                body["overrides"] = {k: v for k, v in body["overrides"].items() if k != "dropped"}
+                body["overrides"]["refused"] = []
             new_id, version, changed = store.save_preview(fp, pid, inputs.race_date, pe.RULES_VERSION,
                                                           inputs.echo(), body, answer["content_hash"], adopt=adopt)
             row = store.get_plan(fp, new_id) if not adopt else None

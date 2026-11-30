@@ -230,7 +230,7 @@ class OverridesRefused(OverrideBase):
             (pe.Override("move", key="20401105-run", date=start), "unknown_session"),
             (pe.Override("move", key="", date=start), "unknown_session"),
             (pe.Override("move", key=self.key(self.base["weeks"][-1], "race"), date=RACE - dt.timedelta(days=1)),
-             "unknown_session"),
+             "race_session"),   # live test A13: the race's own key is no unknown session
             (pe.Override("move", key=q, date=_day(self.sessions[lg]["date"]) - dt.timedelta(days=1)),
              "no_adjacent_hard"),
         ]
@@ -315,7 +315,7 @@ class OverridesRefused(OverrideBase):
             (pe.Override("rest"), "date_required"),
             (pe.Override("easy", key=e), "already_easy"),
             (pe.Override("easy", date=empty), "unknown_session"),
-            (pe.Override("easy", date=RACE), "unknown_session"),
+            (pe.Override("easy", date=RACE), "race_session"),
             (pe.Override("cap_km", key=e, km=self.sessions[e]["km"] + 0.2), "raises_load"),
             (pe.Override("cap_km", key=e, km=3.9), "easy_min_km"),
             (pe.Override("cap_km", key=e), "km_required"),
