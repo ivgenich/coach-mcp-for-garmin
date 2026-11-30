@@ -202,6 +202,10 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- A blocked date could move km to a free day through a quality slot (found by an extra property-test seed): when
+  the block moved a quality slot that rule 4 then turned into an easy run, that easy run kept its km on a day the
+  week without the block leaves free (7.0 km both ways, a fictional case). Rule 11's ceiling now caps every easy
+  run of a week with a blocked date, after rule 4. No golden changes.
 - A blocked day in a week whose long run is on the calendar made it a gap week (rule 3: no long run of the
   plan and a blocked run day), so the next long run got no +2 km step and the weeks after it planned shorter
   long runs (found by an extra property-test seed; 12.7 km, not 14.7, a fictional case). The calendar's long

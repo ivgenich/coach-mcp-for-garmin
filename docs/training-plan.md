@@ -1654,7 +1654,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
     could turn the verdict ambitious with nothing to say why: G2's `long_share_0.35` now names `long_run_km` and
     `peak_km`).
 11. Blocked dates get no run and their volume is not made up: the run a blocked date would have had is
-    dropped, and the other days keep their km. Overrides only move or reduce load, and never put a run after
+    dropped, and the other days keep their km: no easy run goes on a day the week without the blocked date
+    leaves free, also one a quality slot became (rule 4) when the block moved the slot. Overrides only move or
+    reduce load, and never put a run after
    the A race (`after_race`).
 
 The same inputs and the same Garmin numbers give the same plan, byte for byte (`content_hash`).

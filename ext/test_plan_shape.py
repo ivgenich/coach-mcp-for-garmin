@@ -321,6 +321,22 @@ class LongRunYields(unittest.TestCase):
         longs = [[s["km"] for s in w["sessions"] if s["role"] == "long"] for w in base["weeks"]]
         self.assertEqual(longs, [[s["km"] for s in w["sessions"] if s["role"] == "long"] for w in blocked["weeks"]])
 
+    def test_a_quality_slot_turned_easy_never_moves_km_to_a_free_day(self):
+        # extra Hypothesis seed after CI 1.2.0 r5-ci (fictional numbers): rule 4 turned the week's second quality
+        # session into a 7.0 km easy run on Friday; blocking Friday moved the slot to Saturday, a day the week
+        # without the block leaves free, and the easy run kept its 7.0 km (16.1 km both ways)
+        inputs = pe.PlanInputs(race_date=D(2027, 3, 1), race_distance="marathon", run_days=tuple(range(7)),
+                               rest_days=(), long_run_day=0, quality_per_week=2, max_long_km=24.0, long_share=0.5)
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 7 + (8317.0,), week_runs=(4,) * 8,
+                           longest_run_8w_m=9800.0, prediction_s=(("marathon", 13200), ("half", 6300)))
+        base = build(inputs, snap)
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2027, 2, 12),)), snap)
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+        old = {s["date"]: s["km"] for w in base["weeks"] for s in w["sessions"]}
+        for w in blocked["weeks"]:
+            for s in w["sessions"]:
+                self.assertLessEqual(s["km"] or 0.0, old.get(s["date"], 0.0) + 0.05, s["date"])
+
     def test_a_gap_week_never_frees_the_late_limit_of_a_later_week(self):
         # CI 1.2.0 r5-ci (the Hypothesis property's case, fictional numbers): the gap lowered the peak long run
         # (5.0 km, not 5.5), and rule 3's late limit, 0.80 x it, lowered the long run 7 days before the race to
