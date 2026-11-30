@@ -214,6 +214,45 @@ class SeveralCalendarLongs(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
 
+class CalendarLongIsSaid(unittest.TestCase):
+    """long_said and slot_unused (r5-shape) read calendar_long (r5-cal): a calendar session get_daily_status does
+    not call long but at least 0.8 x the week's long target stands in for the week's long session, and its week
+    has no long session of the plan's. Both checks exempted only a calendar session classified long or hard, so
+    such a week failed them though calendar_long said why (the synthetic fuzz: 724 plans of 4000 failed long_said
+    and 557 slot_unused, every one with a calendar)."""
+
+    def test_says_long_gone_reads_calendar_long_of_its_sport(self):
+        x = pe.calendar_long_warning("run", [pe.FixedSession(D(2027, 12, 16), "run", km=17.0)], 20000.0)
+        self.assertTrue(pe.says_long_gone(x, "run"))
+        self.assertFalse(pe.says_long_gone(x, "bike"))
+        ride = pe.calendar_long_warning("bike", [pe.FixedSession(D(2027, 12, 16), "bike", minutes=150.0)])
+        self.assertTrue(pe.says_long_gone(ride, "bike"))
+        self.assertFalse(pe.says_long_gone(ride, "swim"))
+
+    def test_a_run_plan_with_a_sized_calendar_long_run_passes_long_said(self):
+        free = run_plan()
+        w = next(w for w in free["weeks"] if w["kind"] == "normal" and w["long_km"])
+        wed = D.fromisoformat(w["start"]) + dt.timedelta(days=2)
+        plan = run_plan((pe.FixedSession(wed, "run", minutes=100.0, km=round(0.85 * w["long_km"], 1)),))
+        self.assertIsNone(week_of(plan, wed)["long_km"])
+        self.assertIn("long_said", plan["invariants"]["checked"])
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+    def test_a_multisport_plan_with_a_sized_calendar_long_run_passes_long_said_and_slot_unused(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40.0] * 8, [4.0] * 8, [0.0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 4, 11), race_distance="half", plan_sports=("run", "bike"))
+        free = pe.build_plan(inputs, snap, what_if_runs=False)
+        w = next(w for w in free["weeks"] if w["kind"] == "normal" and w["long_km"])
+        wed = D.fromisoformat(w["start"]) + dt.timedelta(days=2)
+        fixed = (pe.FixedSession(wed, "run", minutes=110.0, km=round(0.9 * w["long_km"], 1)),)
+        plan = pe.build_plan(inputs, dataclasses.replace(snap, fixed=fixed), what_if_runs=False)
+        self.assertFalse(any(s["role"] == "long" and s.get("sport", "run") == "run"
+                             for s in week_of(plan, wed)["sessions"]))
+        self.assertTrue(warned(plan, "calendar_long", wed))
+        self.assertTrue({"long_said", "slot_unused"} <= set(plan["invariants"]["checked"]))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+
 class MultiCalendar(unittest.TestCase):
     """A fictional runner who rides: a long calendar run and a hard calendar ride in one week."""
 

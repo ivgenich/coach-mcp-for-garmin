@@ -5305,9 +5305,10 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
 
 # the warnings that say why a normal or deload week of a sport has no long session (says_long_gone)
 LONG_GONE_WARNINGS: Dict[str, FrozenSet[str]] = {
-    "run": frozenset({"long_dropped", "long_run_dropped", "b_race_capped", "b_race_long_recovery", "long_run_acwr_cut"}),
-    "bike": frozenset({"long_dropped", "long_ride_dropped", "b_race_capped"}),
-    "swim": frozenset({"long_dropped", "long_swim_dropped", "volume_capped"}),
+    "run": frozenset({"long_dropped", "long_run_dropped", "b_race_capped", "b_race_long_recovery", "long_run_acwr_cut",
+                      "calendar_long"}),
+    "bike": frozenset({"long_dropped", "long_ride_dropped", "b_race_capped", "calendar_long"}),
+    "swim": frozenset({"long_dropped", "long_swim_dropped", "volume_capped", "calendar_long"}),
 }
 LONG_NOUN = {"run": "long run", "bike": "long ride", "swim": "long swim"}
 
@@ -5315,12 +5316,17 @@ LONG_NOUN = {"run": "long run", "bike": "long ride", "swim": "long swim"}
 def says_long_gone(x: Mapping[str, Any], sport: str) -> bool:
     """Warning x says why a week has no long `sport` session: the load cap's cut (acwr_cut), the sport's own ids
     (LONG_GONE_WARNINGS); a long_dropped only when it names the sport (a plan of several sports: "long bike
-    session"; a planner's own: "long run", "long ride"), a swim's volume_capped only for a week with no swim."""
+    session"; a planner's own: "long run", "long ride"), a swim's volume_capped only for a week with no swim, a
+    calendar_long of the sport (D-cal: a calendar session at least 0.8 x the week's long target, though
+    get_daily_status does not call it long, stands in for the week's long session; or the week's days for one are
+    within 2 days of another week's long calendar session)."""
     wid, detail = str(x.get("id")), str(x.get("detail"))
     if wid == "acwr_cut":
         return True
     if wid not in LONG_GONE_WARNINGS[sport]:
         return False
+    if wid == "calendar_long":
+        return f"long {CALENDAR_NOUN[sport]}" in detail
     if wid == "long_dropped":
         return f"long {sport} " in detail or LONG_NOUN[sport] in detail
     if wid == "volume_capped":
