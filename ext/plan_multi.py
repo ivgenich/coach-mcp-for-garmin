@@ -1393,8 +1393,8 @@ def b_long_capped(bp: BikePlan, day: dt.date, long_s: float) -> float:
     if limit is not None and long_s > limit + EPS_S:
         why = pb.b_long_reason_s(bp.ctx, day, weeks) or "around a B race"
         bp.ctx.warnings.append({"id": "b_race_capped", "dates": [day.isoformat()],
-                                "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min, {why} "
-                                          f"(rule 7); the minutes taken off are not made up"})
+                                "detail": f"the long ride is held at {pb.minutes(pb.floor_s(limit))} min, {why}; "
+                                          f"the minutes taken off are not made up"})
         return pb.floor_s(limit)
     return long_s
 

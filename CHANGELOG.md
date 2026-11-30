@@ -510,6 +510,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     day), like the base weeks it did not count. Such weeks are no longer counted, and the warning says in how
     many of its weeks the swims are too small for a threshold or interval set. G13 (12 -> 10 weeks, all 10 too
     small) and G16 (13 -> 8) change only in that warning.
+- From the owner's live test of the 1.2.0 release candidate (tools, overrides and texts):
+  - Warnings named internal design codes: `b_race_other_sport` said "(hard-day spacing, D5)" and a ride's
+    `b_race_capped` "(rule 7)". They now say it in plain words (a swim race shapes only the swims, a run, bike
+    or triathlon race the runs and rides). G16 changes only in that text.
 
 ## [1.1.3] - 2026-11-29
 

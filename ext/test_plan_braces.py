@@ -175,8 +175,8 @@ class BRacesPerSport(unittest.TestCase):
         full = g9(b_races=(pe.BRace(D(2028, 2, 6), "tri_full"),))
         texts = {d: w["detail"] for w in full["warnings"] if w["id"] == "b_race_capped" for d in w["dates"]}
         self.assertEqual(texts["2028-01-29"], "the long ride is held at 220 min, 8 days before the full-distance "
-                                              "triathlon B race on 2028-02-06 (rule 7); the minutes taken off are "
-                                              "not made up")
+                                              "triathlon B race on 2028-02-06; the minutes taken off are not made "
+                                              "up")
         self.assertIn("the first long ride after the full-distance triathlon B race on 2028-02-06", texts["2028-02-19"])
         self.assertEqual(texts["2028-02-03"], "easy rides around the full-distance triathlon B race on 2028-02-06 "
                                               "are at most 60 min")

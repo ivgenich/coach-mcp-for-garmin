@@ -1059,9 +1059,10 @@ def b_windows(inputs: PlanInputs, first: dt.date, rules: Mapping[str, Any]) -> T
             continue
         if not any(b_race_blocks(b.kind, sport) for sport in inputs.sports):   # v4 (step E): D5
             warnings.append({"id": "b_race_other_sport", "dates": [b.date.isoformat()],
-                             "detail": f"a {b.kind} B race does not change the {'/'.join(inputs.sports)} sessions "
-                                       f"(hard-day spacing, D5): not planned around; block its date "
-                                       f"(blocked_dates) to keep that day free"})
+                             "detail": f"a {B_KIND_TEXT.get(b.kind, b.kind)} B race does not change the "
+                                       f"{'/'.join(inputs.sports)} sessions: a swim race shapes only the swims, a "
+                                       f"run, bike or triathlon race the runs and rides; it is not planned around, "
+                                       f"so block its date (blocked_dates) to keep that day free"})
             continue
         mini_days = (rules.get("b_race_v4") or {}).get("mini_taper_days", {}).get(b.kind, rules["b_mini_taper_days"])
         mini = tuple(b.date - dt.timedelta(days=i) for i in range(int(mini_days), 0, -1))
