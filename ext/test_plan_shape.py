@@ -321,6 +321,20 @@ class LongRunYields(unittest.TestCase):
         longs = [[s["km"] for s in w["sessions"] if s["role"] == "long"] for w in base["weeks"]]
         self.assertEqual(longs, [[s["km"] for s in w["sessions"] if s["role"] == "long"] for w in blocked["weeks"]])
 
+    def test_a_calendar_long_run_on_a_blocked_day_leaves_a_gap(self):
+        # test_properties_plan_engine's gap property after the change above (fictional numbers): a travel week,
+        # every day blocked, with the calendar's long run on its blocked Monday, is still rule 3's gap
+        from test_plan_engine import long_step_problems
+        inputs = pe.PlanInputs(race_date=D(2027, 2, 1), race_distance="marathon", run_days=tuple(range(7)),
+                               rest_days=(), long_run_day=0, quality_per_week=0, max_long_km=24.0, long_share=0.5,
+                               blocked_dates=tuple(D(2027, 1, 4) + dt.timedelta(days=i) for i in range(7)))
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 8, week_runs=(4,) * 8,
+                           longest_run_8w_m=5000.0, prediction_s=(("marathon", 13200), ("half", 6300)),
+                           fixed=(pe.FixedSession(D(2027, 1, 4), "run", False, True, None),))
+        plan = build(inputs, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(long_step_problems(pe.plan_answer(plan)), [])
+
     def test_a_quality_slot_turned_easy_never_moves_km_to_a_free_day(self):
         # extra Hypothesis seed after CI 1.2.0 r5-ci (fictional numbers): rule 4 turned the week's second quality
         # session into a 7.0 km easy run on Friday; blocking Friday moved the slot to Saturday, a day the week

@@ -209,7 +209,8 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 - A blocked day in a week whose long run is on the calendar made it a gap week (rule 3: no long run of the
   plan and a blocked run day), so the next long run got no +2 km step and the weeks after it planned shorter
   long runs (found by an extra property-test seed; 12.7 km, not 14.7, a fictional case). The calendar's long
-  run is that week's long run, so the week is no gap. No golden changes.
+  run is that week's long run, so the week is no gap, unless that run's own day is blocked. No golden
+  changes.
 - A blocked date could raise a week with a long run on the calendar (found by an extra property-test seed): the
   calendar's long run stood in for the week's long-run target after rule 3's gap had lowered it, so the easy
   runs took what the gap took (5.4 km against 5.2 km without the block, a fictional case). The share the
