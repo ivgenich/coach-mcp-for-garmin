@@ -21,6 +21,8 @@ import re
 import unittest
 
 import plan_engine as pe
+import plan_multi as pm
+import plan_tools as pt
 from test_plan_bike import GOLDEN as BIKE
 from test_plan_engine import GOLDEN
 from test_plan_multi import GOLDEN as MULTI
@@ -116,28 +118,48 @@ class WarningsNameEveryDate(unittest.TestCase):
         self.assertGreater(seen, 0)   # a warning over more than 5 weeks was checked
 
     def test_the_load_cap_floor_lists_every_day_it_holds(self):
-        plan = pe.build_plan(MULTI["G14"]["inputs"], MULTI["G14"]["snapshot"], what_if_runs=False)
-        floor = next(w for w in plan["warnings"] if w["id"] == "acwr_floor")
-        held = next(h for h in plan["invariants"]["held"] if h["id"] == "acwr_cap")
-        self.assertEqual(len(floor["dates"]), held["days"])
+        # a fictional 70.3 triathlete whose last two weeks were small: the first weeks stay over the cap with
+        # nothing left to cut on more than 5 days (G14 holds one day since a triathlon's targets ramp)
+        snap = pm.sample_snapshot(TODAY, [50] * 6 + [15, 15], [7] * 6 + [2, 2], [4000] * 6 + [1000, 1000])
+        inputs = pt.plan_inputs(TODAY, "2028-06-04", sport="tri", tri_preset="70.3")
+        for plan in (pe.build_plan(MULTI["G14"]["inputs"], MULTI["G14"]["snapshot"], what_if_runs=False),
+                     pe.build_plan(inputs, snap, what_if_runs=False)):
+            floor = next(w for w in plan["warnings"] if w["id"] == "acwr_floor")
+            held = next(h for h in plan["invariants"]["held"] if h["id"] == "acwr_cap")
+            self.assertEqual(len(floor["dates"]), held["days"])
         self.assertGreater(held["days"], 5)
+
+    def test_a_triathlons_own_counting_warnings_list_every_week(self):
+        # long_ride_shortened and quality_not_kept (the owner's live test, triathlons) count weeks too
+        snap = pm.sample_snapshot(TODAY, [40, 42, 38, 44, 40, 43, 41, 42], [4.0] * 8, [1800] * 8, swim_pace_s=200.0)
+        inputs = pt.plan_inputs(TODAY, "2028-03-12", sport="tri", tri_preset="sprint", swim_quality="1",
+                                swim_days="tue,wed,thu,sat,sun")
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        said = {w["id"]: w for w in plan["warnings"] if w["id"] in ("long_ride_shortened", "quality_not_kept")}
+        self.assertEqual(set(said), {"long_ride_shortened", "quality_not_kept"})
+        cut = said["long_ride_shortened"]
+        self.assertEqual(len(cut["dates"]), int(cut["detail"].split(" ", 1)[0]))
+        kept = said["quality_not_kept"]
+        self.assertEqual(len(kept["dates"]), int(re.search(r"but (\d+) of", kept["detail"]).group(1)))
+        self.assertGreater(len(cut["dates"]) + len(kept["dates"]), 10)
 
 
 class SportMovesNameTheirRule(unittest.TestCase):
     """A triathlon (G16), week 3: Tue 14 Dec long swim and easy ride, Wed 15 strides run and sweet-spot ride, Thu 16
-    easy run and easy swim, Sat 18 long ride and technique swim, Sun 19 long run; swim days Tue, Thu, Sat, Sun."""
+    and Fri 17 easy runs, Sat 18 long ride and technique swim, Sun 19 long run; week 6: Wed 5 Jan easy run and easy
+    ride, Thu 6 threshold run and technique swim; swim days Tue, Thu, Sat, Sun."""
 
     def refused(self, *overrides):
         plan = _with(MULTI["G16"], *overrides)
         return [(r["rule"], r["value"]) for r in plan["overrides"]["refused"]]
 
     def test_a_swim_day_holding_the_plans_own_swim_is_one_swim_a_day(self):
-        self.assertEqual(self.refused(pe.Override(kind="move", key="20271214-swim", date=D(2027, 12, 16))),
-                         [("one_session_per_sport_per_day", "2027-12-16")])
+        self.assertEqual(self.refused(pe.Override(kind="move", key="20271214-swim", date=D(2027, 12, 18))),
+                         [("one_session_per_sport_per_day", "2027-12-18")])
 
     def test_a_ride_day_with_two_sessions_says_so(self):
-        self.assertEqual(self.refused(pe.Override(kind="move", key="20271215-bike", date=D(2027, 12, 16))),
-                         [("max_sessions_per_day", "2027-12-16: 3 sessions")])
+        self.assertEqual(self.refused(pe.Override(kind="move", key="20280105-bike", date=D(2028, 1, 6))),
+                         [("max_sessions_per_day", "2028-01-06: 3 sessions")])
 
     def test_a_day_that_is_no_swim_day_stays_not_a_swim_day(self):
         self.assertEqual(self.refused(pe.Override(kind="move", key="20271214-swim", date=D(2027, 12, 15))),

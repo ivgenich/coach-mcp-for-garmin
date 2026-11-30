@@ -623,8 +623,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     B races cannot be edited", in run, bike, swim and multisport plans.
   - A warning's `dates` stopped at 5 while its text counted more weeks or days (`quality_reduced` "16 week(s)",
     `long_dropped`, `long_day_moved`, `long_run_before_ride`, `brick_run_quality`, `acwr_high` "on N days", the
-    load cap's `acwr_floor` and `long_run_acwr_cut`): every warning now lists every week or day it counts. G5
-    (its `acwr_floor` text named 7 days, its dates 5), G13, G14, G15 and G16 change only in those dates.
+    load cap's `acwr_floor` and `long_run_acwr_cut`; the triathlon fixes' new `long_ride_shortened` and
+    `quality_not_kept` too): every warning now lists every week or day it counts. G5 (its `acwr_floor` text named
+    7 days, its dates 5), G13, G14, G15 and G16 change only in those dates (G13's `long_ride_shortened` lists its
+    10 weeks).
   - A 70.3's long swim moved to Thursday, a default swim day holding the plan's easy swim and a threshold run,
     was refused as `not_a_swim_day` ("a swim day that is not a rest day, a blocked date, ..."): the swim's day
     check folded in the other sports' sessions and the layout's free days. A ride or swim move now says

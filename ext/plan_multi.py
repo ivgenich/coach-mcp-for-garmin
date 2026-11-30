@@ -1272,7 +1272,7 @@ def _say_floor_cut(bp: BikePlan) -> None:
                      f"{float(MULTI_RULES['tri_long_ride_of_leg']):g} x that ({pb.minutes(bp.tri_need_s)} min)")
     if "quality" in why:
         parts.append("the week's quality ride keeps the rest of its ride time")
-    bp.ctx.warnings.append({"id": "long_ride_shortened", "dates": [d.isoformat() for d in days[:5]], "detail": (
+    bp.ctx.warnings.append({"id": "long_ride_shortened", "dates": [d.isoformat() for d in days], "detail": (
         f"{len(days)} week(s) plan the long ride under your longest ride of the last "
         f"{pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} min): " + "; ".join(parts))})
 
@@ -3834,7 +3834,7 @@ def quality_not_kept(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequenc
         if not weeks:
             continue
         n = int(mp.layout.quality.get(sport, 0))
-        out.append({"id": "quality_not_kept", "dates": weeks[:5], "detail": (
+        out.append({"id": "quality_not_kept", "dates": weeks, "detail": (
             f"{QUALITY_FIELDS[sport]} {n} was given, but {len(weeks)} of {normal} normal weeks plan fewer "
             f"{QUALITY_NOUN[sport]}: the week is too small for the session (the {sport} warnings of those weeks "
             f"say which)" + ("; no normal week keeps it" if len(weeks) == normal else ""))})

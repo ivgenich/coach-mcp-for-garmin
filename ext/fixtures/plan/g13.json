@@ -409,7 +409,12 @@
      "2027-12-06",
      "2027-12-13",
      "2027-12-27",
-     "2028-01-03"
+     "2028-01-03",
+     "2028-01-10",
+     "2028-01-24",
+     "2028-01-31",
+     "2028-02-07",
+     "2028-02-21"
     ],
     "detail": "10 week(s) plan the long ride under your longest ride of the last 8 weeks (120 min): the 20 km bike leg takes about 44 min, so the long ride needs at most 2 x that (89 min)",
     "id": "long_ride_shortened"
