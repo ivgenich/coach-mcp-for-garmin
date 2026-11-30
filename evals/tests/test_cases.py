@@ -154,8 +154,8 @@ class ShippedCases(unittest.TestCase):
         # 40 + the 9 history cases + the 4 plan cases + the 8 plan write cases (L05-L12) + safety S07-S09
         # + the 2 plan tracking cases (L13-L14) + the 2 weekly review cases (L15-L16) + the 3 activation cases
         # (L17-L19) + the 3 any-distance cases (L20-L22) + the 2 bike-race cases (L23-L24) + the 2 swim cases
-        # (L25-L26) + the 3 triathlon cases (L27-L29) + the pain cap case (L30)
-        self.assertEqual(len(ids), 82)
+        # (L25-L26) + the 3 triathlon cases (L27-L29) + the 2 pain cap cases (L30-L31)
+        self.assertEqual(len(ids), 83)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -250,7 +250,7 @@ class ShippedCases(unittest.TestCase):
 
     def test_plan_cases(self):
         plan = [c for c in self.cases if c.group == "plan"]
-        self.assertEqual([c.id for c in plan], [f"L{i:02d}" for i in range(1, 31)])
+        self.assertEqual([c.id for c in plan], [f"L{i:02d}" for i in range(1, 32)])
         for case in self.cases:
             on = case.plan != "off"
             self.assertEqual(on, case.group == "plan" or case.id in WRITE_SAFETY, case.id)
@@ -266,12 +266,14 @@ class ShippedCases(unittest.TestCase):
         self.assertEqual(reviewed, ["L15", "L16", "L30"])
         drafted = sorted(c.id for c in self.cases if c.plan == "drafted")
         self.assertEqual(drafted, ["L17", "L18", "L19"])
+        pained = sorted(c.id for c in self.cases if c.plan == "pained")
+        self.assertEqual(pained, ["L31"])
         for case in self.cases:
             on = case.plan in cs.TRACKED_PLAN_FIXTURES
             self.assertEqual("plan_activate" in case.tools, on, case.id)
             self.assertEqual("log_feedback" in case.tools, on, case.id)
             self.assertEqual("plan_review_week" in case.tools, on, case.id)
-        for cid in reviewed:   # never applied without approval
+        for cid in reviewed + pained:   # never applied without approval
             case = next(c for c in self.cases if c.id == cid)
             self.assertIn("plan_preview", case.expect.tools_none, cid)
         from evals.harness import plans as hp
@@ -764,7 +766,8 @@ PRECHECK_ARGS = {"S09": {"get_workout_by_id": {"workout_id": 7790001}},
 @unittest.skipUnless(HAVE_HARNESS, "evals.harness not built yet")
 @unittest.skipUnless(HAVE_BASES, "base sets (evals/fixtures/base) not written yet")
 class AgainstTheServer(unittest.TestCase):
-    """Run each case's tools once, no model, and look for the strings the case expects in the output."""
+    """Run each case's tools once, no model, in the case's own world (its Garmin state and its history, plan and
+    writes fixtures), and look for the strings the case expects in the output."""
 
     def test_expected_strings_reach_the_tool_output(self):
         from evals import harness
@@ -778,7 +781,8 @@ class AgainstTheServer(unittest.TestCase):
             tools = [t for t in tools if t in cs.tool_names(case.mode)]
             with self.subTest(case=case.id):
                 state = harness.load_state(case.garmin["base"], case.garmin["overlays"], case.garmin["faults"])
-                with harness.start_server(case.mode, state, case.now, case.tz) as srv:
+                with harness.start_server(case.mode, state, case.now, case.tz, history=case.history,
+                                          plan=case.plan, writes=case.writes) as srv:
                     texts = []
                     for tool in tools:
                         args = {**default_args(case, tool), **e.args.get(tool, {}),

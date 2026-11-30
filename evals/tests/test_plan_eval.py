@@ -281,6 +281,34 @@ class LiveCaseFixtures(unittest.TestCase):
                                                                      accepted["changes"]["refused"]]),
                              sorted(c["change_id"] for c in last["changes"]))
 
+    def test_pained_caps_the_daily_recommendation(self):
+        """L31: sharp pain 3 after yesterday's long run and a threshold run left today: the pain cap turns the
+        table's no_planned_workout into zone2_or_shorten (capped true), the flags and level stay those of the
+        tracked fixture (the same world without the pain), and the tool output holds every phrase L31's
+        tool_output_has names. Nothing is written to Garmin."""
+        l31 = next(c for c in cs.load_cases() if c.id == "L31")
+        with self.start(plan="pained") as srv:
+            out = srv.call("get_daily_status", {})
+            status = _json(out)
+            self.assertEqual(status["plan"]["role"], "threshold")
+            self.assertEqual(status["recommendation"], "zone2_or_shorten")
+            pain = status["pain_cap"]
+            self.assertEqual({k: pain[k] for k in ("workout_key", "date", "role", "pain", "pain_location", "sharp",
+                                                   "threshold", "capped", "recommendation_uncapped")},
+                             {"workout_key": "20300220-run", "date": "2026-11-22", "role": "long", "pain": 3,
+                              "pain_location": "achilles", "sharp": True, "threshold": 4, "capped": True,
+                              "recommendation_uncapped": "no_planned_workout"})
+            self.assertIn("physiotherapist or doctor", pain["advice_en"])
+            for phrase in l31.expect.tool_output_has:
+                self.assertIn(phrase, out.text)
+            garmin = {c["method"] for c in srv.calls}
+            self.assertFalse({"upload_workout", "schedule_workout", "delete_workout"} & garmin)
+        with self.start(plan="tracked") as srv:   # the same world without the pain: the table's code, no cap
+            plain = _json(srv.call("get_daily_status", {}))
+            self.assertEqual(plain["recommendation"], "no_planned_workout")
+            self.assertNotIn("pain_cap", plain)
+            self.assertEqual((plain["level"], plain["flags"]), (status["level"], status["flags"]))
+
 
 class WorldAccount(unittest.TestCase):
     def test_the_harness_profile_id_is_the_worlds(self):
