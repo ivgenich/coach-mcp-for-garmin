@@ -130,6 +130,41 @@ class QualityResolvedAndWhatIfChecks(unittest.TestCase):
                                                           "checks_passed": ["swim.peak_m"]})
 
 
+class CorrectedGoalIsTheFastestThatPasses(unittest.TestCase):
+    """App test 8g (D-goal): a 10K's corrected goal was Garmin's prediction rounded up, while feasibility called a
+    goal 30 s faster feasible: it was no fastest goal in reach. It is the fastest goal that passes every goal check,
+    up to the whole minute; a goal out of reach races at it."""
+
+    def snap(self):
+        return dataclasses.replace(pm.sample_snapshot(TODAY, [40, 42, 38, 44, 41, 43, 40, 44], [0] * 8, [0] * 8,
+                                                      lt_pace_s=240.0),
+                                   prediction_s=(("10k", 47 * 60),))
+
+    def plan(self, goal):
+        return pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="10k", goal_time_s=goal),
+                             self.snap(), what_if_runs=False)
+
+    def goal_checks(self, plan):
+        return {c["id"]: c["ok"] for c in plan["feasibility"]["checks"] if c["id"].startswith("goal")}
+
+    def test_the_corrected_goal_passes_and_a_minute_faster_does_not(self):
+        out = self.plan(36 * 60)
+        corrected = out["feasibility"]["corrected_goal_s"]
+        self.assertEqual(corrected, 46 * 60)   # 3% under 0:47:00 is 0:45:35, up to the whole minute
+        self.assertFalse(all(self.goal_checks(out).values()))
+        self.assertTrue(all(self.goal_checks(self.plan(corrected)).values()))
+        self.assertFalse(all(self.goal_checks(self.plan(corrected - 60)).values()))
+        self.assertTrue(all(self.goal_checks(self.plan(46 * 60 + 30)).values()))
+        self.assertEqual(out["race"]["race_pace"], pe.pace_text(10000.0 / corrected))
+        text = next(w["detail"] for w in out["warnings"] if w["id"] == "goal_beyond_feasible")
+        self.assertIn("10K race-pace steps use the corrected goal 0:46:00 (4:36/km)", text)
+
+    def test_a_plan_without_a_goal_still_paces_from_the_prediction(self):
+        out = self.plan(None)
+        self.assertEqual(out["feasibility"]["corrected_goal_s"], 47 * 60)
+        self.assertEqual(out["race"]["race_pace"], pe.pace_text(10000.0 / (47 * 60)))
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

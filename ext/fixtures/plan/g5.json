@@ -144,8 +144,8 @@
      "value": 0.845
     }
    ],
-   "corrected_goal": "3:25:00",
-   "corrected_goal_s": 12300,
+   "corrected_goal": "3:21:00",
+   "corrected_goal_s": 12060,
    "missing": [
     "goal_vs_prediction"
    ],

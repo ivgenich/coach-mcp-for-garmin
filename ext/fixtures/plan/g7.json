@@ -141,8 +141,8 @@
      "value": 2.5
     }
    ],
-   "corrected_goal": "0:48:00",
-   "corrected_goal_s": 2880,
+   "corrected_goal": "0:46:00",
+   "corrected_goal_s": 2760,
    "missing": [],
    "verdict": "feasible"
   },

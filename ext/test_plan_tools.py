@@ -180,12 +180,13 @@ class Assess(Base):
         self.assertNotIn("IGNORE ME", json.dumps(out))
 
     def test_a_corrected_goal_only_for_a_goal_out_of_reach(self):
-        # app test: a slower "corrected goal" came back with no goal given. Garmin's prediction here is 3:57:00
-        for goal, corrected in (("", None), ("4:30:00", None), ("3:15:00", "3:57:00")):
+        # app test: a slower "corrected goal" came back with no goal given. Garmin's prediction here is 3:57:00:
+        # the corrected goal is 3% under it, up to the whole minute (app test 8g: the fastest goal that passes)
+        for goal, corrected in (("", None), ("4:30:00", None), ("3:15:00", "3:50:00")):
             with self.subTest(goal=goal):
                 feas = json.loads(self.assess(goal_time=goal))["feasibility"]
                 self.assertEqual(feas["corrected_goal"], corrected)
-                self.assertEqual(feas["corrected_goal_s"], 14220 if corrected else None)
+                self.assertEqual(feas["corrected_goal_s"], 13800 if corrected else None)
         self.assertIsNone(json.loads(self.preview(goal_time=""))["feasibility"]["corrected_goal"])
 
     def test_activity_query_covers_eight_full_weeks(self):

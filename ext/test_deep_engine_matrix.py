@@ -313,8 +313,10 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
     if lt and a["race"]["marathon_pace"]:
         m, s_ = a["race"]["marathon_pace"].split(":")
         speed = 1000.0 / (int(m) * 60 + int(s_))
-        # 1.2.0 live test A6: a goal out of reach (a fail-level goal check) is paced as no goal
-        planned = inputs if not _goal_out_of_reach(inputs, snap) else dataclasses.replace(inputs, goal_time_s=None)
+        # 1.2.0 live test A6: a goal out of reach (a fail-level goal check) is paced at the corrected goal: the
+        # fastest goal that passes every goal check, up to the whole minute (app test 8g; before, as no goal)
+        planned = inputs if not _goal_out_of_reach(inputs, snap) else dataclasses.replace(
+            inputs, goal_time_s=_corrected_goal(inputs, snap))
         accept = _accepted_speed(planned, snap)
         s_lo, s_hi = (0.85, 1.02) if inputs.race_distance == "half" else (0.85, 0.96)
         floor = s_lo * lt if accept is None else min(s_lo * lt, accept)
@@ -400,6 +402,15 @@ def _accepted_speed(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Optional[float]
         return min(limits) if limits else None
     times = ([float(pred)] if pred else []) + ([dist / ((0.97 if half else 0.93) * lt)] if lt else [])
     return dist / (math.ceil(max(times) / 60.0) * 60) if times else None
+
+
+def _corrected_goal(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Optional[int]:
+    """The corrected goal of a plan with a goal, from the documented numbers: the race at the fastest pace
+    feasibility accepts (_accepted_speed), up to the whole minute; None when that is unknown."""
+    accept = _accepted_speed(inputs, snap)
+    if not inputs.goal_time_s or accept is None:
+        return None
+    return int(math.ceil((21097.5 if inputs.race_distance == "half" else 42195.0) / accept / 60.0 - 1e-9) * 60)
 
 
 def _times(s: Dict[str, Any], by_time: bool,

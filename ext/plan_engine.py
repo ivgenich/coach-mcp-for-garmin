@@ -2446,9 +2446,10 @@ def anchored_bands(lt: Optional[MetersPerSecond], snap: Snapshot, rules: Mapping
     return out
 
 
-def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[int]:
-    """Feasibility's corrected goal: the slower of Garmin's prediction and the distance at corrected_of_lt x
-    the LT speed, up to the whole minute. None without either."""
+def realistic_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[int]:
+    """The race time a plan without a goal paces its race from: the slower of Garmin's prediction and the
+    distance at corrected_of_lt x the LT speed, up to the whole minute (the easy and long bands' marathon
+    estimate too). None without either."""
     f = rules["feasibility"][inputs.rules_distance]
     dist = inputs.race_m
     pred = race_prediction(inputs, snap)
@@ -2456,6 +2457,19 @@ def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any
     if snap.lt_speed_mps is not None:
         options.append(dist / (float(f["corrected_of_lt"]) * snap.lt_speed_mps))
     return int(math.ceil(max(options) / 60.0) * 60) if options else None
+
+
+def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[int]:
+    """Feasibility's corrected goal. With a goal: the fastest goal that passes every goal check (accepted_speed:
+    goal_vs_threshold and goal_vs_prediction, so goal_unrealistic too), up to the whole minute, so never faster
+    than the checks allow; an out-of-reach goal races at it (marathon_pace). App test 8g: it was the prediction
+    (or the 0.93 x LT time) rounded up, slower than goals feasibility called feasible (a 10K corrected to its
+    prediction beside an accepted goal 30 s faster). Without a goal: realistic_goal_s. None when neither is known."""
+    if inputs.goal_time_s:
+        v = accepted_speed(inputs, snap, rules)
+        if v:
+            return int(math.ceil(float(inputs.race_m) / v / 60.0 - 1e-9) * 60)
+    return realistic_goal_s(inputs, snap, rules)
 
 
 def corrected_source(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any], corrected: int) -> str:
@@ -2479,7 +2493,7 @@ def accepted_speed(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any])
     goal_vs_threshold nor goal_vs_prediction; without one: the corrected goal's pace. None when unknown."""
     dist = float(inputs.race_m)
     if not inputs.goal_time_s:
-        corrected = corrected_goal_s(inputs, snap, rules)
+        corrected = realistic_goal_s(inputs, snap, rules)
         return dist / corrected if corrected else None
     f = rules["feasibility"]
     limits = []
@@ -2614,9 +2628,9 @@ def context(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Con
     fixed: Dict[dt.date, List[FixedSession]] = {}
     for f in snap.fixed:
         fixed.setdefault(f.date, []).append(f)
-    corrected = corrected_goal_s(inputs, snap, rules)
+    realistic = realistic_goal_s(inputs, snap, rules)
     paces = Paces(snap.lt_speed_mps, mp, rules, anchored=anchored_bands(snap.lt_speed_mps, snap, rules, warnings),
-                  mp_estimate=float(inputs.race_m) / corrected if corrected else None)
+                  mp_estimate=float(inputs.race_m) / realistic if realistic else None)
     paces.mp_label = mp_label(inputs)
     report_out_of_limits(paces, warnings, missing)
     long_wd = long_run_weekday(inputs)

@@ -154,10 +154,10 @@ class TextNits(unittest.TestCase):
         snap = _snap(TODAY, (40, 42, 38, 44, 41, 43, 40, 44), 14.0, lt=4.2, predictions=(("5k", 20 * 60 + 15),))
         plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 2, 13), race_distance="5k", goal_time_s=17 * 60),
                              snap, what_if_runs=False)
-        self.assertEqual(plan["feasibility"]["corrected_goal"], "0:21:00")
+        self.assertEqual(plan["feasibility"]["corrected_goal"], "0:20:00")   # app test 8g: 0:21:00 before
         text = next(w["detail"] for w in plan["warnings"] if w["id"] == "goal_beyond_feasible")
         self.assertEqual(text, "goal pace 3:24/km is out of reach (a goal check fails): 5K race-pace steps use the "
-                               "corrected goal 0:21:00 (4:12/km)")
+                               "corrected goal 0:20:00 (4:00/km)")
 
     def test_overrides_not_carried_agrees_in_number(self):
         carried = [{"kind": "rest", "date": "2028-01-0%d" % d} for d in (3, 4, 5)]

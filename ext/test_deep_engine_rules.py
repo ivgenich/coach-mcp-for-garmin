@@ -585,10 +585,17 @@ class Feasibility(unittest.TestCase):
         self.assertFalse(self.check(h, "goal_vs_threshold")["ok"])
 
     def test_corrected_goal(self):
+        # with a goal: the fastest goal that passes every goal check (3% under the prediction, at most 0.95 x
+        # LT), up to the whole minute (app test 8g: it was the slower of the prediction and 0.93 x LT)
         f = self.feas(goal=12600, pred=13000, lt=3.7)
-        by_lt = 42195 / (0.93 * 3.7)
-        self.assertEqual(f["corrected_goal_s"], int(math.ceil(max(13000, by_lt) / 60) * 60))
+        fastest = max(13000 * 0.97, 42195 / (0.95 * 3.7))
+        self.assertEqual(f["corrected_goal_s"], int(math.ceil(fastest / 60) * 60))
         self.assertEqual(f["corrected_goal"], pe.hms(f["corrected_goal_s"]))
+        self.assertEqual(self.feas(goal=f["corrected_goal_s"], pred=13000, lt=3.7)["verdict"], "feasible")
+        self.assertNotEqual(self.feas(goal=f["corrected_goal_s"] - 60, pred=13000, lt=3.7)["verdict"], "feasible")
+        # without a goal: the slower of the prediction and 0.93 x LT, up to the whole minute
+        self.assertEqual(self.feas(pred=13000, lt=3.7)["corrected_goal_s"],
+                         int(math.ceil(max(13000, 42195 / (0.93 * 3.7)) / 60) * 60))
         self.assertEqual(self.feas(pred=12001)["corrected_goal_s"], 12060)
         self.assertEqual(self.feas(pred=12000)["corrected_goal_s"], 12000)
         self.assertEqual(self.feas(dist="half", lt=4.0)["corrected_goal_s"],

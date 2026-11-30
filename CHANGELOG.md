@@ -966,6 +966,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     (G1, G2, G3, G4, G6, G7 and G8 name checks: the goal and long-share variants whose verdict is worse), and
     G13-G16 `quality_resolved`. A `swim_quality_2` variant is still left out when its plan is the base plan
     again, as documented.
+  - A run goal's corrected goal was the time a plan without a goal paces from (Garmin's prediction, or the LT
+    time when slower, rounded up), slower than goals feasibility called feasible: a 10K corrected to its
+    prediction while a goal 30 s faster passed. It is now the fastest goal that passes every goal check, up to
+    the whole minute (never faster than the checks allow); a goal out of reach races at it. A plan without a
+    goal still paces from the realistic time, and the easy and long bands keep their anchor. G1, G3, G5, G7 and
+    G8 change `feasibility.corrected_goal_s` (their goals pass, so plan_preview answers it as null); no session
+    changes.
 
 ### Security
 

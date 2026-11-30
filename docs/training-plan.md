@@ -157,7 +157,7 @@ and the half. A race distance's own values replace the general ones in every rul
 | Quality: taper week | short intervals + short threshold | short threshold + short intervals | short marathon pace | as the half |
 | Quality: race week | short intervals | short threshold | strides | strides |
 | Feasibility: weeks, km0, peak km, longest long run | 4, 10, 20, 8 km | 5, 12, 25, 12 km | 6, 15, 30, 16 km | 8, 25, 50, 28 km |
-| Feasibility: goal at most (x LT speed); corrected goal at (x LT speed) | 1.10; 1.04 | 1.05; 1.00 | 1.02; 0.97 | 0.95; 0.93 |
+| Feasibility: goal at most (x LT speed); a plan without a goal paces at most at (x LT speed) | 1.10; 1.04 | 1.05; 1.00 | 1.02; 0.97 | 0.95; 0.93 |
 | Goal time accepted | 0:10:00-1:30:00 | 0:20:00-3:00:00 | 1:00:00-8:00:00 | 1:00:00-8:00:00 |
 | `max_long_km` input | 6-32 | 8-32 | 10-32 | 10-32 |
 
@@ -1282,8 +1282,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    band dropped without them).
    - Garmin's marathon prediction (or the half's, converted by Riegel's formula) anchors the easy and long
      bands, because a Garmin LT that reads fast puts 0.70-0.80 x LT close to marathon pace: easy 0.82-0.90
-     and long 0.82-0.92 x the speed of the marathon's corrected goal (the prediction, or the 0.93 x LT time
-     when that is slower, as feasibility's). Without those predictions the LT multiples stay. Whenever there
+     and long 0.82-0.92 x the speed of the marathon's realistic time (the prediction, or the 0.93 x LT time
+     when that is slower, as a plan without a goal paces). Without those predictions the LT multiples stay. Whenever there
      is a marathon pace (the MP sessions'), the easy band's fast end is at least 30 s/km slower than it and
      the long band's at least 20 s/km (the slow end scales alike); `bands_match_roles` checks both.
    - Garmin's 5K and 10K race predictions anchor the harder bands when there is one (a missing one is
@@ -1306,11 +1306,13 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      labelled (`goal pace 4:48/km is faster than 4:51/km (0:48:30), the fastest goal feasibility passes without
      calling it ambitious; 10K race-pace steps keep the goal pace`; before the owner's second live test it put
      the corrected goal, a different number, beside that pace unlabelled). Without a
-     goal, or with a goal out of reach (it fails `goal_vs_threshold` or `goal_unrealistic`, verdict
-     `unrealistic`): the pace of feasibility's `corrected_goal_s` (Garmin's prediction, or the 0.93 x LT time
-     when that is slower), never sped up to the sanity band (`mp_below_band` says so instead); an
-     out-of-reach goal warns `goal_beyond_feasible` with that pace and no other (`goal pace 3:24/km is out of
-     reach (a goal check fails): 5K race-pace steps use the corrected goal 0:21:00 (4:12/km)`; before the
+     goal: the pace of the realistic time (Garmin's prediction, or the 0.93 x LT time when that is slower). With
+     a goal out of reach (it fails `goal_vs_threshold` or `goal_unrealistic`, verdict `unrealistic`): the pace
+     of feasibility's `corrected_goal_s`, the fastest goal that passes every goal check (until the app test the
+     realistic time, slower than goals the checks pass). Neither is sped up to the sanity band
+     (`mp_below_band` says so instead); an out-of-reach goal warns `goal_beyond_feasible` with that pace and no
+     other (`goal pace 3:24/km is out of reach (a goal check fails): 5K race-pace steps use the corrected goal
+     0:20:00 (4:00/km)`, a fictional prediction of 0:20:15; 0:21:00 before the app test; before the
      verifiers' review it also named the threshold check's faster accepted pace). The answer's
      `race.marathon_pace` keeps its v3 name for every distance, with `race_pace` beside it outside the marathon
      and the half. Before the owner's live test of 1.2.0 an out-of-reach goal was clamped to the band's
@@ -1399,7 +1401,13 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
 8. Feasibility: `feasible`, `ambitious` or `unrealistic` from the weeks to race, the start km, the planned
    peak (the largest planned week, `summary.peak_km`, not its target), the longest planned long run and
    Garmin's prediction. The plan never grows faster to meet a goal;
-   `corrected_goal_s` says what is in reach. `plan_assess` and `plan_preview` answer it (and `corrected_goal`)
+   `corrected_goal_s` says what is in reach: with a goal, the fastest goal that passes every goal check (at
+   most the distance's "goal at most" x LT speed and no more than 3% faster than Garmin's prediction), up to
+   the whole minute, so never faster than the checks allow; without one, the realistic time a plan without a
+   goal paces from (the slower of Garmin's prediction and the table's x LT time, up to the whole minute). Until
+   the app test it was that realistic time with a goal too, slower than goals the checks pass: a 10K whose
+   prediction was a whole minute had it as its corrected goal while a goal 30 s faster passed (a fictional
+   prediction of 0:47:00 now corrects to 0:46:00). `plan_assess` and `plan_preview` answer it (and `corrected_goal`)
    only when a goal was given and is out of reach (`goal_vs_threshold`, `goal_vs_prediction` or
    `goal_unrealistic` failed), else null (1.2); a plan without a goal still takes its paces from it. A plan with no long run at all fails `long_run_km` (not
    feasible); a long run under the distance's minimum only warns.
