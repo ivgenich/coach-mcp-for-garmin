@@ -1687,9 +1687,10 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
         else:
             prev_reduced = True
             if w.kind == "deload" and v > last_normal * float(rules["deload_factor"]) + EPS:
-                p["deload_depth"].append(f"week {w.number}: {int(v)} m")
+                p["deload_depth"].append(f"week {w.number}: "
+                                         + pe.over_text(v, last_normal * float(rules["deload_factor"]), "m"))
             if w.kind == "b_race" and v > last_normal * w.factor + EPS:
-                p["b_windows"].append(f"week {w.number}: {int(v)} m")
+                p["b_windows"].append(f"week {w.number}: " + pe.over_text(v, last_normal * w.factor, "m"))
             if w.kind in ("taper", "race"):
                 f = float(rules["taper_factor" if w.kind == "taper" else "race_week_factor"])
                 if w.kind == "race":
@@ -1911,5 +1912,5 @@ def swim_ops(ctx: pe.Context, start: _Start) -> pso.SportOps:
             enforce(w, ctx, built=True)
 
     ops = pso.SportOps(SPORT, "m", size, resize, easy, float(sr["session_min_m"]), day_ok, problems, QUALITY_SWIMS,
-                       ("easy", "long", "technique"), reenforce)
+                       ("easy", "long", "technique"), reenforce, easy_share_min=float(sr["easy_share_min"]))
     return ops

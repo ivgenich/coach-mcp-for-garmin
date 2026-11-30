@@ -63,6 +63,7 @@ import hashlib
 import itertools
 import json
 import math
+import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, NewType, Optional, Sequence, Set, Tuple
 
 import plan_sports
@@ -3808,14 +3809,19 @@ def _day_ok_for(s: Session, day: dt.date, w: Week, weeks: Sequence[Week], ctx: C
     return None
 
 
-def apply_overrides(weeks: List[Week], ctx: Context) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def apply_overrides(weeks: List[Week], ctx: Context, relaxed: bool = True
+                    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """The coach critic's overrides, one at a time and in order. Each is checked by its own rule first; then
     every invariant runs, and an edit that adds a problem the plan did not have before it (any rule, any week:
     a rule some other week already breaks never hides a new break of it; on a rebuilt plan the problems only
     the days up to today cause are not the edit's) is undone and refused with that rule.
-    ([applied edits], [{edit, rule, value, limit}])."""
+    ([applied edits], [{edit, rule, value, limit}]). relaxed: the warning override_relaxed on the final plan
+    (False: the caller warns, plan_multi after all its sports' edits)."""
     applied: List[Dict[str, Any]] = []
     refused: List[Dict[str, Any]] = []
+    base = relaxed_set(weeks, ctx) if relaxed and any(o.kind in REDUCE_ONLY_OVERRIDES
+                                                      for o in ctx.inputs.overrides) else None
+    reduced: List[Tuple[Override, Optional[dt.date]]] = []
     for o in ctx.inputs.overrides:
         saved = [copy.deepcopy(w.sessions) for w in weeks]
         saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
@@ -3823,7 +3829,6 @@ def apply_overrides(weeks: List[Week], ctx: Context) -> Tuple[List[Dict[str, Any
         saved_warnings = len(ctx.warnings)
         before = _open_problems(weeks, ctx)
         reduce_only = o.kind in REDUCE_ONLY_OVERRIDES
-        relaxed_before = _relaxed_problems(weeks, ctx) if reduce_only else {}
         was = {s.key: (w, s) for w in weeks for s in w.sessions}
         ok, no = _apply_one(weeks, ctx, o)
         if ok and o.kind in REDUCE_ONLY_OVERRIDES:
@@ -3850,10 +3855,13 @@ def apply_overrides(weeks: List[Week], ctx: Context) -> Tuple[List[Dict[str, Any
                 refused.append(_refuse(o, rule, "; ".join([p for r, p in after if r == rule][:5]), "the plan's rules"))
                 continue
             if reduce_only:
-                _warn_relaxed(o, weeks, ctx, relaxed_before, was)
+                reduced.append((o, edit_day(o, was)))
             ctx.applied_overrides.append(o)
         applied += ok
         refused += no
+    if base is not None and reduced:
+        ctx.warnings.extend(relaxed_warnings(reduced, weeks, base, relaxed_set(weeks, ctx),
+                                             float(ctx.rules["easy_share_min"])))
     return applied, refused
 
 
@@ -3879,23 +3887,93 @@ def _relaxed_problems(weeks: Sequence[Week], ctx: Context) -> Dict[str, Set[str]
             if i["id"] in RELAXED_BY_REDUCING and not i["ok"]}
 
 
-def _warn_relaxed(o: Override, weeks: Sequence[Week], ctx: Context, before: Mapping[str, Set[str]],
-                  was: Mapping[str, Tuple[Week, Session]]) -> None:
-    """The warning override_relaxed on the week reduce-only override `o` edited, when the plan as it is now
-    breaks the long-run step, the long-run cap or 80% easy where it did not before (a sick athlete may always
-    rest; the next long run then steps from the long run as built, not from the reduced one)."""
-    now = _relaxed_problems(weeks, ctx)
-    new = [f"{rule}: {p}" for rule in RELAXED_BY_REDUCING for p in sorted(now.get(rule, set()) - before.get(rule, set()))]
-    if not new:
-        return
+def over_text(value: float, limit: float, unit: str, digits: int = 0) -> str:
+    """"value unit > limit unit" for an invariant's problem, with one or two more digits while the two would read
+    the same (live test B13: "385 min > 385 min")."""
+    d = digits
+    while d < digits + 2 and round(value, d) == round(limit, d):
+        d += 1
+
+    def text(x: float) -> str:
+        return f"{x:.{d}f}" if d else str(int(round(x)))
+    return f"{text(value)} {unit} > {text(limit)} {unit}"
+
+
+def relaxed_set(weeks: Sequence[Week], ctx: Context) -> Set[Tuple[str, str]]:
+    """(rule, problem) of RELAXED_BY_REDUCING on the plan exactly as it is."""
+    return {(rule, p) for rule, problems in _relaxed_problems(weeks, ctx).items() for p in problems}
+
+
+def edit_day(o: Override, was: Mapping[str, Tuple[Week, Session]]) -> Optional[dt.date]:
+    """The day (or week's Monday) edit `o` names: its week_start or date, else the day of the session its key
+    named before the edit (`was`)."""
     day = o.week_start or o.date
     if day is None and o.key:
         found = was.get(o.key)
         day = found[1].date if found is not None else None
-    w = next((x for x in weeks if day is not None and x.start <= day <= x.end), None)
-    dates = [w.start.isoformat(), w.end.isoformat()] if w is not None else []
-    ctx.warnings.append({"id": "override_relaxed", "dates": dates,
-                         "detail": f"{o.kind} below the plan's rules, as the plan now is: " + "; ".join(new[:3])})
+    return day
+
+
+# 1.2 (live test A12, B13): each rule override_relaxed names, in plain words; {pct}: the sport's easy share
+RELAXED_LABELS = {
+    "long_cap": "the long session over its cap", "long_step": "the long session's step from the last one",
+    "easy_share": "under {pct}% of the week easy", "growth_cap": "the week's growth over its cap",
+    "no_makeup": "the week after a reduced one over its cap", "deload_depth": "the deload week over its share",
+    "a_taper": "the taper or race week over its share", "peak_ceiling": "over the peak week's ceiling",
+    "peak_long_timing": "a long session too close to the race", "deload_cadence": "too many normal weeks in a row",
+    "acwr_cap": "the acute:chronic ratio over its limit", "b_windows": "over the B race week's share",
+}
+_PROBLEM_WEEK = re.compile(r"week (\d+):")
+_PROBLEM_DAY = re.compile(r"(\d{4}-\d{2}-\d{2})")
+
+
+def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], weeks: Sequence[Week],
+                     before: Set[Tuple[str, str]], now: Set[Tuple[str, str]], easy_share_min: float
+                     ) -> List[Dict[str, Any]]:
+    """The warnings override_relaxed of the reduce-only edits that applied (each with its day, edit_day), from the
+    plan as it is once every edit applied (`now`; `before`: before the first edit): one per edited week, naming
+    the problems the edits added in the weeks they touch, the edited week up to the next normal week (the long
+    run's step and the weekly growth count from the edited week there). A problem of a later week only follows
+    from the chain counted from the reduced week as it is, which the plan does not do (it counts the session as
+    built), so it is not named. Live test A12: the warning was computed after each edit, so a later edit could
+    make it untrue ("no easy run" in a week a later edit had given one); B13: weeks the edit does not touch."""
+    new = sorted(now - before)
+    if not new:
+        return []
+    numbers = {w.number: n for n, w in enumerate(weeks)}
+
+    def index_of(day: Optional[dt.date]) -> Optional[int]:
+        return next((n for n, w in enumerate(weeks) if day is not None and w.start <= day <= w.end), None)
+
+    edited: Dict[int, List[Override]] = {}
+    for o, day in reduced:
+        n = index_of(day)
+        if n is not None:
+            edited.setdefault(n, []).append(o)
+    if not edited:
+        return []
+    span = {t: next((n for n in range(t + 1, len(weeks)) if weeks[n].kind == "normal"), t) for t in edited}
+    found: Dict[int, List[str]] = {}
+    pct = int(round(100 * easy_share_min))
+    for rule, p in new:
+        m = _PROBLEM_WEEK.match(p)
+        if m:
+            j = numbers.get(int(m.group(1)))
+        else:
+            d = _PROBLEM_DAY.match(p)
+            j = index_of(dt.date.fromisoformat(d.group(1))) if d else max(edited)
+        owner = max((t for t in edited if j is not None and t <= j <= span[t]), default=None)
+        if owner is not None:
+            plain = "" if rule == "easy_share" and "% easy" not in p else \
+                f" ({RELAXED_LABELS.get(rule, rule).format(pct=pct)})"   # "no easy run" says it already
+            found.setdefault(owner, []).append(f"{rule}: {p}{plain}")
+    out = []
+    for t in sorted(found):
+        kinds = ", ".join(dict.fromkeys(o.kind for o in edited[t]))
+        out.append({"id": "override_relaxed", "dates": [weeks[t].start.isoformat(), weeks[t].end.isoformat()],
+                    "detail": f"{kinds} below the plan's rules, as the plan now is (the weeks after count the "
+                              f"sessions as built): " + "; ".join(found[t][:5])})
+    return out
 
 
 def _history_refusal(o: Override, weeks: Sequence[Week], ctx: Context) -> Optional[Dict[str, Any]]:
@@ -4310,14 +4388,17 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
         else:
             prev_reduced = True
             if w.kind == "deload" and p > last_normal * float(rules["deload_factor"]) + EPS_M:
-                probs["deload_depth"].append(f"week {w.number}: {km(p)} km")
+                probs["deload_depth"].append(f"week {w.number}: "
+                                             + over_text(p / 1000.0, last_normal * float(rules["deload_factor"])
+                                                         / 1000.0, "km", 1))
             if w.kind in ("deload", "taper") and prev_got is not None and not w.history \
                     and not calendar_week(w, ctx) and p > prev_got[0] + prev_got[1] + EPS_M:
                 # rule 2: a reduced week scales the normal weeks as placed: never above the one before it
                 probs["deload_depth" if w.kind == "deload" else "a_taper"].append(
                     f"week {w.number}: {km(p)} km > the last normal week's {km(prev_got[0])} km as placed")
             if w.kind == "b_race" and p > last_normal * w.factor + EPS_M:
-                probs["b_windows"].append(f"week {w.number}: {km(p)} km")
+                probs["b_windows"].append(f"week {w.number}: " + over_text(p / 1000.0, last_normal * w.factor / 1000.0,
+                                                                           "km", 1))
             if w.kind in ("taper", "race"):
                 f = float(rules["taper_factor" if w.kind == "taper" else "race_week_factor"])
                 if p > (peak or last_normal) * f + EPS_M:

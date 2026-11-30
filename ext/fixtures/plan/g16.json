@@ -475,8 +475,11 @@
     "id": "quality_too_small"
    },
    {
-    "dates": [],
-    "detail": "rest below the plan's rules, as the plan now is: b_windows: week 21: 180 min; b_windows: week 22: 220 min; growth_cap: week 20: 310 min > 272 min",
+    "dates": [
+     "2028-04-03",
+     "2028-04-09"
+    ],
+    "detail": "rest below the plan's rules, as the plan now is (the weeks after count the sessions as built): growth_cap: week 20: 310 min > 272 min (the week's growth over its cap)",
     "id": "override_relaxed"
    },
    {

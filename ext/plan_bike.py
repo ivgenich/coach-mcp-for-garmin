@@ -394,7 +394,8 @@ def b_window_problems(ctx: pe.Context, weeks: Sequence[pe.Week], longest: float,
         if w.kind == "b_race" and not w.history and w.number in last_normal_of:
             planned = sum(ride_seconds(s) for s in w.sessions if s.counts and s.sport == SPORT)
             if planned > last_normal_of[w.number] * w.factor + eps:
-                out.append(f"week {w.number}: {minutes(planned)} min")
+                out.append(f"week {w.number}: " + pe.over_text(planned / 60.0, last_normal_of[w.number] * w.factor
+                                                               / 60.0, "min"))
     return out
 
 

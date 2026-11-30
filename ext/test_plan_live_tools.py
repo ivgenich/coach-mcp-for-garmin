@@ -138,5 +138,51 @@ class SportMovesNameTheirRule(unittest.TestCase):
                          [("not_a_swim_day", "2027-12-15")])
 
 
+def _relaxed(plan):
+    return [(w["dates"], w["detail"]) for w in plan["warnings"] if w["id"] == "override_relaxed"]
+
+
+class RelaxedOnTheFinalPlan(unittest.TestCase):
+    def test_a_later_edit_that_gives_the_week_an_easy_run_leaves_no_warning_about_it(self):
+        # G1 week 5 (27 Dec - 2 Jan): one easy run and a quality session. Resting the easy run leaves the week
+        # without one; making the quality session easy gives it one again
+        case = GOLDEN["G1"]
+        week = next(w for w in pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)["weeks"]
+                    if w["week"] == 5)
+        easy = next(s for s in week["sessions"] if s["role"] == "easy")
+        quality = next(s for s in week["sessions"] if s["role"] in pe.QUALITY_ROLES)
+        rest = pe.Override("rest", date=D.fromisoformat(easy["date"]))
+        alone = _with(case, rest)
+        self.assertEqual(len(_relaxed(alone)), 1)
+        self.assertEqual(_relaxed(alone)[0][0], [week["start"], week["end"]])
+        self.assertIn("easy_share: week 5: no easy run", _relaxed(alone)[0][1])
+        both = _with(case, rest, pe.Override("easy", key=quality["key"]))
+        self.assertEqual(len(both["overrides"]["applied"]), 2)
+        self.assertEqual(_relaxed(both), [])   # the final week 5 has its easy run and is 80% easy
+
+    def test_a_ride_plan_names_only_the_weeks_its_edit_touches_with_their_limits(self):
+        case = BIKE["G9"]
+        week = next(w for w in pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)["weeks"]
+                    if w["week"] == 9)
+        long_ride = next(s for s in week["sessions"] if s["role"] == "long")
+        plan = _with(case, pe.Override("rest", date=D.fromisoformat(long_ride["date"])))
+        relaxed = _relaxed(plan)
+        self.assertEqual(len(relaxed), 1)
+        dates, detail = relaxed[0]
+        self.assertEqual(dates, [week["start"], week["end"]])
+        self.assertIn("growth_cap: week 10: ", detail)          # the next normal week grows from the rested one
+        self.assertIn("(under 80% of the week easy)", detail)
+        for later in ("week 12", "week 16"):                    # the deloads the edit does not touch
+            self.assertNotIn(later, detail)
+        for m in re.finditer(r"([0-9.]+) (min|m|km) > ([0-9.]+) \2", detail):
+            self.assertNotEqual(m.group(1), m.group(3), detail)
+
+    def test_a_value_over_its_limit_never_reads_as_the_limit(self):
+        self.assertEqual(pe.over_text(385.4, 385.0, "min"), "385.4 min > 385.0 min")
+        self.assertEqual(pe.over_text(385.04, 385.0, "min"), "385.04 min > 385.00 min")
+        self.assertEqual(pe.over_text(420.0, 219.0, "min"), "420 min > 219 min")
+        self.assertEqual(pe.over_text(10.04, 10.0, "km", 1), "10.04 km > 10.00 km")
+
+
 if __name__ == "__main__":
     unittest.main()

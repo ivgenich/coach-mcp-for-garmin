@@ -922,16 +922,16 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
                 peak_long = max(peak_long, lmax)
             continue
         if max(p, v.target) > bp.ceiling + EPS_S:
-            probs["peak_ceiling"].append(f"week {w.number}: {pb.minutes(max(p, v.target))} min > "
-                                         f"{pb.minutes(bp.ceiling)} min")
+            probs["peak_ceiling"].append(f"week {w.number}: "
+                                         + pe.over_text(max(p, v.target) / 60.0, bp.ceiling / 60.0, "min"))
         if w.kind == "normal":
             allowed = min(growth_limit(bp, last_normal), bp.ceiling)
             if p > allowed + EPS_S:
-                probs["growth_cap"].append(f"week {w.number}: {pb.minutes(p)} min > {pb.minutes(allowed)} min")
+                probs["growth_cap"].append(f"week {w.number}: " + pe.over_text(p / 60.0, allowed / 60.0, "min"))
             limit = min(long_room(bp, v.target), last_long + float(br["long_step_s"]),
                         bp.cap) + EPS_S
             if lmax > limit:
-                probs["long_cap"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min > {pb.minutes(limit)} min")
+                probs["long_cap"].append(f"week {w.number}: long ride " + pe.over_text(lmax / 60.0, limit / 60.0, "min"))
             if lmax > last_long + float(br["long_step_s"]) + EPS_S:
                 probs["long_step"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min > "
                                           f"{pb.minutes(last_long)} min + {pb.minutes(float(br['long_step_s']))} min")
@@ -956,12 +956,14 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
         else:
             b_last[w.number] = last_normal   # v4 (step E): a B week's ride time is of the last normal week
             if w.kind == "deload" and p > last_normal * float(r["deload_factor"]) + EPS_S:
-                probs["deload_depth"].append(f"week {w.number}: {pb.minutes(p)} min")
+                probs["deload_depth"].append(f"week {w.number}: "
+                                             + pe.over_text(p / 60.0, last_normal * float(r["deload_factor"]) / 60.0,
+                                                            "min"))
             if w.kind in ("taper", "race"):
                 f = float(r["taper_factor" if w.kind == "taper" else "race_week_factor"])
                 if p > (peak or last_normal) * f + EPS_S:
-                    probs["a_taper"].append(f"week {w.number}: {pb.minutes(p)} min > "
-                                            f"{pb.minutes((peak or last_normal) * f)} min")
+                    probs["a_taper"].append(f"week {w.number}: "
+                                            + pe.over_text(p / 60.0, (peak or last_normal) * f / 60.0, "min"))
             ref = peak_long if peak_long > 0 else long_cap(bp, last_normal, last_long)
             if lmax > ref + EPS_S:
                 probs["long_step"].append(f"week {w.number}: long ride {pb.minutes(lmax)} min in a reduced week")
@@ -1461,7 +1463,8 @@ def bike_ops(bp: BikePlan) -> pso.SportOps:
             enforce_acwr(bp, w)
 
     ops = pso.SportOps(pb.SPORT, "minutes", size, resize, easy, float(br["easy_min_s"]) / 60.0, day_ok,
-                       lambda ws: bike_invariants(bp, ws), pb.QUALITY_ROLES, reenforce=reenforce)
+                       lambda ws: bike_invariants(bp, ws), pb.QUALITY_ROLES, reenforce=reenforce,
+                       easy_share_min=float(br["easy_share_min"]))
     return ops
 # =============================================================================================================
 # Multisport plans (step D): the coordinator
@@ -3789,13 +3792,26 @@ def _apply_sport(p: SportPlanner, o: pe.Override) -> Tuple[List[Dict[str, Any]],
     ctx.inputs = dataclasses.replace(saved, overrides=(o,))
     try:
         if isinstance(p, RunPlanner):
-            return pe.apply_overrides(p.weeks, p.run_ctx)
+            return pe.apply_overrides(p.weeks, p.run_ctx, relaxed=False)
         if isinstance(p, BikePlanner):
-            return pso.apply(p.weeks, p.bp.ctx, bike_ops(p.bp))
+            return pso.apply(p.weeks, p.bp.ctx, bike_ops(p.bp), relaxed=False)
         assert isinstance(p, SwimPlanner)
-        return pso.apply(p.parts.weeks, p.parts.ctx, plan_swim.swim_ops(p.parts.ctx, p.parts.start))
+        return pso.apply(p.parts.weeks, p.parts.ctx, plan_swim.swim_ops(p.parts.ctx, p.parts.start), relaxed=False)
     finally:
         ctx.inputs = saved
+
+
+def _relaxed_of(p: SportPlanner) -> Tuple[Set[Tuple[str, str]], float]:
+    """One sport's override_relaxed problems on the plan as it is (plan_engine.relaxed_set, plan_sport_overrides.
+    relaxed_set) and its easy share."""
+    if isinstance(p, RunPlanner):
+        return pe.relaxed_set(p.weeks, p.run_ctx), float(p.run_ctx.rules["easy_share_min"])
+    if isinstance(p, BikePlanner):
+        ops = bike_ops(p.bp)
+    else:
+        assert isinstance(p, SwimPlanner)
+        ops = plan_swim.swim_ops(p.parts.ctx, p.parts.start)
+    return pso.relaxed_set(_planner_weeks(p), ops), ops.easy_share_min
 
 
 def _save(mp: MultiPlan) -> Dict[str, Any]:
@@ -3842,12 +3858,16 @@ def _volumes(mp: MultiPlan) -> Dict[Tuple[str, dt.date, str], float]:
 
 def apply_overrides(mp: MultiPlan) -> None:
     """The inputs' overrides on the finished multisport plan, one at a time and in order (mp.applied, mp.refused,
-    mp.applied_overrides)."""
+    mp.applied_overrides). Then each sport's warning override_relaxed, once, on the final plan (live test A12)."""
+    base = ({sport: _relaxed_of(p)[0] for sport, p in mp.planners.items()}
+            if any(o.kind in pe.REDUCE_ONLY_OVERRIDES for o in mp.inputs.overrides) else {})
+    reduced: Dict[str, List[Tuple[pe.Override, Optional[dt.date]]]] = {}
     for o in mp.inputs.overrides:
         sports, why = override_sports(mp, o)
         if why is not None:
             mp.refused.append(pe._refuse(o, *why))
             continue
+        was = {s.key: (w, s) for p in mp.planners.values() for w in _planner_weeks(p) for s in w.sessions}
         bricks = [b for b in mp.bricks if o.kind == "rest" and b.date == o.date and o.sport in (None, "bike", "run")]
         if o.kind == "rest" and o.sport == "run" and bricks and not any(
                 sp == "run" for sp, _s in _sessions_on(mp, bricks[0].date)):
@@ -3883,6 +3903,14 @@ def apply_overrides(mp: MultiPlan) -> None:
             continue
         mp.applied.append(o.echo())
         mp.applied_overrides.append(o)
+        if o.kind in pe.REDUCE_ONLY_OVERRIDES:
+            for sport in sports:
+                reduced.setdefault(sport, []).append((o, pe.edit_day(o, was)))
+    for sport, edits in reduced.items():
+        p = mp.planners[sport]
+        assert p.ctx is not None
+        now, share = _relaxed_of(p)
+        p.ctx.warnings.extend(pe.relaxed_warnings(edits, _planner_weeks(p), base[sport], now, share))
 
 
 # --- what-if for a multisport plan (1.2) ----------------------------------------------------------------------------

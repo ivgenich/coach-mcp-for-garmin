@@ -457,8 +457,9 @@ plan kept is undone and refused with that rule.
   `deload_depth`, `deload_cadence`, `a_taper`, `long_cap`, `long_step`, `easy_share`, `peak_ceiling`,
   `peak_long_timing`, `b_windows` and `acwr_cap`) count a session a reduce-only edit changed or dropped as it was
   built, as the run plan's do: shortening a ride never fails the next week's growth. What such an edit does to
-  them on the plan as it now is becomes the warning `override_relaxed`. After a move the load cap cuts again where
-  the move raised the planned ratio (only ever cuts).
+  them on the plan as it now is becomes the warning `override_relaxed` (as for a run, below: once on the final
+  plan, its `dates` the edited week). After a move the load cap cuts again where the move raised the planned ratio
+  (only ever cuts).
 
 ### Triathlon and plans of several sports (step D)
 
@@ -1098,7 +1099,14 @@ step and cap (`long_step`, `long_cap`) or 80% easy (`easy_share`): an athlete wh
 rules count the sessions such an edit changed or removed as they were built (as the ratio cap of rule 12 does),
 so a shortened or dropped long run never becomes the step reference and the next long run keeps its planned km.
 When the plan as it now is breaks one of them (the next long run more than 2 km over the last one run, a week
-under 80% easy), the warning `override_relaxed` on the edited week says so. They are still refused for what
+under 80% easy), the warning `override_relaxed` on the edited week says so. It is worked out once, on the plan
+after every edit (in a plan of several sports: after every sport's edits), so a later edit that gives the week an
+easy run back leaves no "no easy run" behind; `dates` are the edited week's Monday and Sunday, and it names only
+what the edits added from the edited week up to the next normal week (where the long run's step and the weekly
+growth count from it), each problem with its value against its limit ("growth_cap: week 13: 385.4 min > 385.0
+min (the week's growth over its cap)"); a later week's problem only follows from counting the reduced week as it
+is, which the plan does not do. Before the 1.2.0 live test it was worked out after each edit, a bike or swim
+plan's had no dates and named weeks the edit did not touch, and `deload_depth` and `b_windows` gave no limit. They are still refused for what
 can raise load or break the other rules: `raises_load`, the B-race limits (`b_windows`), `easy_min_km`. An
 edit that names the A race or a B race (its key, such as `20270307-race`, or for `easy`, `cap_km` and `cap_long`
 its day) is refused as `race_session` ("the A race and the B races cannot be edited"), in every sport.
