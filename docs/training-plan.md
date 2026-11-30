@@ -1498,7 +1498,9 @@ With `PLAN_TRACKING=on`, `plan_review_week(plan_id, week_start)` reviews one wee
 or this week on a Sunday). A `week_start` that is not a week of the plan is refused (`Invalid input:
 week_start is not a week of this plan`) before any Garmin call, and so is one more than 800 days back
 (twice the 400 days a plan can reach); before 1.2.0 the check came after all the reads, and a Monday in year 1
-ended as an internal error. It reads from Garmin the activities from two weeks before the week to today, the
+ended as an internal error. The same holds for the other refusals: an unknown `plan_id`, no open plan, a
+Garmin account the history index has not recorded (only that account's plans are reviewed, as for `plan_get`)
+and a plan database that does not answer give their fixed texts before any Garmin read. It reads from Garmin the activities from two weeks before the week to today, the
 calendar, four weeks of HRV, the week's nights and Garmin's training status at the week's end (today's daily
 status only when the plan has a quality session today), refreshes the plan's links, reads the stored
 feedback and applies [Plan review rules v1](#plan-review-rules-v1). The answer: `metrics` (planned, due and

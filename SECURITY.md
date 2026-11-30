@@ -190,7 +190,8 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   so a client that runs read-only tools without asking let a model steered by text from Garmin
   switch the followed plan with no approval step.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
-  plan (or more than 800 days back) before any Garmin call; before 1.2.0 it sent its 15 reads first,
+  plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
+  history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,
   among them an activity search and a calendar query from the given date to today.
 
 ## Known advisories

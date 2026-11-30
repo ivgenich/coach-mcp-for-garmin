@@ -218,13 +218,39 @@ class Flow(unittest.TestCase):
         # a week of the plan still reads Garmin and reviews
         self.assertEqual(self.review(week_start="2027-11-29")["week_start"], "2027-11-29")
         self.assertEqual(clients, [1])
-        # without an account recorded by the history index the plan is checked after the reads, as before; a week
-        # more than twice MAX_PLAN_DAYS back is refused before them all the same
+        # N-5: without an account recorded by the history index the plans are not shown (as for plan_get and
+        # plan_activate), answered before any Garmin read; a week more than twice MAX_PLAN_DAYS back is refused
+        # as bad input first, as before
         self.store.meta.pop(ps.META_ACCOUNT)
-        for week in ("2025-12-01", "1900-01-01", "0001-01-01"):
+        for week in ("2025-12-01", "2027-11-29", ""):
+            self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)), pt.TEXT_NO_ACCOUNT, week)
+            self.assertEqual(run(self.review_svc.review(week_start=week)), pt.TEXT_NO_ACCOUNT, week)
+        for week in ("1900-01-01", "0001-01-01"):
             self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)),
                              pt.bad_input_text("week_start is not a week of this plan"), week)
-        self.assertEqual(len(clients), 2)   # only 2025-12-01 read Garmin
+        self.assertEqual(len(clients), 1)   # only the reviewed week read Garmin
+
+    def test_no_such_plan_reads_no_garmin(self):
+        # N-5: an unknown plan_id, another account's plan, no open plan at all and a store that does not answer are
+        # answered before any Garmin read (before: the 15 reads ran first, then _load refused)
+        clients = []
+        real = self.review_svc._client
+        self.review_svc._client = lambda: clients.append(1) or real()
+        reads = len(self.garmin.reads.calls)
+        self.assertEqual(run(self.review_svc.review(plan_id="f" * 32, week_start="2027-11-29")), pt.TEXT_NOT_FOUND)
+        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("999999")      # another Garmin account's index
+        self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start="2027-11-29")), pt.TEXT_NOT_FOUND)
+        self.assertEqual(run(self.review_svc.review(week_start="2027-11-29")), prt.TEXT_NO_PLAN)
+        self.store.meta[ps.META_ACCOUNT] = self.store.account_fp("123456")
+
+        def down(*args, **kwargs):
+            raise ps.StoreError("synthetic")
+        with unittest.mock.patch.object(self.store, "get_plan", down), self.assertLogs("garmin_ext.plans") as logs:
+            self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start="2027-11-29")),
+                             pt._store_error_text(self.store))
+        self.assertEqual(logs.output, ["WARNING:garmin_ext.plans:plans: plan_review_week could not read the store "
+                                       "(StoreError)"])
+        self.assertEqual((clients, len(self.garmin.reads.calls)), ([], reads))
 
     def test_accept_changes_builds_a_checked_version(self):
         out = self.review(week_start="2027-11-29")

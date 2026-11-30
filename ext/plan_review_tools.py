@@ -325,19 +325,24 @@ class ReviewService:
             return None
 
     def _precheck(self, pid: Optional[str], week: dt.date) -> Optional[str]:
-        """Before any Garmin call (security review B-3, 1.2.0): the plan of the account the history index recorded,
-        when the store has one: a draft answers its fixed text and a week outside the plan is refused
-        (BadInput), so no Garmin read is spent on a week the plan does not have. None: go on (no account
-        recorded, the store did not answer, or no such open plan: _load decides with Garmin's account id)."""
+        """Before any Garmin call (security review B-3 and N-5, 1.2.0): the plan of the account the history index
+        recorded. No account recorded (or another account's), a store that does not answer, no such open plan
+        (an unknown plan_id, or no active plan) and a draft answer their fixed texts, and a week outside the plan
+        is refused (BadInput), so no Garmin read is spent on a review that cannot happen; plan_get,
+        plan_activate and log_feedback scope plans to that account the same way. None: go on (_load checks the
+        plan again against the account Garmin answers for)."""
+        store = None
         try:
             store = self._store()
             fp = store.history_account()
-            plan = store.get_plan(fp, pid) if fp is not None else None
+            if fp is None:
+                return pt.TEXT_NO_ACCOUNT
+            plan = store.get_plan(fp, pid)
         except (ps.StoreError, ValueError) as exc:
-            log.info("plans: plan_review_week could not check the plan first (%s)", type(exc).__name__)
-            return None
+            log.warning("plans: plan_review_week could not read the store (%s)", type(exc).__name__)
+            return pt._store_error_text(store) if store is not None else pt.TEXT_DB
         if plan is None or not plan.get("version_row") or plan.get("status") not in ps.OPEN_STATUSES:
-            return None
+            return pt.TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
         if plan["status"] == "draft":
             return pt.TEXT_DRAFT
         if not week_in_plan(plan, week):

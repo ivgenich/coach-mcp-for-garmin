@@ -907,7 +907,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   checked that the week belongs to the plan; a Monday in year 1 overflowed the date arithmetic and
   answered an internal error. The week is now checked against the plan before any Garmin call, and a
   `week_start` more than 800 days back is refused outright (`Invalid input: week_start is not a week of
-  this plan`).
+  this plan`). So are the other refusals: an unknown `plan_id`, no open plan, no account recorded by the
+  history index (the plans are then not shown, as for `plan_get`, `plan_activate` and `log_feedback`)
+  and a plan database that does not answer give their fixed texts before any Garmin read; before, the
+  15 reads ran first.
 
 ## [1.1.3] - 2026-11-29
 
