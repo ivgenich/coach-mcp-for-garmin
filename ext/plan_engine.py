@@ -2431,8 +2431,12 @@ def anchored_bands(lt: Optional[MetersPerSecond], snap: Snapshot, rules: Mapping
                         f"{pace_text(high)}-{pace_text(low)}/km, its middle at "
                         f"{round((low + high) / 2 / lt * 100)}% of threshold speed: get_daily_status may not "
                         f"call it hard")
+                # app test 8h: it is Garmin's 10K prediction, whatever the race (a 15 km race's warning read
+                # "the 10K pace" like a 10K plan's)
+                src = ("Garmin's 10K prediction pace" if snap.prediction("10k") else
+                       "the 10K pace from Garmin's 5K prediction")
                 warnings.append({"id": "threshold_anchor_conflict", "dates": [],
-                                 "detail": f"the 10K pace {pace_text(v10k)}/km is slower than "
+                                 "detail": f"{src} {pace_text(v10k)}/km is slower than "
                                            f"{round(float(pa['threshold_min_of_lt']) * 100)}% of the lactate "
                                            f"threshold {pace_text(lt)}/km allows a full threshold band: the band "
                                            f"is {kept}"})

@@ -1309,7 +1309,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      0.91 x LT or faster, so `get_daily_status` still calls it hard; when the moved band (0.97/1.03 of the
      10K pace to it) would end slower than that, the 10K bound wins and `threshold_anchor_conflict` warns:
      the band narrows to 0.91 x LT (at most to half its width) or, when the 10K pace is even slower, keeps
-     its width below it (only in a plan with a run step in the threshold band: before the owner's second live
+     its width below it (the warning names "Garmin's 10K prediction pace", or "the 10K pace from Garmin's 5K
+     prediction", in every race: until the app test it said "the 10K pace", which in a 15 km plan read like a
+     10K plan's text) (only in a plan with a run step in the threshold band: before the owner's second live
      test a 5K with `quality_per_week` 0 warned it too). Without a 5K or 10K prediction the LT multiples stay.
      Strides keep 1.05-1.10.
    - Marathon pace (the race pace of the MP sessions; a half's for a half) and the feasibility check use

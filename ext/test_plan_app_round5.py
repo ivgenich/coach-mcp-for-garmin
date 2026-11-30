@@ -282,6 +282,23 @@ class BrickKm(unittest.TestCase):
         self.assertGreater(with_brick, 0)
 
 
+class ThresholdAnchorNamesGarminsPrediction(unittest.TestCase):
+    """App test 8h: threshold_anchor_conflict in a custom 15 km plan said "the 10K pace", which read like a 10K
+    plan's text: it is Garmin's 10K prediction (or the 10K pace converted from the 5K prediction), whatever the
+    race."""
+
+    def test_the_text_names_the_prediction(self):
+        lt = pe.MetersPerSecond(4.0)
+        base = pm.sample_snapshot(TODAY, [40] * 8, [0] * 8, [0] * 8, lt_pace_s=250.0)
+        for preds, said in (((("10k", int(round(10000 / (0.95 * lt)))),), "Garmin's 10K prediction pace "),
+                            (((("5k", 22 * 60)),), "the 10K pace from Garmin's 5K prediction ")):
+            with self.subTest(said=said):
+                warnings = []
+                pe.anchored_bands(lt, dataclasses.replace(base, prediction_s=preds), pe.RULES, warnings)
+                self.assertEqual([w["id"] for w in warnings], ["threshold_anchor_conflict"])
+                self.assertTrue(warnings[0]["detail"].startswith(said), warnings[0]["detail"])
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

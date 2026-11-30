@@ -989,6 +989,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - A week's `planned_km` leaves out its brick runs (they count toward load, not the runs' weekly km), and
     nothing gave their km without summing the sessions. A week with a brick answers `brick_km` (G13-G16 add it
     to their brick weeks, and their `content_hash` changes).
+  - `threshold_anchor_conflict` said "the 10K pace" in every race, which in a custom 15 km plan read like a 10K
+    plan's text. It names "Garmin's 10K prediction pace" (or "the 10K pace from Garmin's 5K prediction"). No
+    golden plan changes.
 
 ### Security
 
