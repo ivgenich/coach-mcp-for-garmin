@@ -18,6 +18,11 @@ Standard library only. All of them predate 1.2 (the 1.1.2 engine gives the same 
    runs would change every golden plan; it waits for the owner's decision). This case's gap was a week whose
    long run is the calendar's (1.2.0 r5-ci: such a week is no gap), so it now places what the plan without
    the block places.
+5. Known, not fixed here (found 2026-11-30 by an extra property-test seed; the 1.1.3 engine gives the same
+   plans): a blocked date can change the week's layout. Without it a Tuesday long run moves to Monday to keep
+   hard days apart from the Wednesday quality slot; blocking Wednesday frees Tuesday, so the long run goes
+   back to it and Monday gets strides, and the week keeps 8.0 of its 8.6 km instead of dropping the blocked
+   day's 4.6 km (rule 11 caps only the easy runs by the week without the block, not the long run's day).
 """
 
 from __future__ import annotations
@@ -156,6 +161,26 @@ class BlockedDateEvenSplitRounding(unittest.TestCase):
         # before 1.2.0 r5-ci, 2027-01-04: 11.7 + 2 x 5.8 = 23.3 km of 23.4 against 11.0 + 2 x 6.2 = 23.4 km
         for wa, wb in zip(self.base["weeks"], self.edited["weeks"]):
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
+
+
+class BlockedDateRelayout(unittest.TestCase):
+    """5 (known): a blocked date drops its day's share and moves the long run to no day the week without it
+    leaves free."""
+
+    @unittest.expectedFailure
+    def test_blocking_the_quality_day_keeps_the_layout(self):
+        inputs = pe.PlanInputs(race_date=D(2026, 12, 7), run_days=(0, 1, 2), rest_days=(3, 4, 5, 6),
+                               long_run_day=1, quality_per_week=1, max_long_km=24.0, long_share=0.5)
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 8, week_runs=(4,) * 8,
+                           longest_run_8w_m=5000.0, prediction_s=PREDICTIONS)
+        _, base = _answer(inputs, snap)
+        edited_plan, edited = _answer(dataclasses.replace(inputs, blocked_dates=(D(2026, 12, 2),)), snap)
+        self.assertTrue(edited_plan["invariants"]["ok"], edited_plan["invariants"]["failed"])
+        old = {s["date"]: s["km"] for w in base["weeks"] for s in w["sessions"]}
+        # today: 4.0 km long Mon + 4.6 km Wed -> 4.0 km strides Mon + 4.0 km long Tue
+        for w in edited["weeks"]:
+            for s in w["sessions"]:
+                self.assertLessEqual(s["km"] or 0.0, old.get(s["date"], 0.0), s["date"])
 
 
 if __name__ == "__main__":
