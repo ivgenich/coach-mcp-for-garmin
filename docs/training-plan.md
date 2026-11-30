@@ -266,7 +266,9 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport` and `acwr_cap`, each on the
   ride numbers above.
 - **Feasibility.** At least 6 weeks (fail); a start of at least 2 h a week, a longest planned ride of at least 0.6
-  of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling) (warn). A bike goal time
+  of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling; a peak held at the
+  ceiling counts each ride's 5-minute rounding as reached, as in a triathlon's ride) (warn).
+  A bike goal time
   is not checked and has no corrected goal: it is the event's duration the long ride and the peak week are sized
   from, and the recorded mean ride speed (easy rides included) says too little about race speed to judge it.
 - **plan_assess** answers `per_sport.bike`: the 8 weeks' ride minutes and rides, the 4-week average, the

@@ -688,6 +688,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     counting as reached, and says so in its `detail`; a ceiling the sport's history holds keeps the leg's
     limit. G15 changes: its swim peak check passes at 6200 m and its run peak check is 41.5 of 43.8 km (still
     `ambitious` for its run peak and long sessions).
+  - The ride peak check's rounding slack added in the live test (a peak held at the ceiling counts each ride's
+    5-minute rounding as reached) is in the bike planner's own check, so it applies to a bike race too, which
+    the docs and this changelog said only of a triathlon's ride: a gran fondo whose peak week, held at its
+    ceiling, ends a few minutes under it is `feasible`, not `ambitious`. The bike Feasibility rule says
+    so. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
