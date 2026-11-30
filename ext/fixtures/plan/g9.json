@@ -210,6 +210,21 @@
    },
    {
     "dates": [
+     "2028-01-10",
+     "2028-01-24",
+     "2028-01-31",
+     "2028-02-07",
+     "2028-02-21",
+     "2028-02-28",
+     "2028-03-06",
+     "2028-03-20",
+     "2028-03-27"
+    ],
+    "detail": "the long ride holds at 320 min in 9 normal weeks in a row (weeks 7 to 18): the week's ride time holds at 540 min in those weeks (the peak ceiling or the ramp), and the long session is its share of them",
+    "id": "long_held"
+   },
+   {
+    "dates": [
      "2027-11-29"
     ],
     "detail": "ride time cut from 385 to 370 min (easy ride 2027-12-02 80 -> 65 min): the planned acute:chronic ratio reached 1.31 on 2027-12-04 (limit 1.3)",

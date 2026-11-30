@@ -607,6 +607,26 @@
     ],
     "detail": "weekly km held at 38.4 km: the 70.3 preset's run share of its peak week (3.7 h of 10.5 h); deloads still apply",
     "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2027-11-29",
+     "2027-12-06",
+     "2027-12-13",
+     "2027-12-27",
+     "2028-01-03",
+     "2028-01-10",
+     "2028-01-24",
+     "2028-01-31",
+     "2028-02-07",
+     "2028-02-21",
+     "2028-02-28",
+     "2028-03-06",
+     "2028-03-20",
+     "2028-03-27"
+    ],
+    "detail": "the long swim holds at 1800 m in 14 normal weeks in a row (weeks 1 to 18): your longest swim of the last 8 weeks (1800 m): a long swim is never shorter than it while the week allows it",
+    "id": "long_held"
    }
   ],
   "weeks": [
@@ -9574,7 +9594,9 @@
     },
     "variant": "quality_per_week_2",
     "verdict": "ambitious",
-    "warnings_added": [],
+    "warnings_added": [
+     "long_run_share"
+    ],
     "warnings_removed": [
      "brick_run_quality",
      "override_relaxed"
@@ -9613,7 +9635,9 @@
     },
     "variant": "bike_quality_0",
     "verdict": "ambitious",
-    "warnings_added": [],
+    "warnings_added": [
+     "long_run_share"
+    ],
     "warnings_removed": [
      "brick_run_quality",
      "long_ride_dropped",

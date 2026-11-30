@@ -142,6 +142,10 @@ RULES: Dict[str, Any] = {
     "long_share": 0.50,
     "long_max_s": 10800,
     "long_step_m": 2000,
+    # D-long (owner's Claude-app test): a long session unchanged for this many normal weeks in a row has a warning
+    # (long_held) that names what holds it; a triathlon's long run is at most long_share_max of its week (or
+    # long_share when larger) and its history floor at most what the race's run leg needs (Context.long_need)
+    "long_held_weeks": 6, "tri_long_share_max": 0.55,
     "max_long_km": 32.0,
     "late_long_days": 21,
     "late_long_of_peak": 0.80,
@@ -1215,6 +1219,11 @@ class Context:
     # plan, every rule as before). It fixes the long and quality days per week (place_week) and which days are
     # still free for an easy session (open_day: at most 2 sessions a day, one per sport).
     layout: Optional[Any] = None
+    # D-long (owner's Claude-app test): a triathlon's run leg. long_need: the most its long run needs for the
+    # race (the leg, at most max_long_m and the long run's time cap), which the history floor never passes;
+    # long_share_max: the long run's largest share of its week (rules tri_long_share_max). None: a plan alone.
+    long_need: Optional[Meters] = None
+    long_share_max: Optional[float] = None
 
     def window_factor(self, day: dt.date) -> Optional[float]:
         for w in self.windows:
@@ -1271,18 +1280,36 @@ def long_time_cap(paces: Paces, rules: Mapping[str, Any], slowdown: float = 0.0)
     return Meters(float(rules["long_max_s"]) * 1000.0 / pace_s)
 
 
+def long_floor(ctx: Context) -> Meters:
+    """Rule 3's history floor: the longest run of the last 8 weeks; a triathlon's run leg never more than what
+    the race needs (Context.long_need, D-long: a 70.3 triathlete whose longest recent run was well over the
+    half's 21.1 km had every long run at it, the whole plan long, at most of the week's run km)."""
+    if ctx.long_need is None:
+        return ctx.longest
+    return Meters(min(float(ctx.longest), float(ctx.long_need)))
+
+
+def long_room(ctx: Context, target: float) -> float:
+    """Rule 3's share part of a normal week's long run: the larger of long_share x the week's km and the history
+    floor (long_floor); a triathlon's run (D-long) never over max(long_share, tri_long_share_max) x the week."""
+    room = max(ctx.inputs.long_share * float(target), float(long_floor(ctx)))
+    if ctx.long_share_max is not None:
+        room = min(room, max(ctx.inputs.long_share, ctx.long_share_max) * float(target))
+    return room
+
+
 def long_step_start(ctx: Context) -> Meters:
-    """Rule 3: the long run the first +2 km step counts from: the longest run of the last 8 weeks, never under
-    the easy minimum (no recorded long run, or a short one, would start the long runs under the shortest run
-    the plan plans, and a long run under it is not planned)."""
-    return Meters(max(float(ctx.longest), float(ctx.rules["easy_min_km"]) * 1000.0))
+    """Rule 3: the long run the first +2 km step counts from: the longest run of the last 8 weeks (a triathlon's
+    run: long_floor), never under the easy minimum (no recorded long run, or a short one, would start the long
+    runs under the shortest run the plan plans, and a long run under it is not planned)."""
+    return Meters(max(float(long_floor(ctx)), float(ctx.rules["easy_min_km"]) * 1000.0))
 
 
 def long_cap(ctx: Context, target: Meters, last_long: Meters, step: Optional[float] = None) -> Meters:
     """Rule 3's cap of a normal week's long run; `step` 0: the first normal week after a gap (no growth)."""
     r = ctx.rules
     step_m = float(r["long_step_m"]) if step is None else step
-    caps = [max(ctx.inputs.long_share * target, ctx.longest), last_long + step_m,
+    caps = [long_room(ctx, target), last_long + step_m,
             max_long_m(ctx)]
     t = long_time_cap(ctx.paces, r, ctx.inputs.easy_band_slowdown)
     if t is not None:
@@ -3199,6 +3226,15 @@ def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
     ctx = context(inputs, snap, rules)
     if layout is not None:   # v4 multisport: plan_multi's week layout, ceiling and combined load cap
         ctx.layout = layout
+        if getattr(layout, "preset", None) is not None:   # D-long: a triathlon's run leg
+            # what the race needs: the leg, at least the smallest long run of its distance (feasibility
+            # min_long_km: a sprint's 5 km leg 8 km), at most max_long_m and the long run's time cap (a 70.3
+            # 21.1 km; a full about 30 km, the marathon's 32 km or the 3-hour cap at the long-run pace)
+            t_cap = long_time_cap(ctx.paces, ctx.rules, inputs.easy_band_slowdown)
+            own = float(ctx.rules["feasibility"][inputs.rules_distance]["min_long_km"]) * 1000.0
+            ctx.long_need = Meters(min([max(float(inputs.distance_m or 0.0), own), float(max_long_m(ctx))]
+                                       + ([float(t_cap)] if t_cap is not None else [])))
+            ctx.long_share_max = float(rules["tri_long_share_max"])
         cap = layout.ceiling_cap("run")
         if cap is not None:
             ceiling, biggest = plan_ceiling(ctx)
@@ -4677,7 +4713,7 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
             if p > last_normal * growth + EPS_M:
                 probs["no_makeup" if prev_reduced else "growth_cap"].append(
                     f"week {w.number}: {km(p)} km > {km(last_normal * growth)} km")
-            limit = min([max(ctx.inputs.long_share * w.target, ctx.longest), step_ref + w_step,
+            limit = min([long_room(ctx, w.target), step_ref + w_step,
                          max_long_m(ctx)] + ([float(t_cap)] if t_cap is not None else [])) + EPS_M
             if lmax > limit:
                 probs["long_cap"].append(f"week {w.number}: long {km(lmax)} km > {km(limit)} km"
@@ -5223,6 +5259,11 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
                                                    for d, was, now in long_cuts) + ")"})
     acwr = acwr_answer(weeks, ctx)
     pacing = race_pacing(inputs, snap, rules, ctx.warnings)
+    held = long_held([w for w in weeks if not w.history], "run", "km", lambda m: f"{km(m)} km",
+                     lambda x: float(x.distance), lambda w: float(w.target), run_long_limits(ctx),
+                     int(rules["long_held_weeks"]), 100.0)
+    if held is not None:
+        ctx.warnings.append(held)
     drop_unused_band_warnings(weeks, ctx.warnings)
     if ctx.load is not None and not ctx.load.lpm:
         ctx.missing.append("training_load")
@@ -5318,6 +5359,94 @@ def _classified(plan: Mapping[str, Any], rules: Mapping[str, Any]
         history = [p for p in problems if old(i["id"], p)]
         out.append((i, [p for p in problems if p not in history], history))
     return out
+
+
+def run_long_limits(ctx: Context) -> List[Tuple[Optional[float], str]]:
+    """The fixed limits of a long run, (metres or None, the words for it), in the order long_held names them."""
+    t_cap = long_time_cap(ctx.paces, ctx.rules, ctx.inputs.easy_band_slowdown)
+    floor = float(long_floor(ctx))
+    return [(float(max_long_m(ctx)), f"the longest long run the race distance and max_long_km allow "
+                                     f"({km(max_long_m(ctx))} km)"),
+            (float(t_cap) if t_cap is not None else None,
+             f"the long run's {hms(int(ctx.rules['long_max_s']))[:-3]} cap at the long-run pace "
+             f"({km(t_cap) if t_cap is not None else 0} km)"),
+            (floor, f"what the race's run leg needs ({km(floor)} km)" if ctx.long_need is not None
+             and floor < float(ctx.longest) - EPS_M else
+             f"your longest run of the last {ctx.rules['history_weeks']} weeks ({km(ctx.longest)} km): a long run "
+             f"is never shorter than it while the week allows it")]
+
+
+def long_share_warning(weeks: Sequence[Week], ctx: Context) -> Optional[Dict[str, Any]]:
+    """D-long: a triathlon's run (ctx.long_share_max) whose normal week places its long run over that share of the
+    km it placed (the cap reads the week's target: a week that places fewer runs than its km need, its other
+    days held by the other sports' sessions, calendar sessions or rest days), the warning long_run_share, or
+    None."""
+    if ctx.long_share_max is None:
+        return None
+    most = max(ctx.inputs.long_share, ctx.long_share_max)
+    over: List[Tuple[Week, float, float]] = []
+    for w in weeks:
+        if w.kind != "normal" or w.history:
+            continue
+        runs = [s for s in w.sessions if s.sport == "run" and s.counts]
+        longs = [float(s.distance) for s in runs if s.role == "long"]
+        total = math.fsum(float(s.distance) for s in runs)
+        if longs and total > 0 and longs[0] > most * total + 300.0:
+            over.append((w, longs[0], total))
+    if not over:
+        return None
+    return {"id": "long_run_share", "dates": [w.start.isoformat() for w, _l, _t in over], "detail": (
+        f"{len(over)} week(s) have a long run over {most:g} of the week's run km: the week places fewer runs than "
+        f"its km need (its other days hold two sessions, a calendar session or a rest day), and the long run is "
+        f"sized from the week's target (" + "; ".join(f"week {w.number} {km(lg)} of {km(t)} km"
+                                                       for w, lg, t in over[:5])
+        + (f" and {len(over) - 5} more" if len(over) > 5 else "") + ")")}
+
+
+def long_held(weeks: Sequence[Week], sport: str, noun: str, fmt: Callable[[float], str],
+              measure: Callable[[Session], float], target_of: Callable[[Week], float],
+              limits: Sequence[Tuple[Optional[float], str]], least: int, tol: float,
+              kind_of: Optional[Callable[[Week], str]] = None) -> Optional[Dict[str, Any]]:
+    """D-long (owner's Claude-app test, 2a/2c): the warning long_held when `sport`'s long session is the same
+    (as `fmt` shows it) in `least` or more normal weeks in a row (kind_of: the week's kind on the sport's own
+    grid; a deload, taper or B week between them neither breaks nor counts; a normal week without one does), or
+    None. It names what holds each such run: the first of `limits` the long session sits at (at it or under it
+    by less than `tol`, the session's rounding), else the week's
+    volume when that is the same in all of them (the peak ceiling or the ramp: the long session is its share),
+    else the share of a week growing by less than the long session's step."""
+    kind = kind_of or (lambda w: w.kind)
+    runs: List[List[Tuple[Week, float]]] = []
+    cur: List[Tuple[Week, float]] = []
+    for w in weeks:
+        if kind(w) != "normal":
+            continue
+        longs = [x for x in w.sessions if x.sport == sport and x.role == "long"]
+        v = measure(longs[0]) if longs else None
+        if v is not None and cur and fmt(cur[-1][1]) == fmt(v):
+            cur.append((w, v))
+            continue
+        if len(cur) >= least:
+            runs.append(cur)
+        cur = [(w, v)] if v is not None else []
+    if len(cur) >= least:
+        runs.append(cur)
+    if not runs:
+        return None
+    parts = []
+    for run in runs:
+        v = run[0][1]
+        why = next((text for lim, text in limits if lim is not None and -1e-6 <= lim - v < tol), None)
+        if why is None:
+            sizes = {fmt(target_of(w)) for w, _v in run}
+            one = noun == "ride time"   # the verb's number
+            why = (f"the week's {noun} {'holds' if one else 'hold'} at {sizes.pop()} in those weeks (the peak "
+                   f"ceiling or the ramp), and the long session is its share of them" if len(sizes) == 1 else
+                   f"its share of weeks whose {noun} {'grows' if one else 'grow'} too little for the next step")
+        parts.append(f"{fmt(v)} in {len(run)} normal weeks in a row (weeks {run[0][0].number} to "
+                     f"{run[-1][0].number}): {why}")
+    name = {"run": "long run", "bike": "long ride", "swim": "long swim"}.get(sport, f"long {sport} session")
+    return {"id": "long_held", "dates": [w.start.isoformat() for run in runs for w, _v in run],
+            "detail": f"the {name} holds at " + "; at ".join(parts)}
 
 
 def drop_unused_band_warnings(weeks: Sequence[Week], warnings: List[Dict[str, Any]]) -> None:

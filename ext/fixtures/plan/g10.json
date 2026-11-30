@@ -189,6 +189,18 @@
     "id": "peak_capped"
    },
    {
+    "dates": [
+     "2028-01-10",
+     "2028-01-24",
+     "2028-01-31",
+     "2028-02-07",
+     "2028-02-21",
+     "2028-02-28"
+    ],
+    "detail": "the long ride holds at 225 min in 6 normal weeks in a row (weeks 7 to 14): its share of weeks whose ride time grows too little for the next step",
+    "id": "long_held"
+   },
+   {
     "dates": [],
     "detail": "no recorded activity with a Garmin training load, so planned sessions have no load",
     "id": "acwr_not_enforced"
@@ -2005,7 +2017,9 @@
     "variant": "goal_plus_5pct",
     "verdict": "feasible",
     "warnings_added": [],
-    "warnings_removed": []
+    "warnings_removed": [
+     "long_held"
+    ]
    },
    {
     "delta_peak": 0.0,
@@ -2036,7 +2050,9 @@
      "quality_dropped",
      "quality_shortened"
     ],
-    "warnings_removed": []
+    "warnings_removed": [
+     "long_held"
+    ]
    }
   ]
  }

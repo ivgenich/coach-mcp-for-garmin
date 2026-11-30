@@ -1431,6 +1431,18 @@ def long_limit(ctx: pe.Context, start: _Start) -> Callable[[pe.Week, float, floa
     return limit
 
 
+def long_held(ctx: pe.Context, start: _Start, weeks: Sequence[pe.Week]) -> Optional[Dict[str, Any]]:
+    """The swims' long_held (pe.long_held, D-long): the long swim's cap and the longest recent swim."""
+    cap = long_cap_m(ctx)
+    limits: List[Tuple[Optional[float], str]] = [
+        (cap, f"the long swim's cap ({int(round(cap))} m: 1.1 x the race, at most 4200 m and max_long_swim_m)"),
+        (float(start.longest), f"your longest swim of the last 8 weeks ({int(round(start.longest))} m): a long "
+                               f"swim is never shorter than it while the week allows it")]
+    return pe.long_held([w for w in weeks if not w.history], SPORT, "swim metres", lambda v: f"{int(round(v))} m",
+                        lambda x: float(x.distance), lambda w: float(w.volumes[SPORT].target), limits,
+                        int(pe.RULES["long_held_weeks"]), 100.0)
+
+
 def long_cap_m(ctx: pe.Context) -> float:
     sr = swim_rules(ctx.rules)
     return min(float(ctx.inputs.race_m) * float(sr["long_of_race"]), float(sr["long_max_m"]),
@@ -1815,6 +1827,9 @@ def basis_of(ctx: pe.Context, weeks: Sequence[pe.Week], start: _Start) -> Dict[s
 def answer(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any], ctx: pe.Context,
            weeks: List[pe.Week], start: _Start, setup: SwimSetup, assumptions: List[Dict[str, Any]],
            refused: List[Dict[str, Any]], applied: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
+    held = long_held(ctx, start, weeks)
+    if held is not None:
+        ctx.warnings.append(held)
     week_list = [week_json(w, setup, rules) for w in weeks]
     echo = inputs.echo()
     summ = summary(weeks)

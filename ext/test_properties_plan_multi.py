@@ -217,6 +217,18 @@ class MultisportProperties(unittest.TestCase):
 
     @settings(**dict(PROPS, max_examples=40))
     @given(multi_case())
+    def test_long_sessions_build_or_are_said_and_hard_days_never_run_three(self, case):
+        # D-long and D-hard (owner's Claude-app test): a long session flat for 6 normal weeks has long_held, a
+        # triathlon's long run is at most 0.55 of its week unless a warning says why, and no third hard day in a
+        # row stands unsaid
+        import test_plan_shape
+        plan = multi_build(*case)
+        self.assertEqual(test_plan_shape.flat_long_unsaid(plan), [])
+        self.assertEqual(test_plan_shape.long_share_unsaid(plan), [])
+        self.assertEqual(test_plan_shape.third_hard_days(plan), [])
+
+    @settings(**dict(PROPS, max_examples=40))
+    @given(multi_case())
     def test_no_slot_the_layout_dropped_fits_beside_what_was_planned(self, case):
         # 5.1: the counterfactual of slot_unused (test_plan_shape.counterfactual_slots)
         import test_plan_shape

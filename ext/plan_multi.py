@@ -1530,6 +1530,9 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     inputs, snap = bp.inputs, ctx.snapshot
     today = snap.today
     applied, refused = pso.apply(all_weeks, ctx, bike_ops(bp)) if inputs.overrides else ([], [])   # step E
+    held = bike_long_held(bp, all_weeks)
+    if held is not None:
+        ctx.warnings.append(held)
     week_list = [week_json(bp, w) for w in all_weeks]
     echo = inputs.echo()
     summ = summary([w for w in all_weeks if not w.history])
@@ -4746,6 +4749,47 @@ def hard_days_in_a_row(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, An
     return {"id": "hard_days_in_a_row", "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
 
 
+def long_held_warnings(mp: MultiPlan) -> List[Dict[str, Any]]:
+    """D-long (owner's Claude-app test): each sport's long_held (pe.long_held) on its own weeks as planned, with
+    the fixed limits of its long session: the run's (pe.run_long_limits), the ride's cap, twice a triathlon's
+    bike leg and the longest recent ride, the swim's cap and the longest recent swim."""
+    out: List[Dict[str, Any]] = []
+    least = int(pe.RULES["long_held_weeks"])
+    for sport in SPORT_ORDER:
+        p = mp.planners.get(sport)
+        if p is None:
+            continue
+        weeks = [w for w in _planner_weeks(p) if not w.history]
+        if isinstance(p, RunPlanner):
+            held = pe.long_held(weeks, "run", "km", lambda v: f"{pe.km(v)} km", p.measure,
+                                lambda w: float(w.target), pe.run_long_limits(p.run_ctx), least, 100.0)
+            share = pe.long_share_warning(weeks, p.run_ctx)
+            if share is not None:
+                out.append(share)
+        elif isinstance(p, BikePlanner):
+            held = bike_long_held(p.bp, weeks)
+        elif isinstance(p, SwimPlanner):
+            held = plan_swim.long_held(p.parts.ctx, p.parts.start, weeks)
+        else:   # pragma: no cover (the three planners)
+            held = None
+        if held is not None:
+            out.append(held)
+    return out
+
+
+def bike_long_held(bp: BikePlan, weeks: Sequence[pe.Week]) -> Optional[Dict[str, Any]]:
+    """The rides' long_held (pe.long_held): the ride's cap, twice a triathlon's bike leg, the longest recent
+    ride."""
+    limits: List[Tuple[Optional[float], str]] = [
+        (bp.cap, f"the long ride's cap ({pb.minutes(bp.cap)} min: the event's, or max_long_ride_min)"),
+        (bp.tri_need_s, f"twice the bike leg's estimated duration ({pb.minutes(bp.tri_need_s or 0.0)} min)"),
+        (bp.longest, f"your longest ride of the last {pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} "
+                     f"min): a long ride is never shorter than it while the week allows it")]
+    return pe.long_held([w for w in weeks if not w.history], pb.SPORT, "ride time", lambda v: f"{pb.minutes(v)} min",
+                        pb.ride_seconds, lambda w: float(sw(w).target), limits, int(pe.RULES["long_held_weeks"]),
+                        float(pb.RULES["round_s"]))
+
+
 def plan_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mapping[str, Any]]
               ) -> List[Dict[str, Any]]:
     """The plan-wide checks that read the answer's warnings: quality_said, long_said, slot_unused."""
@@ -4807,7 +4851,8 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
                    "invariants": lambda _plan, _rules, _as_built: (multi_invariants(mp, merged)
                                                                    + plan_said(mp, merged, _plan["warnings"]))},
     }
-    mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged))
+    mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
+                       + long_held_warnings(mp))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}

@@ -133,6 +133,19 @@ replaced (their workout changes, so the next commit deletes and writes them agai
 previewed again (`plan_get` shows the server's version beside the stored one: `stored.server_rules_version`,
 1.2).
 
+**Long sessions held (owner's Claude-app test, D-long).** A long session of any plan and sport the same, as the
+answer shows it, in 6 or more normal weeks in a row (`RULES["long_held_weeks"]`; on the sport's own grid, a
+deload, taper or B week between them neither breaking nor counting, a normal week without one breaking) has the
+warning `long_held`, dated at those weeks, which names what holds it: the first fixed limit the session sits
+at (at it or under it by less than its rounding: the race distance's or `max_long_km`'s longest long run, the
+long run's time cap at the long-run pace, the longest recent run, ride or swim, the long ride's cap, twice a
+triathlon's bike leg, the long swim's cap), else the week's volume when that is the same in all those weeks
+(the peak ceiling or a triathlon's ramp: the long session is its share), else its share of weeks that grow by
+less than the long session's step. For example G7: "the long run holds at 15.7 km in 6 normal weeks in a row
+(weeks 1 to 7): the long run's 1:45 cap at the long-run pace (15.7 km)". The sessions do not change (G7-G16
+gain the warning only, but for a triathlon's long run, below); before, a long run held for 9 normal weeks (G8)
+said nothing.
+
 `race_distance` is `5k`, `10k`, `half`, `marathon` or `custom`. A custom race gives `distance_km` from 3 to
 42.195 and follows the rules of the nearest preset: up to 7.5 km the 5K's, up to 15 km the 10K's, up to 30 km the
 half's, else the marathon's (`RULES["custom_distance"]`). An ultra (above 42.195 km) is refused with a plain
@@ -656,6 +669,19 @@ rest_days` (a list not given says the default it fell back to).
   still count). Before the owner's live test of 1.2.0 they still saw the calendar there, so a week 1 the
   calendar filled set every later run target: a 10K with swims targeted far fewer km than the same 10K's
   runs alone for the whole plan. A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race).
+  A triathlon's long run (owner's Claude-app test, D-long, 2a and 2c): its history floor (rule 3's longest run of
+  the last 8 weeks) is at most what the race's run leg needs (`Context.long_need`: the leg, at least the
+  smallest long run of its distance, `min_long_km`, at most `max_long_m` and the long run's 3-hour cap at the
+  long-run pace: a sprint's 5 km leg 8 km, an olympic's 12 km, a 70.3's 21.1 km, a full's 30-32 km), the long
+  run steps from there (or from 0.55 x the week, when lower) by rule 3's 2 km, and it is never over
+  max(`long_share`, 0.55) x the week's km (`tri_long_share_max`). Before, a 70.3 triathlete whose longest recent
+  run was over the leg ran that run every normal week of the plan (24 km, the half's cap, at up to 0.76 of
+  28-35 km run weeks; a fictional athlete in `test_plan_shape.LongSessionsBuild`); now 17.9 km builds to 21.1 km
+  at 0.55 of the week or less. The cap reads the week's target: a week that places fewer runs than its km need
+  (its other days hold two sessions of the other sports, a calendar session or a rest day) and so has its long
+  run over 0.55 of the km it placed says so (`long_run_share`, with those weeks' long runs and km). A run race
+  with rides or swims keeps the runs-only plan's long runs. The long ride already worked this way (below:
+  `history_floor` at most twice the leg, the event's part, the 20-minute step).
   In a plan of several sports the longest recent ride is the long ride's floor (`history_floor`) only up to
   what leaves the week its quality rides (the week's ride time less their minutes, as the week layout gives the
   bike quality slots), and in a triathlon only up to twice the bike leg's estimated duration
@@ -1242,7 +1268,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    and `a_taper` fail one, counting that week's km before an ACWR cut and rule 7's cut).
    A half marathon has its own, lower ceiling (`rules.by_distance`): max(1.2 x the biggest full week,
    km0 + 18 km).
-3. Long run in a normal week: at most min(max(0.50 x the week's km, the longest run of the last 8 weeks),
+3. Long run in a normal week (a long session of any sport held flat: `long_held`, below): at most
+   min(max(0.50 x the week's km, the longest run of the last 8 weeks),
    3 h at the long band's slow edge (v1-v3: 0.70 x LT; v4: the slower of that and the band shown), the last normal week's long run as placed + 2 km (21 or more days out, a shortened one
    included, ratio cuts too, so a week cut to 23 km is followed by at most 25 km (a ratio cut never takes a
    normal week's long run below the last normal week's, rule 12, so it can only take back the +2 km); one

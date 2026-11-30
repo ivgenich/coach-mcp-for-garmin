@@ -187,6 +187,18 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A triathlon's long run could sit at the athlete's longest recent run for the whole plan, over the race's need
+  and up to three quarters of the week's run km, and no plan said when a long session stopped growing (owner's
+  Claude-app test, D-long, 2a and 2c): rule 3's history floor held the long run whenever 0.5 x the week was
+  under it. A triathlon's history floor is now at most what the run leg needs (the leg, at least its distance's
+  smallest long run, at most the long-run caps: a 70.3 21.1 km, a full 30-32 km), the long run steps from there
+  and is never over 0.55 of its week (a week that places fewer runs than its km need says so: new warning
+  `long_run_share`); a run race with rides or swims keeps the runs-only long runs. A long session of any plan
+  and sport unchanged in 6 or more normal weeks in a row has the new warning `long_held`, naming what holds it
+  (a cap, the longest recent session, the week's volume). Golden G13's long run builds from 10 km in week 1 to
+  12.5 km (it held 12.5 km from week 1, the athlete's longest recent run; the sprint needs 8 km); G7-G16 gain
+  `long_held` (G7, G8 a run's time cap; G9, G10 a ride; G11, G12 a swim's cap; G13 the run and the ride; G15
+  the ride and the swim; G16 the swim); no other session changes.
 - A plan of several sports could hold three or more hard days in a row (owner's Claude-app test, D-hard): D5 keeps
   hard run and bike days apart and hard swims apart, so a land day and a water day alternated, as in a full's
   quality ride Tuesday, long swim Wednesday and threshold run Thursday before the weekend's long ride and long run.

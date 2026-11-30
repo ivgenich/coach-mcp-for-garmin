@@ -512,5 +512,131 @@ class HardDaysInARow(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertRegex(res["detail"], r"hard days in a row")
 
+def _long_of(s):
+    """A long session's size as the answer shows it: km, minutes or metres."""
+    return s.get("km") if s.get("sport", "run") == "run" else s.get("minutes") if s.get("sport") == "bike" \
+        else s.get("m")
+
+
+def flat_long_unsaid(plan, least=6):
+    """[(sport, first week, last week)] of each run of `least` or more normal weeks in a row whose long session of
+    a sport is the same, with a week no long_held warning dates (a deload, taper or B week between them neither
+    breaks nor counts; a normal week without one does). A multisport plan reads each sport's own grid."""
+    mp = plan["_check"].get("multi")
+    sports = sorted({s.get("sport", "run") for w in plan["weeks"] for s in w["sessions"]} - {"tri"})
+    said = {d for x in plan["warnings"] if x["id"] == "long_held" for d in x["dates"]}
+    out = []
+    for sport in sports:
+        if mp is not None and sport in mp.planners:
+            kinds = {w.start.isoformat(): w.kind for w in pm._planner_weeks(mp.planners[sport])}
+        else:
+            kinds = {w["start"]: w["kind"] for w in plan["weeks"]}
+        run, cur = [], []
+        for w in plan["weeks"]:
+            if kinds.get(w["start"], w["kind"]) != "normal":
+                continue
+            longs = [_long_of(s) for s in w["sessions"] if s.get("sport", "run") == sport and s["role"] == "long"]
+            v = longs[0] if longs else None
+            if v is not None and cur and cur[-1][1] == v:
+                cur.append((w["start"], v, w["week"]))
+                continue
+            if len(cur) >= least:
+                run.append(cur)
+            cur = [(w["start"], v, w["week"])] if v is not None else []
+        if len(cur) >= least:
+            run.append(cur)
+        out += [(sport, r[0][2], r[-1][2]) for r in run if not all(d in said for d, _v, _n in r)]
+    return out
+
+
+def long_share_unsaid(plan, most=0.55):
+    """[(week, share)] of the normal weeks of a triathlon whose long run is over `most` of the week's run km, with
+    no warning dated in the week that names its long run."""
+    if plan["inputs"].get("sport") != "tri":
+        return []
+    out = []
+    for w in plan["weeks"]:
+        if w["kind"] != "normal":
+            continue
+        runs = [s for s in w["sessions"] if s.get("sport", "run") == "run" and s["role"] not in ("race", "b_race")]
+        longs = [s["km"] for s in runs if s["role"] == "long"]
+        total = sum(s["km"] for s in runs)
+        if not longs or not total or longs[0] <= most * total + 0.3:   # the cap reads the target; each run
+            # placed rounds to 0.1 km
+            continue
+        days = {w["start"]} | {s["date"] for s in w["sessions"]}
+        if not any("long run" in x["detail"] and days & set(x.get("dates") or []) for x in plan["warnings"]):
+            out.append((w["week"], round(longs[0] / total, 2)))
+    return out
+
+
+def tri_with_a_long_history(dist="70.3", race=None):
+    """A fictional triathlete whose longest recent run (26.5 km) is well over a 70.3's 21.1 km leg, with 28-35 km
+    run weeks."""
+    snap = pm.sample_snapshot(TODAY, [30, 32, 28, 34, 31, 33, 30, 35], [5.0] * 8, [5000] * 8)
+    snap = dataclasses.replace(snap, longest_run_8w_m=26500.0)
+    return pe.PlanInputs(race_date=race or D(2028, 5, 21), sport="tri", race_distance=dist, tri_preset=dist), snap
+
+
+class LongSessionsBuild(unittest.TestCase):
+    """D-long (owner's Claude-app test, 2a and 2c): a 70.3 triathlete whose longest recent run was over the race's
+    run leg ran that long run, 24 km (the half's cap), in every normal week of the plan, at up to 0.76 of the
+    week's run km, with no word. A triathlon's long run now steps from the lower of that floor and 0.55 x the
+    week toward what the race needs (the leg, at least its distance's smallest long run, at most the long-run
+    caps) and is never over 0.55 of its week; a long session of any plan unchanged for 6 or more normal weeks has
+    the warning long_held, naming what holds it."""
+
+    def test_a_triathlon_long_run_builds_to_what_the_race_needs(self):
+        inputs, snap = tri_with_a_long_history()
+        plan = build(inputs, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        longs = [[s["km"] for s in w["sessions"] if s.get("sport") is None and s["role"] == "long"]
+                 for w in weeks_of(plan, "normal")]
+        longs = [x[0] for x in longs if x]
+        self.assertLess(longs[0], longs[-2] - 2.0)   # it builds
+        self.assertLessEqual(max(longs), 21.1)       # the half's 21.1 km leg, not the 26.5 km floor
+        self.assertEqual(long_share_unsaid(plan), [])
+        self.assertEqual(flat_long_unsaid(plan), [])
+        self.assertFalse([x for x in plan["warnings"] if x["id"] == "long_held" and "long run" in x["detail"]])
+
+    def test_a_full_builds_too(self):
+        inputs, snap = tri_with_a_long_history("full", D(2028, 7, 9))
+        plan = build(inputs, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        longs = [x for w in weeks_of(plan, "normal")
+                 for x in [s["km"] for s in w["sessions"] if s.get("sport") is None and s["role"] == "long"]]
+        self.assertLess(longs[0], max(longs) - 2.0)
+        self.assertEqual(long_share_unsaid(plan), [])
+
+    def test_every_flat_long_session_is_said_in_the_goldens(self):
+        import test_plan_bike as tb
+        import test_plan_engine as te
+        import test_plan_multi as tm
+        import test_plan_swim as ts
+        for golden in (te.GOLDEN, tb.GOLDEN, ts.GOLDEN, tm.GOLDEN):
+            for name, g in sorted(golden.items()):
+                with self.subTest(plan=name):
+                    plan = pe.build_plan(g["inputs"], g["snapshot"], what_if_runs=False)
+                    self.assertEqual(flat_long_unsaid(plan), [])
+                    self.assertEqual(long_share_unsaid(plan), [])
+
+    def test_long_held_names_what_holds_it(self):
+        import test_plan_engine as te
+        import test_plan_multi as tm
+        plan = pe.build_plan(te.GOLDEN["G7"]["inputs"], te.GOLDEN["G7"]["snapshot"], what_if_runs=False)
+        held = [x for x in plan["warnings"] if x["id"] == "long_held"]
+        self.assertEqual(len(held), 1)
+        self.assertIn("the long run's 1:45 cap at the long-run pace", held[0]["detail"])
+        plan = pe.build_plan(tm.GOLDEN["G15"]["inputs"], tm.GOLDEN["G15"]["snapshot"], what_if_runs=False)
+        details = " ".join(x["detail"] for x in plan["warnings"] if x["id"] == "long_held")
+        self.assertIn("the long ride holds at", details)
+        self.assertIn("your longest ride of the last 8 weeks", details)
+
+    def test_the_check_finds_a_flat_long_run_with_no_word(self):
+        import test_plan_engine as te
+        plan = pe.build_plan(te.GOLDEN["G7"]["inputs"], te.GOLDEN["G7"]["snapshot"], what_if_runs=False)
+        plan["warnings"] = [x for x in plan["warnings"] if x["id"] != "long_held"]
+        self.assertEqual(flat_long_unsaid(plan), [("run", 1, 7)])
+
 if __name__ == "__main__":   # pragma: no cover
     unittest.main()

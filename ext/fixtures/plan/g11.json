@@ -212,6 +212,20 @@
     ],
     "detail": "weekly swim volume held at 13900 m: the larger of 1.3 x the biggest week of the last 8 (8400 m) and the start + 6000 m, at most 4.0 x the race distance; deloads still apply",
     "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2027-12-27",
+     "2028-01-03",
+     "2028-01-10",
+     "2028-01-24",
+     "2028-01-31",
+     "2028-02-07",
+     "2028-02-21",
+     "2028-02-28"
+    ],
+    "detail": "the long swim holds at 4100 m in 8 normal weeks in a row (weeks 5 to 14): the long swim's cap (4180 m: 1.1 x the race, at most 4200 m and max_long_swim_m)",
+    "id": "long_held"
    }
   ],
   "weeks": [

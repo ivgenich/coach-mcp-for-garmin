@@ -186,6 +186,21 @@
     "dates": [],
     "detail": "no recorded run with a Garmin training load, so planned runs have no load",
     "id": "acwr_not_enforced"
+   },
+   {
+    "dates": [
+     "2027-11-29",
+     "2027-12-06",
+     "2027-12-13",
+     "2027-12-27",
+     "2028-01-03",
+     "2028-01-10",
+     "2028-01-24",
+     "2028-01-31",
+     "2028-02-07"
+    ],
+    "detail": "the long run holds at 15.2 km in 9 normal weeks in a row (weeks 1 to 11): the long run's 1:45 cap at the long-run pace (15.2 km)",
+    "id": "long_held"
    }
   ],
   "weeks": [
