@@ -1556,7 +1556,16 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    The plan places no other long session of it that week, and none within 2 days of it in the weeks around it
    (the long session tries its other days, else that week has none; a run week with a day that near counts as
    a calendar week for rule 2 and `long_cap`). The week's long target stays off its other sessions of the sport (rule 2 counts it as the calendar's share, and the load cap's floor is 0.6 x the target
-   less it), so the easy runs do not swell by the long run's km. A hard calendar session of a sport is one of
+   less it), so the easy runs do not swell by the long run's km. Every other calendar session of the sport counts
+   toward the week too (C1, "a calendar session counts toward the week"): its own km (a run with only a duration:
+   its minutes at the easy pace; a ride: its minutes; a swim: its metres; none given: one day's share of the
+   week) comes off the week's target before the plan sizes its own sessions of the sport, never under 0, so a
+   calendar's km are no longer planned on top of a full week. Warning `calendar_volume` ("the runs on the
+   calendar on ... count toward this week's 43.2 km (65.0 km): they leave nothing of it, so the plan places no
+   run of its own this week"; or "they leave 22.2 km of it to the plan's own runs"; "no long run of the plan
+   this week" when what is left is under the easy minimum). Such a week stays a calendar week for rule 2 (no
+   shortfall), and `acwr_floor` names the calendar sessions in the held days' load ("the Garmin calendar's
+   sessions on ... count in that load and the plan never cuts them"). A hard calendar session of a sport is one of
    that week's quality sessions of the sport: the plan places one fewer hard quality session (the last of the
    week's kinds first), and the spacing of hard days applies around it as before. Each choice is a warning
    dated with the calendar's date: `calendar_long` ("the long run on the calendar on 2027-12-18 is this

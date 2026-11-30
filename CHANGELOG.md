@@ -202,6 +202,13 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- A calendar session's volume did not count toward its week (coach review of D-cal, C1): only a long calendar
+  session's share stayed off the plan's sessions, so a 10K week of 43 km beside 65 km of calendar runs got 17 km
+  more of the plan's, and a calendar run's lost day moved its km onto the other runs. Every calendar session of
+  a sport now counts toward the week (its km, minutes or metres; a run with only minutes at the easy pace; none
+  given: one day's share), the plan's own sessions take what is left (new warning `calendar_volume`), and
+  `acwr_floor` names the calendar sessions in the load it holds. G5's week 3 (two calendar runs) places 22.2 km
+  before its load-cap cut instead of 25.5 km, and 13.4 km after it.
 - A run or bike race's swims (`plan_sports` with `swim`) capped their long swim at 1650 m, 1.1 x a fixed 1500 m
   "race", so a swimmer whose recent swims were 2000 m long was planned 1600 m long swims. Decision L2 (best
   practice): a supporting swim's long-swim cap is 1.1 x the longest swim of the last 8 weeks, at most 4200 m and

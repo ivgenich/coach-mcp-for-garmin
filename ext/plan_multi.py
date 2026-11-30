@@ -630,6 +630,18 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         target -= cal_credit
         want_long = False
         bp.ctx.warnings.append(pe.calendar_long_warning(pb.SPORT, cal.longs, cal_credit))
+    long_credit = cal_credit
+    # C1: every calendar ride of the week counts toward its ride time (pe.calendar_credit), not only a long one's
+    # share: the plan's own rides take what is left (a day without a duration: its share of the ride days)
+    i = bp.inputs
+    nominal = [d for d in w.days() if d.weekday() in ride_days(i) and d < i.race_date and bp.ctx.b_race_on(d) is None]
+    cal_vol, cal_counted = pe.calendar_credit(bp.ctx.fixed, pb.SPORT, w, bp.ctx.opens_after or bp.today,
+                                              i.race_date, float(v.long_target),
+                                              float(v.target) / max(1, len(nominal)))
+    if cal_vol > cal_credit:
+        extra = min(max(0.0, target), cal_vol - cal_credit)
+        target -= extra
+        cal_credit += extra
     v.cal_credit = cal_credit
     if cal.hard:
         cal_kinds, cal_used = pe.calendar_quality_left(quality, cal.hard, lambda q: True)
@@ -702,6 +714,10 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
     rides += easy
     v.credit = week_credit(bp, w, target, rides, carried) + cal_credit   # D-cal: the calendar's long ride counts
     _say_small_leftover(bp, w, target, rides, easy)
+    if cal_credit > long_credit + EPS_S:
+        gone = want_long and not any(s.role == "long" for s in rides)
+        bp.ctx.warnings.append(pe.calendar_volume_warning(
+            pb.SPORT, cal_counted, cal_vol, float(v.target), gone))
     for d in w.days():
         b = bp.ctx.b_race_on(d)   # v4 (step E): the B race on its day
         if b is not None and d > bp.today and not any(s.role == "b_race" and s.date == d for s in carried):
@@ -833,8 +849,8 @@ def calendar_share(bp: BikePlan, w: pe.Week) -> float:
     i = bp.inputs
     nominal = [d for d in w.days() if d.weekday() in ride_days(i) and d < i.race_date
                and bp.ctx.b_race_on(d) is None]
-    lost = [d for d in nominal if d in i.blocked_dates
-            or any(f.sport == pb.SPORT and not f.own for f in bp.ctx.fixed.get(d, ()))]
+    # C1: a fixed ride's day no longer: its ride time counts toward the week (pe.calendar_credit, cal_credit)
+    lost = [d for d in nominal if d in i.blocked_dates]
     return len(lost) / len(nominal) if nominal else 0.0
 
 
@@ -1114,7 +1130,10 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
                                                f"{w.number} left to cut for it (quality at its fewest reps, easy "
                                                f"rides at 45 min, one easy ride and the week's first ride kept, 80% "
                                                f"of the time easy, the week not under {a['min_keep_of_target']} x "
-                                               f"its target)"})
+                                               f"its target)"
+                                               + pe.acwr_calendar_clause(
+                                                   (f for fs in ctx.fixed.values() for f in fs),
+                                                   (d for d, _r in days), int(a["acute_days"]))})
     else:
         ctx.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
     gap = model.deciding_gap
@@ -1198,6 +1217,7 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             # D-cal (1.2.0 app test 1.5): and the week's long-ride share when the calendar's long ride stands in
             cal_long = pe.calendar_stand_ins(bp.ctx.fixed, pb.SPORT, w, float(v.long_target)).long
             stand_in = min(float(v.long_target), max(0.0, left)) if cal_long is not None and not longs else 0.0
+            stand_in = max(stand_in, min(float(v.cal_credit), max(0.0, left)))   # C1: every calendar ride counts
             credit = min(v.credit, max(0.0, v.target - got[0]),
                          left * calendar_share(bp, w) + float(br["easy_min_s"]) + stand_in)
             base = max(week_base(v.target, got[0] + credit, got[1]), min(v.target, base_floor(bp)))
@@ -4372,7 +4392,8 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
             f"with nothing left to cut (easy sessions at their floors, run and ride quality at its fewest reps, a "
             f"reduced week's long sessions at their floors, every sport's week not under "
             f"{a['min_keep_of_target']} x its target; the cap of a plan of several sports never cuts a quality "
-            f"swim or a normal week's long session)")})
+            f"swim or a normal week's long session)"
+            + pe.acwr_calendar_clause(mp.snap.fixed, (d for d, _r in mp.held), int(a["acute_days"])))})
     elif not model.enforced:
         mp.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
         if over:
@@ -4441,6 +4462,9 @@ def _says_quality_gone(x: Mapping[str, Any], sport: str) -> bool:
     wid, detail = str(x.get("id")), str(x.get("detail"))
     if wid in ("acwr_cut", "acwr_floor") or (wid == "quality_reduced" and f" {sport} " in detail):
         return True
+    if wid == "calendar_volume":   # C1: the calendar's sessions of the sport leave the week too small for it
+        return detail.startswith(f"the {pe.CALENDAR_NOUN[sport]}") and (
+            "places no" in detail or "too small" in detail or "they leave" in detail)
     if wid not in QUALITY_GONE_WARNINGS[sport]:
         return False
     if wid in ("quality_too_small", "quality_dropped"):

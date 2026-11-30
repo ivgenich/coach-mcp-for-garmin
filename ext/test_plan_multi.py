@@ -1063,7 +1063,9 @@ class AppTest120(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         self.assertIn("quality_said", plan["invariants"]["checked"])
         v0 = plan["start"]["swim_m0"]
-        normal = [w for w in plan["weeks"] if w["kind"] == "normal"][1:]
+        # (C1: the calendar's swims count toward week 1, and their load has the cap cut week 2's swims: acwr_cut)
+        cut = {d for x in plan["warnings"] if x["id"] == "acwr_cut" and "swim" in x["detail"] for d in x["dates"]}
+        normal = [w for w in plan["weeks"] if w["kind"] == "normal" and w["start"] not in cut][1:]
         self.assertGreaterEqual(min(w["sports"]["swim"]["planned"] for w in normal), 0.78 * v0)
         # the default swim days hold no day for a quality swim beside the long swim, a quality ride and run and the
         # brick (one hard session a day): it steps down first (the ladder), said by quality_reduced
