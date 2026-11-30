@@ -351,6 +351,18 @@ class LongRunYields(unittest.TestCase):
             for s in w["sessions"]:
                 self.assertLessEqual(s["km"] or 0.0, old.get(s["date"], 0.0) + 0.05, s["date"])
 
+    def test_rule_11s_cut_of_an_easy_run_keeps_80_percent_easy(self):
+        # test_properties_plan_engine's pace property after the cut above (fictional numbers): capping an easy run
+        # by the week without the blocked dates took week 1 to 73% easy; rule 4 runs again after the cut
+        inputs = pe.PlanInputs(race_date=D(2026, 12, 8), race_distance="marathon", run_days=tuple(range(7)),
+                               rest_days=(), long_run_day=0, quality_per_week=2, max_long_km=24.0, long_share=0.5,
+                               blocked_dates=(D(2026, 11, 30), D(2026, 12, 2)))
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(8000.0,) * 7 + (50075.0,), week_runs=(4,) * 8,
+                           longest_run_8w_m=5000.0, lt_speed_mps=3.0, prediction_s=(("5k", 1667),),
+                           fixed=(pe.FixedSession(D(2026, 11, 30), "run", False, True, None),))
+        plan = build(inputs, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
     def test_a_gap_week_never_frees_the_late_limit_of_a_later_week(self):
         # CI 1.2.0 r5-ci (the Hypothesis property's case, fictional numbers): the gap lowered the peak long run
         # (5.0 km, not 5.5), and rule 3's late limit, 0.80 x it, lowered the long run 7 days before the race to

@@ -2387,16 +2387,24 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     if ceiling is not None:
         # rule 11 for every easy run, also one a quality slot became (quality_dropped_easy_share): a blocked date
         # that moves the slot to another day moves no km there (a day the week without it leaves free gets none)
+        # rule 4 runs again after a cut (a shorter easy run can take the week under 80% easy), and its own easy
+        # runs are capped in turn; each pass only shortens or drops sessions, so it ends
         kept_ids = {id(s) for s in fixed}
-        capped: List[Session] = []
-        for s in w.sessions:
-            top = ceiling.get(s.date, 0.0)
-            if id(s) not in kept_ids and s.role in ("easy", "strides") and s.distance > top + EPS_M:
-                if _floor_m(top) < easy_min:
-                    continue
-                s = make_session(s.key, s.date, s.role, Meters(_floor_m(top)), paces, r)
-            capped.append(s)
-        w.sessions = capped
+        for _ in range(10):
+            capped: List[Session] = []
+            cut = False
+            for s in w.sessions:
+                top = ceiling.get(s.date, 0.0)
+                if id(s) not in kept_ids and s.role in ("easy", "strides") and s.distance > top + EPS_M:
+                    cut = True
+                    if _floor_m(top) < easy_min:
+                        continue
+                    s = make_session(s.key, s.date, s.role, Meters(_floor_m(top)), paces, r)
+                capped.append(s)
+            w.sessions = capped
+            if not cut:
+                break
+            _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed, held_long=held_long)
     if held_long is None and b_rest == 0 and past_m == 0:
         _long_run_yields(w, ctx, easy_max)
     if b_rest > 0:
