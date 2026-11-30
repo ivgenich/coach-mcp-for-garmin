@@ -48,6 +48,13 @@ From the re-review of the 1.2.0 fixes (2026-11-29):
 15. A blocked date raised a later week: the week it emptied has no long run, so rule 3's gap held the next long
     run lower; when rule 7 then held that long run (or dropped it under 4 km) anyway, only the smaller cut was
     lost and the easy runs got the difference (a marathoner at 15 km a week: 18.9 -> 20.6 km three weeks later).
+
+From the owner's second live test of 1.2.0 (2026-11-30):
+
+16. A quality session the 80%-easy rule removed left its day empty in a week whose other days could not take
+    its km (a blocked long-run day): about half the week's target.
+17. The fix for 16 kept that easy run at its own km and capped it at every week's long run, so a week with no
+    other easy run lost its leftover (which the easy run on a free day used to take) without a warning.
 """
 
 from __future__ import annotations
@@ -57,6 +64,7 @@ import datetime as dt
 import unittest
 
 import plan_engine as pe
+import plan_multi as pm
 from test_plan_engine import GOLDEN, TODAY, _snap
 
 D = dt.date
@@ -884,6 +892,42 @@ class EasyShareDropKeepsTheDay(unittest.TestCase):
         plan = self._plan()
         capped = [x["dates"] for x in plan["warnings"] if x["id"] == "volume_capped"]
         self.assertNotIn(["2027-01-04"], capped)
+
+
+# --- 17. the easy run a removed quality session becomes takes the week's leftover --------------------------------------
+
+class EasyShareDropTakesTheLeftover(unittest.TestCase):
+    """Re-review of the owner's second live test fix (16): the removed session became an easy run of its own km,
+    and _easy_run_on_spare_day, which used to put the week's whole leftover on a free day, returns in a week that
+    has an easy run. The leftover was lost without a warning, and the weeks after grew from the smaller week (a
+    5K, rest Wednesday and Thursday: Friday's easy run 7.6 km where 10.8 km had been, the week 27.5 of 30.7 km).
+    Fictional numbers."""
+
+    def _plan(self, **kw):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [14.0, 14.9, 15.7, 16.6, 17.4, 18.3, 19.1, 20.0], [0] * 8,
+                                  [0] * 8, lt_pace_s=None, ftp_w=160, swim_pace_s=120, loads=False,
+                                  garmin_gap=0.03)
+        inp = pe.PlanInputs(race_date=D(2027, 4, 12), rest_days=(2, 3), run_days=(0, 1, 4, 5, 6), long_run_day=6,
+                            race_distance="5k", **kw)
+        return pe.build_plan(inp, snap, what_if_runs=False)
+
+    def test_the_converted_easy_run_takes_the_week_leftover(self):
+        plan = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = _week_of(pe.plan_answer(plan), D(2027, 3, 29))
+        friday = next(s for s in week["sessions"] if s["date"] == "2027-04-02")
+        self.assertEqual(friday["role"], "easy")
+        self.assertEqual([x["dates"] for x in plan["warnings"] if x["id"] == "quality_dropped_easy_share"
+                          and x["dates"][0] >= week["start"] and x["dates"][0] <= week["end"]], [["2027-04-02"]])
+        self.assertAlmostEqual(week["planned_km"], week["target_km"], delta=0.15)
+        ctx = plan["_check"]["ctx"]
+        for w in plan["_check"]["weeks"]:
+            self.assertTrue(pe._easy_share_ok(w.sessions, ctx), w.number)
+        # every normal week that dropped a session for the 80%-easy rule and warns nothing else plans its target
+        for w in pe.plan_answer(plan)["weeks"]:
+            ids = {x["id"] for x in plan["warnings"] if any(w["start"] <= d <= w["end"] for d in x["dates"])}
+            if w["kind"] == "normal" and ids == {"quality_dropped_easy_share"}:
+                self.assertAlmostEqual(w["planned_km"], w["target_km"], delta=0.15, msg=w["start"])
 
 
 if __name__ == "__main__":

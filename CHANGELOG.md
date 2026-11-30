@@ -736,8 +736,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     blocked (the long run moved to Saturday, so the easy runs had no day) lost its Thursday intervals too and
     planned about half its target, and `volume_capped` blamed the easy cap (the blocked Sunday's dropped share
     was over it). The removed session now becomes an easy run of its km on its own day (at most the easy cap
-    and the week's long run; a strides run in the race week, as before), and a blocked date's share no longer
-    warns `volume_capped`. G1-G16 are unchanged.
+    and a long run rule 7 holds; a strides run in the race week, as before), and a blocked date's share no
+    longer warns `volume_capped`. In a week with no other easy run and no blocked date, that easy run also takes
+    the week's leftover km, as the easy run on a free day did before, so the week keeps its target. G1-G16 are
+    unchanged.
   - `goal_beyond_feasible` for an ambitious goal put the prediction check's limit pace beside the corrected goal
     (Garmin's prediction rounded up) as one clause, "faster than the 4:51/km feasibility accepts (corrected goal
     0:50:00)" in a fictional 10K, two different numbers. It now names one pace with its time and says what it

@@ -1992,7 +1992,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # Easy days: every runnable day left; mini-taper days carry strides ("strides only").
     # A blocked date keeps its share of the week's km and drops it: the other days do not make it up.
     easy_days = [d for d in w.days() if ctx.open_day(d) and d not in used]
-    _limit_easy_share(w, sessions, ctx, extra=fixed, past_m=past_m)
+    _limit_easy_share(w, sessions, ctx, extra=fixed, past_m=past_m, held_long=held_long)
     left = w.target - w.b_cut - sum(s.distance for s in sessions) - past_m
     easy_min = float(r["easy_min_km"]) * 1000.0
     if b_rest > 0 and easy_days and left < easy_min <= left + w.b_cut:
@@ -2058,7 +2058,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     if sum(s.distance for s in sessions if s.counts) > w.target + EPS_M:
         # a small week: the fixed parts of the sessions add up past its target (never a carried day)
         _cap_week(w, w.target, ctx, frozen=fixed, keep_long=True)
-    _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed)
+    _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed, held_long=held_long)
     _easy_run_on_spare_day(w, ctx, Meters(min(easy_max, held_long)) if held_long is not None else easy_max)
     if b_rest > 0:
         # rule 7 took that long run whole: what of it no easy run took is its cut too, not a shortfall (the
@@ -2156,12 +2156,15 @@ def _cap_mini_days(per_day: Dict[dt.date, Meters], ctx: Context) -> None:
 
 
 def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_rest: bool = True,
-                      extra: Sequence[Session] = (), past_m: float = 0.0) -> None:
+                      extra: Sequence[Session] = (), past_m: float = 0.0,
+                      held_long: Optional[float] = None) -> None:
     """Shrink marathon-pace work (then drop the last quality session) until the quality work of the week's
     planned sessions is at most 20% of the week's estimated time. Counted as the invariant easy_share counts
     them: the races are not (Session.counts). The dropped session becomes an easy run of its km on its day (in
-    the race week a strides run, the race-week mix of a half or marathon), at most the easy cap, the week's long
-    run and a mini-taper day's cap; under the easy minimum it is removed.
+    the race week a strides run, the race-week mix of a half or marathon), at most the easy cap, a long run rule 7
+    holds (held_long) and a mini-taper day's cap; under the easy minimum it is removed. After the easy runs
+    (estimate_rest False) in a week that has none, that easy run also takes the week's leftover, up to the same
+    caps (not in a week with a blocked date or a fixed session, nor on a B window day).
     extra: a rebuilt week's carried sessions (in `sessions` or not): counted, never changed; past_m: the km of
     its days up to today."""
     r, paces = ctx.rules, ctx.paces
@@ -2191,9 +2194,11 @@ def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_r
                 continue
         q = qual[-1]
         cap_m = float(easy_cap(paces, r))
-        long_m = [float(s.distance) for s in pool if s.role == "long"]
-        if long_m and w.kind != "race":
-            cap_m = min(cap_m, min(long_m))   # rule 7 (live test A5): no easy run longer than the week's long run
+        if held_long is not None and w.kind != "race":
+            # rule 7 (live test A5): no easy run longer than a long run it holds; any other week's easy runs may
+            # pass a short long run, as fill_week's and _easy_run_on_spare_day's do (re-review of the owner's
+            # second live test: capped at every week's long run, a marathon's early weeks lost 1-3 km each)
+            cap_m = min(cap_m, held_long)
         if q.date in _mini_days(ctx):
             cap_m = min(cap_m, float(ctx.rules["b_race"]["mini_taper_max_km"]) * 1000.0)
         strides_m = _floor_m(min(float(q.distance), cap_m))
@@ -2203,6 +2208,15 @@ def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_r
             # date) ended far under its target (owner's second live test: a 10K build week planned about half its
             # target, its Thursday empty); one that was the week's only run left the week empty
             role = "strides" if w.kind == "race" else "easy"
+            if (not estimate_rest and w.kind != "race" and ctx.window_factor(q.date) is None
+                    and not calendar_week(w, ctx) and not any(s.role in EASY_ROLES for s in sessions)):
+                # after the easy runs, in a week that has none: this easy run is the week's easy run, so it takes
+                # the week's leftover too, as _easy_run_on_spare_day gives a free day (which now returns): kept at
+                # its own km, the leftover was lost and the weeks after grew from the smaller week (re-review of
+                # the owner's second live test). Not in a week with a blocked date or a fixed session (rule 11:
+                # their share is dropped) or on a B window day.
+                others = sum(float(s.distance) for s in sessions if s.counts and s is not q)
+                strides_m = _floor_m(max(strides_m, min(cap_m, float(w.target) - w.b_cut - others)))
             sessions[sessions.index(q)] = make_session(q.key, q.date, role, strides_m, paces, r)
             ctx.warnings.append({"id": "quality_dropped_easy_share", "dates": [q.date.isoformat()],
                                  "detail": f"the quality session became {'strides' if w.kind == 'race' else 'an easy run'}"
