@@ -173,7 +173,9 @@ ACCEPT_NOTE = (
     "accept_changes: change_ids from plan_review_week that the user approved, separated by commas, with the "
     "reviewed plan's plan_id; the other arguments are then not used. It patches the stored version with those "
     "changes (only the sessions they target change), re-checked by the plan rules; 'changes' lists the accepted "
-    "ones and the refused ones with the rule that blocks them. Use it only for changes the user approved in this conversation.")
+    "ones and the refused ones with the rule that blocks them. For the active plan the new version is stored as a "
+    "proposal (stored.proposed): the plan follows it only after plan_activate start with that version (or its "
+    "commit token, when Garmin writes are on). Use it only for changes the user approved in this conversation.")
 NOTE_ACCEPT = ("This is the stored version with the accepted changes patched in (only the sessions they target "
                "changed; the other arguments were not used).")
 NOTE_NO_CHANGE = ("None of the accepted changes changes a session (advice only, or the plan is already at or below "
@@ -1531,8 +1533,11 @@ class PlanService:
         answer["window"] = window(answer, today)
         answer.update(_sources(failed))
         new_inputs = pr.inputs_from_echo(answer["inputs"])
-        # accepting the reviewed changes is the user's agreement: the new version becomes current
-        saved = await asyncio.to_thread(self._save, answer, new_inputs, pid, profile, True)
+        # Security review B-2 (1.2.0): plan_preview is hinted read-only, so accepting stores a proposal like any
+        # other preview of the active plan; only plan_activate start (or this answer's commit token) makes it
+        # current, after the user agreed. Before, a client that runs read-only tools without asking let a steered
+        # model switch the plan the server follows with plan_review_week's change ids alone.
+        saved = await asyncio.to_thread(self._save, answer, new_inputs, pid, profile, False)
         answer["stored"] = saved
         if saved.get("version") and accepted:
             try:
@@ -1547,6 +1552,8 @@ class PlanService:
         answer["calendar"] = calendar_window(snap, today)
         answer["note"] = NOTE + " " + NOTE_ACCEPT + (" " + NOTE_NOT_SAVED.format(why=saved["why"])
                                                      if saved.get("why") else "")
+        if saved.get("proposed"):
+            answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
         return sc.compact_json(answer)
 
     def _commit(self, answer: Dict[str, Any], snap: pe.Snapshot, saved: Dict[str, Any], today: dt.date,

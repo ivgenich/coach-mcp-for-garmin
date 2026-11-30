@@ -158,6 +158,12 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   dates, a race at most 400 days out, and a plan with edits builds no what-if variants
   (`what_if_skipped`): before 1.2.0 one legal preview (20 edits of a three-sport plan) computed for
   about 25 s on the server's event loop and stalled every other request.
+- **Read-only hints are true.** A tool hinted read-only never switches the plan the server follows:
+  `plan_preview`, also with `accept_changes` (the weekly review's change ids), stores a proposed
+  version of the active plan, and only `plan_activate` (never read-only) or a commit or apply token
+  (the `plan:write` scope) makes a version current. Before 1.2.0 accepting made it current at once,
+  so a client that runs read-only tools without asking let a model steered by text from Garmin
+  switch the followed plan with no approval step.
 
 ## Known advisories
 

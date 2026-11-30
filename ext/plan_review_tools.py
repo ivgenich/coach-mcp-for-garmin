@@ -6,8 +6,9 @@ only when the plan has a quality session today, today's daily status for its lev
 links over those days (plan_tracking.refresh_plan), reads the stored feedback, and hands it all to
 plan_review.review_week's fixed rules. The proposed changes are stored in plan_changes (proposed); nothing
 in the plan changes until the user accepts them: plan_preview(accept_changes=...) patches the stored
-version with them (plan_review.apply_changes), and with PLAN_WRITES=on the answer's apply token lets plan_apply_changes write that version's
-workouts to Garmin.
+version with them (plan_review.apply_changes) into a new version, a proposal the plan follows only after
+plan_activate start (security review B-2, 1.2.0), and with PLAN_WRITES=on the answer's apply token lets
+plan_apply_changes write that version's workouts to Garmin.
 
 Annotation: read-only (launch.OWN_READ_TOOLS). Storing the proposals, the refreshed links and (PLAN_WRITES=on)
 the apply token's row is the server's own bookkeeping in its database, the same as get_daily_status refreshing the links: nothing the
@@ -44,7 +45,8 @@ REFRESH_BACK_DAYS = 8  # links refreshed from this many days before the week (th
 NOTE = ("Every metric, change, reason and number was computed by the server's fixed review rules (rules_version). "
         "Explain each change with its reason as given and change no number. Nothing in the plan has changed: "
         "only after the user approves a change, call plan_preview with plan_id and accept_changes (its "
-        "change_id) to build a new plan version. Training guidance, not medical advice.")
+        "change_id) to build a new plan version, a proposal: the plan follows it once the user agrees and "
+        "plan_activate starts it. Training guidance, not medical advice.")
 # v4 step E: a plan with rides or swims is reviewed per sport, each in its own unit
 NOTE_SPORTS = (" Each sport is reviewed on its own (metrics.by_sport) and each change names its sport: a run's "
                "numbers are in km, a ride's in minutes, a swim's in metres.")
@@ -57,7 +59,7 @@ DESCRIPTION = (
     "Every sport the plan schedules is reviewed in its own unit (runs in km, rides in minutes, swims in metres). "
     "Each change has a change_id, a reason sentence with its number, and evidence (metric, value, threshold). "
     "Changes only hold or reduce load. Nothing changes until the user approves: then call plan_preview with "
-    "plan_id and accept_changes. Reads Garmin and the plan database; stores the proposals only.\n\n"
+    "plan_id and accept_changes (a proposed version; plan_activate starts it). Reads Garmin and the plan database; stores the proposals only.\n\n"
     "Arguments: plan_id (empty: the active plan; a draft is refused); week_start, the Monday of the week to review as YYYY-MM-DD "
     "(empty: the last week that has ended, or this week on a Sunday).")
 DESCRIPTION_APPLY = (

@@ -740,6 +740,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   worker thread, one build at a time, and a plan with edits builds no what-if variants (`what_if` is `[]`
   with the warning `what_if_skipped`; each variant rebuilt the whole plan with every edit). The same
   preview now takes about 4 s and holds the loop for none of it. The limit of 20 edits a call stays.
+- Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
+  version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
+  without asking let a model steered by text from Garmin switch the plan the server follows, with the
+  change ids `plan_review_week` (read-only too) hands out. The accepted version is now a proposal like
+  any other preview of the active plan (`stored.proposed`, and the note says so); `plan_activate` start
+  with its version, or its commit token with `PLAN_WRITES=on`, makes it current. `plan_apply_changes`
+  (destructive, the `plan:write` scope) still makes its version current, as before.
 
 ## [1.1.3] - 2026-11-29
 

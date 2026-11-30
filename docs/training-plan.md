@@ -1336,8 +1336,10 @@ local-only, like `log_feedback`; only the switch adds it.
   shows the current version and names the newer one (`stored.proposed_version`). The plan switches only on
   the user's agreement: `plan_activate(plan_id, version, "start")` with the proposed version, or (with
   `PLAN_WRITES=on`) running that preview's commit token, which adopts its version before it writes. Accepting
-  reviewed changes (`plan_preview` with `accept_changes`, or `plan_apply_changes`) is agreement too: that
-  version becomes current at once. A draft's previews are current at once, as before.
+  reviewed changes with `plan_apply_changes` is agreement too: that version becomes current at once.
+  `plan_preview` with `accept_changes` stores a proposal like any other preview of the active plan, so
+  `plan_activate` (or that preview's commit token) makes it current (1.2.0, security review B-2: it was
+  current at once, from a tool hinted read-only). A draft's previews are current at once, as before.
 - `action` `start` (the default) needs `version`, the `stored.version` the user approved (from `plan_get` or
   `plan_preview`). On the active plan, a newer stored version (a proposal) is adopted (`changed: true`); an
   older one answers the fixed old-version text. Only an open draft's current version starts; an older version answers a fixed text (show
@@ -1412,7 +1414,12 @@ Nothing in the plan changes until the user approves:
   runs at the 2 km step. The patch is checked again (see the rules below); `changes.accepted`,
   `changes.applied` and `changes.refused` (each with the rule that blocks it, or `unknown_change`) say what
   happened. When no accepted change patches a session (advice only, or the plan already at or below them) no
-  new version is stored. The other arguments are not used. It writes nothing to Garmin.
+  new version is stored. The other arguments are not used. It writes nothing to Garmin. The new version of
+  the active plan is a proposal (`stored.proposed`, the note names it): tracking, the status reports and the
+  next review follow the current version until `plan_activate(plan_id, version, "start")`, or the answer's
+  commit token with `PLAN_WRITES=on`, makes it current. `plan_preview` is hinted read-only, so it never
+  switches the plan the server follows on its own (1.2.0; before, accepting made the version current at
+  once).
 - With `PLAN_WRITES=on` too, `plan_review_week` answers `apply`: a token (`at1.`, 30 minutes to first use)
   bound to the plan, its current version, the accepted change ids, the new version's content and the exact
   ops (the plan's own days on Garmin from tomorrow on, rewritten as a commit would; today only for an A8

@@ -11,6 +11,7 @@ import unittest
 import unittest.mock
 
 import garmin_paths
+import plan_activate as pa
 import plan_engine as pe
 import plan_review as pr
 import plan_review_tools as prt
@@ -205,8 +206,13 @@ class Flow(unittest.TestCase):
         acc = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(ids + ["c" + "0" * 16]))))
         self.assertTrue(acc["invariants"]["ok"], acc["invariants"]["failed"])
         self.assertEqual(acc["stored"]["version"], 2)
-        # accepting reviewed changes is the user's agreement: the active plan follows the new version at once
-        self.assertNotIn("proposed", acc["stored"])
+        # security review B-2 (1.2.0): plan_preview is hinted read-only, so the accepted version is a proposal;
+        # the active plan follows it only after plan_activate start with its version (the user agreed)
+        self.assertEqual((acc["stored"]["proposed"], acc["stored"]["current_version"]), (True, 1))
+        self.assertIn("plan_activate(plan_id, version 2", acc["note"])
+        self.assertEqual(self.store.tracked_plan(self.store.history_account())["current_version"], 1)
+        started = json.loads(pa.ActivateService(lambda: self.store, lambda: self.today).activate(self.pid, 2))
+        self.assertEqual((started["version"], started["changed"]), (2, True))
         self.assertEqual(self.store.tracked_plan(self.store.history_account())["current_version"], 2)
         self.assertEqual(sorted(acc["changes"]["accepted"]), sorted(ids))
         self.assertEqual(acc["changes"]["refused"][-1]["rule"], "unknown_change")
