@@ -234,7 +234,8 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   runs of 8.5 km before the load cap; the cap's floor is 0.6 x the target less the long run's share); every
   golden's `checked` gains `calendar_counted`. A week with several long calendar sessions names them all in one
   `calendar_long`, and a swim week whose long swim is the calendar's keeps rule 1 of the swims (no other swim
-  longer than its long-swim target).
+  longer than its long-swim target); its `volume_capped` gives the calendar's share before "the other ... m are
+  not placed", so the numbers add up as read (the target less the swims and that share).
 - A blocked date could make a week's long run longer (found by the property test after the long-run yield
   above): a week with a blocked date never yielded its long run, so blocking the day of the easy run the yield
   had made room for gave the long run back its yield (4.6 to 4.7 km, a fictional case). A week with a blocked

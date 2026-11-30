@@ -1555,7 +1555,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    on the calendar on ..., ... and ... stand in for this week's long run", dated with each; or, dated with the
    week, "no long run this week: its days for one are within 2 days of the long run on the calendar on ...")
    and `calendar_quality` ("the hard run on the calendar on ... counts as
-   one of this week's quality sessions: the plan places one fewer"). The invariant `calendar_counted` fails a
+   one of this week's quality sessions: the plan places one fewer"). A swim week the calendar's long swim stands
+   in for gives its share in `volume_capped` before the metres not placed, which are the target less the swims
+   and that share ("so the week ends at 3200 of 7900 m (1 swim); the long swim on the calendar on ... stands in
+   for the week's long swim (3200 m); the other 1500 m are not placed: ..."). The invariant `calendar_counted` fails a
    long session of the plan in a week with a long calendar session of its sport, or within 2 days of one.
    Before the app test the plan placed its own long run and quality sessions beside the calendar's (two long
    runs in a week, or a long run the day after the calendar's), and a week whose long run had no day spread its

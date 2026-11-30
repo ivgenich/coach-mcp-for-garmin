@@ -969,10 +969,12 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
                                           f"({int(round(lost))} m)" if lost > EPS and blocked else "")
                                        + (f"; the easy swim(s) on {', '.join(windowed)}, in a B race's window, "
                                           f"take their share of a full day's swim" if windowed else "")
-                                       + rest_why
+                                       # D-cal: the calendar's share before the metres not placed, which are
+                                       # the target less the swims and that share
                                        + (f"; the long swim on the calendar on {cal.long.date.isoformat()} "
                                           f"stands in for the week's long swim ({int(round(cal_credit))} m)"
-                                          if cal.long is not None and cal_credit else "")})
+                                          if cal.long is not None and cal_credit else "")
+                                       + rest_why})
     sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):

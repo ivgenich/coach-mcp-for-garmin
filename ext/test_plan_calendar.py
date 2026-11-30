@@ -200,6 +200,31 @@ class SwimCalendar(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
 
+class SwimCalendarShareIsSaid(unittest.TestCase):
+    """r5-text's warning-number checker read "the week ends at 3200 of 7900 m ...; the other 1500 m are not
+    placed" as 1500 m short of 7900 - 3200 = 4700, because the clause that the calendar's long swim stands in for
+    3200 m of the week came after it (r5-cal) and the checker did not count it (the synthetic fuzz: every one of
+    its 378 failures of 4000 plans). The calendar's share now comes before the metres not placed, and the checker
+    takes it off as it takes off a blocked date's share."""
+
+    def test_the_calendar_share_comes_before_the_metres_not_placed_and_adds_up(self):
+        import test_plan_warning_numbers as twn
+        sc = SwimCalendar()
+        free = sc.plan(swim_days=(3, 5))
+        w0 = next(w for w in free["weeks"] if w["kind"] == "normal" and w["phase"] == "build"
+                  and any(s["role"] == "long" for s in w["sessions"]))
+        thu = D.fromisoformat(w0["start"]) + dt.timedelta(days=3)
+        plan = pe.plan_answer(sc.plan((pe.FixedSession(thu, "swim", long=True, minutes=85.0, km=3.6),),
+                                      swim_days=(3, 5)))
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                    and x["dates"] == [w0["start"]])
+        share = f"; the long swim on the calendar on {thu.isoformat()} stands in for the week's long swim ("
+        self.assertIn(share, text)
+        self.assertIn("are not placed", text)
+        self.assertLess(text.index(share), text.index("are not placed"), text)
+        self.assertEqual(twn.problems(plan), [])
+
+
 class SeveralCalendarLongs(unittest.TestCase):
     def test_one_warning_names_every_long_calendar_run_of_the_week(self):
         free = run_plan()

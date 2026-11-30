@@ -32,6 +32,8 @@ _SWIM_CAPPED = re.compile(r"^week (\d+): no swim is longer than (\d+) m \(.*?\),
                           r"\((\d+) swims?\)(.*)$")
 _BLOCKED_SHARE = re.compile(r"; the blocked date\(s\) [^;]* take their share \((\d+) m\)")
 _NOT_PLACED = re.compile(r"; the other (\d+) m are not placed")
+_CALENDAR_SHARE = re.compile(r"; the long swim on the calendar on [\d-]+ stands in for the week's long swim "
+                             r"\((\d+) m\)")
 _THEN = re.compile(r"; then .*? left the week at ([\d.]+) of ([\d.]+) (m|km|min)\b")
 
 
@@ -121,10 +123,11 @@ def _swim_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     other = _NOT_PLACED.search(rest)
     if other is not None:
         lost = _BLOCKED_SHARE.search(rest)
-        left = of - ends - (int(lost[1]) if lost else 0)
+        cal = _CALENDAR_SHARE.search(rest)   # D-cal: the calendar's long swim stands in for its share of the week
+        left = of - ends - (int(lost[1]) if lost else 0) - (int(cal[1]) if cal else 0)
         if abs(int(other[1]) - left) > slack:
             out.append(f"volume_capped week {number}: 'the other {other[1]} m are not placed', "
-                       f"{of} - {ends}{' - ' + lost[1] if lost else ''} = {left} m")
+                       f"{of} - {ends}{' - ' + lost[1] if lost else ''}{' - ' + cal[1] if cal else ''} = {left} m")
     return out
 
 
