@@ -4243,6 +4243,24 @@ QUALITY_SIZE_WARNINGS = {
     "bike": frozenset({"quality_too_small", "quality_dropped"}),
     "swim": frozenset({"swim_quality_downgraded", "swim_quality_dropped"})}
 QUALITY_NOUN = {"run": "quality runs", "bike": "quality rides", "swim": "quality swims"}
+# why a week planned fewer quality sessions (quality_not_kept), in this order, from the week's own warnings
+QUALITY_WHY = (("small", "is too small for the session"), ("open_day", "has no open day for it"),
+               ("easy_share", "would have under 80% of its time easy with it"),
+               ("hard_apart", "keeps its hard days apart"))
+
+
+def _quality_why(x: Mapping[str, Any]) -> str:
+    """The reason warning x gives for a quality session a week does not hold (a key of QUALITY_WHY). App test
+    6i: quality_not_kept said "too small" for every week, beside swim weeks whose warning said "no open swim day"."""
+    wid, detail = str(x.get("id")), str(x.get("detail"))
+    if (wid == "swim_quality_dropped" and "no open swim day" in detail) or \
+            (wid == "quality_dropped" and "on the week layout's day" in detail):
+        return "open_day"
+    if wid == "quality_dropped_easy_share" or (wid == "quality_dropped" and "easy" in detail):
+        return "easy_share"
+    if wid == "q1_to_strides":
+        return "hard_apart"
+    return "small"
 
 
 def quality_not_kept(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mapping[str, Any]]
@@ -4257,10 +4275,14 @@ def quality_not_kept(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequenc
         if sport not in mp.inputs.quality_given or sport not in mp.planners:
             continue
         roles = QUALITY_OF[sport]
-        sized = {str(d) for x in warnings if str(x.get("id")) in QUALITY_SIZE_WARNINGS[sport]
-                 and _says_quality_gone(x, sport) for d in x.get("dates") or []}
+        sized: Dict[str, Set[str]] = {}
+        for x in warnings:
+            if str(x.get("id")) in QUALITY_SIZE_WARNINGS[sport] and _says_quality_gone(x, sport):
+                for d in x.get("dates") or []:
+                    sized.setdefault(str(d), set()).add(_quality_why(x))
         normal = 0
         weeks: List[str] = []
+        why: Set[str] = set()
         for w in merged:
             if w.history or mp.layout.week_of(sport, w).kind != "normal":
                 continue
@@ -4270,15 +4292,18 @@ def quality_not_kept(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequenc
                 continue
             normal += 1
             got = sum(1 for s in w.sessions if s.sport == sport and s.role in roles)
-            if got < slots and (capped is not None or any(d.isoformat() in sized for d in w.days())):
+            said: Set[str] = set().union(*(sized.get(d.isoformat(), set()) for d in w.days()))
+            if got < slots and (capped is not None or said):
                 weeks.append(w.start.isoformat())
+                why |= said | ({"small"} if capped is not None else set())
         if not weeks:
             continue
         n = int(mp.layout.quality.get(sport, 0))
         out.append({"id": "quality_not_kept", "dates": weeks, "detail": (
             f"{QUALITY_FIELDS[sport]} {n} was given, but {len(weeks)} of {normal} normal weeks plan fewer "
-            f"{QUALITY_NOUN[sport]}: the week is too small for the session (the {sport} warnings of those weeks "
-            f"say which)" + ("; no normal week keeps it" if len(weeks) == normal else ""))})
+            f"{QUALITY_NOUN[sport]}: the week " + " or ".join(text for key, text in QUALITY_WHY if key in why)
+            + f" (the {sport} warnings of those weeks say which)"
+            + ("; no normal week keeps it" if len(weeks) == normal else ""))})
     return out
 
 

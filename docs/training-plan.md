@@ -686,7 +686,12 @@ rest_days` (a list not given says the default it fell back to).
   `bike_quality`). The layout keeps a given count's days, but a sport's planner may still find a week too small
   for the session (a ride's `quality_too_small`, a swim's dose cap in `swim_quality_downgraded`); each week says
   so, and the plan warns `quality_not_kept` once per sport given, with the normal weeks that plan fewer of its
-  quality sessions than the layout gave them ("no normal week keeps it" when none does). Until the 1.2.0 live
+  quality sessions than the layout gave them ("no normal week keeps it" when none does), and why, from those
+  weeks' own warnings: "the week is too small for the session", "has no open day for it" (a swim's
+  `swim_quality_dropped` with no open swim day, a ride's `quality_dropped` with no layout day), "would have under
+  80% of its time easy with it" or "keeps its hard days apart" (`q1_to_strides`), joined by "or" when the weeks
+  differ. Until the app test it always said "too small", beside a week whose calendar swims took the open swim
+  days. Until the 1.2.0 live
   test `bike_quality` was never recorded, and a sprint given `swim_quality=1` and `bike_quality=1` planned no quality swim or
   ride in the whole plan with nothing but the week-by-week warnings to say so.
 - **Week layout** (`plan_tri.week_layout_candidates`, each week with the previous week's last-day hard sessions

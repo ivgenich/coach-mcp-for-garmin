@@ -948,6 +948,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `no_session_that_day` with "run, bike, swim" as the limit, beside the race on that day; a `swap` with that
     day the same or `nothing_to_swap`. Both are `race_session` now, as `easy`, `cap_km` and `cap_long` there
     were already; a test tries each edit kind on both race days of every plan type. No golden plan changes.
+  - `quality_not_kept` said "the week is too small for the session" for every week it named, beside a week whose
+    `swim_quality_dropped` said there was no open swim day (calendar swims took the days). It now gives the
+    reasons those weeks' warnings give ("too small", "has no open day for it", the easy share, hard days kept
+    apart). No golden plan changes.
 
 ### Security
 
