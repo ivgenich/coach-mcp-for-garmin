@@ -84,6 +84,9 @@ Details a report may depend on:
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
+- **Secrets in output.** `scripts/deploy.sh` never prints the owner secret (it says where to read
+  it). `scripts/setup.sh` prints a new one only to a terminal; with output to a file or a pipe
+  (CI, a provisioning log) it says to read it from `.env` instead.
 - **The container.** The Python server runs as the unprivileged user `app` and Caddy as the user
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
   ([How it works](docs/how-it-works.md#what-runs-where)).

@@ -732,6 +732,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     gran fondo whose long ride `max_long_ride_min` holds says it too). The plan's sessions do not change. No
     golden plan changes.
 
+### Security
+
+- `scripts/setup.sh` shows a new owner secret only when its output is a terminal. With the output in a
+  file or a pipe (`SETUP_NONINTERACTIVE=1` in a provisioning script or CI, whose log others may read) it
+  printed the secret, which is the whole sign-in; it now says the secret is in `.env` and how to read it
+  there, as `scripts/deploy.sh` already did for its token.
+
 ## [1.1.3] - 2026-11-29
 
 Docker gets a second HTTPS choice: a domain pointed at your own server, with Caddy getting a free
