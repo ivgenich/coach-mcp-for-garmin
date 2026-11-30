@@ -5124,7 +5124,16 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                           if ctx.event_hard(d)}
                 b_cap, soon = b_long_limit(dataclasses.replace(ctx, rules=rules),
                                            w.start + dt.timedelta(days=long_wd), weeks)
-                early_clean += (w.long_target > 0 and not calendar_week(w, ctx)
+                # nor the long run's yield (_long_run_yields) taking it whole: the km the week keeps for its long
+                # run and easy runs beside its quality and strides runs hold no long run and one easy run of the
+                # minimum, and the rest beside the long run is over LONG_YIELD_SHARE of the week (a 10 km week
+                # of seven run days with a 5 km quality run: its 4 km long run left 1.1 km, so easy runs instead;
+                # long_run_dropped). Found when the calendar's weeks (D-cal) left only such weeks
+                room = float(w.target) - w.b_cut - math.fsum(float(s.distance) for s in w.sessions
+                                                             if s.counts and s.role not in ("long", "easy"))
+                yielded = not long_s and w.kind in ("normal", "deload") and room < 2 * easy_min_m - EPS_M \
+                    and room - float(w.long_target) > LONG_YIELD_SHARE * float(w.target)
+                early_clean += (w.long_target > 0 and not calendar_week(w, ctx) and not yielded
                                 and ctx.runnable(w.start + dt.timedelta(days=long_wd))
                                 and any(ctx.runnable(d) for d in w.days())
                                 and all(ctx.window_factor(d) is None for d in w.days())

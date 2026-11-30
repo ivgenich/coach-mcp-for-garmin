@@ -313,8 +313,9 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   run beside other sports with a 7 km week planned a 4 km long run and nothing else, so each week, growing from
   what was planned, fell (the 5.1 fix below gave such a run its long day). Once the week's other fills had
   their turn, such a long run is now shorter by what one easy run needs and an easy run takes the free day,
-  else the week has easy runs instead (`long_run_dropped`); a leftover within a tenth of the week keeps the long
-  run, as the rides do. Goldens: G2 (week 4, the deload: a 6.2 km long run and a 4.0 km easy run, for a 7.5 km
+  else the week has easy runs instead (`long_run_dropped`; the `long_cap` invariant does not count such a week
+  as one that owed a long run); a leftover within a tenth of the week keeps the long run, as the rides do.
+  Goldens: G2 (week 4, the deload: a 6.2 km long run and a 4.0 km easy run, for a 7.5 km
   long run; 15.2 of 15.2 km, for 12.5) changes. A repro test of a small 5K week moves from 12 to 10 km a week:
   at 12 its deload planned 5.8 of 9.8 km this way and the weeks after grew from that.
 - A plan of several sports gave a sport more quality slots in its week layout than that sport's planner fills

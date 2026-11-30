@@ -249,6 +249,33 @@ class DeloadCalendarLongSwim(unittest.TestCase):
         self.assertFalse([x for x in plan["warnings"] if x["id"] == "long_swim_dropped" and x["dates"] == [w["start"]]])
 
 
+class YieldedLongRunsOweLongCapNone(unittest.TestCase):
+    """long_cap fails a plan whose normal weeks 14+ days out (a 10K) that could hold a long run hold none. The long
+    run's yield (r5-shape) takes a long run whole in a week too small for it and one easy run of the minimum
+    (long_run_dropped), and the calendar's weeks (r5-cal) are no such weeks; a fictional 10 km-a-week runner on
+    seven run days, a long calendar run on the first Sunday and a B race at Christmas had only yield weeks left,
+    so long_cap failed though each week said why (the synthetic fuzz, 1 plan of 4000)."""
+
+    def test_a_plan_whose_only_long_run_weeks_yielded_passes_long_cap(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [10.0, 9.4, 8.9, 8.3, 7.7, 7.1, 6.6, 6.0], [0.0] * 8, [0.0] * 8,
+                                  lt_pace_s=None,
+                                  fixed=(pe.FixedSession(D(2026, 12, 6), "run", long=True, minutes=100.0, km=15.0),))
+        inputs = pe.PlanInputs(race_date=D(2027, 2, 14), run_days=tuple(range(7)), rest_days=(), long_run_day=0,
+                               race_distance="10k", quality_per_week=1,
+                               b_races=(pe.BRace(D(2026, 12, 25), "tri_olympic"),))
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        yielded = [x for x in plan["warnings"] if x["id"] == "long_run_dropped"]
+        self.assertEqual(len(yielded), 2)
+        early = [w for w in plan["weeks"] if w["kind"] == "normal"
+                 and (D(2027, 2, 14) - D.fromisoformat(w["start"])).days >= 14]
+        self.assertFalse(any(w["long_km"] for w in early))
+        # without the B race the weeks grow past the yield and hold their long runs
+        free = pe.build_plan(dataclasses.replace(inputs, b_races=()), snap, what_if_runs=False)
+        self.assertTrue(free["invariants"]["ok"], free["invariants"]["failed"])
+        self.assertTrue(any(w["long_km"] for w in free["weeks"] if w["kind"] == "normal"))
+
+
 class SeveralCalendarLongs(unittest.TestCase):
     def test_one_warning_names_every_long_calendar_run_of_the_week(self):
         free = run_plan()
