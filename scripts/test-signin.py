@@ -1006,7 +1006,7 @@ class SignInCheck:
             token, which = self.sign_in(ip)["access_token"], "fresh sign-in"
         r = self.initialize_ok(token, ip, path="/mcp/")
         if not self.args.via_caddy:
-            return None, f"Caddy only; direct POST /mcp/ gets HTTP {r.status} (Starlette's 307; Caddy rewrites it)"
+            return None, f"Caddy only; direct POST /mcp/ gets HTTP {r.status} (no slash redirect; Caddy rewrites it)"
         return r.status != 307 and self.rpc_ok(r), f"POST /mcp/ with a valid token ({which}): HTTP {r.status}"
 
     def s43(self):

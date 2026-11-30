@@ -754,6 +754,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   times the same letter was accepted (the owner secret already needed 12 different characters), and
   guesses at it got a silent `401`. Every generated token (`openssl rand -hex 32`, `deploy.sh
   --rotate-token`) passes; a too-simple one now stops the server at startup with the A8 line.
+- A trailing slash on a sign-in path (`/consent/?req=...`, `/authorize/?...`, `POST /token/`, `/register/`,
+  `/revoke/`) answered `307` to the internal `http://127.0.0.1:8000/...`, query string kept: Starlette builds
+  that redirect from the Host Caddy presents, so a mangled link sent the browser (or a client that follows a
+  307 with its body) off HTTPS to its own loopback. Such paths now answer `404`; `/mcp/` still works through
+  Caddy.
 
 ## [1.1.3] - 2026-11-29
 

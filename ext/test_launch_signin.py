@@ -361,6 +361,22 @@ class SignInMain(UpstreamCase):
         self.assertEqual(len(limited), 1, limited)
         self.assertEqual(self.run_environ.get("FORWARDED_ALLOW_IPS"), "")
 
+    def test_a_trailing_slash_never_redirects_to_the_internal_address(self):
+        # Behind Caddy the Host is the loopback upstream: Starlette's slash redirect sent /consent/?req=...
+        # and POST /token/ (307: method and body kept) to http://127.0.0.1:8000, off HTTPS.
+        app = self.real_app()
+        with captured_logs(), contextlib.redirect_stderr(io.StringIO()):
+            answers = {(method, path): asgi_request(app, method, path, "203.0.113.40")
+                       for method, path in (("GET", "/consent/"), ("GET", "/authorize/"), ("POST", "/token/"),
+                                            ("POST", "/register/"), ("POST", "/revoke/"),
+                                            ("GET", "/.well-known/oauth-authorization-server/"))}
+            exact = asgi_request(app, "GET", "/.well-known/oauth-authorization-server", "203.0.113.40")
+        for where, (status, headers) in answers.items():
+            with self.subTest(where=where):
+                self.assertEqual(status, 404)
+                self.assertNotIn(b"location", headers)
+        self.assertEqual(exact[0], 200)
+
     def test_a_refused_bearer_token_on_mcp_is_logged_once_per_caller(self):
         # The SDK's own 401 writes no line: a run of guesses at the static token must show in the log.
         app = self.real_app()
