@@ -992,6 +992,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - `threshold_anchor_conflict` said "the 10K pace" in every race, which in a custom 15 km plan read like a 10K
     plan's text. It names "Garmin's 10K prediction pace" (or "the 10K pace from Garmin's 5K prediction"). No
     golden plan changes.
+  - Docs: a moved or swapped session keeps its key, whose date part is the day it was planned on (the app test
+    read a swapped key as stale); `get_daily_status` gives `plans` only on a day with two sessions or more, and
+    a single session in `plan`.
 
 ### Security
 

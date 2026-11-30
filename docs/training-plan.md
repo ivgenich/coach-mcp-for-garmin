@@ -82,7 +82,9 @@ and it does not depend on the day the plan is built: `plan_preview` rebuilds the
 time, and the same planned session keeps its key, so what is stored by key (the Garmin workouts `plan_commit`
 wrote, the tracking links, feedback, review changes) still names the same session. When the session of a day
 changes (another role, distance or pace), it keeps the key and its Garmin workout is replaced. An override that
-moves a session (`move`, `swap`, `long_run_day`) keeps its key, the day it was planned on. A replaced workout's old
+moves a session (`move`, `swap`, `long_run_day`) keeps its key, the day it was planned on: after a swap, the key
+`20280112-run` can name the run now on 14 January (its `date`); the owner's app test read that as a stale key.
+A replaced workout's old
 row is kept as `<key>~<hash8>` (or `~<hash8>-<n>`) until it is deleted from Garmin; the tools take only session
 keys. Every key is checked (`plan_store.key_ok`: the shape and a real date) where it comes in: `log_feedback`,
 `overrides`, the stored rows and links, and the argument check before a tool runs.
@@ -1524,7 +1526,7 @@ one sport refuses those as `race_day`, the day of a race.
 | kind | fields | does |
 |---|---|---|
 | `move` | `key`, `date` | moves a session to another day of its week |
-| `swap` | `date`, `date_b` | swaps two days of one week |
+| `swap` | `date`, `date_b` | swaps two days of one week (each session keeps its key, so a key's date part is then the day it was planned on, not its new `date`; read the session's `date`) |
 | `rest` | `date` | makes a day a rest day (its km is not made up) |
 | `easy` | `key` or `date` | turns a quality session or long run into an easy run of at most the same km |
 | `cap_km` | `key` or `date`, `km` | shortens one easy run, strides run or long run (never lengthens it; at least the easy-run minimum) |
