@@ -2668,6 +2668,46 @@ class PlanSection(unittest.TestCase):
             self.assertNotIn("plan", out)
             self.assertFalse(any("plan" in w for w in out["today"]))
 
+    def active_plan(self, sessions):
+        import plan_store as ps
+        import plan_tracking
+
+        store = ps.MemoryPlanStore()
+        fp = store.account_fp(str(PROFILE))
+        body = {"weeks": [{"week": 1, "start": "2026-03-16", "end": "2026-03-22", "sessions": sessions}]}
+        pid, _, _ = store.save_preview(fp, None, dt.date(2026, 4, 26), 1, {}, body, "e" * 64)
+        store.move_plan(pid, "active")
+        plan_tracking.configure(lambda: store)
+        self.addCleanup(plan_tracking.configure, None)
+        return plan_tracking
+
+    def test_todays_plan_session_off_the_calendar_is_a_planned_workout(self):
+        # 1.2.0 app test 9a (daily status rules v2): tracking on, plan writes off, so today's threshold run of the
+        # plan is not on the Garmin calendar. Before, the recommendation said no_planned_workout; now the plan's
+        # session is today's planned workout (hard: the plan marks it hard_or_long), named in recommendation_plan.
+        module = self.active_plan([{"key": "20260318-run", "date": DAY, "role": "threshold", "km": 10.0,
+                                    "minutes": 55, "hard_or_long": True}])
+        client = plan_client()
+        client.data["schedule"] = {"data": {"workoutScheduleSummariesScalar": []}}
+        out = self.build_with(module, client=client)
+        self.assertEqual(out["today"], [])
+        self.assertNotEqual(out["recommendation"], "no_planned_workout")
+        self.assertEqual(out["recommendation"], ds.recommend(out["level"], out["flags"],
+                                                             [{"class": "hard_or_long", "completed": False}]))
+        self.assertEqual(out["recommendation_plan"], ["20260318-run"])
+        self.assertEqual(out["rules_version"], 2)
+        # a yellow day with two yellow flags: the plan's hard session gets the hard-day advice
+        flags = [{"id": "low_hrv", "level": "yellow"}, {"id": "high_rhr", "level": "yellow"}]
+        self.assertEqual(ds.recommend("yellow", flags, ds.plan_planned(
+            [{"workout_key": "k", "hard_or_long": True, "link_status": None, "garmin_workout_id": None}], {}, [],
+            ("done",))), "zone2_or_shorten")
+        # a session on the calendar (the plan's own Garmin workout) is not counted twice; a linked one is done
+        on_cal = {"workout_key": "k", "hard_or_long": True, "link_status": None, "garmin_workout_id": 5}
+        self.assertEqual(ds.plan_planned([on_cal], {}, [5], ("done",)), [])
+        self.assertEqual(ds.plan_planned([on_cal], {5: {"workout_key": "k"}}, [], ("done",)), [])
+        self.assertEqual(ds.plan_planned([dict(on_cal, garmin_workout_id=None, link_status="done")], {}, [],
+                                         ("done",)), [{"class": "hard_or_long", "completed": True, "plan": "k"}])
+
     def test_a_draft_is_not_shown_only_the_active_plan(self):
         # The owner's live finding: with only a draft stored the report said "Plan: rest day". The status
         # reports follow the active plan only (plan_store.tracked_plan); a draft stays out until activated.

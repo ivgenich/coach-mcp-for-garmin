@@ -196,6 +196,11 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   14 reads, the cycling FTP when a ride's power target needs it) and classify them as `get_daily_status` does;
   the `calendar` field gives each one's km and `hard_basis` (`steps` or `name`). Daily status rules version 2:
   an unstructured workout named `fartlek` or `progression` is hard by name too.
+- `get_daily_status` with plan tracking on and plan writes off said `no_planned_workout` on the plan's hard days
+  (1.2.0 app test 9a): the recommendation read the Garmin calendar only, where such a plan's sessions never are.
+  Daily status rules version 2: today's plan sessions that are not on the calendar count as planned workouts
+  for the recommendation (hard or long as the plan marks them, done once tracking linked them), listed in the
+  new `recommendation_plan`. Flags and level are unchanged.
 - The calendar's long and hard sessions count in the plan, in every sport and plan (1.2.0 app test, item 1.5).
   The plans placed their own long run and quality sessions beside the calendar's: a week with a long run on
   the calendar got a second long run, or one the day after, and a week whose long run had no day spread the

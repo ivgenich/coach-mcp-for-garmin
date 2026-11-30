@@ -50,7 +50,7 @@ import logging
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, FrozenSet, Iterator, List, Mapping, Optional, Tuple, TypeVar, cast
+from typing import Any, Callable, Dict, FrozenSet, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar, cast
 from zoneinfo import ZoneInfo
 
 import mcp2_compat
@@ -1769,8 +1769,9 @@ async def build_daily_status(
 # plan's links from the day's activities and calendar and adds today's plan session ("plan") and, on each of
 # today's calendar workouts that is the plan's own, today[i].plan. Best effort: a missing module, the switch
 # off, no profile id, a database error or a lookup slower than PLAN_TIMEOUT_S leave the report as it is
-# without the plan (switch off: byte for byte the answer without plans). The plan never feeds a rule, a
-# flag, the level or the recommendation, and RULES_VERSION does not cover it.
+# without the plan (switch off: byte for byte the answer without plans). The plan feeds no flag and not the
+# level; since RULES_VERSION 2 (1.2.0 app test 9a) the day's plan sessions not on the calendar count as planned
+# workouts for the recommendation (plan_planned, recommendation_plan).
 
 _T = TypeVar("_T")
 _TODAY_PLAN_KEYS = ("workout_key", "date", "role", "sport", "planned_km", "planned_min", "link_status",
@@ -1871,7 +1872,8 @@ def plan_activities(payloads: Mapping[str, Any], day: dt.date, zone: dt.tzinfo) 
 
 def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, payloads: Dict[str, Any],
                        scheduled: Optional[List[Dict[str, Any]]], today_ids: List[int], today: dt.date
-                       ) -> Optional[Tuple[Optional[Dict[str, Any]], Dict[int, Dict[str, Any]]]]:
+                       ) -> Optional[Tuple[Optional[Dict[str, Any]], Dict[int, Dict[str, Any]],
+                                       List[Dict[str, Any]]]]:
     pid = profile_id(payloads)
     account = module.account_fp(store, pid) if pid is not None else None
     if not account:
@@ -1886,7 +1888,26 @@ def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, pa
         for workout_id, row in (found.items() if isinstance(found, dict) else []):
             if isinstance(row, dict) and isinstance(workout_id, int):
                 ours[workout_id] = {"workout_key": row.get("workout_key"), "role": row.get("role")}
-    return session, ours
+    reader = getattr(module, "day_sessions", None)
+    sessions = reader(store, account, day, state=state) if reader is not None else []
+    return session, ours, [s for s in sessions or [] if isinstance(s, dict)]
+
+
+def plan_planned(sessions: Sequence[Mapping[str, Any]], ours: Mapping[int, Mapping[str, Any]],
+                 today_ids: Sequence[Optional[int]], done: Sequence[str]) -> List[Dict[str, Any]]:
+    """Daily status rules v2 (1.2.0 app test 9a): the day's plan sessions not on the Garmin calendar (no calendar
+    workout of today is theirs: plan writes off, or not committed yet), as planned workouts for the
+    recommendation: {class, completed, plan}. class hard_or_long as the plan marks the session (its long and
+    quality roles), else easy; completed once tracking linked it (done or partly done)."""
+    on_calendar = {str(row.get("workout_key")) for row in ours.values()}
+    ids = {i for i in today_ids if i is not None}
+    out = []
+    for s in sessions:
+        if str(s.get("workout_key")) in on_calendar or s.get("garmin_workout_id") in ids:
+            continue
+        out.append({"class": "hard_or_long" if s.get("hard_or_long") else "easy",
+                    "completed": s.get("link_status") in done, "plan": s.get("workout_key")})
+    return out
 
 
 async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payloads: Dict[str, Any],
@@ -1903,11 +1924,22 @@ async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payload
                             PLAN_TIMEOUT_S)
     if found is None:
         return
-    session, ours = found
+    session, ours, sessions = found
     status["plan"] = session
     for workout, workout_id in zip(status.get("today") or [], ids):
         if workout_id is not None and workout_id in ours:
             workout["plan"] = ours[workout_id]
+    today_list = status.get("today")
+    done = tuple(getattr(module, "DONE", ())) + tuple(getattr(module, "PARTIAL", ()))
+    extra = plan_planned(sessions, ours, ids, done)
+    if extra and today_list is not None:
+        # rules v2 (9a): the plan's sessions not on the calendar are today's planned workouts too, so a plan
+        # without plan writes gets the advice for its hard day (before: no_planned_workout on an empty calendar)
+        planned = list(today_list) + extra
+        code = recommend(str(status.get("level")), list(status.get("flags") or []), planned)
+        status["recommendation"] = code
+        status["recommendation_en"] = recommendation_en(code, planned)
+        status["recommendation_plan"] = [str(x["plan"]) for x in extra]
 
 
 # --- text ---------------------------------------------------------------------

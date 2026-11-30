@@ -53,9 +53,14 @@ one as `missed` or `replaced`; the weekly status does. It then adds:
 The report text adds one "Plan" line (with `plans`, each session in turn; a swim's distance in metres). The plan is read from the server's database, never
 from Garmin, and it is best effort: when the database does not answer within 3 seconds, or
 the Garmin answers carry no account id, the status comes without `plan`, exactly as with
-plan tracking off. The plan feeds no rule: flags, level, recommendation and
-`RULES_VERSION` stay the same. `plan` is never listed in `missing`. In key mode and in the
-probe there is no plan.
+plan tracking off. The plan feeds one rule, the recommendation (since rules version 2):
+the day's sessions of the plan that are not on the Garmin calendar (plan writes off, or not
+committed yet) count as today's planned workouts, hard or long when the plan marks them so
+(its long and quality sessions), done once tracking linked them, and
+`recommendation_plan` lists their `workout_key`s. A session whose Garmin workout is on the
+calendar counts once, as that calendar workout. Before 1.2.0's app test a plan without
+plan writes got `no_planned_workout` on its hard days. Flags and level stay the same.
+`plan` is never listed in `missing`. In key mode and in the probe there is no plan.
 
 Garmin writes several Training Readiness readings a day. `recovery.readiness` (and its
 level) is the morning one, taken at `readiness_at`; `recovery_hours` comes from the
@@ -124,7 +129,8 @@ until the workout" is approximated by the 6 h rule.
 **Level:** any red flag → red; otherwise sleep and readiness both missing → incomplete;
 otherwise 3 or more yellow flags → red, 1–2 → yellow, none → green.
 
-**Recommendation:** nothing planned today → `no_planned_workout`; everything planned today
+**Recommendation:** nothing planned today (on the calendar, or with plan tracking on in the
+plan: see "Training plan") → `no_planned_workout`; everything planned today
 already done → `done_today`; level incomplete → `no_recovery_data` (decide by feel);
 otherwise, by the workouts still to do:
 
