@@ -137,10 +137,13 @@ def sample_edits(rng: random.Random, base: Base) -> List[Dict[str, Any]]:
 
 
 def generate(n: int, seed: int = 0, case_ids: Optional[Sequence[str]] = None,
-             stats: Optional[Dict[str, Any]] = None) -> Iterator[Dict[str, Any]]:
-    """Yield n accepted rows (fewer if 100 * n attempts are not enough). `stats` collects the counts."""
-    cases = pc.load_cases()
-    bases = [Base(cases[c]) for c in (case_ids or list(cases))]
+             stats: Optional[Dict[str, Any]] = None, cases: Optional[Mapping[str, pc.PlanCase]] = None,
+             bases: Optional[Sequence[Base]] = None) -> Iterator[Dict[str, Any]]:
+    """Yield n accepted rows (fewer if 100 * n attempts are not enough). `stats` collects the counts. The base
+    cases: `bases` (already read), else `cases` (default: the run golden plans), narrowed to `case_ids`."""
+    if bases is None:
+        cases = cases if cases is not None else pc.load_cases()
+        bases = [Base(cases[c]) for c in (case_ids or list(cases))]
     rng = random.Random(seed)
     st = stats if stats is not None else {}
     st.update(attempts=0, accepted=0, refused=0, failed_invariant=0, no_change=0, duplicate=0,
