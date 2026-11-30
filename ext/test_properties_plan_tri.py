@@ -20,7 +20,7 @@ from plan_engine import Meters, MetersPerSecond, Seconds
 from test_plan_tri import brute_force_layouts
 
 try:
-    from hypothesis import HealthCheck, given, settings
+    from hypothesis import HealthCheck, example, given, settings
     from hypothesis import strategies as st
     HAVE_HYPOTHESIS = True
 except ImportError:  # the class below is skipped; the shim only lets the module load
@@ -45,7 +45,7 @@ except ImportError:  # the class below is skipped; the shim only lets the module
             return fn
         return keep
 
-    settings = given
+    settings = example = given
 
 NEEDS_HYPOTHESIS = "needs hypothesis"
 PROPS = dict(max_examples=80, deadline=None, derandomize=True, database=None,
@@ -159,14 +159,23 @@ class TriProperties(unittest.TestCase):
     @settings(**PROPS)
     @given(st.sampled_from(("base", "build", "peak", "taper", "race", "b_race")), st.sampled_from(tri.PRESET_NAMES),
            st.integers(min_value=0, max_value=20))
+    @example("build", "70.3", 5)    # CI 1.2.0 final7: 35 min, D-brick's build step after 30 (was read as > 30)
+    @example("build", "full", 20)
+    @example("build", "olympic", 20)
+    @example("peak", "sprint", 20)
     def test_brick_bounds(self, phase, name, i):
+        # D-brick (docs/training-plan.md, CHANGELOG 1.2.0): build 15 min +5 a week to 30; a 70.3 and a full then
+        # +5 every other build week up to 45, their peak up to 45; a sprint and an olympic stop at 30
         m = tri.brick_run(phase, name, i)
         cap = tri.brick_cap(phase, name)
         self.assertLessEqual(m, cap)
         self.assertLessEqual(tri.brick_run(phase, name, i), tri.brick_run(phase, name, i + 1))
+        long_preset = name in ("70.3", "full")
         if phase in ("build", "peak"):
             self.assertGreaterEqual(m, 15)
-            self.assertLessEqual(m, 45 if phase == "peak" and name in ("70.3", "full") else 30)
+            self.assertLessEqual(m, 45 if long_preset else 30)
+            if phase == "build":
+                self.assertEqual(m, min(45, 30 + 5 * ((i - 3) // 2)) if long_preset and i > 3 else min(30, 15 + 5 * i))
         else:
             self.assertEqual(m, 0)
 
