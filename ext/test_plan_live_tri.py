@@ -11,6 +11,7 @@ import plan_bike as pb
 import plan_engine as pe
 import plan_multi as pm
 import plan_swim
+import plan_tools as pt
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -84,6 +85,42 @@ class ShortTriathlonLongRideLeavesRoom(unittest.TestCase):
         normal = [w for w in plan["weeks"] if w["kind"] == "normal" and (w.get("sports") or {}).get("bike")]
         self.assertTrue(all((w["sports"]["bike"]["long"] or 0) >= 210 for w in normal[1:]),
                         [w["sports"]["bike"]["long"] for w in normal])
+
+
+class GivenQualityIsSaid(unittest.TestCase):
+    """B3: bike_quality given was not recorded in quality_given, and a count given that the sport's size rules
+    turned into easy rides or technique swims week after week was said only week by week, never as the count the
+    athlete asked for (the plan was feasible, its invariants ok)."""
+
+    def _plan(self, swim_m, bike_h, swim_quality, bike_quality):
+        snap = pm.sample_snapshot(TODAY, RUN_KM, [bike_h] * 8, [swim_m] * 8, swim_pace_s=200.0)
+        inputs = pt.plan_inputs(TODAY, "2028-03-12", sport="tri", tri_preset="sprint", swim_quality=swim_quality,
+                                bike_quality=bike_quality, swim_days="tue,wed,thu,sat,sun")
+        return inputs, pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
+
+    def test_bike_quality_given_is_recorded(self):
+        inputs = pt.plan_inputs(TODAY, "2028-03-12", sport="tri", tri_preset="sprint", bike_quality=1)
+        self.assertEqual(inputs.quality_given, ("bike",))
+        self.assertEqual(pt.plan_inputs(TODAY, "2028-03-12", sport="tri", tri_preset="sprint").quality_given, ())
+        pe.check_inputs(inputs)
+        with self.assertRaisesRegex(pe.PlanError, "quality_given is for a plan of several sports"):
+            pe.check_inputs(dataclasses.replace(inputs, bike_quality=None))
+
+    def test_a_count_the_size_rules_do_not_keep_is_said(self):
+        for sport, args in (("bike", (4420, 1.5, "", 2)), ("swim", (1800, 4.0, "1", None))):
+            with self.subTest(sport=sport):
+                inputs, plan = self._plan(*args)
+                self.assertIn(sport, inputs.quality_given)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                said = [x for x in plan["warnings"] if x["id"] == "quality_not_kept"]
+                self.assertEqual(len(said), 1, said)
+                self.assertTrue(said[0]["detail"].startswith(f"{pm.QUALITY_FIELDS[sport]} "), said[0]["detail"])
+                self.assertTrue(said[0]["dates"])
+
+    def test_a_count_kept_says_nothing(self):
+        _inputs, plan = self._plan(4420, 4.0, "1", 1)
+        self.assertFalse([x for x in plan["warnings"] if x["id"] == "quality_not_kept"
+                          and x["detail"].startswith("bike_quality")])
 
 
 if __name__ == "__main__":

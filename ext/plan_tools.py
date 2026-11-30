@@ -123,7 +123,8 @@ _ARGS = (
     "and ride arguments and course_id do not. A triathlon (sport tri or triathlon): tri_preset sprint, "
     "olympic, 70.3 or full, or legs 'swim,bike,run' in km (one of the two); brick_day a weekday name (default the "
     "long-ride day); plan_sports any of run,bike,swim (default all three); every sport's day and quality "
-    "arguments apply (a quality count given, 2 included, is kept or the plan fails with no_week_layout; leave it "
+    "arguments apply (a quality count given, 2 included, keeps its days in every week or the plan fails with "
+    "no_week_layout; a week too small for the session warns, and quality_not_kept names those weeks; leave it "
     "out for the plan's own default). Any race may schedule other sports too (plan_sports with the race's own sport, for example "
     "run,bike). A plan of several sports keeps one hard session a day and at most two sessions a day (a brick, a "
     "ride then a run, is one hard day); b_races apply (each sport plans around those it shares hard-day spacing "
@@ -531,7 +532,9 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
     if race_sport == "tri" or len(inputs.sports) > 1:
         # 1.2 (F5): the run and swim counts given in a plan of several sports, so one equal to the sport-alone
         # default (2) is kept instead of the coordinator's default
+        # 1.2.0 live test (B3): a bike_quality given is recorded too, so the plan says when a week cannot keep it
         given = (("run",) if run_given and "run" in inputs.sports else ()) + (
+            ("bike",) if quality_rides is not None and "bike" in inputs.sports else ()) + (
             ("swim",) if swims_planned and str(swim.get("swim_quality") or "").strip() else ())
         inputs = dataclasses.replace(inputs, quality_given=given)
     try:

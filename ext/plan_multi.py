@@ -1737,7 +1737,8 @@ def check_combined(i: pe.PlanInputs) -> None:
         raise pe.PlanError("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a plan that "
                            "schedules rides (plan_sports bike)")
     given = i.quality_given
-    if len(set(given)) != len(given) or not set(given) <= {"run", "swim"} & set(sports):
+    if len(set(given)) != len(given) or not set(given) <= {"run", "bike", "swim"} & set(sports) \
+            or ("bike" in given and i.bike_quality is None):
         raise pe.PlanError(pe.TEXT_QUALITY_GIVEN)
     if "swim" not in sports and i._swim_echo():
         raise pe.PlanError(pe.TEXT_SWIM_INPUTS)
@@ -3592,6 +3593,50 @@ def quality_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Ma
     return {"id": "quality_said", "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
 
 
+# the warnings that say a week was too small for a sport's quality session (quality_not_kept)
+QUALITY_SIZE_WARNINGS = {
+    "run": frozenset({"quality_too_small", "quality_dropped", "quality_dropped_easy_share", "q1_to_strides"}),
+    "bike": frozenset({"quality_too_small", "quality_dropped"}),
+    "swim": frozenset({"swim_quality_downgraded", "swim_quality_dropped"})}
+QUALITY_NOUN = {"run": "quality runs", "bike": "quality rides", "swim": "quality swims"}
+
+
+def quality_not_kept(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mapping[str, Any]]
+                     ) -> List[Dict[str, Any]]:
+    """quality_not_kept (1.2.0 live test B3): a quality count the athlete gave (quality_given) is kept by the
+    week layout, but each sport's planner may still find a week too small for the session (a ride's
+    quality_too_small, a swim's dose cap). Each week said so, but nothing said that the count given was not what
+    the plan delivers. One warning per sport given, naming the normal weeks that plan fewer of its quality
+    sessions than the layout gave them because of such a size rule."""
+    out: List[Dict[str, Any]] = []
+    for sport in SPORT_ORDER:
+        if sport not in mp.inputs.quality_given or sport not in mp.planners:
+            continue
+        roles = QUALITY_OF[sport]
+        sized = {str(d) for x in warnings if str(x.get("id")) in QUALITY_SIZE_WARNINGS[sport]
+                 and _says_quality_gone(x, sport) for d in x.get("dates") or []}
+        normal = 0
+        weeks: List[str] = []
+        for w in merged:
+            if w.history or mp.layout.week_of(sport, w).kind != "normal":
+                continue
+            slots = int(mp.layout.week_quality.get(w.start, {}).get(sport, 0))
+            if not slots:
+                continue
+            normal += 1
+            got = sum(1 for s in w.sessions if s.sport == sport and s.role in roles)
+            if got < slots and any(d.isoformat() in sized for d in w.days()):
+                weeks.append(w.start.isoformat())
+        if not weeks:
+            continue
+        n = int(mp.layout.quality.get(sport, 0))
+        out.append({"id": "quality_not_kept", "dates": weeks[:5], "detail": (
+            f"{QUALITY_FIELDS[sport]} {n} was given, but {len(weeks)} of {normal} normal weeks plan fewer "
+            f"{QUALITY_NOUN[sport]}: the week is too small for the session (the {sport} warnings of those weeks "
+            f"say which)" + ("; no normal week keeps it" if len(weeks) == normal else ""))})
+    return out
+
+
 def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """Every rule of a multisport plan, recomputed from the sessions: each sport's own loop ("<sport>.<id>"),
     then the plan-wide ones."""
@@ -3770,6 +3815,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
                    "invariants": lambda _plan, _rules, _as_built: (multi_invariants(mp, merged)
                                                                    + [quality_said(mp, merged, _plan["warnings"])])},
     }
+    mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings))
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}
            for x in multi_invariants(mp, merged) + [quality_said(mp, merged, plan["warnings"])]]
@@ -3999,9 +4045,9 @@ def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str
                 continue
             # the variant's count is one the athlete would give (quality_given): 2 is kept, not read as the
             # default (F5)
-            given = tuple(sorted(set(inputs.quality_given) | {sport})) if sport != "bike" else inputs.quality_given
+            given = tuple(sorted(set(inputs.quality_given) | {sport}))
             var = (dataclasses.replace(inputs, quality_per_week=n, quality_given=given) if sport == "run" else
-                   dataclasses.replace(inputs, bike_quality=n) if sport == "bike" else
+                   dataclasses.replace(inputs, bike_quality=n, quality_given=given) if sport == "bike" else
                    dataclasses.replace(inputs, swim_quality=n, quality_given=given))
             if resolved_quality(var, preset_name) != quality:
                 variants.append((f"{QUALITY_FIELDS[sport]}_{n}", var))

@@ -538,6 +538,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     a full are unchanged. G13 changes: its long rides go from 120 to 100 min (twice
     its 44 min leg, under 0.45 of the week) and the deload and taper long rides with them, so each normal week
     adds an easy ride (39 -> 42 rides); its quality rides are unchanged.
+  - `bike_quality` given was not recorded in `quality_given`, and a quality count given that a sport's size
+    rules turned into easy rides or technique swims week after week was said only week by week (a sprint given
+    `swim_quality=1` and `bike_quality=1` planned no quality swim or ride in the whole plan, feasible, invariants ok).
+    `plan_assess` and `plan_preview` now record `bike` in `quality_given` (`check_inputs` takes run, bike and
+    swim; bike only with `bike_quality`), the what-if `bike_quality_<n>` variants are counts given, and the
+    plan warns `quality_not_kept` once per sport given with the normal weeks that plan fewer of its quality
+    sessions than the layout gave them. The tool description says so. With the two fixes above the owner's
+    sprint now keeps both counts in nearly every normal week. G13 changes: its `bike_quality_2` and
+    `swim_quality_2` what-ifs add `quality_not_kept`.
 
 ## [1.1.3] - 2026-11-29
 

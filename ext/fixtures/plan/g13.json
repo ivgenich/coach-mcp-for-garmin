@@ -5071,7 +5071,8 @@
     "variant": "bike_quality_2",
     "verdict": "feasible",
     "warnings_added": [
-     "quality_dropped"
+     "quality_dropped",
+     "quality_not_kept"
     ],
     "warnings_removed": []
    },
@@ -5148,6 +5149,7 @@
     "variant": "swim_quality_2",
     "verdict": "feasible",
     "warnings_added": [
+     "quality_not_kept",
      "swim_quality_downgraded"
     ],
     "warnings_removed": []

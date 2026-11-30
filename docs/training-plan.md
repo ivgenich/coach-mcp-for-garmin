@@ -537,6 +537,13 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   `quality_per_week=2` or `swim_quality=2` given to `plan_assess` or `plan_preview` is recorded in the inputs as
   `quality_given` (the sports whose count was given, echoed only when not empty) and kept; before, it read as
   "not given" and stepped down to the coordinator's default. A plan of one sport has no `quality_given`.
+  `bike_quality` given is recorded there too (`quality_given` takes run, bike and swim; bike only with
+  `bike_quality`). The layout keeps a given count's days, but a sport's planner may still find a week too small
+  for the session (a ride's `quality_too_small`, a swim's dose cap in `swim_quality_downgraded`); each week says
+  so, and the plan warns `quality_not_kept` once per sport given, with the normal weeks that plan fewer of its
+  quality sessions than the layout gave them ("no normal week keeps it" when none does). Until the 1.2.0 live
+  test `bike_quality` was never recorded, and a sprint given `swim_quality=1` and `bike_quality=1` planned no quality swim or
+  ride in the whole plan with nothing but the week-by-week warnings to say so.
 - **Week layout** (`plan_tri.week_layout_candidates`, each week with the previous week's last-day hard sessions
   as fixed on day -1): the long ride first on Saturday (or `long_ride_day`, or `brick_day` in a brick week), then
   on any day; the brick on the long ride's day; the long run (Sunday first), the long swim, then the bike, run
@@ -588,7 +595,8 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   Sunday the long run; Wednesday is no swim day and lies between the two land quality days, and Friday is a rest
   day. A layout that holds both is always taken first: a quality swim may share its day with an easy run or ride
   (a hard swim counts only against other swims, D5, and one hard session a day holds), so with Wednesday as a
-  swim day a sprint keeps all three quality sessions every week. When none does, the two take turns (1.2.0 owner
+  swim day a sprint's layout keeps all three quality sessions every week (a week too small for one still plans
+  it easy, with its warning and `quality_not_kept` when the count was given). When none does, the two take turns (1.2.0 owner
   decision, `MultiLayout.turn_order`): in a normal week a defaulted sport that had no hard quality session in the
   previous normal week steps down after the others, so the quality run and the quality swim alternate week by
   week, the first such week going to the one that had none the week before (else to the run, the ladder's

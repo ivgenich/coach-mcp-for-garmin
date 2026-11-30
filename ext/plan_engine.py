@@ -2459,7 +2459,8 @@ TEXT_SWIM_INPUTS = ("swim_days, long_swim_day, swim_quality, max_long_swim_m, sw
                     "are for a swim race (sport swim)")
 
 
-TEXT_QUALITY_GIVEN = "quality_given is for a plan of several sports (run or swim, each a planned sport, once)"
+TEXT_QUALITY_GIVEN = ("quality_given is for a plan of several sports (run, bike or swim, each a planned sport, once; "
+                      "bike with bike_quality)")
 
 
 def multisport(i: PlanInputs) -> bool:
