@@ -3240,13 +3240,18 @@ def _planned_totals(answer: Mapping[str, Any]) -> Dict[str, float]:
 
 
 def _caps_cost_volume(capped: Mapping[str, Any], plain: Mapping[str, Any]) -> bool:
-    """Whether the plan with quality-ride caps plans a sport more than CAP_COST_SHARE less in all than the plan
-    without them (build_combined's N1 loop)."""
+    """Whether the plan with quality-ride caps costs volume against the plan without them (build_combined's N1
+    loop): a sport plans more than CAP_COST_MAX less in all, or one plans more than CAP_COST_SHARE less while the
+    sports' changes (each relative to its own total without the caps) add up to a loss. A cap that gives the swim
+    a quality day can add a fifth to its metres for a few per cent of the runs, and stays."""
     mine, theirs = _planned_totals(capped), _planned_totals(plain)
-    return any(mine.get(sport, 0.0) < (1.0 - CAP_COST_SHARE) * total for sport, total in theirs.items())
+    change = {sport: (mine.get(sport, 0.0) - total) / total for sport, total in theirs.items() if total > 0}
+    worst = -min(change.values(), default=0.0)
+    return worst > CAP_COST_MAX or (worst > CAP_COST_SHARE and sum(change.values()) < 0)
 
 
 CAP_COST_SHARE = 0.01
+CAP_COST_MAX = 0.10
 
 
 def _ride_short(rides: "SportPlanner") -> Dict[dt.date, float]:
@@ -3646,8 +3651,8 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     if ride_slots:
         # re-review of N1: a cap moves the week's hard days, and the other sports' planners can lose volume to
         # the new layout (a run whose long run moved left the week's easy run under its minimum, and each week
-        # grows from what was planned: a bike race's runs fell from 310 to 115 km). The caps stay only when no
-        # sport plans less in all than without them
+        # grows from what was planned: a bike race's runs fell from 310 to 115 km). The caps stay only when they
+        # cost no sport its volume (_caps_cost_volume)
         plain = build_combined(inputs, snap, rules, born=born, history=history, ride_caps=False)
         if _caps_cost_volume(answer, plain):
             return plain

@@ -236,7 +236,8 @@ class RideCapNeverCostsAnotherSport(unittest.TestCase):
     """Re-review of N1: a cap moves the week's hard days, and another sport's planner can lose volume on the new
     layout. A 90 km bike race with runs and swims (runs 10 km a week, run quality given): with the caps the run's
     long run took Monday, the rest of the week's km fell under the easy minimum, and as each week grows from what
-    was planned the runs fell from about 310 km in all to 116. The caps stay only when no sport plans less."""
+    was planned the runs fell from about 310 km in all to 116. The caps stay only when they cost no sport its
+    volume (pm._caps_cost_volume)."""
 
     def _plan(self, **kw):
         snap = pm.sample_snapshot(D(2026, 11, 25), [10.0] * 6 + [2.0, 4.0], [1.0, 0.9, 0.9, 0.8, 0.8, 0.7, 0.7, 0.6],
@@ -252,10 +253,18 @@ class RideCapNeverCostsAnotherSport(unittest.TestCase):
     def test_no_sport_plans_less_than_without_the_caps(self):
         plan, plain = self._plan(), self._plan(ride_caps=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-        mine, theirs = pm._planned_totals(plan), pm._planned_totals(plain)
-        for sport, total in theirs.items():
-            self.assertGreaterEqual(mine[sport], 0.99 * total, sport)
-        self.assertGreater(mine["run"], 250)
+        self.assertFalse(pm._caps_cost_volume(plan, plain))
+        self.assertGreater(pm._planned_totals(plan)["run"], 250)
+
+    def test_what_costs_volume(self):
+        plain = {"weeks": [{"planned_km": 100.0, "sports": {"swim": {"planned": 10000}, "bike": {"planned": 600}}}]}
+
+        def capped(run, swim, bike):
+            return {"weeks": [{"planned_km": run, "sports": {"swim": {"planned": swim}, "bike": {"planned": bike}}}]}
+        self.assertFalse(pm._caps_cost_volume(capped(99.5, 10000, 600), plain))   # under 1%
+        self.assertTrue(pm._caps_cost_volume(capped(95.0, 10000, 600), plain))    # a loss, nothing gained
+        self.assertFalse(pm._caps_cost_volume(capped(93.0, 12000, 600), plain))   # the swim gains more
+        self.assertTrue(pm._caps_cost_volume(capped(85.0, 14000, 600), plain))    # over 10% lost
 
 
 class FloorHeldLongRideGivesWay(unittest.TestCase):
