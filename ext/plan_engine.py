@@ -1706,8 +1706,8 @@ def _held_under(held: Dict[str, Any], weeks: Sequence[Week], ceiling: float) -> 
     "never under the start", which reads as the weekly km never going under it. When later normal weeks target
     less, following earlier weeks that ended short of their target (volume_capped: the week layout or the run
     days keep them under it, and the weeks after grow from what they placed), the warning names those weeks
-    (release review RL-4: a sprint's brick weeks placed 35.5 km, the targets fell to 38.4 km, and the warning
-    still said "held at 40.1 km, never under the start 40.1 km"). A quality run shorter than the easy run its day
+    (release review RL-4: a sprint's brick weeks placed less than their target, the later targets fell under the
+    start, and the warning still said "held at the start, never under the start"). A quality run shorter than the easy run its day
     would hold is no such shortfall (quality_credit): what is left is the run days the layout leaves, every easy
     run on them at the easy cap."""
     after = held["dates"][0]

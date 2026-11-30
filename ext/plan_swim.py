@@ -396,9 +396,9 @@ def quality_steps(role: str, size_u: float, cap_u: float, setup: SwimSetup, rule
     threshold pace, 15 s rest (10 s from 11 reps), down to min_reps (6) x 100 when the dose cap or the session
     holds fewer than 8; intervals: 8-12 x 100 faster than threshold (x 50 when the dose cap holds 100s under 8),
     20 s rest. The set's work at most cap_u (the dose cap); short: the fewest reps (the taper and race week).
-    None when even the smallest set does not fit. 1.2.0 live test: a triathlete swimming just under 4450 m a
-    week (its targets the start in whole 100 m, 4400 m: a dose cap of 792 m) had no threshold swim in the whole
-    plan."""
+    None when even the smallest set does not fit. Live-test B1 (test_plan_live_tri.SwimThresholdAtTheHeldStart: a
+    synthetic triathlete at 4420 m a week, targets the start in whole 100 m, 4400 m: a dose cap of 792 m) had no
+    threshold swim in the whole plan."""
     sr = swim_rules(rules)
     q = sr[role]
     lo, hi = (int(x) for x in q["reps"])
