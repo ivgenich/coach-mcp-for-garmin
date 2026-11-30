@@ -236,6 +236,32 @@ class SwimRaceStepInMetres(unittest.TestCase):
         self.assertRegex(race["structure"], r"^1500 m race at [\d:-]+/100 m \([\d:-]+/100 yd\)$")
 
 
+class SwimRacePaceIsTheRaceSteps(unittest.TestCase):
+    """App test 8c: race.race_pace_100m (and _100yd) kept the goal's pace while the race step raced at the
+    corrected goal (the goal out of reach). The race block gives the pace the race step uses, and the goal's own
+    as goal_pace_100m (and _100yd) beside it when the two differ."""
+
+    def test_an_out_of_reach_goal(self):
+        import plan_swim
+        plan = swim_plan(18 * 60)
+        corrected = plan["feasibility"]["corrected_goal_s"]
+        self.assertIsNotNone(corrected)
+        race = next(s for w in plan["weeks"] for s in w["sessions"] if s["role"] == "race")
+        self.assertEqual(plan["race"]["race_pace_100m"], plan_swim.pace_text(1500.0 / corrected))
+        self.assertEqual(plan["race"]["race_pace_100yd"], plan_swim.pace_text(1500.0 / corrected, plan_swim.YARD_M))
+        self.assertEqual(plan["race"]["goal_pace_100m"], plan_swim.pace_text(1500.0 / (18 * 60)))
+        self.assertEqual(plan["race"]["goal_pace_100yd"], plan_swim.pace_text(1500.0 / (18 * 60), plan_swim.YARD_M))
+        lo, hi = race["steps"][0]["speed_mps"]
+        self.assertLessEqual(lo, 1500.0 / corrected + 1e-9)
+        self.assertGreaterEqual(hi, 1500.0 / corrected - 1e-9)
+
+    def test_a_goal_in_reach_has_one_pace(self):
+        import plan_swim
+        race = swim_plan(40 * 60)["race"]
+        self.assertNotIn("goal_pace_100m", race)
+        self.assertEqual(race["race_pace_100m"], plan_swim.pace_text(1500.0 / (40 * 60)))
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

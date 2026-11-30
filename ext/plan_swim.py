@@ -1771,9 +1771,17 @@ def race_block(inputs: pe.PlanInputs, setup: Optional[SwimSetup] = None) -> Dict
                            "distance_m": int(round(inputs.race_m)),
                            "goal_time": pe.hms(inputs.goal_time_s) if inputs.goal_time_s else None}
     if inputs.goal_time_s:
-        out["race_pace_100m"] = pace_text(float(inputs.race_m) / inputs.goal_time_s)
+        # app test 8c: the pace the race step uses (the corrected goal's when the goal is out of reach, setup_of);
+        # it was the goal's, beside a race step at the corrected goal. The goal's own pace is goal_pace_100m then
+        given = float(inputs.race_m) / inputs.goal_time_s
+        raced = setup.goal_mps if setup is not None and setup.goal_mps else given
+        out["race_pace_100m"] = pace_text(raced)
         if setup is not None and setup.yards:
-            out["race_pace_100yd"] = pace_text(float(inputs.race_m) / inputs.goal_time_s, YARD_M)
+            out["race_pace_100yd"] = pace_text(raced, YARD_M)
+        if abs(raced - given) > 1e-9:
+            out["goal_pace_100m"] = pace_text(given)
+            if setup is not None and setup.yards:
+                out["goal_pace_100yd"] = pace_text(given, YARD_M)
     return out
 
 

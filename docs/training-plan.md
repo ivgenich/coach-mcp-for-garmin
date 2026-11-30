@@ -422,7 +422,10 @@ byte for byte the same).
   (`race_pace_100yd`) beside `pace_100m`; the m/s targets Garmin takes are the same. Before the owner's second
   live test a yard pool's sets read "10 x (100 yd threshold at .../100 m)". The race step is in metres, the
   race's own unit, at its pace per 100 m, and in a yard pool per 100 yd beside it ("1500 m race at
-  1:58-2:02/100 m (1:48-1:52/100 yd)"); until the app test a 1.5 km race in a 25 yd plan read "1640 yd race". The rest of this week (week 0) has easy swims only, on its open swim days: each the
+  1:58-2:02/100 m (1:48-1:52/100 yd)"); until the app test a 1.5 km race in a 25 yd plan read "1640 yd race".
+  The race block's `race_pace_100m` (and `race_pace_100yd`) is the pace the race step uses: the corrected goal's
+  when the goal is out of reach, with the goal's own pace as `goal_pace_100m` (and `goal_pace_100yd`) beside it;
+  until the app test it was the goal's pace, beside a race step at the corrected goal. The rest of this week (week 0) has easy swims only, on its open swim days: each the
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
   start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
   the whole week's metres used to go into one easy swim the day after today, and its load broke the cap.
