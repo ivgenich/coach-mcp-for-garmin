@@ -36,7 +36,7 @@
   },
   "assumptions": [],
   "b_races": [],
-  "content_hash": "68dd692ab3e4f34c4c4245f8496ed3c5a96c0ad657b395d28e6a80feea85443d",
+  "content_hash": "e69c03bea3faf102dde244daf9561ac444f772f8e885a348ad1c5631cd635dd5",
   "feasibility": {
    "checks": [
     {
@@ -174,6 +174,13 @@
   "warnings": [
    {
     "dates": [
+     "2027-11-29"
+    ],
+    "detail": "week 1: no swim is longer than 1600 m (the week's long swim is its longest swim), so the week ends at 4663 of 5000 m (3 swims); the other 200 m are not placed: under the shortest swim (1200 m)",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
      "2028-02-04"
     ],
     "detail": "week 10: the week is too small for the smallest intervals set (its dose cap 10% of 2300 m, or the swim's 1150 m): a technique swim instead",
@@ -224,8 +231,8 @@
       "hard_or_long": false,
       "key": "20271129-swim",
       "km": 1.6,
-      "m": 1646,
-      "minutes": 41,
+      "m": 1554,
+      "minutes": 39,
       "pace": null,
       "pace_100m": null,
       "pace_100yd": null,
@@ -238,8 +245,8 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 274.32,
-        "distance_yd": 300,
+        "distance_m": 182.88,
+        "distance_yd": 200,
         "type": "warmup"
        },
        {
@@ -279,7 +286,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "300 yd warm-up, 8 x (50 yd drill, 15 s rest), 9 x (100 yd easy, 15 s rest), 200 yd cool-down",
+      "structure": "200 yd warm-up, 8 x (50 yd drill, 15 s rest), 9 x (100 yd easy, 15 s rest), 200 yd cool-down",
       "weekday": "mon"
      },
      {
@@ -287,8 +294,8 @@
       "hard_or_long": false,
       "key": "20271201-swim",
       "km": 1.6,
-      "m": 1646,
-      "minutes": 37,
+      "m": 1554,
+      "minutes": 35,
       "pace": null,
       "pace_100m": null,
       "pace_100yd": null,
@@ -301,8 +308,8 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 365.76,
-        "distance_yd": 400,
+        "distance_m": 274.32,
+        "distance_yd": 300,
         "type": "warmup"
        },
        {
@@ -326,7 +333,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "400 yd warm-up, 6 x (200 yd easy, 15 s rest), 200 yd cool-down",
+      "structure": "300 yd warm-up, 6 x (200 yd easy, 15 s rest), 200 yd cool-down",
       "weekday": "wed"
      },
      {
@@ -371,7 +378,7 @@
     "sports": {
      "swim": {
       "long": 1554,
-      "planned": 4846,
+      "planned": 4663,
       "target": 5000,
       "unit": "m"
      }

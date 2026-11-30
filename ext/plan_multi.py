@@ -2797,6 +2797,14 @@ class SwimPlanner(SportPlanner):
     def easy_share_ok(self, sessions: Sequence[pe.Session]) -> bool:
         return plan_swim._hard_share_ok(sessions, self.parts.ctx.rules)
 
+    def long_floor(self, w: pe.Week, s: pe.Session, built: float) -> float:
+        # the swim planner's own floor (plan_swim._shorter: never under long_min_m, 1500 m) and rule 1 of the swims
+        # (owner decision for 1.2.0): never under the week's other swims. Without them the combined cap cut a
+        # reduced week's 1500 m long swim to 900 m beside 1200-1500 m easy and technique swims
+        low = max(super().long_floor(w, s, built), float(plan_swim.swim_rules(self.rules)["long_min_m"]))
+        return max([low] + [float(x.distance) for x in w.sessions if x.sport == self.sport and x.counts
+                            and x is not s and x.role != "long"])
+
 
 class RunPlanner(SportPlanner):
     sport = "run"

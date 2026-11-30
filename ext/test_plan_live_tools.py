@@ -314,7 +314,10 @@ class SwimRaceWeekOpeners(unittest.TestCase):
         self.assertTrue(found)
         for text in found:
             self.assertNotIn("swims stop at", text)
-            self.assertRegex(text, r"the week ends at \d+ of \d+ m \(\d+ swims?\)$")
+            # rule 1 of the swims (1.2.0): a week its long swim holds also says what is not placed and why
+            self.assertRegex(text, r"the week ends at \d+ of \d+ m \(\d+ swims?\)($|; the other \d+ m are not "
+                                   r"placed: (under the shortest swim \(1200 m\)|no free swim day for another easy "
+                                   r"swim)$)")
 
 
 class AnswerSaysWhatItHolds(unittest.TestCase):

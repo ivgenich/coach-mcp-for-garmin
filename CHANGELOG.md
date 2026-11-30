@@ -160,6 +160,22 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   the first long run after it), and the long ride before it is still held. Before, a 10K with a bike B race
   lost km from its long runs in the 5-13 days before the race. No golden plan has a bike B race, so G1-G16 do
   not change.
+- Rule 1 of the swims (owner decision): the long swim is the week's longest swim. In a week with a long swim no
+  easy, technique or quality swim is longer than it; before, a swimmer whose recent swims were longer kept them
+  beside a shorter long swim (a fictional 1.5 km plan: 2400 m technique and threshold swims beside a 1600 m
+  long swim). What that holds back would go to another easy swim on a free swim day, but the week's split
+  already gives every free swim day a swim when its metres allow one of 1200 m, so it is never a whole swim:
+  those metres are not placed, and `volume_capped` says so with the numbers ("...; the other 1600 m are not
+  placed: no free swim day for another easy swim"), also within the rounding slack once they reach 100 m. This
+  costs metres where recent swims are much longer than the race's long swim allows (at most 1.1 x the race): in
+  the fuzz set, swims of 2-3 times a short race's long swim lose up to half their metres; the weeks after still
+  grow from the week's target. Weeks without a long swim keep their swims. The load cap no longer cuts a long
+  swim under the week's other swims or under 1500 m (the combined cap of a plan of several sports cut a reduced
+  week's 1500 m long swim to 900 m). G12 (week 1: technique and easy swims of 1554 m, for 1646 m, beside the
+  1600 m long swim; `volume_capped` with 200 m not placed), G15 (weeks 8 and 12: the technique swim 2100 m, for
+  2200 and 2300 m, with `volume_capped`) and G16 (`volume_capped` names the metres not placed in weeks 10, 11,
+  13 and 14, and now warns in weeks 5, 6, 7 and 9, where 100-200 m were left within the rounding slack; its
+  sessions do not change) change.
 
 ### Fixed
 

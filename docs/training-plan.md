@@ -338,11 +338,23 @@ byte for byte the same).
   week's metres are split evenly over its other swims (the long one at its target), but no easy, technique or
   quality swim is longer than the long-swim cap (the race distance x 1.1, 4200 m and `max_long_swim_m`) or the
   longest swim of the last 8 weeks, whichever is longer, and at least 1500 m, as easy runs stop at their limit.
-  In a week with a long swim, none is longer than that long swim either, unless the longest swim of the last 8
-  weeks was longer (at least 1500 m): a swimmer with no longer recent swim never gets an easy or quality swim
-  beyond the week's long swim, so the long swim's step (400 m a week) holds for every swim (1.2.0 re-review
-  MS-5: a new full-distance triathlete got a 4100 m threshold swim beside a 2800 m long swim); a strong swimmer
-  whose recent swims were longer keeps them. With few swim days (a plan of several sports, a blocked day) the
+  In a week with a long swim, none is longer than that long swim either (rule 1 of the swims, owner decision
+  for 1.2.0: the long swim is the week's longest swim), so the long swim's step (400 m a week) holds for every
+  swim (1.2.0 re-review MS-5: a new full-distance triathlete got a 4100 m threshold swim beside a 2800 m long
+  swim). Before the owner's decision a swimmer whose recent swims were longer kept them beside a shorter long
+  swim (a fictional 1.5 km plan: 2400 m technique and threshold swims beside a 1600 m long swim). What the long
+  swim holds back would go to another easy swim on a free swim day (one swim a day, at most two sessions a day,
+  not a rest day or in a B window, at least 1200 m), but the week's split already gives every free swim day a
+  swim as long as its metres allow one of 1200 m, so a week that leaves a swim day free always holds back less
+  than one more swim: those metres are not placed, and `volume_capped` says so with the numbers ("week 1: no swim
+  is longer than 1600 m (the week's long swim is its longest swim), so the week ends at 4800 of 6400 m (3
+  swims); the other 1600 m are not placed: no free swim day for another easy swim", or "...: under the shortest
+  swim (1200 m)"), also within the rounding slack once they reach 100 m. It costs a swimmer whose recent swims
+  are much longer than the race's long swim (at most 1.1 x the race) real metres; the weeks after still grow from
+  the week's target (what the long swim holds back counts as placed for them). Weeks with no long swim (week 0,
+  most deloads, a sprint's weeks) keep their swims' sizes. The load cap never cuts the long swim under the
+  week's other swims nor under 1500 m, in a swim plan and in the combined cap of a plan of several sports (which
+  cut a reduced week's 1500 m long swim to 900 m beside 1200-1500 m swims). With few swim days (a plan of several sports, a blocked day) the
   rest is not placed, and the week ends below its target (warning `volume_capped`; its quality swims' dose caps
   are then shares of the metres it holds), instead of one easy swim of up to three times the long swim; what
   only the week's long swim holds back still counts as placed for the weeks after (as a blocked day's share

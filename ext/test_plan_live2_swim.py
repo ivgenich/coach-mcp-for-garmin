@@ -291,6 +291,51 @@ class YardPoolPacesPer100Yards(unittest.TestCase):
         self.assertNotIn("race_pace_100yd", plan["race"])
 
 
+class LongSwimIsTheWeeksLongest(unittest.TestCase):
+    """Rule 1 of the swims (owner decision for 1.2.0, A9): the long swim is the week's longest swim. A swimmer whose
+    recent swims (2400 m) were longer than the long swim a 1500 m race allows (1600 m) kept them as easy,
+    technique and quality swims beside it. Every other swim of a week with a long swim now stops at the long
+    swim; the metres that holds back go to a free swim day when one can take a swim (the split already gives
+    every free day one), else they are not placed and volume_capped says so with their numbers. Weeks without
+    a long swim (week 0, deloads here) are unchanged."""
+
+    SNAP = swim_snapshot(TODAY, [(2400, 2000, 2000)] * 8)
+
+    def _plan(self, swim_days=(1, 3, 6)):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=swim_days, long_swim_day=6), self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        return plan
+
+    def test_no_swim_is_longer_than_its_weeks_long_swim(self):
+        plan = self._plan()
+        weeks = 0
+        for w in plan["weeks"]:
+            swims = [s for s in w["sessions"] if s.get("sport") == "swim" and s["role"] not in ("race", "b_race")]
+            longs = [s["m"] for s in swims if s["role"] == "long"]
+            if longs:
+                weeks += 1
+                self.assertLessEqual(max(s["m"] for s in swims), max(longs), w["week"])
+        self.assertGreater(weeks, 5)
+        week1 = plan["weeks"][1]
+        self.assertEqual(week1["sports"]["swim"], {"unit": "m", "target": 6400, "planned": 4800, "long": 1600})
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                    and x["dates"] == [week1["start"]])
+        self.assertEqual(text, "week 1: no swim is longer than 1600 m (the week's long swim is its longest swim), so "
+                               "the week ends at 4800 of 6400 m (3 swims); the other 1600 m are not placed: no free "
+                               "swim day for another easy swim")
+        # week 0 has no long swim: its easy swims keep their size
+        self.assertEqual([s["m"] for s in plan["weeks"][0]["sessions"]], [2100, 2100])
+
+    def test_a_free_swim_day_takes_the_metres_it_can(self):
+        # a fourth swim day: the split gives it a swim, so the week reaches its target under the long swim's size
+        plan = self._plan(swim_days=(1, 3, 5, 6))
+        week1 = plan["weeks"][1]
+        swims = [s["m"] for s in week1["sessions"] if s.get("sport") == "swim"]
+        self.assertEqual(len(swims), 4)
+        self.assertLessEqual(max(swims), week1["sports"]["swim"]["long"])
+        self.assertGreaterEqual(week1["sports"]["swim"]["planned"], week1["sports"]["swim"]["target"] - 400)
+
+
 def _plan_ctx(inputs):
     snap = swim_snapshot(TODAY, G11_WEEKS)
     return pe.build_plan(inputs, snap, what_if_runs=False)["_check"]["ctx"]
