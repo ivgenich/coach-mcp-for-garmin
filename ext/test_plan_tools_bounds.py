@@ -114,6 +114,28 @@ class OffTheLoop(tpt.Base):
         self.assertTrue(json.loads(asyncio.run(main()))["invariants"]["ok"])
         self.assertLess(max(gaps), 0.4, gaps)
 
+    def test_a_cpu_bound_build_leaves_the_loop_free(self):
+        # Review 4 L4: time.sleep above releases the GIL, so it says nothing of the planner's real work, pure
+        # Python that holds it. A pure-Python stand-in of 0.5 s: in a worker thread the loop still gets the GIL
+        # every switch interval (gaps of milliseconds); on the loop's thread (rc-1.2.0-final5) it waits 0.5 s+.
+        real = pe.build_plan
+        spun = []
+
+        def spin(*args, **kwargs):
+            if not spun:      # the first build only (its what-if variants call build_plan again)
+                end = time.perf_counter() + 0.5
+                n = 0
+                while time.perf_counter() < end:
+                    n += 1
+                spun.append(n)
+            return real(*args, **kwargs)
+
+        with unittest.mock.patch.object(pe, "build_plan", spin):
+            out, _thread, gap = ticking(lambda: self.svc.preview(**tpt.ARGS))
+        self.assertTrue(json.loads(out)["invariants"]["ok"])
+        self.assertTrue(spun)
+        self.assertLess(gap, 0.25, gap)
+
     def test_parallel_previews_build_one_at_a_time(self):
         async def main():
             return await asyncio.gather(self.svc.preview(**tpt.ARGS), self.svc.preview(**tpt.ARGS),

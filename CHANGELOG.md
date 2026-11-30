@@ -905,7 +905,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   mid-build cannot start a second build beside the one still running), and a plan with edits builds no
   what-if variants (`what_if` is `[]` with the warning `what_if_skipped`; each variant rebuilt the whole
   plan with every edit). The same preview now takes about 4 s and holds the loop for none of it. The
-  limit of 20 edits a call stays.
+  limit of 20 edits a call stays. A test holds a pure-Python stand-in build (0.5 s holding the GIL, as the
+  planner does) to it: a sleeping stand-in releases the GIL and says nothing of the real work.
 - Plan tools: `plan_preview` with `accept_changes` read the plan, its changes, its workouts' links and the
   account check from the plan database on the server's event loop, and PostgreSQL opens a connection for
   each, so every other request waited for four round trips (1.2 s with 0.3 s stand-ins); a database that
