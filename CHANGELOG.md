@@ -936,6 +936,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     first, with its number ("4.0 x the 1500 m a supporting swim plans for; the larger of ... would be 11000 m";
     "the 750 m swim leg" in a
     triathlon; "the start" when the race cap is under it). G11, G12 and G13 change in that text.
+  - "Race-week runs before a B race are held at 8.0 km" beside strides runs a little under 8 km, and a week's
+    `planned_km` 0.1 km over the sum of its runs' km as shown (the metres were summed before rounding). The text
+    says "held to at most 8.0 km", and `planned_km` (with `summary.peak_km`, and a swim week's planned metres) is
+    the sum of the sessions as shown. G4, G5, G8, G12, G13, G14 and G15 change by 0.1 km or 1 m in a few weeks
+    (and their `content_hash`, and what-if deltas that follow).
 
 ### Security
 

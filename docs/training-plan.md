@@ -715,7 +715,7 @@ rest_days` (a list not given says the default it fell back to).
     minutes, split in 5-minute steps, at most 90 min a ride; not when a ride would fall in a B race's window,
     where easy rides stop at 60 min): before the final review G15 put its third 45-minute easy ride on a run's
     day in 14 normal weeks, and their runs stopped at the easy cap (37.0-41.5 km for targets of about 41 km;
-    now 40.9-43.8 km, with 2 easy rides of 65-90 min instead of 3 of 45-60 min). Each longer ride keeps the
+    now 40.8-43.7 km, with 2 easy rides of 65-90 min instead of 3 of 45-60 min). Each longer ride keeps the
     floor of the 45-minute rides it stands for (two rides for three: at least 70 min), so the combined load cap
     cuts no more of the rides than it could before: without that floor the cap shortened them to 45 min, and
     fuzzed plans lost up to 7% of their rides; with it, rides gain 0.08% over 4000 fuzzed plans and no plan
@@ -996,7 +996,16 @@ round 5):
   inputs (after the load cap's cuts, the edits, a yard pool's whole-yard sets and the display rounding). It runs
   on G1-G16 and on fictional plans in the unit tests, and on every plan of the scratchpad fuzz harness. It
   reads the swims' `volume_capped` (longest swim, metres, swims, metres not placed), every `volume_capped`'s
-  final numbers (below) and `peak_capped` (the ceiling against its terms and every week's target).
+  final numbers (below), `peak_capped` (the ceiling against its terms and every week's target), `b_race_capped`
+  (the race-week runs at most its km, the long run or ride it holds that long) and each week's totals (below).
+- A week's `planned_km` is the sum of its runs' `km` as shown (one decimal each), and a swim week's
+  `sports.swim.planned` (and `summary.peak_km`, `peak_m`) the sum of its swims' whole metres, so the week adds up
+  to what its sessions say. Until the app test the metres were summed before rounding, so a week could say 0.1
+  km more or less than its sessions add up to (G4, G8, G13, G14 and G15 change by 0.1 km in a few weeks, G5's
+  `summary.peak_km` by 0.1 km, G12's swim weeks by 1 m; the what-if deltas follow).
+- `b_race_capped` for the race-week runs before a B race says "held to at most 8.0 km": a strides run on such a
+  day (its easy part on the 100 m step, the strides and their jogs on top) lands under the cap, where "held at
+  8.0 km" read as the runs' own km.
 - `volume_capped` describes a week as its planner built it. When the load cap later cuts a session of that sport
   in the week (`acwr_cut`; in a plan of several sports the combined cap) or the athlete's edits change its sessions
   (`overrides.applied`), the text goes on with what the week holds in the end, in every sport: "week 3: no swim is

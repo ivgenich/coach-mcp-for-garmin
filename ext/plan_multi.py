@@ -2820,7 +2820,7 @@ class SwimPlanner(SportPlanner):
         swims = [s for s in w.sessions if s.sport == self.sport and s.counts]
         longs = [float(s.distance) for s in swims if s.role == "long"]
         return {"unit": "m", "target": int(round(self.target(w))),
-                "planned": int(round(math.fsum(float(s.distance) for s in swims))),
+                "planned": plan_swim.shown_m(swims),
                 "long": int(round(max(longs))) if longs else None}
 
     def easy_floor(self, s: Optional[pe.Session] = None) -> float:
@@ -2893,7 +2893,7 @@ class RunPlanner(SportPlanner):
     def week_block(self, w: pe.Week) -> Dict[str, Any]:
         runs = [s for s in w.sessions if s.counts and s.sport == "run"]
         longs = [float(s.distance) for s in runs if s.role == "long"]
-        return {"unit": "km", "target": pe.km(w.target), "planned": pe.km(sum(float(s.distance) for s in runs)),
+        return {"unit": "km", "target": pe.km(w.target), "planned": pe.shown_km(runs),
                 "long": pe.km(max(longs)) if longs else None}
 
     def easy_floor(self, s: Optional[pe.Session] = None) -> float:
@@ -3831,7 +3831,7 @@ def _week_json(mp: MultiPlan, w: pe.Week) -> Dict[str, Any]:
     out: Dict[str, Any] = {"week": w.number, "start": w.start.isoformat(), "end": w.end.isoformat(),
                            "phase": w.phase, "kind": w.kind,
                            "target_km": pe.km(w.target) if run is not None else 0.0,
-                           "planned_km": pe.km(sum(float(s.distance) for s in runs)) if run is not None else 0.0,
+                           "planned_km": pe.shown_km(runs) if run is not None else 0.0,
                            "long_km": pe.km(max(longs)) if longs else None}
     if sports:
         out["sports"] = sports

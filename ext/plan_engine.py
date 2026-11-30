@@ -568,6 +568,13 @@ def km(meters: float) -> float:
     return round(meters / 1000.0, 1)
 
 
+def shown_km(sessions: Iterable["Session"]) -> float:
+    """The km of `sessions` as the answer shows them: the sum of each session's km (km(), one decimal), so a week's
+    planned_km is what its sessions add up to (app test 6d: the metres were summed before rounding, so a week
+    could say 0.1 km more or less than its sessions add up to)."""
+    return round(math.fsum(km(s.distance) for s in sessions), 1)
+
+
 def a_an(word: str) -> str:
     """`word` with its indefinite article, for the texts that name a role, kind or sport: "an intervals ride", "an
     easy swim", "an olympic triathlon B race", "an mp session", "a long run" (1.2.0 app test: "a intervals ride").
@@ -2182,8 +2189,10 @@ def _cap_mini_days(per_day: Dict[dt.date, Meters], ctx: Context) -> None:
     for d in capped:
         per_day[d] = cap
     if capped:
+        # app test 6d: "at most" -- a strides run on such a day (its easy part on the 100 m step, the strides and
+        # their jogs on top) lands under the cap, and the text said the runs were held at it
         ctx.warnings.append({"id": "b_race_capped", "dates": [d.isoformat() for d in capped],
-                             "detail": f"race-week runs before a B race are held at {km(cap)} km; "
+                             "detail": f"race-week runs before a B race are held to at most {km(cap)} km; "
                                        "the km are not made up"})
 
 
@@ -5003,7 +5012,7 @@ def week_json(w: Week, paces: Paces) -> Dict[str, Any]:
     longs = [s.distance for s in w.sessions if s.role == "long"]
     return {"week": w.number, "start": w.start.isoformat(), "end": w.end.isoformat(), "phase": w.phase,
             "kind": w.kind, "target_km": km(w.target),
-            "planned_km": km(sum(s.distance for s in w.sessions if s.counts)),
+            "planned_km": shown_km(s for s in w.sessions if s.counts),
             "long_km": km(max(longs)) if longs else None,
             "sessions": [session_json(s, paces) for s in w.sessions]}
 
@@ -5017,7 +5026,7 @@ def content_hash(rules_version: int, inputs: Mapping[str, Any], weeks: Any) -> s
 def summary(weeks: Sequence[Week]) -> Dict[str, Optional[float]]:
     real = [w for w in weeks if w.kind != "week0"]
     longs = [s.distance for w in real for s in w.sessions if s.role == "long"]
-    return {"peak_km": km(max((_planned(w) for w in real), default=0.0)),   # the planned peak (rule 8)
+    return {"peak_km": max((shown_km(s for s in w.sessions if s.counts) for w in real), default=0.0),   # rule 8
             "peak_long_km": km(max(longs)) if longs else None, "weeks": float(len(real))}
 
 

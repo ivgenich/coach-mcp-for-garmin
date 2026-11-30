@@ -2608,12 +2608,12 @@
   ],
   "what_if": [
    {
-    "delta_peak_km": 0.1,
+    "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:40:00",
     "invariants_ok": true,
     "long_share": 0.5,
-    "peak_km": 65.7,
+    "peak_km": 65.6,
     "peak_long_km": 27.9,
     "variant": "goal_minus_5min",
     "verdict": "ambitious",

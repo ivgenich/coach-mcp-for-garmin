@@ -49,7 +49,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "8da920a35c074b595727395a441219c8d8033f6d40a90c569ca3a50879a7f750",
+  "content_hash": "3ce14747547e7307cf48ab3efc25ded19da16751ac945cb304be5ed0ba42b300",
   "feasibility": {
    "checks": [
     {
@@ -107,7 +107,7 @@
      "limit": 43.8,
      "ok": true,
      "sport": "run",
-     "value": 43.8
+     "value": 43.7
     },
     {
      "id": "long_run_km",
@@ -258,7 +258,7 @@
     },
     "run": {
      "hard_or_long": 56,
-     "peak": 43.8,
+     "peak": 43.7,
      "peak_long": 21.9,
      "sessions": 133,
      "unit": "km"
@@ -271,7 +271,7 @@
      "unit": "m"
     }
    },
-   "peak_km": 43.8,
+   "peak_km": 43.7,
    "peak_long_km": 21.9,
    "weeks": 32.0
   },
@@ -5242,7 +5242,7 @@
     "kind": "normal",
     "long_km": 20.4,
     "phase": "build",
-    "planned_km": 40.9,
+    "planned_km": 40.8,
     "sessions": [
      {
       "date": "2028-02-22",
@@ -6048,7 +6048,7 @@
     "kind": "normal",
     "long_km": 20.7,
     "phase": "build",
-    "planned_km": 41.4,
+    "planned_km": 41.3,
     "sessions": [
      {
       "date": "2028-03-07",
@@ -7243,7 +7243,7 @@
     "kind": "normal",
     "long_km": 20.9,
     "phase": "build",
-    "planned_km": 41.8,
+    "planned_km": 41.7,
     "sessions": [
      {
       "date": "2028-03-28",
@@ -8438,7 +8438,7 @@
     "kind": "normal",
     "long_km": 21.1,
     "phase": "build",
-    "planned_km": 42.4,
+    "planned_km": 42.3,
     "sessions": [
      {
       "date": "2028-04-18",
@@ -9244,7 +9244,7 @@
     "kind": "normal",
     "long_km": 21.4,
     "phase": "build",
-    "planned_km": 42.9,
+    "planned_km": 42.8,
     "sessions": [
      {
       "date": "2028-05-02",
@@ -11634,7 +11634,7 @@
     "kind": "normal",
     "long_km": 21.9,
     "phase": "peak",
-    "planned_km": 43.8,
+    "planned_km": 43.7,
     "sessions": [
      {
       "date": "2028-06-13",
@@ -12037,7 +12037,7 @@
     "kind": "normal",
     "long_km": 17.5,
     "phase": "peak",
-    "planned_km": 43.8,
+    "planned_km": 43.7,
     "sessions": [
      {
       "date": "2028-06-20",
@@ -13142,7 +13142,7 @@
       "unit": "min"
      },
      "run": {
-      "delta_peak": 0.0,
+      "delta_peak": 0.1,
       "delta_peak_long": 0.0,
       "peak": 43.8,
       "peak_long": 21.9,
@@ -13180,7 +13180,7 @@
      "run": {
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
-      "peak": 43.8,
+      "peak": 43.7,
       "peak_long": 21.9,
       "unit": "km"
      },
@@ -13216,7 +13216,7 @@
      "run": {
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
-      "peak": 43.8,
+      "peak": 43.7,
       "peak_long": 21.9,
       "unit": "km"
      },
@@ -13252,7 +13252,7 @@
       "unit": "min"
      },
      "run": {
-      "delta_peak": 0.0,
+      "delta_peak": 0.1,
       "delta_peak_long": 0.0,
       "peak": 43.8,
       "peak_long": 21.9,
@@ -13292,7 +13292,7 @@
      "run": {
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
-      "peak": 43.8,
+      "peak": 43.7,
       "peak_long": 21.9,
       "unit": "km"
      },

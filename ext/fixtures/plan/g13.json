@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "25cc9f68acfdc4432cb218e30d5534ac02f64a562ef4ce0aaa322c0d7481e8ae",
+  "content_hash": "95eeb9679b289ee256e9ffae2d0ea3f1f75fcd1803616797dc6c3c20fd428b94",
   "feasibility": {
    "checks": [
     {
@@ -1582,7 +1582,7 @@
     "kind": "deload",
     "long_km": 9.7,
     "phase": "base",
-    "planned_km": 22.1,
+    "planned_km": 22.2,
     "sessions": [
      {
       "date": "2027-12-21",
@@ -3419,7 +3419,7 @@
     "kind": "normal",
     "long_km": 12.5,
     "phase": "build",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2028-02-01",

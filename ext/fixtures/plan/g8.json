@@ -35,7 +35,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "4156a6e72ebc55e7d409b9cb8a1bb57f2ae5aab581cf325e15aec5c6b00459c2",
+  "content_hash": "c0d73e8489a32fcbba80f1e6d838a48dec135cc1dad8a5c2613bfb4b69ba595d",
   "feasibility": {
    "checks": [
     {
@@ -2071,7 +2071,7 @@
     "kind": "taper",
     "long_km": 12.1,
     "phase": "taper",
-    "planned_km": 42.0,
+    "planned_km": 41.9,
     "sessions": [
      {
       "date": "2028-02-15",

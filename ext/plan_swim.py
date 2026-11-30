@@ -35,7 +35,7 @@ import dataclasses
 import datetime as dt
 import math
 import statistics
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import plan_engine as pe
 import plan_sport_overrides as pso
@@ -1671,9 +1671,15 @@ def peak_capped_text(inputs: pe.PlanInputs, start: _Start, rules: Mapping[str, A
     return f"weekly swim volume held at {ceiling} m: {held}; deloads still apply"
 
 
+def shown_m(swims: Iterable[pe.Session]) -> int:
+    """The metres of `swims` as the answer shows them, each whole (a yard pool's 1700 yd swim is 1554 m, 1554.48
+    m before rounding): a week's planned metres are what its swims add up to (app test 6d, as shown_km)."""
+    return sum(int(round(float(s.distance))) for s in swims)
+
+
 def summary(weeks: Sequence[pe.Week]) -> Dict[str, Any]:
     real = [w for w in weeks if w.kind != "week0"]
-    planned = [math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) for w in real]
+    planned = [shown_m(s for s in w.sessions if s.counts and s.sport == SPORT) for w in real]
     longs = [float(s.distance) for w in real for s in w.sessions if s.role == "long" and s.sport == SPORT]
     return {"sport": SPORT, "peak_m": int(round(max(planned, default=0.0))),
             "peak_long_m": int(round(max(longs))) if longs else None, "weeks": float(len(real))}
@@ -1747,7 +1753,7 @@ def week_json(w: pe.Week, setup: SwimSetup, rules: Mapping[str, Any]) -> Dict[st
     return {"week": w.number, "start": w.start.isoformat(), "end": w.end.isoformat(), "phase": w.phase,
             "kind": w.kind, "target_km": 0.0, "planned_km": 0.0, "long_km": None,
             "sports": {SPORT: {"unit": "m", "target": int(round(sw.target)),
-                               "planned": int(round(math.fsum(float(s.distance) for s in swims))),
+                               "planned": shown_m(swims),
                                "long": int(round(max(longs))) if longs else None}},
             "sessions": [session_json(s, setup, rules) for s in w.sessions]}
 

@@ -36,7 +36,7 @@
   },
   "assumptions": [],
   "b_races": [],
-  "content_hash": "e69c03bea3faf102dde244daf9561ac444f772f8e885a348ad1c5631cd635dd5",
+  "content_hash": "d18ae3e107422ab49d55ca099837835242b5d0e5e3c854a67b5e5173509ae749",
   "feasibility": {
    "checks": [
     {
@@ -58,7 +58,7 @@
      "level": "warn",
      "limit": 3750,
      "ok": true,
-     "value": 5944
+     "value": 5943
     },
     {
      "id": "long_swim_m",
@@ -167,7 +167,7 @@
   },
   "summary": {
    "peak_long_m": 1554,
-   "peak_m": 5944,
+   "peak_m": 5943,
    "sport": "swim",
    "weeks": 10.0
   },
@@ -378,7 +378,7 @@
     "sports": {
      "swim": {
       "long": 1554,
-      "planned": 4663,
+      "planned": 4662,
       "target": 5000,
       "unit": "m"
      }
@@ -808,7 +808,7 @@
     "sports": {
      "swim": {
       "long": 1554,
-      "planned": 5669,
+      "planned": 5670,
       "target": 5800,
       "unit": "m"
      }
@@ -1180,7 +1180,7 @@
     "sports": {
      "swim": {
       "long": 1554,
-      "planned": 5944,
+      "planned": 5943,
       "target": 6000,
       "unit": "m"
      }
@@ -1385,7 +1385,7 @@
     "sports": {
      "swim": {
       "long": 1554,
-      "planned": 5944,
+      "planned": 5943,
       "target": 6000,
       "unit": "m"
      }
@@ -1590,7 +1590,7 @@
     "sports": {
      "swim": {
       "long": 1554,
-      "planned": 5944,
+      "planned": 5943,
       "target": 6000,
       "unit": "m"
      }
@@ -1924,7 +1924,7 @@
     "sports": {
      "swim": {
       "long": null,
-      "planned": 4115,
+      "planned": 4116,
       "target": 4200,
       "unit": "m"
      }
@@ -2082,7 +2082,7 @@
     "sports": {
      "swim": {
       "long": null,
-      "planned": 2195,
+      "planned": 2194,
       "target": 2300,
       "unit": "m"
      }
@@ -2098,7 +2098,7 @@
     "delta_peak_long": 0.0,
     "goal_time": null,
     "invariants_ok": true,
-    "peak": 5944,
+    "peak": 5943,
     "peak_long": 1554,
     "quality": 0,
     "unit": "m",
@@ -2114,7 +2114,7 @@
     "delta_peak_long": 0.0,
     "goal_time": null,
     "invariants_ok": true,
-    "peak": 5944,
+    "peak": 5943,
     "peak_long": 1554,
     "quality": 2,
     "unit": "m",

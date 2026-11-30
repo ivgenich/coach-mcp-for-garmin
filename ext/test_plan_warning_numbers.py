@@ -187,12 +187,64 @@ def _peak_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     return out
 
 
-CHECKS = {"volume_capped": (_swim_capped, _then_clause), "peak_capped": (_peak_capped,)}
+_B_RUNS_AT_MOST = re.compile(r"^race-week runs before a B race are held to at most ([\d.]+) km")
+_B_LONG_HELD = re.compile(r"^the long (run|ride) is (?:held at|an easy run of) ([\d.]+) (km|min)\b")
+
+
+def _on(plan: Mapping[str, Any], day: str, sport: str) -> List[Mapping[str, Any]]:
+    return [s for w in plan.get("weeks") or [] for s in w.get("sessions") or []
+            if s.get("date") == day and _sport(s) == sport and s.get("role") not in ("race", "b_race")
+            and not str(s.get("key", "")).endswith("-brick")]
+
+
+def _b_race_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
+    """b_race_capped: the race-week runs it dates are at most its km; the long run or ride it holds is that long."""
+    text = str(x.get("detail", ""))
+    out: List[str] = []
+    m = _B_RUNS_AT_MOST.match(text)
+    if m is not None:
+        for day in x.get("dates") or []:
+            for s in _on(plan, day, "run"):
+                if float(s.get("km") or 0.0) > float(m[1]) + 1e-9:
+                    out.append(f"b_race_capped {day}: a run of {s.get('km')} km, 'at most {m[1]} km'")
+        return out
+    m = _B_LONG_HELD.match(text)
+    if m is not None:
+        sport, field = ("run", "km") if m[1] == "run" else ("bike", "minutes")
+        for day in x.get("dates") or []:
+            got = [float(s.get(field) or 0.0) for s in _on(plan, day, sport)]
+            if got and float(m[2]) not in got:
+                out.append(f"b_race_capped {day}: the long {m[1]} 'held at {m[2]} {m[3]}', that day holds {got}")
+    return out
+
+
+def week_totals(plan: Mapping[str, Any]) -> List[str]:
+    """Each week's planned_km is the sum of its runs' km as shown (brick runs apart), and a swim week's planned
+    metres the sum of its swims' metres (app test 6d: a week 0.1 km over the sum of its runs as shown)."""
+    out = []
+    for w in plan.get("weeks") or []:
+        runs = [s for s in w.get("sessions") or [] if _sport(s) == "run" and s.get("role") not in ("race", "b_race")
+                and not str(s.get("key", "")).endswith("-brick")]
+        if runs and w.get("planned_km") is not None:
+            shown = round(sum(float(s.get("km") or 0.0) for s in runs), 1)
+            if abs(shown - float(w["planned_km"])) > 0.01:
+                out.append(f"week {w.get('week')}: planned_km {w['planned_km']}, its runs show {shown} km")
+        block = (w.get("sports") or {}).get("swim")
+        swims = _swims(w)
+        if block is not None and block.get("planned") is not None and swims:
+            shown_m = sum(int(s.get("m") or 0) for s in swims)
+            if shown_m != int(block["planned"]):
+                out.append(f"week {w.get('week')}: swims planned {block['planned']} m, its swims show {shown_m} m")
+    return out
+
+
+CHECKS = {"volume_capped": (_swim_capped, _then_clause), "peak_capped": (_peak_capped,),
+          "b_race_capped": (_b_race_capped,)}
 
 
 def problems(plan: Mapping[str, Any]) -> List[str]:
     """Every number of a known warning text that does not match the plan answer (empty: all match)."""
-    out: List[str] = []
+    out: List[str] = week_totals(plan)
     for x in plan.get("warnings") or []:
         for check in CHECKS.get(str(x.get("id")), ()):
             out += check(plan, x)
@@ -230,6 +282,8 @@ def fictional_plans() -> List[Dict[str, Any]]:
 # said that week's volume_capped (app test 6b)
 RAMP_10K_SWIMS = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="10k", plan_sports=("run", "swim"),
                                run_days=(1, 3, 5, 6), rest_days=(0, 2, 4), long_run_day=6)
+# a half with a run B race: its mini-taper caps race-week runs at 8 km (rule 7)
+B_RACE_HALF = pe.PlanInputs(race_date=D(2028, 4, 30), race_distance="half", b_races=(pe.BRace(D(2028, 3, 26), "run"),))
 GRAN_FONDO = pe.PlanInputs(race_date=D(2028, 5, 7), sport="bike", race_distance="custom", distance_m=120000.0,
                            bike_days=(1, 3, 5), long_ride_day=5)
 
@@ -303,6 +357,18 @@ class WarningNumbers(unittest.TestCase):
                                 "larger of 1.3 x the biggest week of the last 8 (5000 m) and the start + 6000 m would "
                                 "be 11000 m; deloads still apply"])
         self.assertEqual(problems(plan), [])
+
+    def test_b_race_week_runs_are_at_most_the_cap_and_the_week_sums_its_runs(self):
+        # app test 6d: "race-week runs before a B race are held at 8.0 km" beside strides runs just under it, and
+        # a planned_km over the runs' km as shown (the metres were summed before rounding)
+        snap = pm.sample_snapshot(TODAY, [55, 60, 58, 62, 60, 64, 62, 66], [3] * 8, [3000] * 8)
+        plan = pe.plan_answer(pe.build_plan(B_RACE_HALF, snap, what_if_runs=False))
+        said = [x for x in plan["warnings"] if x["id"] == "b_race_capped" and x["detail"].startswith("race-week")]
+        self.assertTrue(said)
+        for x in said:
+            self.assertTrue(x["detail"].startswith("race-week runs before a B race are held to at most 8.0 km"))
+        self.assertEqual(problems(plan), [])
+        self.assertEqual(week_totals(plan), [])
 
     def test_the_checker_catches_a_stale_number(self):
         plan = fictional_plans()[0]
