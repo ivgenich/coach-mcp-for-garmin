@@ -298,9 +298,10 @@ def case_variant(path):
     return None
 
 
-def run(vars_text, extra, args=(), prepare=None, git=True, script=None):
+def run(vars_text, extra, args=(), prepare=None, git=True, script=None, stdout_only=False):
     """Run deploy.sh without a terminal; prepare(root), when given, changes the
-    sandbox first; script(root), when given, is the path deploy.sh is run by."""
+    sandbox first; script(root), when given, is the path deploy.sh is run by.
+    The output is stdout and stderr, or stdout alone with stdout_only."""
     box = _Sandbox(vars_text, extra, git=git)
     try:
         if prepare is not None:
@@ -308,7 +309,7 @@ def run(vars_text, extra, args=(), prepare=None, git=True, script=None):
         path = box.script if script is None else script(box.root)
         p = subprocess.run([BASH, path, *args], env=box.env, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60)
-        return p.returncode, p.stdout + p.stderr, box.log()
+        return p.returncode, p.stdout if stdout_only else p.stdout + p.stderr, box.log()
     finally:
         box.close()
 
@@ -794,7 +795,8 @@ class DeployScriptUploadsTheCommit(unittest.TestCase):
 
         for prepare in (edit, stage_only):
             with self.subTest(prepare=prepare.__name__):
-                rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=prepare)
+                # stdout alone: the file names go where the warnings around them go.
+                rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=prepare, stdout_only=True)
                 self.check(rc == 1 and "have changes that are not committed" in out
                            and "config/enabled-tools.txt" in out and "Nothing was changed" in out
                            and log == "", out, log)

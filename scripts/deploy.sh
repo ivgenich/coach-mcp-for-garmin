@@ -304,7 +304,8 @@ fi
 if [[ -n $CHANGED ]]; then
   warn "These tracked files have changes that are not committed, and the deploy would not include them"
   warn "(it uploads the committed files only):"
-  head -n 10 < <(printf '%s\n' "$CHANGED") | sed 's/^/      /' >&2
+  # On stdout, like the warnings around it, so a log of stdout names the files.
+  head -n 10 < <(printf '%s\n' "$CHANGED") | sed 's/^/      /'
   if [[ $(grep -c '' < <(printf '%s\n' "$CHANGED")) -gt 10 ]]; then
     warn "      ... and more (git status lists them all)"
   fi

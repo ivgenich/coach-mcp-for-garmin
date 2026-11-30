@@ -905,22 +905,22 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   and `scripts/deploy.sh` stops before it deploys while a Railway variable named `GARMIN_MCP_REF` or
   `GARMIN_MCP_SHA256` is set (the value is not shown).
 - Deploy: `scripts/deploy.sh` ran `railway up` in the working folder, so it uploaded whatever lay there and
-  was not ignored: about 540 MB of Claude Code agent worktrees on a maintainer's machine, notes, and any
-  other local file. It now uploads a `git archive` of the checked-out commit, unpacked in a temporary folder
+  was not ignored: about 540 MB of Claude Code agent worktrees on a maintainer's machine, notes, and any other
+  local file. It now uploads a `git archive` of the checked-out commit, unpacked in a temporary folder
   (`railway up --path-as-root`, removed afterwards), and before it changes anything it stops when a tracked
-  file has changes that are not committed (they would not be deployed; the script names them), when the
-  folder is not a git clone, or when the Railway CLI has no `--path-as-root` (it reads the CLI's whole
-  `railway up --help` before it looks: a `| grep -q` there, under `pipefail`, sometimes refused a CLI that has
-  it, when grep stopped early and the CLI died writing to the closed pipe). Every other step and flag is
-  unchanged. It asks git whether it runs at the clone's top level, and takes the folder's path for the Railway
-  link from git, never from bash's `pwd -P`: on macOS's case-insensitive disk that keeps the case the folder
-  was typed in (`cd ~/dev/...`), so a clone reached that way was refused as "not a git clone". The stop for a
-  folder that has only a parent folder's Railway link now gives its real reason, that the deploy would go to
-  the project and service that link names (it said `railway up` would upload that whole folder, no longer
-  true), as do the comment, [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and the
-  `.railwayignore` header. [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and
-  [History worker](docs/history-worker.md#set-it-up-on-railway) give the same staged command for the worker
-  and the scheduler.
+  file has changes that are not committed (they would not be deployed; the script names them, on stdout with
+  its warnings), when the folder is not a git clone, or when the Railway CLI has no `--path-as-root` (it reads
+  the CLI's whole `railway up --help` before it looks: a `| grep -q` there, under `pipefail`, sometimes
+  refused a CLI that has it, when grep stopped early and the CLI died writing to the closed pipe). Every other
+  step and flag is unchanged. It asks git whether it runs at the clone's top level, and takes the folder's
+  path for the Railway link from git, never from bash's `pwd -P`: on macOS's case-insensitive disk that keeps
+  the case the folder was typed in (`cd ~/dev/...`), so a clone reached that way was refused as "not a git
+  clone". The stop for a folder that has only a parent folder's Railway link now gives its real reason, that
+  the deploy would go to the project and service that link names (it said `railway up` would upload that whole
+  folder, no longer true), as do the comment and the docs; the `.railwayignore` header no longer claims the
+  staged upload also honours `.gitignore`. [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh)
+  and [History worker](docs/history-worker.md#set-it-up-on-railway) give the same staged command for the
+  worker and the scheduler.
 
 - Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
   25 s on the server's event loop and stalled every other request meanwhile: the health check, the
