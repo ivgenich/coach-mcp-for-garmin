@@ -26,8 +26,8 @@ to your Garmin calendar unless the owner has turned Garmin writes on and you app
   your watch's cycling heart-rate zones. Absolute watts are never written.
 - **A swim event.** A pool or open-water swim of 0.4 to 10 km, planned in metres: long swims up to
   the race distance x 1.1 (at most 4200 m), easy, technique, threshold and interval sets, with a
-  pace per 100 m from your recent pool swims or the threshold you give. Pools of 25 m, 50 m and
-  25 yd; a 25 yd pool gets its sets in yards.
+  pace per 100 m (per 100 yd in a 25 yd pool) from your recent pool swims or the threshold you give.
+  Pools of 25 m, 50 m and 25 yd; a 25 yd pool gets its sets and paces in yards.
 - **Triathlon.** Sprint, olympic, 70.3 or full, or your own legs (swim, bike and run in km). One
   week plan for all three sports: at most two sessions and one hard session a day, and by default
   the long ride on Saturday and the long run on Sunday. Long days you give are kept while a week
