@@ -371,6 +371,7 @@ def resolved_services(mode):
     if mode == "tunnel":
         return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}}}
     edge = {"image": CADDY, "restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
+            "cap_drop": ["ALL"], "cap_add": ["NET_BIND_SERVICE"],
             "environment": {"DOMAIN": "coach.example.com", "ACME_EMAIL": "ci@example.com"},
             "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}},
             "volumes": [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/etc/caddy/Caddyfile"},
@@ -437,6 +438,9 @@ class ComposeRules(unittest.TestCase):
             ("image", "caddy:2.11.8@sha256:" + "c" * 64, "is not the Dockerfile's"),
             ("restart", "always", "restart is 'always'"),
             ("security_opt", [], "no-new-privileges"),
+            ("cap_drop", None, "capabilities"),
+            ("cap_drop", ["NET_RAW"], "capabilities"),
+            ("cap_add", ["NET_BIND_SERVICE", "NET_RAW"], "capabilities"),
             ("logging", {"driver": "local"}, "logs are not rotated"),
             ("volumes", [{"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
             ("volumes", [{"type": "bind", "source": "/srv/certs", "target": "/data"}], "volume of its own"),

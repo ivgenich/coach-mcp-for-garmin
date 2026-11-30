@@ -759,6 +759,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   that redirect from the Host Caddy presents, so a mangled link sent the browser (or a client that follows a
   307 with its body) off HTTPS to its own loopback. Such paths now answer `404`; `/mcp/` still works through
   Caddy.
+- The Docker HTTPS edge container drops every Linux capability but `NET_BIND_SERVICE` (`cap_drop: [ALL]`,
+  `cap_add: [NET_BIND_SERVICE]`): the official Caddy image runs as root, and this internet-facing container
+  had Docker's default set. It still binds 80 and 443 and writes its certificate volume.
+  `scripts/ci-checks.py compose` and `scripts/ci-compose.sh` check it.
 
 ## [1.1.3] - 2026-11-29
 

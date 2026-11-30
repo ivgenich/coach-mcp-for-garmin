@@ -197,6 +197,17 @@ class DomainOverride(unittest.TestCase):
         self.assertEqual(re.findall(r"^\s+- (.+:443)$", edge, re.M),
                          ["127.0.0.1:${CI_EDGE_PORT:?set by scripts/ci-compose.sh}:443"])
 
+    def test_leg_4_runs_the_edge_with_the_real_capabilities(self):
+        # The override leaves compose.caddy.yaml's cap_drop and cap_add alone, and leg 4 checks them as Docker
+        # runs the edge: the certificate and ports 80/443 work with NET_BIND_SERVICE only.
+        edge = "\n".join(self.services["edge"])
+        self.assertNotIn("cap_", edge)
+        caddy = [line.strip() for line in code_lines(read(os.path.join(ROOT, "compose.caddy.yaml")))]
+        self.assertIn("cap_drop: [ALL]", caddy)
+        self.assertIn("cap_add: [NET_BIND_SERVICE]", caddy)
+        self.assertIn("""check domain/edge-caps "$(yes_if test "$got" = '["ALL"]|["NET_BIND_SERVICE"]')\"""",
+                      read(SCRIPT))
+
     def test_the_app_is_cut_off_and_reads_the_tests_settings(self):
         app = "\n".join(self.services["app"])
         self.assertIn("env_file: !override", app)

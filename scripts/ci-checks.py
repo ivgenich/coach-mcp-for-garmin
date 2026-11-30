@@ -63,7 +63,8 @@
         off; only the edge publishes ports, exactly 80 and 443 (443/udp
         allowed); the edge gets DOMAIN and ACME_EMAIL and nothing else, runs
         the Dockerfile's Caddy image, restarts unless stopped, has
-        no-new-privileges, rotated logs and a volume of its own at /data.
+        no-new-privileges, every capability dropped but NET_BIND_SERVICE,
+        rotated logs and a volume of its own at /data.
         Then both modes again with compose.history.yaml in COMPOSE_FILE
         (history search): db, worker and scheduler publish no port, restart
         unless stopped, have no-new-privileges and rotated logs; app, worker
@@ -821,6 +822,9 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
         problems.append(f"{label}: edge: restart is {edge.get('restart')!r}, not 'unless-stopped'")
     if "no-new-privileges:true" not in (edge.get("security_opt") or []):
         problems.append(f"{label}: edge: no security_opt no-new-privileges:true")
+    if edge.get("cap_drop") != ["ALL"] or set(edge.get("cap_add") or []) - {"NET_BIND_SERVICE"}:
+        problems.append(f"{label}: edge: capabilities: it must drop ALL and add back NET_BIND_SERVICE only "
+                        f"(cap_drop {edge.get('cap_drop')!r}, cap_add {edge.get('cap_add')!r})")
     logging = edge.get("logging") or {}
     if logging.get("driver") != "json-file" or not (logging.get("options") or {}).get("max-size"):
         problems.append(f"{label}: edge: logs are not rotated (logging: json-file with max-size, like app)")

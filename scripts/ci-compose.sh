@@ -408,6 +408,9 @@ check domain/client-ip "$ok" "planted CF-Connecting-IP, X-Real-IP, X-Forwarded-F
 got=$(einspect '{{.Config.Image}}|{{.HostConfig.RestartPolicy.Name}}|{{json .HostConfig.SecurityOpt}}|{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.LogConfig.Type}}')
 want="$EDGE_IMAGE|unless-stopped|[\"no-new-privileges:true\"]|true|json-file"
 check domain/edge-settings "$(yes_if test "$got" = "$want")" "image, restart policy, security options, read-only, log driver: $got"
+# Root in the official image, with one capability: binding 80 and 443 (Docker may spell it CAP_...).
+got=$(einspect '{{json .HostConfig.CapDrop}}|{{json .HostConfig.CapAdd}}' | sed 's/CAP_//g')
+check domain/edge-caps "$(yes_if test "$got" = '["ALL"]|["NET_BIND_SERVICE"]')" "the edge's dropped and added capabilities: $got"
 got=$(einspect '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}:{{.Destination}} {{end}}{{end}}' | sed 's/ *$//')
 check domain/edge-volume "$(yes_if test "$got" = "${CP}_edge-certs:/data")" "the edge's volumes: $got (want ${CP}_edge-certs:/data, never the app's coach-data)"
 # shellcheck disable=SC2016 # a Go template, not a shell expansion

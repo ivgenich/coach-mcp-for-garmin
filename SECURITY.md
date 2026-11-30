@@ -99,7 +99,9 @@ Details a report may depend on:
   (CI, a provisioning log) it says to read it from `.env` instead.
 - **The container.** The Python server runs as the unprivileged user `app` and Caddy as the user
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
-  ([How it works](docs/how-it-works.md#what-runs-where)).
+  ([How it works](docs/how-it-works.md#what-runs-where)). The Docker HTTPS edge
+  (`compose.caddy.yaml`) runs the official Caddy image as root with every capability dropped
+  but `NET_BIND_SERVICE`, a read-only file system and no-new-privileges.
 
 ## How plan writes behave
 
