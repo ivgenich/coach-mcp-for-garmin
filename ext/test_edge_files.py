@@ -1777,6 +1777,24 @@ class IgnoreFiles(unittest.TestCase):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
 
+    def test_lab_never_ships(self):
+        # The model lab (datasets, bundles, reports, MLflow runs) stays out of the image and the Railway upload.
+        for path in (DOCKERIGNORE, RAILWAYIGNORE):
+            lines = ignore_lines(path)
+            for hidden in ("lab/evaluate.py", "lab/data/test.jsonl", "lab/dist/bundle.zip",
+                           "lab/reports/summary.md", "lab/cloud/mlruns/0/meta.yaml", "mlruns/0/meta.yaml"):
+                with self.subTest(file=os.path.basename(path), hidden=hidden):
+                    self.assertTrue(dockerignore_hides(lines, hidden))
+            for shipped in ("ext/launch.py", "config/enabled-tools.txt"):
+                with self.subTest(file=os.path.basename(path), shipped=shipped):
+                    self.assertFalse(dockerignore_hides(lines, shipped))
+        # No server module imports the lab.
+        ext_dir = os.path.join(ROOT, "ext")
+        for name in sorted(os.listdir(ext_dir)):
+            if name.endswith(".py") and not name.startswith("test_"):
+                with self.subTest(module=name):
+                    self.assertIsNone(re.search(r"^\s*(?:from|import)\s+lab\b", read(os.path.join(ext_dir, name)), re.M))
+
     def test_gitignore(self):
         lines = ignore_lines(GITIGNORE)
         for needed in ("tunnel.env", "*garmin_tokens.base64*", "garmin-key/", ".claude/settings.local.json",

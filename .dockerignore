@@ -51,3 +51,8 @@ ext/README.md
 **/*.pyc
 # scripts/setup.sh --backup's copies of the volume: Garmin login and sign-ins.
 backups/
+# The model lab (lab/README.md): its datasets, bundles, reports and MLflow
+# runs never ship. The image copies only ext/ and config/, and nothing in ext/
+# imports lab; this keeps the folder out of the build context as well.
+lab/
+**/mlruns/
