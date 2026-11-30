@@ -907,9 +907,15 @@ rest_days` (a list not given says the default it fell back to).
   run as the run's target needs beside its long run and quality sessions (each easy run at most the run
   planner's easy cap), on the days the other sports want least.
 - **Bricks.** In build and peak normal weeks: the week's long ride, then a run straight after it (session key
-  slot `-brick`, `brick: true`, role easy, timed): build weeks 15 minutes, then 5 more a week, up to 30; peak
-  weeks up to 45 minutes for 70.3 and full (35, 40, 45), 30 for sprint and olympic. Its km come from the easy
-  pace. A brick run counts toward the load, but not toward the run's weekly km (its target and the growth chain
+  slot `-brick`, `brick: true`, role easy, timed): build weeks 15 minutes, then 5 more a week, up to 30; for a
+  70.3 and a full then 5 more every other build week (`build_long_every`), up to 45, and each peak week 5 more
+  than the build's last (at least 30: 35, 40, 45), up to 45; sprint and olympic 30. Before the owner's Claude-app
+  test (2d) a 70.3's build held its brick run at 30 minutes for every build week after the third and its peak
+  reached 40 (G16; G14 and G15 grew no further than 35 and 40 either); now G14 and G15 reach 45 in their build
+  and G16 in its peak. A triathlon whose brick run never reaches its peak (45 or 30) says so: `brick_held`, with
+  its brick weeks and how the brick run grows ("the brick run reaches 40 min, not the 45 min of a 70.3's peak:
+  the plan has 6 build and 1 peak week(s) with a brick ..."), and "the plan has no brick" when none fits. Its km
+  come from the easy pace. A brick run counts toward the load, but not toward the run's weekly km (its target and the growth chain
   stay the run's own). A week whose long ride is not a long ride after all (rule 7 made it an easy ride after a
   B race, warning `b_race_capped`) has no brick.
 - **The race** is one session (`sport` `tri`, role race) on the race date, its structure the legs (`triathlon:

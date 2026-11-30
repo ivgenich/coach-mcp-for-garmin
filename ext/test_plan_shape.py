@@ -570,6 +570,55 @@ def long_share_unsaid(plan, most=0.55):
     return out
 
 
+def brick_short_unsaid(plan):
+    """D-brick (2d): [the longest brick run in minutes] of a triathlon with rides and runs whose brick run never
+    reaches its distance's peak (45 min for a 70.3 and a full, else 30) and that has no brick_held warning."""
+    mp = plan["_check"].get("multi")
+    if mp is None or mp.preset is None or not {"bike", "run"} <= set(mp.planners):
+        return []
+    peak = 45 if mp.preset in ("70.3", "full") else 30
+    reached = max((s["minutes"] for w in plan["weeks"] for s in w["sessions"] if s["key"].endswith("-brick")),
+                  default=0)
+    if reached >= peak or any(x["id"] == "brick_held" for x in plan["warnings"]):
+        return []
+    return [reached]
+
+
+class BricksBuild(unittest.TestCase):
+    """D-brick (owner's Claude-app test, 2d): a 70.3's brick run held at 30 min for its 10 build weeks and
+    reached 40 min, under the 45-minute peak, in its two peak weeks, with no word. The build now grows it every
+    other week after 30 to 45, a peak week never runs less, and a plan whose brick run never reaches its peak
+    says so (brick_held)."""
+
+    def test_the_goldens_reach_the_peak_or_say_so(self):
+        import test_plan_multi as tm
+        for name, g in sorted(tm.GOLDEN.items()):
+            with self.subTest(plan=name):
+                plan = pe.build_plan(g["inputs"], g["snapshot"], what_if_runs=False)
+                self.assertEqual(brick_short_unsaid(plan), [])
+
+    def test_g15_reaches_45_in_its_build(self):
+        import test_plan_multi as tm
+        g = tm.GOLDEN["G15"]
+        plan = pe.build_plan(g["inputs"], g["snapshot"], what_if_runs=False)
+        bricks = [(w["phase"], s["minutes"]) for w in plan["weeks"] for s in w["sessions"]
+                  if s["key"].endswith("-brick")]
+        self.assertIn(("build", 45), bricks)
+        self.assertEqual([m for _p, m in bricks], sorted(m for _p, m in bricks))   # never shorter again
+
+    def test_a_short_plan_says_its_brick_is_short(self):
+        import test_plan_multi as tm
+        g = tm.GOLDEN["G16"]
+        plan = pe.build_plan(dataclasses.replace(g["inputs"], race_date=g["inputs"].race_date - dt.timedelta(weeks=8)),
+                             g["snapshot"], what_if_runs=False)
+        bricks = [s["minutes"] for w in plan["weeks"] for s in w["sessions"] if s["key"].endswith("-brick")]
+        self.assertEqual(max(bricks), 40)   # 6 build weeks with a brick, then 1 peak week
+        held = [x for x in plan["warnings"] if x["id"] == "brick_held"]
+        self.assertEqual(len(held), 1, plan["warnings"])
+        self.assertIn("not the 45 min of a 70.3's peak", held[0]["detail"])
+        self.assertEqual(brick_short_unsaid(plan), [])
+
+
 def tri_with_a_long_history(dist="70.3", race=None):
     """A fictional triathlete whose longest recent run (26.5 km) is well over a 70.3's 21.1 km leg, with 28-35 km
     run weeks."""

@@ -60,7 +60,9 @@ RULES: Dict[str, Any] = {
         # brick_run minutes: build weeks from `build_min` growing by `step_min` a week to `build_max_min`; peak
         # weeks up to `peak_max_min` (45) for 70.3 and full, else `build_max_min` (30). The plan's numbers
         # ("Bricks": 15-30 min, up to 45 min in peak weeks for 70.3 and full); the 5-minute step is this module's.
-        "brick": {"build_min": 15, "step_min": 5, "build_max_min": 30, "peak_max_min": 45,
+        # 70.3 and full (owner's Claude-app test, 2d): after 30 min the build's brick run grows `step_min` every
+        # `build_long_every` build weeks up to `peak_max_min`, and a peak week never runs less than the build's last
+        "brick": {"build_min": 15, "step_min": 5, "build_max_min": 30, "peak_max_min": 45, "build_long_every": 2,
                   "long_peak_presets": ["70.3", "full"], "phases": ["build", "peak"]},
         # week_layout_candidates: at most this many search nodes (placements tried), then no_week_layout; at most
         # this many sessions a day (fixed ones included), quality sessions a sport a week.
@@ -320,30 +322,40 @@ def split_peak(preset_name: str, history_hours_by_sport: Mapping[str, float], pe
 # --- bricks ----------------------------------------------------------------------------------------------------
 
 def brick_cap(phase: str, preset_name: str) -> int:
-    """The longest brick run of a phase in minutes (0: the phase has no brick)."""
+    """The longest brick run of a phase in minutes (0: the phase has no brick): 30, a 70.3's and a full's 45 (in
+    build too since D-long's brick, 2d)."""
     b = _TRI["brick"]
     preset(preset_name)
     if phase not in b["phases"]:
         return 0
-    if phase == "peak" and preset_name in b["long_peak_presets"]:
+    if preset_name in b["long_peak_presets"]:
         return int(b["peak_max_min"])
     return int(b["build_max_min"])
 
 
-def brick_run(phase: str, preset_name: str, week_index: int) -> int:
-    """The brick run's minutes in a week of `phase`, `week_index` its 0-based index within that phase.
+def brick_run(phase: str, preset_name: str, week_index: int, build_weeks: int = 0) -> int:
+    """The brick run's minutes in a week of `phase`, `week_index` its 0-based index within that phase;
+    `build_weeks`: the brick weeks of the build before a peak week.
 
-    Build: 15 min, +5 a week, at most 30. Peak: 70.3 and full 35, 40, then 45 (30 + 5 x (index + 1), at most
-    45); sprint and olympic 30. Other phases (base, taper, race, a B week): 0, no brick."""
+    Build: 15 min, +5 a week, up to 30; a 70.3 and a full then +5 every other build week (build_long_every), up
+    to 45 (owner's Claude-app test, 2d: a 70.3's build held its brick run at 30 min for 10 weeks). Peak: a 70.3
+    and a full the build's last (at least 30) + 5 x (index + 1), at most 45; sprint and olympic 30. Other
+    phases (base, taper, race, a B week): 0, no brick."""
     b = _TRI["brick"]
     cap = brick_cap(phase, preset_name)
     if cap == 0:
         return 0
     i = max(0, int(week_index))
+    first = int(b["build_max_min"])
     if phase == "build":
-        return min(cap, int(b["build_min"]) + int(b["step_min"]) * i)
-    if cap > int(b["build_max_min"]):
-        return min(cap, int(b["build_max_min"]) + int(b["step_min"]) * (i + 1))
+        ramp = int(b["build_min"]) + int(b["step_min"]) * i
+        if ramp <= first or cap <= first:
+            return min(cap, ramp)
+        reach = (first - int(b["build_min"])) // int(b["step_min"])   # the index that reaches 30
+        return min(cap, first + int(b["step_min"]) * ((i - reach) // int(b["build_long_every"])))
+    if cap > first:
+        built = brick_run("build", preset_name, build_weeks - 1) if build_weeks > 0 else 0
+        return min(cap, max(built, first) + int(b["step_min"]) * (i + 1))
     return cap
 
 

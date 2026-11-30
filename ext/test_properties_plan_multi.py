@@ -226,6 +226,7 @@ class MultisportProperties(unittest.TestCase):
         self.assertEqual(test_plan_shape.flat_long_unsaid(plan), [])
         self.assertEqual(test_plan_shape.long_share_unsaid(plan), [])
         self.assertEqual(test_plan_shape.third_hard_days(plan), [])
+        self.assertEqual(test_plan_shape.brick_short_unsaid(plan), [])   # D-brick
 
     @settings(**dict(PROPS, max_examples=40))
     @given(multi_case())

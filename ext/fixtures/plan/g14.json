@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "6a937c80e88d9f1cc4ad7806b3041cb54e10d5ceeb76c0bdfcd34a567107b1ed",
+  "content_hash": "cef1187b9f85103ae828ef7bd64b943dff0bf81c19432e3db0a5e9081db6b7cc",
   "feasibility": {
    "checks": [
     {
@@ -4506,8 +4506,8 @@
       "date": "2028-04-01",
       "hard_or_long": false,
       "key": "20280401-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 5.2,
+      "minutes": 35,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -4517,11 +4517,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2100,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2100 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -4760,8 +4760,8 @@
       "date": "2028-04-08",
       "hard_or_long": false,
       "key": "20280408-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 5.2,
+      "minutes": 35,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -4771,11 +4771,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2100,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2100 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -5223,8 +5223,8 @@
       "date": "2028-04-22",
       "hard_or_long": false,
       "key": "20280422-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 6.0,
+      "minutes": 40,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -5234,11 +5234,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2400,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2400 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -5477,8 +5477,8 @@
       "date": "2028-04-29",
       "hard_or_long": false,
       "key": "20280429-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 6.0,
+      "minutes": 40,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -5488,11 +5488,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2400,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2400 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -5731,8 +5731,8 @@
       "date": "2028-05-06",
       "hard_or_long": false,
       "key": "20280506-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 6.8,
+      "minutes": 45,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -5742,11 +5742,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2700 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -6238,8 +6238,8 @@
       "date": "2028-05-20",
       "hard_or_long": false,
       "key": "20280520-brick",
-      "km": 5.2,
-      "minutes": 35,
+      "km": 6.8,
+      "minutes": 45,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -6249,11 +6249,11 @@
          2.333,
          2.667
         ],
-        "time_s": 2100,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "2100 s easy at 6:15-7:09/km",
+      "structure": "2700 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {

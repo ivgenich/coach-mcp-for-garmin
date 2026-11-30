@@ -187,6 +187,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A 70.3's or a full's brick run stopped growing at 30 minutes for the whole build and could end under the
+  45-minute peak with no word (owner's Claude-app test, 2d): the build's ramp capped at 30 and only the peak
+  weeks counted on from there. After 30 the build now adds 5 minutes every other week up to 45, a peak week runs
+  5 more than the build's last, and a triathlon whose brick run never reaches its peak has the new warning
+  `brick_held`. Goldens G14 and G15 reach 45 minutes in their build, G16 in its peak (only their brick runs'
+  minutes and km change).
 - A triathlon's long run could sit at the athlete's longest recent run for the whole plan, over the race's need
   and up to three quarters of the week's run km, and no plan said when a long session stopped growing (owner's
   Claude-app test, D-long, 2a and 2c): rule 3's history floor held the long run whenever 0.5 x the week was

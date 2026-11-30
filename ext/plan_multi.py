@@ -2184,7 +2184,8 @@ class MultiLayout:
         land = self.week_of("bike", w)   # the brick's week: the rides' (the runs' too: D5 groups them)
         if self.inputs.sport == "tri" and self.preset is not None and {"bike", "run"} <= set(self.sports) \
                 and land.kind == "normal":
-            brick = plan_tri.brick_run(land.phase, self.preset, phase_index.get(land.phase, 0))
+            brick = plan_tri.brick_run(land.phase, self.preset, phase_index.get(land.phase, 0),
+                                       phase_index.get("build", 0))
         if land.kind == "normal":
             phase_index[land.phase] = phase_index.get(land.phase, 0) + 1
         return brick
@@ -4777,6 +4778,31 @@ def long_held_warnings(mp: MultiPlan) -> List[Dict[str, Any]]:
     return out
 
 
+def brick_held(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
+    """D-brick (owner's Claude-app test, 2d): a triathlon whose brick run never reaches its peak (45 min for a
+    70.3 and a full, else 30: plan_tri.brick_cap) has the warning brick_held, with the brick weeks it had and how
+    the brick run grows. None to say: [] (no preset, no ride or run planned, or the peak reached)."""
+    rp = mp.planners.get("run")
+    if mp.preset is None or "bike" not in mp.planners or not isinstance(rp, RunPlanner):
+        return []
+    peak = plan_tri.brick_cap("peak", mp.preset)
+    runs = [(w, s) for w in merged if not w.history for s in w.sessions if s.key.endswith("-brick")]
+    reached = max((float(pe.session_seconds(s, rp.run_ctx.paces) or 0.0) / 60.0 for _w, s in runs), default=0.0)
+    if reached >= peak - 0.5:
+        return []
+    phases = [w.phase for w, _s in runs]
+    long_ = peak > int(plan_tri.RULES["triathlon"]["brick"]["build_max_min"])
+    how = ("15 min, +5 a brick week to 30, then +5 every other build week and each peak week to 45" if long_
+           else "15 min, +5 a brick week to 30")
+    return [{"id": "brick_held", "dates": [w.start.isoformat() for w, _s in runs], "detail": (
+        f"the brick run reaches {int(round(reached))} min, not the {peak} min of a {mp.preset}'s peak: the plan has "
+        f"{phases.count('build')} build and {phases.count('peak')} peak week(s) with a brick ({how}; a brick needs "
+        f"a build or peak week, the long ride and the long run, and a day the week layout fits it on)"
+        if runs else
+        f"the plan has no brick: a brick needs a build or peak week, the long ride and the long run, and a day the "
+        f"week layout fits it on ({how}, up to {peak} min)")}]
+
+
 def bike_long_held(bp: BikePlan, weeks: Sequence[pe.Week]) -> Optional[Dict[str, Any]]:
     """The rides' long_held (pe.long_held): the ride's cap, twice a triathlon's bike leg, the longest recent
     ride."""
@@ -4852,7 +4878,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
                                                                    + plan_said(mp, merged, _plan["warnings"]))},
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
-                       + long_held_warnings(mp))
+                       + long_held_warnings(mp) + brick_held(mp, merged))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}

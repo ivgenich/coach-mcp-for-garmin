@@ -193,6 +193,19 @@ class Bricks(unittest.TestCase):
         self.assertEqual([tri.brick_run("peak", "sprint", i) for i in range(2)], [30, 30])
         self.assertEqual([tri.brick_run("peak", "70.3", i) for i in range(4)], [35, 40, 45, 45])
         self.assertEqual([tri.brick_run("peak", "full", i) for i in range(4)], [35, 40, 45, 45])
+
+    def test_a_long_race_build_keeps_growing_its_brick_run(self):
+        # owner's Claude-app test, 2d: a 70.3's build held its brick run at 30 min for 10 weeks, then 35 and 40
+        # in two peak weeks; after 30 a 70.3's and a full's build adds 5 min every other week up to 45, and a
+        # peak week never runs less than the build's last
+        for dist in ("70.3", "full"):
+            self.assertEqual([tri.brick_run("build", dist, i) for i in range(12)],
+                             [15, 20, 25, 30, 30, 35, 35, 40, 40, 45, 45, 45])
+            self.assertEqual([tri.brick_run("peak", dist, i, 8) for i in range(2)], [45, 45])
+            self.assertEqual([tri.brick_run("peak", dist, i, 4) for i in range(3)], [35, 40, 45])
+            self.assertEqual(tri.brick_cap("build", dist), 45)
+        self.assertEqual([tri.brick_run("build", "olympic", i) for i in range(8)], [15, 20, 25] + [30] * 5)
+        self.assertEqual([tri.brick_run("peak", "olympic", i, 8) for i in range(2)], [30, 30])
         for phase in ("base", "taper", "race", "b_race"):
             self.assertEqual(tri.brick_run(phase, "full", 2), 0)
             self.assertEqual(tri.brick_cap(phase, "full"), 0)
