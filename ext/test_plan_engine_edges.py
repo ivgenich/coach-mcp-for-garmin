@@ -79,11 +79,13 @@ class BlockedDateMovesNoKm(unittest.TestCase):
         self.assertEqual([(s["date"], s["role"]) for s in week["sessions"]], [("2026-12-15", "easy")])
         edited_plan, edited = _answer(dataclasses.replace(inputs, blocked_dates=(D(2026, 12, 15),)), snap)
         self.assertTrue(edited_plan["invariants"]["ok"], edited_plan["invariants"]["failed"])
-        old = {s["date"]: s["km"] for w in base["weeks"] for s in w["sessions"]}
+        # a B race session has km null (app test 8a: its load is its minutes), so only the runs compare
+        old = {s["date"]: s["km"] for w in base["weeks"] for s in w["sessions"] if s["km"] is not None}
         for wa, wb in zip(base["weeks"], edited["weeks"]):
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
             for s in wb["sessions"]:
-                self.assertLessEqual(s["km"], old.get(s["date"], 0.0) + 0.05, s["date"])
+                if s["km"] is not None:
+                    self.assertLessEqual(s["km"], old.get(s["date"], 0.0) + 0.05, s["date"])
         self.assertEqual(next(w for w in edited["weeks"] if w["start"] == "2026-12-14")["sessions"], [])
 
 
