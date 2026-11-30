@@ -867,8 +867,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   refuses, once per caller address (`mcp: refused a bearer token from <address>`, never the token, at most
   50 addresses per process). The static token skips the sign-in page, yet a hand-picked one such as 32
   times the same letter was accepted (the owner secret already needed 12 different characters), and
-  guesses at it got a silent `401`. Every generated token (`openssl rand -hex 32`, `deploy.sh
-  --rotate-token`) passes; a too-simple one now stops the server at startup with the A8 line.
+  guesses at it got a silent `401`. Different characters alone still passed `0123456789` four times or
+  `password` three times and `12345678`, so a token built from repeats, runs (`abc`, `987`) or common
+  words is refused too (fewer than 16 pieces when each run, repeat and word counts as one). Every
+  generated token (`openssl rand -hex 32`, `deploy.sh --rotate-token`, also `openssl rand -hex 16`)
+  passes; a too-simple one now stops the server at startup with the A8 line.
 - A trailing slash on a sign-in path (`/consent/?req=...`, `/authorize/?...`, `POST /token/`, `/register/`,
   `/revoke/`) answered `307` to the internal `http://127.0.0.1:8000/...`, query string kept: Starlette builds
   that redirect from the Host Caddy presents, so a mangled link sent the browser (or a client that follows a

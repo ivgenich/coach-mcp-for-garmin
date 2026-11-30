@@ -17,7 +17,8 @@ There is no total (global) budget: any stranger could spend it and lock the
 owner out. /token and /revoke have no limit: tokens and codes are 256-bit, and
 every claude.ai refresh comes from Anthropic's addresses. Neither has /mcp: an
 access token is 256-bit, and MCP_BEARER_TOKEN must have 32+ characters with at
-least 10 different (auth_config). BearerRefusalLog logs one WARNING per caller
+least 10 different and not be built from repeats, runs or common words
+(auth_config.static_bearer_ok). BearerRefusalLog logs one WARNING per caller
 address for a bearer token /mcp refuses, so a guessing run shows in the log.
 
 Methods no client needs get 405 here, before any rule counts them: HEAD
