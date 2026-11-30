@@ -110,9 +110,10 @@
      "value": 225
     },
     {
+     "detail": "0.8 x what the race's bike leg needs (200 min: the leg's estimated duration, at most the 70.3 preset's longest ride), as long_short_of_race reads it",
      "id": "long_ride_min",
      "level": "warn",
-     "limit": 120,
+     "limit": 160,
      "ok": true,
      "sport": "bike",
      "value": 185
@@ -6786,8 +6787,7 @@
     "verdict": "feasible",
     "warnings_added": [
      "brick_run_quality",
-     "quality_not_kept",
-     "quality_reduced"
+     "quality_not_kept"
     ],
     "warnings_removed": []
    }

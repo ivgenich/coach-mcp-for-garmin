@@ -731,6 +731,63 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     min, under one 45-minute easy ride, so the week has no easy ride"). It applies to every plan with rides (a
     gran fondo whose long ride `max_long_ride_min` holds says it too). The plan's sessions do not change. No
     golden plan changes.
+- From the owner's second live test of the 1.2.0 release candidate:
+  - A quality run the 80%-easy rule removed left its day empty: a 10K build week whose long-run Sunday was
+    blocked (the long run moved to Saturday, so the easy runs had no day) lost its Thursday intervals too and
+    planned about half its target, and `volume_capped` blamed the easy cap (the blocked Sunday's dropped share
+    was over it). The removed session now becomes an easy run of its km on its own day (at most the easy cap
+    and the week's long run; a strides run in the race week, as before), and a blocked date's share no longer
+    warns `volume_capped`. G1-G16 are unchanged.
+  - `goal_beyond_feasible` for an ambitious goal put the prediction check's limit pace beside the corrected goal
+    (Garmin's prediction rounded up) as one clause, "faster than the 4:51/km feasibility accepts (corrected goal
+    0:50:00)" in a fictional 10K, two different numbers. It now names one pace with its time and says what it
+    is: "goal pace 4:48/km is faster than 4:51/km (0:48:30), the fastest goal feasibility passes without
+    calling it ambitious; 10K race-pace steps keep the goal pace". No golden plan changes.
+  - `threshold_anchor_conflict` warned that the threshold band was narrowed in a plan with no threshold session
+    (a 5K with `quality_per_week` 0). It is now left out when no planned run has a step in that band, in a plan
+    of runs and in the runs of a plan of several sports. No golden plan changes.
+  - A run moved onto a brick day of a triathlon (`long_run_day` onto the long ride's day) was refused
+    `one_run_per_day` with "a run is already on the calendar", although the run there is the plan's own brick
+    run and the calendar has none. It now says "the plan already has a run that day (the brick run after the
+    long ride)"; a Garmin calendar run keeps the calendar's words. No golden plan changes.
+  - A triathlon's feasibility check `long_ride_min` (0.6 x the bike leg's estimated duration) could pass while
+    `long_short_of_race` said in the same answer that the longest ride was under 0.8 x what the leg needs (the
+    leg's duration at most the preset's longest ride): a fictional full's 275-min long ride passed 240 min (0.6
+    x 400) and was "under 0.8 x 360 min". The check now reads the warning's need when that is the higher, so the two agree,
+    and its `detail` names the basis. G13, G14 and G16 change only in that check's `limit` and `detail` (each
+    still passes; no verdict changes).
+  - In a plan with rides, a quality-ride slot the bike planner could not fill (the long ride and the quality
+    ride past the week's ride time: an easy ride instead) still held a hard day of the week layout: a 70.3 with
+    `bike_quality` 2 and a Wednesday brick lost its run threshold session in four base weeks ("no week layout
+    fit") to a Thursday that held only an easy ride, and the long ride was cut for the missing quality ride. The
+    rides are now placed on the layout once the swims hold, as the swims already are, and such a week keeps
+    only the slots its rides filled, so the day goes to the run's or the swim's quality session (a week where
+    nothing else takes it keeps the slot). `quality_too_small` names those weeks once and `quality_not_kept`
+    still counts them. G14 changes only in its `bike_quality_2` what-if variant, which no longer adds
+    `quality_reduced`.
+  - A triathlon whose long ride sat at its floor (the longest recent ride, under twice the bike leg) rode that
+    one ride every normal week when no quality ride shared the week (`bike_quality` 0): a race with custom
+    legs planned well under its ride target week after week, the leftover under one 45-minute easy
+    ride. In a week with no quality ride such a long ride now gives way so one easy ride fits, as a long ride the
+    leg or the quality ride cut already did, but never under what the race's bike leg needs (its estimated duration, at most the preset's
+    longest ride); `long_ride_shortened` says so. A long ride the leg still needs is kept, and the week's
+    `volume_capped` now says why ("kept: an easy ride beside it would take it under the 360 min the race's bike
+    leg needs"). No golden plan changes.
+  - `override_relaxed` gave each problem to the latest edited week whose weeks reached it, not to the edit that
+    made it: a `rest` the week after a `cap_week_km` carried the long ride's cap and step and the week's growth
+    that the cap had made (their limits count from the capped week), with no entry for the cap, and an `easy`
+    edit that changed no minutes carried a growth break that a `rest` two weeks before had made. Each edit now
+    records the problems it added as it applies (the same rule in the same week or day, whatever its numbers
+    become after later edits), and each problem goes to the first edit that made it whose weeks reach it; one
+    only the edits together made goes to the latest edited week, as before. In run, ride, swim and multisport
+    plans.
+  - `acwr.days_over` counted days over 1.3 that were neither held nor warned once a reduce-only edit applied
+    (without the edits every such day was held). `days_over` and
+    `planned_max` count the plan as it is, while the cap counts the sessions such an edit changed or removed
+    as they were built: resting or easing a session lowers the chronic load of the days after it, so their
+    ratio passed 1.3 where the cap saw it under. The new warning `acwr_edited` names each such day with both
+    ratios ("(1.35; 1.28 as built)"), so every day `days_over` counts is in `acwr.held`, `acwr_unplanned` or
+    `acwr_edited`, in run, ride and swim plans.
 
 ## [1.1.3] - 2026-11-29
 

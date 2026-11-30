@@ -846,5 +846,45 @@ class BlockedDateNeverRaisesARule7Week(unittest.TestCase):
             self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wa["start"])
 
 
+# --- 16. a quality session the 80%-easy rule removes keeps its day as an easy run -----------------------------------
+
+class EasyShareDropKeepsTheDay(unittest.TestCase):
+    """Owner's second live test (F1): a 10K build week whose long-run Sunday was blocked moved the long run to
+    Saturday; the easy runs had no day left, and the 80%-easy check after them removed Thursday's intervals, so
+    the week planned about half its target with Thursday empty, and volume_capped blamed the easy cap (the
+    blocked Sunday's dropped share was over it). Fictional numbers."""
+
+    SNAP = _snap(D(2026, 11, 25), (48, 50, 46, 52, 49, 51, 47, 50), 18.0, lt=4.0,
+                 predictions=(("10k", 2550), ("5k", 1230)))
+
+    def _plan(self):
+        inp = pe.PlanInputs(race_date=D(2027, 3, 7), race_distance="10k", goal_time_s=2520, run_days=(1, 3, 5, 6),
+                            rest_days=(0, 2, 4), long_run_day=6, quality_per_week=2,
+                            blocked_dates=(D(2027, 1, 10),))
+        return pe.build_plan(inp, self.SNAP, what_if_runs=False)
+
+    def test_the_removed_session_becomes_an_easy_run_of_its_day(self):
+        plan = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = _week_of(pe.plan_answer(plan), D(2027, 1, 7))
+        days = {s["date"]: (s["role"], s["km"]) for s in week["sessions"]}
+        self.assertEqual(days["2027-01-07"][0], "easy")
+        self.assertGreaterEqual(days["2027-01-07"][1], 4.0)
+        # Tuesday's threshold, Thursday's easy run and the long run moved to Saturday; Sunday is blocked
+        self.assertEqual(sorted(days), ["2027-01-05", "2027-01-07", "2027-01-09"])
+        self.assertGreater(week["planned_km"], 0.6 * week["target_km"])
+        warn = [x for x in plan["warnings"] if x["id"] == "quality_dropped_easy_share"]
+        self.assertEqual([x["dates"] for x in warn], [["2027-01-07"]])
+        self.assertIn("became an easy run", warn[0]["detail"])
+        ctx = plan["_check"]["ctx"]
+        for w in plan["_check"]["weeks"]:
+            self.assertTrue(pe._easy_share_ok(w.sessions, ctx), w.number)
+
+    def test_a_blocked_day_share_is_not_called_the_easy_cap(self):
+        plan = self._plan()
+        capped = [x["dates"] for x in plan["warnings"] if x["id"] == "volume_capped"]
+        self.assertNotIn(["2027-01-04"], capped)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2014,7 +2014,9 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
             ranked.remove(max(ranked, key=lambda d: (-weight[d], d)))
         total_w = sum(weight[d] for d in ranked)
         per_day = {d: _floor_m(left * weight[d] / total_w) for d in ranked}
-        if any(p > easy_max for p in per_day.values()):
+        # a blocked date's share is dropped whatever its size, so it is never "capped" (owner's second live test:
+        # a blocked long-run day took the leftover and the week warned that the easy cap stopped it)
+        if any(p > easy_max for d, p in per_day.items() if d not in ctx.inputs.blocked_dates):
             per_day = {d: Meters(min(p, _floor_m(easy_max))) for d, p in per_day.items()}
             ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
                                  "detail": "easy runs stop at the easy cap, so the week ends below its target"})
@@ -2157,8 +2159,9 @@ def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_r
                       extra: Sequence[Session] = (), past_m: float = 0.0) -> None:
     """Shrink marathon-pace work (then drop the last quality session) until the quality work of the week's
     planned sessions is at most 20% of the week's estimated time. Counted as the invariant easy_share counts
-    them: the races are not (Session.counts). In the race week the dropped session becomes a strides run of
-    its km on its day (the race-week mix of a half or marathon), so the days before the race keep a run.
+    them: the races are not (Session.counts). The dropped session becomes an easy run of its km on its day (in
+    the race week a strides run, the race-week mix of a half or marathon), at most the easy cap, the week's long
+    run and a mini-taper day's cap; under the easy minimum it is removed.
     extra: a rebuilt week's carried sessions (in `sessions` or not): counted, never changed; past_m: the km of
     its days up to today."""
     r, paces = ctx.rules, ctx.paces
@@ -2187,11 +2190,18 @@ def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_r
                                            (Meters(work.value - 1000), Meters(work.value - 1000)))
                 continue
         q = qual[-1]
-        strides_m = _floor_m(min(float(q.distance), float(easy_cap(paces, r))))
-        alone = not any(s is not q and s.is_run for s in pool)
-        if (w.kind == "race" or alone) and strides_m >= float(r["easy_min_km"]) * 1000.0:
-            # the race week's session becomes strides; one that is the week's only run an easy run of its km
-            # (dropped, it would leave the week empty and the weeks after it growing from nothing)
+        cap_m = float(easy_cap(paces, r))
+        long_m = [float(s.distance) for s in pool if s.role == "long"]
+        if long_m and w.kind != "race":
+            cap_m = min(cap_m, min(long_m))   # rule 7 (live test A5): no easy run longer than the week's long run
+        if q.date in _mini_days(ctx):
+            cap_m = min(cap_m, float(ctx.rules["b_race"]["mini_taper_max_km"]) * 1000.0)
+        strides_m = _floor_m(min(float(q.distance), cap_m))
+        if strides_m >= float(r["easy_min_km"]) * 1000.0:
+            # the race week's session becomes strides, any other an easy run of its km on its day (capped at the
+            # easy cap): dropped, it emptied its day, and a week where no other day could take its km (a blocked
+            # date) ended far under its target (owner's second live test: a 10K build week planned about half its
+            # target, its Thursday empty); one that was the week's only run left the week empty
             role = "strides" if w.kind == "race" else "easy"
             sessions[sessions.index(q)] = make_session(q.key, q.date, role, strides_m, paces, r)
             ctx.warnings.append({"id": "quality_dropped_easy_share", "dates": [q.date.isoformat()],
@@ -2511,9 +2521,14 @@ def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
             detail = (f"goal pace {pace_text(dist / goal)}/km is out of reach (a goal check fails): {sessions} use "
                       f"the corrected goal {hms(corrected)} ({pace_text(mp)}/km)")
         else:
-            detail = (f"goal pace {pace_text(dist / goal)}/km is faster than the {pace_text(accept)}/km "
-                      f"feasibility accepts" + (f" (corrected goal {hms(corrected)})" if corrected else "")
-                      + f"; {sessions} keep the goal pace")
+            # owner's second live test: one pace, labelled (the check's limit pace stood beside the corrected
+            # goal, Garmin's prediction rounded up, as "4:51/km feasibility accepts (corrected goal 0:50:00)":
+            # two different numbers read as one)
+            kept = (f"{sessions} keep the goal pace" if abs(mp - dist / goal) < 1e-9
+                    else f"{sessions} use {pace_text(mp)}/km")
+            detail = (f"goal pace {pace_text(dist / goal)}/km is faster than {pace_text(accept)}/km "
+                      f"({hms(int(round(dist / accept)))}), the fastest goal feasibility passes without calling it "
+                      f"ambitious; {kept}")
         warnings.append({"id": "goal_beyond_feasible", "dates": [], "detail": detail})
     return MetersPerSecond(mp)
 
@@ -3666,6 +3681,28 @@ def acwr_unplanned_warning(over: Sequence[Tuple[dt.date, float]], acted: Iterabl
                       f"or a B race's modelled load take it there and no cut of the plan lowers it: " + ", ".join(f"{d.isoformat()} ({round(r, 2)})" for d, r in days)}
 
 
+def acwr_edited_warning(over: Sequence[Tuple[dt.date, float]],
+                        cap_days: Sequence[Tuple[dt.date, float, Any]], limit: Any, ctx: Context,
+                        sessions: str) -> Optional[Dict[str, Any]]:
+    """The warning acwr_edited for the days over the limit on the plan as it is that the cap acts on and counts
+    at or under it (item 12: the cap counts the sessions a reduce-only edit changed or removed as they were
+    built, and a session made smaller lowers the chronic load of the days after it), or None. Owner's second live
+    test (F2): such days were in days_over but neither held nor warned (without the edits every such day was
+    held)."""
+    if not (ctx.cap_as or ctx.cap_ghosts):
+        return None
+    as_cap = {d: r for d, r, _o in cap_days}
+    days = [(d, r, as_cap[d]) for d, r in over if d in as_cap and as_cap[d] <= float(limit) + 1e-9]
+    if not days:
+        return None
+    return {"id": "acwr_edited", "dates": [d.isoformat() for d, _r, _c in days],
+            "detail": f"the planned acute:chronic ratio passes {limit} on {len(days)} day(s) only after your edits "
+                      f"that ease or rest {sessions}s: the cap counts those {sessions}s as they were built (a "
+                      f"smaller {sessions} lowers the chronic load of the days after it, so the ratio rises), and "
+                      f"there each day is at or under {limit}, so nothing is cut for it: "
+                      + ", ".join(f"{d.isoformat()} ({round(r, 2)}; {round(c, 2)} as built)" for d, r, c in days)}
+
+
 def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
     """The answer's "acwr" block: whether item 12 is enforced and why not, the model's numbers, the checks
     against Garmin, the B races' modelled load, the cuts, the highest planned ratio (every day after today
@@ -3710,6 +3747,9 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
         unplanned = acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "run")
         if unplanned is not None:
             ctx.warnings.append(unplanned)
+        edited = acwr_edited_warning(over_r, cap_days, a["max"], ctx, "run")
+        if edited is not None:
+            ctx.warnings.append(edited)
         held, _bad = acwr_held(weeks, ctx)
         for w in weeks:
             days = [(d, r) for d, r, owner in held if owner is w]
@@ -3930,6 +3970,11 @@ def _day_ok_for(s: Session, day: dt.date, w: Week, weeks: Sequence[Week], ctx: C
     if ctx.event_hard(day) and (day == ctx.inputs.race_date or ctx.b_race_on(day)):
         return ("race_day", day.isoformat(), "no other run on a race day")
     if ctx.fixed_run(day):
+        # a plan of several sports hands its own brick runs to the run planner as fixed sessions (own=True):
+        # they are the plan's, not the calendar's (owner's second live test)
+        if all(f.own for f in ctx.fixed.get(day, ()) if f.sport == "run"):
+            return ("one_run_per_day", day.isoformat(),
+                    "the plan already has a run that day (the brick run after the long ride)")
         return ("one_run_per_day", day.isoformat(), "a run is already on the calendar")
     if any(o is not s and o not in ignore and o.is_run for _, o in _on(weeks, day)):
         return ("one_run_per_day", day.isoformat(), "the plan already has a run that day")
@@ -3967,7 +4012,8 @@ def apply_overrides(weeks: List[Week], ctx: Context, relaxed: bool = True
     refused: List[Dict[str, Any]] = []
     base = relaxed_set(weeks, ctx) if relaxed and any(o.kind in REDUCE_ONLY_OVERRIDES
                                                       for o in ctx.inputs.overrides) else None
-    reduced: List[Tuple[Override, Optional[dt.date]]] = []
+    reduced: List[Tuple[Override, Optional[dt.date], Set[Tuple[str, str]]]] = []
+    running = set(base) if base is not None else set()   # the relaxed problems after the edits so far
     for o in ctx.inputs.overrides:
         saved = [copy.deepcopy(w.sessions) for w in weeks]
         saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
@@ -4000,8 +4046,14 @@ def apply_overrides(weeks: List[Week], ctx: Context, relaxed: bool = True
                 rule = after[0][0]
                 refused.append(_refuse(o, rule, "; ".join([p for r, p in after if r == rule][:5]), "the plan's rules"))
                 continue
-            if reduce_only:
-                reduced.append((o, edit_day(o, was)))
+            if base is not None:
+                # owner's second live test (N3): what this edit added, so override_relaxed names its own
+                cur = relaxed_set(weeks, ctx)
+                if reduce_only:
+                    reduced.append((o, edit_day(o, was), cur - running))
+                running = cur
+            elif reduce_only:
+                reduced.append((o, edit_day(o, was), set()))
             ctx.applied_overrides.append(o)
         applied += ok
         refused += no
@@ -4071,9 +4123,18 @@ RELAXED_LABELS = {
 }
 _PROBLEM_WEEK = re.compile(r"week (\d+):")
 _PROBLEM_DAY = re.compile(r"(\d{4}-\d{2}-\d{2})")
+_PROBLEM_WHERE = re.compile(r"^(week \d+|\d{4}-\d{2}-\d{2}):")
 
 
-def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], weeks: Sequence[Week],
+def _same_problem(rule: str, p: str) -> Tuple[str, str, str]:
+    """(rule, where, what) of an invariant's problem with its numbers left out: the same break of the same week
+    or day whatever its value and limit, so a later edit that changed its numbers did not add it."""
+    m = _PROBLEM_WHERE.match(p)
+    where = m.group(1) if m else ""
+    return rule, where, re.sub(r"[0-9.]+", "#", p[m.end():] if m else p)
+
+
+def relaxed_warnings(reduced: Sequence[Tuple[Any, ...]], weeks: Sequence[Week],
                      before: Set[Tuple[str, str]], now: Set[Tuple[str, str]], easy_share_min: float
                      ) -> List[Dict[str, Any]]:
     """The warnings override_relaxed of the reduce-only edits that applied (each with its day, edit_day), from the
@@ -4083,7 +4144,13 @@ def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], week
     there). A problem of a later week only follows
     from the chain counted from the reduced week as it is, which the plan does not do (it counts the session as
     built), so it is not named. Live test A12: the warning was computed after each edit, so a later edit could
-    make it untrue ("no easy run" in a week a later edit had given one); B13: weeks the edit does not touch."""
+    make it untrue ("no easy run" in a week a later edit had given one); B13: weeks the edit does not touch.
+    Each entry of `reduced` is (edit, its day) or (edit, its day, the problems applying it added, in order): a
+    problem goes to the first edit that added it (the same break of the same week, _same_problem) whose weeks
+    reach it (owner's second live test N3: it went to the
+    latest edited week whose weeks reached it, so a rest took the long step a week cap made the week before, and an
+    easy edit that changed no minutes the growth a rest made two weeks before); one an edit added beyond its weeks
+    is not named (the chain above); one no edit added alone goes to the latest edited week that reaches it."""
     new = sorted(now - before)
     if not new:
         return []
@@ -4093,10 +4160,14 @@ def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], week
         return next((n for n, w in enumerate(weeks) if day is not None and w.start <= day <= w.end), None)
 
     edited: Dict[int, List[Override]] = {}
-    for o, day in reduced:
+    added: List[Tuple[int, Set[Tuple[str, str]]]] = []   # (edited week, what the edit added), in edit order
+    for entry in reduced:
+        o, day = entry[0], entry[1]
         n = index_of(day)
         if n is not None:
             edited.setdefault(n, []).append(o)
+            if len(entry) > 2:
+                added.append((n, set(entry[2])))
     if not edited:
         return []
     def nxt(t: int, need_long: bool) -> int:
@@ -4114,7 +4185,11 @@ def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], week
         else:
             d = _PROBLEM_DAY.match(p)
             j = index_of(dt.date.fromisoformat(d.group(1))) if d else max(edited)
-        owner = max((t for t in edited if j is not None and t <= j <= span[t]), default=None)
+        causes = [t for t, adds in added if _same_problem(rule, p) in {_same_problem(*x) for x in adds}]
+        if causes:
+            owner = next((t for t in causes if j is not None and t <= j <= span[t]), None)
+        else:
+            owner = max((t for t in edited if j is not None and t <= j <= span[t]), default=None)
         if owner is not None:
             plain = "" if rule == "easy_share" and "% easy" not in p else \
                 f" ({RELAXED_LABELS.get(rule, rule).format(pct=pct)})"   # "no easy run" says it already
@@ -4930,6 +5005,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
                                                    for d, was, now in long_cuts) + ")"})
     acwr = acwr_answer(weeks, ctx)
     pacing = race_pacing(inputs, snap, rules, ctx.warnings)
+    drop_unused_band_warnings(weeks, ctx.warnings)
     if ctx.load is not None and not ctx.load.lpm:
         ctx.missing.append("training_load")
     elif ctx.load is not None and not ctx.load.checks:
@@ -5024,6 +5100,14 @@ def _classified(plan: Mapping[str, Any], rules: Mapping[str, Any]
         history = [p for p in problems if old(i["id"], p)]
         out.append((i, [p for p in problems if p not in history], history))
     return out
+
+
+def drop_unused_band_warnings(weeks: Sequence[Week], warnings: List[Dict[str, Any]]) -> None:
+    """Leave out threshold_anchor_conflict when no planned run has a step in the threshold band (owner's second
+    live test: a 5K with quality_per_week 0 warned that a band no session uses was narrowed)."""
+    if any(st.band == "threshold" for w in weeks for s in w.sessions if s.is_run for st in _leaves(s.steps)):
+        return
+    warnings[:] = [x for x in warnings if x.get("id") != "threshold_anchor_conflict"]
 
 
 def _dedupe(warnings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

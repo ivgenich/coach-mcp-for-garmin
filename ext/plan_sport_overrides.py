@@ -113,7 +113,8 @@ def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, relaxed: bool = 
     refused: List[Dict[str, Any]] = []
     base = relaxed_set(weeks, ops) if relaxed and any(o.kind in pe.REDUCE_ONLY_OVERRIDES
                                                       for o in ctx.inputs.overrides) else None
-    reduced: List[Tuple[pe.Override, Optional[dt.date]]] = []
+    reduced: List[Tuple[pe.Override, Optional[dt.date], Set[Tuple[str, str]]]] = []
+    running = set(base) if base is not None else set()   # the relaxed problems after the edits so far
     for o in ctx.inputs.overrides:
         saved = [copy.deepcopy(w.sessions) for w in weeks]
         saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
@@ -145,8 +146,14 @@ def apply(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, relaxed: bool = 
                 refused.append(pe._refuse(o, rule, "; ".join([p for r, p in after if r == rule][:5]),
                                           "the plan's rules"))
                 continue
-            if reduce_only:
-                reduced.append((o, pe.edit_day(o, was)))
+            if base is not None:
+                # owner's second live test (N3): what this edit added, so override_relaxed names its own
+                cur = relaxed_set(weeks, ops)
+                if reduce_only:
+                    reduced.append((o, pe.edit_day(o, was), cur - running))
+                running = cur
+            elif reduce_only:
+                reduced.append((o, pe.edit_day(o, was), set()))
             ctx.applied_overrides.append(o)
         applied += ok
         refused += no
