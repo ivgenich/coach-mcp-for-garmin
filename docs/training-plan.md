@@ -1113,7 +1113,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      one source. With a goal: the goal pace +-1.5%, clamped to 0.85-0.96 of LT (a half's 0.85-1.02,
      `rules.by_distance`, up to the fastest goal its feasibility accepts) (`mp_clamped`), but never
      raised past the fastest goal feasibility accepts; an ambitious goal faster than that (it fails only
-     `goal_vs_prediction`) keeps its pace and warns `goal_beyond_feasible` with the corrected goal. Without a
+     `goal_vs_prediction`) keeps its pace and warns `goal_beyond_feasible` with that fastest pace and its time,
+     labelled (`goal pace 4:48/km is faster than 4:51/km (0:48:30), the fastest goal feasibility passes without
+     calling it ambitious; 10K race-pace steps keep the goal pace`; before the owner's second live test it put
+     the corrected goal, a different number, beside that pace unlabelled). Without a
      goal, or with a goal out of reach (it fails `goal_vs_threshold` or `goal_unrealistic`, verdict
      `unrealistic`): the pace of feasibility's `corrected_goal_s` (Garmin's prediction, or the 0.93 x LT time
      when that is slower), never sped up to the sanity band (`mp_below_band` says so instead); an

@@ -2521,9 +2521,14 @@ def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
             detail = (f"goal pace {pace_text(dist / goal)}/km is out of reach (a goal check fails): {sessions} use "
                       f"the corrected goal {hms(corrected)} ({pace_text(mp)}/km)")
         else:
-            detail = (f"goal pace {pace_text(dist / goal)}/km is faster than the {pace_text(accept)}/km "
-                      f"feasibility accepts" + (f" (corrected goal {hms(corrected)})" if corrected else "")
-                      + f"; {sessions} keep the goal pace")
+            # owner's second live test: one pace, labelled (the check's limit pace stood beside the corrected
+            # goal, Garmin's prediction rounded up, as "4:51/km feasibility accepts (corrected goal 0:50:00)":
+            # two different numbers read as one)
+            kept = (f"{sessions} keep the goal pace" if abs(mp - dist / goal) < 1e-9
+                    else f"{sessions} use {pace_text(mp)}/km")
+            detail = (f"goal pace {pace_text(dist / goal)}/km is faster than {pace_text(accept)}/km "
+                      f"({hms(int(round(dist / accept)))}), the fastest goal feasibility passes without calling it "
+                      f"ambitious; {kept}")
         warnings.append({"id": "goal_beyond_feasible", "dates": [], "detail": detail})
     return MetersPerSecond(mp)
 
