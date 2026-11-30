@@ -1224,6 +1224,15 @@ the answer (`kind` `plan_overrides`) names the current version with `stored.chan
 call changes (a new B race, days, a goal) still make a new version, with the refused edits listed (1.2). Name a session by its `date` where
 the edit takes one.
 
+A call takes at most 20 edits (`Invalid input: overrides takes at most 20 edits`, 8000 characters at most).
+A plan with edits, given or carried from the stored version, builds no what-if variants: `what_if` is `[]` and
+the warning `what_if_skipped` says why; a preview without edits answers them (1.2.0). Each variant is the
+whole plan built again with every edit applied and checked again, up to 2 + 3 x 2 of them for a plan of
+several sports and twice when an edit was refused: the security review measured one legal preview (20 edits
+of a three-sport plan 400 days out) at about 25 s, now about 4 s. `plan_assess` and `plan_preview` build the
+plan in a worker thread, one build at a time, so a build never holds the server's other requests (the health
+check, the sign-in pages, the other tools).
+
 A new preview of a stored plan (`plan_id`) with no `overrides` argument keeps the stored version's edits: those
 that still name a day after today are applied to the rebuilt plan, each by its rule as above. One that no longer
 fits it (new inputs, or today's numbers, changed what it edits) is listed in `overrides.refused` with

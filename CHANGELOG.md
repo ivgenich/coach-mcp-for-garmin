@@ -732,6 +732,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     gran fondo whose long ride `max_long_ride_min` holds says it too). The plan's sessions do not change. No
     golden plan changes.
 
+### Security
+
+- Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
+  25 s on the server's event loop and stalled every other request meanwhile: the health check, the
+  sign-in pages and the other tools' calls. `plan_assess` and `plan_preview` now build the plan in a
+  worker thread, one build at a time, and a plan with edits builds no what-if variants (`what_if` is `[]`
+  with the warning `what_if_skipped`; each variant rebuilt the whole plan with every edit). The same
+  preview now takes about 4 s and holds the loop for none of it. The limit of 20 edits a call stays.
+
 ## [1.1.3] - 2026-11-29
 
 Docker gets a second HTTPS choice: a domain pointed at your own server, with Caddy getting a free
