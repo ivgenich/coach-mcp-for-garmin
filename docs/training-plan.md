@@ -138,8 +138,8 @@ previewed again (`plan_get` shows the server's version beside the stored one: `s
 half's, else the marathon's (`RULES["custom_distance"]`). An ultra (above 42.195 km) is refused with a plain
 text. Its race pace comes from Garmin's prediction nearest to its length (by distance ratio), converted by
 Riegel's formula (t2 = t1 x (d2/d1)^1.06). The answer's `race` adds `distance_km` for a custom race, and
-`race_pace` (the race pace; `marathon_pace` keeps its v3 name and value) for a distance other than the marathon
-and the half. A race distance's own values replace the general ones in every rule (`RULES["by_distance"]`):
+`race_pace` (the race pace) for a distance other than the marathon and the half, which answer it as
+`marathon_pace` (its v3 name); since the app test `marathon_pace` is not answered beside `race_pace`. A race distance's own values replace the general ones in every rule (`RULES["by_distance"]`):
 
 | Rule | 5K | 10K | half | marathon |
 |---|---|---|---|---|
@@ -1322,8 +1322,9 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      other (`goal pace 3:24/km is out of reach (a goal check fails): 5K race-pace steps use the corrected goal
      0:20:00 (4:00/km)`, a fictional prediction of 0:20:15; 0:21:00 before the app test; before the
      verifiers' review it also named the threshold check's faster accepted pace). The answer's
-     `race.marathon_pace` keeps its v3 name for every distance, with `race_pace` beside it outside the marathon
-     and the half. Before the owner's live test of 1.2.0 an out-of-reach goal was clamped to the band's
+     race pace is `race.marathon_pace` (its v3 name) for the marathon and the half and `race.race_pace` for
+     every other distance; until the app test a 5K, 10K or custom race answered `marathon_pace` beside
+     `race_pace`. Before the owner's live test of 1.2.0 an out-of-reach goal was clamped to the band's
      top: a fictional 5K goal of 0:17:00 against a corrected 0:21:00 raced at 110% of LT, neither pace, and
      the warning said "MP sessions keep the goal pace". Without a goal the warnings name where that pace
      comes from ("Garmin's prediction 3:45:00", or "0.93 x the lactate threshold speed (3:52:00)"); until the

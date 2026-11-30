@@ -979,6 +979,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the event's minutes and `km` null; a run race without a race pace the goal's or the realistic time's
     minutes. G1, G7 and G16 change in their B race session, G13-G16 in the triathlon's race (and their
     `content_hash`).
+  - `race.marathon_pace` was answered for a 5K, a 10K and a custom race too, beside `race_pace`. A marathon and
+    a half answer `marathon_pace`, every other distance `race_pace` only (G6, G7 and G8 lose `marathon_pace`).
 
 ### Security
 

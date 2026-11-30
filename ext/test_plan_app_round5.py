@@ -201,6 +201,23 @@ class RaceSessionsCarryTheirNumbers(unittest.TestCase):
                     self.assertEqual(race["minutes"], plan["race"]["event_minutes"])
 
 
+class RacePaceName(unittest.TestCase):
+    """App test 8b: race.marathon_pace was answered for a 10K and a custom race too, beside race_pace. A marathon
+    and a half answer marathon_pace, every other distance race_pace only."""
+
+    def test_each_distance_names_its_race_pace_once(self):
+        snap = dataclasses.replace(snapshot(), prediction_s=(("10k", 47 * 60), ("half", 6000), ("marathon", 12600)))
+        for dist, km, key in (("marathon", None, "marathon_pace"), ("half", None, "marathon_pace"),
+                              ("10k", None, "race_pace"), ("5k", None, "race_pace"), ("custom", 15.0, "race_pace")):
+            with self.subTest(distance=dist):
+                inputs = pe.PlanInputs(race_date=A, race_distance=dist, distance_m=km * 1000.0 if km else None)
+                race = pe.build_plan(inputs, snap, what_if_runs=False)["race"]
+                other = "race_pace" if key == "marathon_pace" else "marathon_pace"
+                self.assertIn(key, race)
+                self.assertIsNotNone(race[key])
+                self.assertNotIn(other, race)
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

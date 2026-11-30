@@ -5083,17 +5083,16 @@ def summary(weeks: Sequence[Week]) -> Dict[str, Optional[float]]:
 
 
 def race_block(inputs: PlanInputs, paces: Optional[Paces] = None) -> Dict[str, Any]:
-    """The answer's "race": its date, distance and goal (and, in a plan, the race pace as marathon_pace, its v3
-    name). v4: a custom distance adds distance_km, and a distance other than the marathon and the half adds
-    race_pace (the same pace), so the marathon and half answers keep their bytes."""
+    """The answer's "race": its date, distance and goal, and in a plan the race pace: marathon_pace (its v3 name)
+    for the marathon and the half, race_pace for every other distance (app test 8b: a 5K, 10K or custom race
+    answered marathon_pace too, beside race_pace). v4: a custom distance adds distance_km."""
     out: Dict[str, Any] = {"date": inputs.race_date.isoformat(), "distance": inputs.race_distance}
     if inputs.race_distance == "custom":
         out["distance_km"] = round(float(inputs.race_m) / 1000.0, 3)
     out["goal_time"] = hms(inputs.goal_time_s) if inputs.goal_time_s else None
     if paces is not None:
-        out["marathon_pace"] = pace_text(paces.mp) if paces.mp else None
-        if inputs.race_distance not in ("marathon", "half"):
-            out["race_pace"] = out["marathon_pace"]
+        pace = pace_text(paces.mp) if paces.mp else None
+        out["marathon_pace" if inputs.race_distance in ("marathon", "half") else "race_pace"] = pace
     return out
 
 
