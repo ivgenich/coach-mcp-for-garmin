@@ -524,6 +524,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `goal_minus_5pct` what-if said `feasible` while it added `goal_beyond_feasible`. The race sport's own planner
     feasibility now applies (its checks with `sport`, its verdict and corrected goal), so the what-if verdicts
     follow it too. G1-G16 are unchanged.
+  - A triathlon's feasibility checked only the weeks to the race, so a full on a few hours of riding a week and
+    a longest swim about half the leg was `feasible`, and `plan_assess` gave per sport only the plan's peaks. Each leg's start,
+    peak week and longest session are now checked as its sport's planner checks a race of that length (warn
+    level, with `sport`; a sprint's swim, which has no long swim, has no long check; a ride peak held at its
+    ceiling counts each ride's 5-minute rounding as reached), and `per_sport` carries
+    each sport's recorded weeks, average, longest session and threshold, ride speed or FTP. G13 and G14 gain
+    the checks and stay `feasible`; G15 (a full: swim peak 6200 of 9500 m, longest swim 2800 of 3040 m, run peak
+    43.8 of 50 km, longest run 21.9 of 28 km; with no recorded ride speed its ride checks are `missing`) and G16
+    (a 70.3: swim peak 4600 of 4750 m) become `ambitious`, as do their what-if verdicts. No session changes.
 
 ## [1.1.3] - 2026-11-29
 

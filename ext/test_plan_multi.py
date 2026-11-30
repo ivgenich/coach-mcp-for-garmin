@@ -1670,5 +1670,49 @@ class RaceSportFeasibility(unittest.TestCase):
         self.assertEqual(no_goal["verdict"], "feasible")
 
 
+class TriathlonLegFeasibility(unittest.TestCase):
+    """1.2.0 live test B5: a triathlon's feasibility checked the weeks only, so a full on 2 h of riding a week and a
+    1000 m longest swim was "feasible", and plan_assess gave per sport only the plan's peaks. Each leg's start, peak
+    week and longest session are now checked against the leg as its sport's planner checks them (warn level), and
+    per_sport carries each sport's history."""
+
+    def test_a_ride_peak_held_at_its_ceiling_is_no_shortfall(self):
+        # each ride rounds to 5 minutes: a peak week a few minutes under the ceiling it is held at is that peak
+        plan = _build(GOLDEN["G13"]["inputs"])
+        bp = plan["_check"]["multi"].planners["bike"].bp
+        bp = dataclasses.replace(bp, event_s=bp.ceiling / float(pb.RULES["feasibility"]["min_peak_of_event"]))
+        peak = {c["ok"]
+                for c in pm.feasibility(bp, 20, bp.ceiling - 360.0, bp.cap)["checks"] if c["id"] == "peak_min"}
+        self.assertEqual(peak, {True})
+        short = [c for c in pm.feasibility(bp, 20, bp.ceiling - 3600.0, bp.cap)["checks"] if c["id"] == "peak_min"]
+        self.assertFalse(short[0]["ok"])
+
+    def test_a_full_on_a_small_base_is_ambitious_with_the_numbers(self):
+        inputs = GOLDEN["G15"]["inputs"]
+        snap = pm.sample_snapshot(TODAY, RUN_KM, [2.0] * 8, [2000.0] * 8)
+        a = pe.assess(inputs, snap)
+        f = a["feasibility"]
+        self.assertEqual(f["verdict"], "ambitious")
+        self.assertEqual(f["checks"][0], {"id": "weeks", "level": "fail", "ok": True, "value": f["checks"][0]["value"],
+                                          "limit": 16})
+        legs = [(c["sport"], c["id"]) for c in f["checks"][1:]]
+        self.assertEqual(legs, [("swim", "base_m"), ("swim", "peak_m"), ("swim", "long_swim_m"),
+                                ("bike", "base_min"), ("bike", "long_ride_min"), ("bike", "peak_min"),
+                                ("run", "base_km"), ("run", "peak_km"), ("run", "long_run_km")])
+        self.assertEqual({c["level"] for c in f["checks"][1:]}, {"warn"})
+        failed = {(c["sport"], c["id"]) for c in f["checks"] if not c["ok"]}
+        self.assertIn(("swim", "peak_m"), failed)
+        self.assertIn(("swim", "long_swim_m"), failed)
+        swim_base = next(c for c in f["checks"] if c["id"] == "base_m")
+        self.assertEqual((swim_base["value"], swim_base["limit"]), (2000, 3800))
+        self.assertIsNone(f["corrected_goal_s"])
+        per = a["per_sport"]
+        self.assertEqual(len(per["bike"]["history"]), 8)
+        self.assertEqual(per["bike"]["avg_min_4w"], 120)
+        self.assertEqual((per["swim"]["avg_m_4w"], per["swim"]["longest_swim_8w_m"]), (2000, 1000))
+        self.assertEqual((per["run"]["avg_km_4w"], per["run"]["lt_pace"]), (28.5, "5:00"))
+        self.assertIn("peak", per["run"])
+
+
 if __name__ == "__main__":
     unittest.main()

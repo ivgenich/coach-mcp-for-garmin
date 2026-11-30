@@ -88,6 +88,70 @@
      "limit": 6,
      "ok": true,
      "value": 15
+    },
+    {
+     "id": "base_m",
+     "level": "warn",
+     "limit": 750,
+     "ok": true,
+     "sport": "swim",
+     "value": 3450
+    },
+    {
+     "id": "peak_m",
+     "level": "warn",
+     "limit": 1875,
+     "ok": true,
+     "sport": "swim",
+     "value": 3400
+    },
+    {
+     "id": "base_min",
+     "level": "warn",
+     "limit": 120,
+     "ok": true,
+     "sport": "bike",
+     "value": 225
+    },
+    {
+     "id": "long_ride_min",
+     "level": "warn",
+     "limit": 27,
+     "ok": true,
+     "sport": "bike",
+     "value": 120
+    },
+    {
+     "id": "peak_min",
+     "level": "warn",
+     "limit": 67,
+     "ok": true,
+     "sport": "bike",
+     "value": 225
+    },
+    {
+     "id": "base_km",
+     "level": "warn",
+     "limit": 10.0,
+     "ok": true,
+     "sport": "run",
+     "value": 28.5
+    },
+    {
+     "id": "peak_km",
+     "level": "warn",
+     "limit": 20.0,
+     "ok": true,
+     "sport": "run",
+     "value": 28.5
+    },
+    {
+     "id": "long_run_km",
+     "level": "warn",
+     "limit": 8.0,
+     "ok": true,
+     "sport": "run",
+     "value": 12.5
     }
    ],
    "corrected_goal": null,

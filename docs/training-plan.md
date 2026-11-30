@@ -657,7 +657,19 @@ rest_days` (a list not given says the default it fell back to).
   plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`. The
   days of week 0 (the rest of this week, before week 1) are capped too, before week 1: their sessions are cut the
   same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`).
-- **Feasibility.** A triathlon: the weeks to the race against the preset's minimum (fail). A race of one sport
+- **Feasibility.** A triathlon: the weeks to the race against the preset's minimum (fail), then each leg as its
+  sport's planner checks a race of that length, at warn level (the three sports share each week): the swim's
+  start, peak week and longest swim (`base_m`, `peak_m`, `long_swim_m`: the leg, 2.5 x and 0.8 x it), the
+  ride's start, longest ride and peak week (`base_min`, `long_ride_min`, `peak_min`: 2 h, 0.6 x and 1.5 x the
+  leg's duration at the recorded ride speed, at most the long-ride cap and the ceiling; a peak held at the
+  ceiling counts each ride's 5-minute rounding as reached) and the run's start,
+  peak week and longest long run (`base_km`, `peak_km`, `long_run_km`: the leg's distance's minimums), each
+  check with `sport`; a leg with no long session by design (a sprint's swim) has no long check. Before the
+  owner's live test of 1.2.0 the weeks were all a triathlon checked: a full on a few hours of riding a week and a
+  longest swim about half the leg was `feasible`. `plan_assess` answers `per_sport` for every planned sport: the plan's
+  sessions and peaks, and the sport's recorded weeks (`history`), its 4-week average and longest session as its
+  own assess gives them, plus the run's lactate threshold pace (and Garmin's prediction for a run race), the ride
+  speed, FTP and event minutes, and the swim threshold. A race of one sport
   with other sports planned (`plan_sports`): that sport's own planner feasibility, as in a plan of that sport
   alone: a run race's weeks, start, peak week, longest long run and goal against the threshold and Garmin's
   prediction (`goal_vs_threshold`, `goal_vs_prediction`, `goal_unrealistic`), with its verdict and corrected goal
