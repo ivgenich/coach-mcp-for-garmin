@@ -69,6 +69,11 @@ For the optional `MCP_BEARER_TOKEN`. Do it right away if the token may have leak
 header wherever you use it (Claude Code: `claude mcp remove garmin`, then add it again).
 To turn it off: `railway variable delete MCP_BEARER_TOKEN`.
 
+The token skips the sign-in page, so generate it, never pick it by hand: the server refuses to
+start with one under 32 characters or with fewer than 10 different characters. `/mcp` has no
+limit on wrong tokens; the server log shows `mcp: refused a bearer token from <address>` once per
+caller address, which is how a guessing run shows.
+
 Without deploy.sh:
 
 - Railway, with the CLI:
@@ -97,9 +102,12 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 
 ## Upstream update (for maintainers)
 
-The Dockerfile pins `GARMIN_MCP_REF` to a commit, so a plain
-redeploy rebuilds the same version. To take a fix, set it to a newer commit from
-[the repo](https://github.com/Taxuspt/garmin_mcp/commits/main), regenerate
+The Dockerfile pins `GARMIN_MCP_REF` to a commit and `GARMIN_MCP_SHA256` to the SHA-256 of
+GitHub's archive of that commit, so a plain redeploy rebuilds the same code and pip refuses any
+other bytes. To take a fix, set `GARMIN_MCP_REF` to a newer commit from
+[the repo](https://github.com/Taxuspt/garmin_mcp/commits/main) (one on its `main` branch, not a
+commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's digest
+(`curl -sSL https://github.com/Taxuspt/garmin_mcp/archive/<commit>.tar.gz | shasum -a 256`), regenerate
 `constraints.txt` from that commit's `uv.lock`, regenerate `config/requirements-core.txt` and `config/requirements-build.txt`
 (the same versions with their hashes; its header has the commands), and redeploy. The build fails,
 instead of the server, if the update breaks a hook or a helper `ext/` relies on.

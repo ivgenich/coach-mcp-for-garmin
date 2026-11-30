@@ -273,7 +273,8 @@ class OwnerSecret(unittest.TestCase):
         secret = fake_secret()
         self.assertEqual(self.errors(secret, MCP_BEARER_TOKEN=secret), [ERR_A7])
         # Checked only when both values are valid on their own.
-        self.assertEqual(self.errors("ab" * 16, MCP_BEARER_TOKEN="ab" * 16), [ERR_A6])
+        # 10 different characters: a valid bearer, a too simple owner secret.
+        self.assertEqual(self.errors("abcdefghij" * 4, MCP_BEARER_TOKEN="abcdefghij" * 4), [ERR_A6])
         spaced = "a b c d e f g h i j k l m n o p q"   # a valid owner secret, not a valid bearer
         self.assertEqual(self.errors(spaced, MCP_BEARER_TOKEN=spaced), [ERR_A8])
 
@@ -289,9 +290,25 @@ class StaticBearer(unittest.TestCase):
                 self.assertEqual(self.errors(token), [ERR_A8])
 
     def test_valid(self):
-        for token in ("a" * 32, "a" * 512, "Az09._~-" * 5, secrets.token_urlsafe(32)):
+        for token in ("abcdefghij" * 4, "0123456789" * 51 + "ab", "Az09._~-bc" * 4, secrets.token_urlsafe(32),
+                      secrets.token_hex(32)):
             with self.subTest(length=len(token)):
                 self.assertEqual(self.errors(token), [])
+
+    def test_a8_too_few_different_characters(self):
+        # Hand-picked tokens that skip the owner-secret page: refused like a too-simple owner secret.
+        for token in ("a" * 32, "a" * 512, "password" * 4, "0" * 31 + "1", "Az09._~-" * 5, "abcdefghi" * 4):
+            with self.subTest(token=token[:12]):
+                self.assertEqual(self.errors(token), [ERR_A8])
+        self.assertEqual(ac.STATIC_BEARER_MIN_DISTINCT, 10)
+        self.assertIn("at least 10 of them different", ERR_A8)
+
+    def test_generated_hex_tokens_pass(self):
+        # deploy.sh --rotate-token and the docs use `openssl rand -hex 32`: 64 hex digits, at most 16
+        # different. Fewer than 10 happens about once in 10^12, so a rotation never stops the server.
+        for _ in range(2000):
+            token = secrets.token_hex(32)
+            self.assertEqual(self.errors(token), [], len(set(token)))
 
 
 class AuthDb(unittest.TestCase):

@@ -609,6 +609,12 @@ _PAGE_HEADERS = {
     "Content-Security-Policy": CONSENT_CSP,
 }
 _REDIRECT_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache", "Referrer-Policy": "no-referrer"}
+# HSTS on the page where the owner secret is typed, when PUBLIC_URL is https (Railway, a tunnel, the
+# Docker HTTPS edge): a browser that saw it never sends a plain-http request to this host again, so an
+# on-path attacker cannot keep it on http and serve a copy of the page. One year, no includeSubDomains
+# and no preload: the host may be a subdomain of a domain the owner uses for other things. A loopback
+# http PUBLIC_URL (a local run) gets none; browsers ignore it over http anyway.
+HSTS_VALUE = "max-age=31536000"
 
 _STYLE = (
     "body{font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;max-width:34rem;margin:2rem auto;"
@@ -730,10 +736,16 @@ def _form_page(auth: OwnerAuth, pending_id: str, row: Dict, client_name: Optiona
 def _consent_endpoint(auth: OwnerAuth) -> Callable:
     store = auth.provider.store
 
+    https = auth.config.public_url.startswith("https://")
+
     async def consent(request: Request) -> Response:
         if request.method in ("GET", "HEAD"):
-            return _consent_get(auth, store, request)
-        return await _consent_post(auth, store, request)
+            response = _consent_get(auth, store, request)
+        else:
+            response = await _consent_post(auth, store, request)
+        if https:
+            response.headers["Strict-Transport-Security"] = HSTS_VALUE
+        return response
 
     return consent
 

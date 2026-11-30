@@ -84,9 +84,27 @@ Details a report may depend on:
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
+- **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
+  different (the owner secret needs 12; 10 is what every `openssl rand -hex 32` token passes).
+  Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
+  address that sends one is logged once (`mcp: refused a bearer token from ...`, capped at 50
+  addresses per process), never the token.
+- **HSTS.** With an https `PUBLIC_URL` the sign-in page (`/consent`, its pages and redirects)
+  sends `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge
+  (`config/edge.Caddyfile`) sends it on every answer; no `includeSubDomains`, no `preload`. A
+  loopback http `PUBLIC_URL` gets none. On Railway or behind a Cloudflare Tunnel, HTTPS ends at
+  the host's edge, outside this repository; HSTS on the other paths there is that edge's setting.
+- **Secrets in output.** `scripts/deploy.sh` never prints the owner secret (it says where to read
+  it). `scripts/setup.sh` prints a new one only to a terminal; with output to a file or a pipe
+  (CI, a provisioning log) it says to read it from `.env` instead.
+- **The build.** Every package is installed by hash, the upstream garmin_mcp archive too (by
+  commit and by the SHA-256 of GitHub's archive of it, `GARMIN_MCP_SHA256` in the Dockerfile);
+  CI refuses a Dockerfile without it.
 - **The container.** The Python server runs as the unprivileged user `app` and Caddy as the user
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
-  ([How it works](docs/how-it-works.md#what-runs-where)).
+  ([How it works](docs/how-it-works.md#what-runs-where)). The Docker HTTPS edge
+  (`compose.caddy.yaml`) runs the official Caddy image as root with every capability dropped
+  but `NET_BIND_SERVICE`, a read-only file system and no-new-privileges.
 
 ## How plan writes behave
 

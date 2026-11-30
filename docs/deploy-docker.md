@@ -178,8 +178,10 @@ server is healthy, and checks the tunnel (choice 1) or that Caddy obtained the c
 ([More](garmin-login.md#with-docker)). At the end it prints:
 - the connector URL, `https://<your-host>/mcp`, and a link that opens claude.ai's **Add custom
   connector** form with it filled in;
-- your **owner secret**, once. Save it in your password manager right away. Later you can read it
-  with `grep '^OWNER_SECRET=' .env`.
+- your **owner secret**, once, when the output is a terminal. Save it in your password manager
+  right away. Later you can read it with `grep '^OWNER_SECRET=' .env`. When the output goes to a
+  file or a pipe (a provisioning script, CI), it is not printed, so it never lands in a log: read
+  it from `.env` on the server.
 
 Run it again at any time: it keeps `.env`, `tunnel.env` and the owner secret, and only asks
 before it changes them. To switch between the two choices, run it again and pick the other one: it

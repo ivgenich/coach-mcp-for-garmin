@@ -5,9 +5,9 @@
         Install upstream garmin-mcp and the image's packages into this Python
         exactly as the Dockerfile does, every pip step in the Dockerfile's
         order: the hashed build backends (config/requirements-build.txt), the
-        upstream tarball at GARMIN_MCP_REF with --no-deps
-        --no-build-isolation, each hashed `pip install --require-hashes
-        --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
+        upstream tarball at GARMIN_MCP_REF, checked against GARMIN_MCP_SHA256
+        (its #sha256= fragment), with --no-deps --no-build-isolation, each
+        hashed `pip install --require-hashes --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
         config/requirements-core.txt), the `pip uninstall` of the build
         backends, and last the `pip install -c constraints.txt ...` list with
         PIP_NO_INDEX=1, which installs nothing. So every package comes in by
@@ -63,7 +63,8 @@
         off; only the edge publishes ports, exactly 80 and 443 (443/udp
         allowed); the edge gets DOMAIN and ACME_EMAIL and nothing else, runs
         the Dockerfile's Caddy image, restarts unless stopped, has
-        no-new-privileges, rotated logs and a volume of its own at /data.
+        no-new-privileges, every capability dropped but NET_BIND_SERVICE,
+        rotated logs and a volume of its own at /data.
         Then both modes again with compose.history.yaml in COMPOSE_FILE
         (history search): db, worker and scheduler publish no port, restart
         unless stopped, have no-new-privileges and rotated logs; app, worker
@@ -254,6 +255,15 @@ def dockerfile_ref(text: str) -> str:
     return refs[0]
 
 
+def dockerfile_sha256(text: str) -> str:
+    """The SHA-256 the upstream tarball is checked against: pip refuses the archive if its bytes differ."""
+    digests = re.findall(r"^ARG GARMIN_MCP_SHA256=([0-9a-f]{64})$", text, re.M)
+    if len(digests) != 1:
+        raise ValueError("the Dockerfile must have exactly one `ARG GARMIN_MCP_SHA256=<64-hex digest>` line "
+                         "(the SHA-256 of the upstream archive at GARMIN_MCP_REF)")
+    return digests[0]
+
+
 def dockerfile_copies(text: str) -> dict[str, str]:
     """{path in the image: path in the repository} for each one-file `COPY src dest`."""
     copies = {}
@@ -265,14 +275,15 @@ def dockerfile_copies(text: str) -> dict[str, str]:
 def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
     """Every pip step of the Dockerfile's RUN lines, in order, as (pip arguments after `pip`, extra
     environment): `pip install` and `pip uninstall`, files mapped back to the repository file the Dockerfile
-    copies there, the upstream URL with GARMIN_MCP_REF filled in, and PIP_NO_INDEX=1 after `export
-    PIP_NO_INDEX=1` in the same RUN. Lines with other shell words (the HISTORY=1 `if`) are not steps.
+    copies there, the upstream URL with GARMIN_MCP_REF and its #sha256=GARMIN_MCP_SHA256 fragment filled
+    in, and PIP_NO_INDEX=1 after `export PIP_NO_INDEX=1` in the same RUN. Lines with other shell words (the HISTORY=1 `if`) are not steps.
     Raises ValueError for a pip command CI does not know, or when the upstream install, the hashed
     installs and the offline `-c constraints.txt` re-check are missing or out of order."""
     ref = dockerfile_ref(text)
+    digest = dockerfile_sha256(text)
     copies = dockerfile_copies(text)
     joined = re.sub(r"\\\n", " ", text)
-    want = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref='${GARMIN_MCP_REF}')}"
+    want = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref='${GARMIN_MCP_REF}')}#sha256=${{GARMIN_MCP_SHA256}}"
     steps: list[tuple[list[str], dict[str, str]]] = []
     upstream_at = reqs_at = None
     hashed_at: list[int] = []
@@ -303,7 +314,11 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
                     raise ValueError(f"the Dockerfile must run `pip install --no-deps [--no-build-isolation] "
                                      f"\"{want}\"`, nothing else in that step")
                 upstream_at = len(steps)
-                steps.append((words[1:-1] + [want.replace("${GARMIN_MCP_REF}", ref)], dict(env)))
+                filled = want.replace("${GARMIN_MCP_REF}", ref).replace("${GARMIN_MCP_SHA256}", digest)
+                steps.append((words[1:-1] + [filled], dict(env)))
+            elif any(w.startswith(UPSTREAM + " @ ") for w in words):
+                raise ValueError(f"the Dockerfile must install upstream as \"{want}\": pinned by commit and by "
+                                 "the archive's SHA-256, nothing else")
             elif words[:4] == ["pip", "install", "-c", CONSTRAINTS_IN_IMAGE]:
                 if env.get("PIP_NO_INDEX") != "1":
                     raise ValueError("the Dockerfile must run `export PIP_NO_INDEX=1` before "
@@ -821,6 +836,9 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
         problems.append(f"{label}: edge: restart is {edge.get('restart')!r}, not 'unless-stopped'")
     if "no-new-privileges:true" not in (edge.get("security_opt") or []):
         problems.append(f"{label}: edge: no security_opt no-new-privileges:true")
+    if edge.get("cap_drop") != ["ALL"] or set(edge.get("cap_add") or []) - {"NET_BIND_SERVICE"}:
+        problems.append(f"{label}: edge: capabilities: it must drop ALL and add back NET_BIND_SERVICE only "
+                        f"(cap_drop {edge.get('cap_drop')!r}, cap_add {edge.get('cap_add')!r})")
     logging = edge.get("logging") or {}
     if logging.get("driver") != "json-file" or not (logging.get("options") or {}).get("max-size"):
         problems.append(f"{label}: edge: logs are not rotated (logging: json-file with max-size, like app)")

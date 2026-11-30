@@ -29,6 +29,7 @@ Claude Code, cloud routine ------+  HTTPS + OAuth access token
 |---|---|---|---|
 | Caddy | container, PID 1, public `$PORT`, user `caddy` | none | Proxies every request to garmin-mcp, passing tokens through; answers `410` for the removed token-in-URL form; caps sign-in request bodies; access log without query strings or credentials |
 | garmin-mcp (`ext/launch.py`) | container, `127.0.0.1:8000`, user `app` | `OWNER_SECRET`, the optional `MCP_BEARER_TOKEN`; sign-ins in `/data/auth.sqlite`; Garmin tokens on `/data/tokens`; in `key` mode `GARMIN_PERSONAL_API_KEY` and its access token on `/data/garmin-key` | The sign-in (OAuth 2.1 for one owner) and the token check on `/mcp`; upstream's tools plus this repo's |
+| Edge, optional (Docker HTTPS choice 2: `compose.caddy.yaml`, `config/edge.Caddyfile`) | its own container, the official Caddy image, public 80 and 443, root with only the capability to bind them (`cap_drop: [ALL]`, `cap_add: [NET_BIND_SERVICE]`), read-only, no-new-privileges | none (only `DOMAIN` and `ACME_EMAIL`) | Gets and renews the certificate, ends HTTPS, sends HSTS, proxies to Caddy in the app container; no access log |
 | Cloud routine, optional (`recipes/claude-ai-morning-report/`) | claude.ai's cloud, on a schedule | your claude.ai connectors | Stores the report in the report page's database |
 
 The split keeps each secret out of the programs that don't use it, and so out of their
@@ -74,7 +75,12 @@ SHA-256 hashes, the secrets of registered clients as issued (a client secret alo
 token). A new owner secret revokes every sign-in (see
 [Rotate the owner secret](maintenance.md#rotate-the-owner-secret)). The sign-in endpoints
 (`/consent`, `/authorize`, `/register`) are rate-limited per caller address, and three
-wrong secrets cancel a sign-in. On Railway, Caddy takes the caller address from
+wrong secrets cancel a sign-in. With an https `PUBLIC_URL`, the sign-in page carries
+`Strict-Transport-Security: max-age=31536000`, and so does every answer of the Docker HTTPS edge
+(choice 2), where HTTPS ends on your own server: a browser that saw it never sends this host a
+plain-http request again, so nobody on its network path can serve it a copy of the page. There is
+no `includeSubDomains` or `preload`, since your host may be a subdomain of a domain you use for
+other things. A local run on `http://127.0.0.1` gets none. On Railway, Caddy takes the caller address from
 `X-Real-IP`, which Railway's edge sets. Behind a Cloudflare Tunnel, it takes
 `CF-Connecting-IP`, which Cloudflare sets on requests from its edge; compose.yaml fixes
 this, and no port is published, so only the tunnel reaches the server. Cloudflare does not
@@ -82,7 +88,9 @@ document whether it replaces a `CF-Connecting-IP` that the caller sends. With a 
 the server (Docker, HTTPS choice 2), a second Caddy in front, the edge in `compose.caddy.yaml`,
 ends HTTPS and sets `CF-Connecting-IP` itself to the address that connected to it, replacing any
 value the caller sent, and drops the caller's `X-Real-IP` and `X-Forwarded-For`; the server
-container still publishes no port. Caddy hands the
+container still publishes no port. That edge keeps no access log, and while the server container
+is down (a restart or an upgrade) it answers `502` without logging the request, so its log never
+holds a query string or a request header either. Caddy hands the
 address to the server as `X-Client-IP`; it feeds only the rate limits, never the sign-in
 decision. Caddy drops `X-Forwarded-For`, and the server
 tells uvicorn to trust no proxy header (an empty `FORWARDED_ALLOW_IPS`), so callers who

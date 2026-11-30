@@ -321,9 +321,12 @@ class SetupScript(unittest.TestCase):
         cfg, errors = auth_config.config_from_environ({"OWNER_SECRET": secret, "PUBLIC_URL": values["PUBLIC_URL"]})
         self.assertEqual(errors, [])
         self.assertIsNotNone(cfg)
-        # Shown exactly once, on the terminal; never on a command line; the key and token never shown.
-        self.assertEqual(out.count(secret), 1, out)
-        self.assertIn("save it now", out)
+        # Output to a pipe (CI, a provisioning log): the new secret is not printed, only where it is.
+        # Never on a command line; the key and token never shown.
+        self.assertEqual(out.count(secret), 0, out)
+        self.assertNotIn("save it now", out)
+        self.assertIn("A new owner secret is in .env (not printed: the output is not a terminal)", out)
+        self.assertIn("grep '^OWNER_SECRET=' .env", out)
         self.assertNotIn(secret, log)
         self.assert_no_values(out)
         self.assert_no_values(log)
@@ -519,7 +522,7 @@ class SetupScript(unittest.TestCase):
     def test_tunnel_down_is_reported_and_the_rest_still_shown(self):
         rc, out, log = self.install(FAKE_TUNNEL="restarting ")
         self.check(rc == 1 and "tunnel: not running" in out and "docker compose logs tunnel" in out, out, log)
-        self.assertEqual(out.count(self.secret()), 1)
+        self.assertEqual(out.count(self.secret()), 0)  # output is a pipe: not printed
         self.assertIn(WANT_PREFILL, out)
 
     def test_key_refused_is_reported(self):
@@ -671,6 +674,19 @@ class SetupScript(unittest.TestCase):
         self.assert_no_values(out + log)
         self.assertEqual(out.count(values["OWNER_SECRET"]), 1)
 
+    @unittest.skipUnless(HAVE_PTY, "needs a pty (Linux or macOS)")
+    def test_new_secret_shown_on_a_terminal_only(self):
+        # The same non-interactive install as test_fresh_install_key_mode, with the output on a terminal:
+        # the new secret is shown there once. On a pipe (that test) it is not printed at all.
+        rc, out, log, left = self.box.run_pty(self.answers, [])
+        self.check(rc == 0 and not left, out, log)
+        secret = self.secret()
+        self.assertEqual(out.count(secret), 1, out)
+        self.assertIn("save it now", out)
+        self.assertNotIn("not printed", out)
+        self.assertNotIn(secret, log)
+        self.assert_no_values(out + log)
+
     # --- HTTPS choice 2: a domain pointed at this server ---------------------------------
     OBTAINED = '{"level":"info","logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"coach.example.com"}'
     FAILED = ('{"level":"error","logger":"tls.obtain","msg":"could not get certificate from issuer",'
@@ -709,7 +725,7 @@ class SetupScript(unittest.TestCase):
         # The email is personal: written to .env only, never shown.
         self.assertNotIn("owner@example.com", out + log)
         secret = values["OWNER_SECRET"]
-        self.assertEqual(out.count(secret), 1)
+        self.assertEqual(out.count(secret), 0)  # output is a pipe: not printed
         self.assert_no_values(out + log)
 
     def test_the_app_accepts_the_domain_lines(self):
@@ -779,7 +795,7 @@ class SetupScript(unittest.TestCase):
         for text in ("docker compose logs edge", "ports 80 and 443 are open", "rate limits",
                      "Never delete the edge-certs volume", "Set up with 1 problem(s)", WANT_PREFILL):
             self.assertIn(text, out)
-        self.assertEqual(out.count(self.secret()), 1)
+        self.assertEqual(out.count(self.secret()), 0)  # output is a pipe: not printed
 
     def test_edge_not_running_and_no_certificate_yet(self):
         rc, out, log = self.box.run(self.domain(FAKE_EDGE="restarting "))

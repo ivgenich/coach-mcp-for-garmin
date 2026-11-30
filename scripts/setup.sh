@@ -26,7 +26,9 @@
 #
 # Secrets (the owner secret, the Garmin key, the tunnel token) are read with
 # read -s, written to .env and tunnel.env (mode 600) with shell builtins, and
-# never put on a command line. A new owner secret is shown once, at the end.
+# never put on a command line. A new owner secret is shown once, at the end,
+# and only when the output is a terminal; with output to a file or a pipe
+# (CI, a provisioning log) it is not printed: read it from .env.
 # The history database password and HISTORY_TOKEN_KEY are made here, written
 # to .env and never shown.
 set -euo pipefail
@@ -1159,10 +1161,17 @@ install_rest() {
 		info "no Under Attack mode (docs/deploy-docker.md, Cloudflare settings that block Claude)."
 	fi
 	info "Check everything later: scripts/setup.sh --check"
-	if [[ -n $NEW_SECRET ]]; then
+	# The new secret goes to a terminal only: output kept in a file or a pipe (CI,
+	# a provisioning log, cloud-init) must not carry it, as in scripts/deploy.sh.
+	if [[ -n $NEW_SECRET && -t 1 ]]; then
 		say "Your owner secret (save it now in your password manager; it is not shown again)"
 		printf '    %s\n' "$NEW_SECRET"
 		info "You type it on the server's sign-in page when Claude connects. Later: grep '^OWNER_SECRET=' .env"
+		NEW_SECRET=""
+	elif [[ -n $NEW_SECRET ]]; then
+		say "A new owner secret is in .env (not printed: the output is not a terminal)"
+		info "Read it on this machine with: grep '^OWNER_SECRET=' .env"
+		info "You type it on the server's sign-in page when Claude connects."
 		NEW_SECRET=""
 	else
 		info "The owner secret is unchanged: grep '^OWNER_SECRET=' .env"

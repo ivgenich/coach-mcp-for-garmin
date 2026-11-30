@@ -847,6 +847,42 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     x 100 yd threshold) and G16 in weeks 19 and 25 (8 and 9 x 50 m intervals for 7 and 8 x 100 m threshold);
     their week volumes and the other goldens do not change.
 
+### Security
+
+- `scripts/setup.sh` shows a new owner secret only when its output is a terminal. With the output in a
+  file or a pipe (`SETUP_NONINTERACTIVE=1` in a provisioning script or CI, whose log others may read) it
+  printed the secret, which is the whole sign-in; it now says the secret is in `.env` and how to read it
+  there, as `scripts/deploy.sh` already did for its token.
+- The Docker HTTPS edge (`config/edge.Caddyfile`) has an error route, as the image's Caddyfile does. While
+  the app container was down (a restart, an upgrade, a recreate after a rotation) each request's `502` was
+  logged at ERROR with the whole request: the URI with its query string (the `/consent` request id, the
+  `/authorize` state) and every request header but the four Caddy redacts. It now logs none of that, and
+  its answers carry no `Server` or `Via` banner. `scripts/ci-compose.sh` checks it with the app stopped.
+- HSTS: with an https `PUBLIC_URL` the sign-in page, where the owner secret is typed, sends
+  `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge sends it on every answer (no
+  `includeSubDomains`, no `preload`). Nothing sent it before, so after a plain-http visit to the host name
+  someone on the browser's network path could keep it on http and serve a copy of the page. A local run on
+  `http://127.0.0.1` is unchanged.
+- `MCP_BEARER_TOKEN` needs at least 10 different characters, and the server logs a bearer token `/mcp`
+  refuses, once per caller address (`mcp: refused a bearer token from <address>`, never the token, at most
+  50 addresses per process). The static token skips the sign-in page, yet a hand-picked one such as 32
+  times the same letter was accepted (the owner secret already needed 12 different characters), and
+  guesses at it got a silent `401`. Every generated token (`openssl rand -hex 32`, `deploy.sh
+  --rotate-token`) passes; a too-simple one now stops the server at startup with the A8 line.
+- A trailing slash on a sign-in path (`/consent/?req=...`, `/authorize/?...`, `POST /token/`, `/register/`,
+  `/revoke/`) answered `307` to the internal `http://127.0.0.1:8000/...`, query string kept: Starlette builds
+  that redirect from the Host Caddy presents, so a mangled link sent the browser (or a client that follows a
+  307 with its body) off HTTPS to its own loopback. Such paths now answer `404`; `/mcp/` still works through
+  Caddy.
+- The Docker HTTPS edge container drops every Linux capability but `NET_BIND_SERVICE` (`cap_drop: [ALL]`,
+  `cap_add: [NET_BIND_SERVICE]`): the official Caddy image runs as root, and this internet-facing container
+  had Docker's default set. It still binds 80 and 443 and writes its certificate volume.
+  `scripts/ci-checks.py compose` and `scripts/ci-compose.sh` check it.
+- The upstream garmin_mcp archive is pinned by its SHA-256 too (`ARG GARMIN_MCP_SHA256`, a `#sha256=` fragment
+  pip checks), not only by the commit in its URL: it was the one unhashed download of the build, and the code
+  with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the
+  same checked bytes. If GitHub ever serves other bytes for that archive, the build stops instead.
+
 ## [1.1.3] - 2026-11-29
 
 Docker gets a second HTTPS choice: a domain pointed at your own server, with Caddy getting a free
