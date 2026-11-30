@@ -3945,6 +3945,11 @@ def _day_ok_for(s: Session, day: dt.date, w: Week, weeks: Sequence[Week], ctx: C
     if ctx.event_hard(day) and (day == ctx.inputs.race_date or ctx.b_race_on(day)):
         return ("race_day", day.isoformat(), "no other run on a race day")
     if ctx.fixed_run(day):
+        # a plan of several sports hands its own brick runs to the run planner as fixed sessions (own=True):
+        # they are the plan's, not the calendar's (owner's second live test)
+        if all(f.own for f in ctx.fixed.get(day, ()) if f.sport == "run"):
+            return ("one_run_per_day", day.isoformat(),
+                    "the plan already has a run that day (the brick run after the long ride)")
         return ("one_run_per_day", day.isoformat(), "a run is already on the calendar")
     if any(o is not s and o not in ignore and o.is_run for _, o in _on(weeks, day)):
         return ("one_run_per_day", day.isoformat(), "the plan already has a run that day")

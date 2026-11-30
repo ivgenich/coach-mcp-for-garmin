@@ -1273,6 +1273,11 @@ triathlon or a run plan with swims refused an edit naming the race only by its d
 | `cap_week_km` | `week_start`, `km` | lowers a week's km (never raises it) |
 | `long_run_day` | `week_start`, `weekday` | moves that week's long run to another day |
 
+A move onto a day that already holds a run is refused `one_run_per_day`: "a run is already on the calendar" for
+a Garmin calendar run, "the plan already has a run that day" for one of the plan's own, and in a plan of several
+sports "the plan already has a run that day (the brick run after the long ride)" for its brick run (before the
+owner's second live test a brick run read as a calendar run).
+
 ## Tracking
 
 With `PLAN_TRACKING=on` the server follows one plan: your active plan (one per account). A draft is never

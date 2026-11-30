@@ -6,6 +6,7 @@ import datetime as dt
 import unittest
 
 import plan_engine as pe
+import plan_multi as pm
 from test_plan_engine import TODAY, _snap
 
 D = dt.date
@@ -52,6 +53,44 @@ class ThresholdAnchorWarningNeedsAThresholdSession(unittest.TestCase):
         bands = {st.band for w in plan["_check"]["weeks"] for s in w.sessions for st in pe._leaves(s.steps)}
         self.assertIn("threshold", bands)
         self.assertIn("threshold_anchor_conflict", [w["id"] for w in plan["warnings"]])
+
+
+
+RUN_KM = [40, 42, 38, 44, 40, 43, 41, 42]
+BIKE_H = [4, 4.5, 4, 5, 4, 4.5, 4, 4.5]
+
+
+def _tri(preset, race, snap, **kw):
+    return pe.build_plan(pe.PlanInputs(race_date=race, sport="tri", race_distance=preset, tri_preset=preset, **kw),
+                         snap, what_if_runs=False)
+
+
+class BrickRunRefusalNamesThePlan(unittest.TestCase):
+    """N4: a long_run_day edit onto a brick day of a 70.3 was refused one_run_per_day with the calendar's words, "a
+    run is already on the calendar", while the run there is the plan's own brick run."""
+
+    SNAP = pm.sample_snapshot(TODAY, RUN_KM, BIKE_H, [4000] * 8)
+
+    def test_the_refusal_says_it_is_the_brick_run(self):
+        race = D(2028, 6, 4)
+        plan = pe.plan_answer(_tri("70.3", race, self.SNAP))
+        brick = next(s for w in plan["weeks"] if w["kind"] == "normal" for s in w["sessions"]
+                     if s["key"].endswith("-brick"))
+        day = D.fromisoformat(brick["date"])
+        start = day - dt.timedelta(days=day.weekday())
+        edit = pe.Override("long_run_day", week_start=start, weekday=day.weekday())
+        refused = _tri("70.3", race, self.SNAP, overrides=(edit,))["overrides"]["refused"]
+        self.assertEqual([(r["rule"], r["value"], r["limit"]) for r in refused],
+                         [("one_run_per_day", brick["date"],
+                           "the plan already has a run that day (the brick run after the long ride)")])
+
+    def test_a_calendar_run_keeps_the_calendar_words(self):
+        snap = _snap(TODAY, RUN_KM, 16.0, lt=3.6, fixed=(pe.FixedSession(D(2028, 1, 8)),))   # a Saturday
+        edit = pe.Override("long_run_day", week_start=D(2028, 1, 3), weekday=5)
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 19), race_distance="half", overrides=(edit,)),
+                             snap, what_if_runs=False)
+        self.assertEqual([(r["rule"], r["limit"]) for r in plan["overrides"]["refused"]],
+                         [("one_run_per_day", "a run is already on the calendar")])
 
 
 if __name__ == "__main__":

@@ -746,6 +746,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - `threshold_anchor_conflict` warned that the threshold band was narrowed in a plan with no threshold session
     (a 5K with `quality_per_week` 0). It is now left out when no planned run has a step in that band, in a plan
     of runs and in the runs of a plan of several sports. No golden plan changes.
+  - A run moved onto a brick day of a triathlon (`long_run_day` onto the long ride's day) was refused
+    `one_run_per_day` with "a run is already on the calendar", although the run there is the plan's own brick
+    run and the calendar has none. It now says "the plan already has a run that day (the brick run after the
+    long ride)"; a Garmin calendar run keeps the calendar's words. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
