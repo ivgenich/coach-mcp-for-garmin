@@ -713,6 +713,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     while a rest day remains (`run_days` `mon,wed,sat` with swims: Friday rest, swims on their four default
     days), or when the swims would otherwise have no day; else the rest days `run_days` implies stand and the
     swims take their default days outside them. Given `swim_days` are never rest days. No golden plan changes.
+  - Two texts: `goal_beyond_feasible` for a goal out of reach named two accepted paces in one sentence ("faster
+    than the 3:56/km feasibility accepts ... use the corrected goal 0:21:00 (4:12/km)"); it now names the
+    corrected goal's only ("goal pace 3:24/km is out of reach (a goal check fails): 5K race-pace steps use the
+    corrected goal 0:21:00 (4:12/km)"). `overrides_not_carried` said "2 of the 3 edits ... no longer fits ...
+    and are not"; it now agrees in number. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

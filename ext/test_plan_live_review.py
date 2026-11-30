@@ -144,5 +144,32 @@ class DefaultSwimDaysKeepTheRestDaysRunDaysImply(unittest.TestCase):
         self.assertEqual((i.rest_days, i.swim_days), ((), (1, 3, 5, 6)))
 
 
+class TextNits(unittest.TestCase):
+    """V1 text nits: goal_beyond_feasible named two accepted paces in one sentence for a goal out of reach, and
+    overrides_not_carried said "2 of the 3 edits ... no longer fits ... and are not"."""
+
+    def test_an_out_of_reach_goal_names_one_pace(self):
+        from test_plan_engine import _snap
+        snap = _snap(TODAY, (40, 42, 38, 44, 41, 43, 40, 44), 14.0, lt=4.2, predictions=(("5k", 20 * 60 + 15),))
+        plan = pe.build_plan(pe.PlanInputs(race_date=D(2028, 2, 13), race_distance="5k", goal_time_s=17 * 60),
+                             snap, what_if_runs=False)
+        self.assertEqual(plan["feasibility"]["corrected_goal"], "0:21:00")
+        text = next(w["detail"] for w in plan["warnings"] if w["id"] == "goal_beyond_feasible")
+        self.assertEqual(text, "goal pace 3:24/km is out of reach (a goal check fails): 5K race-pace steps use the "
+                               "corrected goal 0:21:00 (4:12/km)")
+
+    def test_overrides_not_carried_agrees_in_number(self):
+        carried = [{"kind": "rest", "date": "2028-01-0%d" % d} for d in (3, 4, 5)]
+
+        def said(lost):
+            answer = {"overrides": {"refused": [{"edit": e, "rule": "x"} for e in lost]}, "warnings": []}
+            pt._carried_answer(answer, carried, [])
+            return next(w["detail"] for w in answer["warnings"] if w["id"] == "overrides_not_carried")
+        self.assertIn("2 of the 3 edits of the stored version no longer fit the rebuilt plan and are not",
+                      said(carried[:2]))
+        self.assertIn("1 of the 3 edits of the stored version no longer fits the rebuilt plan and is not",
+                      said(carried[:1]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1108,8 +1108,11 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      goal, or with a goal out of reach (it fails `goal_vs_threshold` or `goal_unrealistic`, verdict
      `unrealistic`): the pace of feasibility's `corrected_goal_s` (Garmin's prediction, or the 0.93 x LT time
      when that is slower), never sped up to the sanity band (`mp_below_band` says so instead); an
-     out-of-reach goal warns `goal_beyond_feasible` with that pace (`5K race-pace steps use the corrected goal
-     0:21:00 (4:12/km)`). Before the owner's live test of 1.2.0 an out-of-reach goal was clamped to the band's
+     out-of-reach goal warns `goal_beyond_feasible` with that pace and no other (`goal pace 3:24/km is out of
+     reach (a goal check fails): 5K race-pace steps use the corrected goal 0:21:00 (4:12/km)`; before the
+     verifiers' review it also named the threshold check's faster accepted pace). The answer's
+     `race.marathon_pace` keeps its v3 name for every distance, with `race_pace` beside it outside the marathon
+     and the half. Before the owner's live test of 1.2.0 an out-of-reach goal was clamped to the band's
      top: a fictional 5K goal of 0:17:00 against a corrected 0:21:00 raced at 110% of LT, neither pace, and
      the warning said "MP sessions keep the goal pace". Without a goal the warnings name where that pace
      comes from ("Garmin's prediction 3:45:00", or "0.93 x the lactate threshold speed (3:52:00)"); until the

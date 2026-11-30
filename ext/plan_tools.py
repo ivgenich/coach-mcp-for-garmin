@@ -1291,7 +1291,8 @@ def _carried_answer(answer: Dict[str, Any], carried: Sequence[Mapping[str, Any]]
                                                if re.match(r"^\d{8}-", str(r["edit"].get("key") or ""))})
         answer.setdefault("warnings", []).append({
             "id": "overrides_not_carried", "dates": days,
-            "detail": f"{len(lost)} of the {len(carried)} edits of the stored version {CARRIED_REASON} and "
+            "detail": f"{len(lost)} of the {len(carried)} edits of the stored version "
+                      f"{CARRIED_REASON if len(lost) == 1 else CARRIED_REASON.replace('fits', 'fit', 1)} and "
                       f"{'is' if len(lost) == 1 else 'are'} not in this version (overrides.refused, carried: "
                       f"each with the rule it now breaks); the others are kept"})
     if dropped:

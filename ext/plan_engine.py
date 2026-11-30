@@ -2500,14 +2500,15 @@ def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
                                    f"speed: below {round(lo * 100)}%, but no faster than feasibility accepts "
                                    f"({what})"})
     if goal and accept is not None and dist / goal > accept + 1e-9:
-        detail = (f"goal pace {pace_text(dist / goal)}/km is faster than the {pace_text(accept)}/km "
-                  f"feasibility accepts")
         if out_of_reach and corrected:
-            detail += (f" and out of reach (a goal check fails): {sessions} use the corrected goal {hms(corrected)} "
-                       f"({pace_text(mp)}/km)")
+            # 1.2.0 final review: one accepted pace, the corrected goal's (the threshold check's own pace, faster
+            # than it when Garmin's prediction is slower, read as a second accepted pace in the same sentence)
+            detail = (f"goal pace {pace_text(dist / goal)}/km is out of reach (a goal check fails): {sessions} use "
+                      f"the corrected goal {hms(corrected)} ({pace_text(mp)}/km)")
         else:
-            detail += ((f" (corrected goal {hms(corrected)})" if corrected else "")
-                       + f"; {sessions} keep the goal pace")
+            detail = (f"goal pace {pace_text(dist / goal)}/km is faster than the {pace_text(accept)}/km "
+                      f"feasibility accepts" + (f" (corrected goal {hms(corrected)})" if corrected else "")
+                      + f"; {sessions} keep the goal pace")
         warnings.append({"id": "goal_beyond_feasible", "dates": [], "detail": detail})
     return MetersPerSecond(mp)
 
