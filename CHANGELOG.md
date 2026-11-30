@@ -859,8 +859,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   `/authorize` state) and every request header but the four Caddy redacts. It now logs none of that, and
   its answers carry no `Server` or `Via` banner. `scripts/ci-compose.sh` checks it with the app stopped.
 - HSTS: with an https `PUBLIC_URL` the sign-in page, where the owner secret is typed, sends
-  `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge sends it on every answer (no
-  `includeSubDomains`, no `preload`). Nothing sent it before, so after a plain-http visit to the host name
+  `Strict-Transport-Security: max-age=31536000` (its rate-limit `429` too, which without the Docker edge,
+  on Railway or behind a tunnel, nothing else gave it), and the Docker HTTPS edge sends it on every answer
+  (no `includeSubDomains`, no `preload`). Nothing sent it before, so after a plain-http visit to the host name
   someone on the browser's network path could keep it on http and serve a copy of the page. A local run on
   `http://127.0.0.1` is unchanged.
 - `MCP_BEARER_TOKEN` needs at least 10 different characters, and the server logs a bearer token `/mcp`

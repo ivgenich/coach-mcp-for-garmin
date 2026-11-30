@@ -95,8 +95,8 @@ Details a report may depend on:
   the token: at most 50 addresses an hour one by one, then one line an hour with the count of the
   rest (`mcp: refused bearer tokens from N more addresses ...`), so new addresses show again the
   next hour and a flood cannot fill the log.
-- **HSTS.** With an https `PUBLIC_URL` the sign-in page (`/consent`, its pages and redirects)
-  sends `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge
+- **HSTS.** With an https `PUBLIC_URL` the sign-in page (`/consent`, its pages, redirects and
+  its rate-limit answer, `429`) sends `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge
   (`config/edge.Caddyfile`) sends it on every answer; no `includeSubDomains`, no `preload`. A
   loopback http `PUBLIC_URL` gets none. On Railway or behind a Cloudflare Tunnel, HTTPS ends at
   the host's edge, outside this repository; HSTS on the other paths there is that edge's setting.

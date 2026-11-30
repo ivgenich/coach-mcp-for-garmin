@@ -219,15 +219,22 @@ class SignInRateLimit:
     one past that. Before any rule, a method in NOT_ALLOWED gets 405 and is
     counted nowhere. Only "http" scopes are checked; websocket and lifespan
     scopes pass through.
+
+    hsts_paths: a 429 on these paths carries Strict-Transport-Security
+    (HSTS_VALUE), as the answers of the endpoint behind it do. launch.py
+    passes the consent page's path when PUBLIC_URL is https (security review
+    N-8: without the Docker edge, Railway or a tunnel, nothing else adds it).
     """
 
     def __init__(self, app, rules: Sequence[Rule] = DEFAULT_RULES,
-                 clock: Callable[[], float] = time.monotonic, max_keys: int = 4096) -> None:
+                 clock: Callable[[], float] = time.monotonic, max_keys: int = 4096,
+                 hsts_paths: Sequence[str] = ()) -> None:
         if max_keys < 1:
             raise ValueError("max_keys must be at least 1")
         self.app = app
         self.clock = clock
         self.max_keys = max_keys
+        self.hsts_paths = frozenset(hsts_paths)
         self._rules: List[_RuleState] = [_RuleState(rule) for rule in rules]
 
     def _matching(self, scope):
@@ -269,7 +276,7 @@ class SignInRateLimit:
             kinds = sorted({"per-ip" if states[i].rule.per_ip else "total" for i in retry})
             log.warning("rate limit: %s %s (%s) from %s, retry in %ds",
                         scope.get("method"), scope.get("path"), "+".join(kinds), ip, seconds)
-            await _too_many(send, seconds)
+            await _too_many(send, seconds, hsts=scope.get("path") in self.hsts_paths)
             return
 
         for _, bucket in checked:
@@ -277,20 +284,27 @@ class SignInRateLimit:
         await self.app(scope, receive, send)
 
 
-async def _too_many(send, seconds):
+# The consent page's HSTS (owner_auth.HSTS_VALUE, kept equal by a test): one year, no includeSubDomains, no preload.
+HSTS_VALUE = "max-age=31536000"
+
+
+async def _too_many(send, seconds, hsts=False):
     body = json.dumps({
         "error": "too_many_requests",
         "error_description": f"Too many sign-in requests. Try again in {seconds} seconds.",
     }, separators=(",", ":")).encode("ascii")
+    headers = [
+        (b"content-type", b"application/json"),
+        (b"retry-after", str(seconds).encode("ascii")),
+        (b"cache-control", b"no-store"),
+        (b"content-length", str(len(body)).encode("ascii")),
+    ]
+    if hsts:
+        headers.append((b"strict-transport-security", HSTS_VALUE.encode("ascii")))
     await send({
         "type": "http.response.start",
         "status": 429,
-        "headers": [
-            (b"content-type", b"application/json"),
-            (b"retry-after", str(seconds).encode("ascii")),
-            (b"cache-control", b"no-store"),
-            (b"content-length", str(len(body)).encode("ascii")),
-        ],
+        "headers": headers,
     })
     await send({"type": "http.response.body", "body": body})
 

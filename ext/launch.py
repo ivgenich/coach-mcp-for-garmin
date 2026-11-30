@@ -1434,7 +1434,11 @@ def main(argv=None):
         overrides.update(auth=_AUTH.settings, auth_server_provider=_AUTH.provider)
         # Outermost first: the rate limit sees every request before anything else;
         # then the log line for a bearer token /mcp refuses.
-        middleware = (auth_http.SignInRateLimit, auth_http.BearerRefusalLog, *owner_auth.asgi_middleware(_AUTH))
+        # A 429 on the consent page carries its HSTS too (security review N-8): without the Docker edge
+        # (Railway, a tunnel) nothing else adds it.
+        limit = ((auth_http.SignInRateLimit, {"hsts_paths": (auth_config.CONSENT_PATH,)})
+                 if config.public_url.startswith("https://") else auth_http.SignInRateLimit)
+        middleware = (limit, auth_http.BearerRefusalLog, *owner_auth.asgi_middleware(_AUTH))
         log.info("sign-in: on, issuer %s, static bearer %s", config.public_url, "on" if config.static_bearer else "off")
     mcp2_compat.set_asgi_middleware(*middleware)
     mcp2_compat.set_server_overrides(**overrides)

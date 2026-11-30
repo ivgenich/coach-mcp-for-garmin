@@ -230,6 +230,21 @@ class Answer429(Case):
             "error_description": "Too many sign-in requests. Try again in 500 seconds.",
         })
 
+    def test_hsts_only_on_the_paths_given(self):
+        # N-8: without the Docker edge (Railway, a tunnel) a 429 on /consent had no HSTS, though every answer of the
+        # consent endpoint has it with an https PUBLIC_URL; launch.py passes hsts_paths then.
+        mw = SignInRateLimit(self.app, clock=self.clock, hsts_paths=("/consent",))
+        self.statuses(mw, 20)
+        status, headers, _ = self.send(mw, http_scope())
+        self.assertEqual((status, headers.get("strict-transport-security")), (429, "max-age=31536000"))
+        self.statuses(mw, 30, method="GET", path="/authorize")
+        status, headers, _ = self.send(mw, http_scope(method="GET", path="/authorize"))
+        self.assertEqual((status, headers.get("strict-transport-security")), (429, None))
+        plain = self.middleware()                             # the default: none (a loopback http PUBLIC_URL)
+        self.statuses(plain, 20)
+        status, headers, _ = self.send(plain, http_scope())
+        self.assertEqual((status, headers.get("strict-transport-security")), (429, None))
+
     def test_retry_after_is_at_least_one_second(self):
         mw = self.middleware()
         self.statuses(mw, 20)
