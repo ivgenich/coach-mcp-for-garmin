@@ -79,6 +79,9 @@ FULL_ALLOWED = {
     # stdlib leg runs it.
     ("ext", "test_daily_status.EndToEnd.test_without_upstream_workouts_are_unstructured_guesses",
      "covers the plain-python path"),
+    # Linux runners have case-sensitive disks; macOS (the default APFS) runs it.
+    ("ext", "test_deploy_script.DeployScriptUploadsTheCommit.test_a_folder_reached_by_another_case_of_its_name_deploys",
+     "needs a case-insensitive disk for the temporary folder"),
 }
 
 # An optional feature's skip, by its reason: (the variable that requires the feature, reason pattern).
