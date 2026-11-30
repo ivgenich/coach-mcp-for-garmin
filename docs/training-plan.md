@@ -1214,7 +1214,12 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    (Q2 dropped, long run moved, Q1 as strides, long run dropped) warns with its dates (`q1_dropped` instead
    of `q1_to_strides` when no strides run took Q1's place: no free run day, rule 11, a week too small, or
    the ACWR cap dropped it); a
-   long run off its long-run day for any reason (a blocked day, a B window, hard days) warns `long_moved`. The long run tries
+   long run off its long-run day for any reason (a blocked day, a B window, hard days) warns `long_moved`, with
+   the reason ("the long run moved off its day: 2027-01-10 is blocked", "... is in a B race's window", "... is
+   not open for a run", else "the long run moved one day to keep hard days apart"); a week whose long run an
+   applied edit removed (a `rest` on the day it moved to) no longer warns it. Before the re-review of the
+   owner's second live test every `long_moved` said "to keep hard days apart", and the warning stayed after
+   such an edit. The long run tries
    its day, the day before, then the day after. A long-run day that is a rest day or not a run day (runs
    Monday to Friday, the long run left on Sunday) moves the long runs to the run day nearest to it in the
    week (the later of two equally near: Friday), with one warning, `long_run_day_not_a_run_day`; that week's

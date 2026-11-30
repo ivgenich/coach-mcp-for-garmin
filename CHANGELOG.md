@@ -738,8 +738,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     was over it). The removed session now becomes an easy run of its km on its own day (at most the easy cap
     and a long run rule 7 holds; a strides run in the race week, as before), and a blocked date's share no
     longer warns `volume_capped`. In a week with no other easy run and no blocked date, that easy run also takes
-    the week's leftover km, as the easy run on a free day did before, so the week keeps its target. G1-G16 are
-    unchanged.
+    the week's leftover km, as the easy run on a free day did before, so the week keeps its target.
+    `long_moved` gives the real reason ("the long run moved off its day: 2027-01-10 is blocked", a B window or
+    a day not open for a run; "to keep hard days apart" only for the spacing), and a week whose long run an
+    applied edit removed (a `rest` on the day it moved to) no longer warns it. G1-G16 are unchanged.
   - `goal_beyond_feasible` for an ambitious goal put the prediction check's limit pace beside the corrected goal
     (Garmin's prediction rounded up) as one clause, "faster than the 4:51/km feasibility accepts (corrected goal
     0:50:00)" in a fictional 10K, two different numbers. It now names one pace with its time and says what it

@@ -55,6 +55,8 @@ From the owner's second live test of 1.2.0 (2026-11-30):
     its km (a blocked long-run day): about half the week's target.
 17. The fix for 16 kept that easy run at its own km and capped it at every week's long run, so a week with no
     other easy run lost its leftover (which the easy run on a free day used to take) without a warning.
+    long_moved (16's week) gave "to keep hard days apart" as the reason for a long run that left its blocked day,
+    and stayed after a rest edit removed that long run.
 """
 
 from __future__ import annotations
@@ -892,6 +894,21 @@ class EasyShareDropKeepsTheDay(unittest.TestCase):
         plan = self._plan()
         capped = [x["dates"] for x in plan["warnings"] if x["id"] == "volume_capped"]
         self.assertNotIn(["2027-01-04"], capped)
+
+    def test_long_moved_names_the_blocked_day_and_goes_with_the_long_run(self):
+        # re-review of F1: long_moved said "to keep hard days apart" of a long run that moved off its blocked
+        # Sunday, and still said it after a rest edit had removed that long run
+        plan = self._plan()
+        moved = [x for x in plan["warnings"] if x["id"] == "long_moved" and x["dates"][0] == "2027-01-04"]
+        self.assertEqual([x["detail"] for x in moved], ["the long run moved off its day: 2027-01-10 is blocked"])
+        inp = dataclasses.replace(plan["_check"]["ctx"].inputs, overrides=(pe.Override(kind="rest",
+                                                                                       date=D(2027, 1, 9)),))
+        edited = pe.build_plan(inp, self.SNAP, what_if_runs=False)
+        self.assertEqual(edited["overrides"]["applied"], [{"kind": "rest", "date": "2027-01-09"}])
+        week = _week_of(pe.plan_answer(edited), D(2027, 1, 7))
+        self.assertNotIn("long", [s["role"] for s in week["sessions"]])
+        self.assertFalse([x for x in edited["warnings"] if x["id"] == "long_moved"
+                          and x["dates"][0] == "2027-01-04"])
 
 
 # --- 17. the easy run a removed quality session becomes takes the week's leftover --------------------------------------

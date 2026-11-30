@@ -1875,7 +1875,8 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
         if why:
             for part in _why_parts(why):
                 ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
-                                     "detail": _FALLBACK_TEXT[part]})
+                                     "detail": _long_moved_text(pref, ctx) if part == "long_moved"
+                                     else _FALLBACK_TEXT[part]})
         if "q1_to_strides" in why or (len(qs) < len(hard_q) and not qs):
             soft_q = ["strides"] + soft_q
         # strides: on any free run day left
@@ -1887,6 +1888,19 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
                 placed.append((q, spot))
         return long_day, placed
     return None, []
+
+
+def _long_moved_text(pref: dt.date, ctx: Context) -> str:
+    """long_moved's reason: the long-run day blocked, closed to a run (a rest day, the calendar's run, a B race)
+    or in a B race's window; else the hard-day spacing (re-review of the owner's second live test: a long run that
+    left its blocked Sunday said "to keep hard days apart")."""
+    if pref in ctx.inputs.blocked_dates:
+        return f"the long run moved off its day: {pref.isoformat()} is blocked"
+    if not ctx.open_day(pref):
+        return f"the long run moved off its day: {pref.isoformat()} is not open for a run"
+    if ctx.window_factor(pref) is not None:
+        return f"the long run moved off its day: {pref.isoformat()} is in a B race's window"
+    return _FALLBACK_TEXT["long_moved"]
 
 
 _FALLBACK_TEXT = {
@@ -4074,6 +4088,12 @@ def apply_overrides(weeks: List[Week], ctx: Context, relaxed: bool = True
     if base is not None and reduced:
         ctx.warnings.extend(relaxed_warnings(reduced, weeks, base, relaxed_set(weeks, ctx),
                                              float(ctx.rules["easy_share_min"])))
+    if applied:
+        # re-review of the owner's second live test: a week whose long run an edit removed no longer says where
+        # that long run moved (long_moved stayed after a rest on the day it had moved to)
+        bare = {w.start.isoformat() for w in weeks if not any(s.role == "long" for s in w.sessions)}
+        ctx.warnings[:] = [x for x in ctx.warnings if not (x["id"] == "long_moved" and x["dates"][:1]
+                                                            and x["dates"][0] in bare)]
     return applied, refused
 
 
