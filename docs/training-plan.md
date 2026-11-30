@@ -243,7 +243,9 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   the leg) yields too, down to what the race's bike leg needs (its estimated duration, at most the preset's longest ride), so it never
   falls under that (`long_ride_shortened` "it gives way so one 45-minute easy ride fits beside it"); one the leg
   still needs is kept, and `volume_capped` says so ("the long ride (215 min, kept: an easy ride beside it would
-  take it under the 360 min the race's bike leg needs)"). Before the owner's second live test a custom-leg
+  take it under the 360 min the race's bike leg needs)"); a long ride already under that need is held by the
+  longest recent ride, and says that ("the long ride (60 min, kept: your longest ride of the last 8 weeks (60
+  min), under the 200 min the race's bike leg needs)"). Before the owner's second live test a custom-leg
   triathlon with `bike_quality` 0 rode its one long ride every normal week, well under its target. A week with a
   quality ride keeps a long ride that built up to the floor (a 70.3's build would otherwise dip from it in the
   odd week whose leftover just reaches the 10%).

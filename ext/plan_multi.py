@@ -655,12 +655,17 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
     longs = [pb.ride_seconds(s) for s in rides if s.role == "long"]
     quality = [pb.ride_seconds(s) for s in rides if s.role in pb.QUALITY_ROLES]
     kept = ""
+    need = tri_leg_need_s(bp)
     if longs and bp.tri_need_s is not None and not quality and max(longs) >= pb.floor_s(bp.longest) - EPS_S \
-            and max(longs) - (float(br["easy_min_s"]) - left) < tri_leg_need_s(bp) - EPS_S:
+            and max(longs) - (float(br["easy_min_s"]) - left) < need - EPS_S:
         # owner's second live test (N2): a long ride at the longest recent ride that does not give way to an easy
-        # ride, as the race's bike leg needs it (_event_long_yields)
-        kept = (f", kept: an easy ride beside it would take it under the {pb.minutes(tri_leg_need_s(bp))} min the "
-                f"race's bike leg needs")
+        # ride, as the race's bike leg needs it (_event_long_yields); one already under that need is held by the
+        # longest recent ride (_event_long_yields' floor, min(need, longest)), and says so (re-review of N2: "an
+        # easy ride beside it would take it under the 200 min" of a 60-minute ride)
+        kept = (f", kept: an easy ride beside it would take it under the {pb.minutes(need)} min the race's bike leg "
+                f"needs" if max(longs) >= need - EPS_S else
+                f", kept: your longest ride of the last {pb.RULES['history_weeks']} weeks "
+                f"({pb.minutes(bp.longest)} min), under the {pb.minutes(need)} min the race's bike leg needs")
     held = (f"the long ride ({pb.minutes(max(longs))} min{kept})" if longs else "no long ride") + (
         f" and {len(quality)} quality ride{'s' if len(quality) > 1 else ''} ({pb.minutes(sum(quality))} min)"
         if quality else "")

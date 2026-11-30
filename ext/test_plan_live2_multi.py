@@ -269,6 +269,24 @@ class FloorHeldLongRideGivesWay(unittest.TestCase):
         said = next(x for x in plan["warnings"] if x["id"] == "long_ride_shortened")
         self.assertIn("it gives way so one 45-minute easy ride fits beside it", said["detail"])
 
+    def test_a_long_ride_under_the_need_names_the_floor(self):
+        # re-review of N2: a long ride already under the leg's need is held by the longest recent ride, not by the
+        # need ("kept: an easy ride beside it would take it under the 200 min" of a 60-minute ride)
+        plan = RideCapNeverCostsTheRides()._plan()
+        bp = plan["_check"]["multi"].planners["bike"].bp
+        need = pm.pb.minutes(pm.tri_leg_need_s(bp))
+        texts = [x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and "the rides stop" in x["detail"]]
+        self.assertTrue(texts)
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        for x in plan["warnings"]:
+            if x["id"] != "volume_capped" or "the rides stop" not in x["detail"]:
+                continue
+            long_min = weeks[x["dates"][0]]["sports"]["bike"]["long"]
+            if long_min is not None and long_min < need:
+                self.assertNotIn("an easy ride beside it would take it under", x["detail"])
+                self.assertIn(f"kept: your longest ride of the last 8 weeks ({pm.pb.minutes(bp.longest)} min), under "
+                              f"the {need} min the race's bike leg needs", x["detail"])
+
     def test_a_long_ride_the_leg_needs_is_kept_and_said(self):
         plan = _tri("full", D(2028, 7, 2), dataclasses.replace(self.SNAP, bike_week_s=(3.8 * 3600,) * 8),
                     bike_quality=0)
