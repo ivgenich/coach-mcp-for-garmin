@@ -36,7 +36,7 @@
   },
   "assumptions": [],
   "b_races": [],
-  "content_hash": "aaf0b882f6e348d5638cb07ffcc960705426721fc29ffe352cf9d73040d49fb6",
+  "content_hash": "3a3b6f48dc654cd18c048a645b3e568866b43c6085e07ab52bd20f28bb07c762",
   "feasibility": {
    "checks": [
     {
@@ -1223,15 +1223,15 @@
       "key": "20280105-swim",
       "km": 1.5,
       "m": 1463,
-      "minutes": 31,
+      "minutes": 34,
       "pace": null,
       "pace_100m": null,
       "pool": {
        "length": 25.0,
        "unit": "yd"
       },
-      "role": "threshold",
-      "rpe": "7",
+      "role": "intervals",
+      "rpe": "8",
       "sport": "swim",
       "steps": [
        {
@@ -1240,24 +1240,24 @@
         "type": "warmup"
        },
        {
-        "distance_m": 91.44,
-        "distance_yd": 100,
+        "distance_m": 548.64,
+        "distance_yd": 600,
         "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 91.44,
-          "distance_yd": 100,
-          "target": "threshold",
+          "distance_m": 45.72,
+          "distance_yd": 50,
+          "target": "intervals",
           "type": "interval"
          },
          {
-          "time_s": 10,
+          "time_s": 20,
           "type": "rest"
          }
         ],
-        "times": 11,
+        "times": 12,
         "type": "repeat"
        },
        {
@@ -1266,7 +1266,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 yd warm-up, 100 yd easy, 11 x (100 yd threshold, 10 s rest), 200 yd cool-down",
+      "structure": "200 yd warm-up, 600 yd easy, 12 x (50 yd intervals, 20 s rest), 200 yd cool-down",
       "weekday": "wed"
      },
      {

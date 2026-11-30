@@ -612,15 +612,29 @@ def planned_long_day(w: pe.Week, ctx: pe.Context, hard: Optional[Set[dt.date]] =
 
 def quality_kinds(weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
     """Each week's quality kinds (SWIM_RULES quality_mix, as the run's assign_quality)."""
-    for w, q in zip(weeks, kinds_by_week(weeks, ctx.rules, ctx.inputs.swim_quality)):
+    layout = ctx.layout
+    turns = getattr(layout, "week_quality", None)
+
+    def slots(w: pe.Week) -> int:   # the week layout's quality swims (a plan of one sport: 1)
+        return int(turns.get(w.start, {}).get(SPORT, 1)) if isinstance(turns, Mapping) else 1
+
+    for w, q in zip(weeks, kinds_by_week(weeks, ctx.rules, ctx.inputs.swim_quality, slots)):
         w.quality = q
 
 
-def kinds_by_week(weeks: Sequence[pe.Week], rules: Mapping[str, Any], swim_quality: int) -> List[Tuple[str, ...]]:
+def kinds_by_week(weeks: Sequence[pe.Week], rules: Mapping[str, Any], swim_quality: int,
+                  slots: Optional[Callable[[pe.Week], int]] = None) -> List[Tuple[str, ...]]:
     """quality_kinds' kinds per week, in order, without setting them (plan_multi reads which weeks' quality swim
-    is a technique swim only)."""
+    is a technique swim only).
+
+    One quality swim a week (swim_quality 1, a triathlon's default): a normal build or peak week takes the phase's
+    threshold and interval kinds in turn, as a plan of several sports rotates its one quality run (owner's second
+    live test N6: every build and peak week of a triathlon swam the same threshold set). The turn moves on only in
+    a week whose layout holds a quality swim (`slots`, default 1), so a swim that takes turns with the run week by
+    week still rotates. Base weeks keep technique; deloads, taper and race week their first kind."""
     mix = swim_rules(rules)["quality_mix"]
     seen = {"base": 0, "build": 0, "peak": 0}
+    turn = 0
     out: List[Tuple[str, ...]] = []
     for w in weeks:
         q: Tuple[str, ...] = ()
@@ -628,6 +642,10 @@ def kinds_by_week(weeks: Sequence[pe.Week], rules: Mapping[str, Any], swim_quali
             entries = mix[w.phase]
             q = tuple(entries[seen[w.phase] % len(entries)])
             seen[w.phase] += 1
+            kinds = list(dict.fromkeys(k for group in entries for k in group if k in QUALITY_SWIMS))
+            if swim_quality == 1 and w.phase != "base" and w.kind == "normal" and len(kinds) > 1:
+                q = (kinds[turn % len(kinds)],)
+                turn += int((slots(w) if slots is not None else 1) > 0)
         elif w.kind in ("taper", "race"):
             q = tuple(mix[w.kind][0])
         if w.kind == "deload":
@@ -708,6 +726,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     quality = list(w.quality)
     for c in carried:   # a rebuild in the week: a kind swum already (up to today) is not planned again
         done = next((q for q in quality if c.role in (q, q[:-len("_short")] if q.endswith("_short") else q)), None)
+        if (done is None and c.sport == SPORT and c.role == "threshold" and "intervals" in quality
+                and "threshold" not in quality):
+            done = "intervals"   # N6: the week's interval turn, swum as the threshold set its dose cap held
         if done is not None:
             quality.remove(done)
     if laid_q is not None:   # the layout's hard swims: the first of the week's hard kinds, as many as it has days
@@ -787,6 +808,10 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         else:
             s = build_session(d, role, size[d], ctx, cap_m=dose_of * float(sr["dose_caps"].get(role, 0.0)),
                               short=q.endswith("_short"), small=race_week)
+            if s is None and q == "intervals" and "threshold" not in plan.values():
+                # N6: a build or peak week whose interval set its dose cap cannot hold (10%) swims the threshold set
+                # (18%) instead of a technique swim, as before the quality swim took the two kinds in turn
+                s = build_session(d, "threshold", size[d], ctx, cap_m=dose_of * float(sr["dose_caps"]["threshold"]))
             if s is None and role in QUALITY_SWIMS:   # too small for the set: technique, else easy
                 hard.discard(d)
                 s = (build_session(d, "technique", size[d], ctx)

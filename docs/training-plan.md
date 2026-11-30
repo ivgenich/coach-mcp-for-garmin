@@ -357,8 +357,14 @@ byte for byte the same).
 
   Quality kinds: base technique + threshold; build and peak threshold + intervals; taper week a short threshold
   set; race week a short interval set (8 x 50), the last at least 2 days before the race. A deload keeps the
-  first kind, a B week none. Dose caps: threshold work at most 18% and interval work 10% of the week's metres,
-  easy swimming at least 70%. A set that does not fit falls back to technique or easy (warning
+  first kind, a B week none. With one quality swim a week (`swim_quality` 1, a triathlon's default) a normal
+  build or peak week takes threshold and intervals in turn, as a plan of several sports rotates its one quality
+  run; in a plan of several sports the turn moves on only in a week whose layout holds a quality swim (a swim
+  taking turns with the run still alternates its kinds), and base weeks keep technique. An interval turn whose
+  set the dose cap cannot hold (10%: 8 x 50 needs a 4000 m week) swims the threshold set (18%) instead, not a
+  technique swim. Before the owner's second live test every build and peak week of a triathlon swam the same
+  threshold set (G12's interval turn is week 6, G16's weeks 19 and 25). Dose caps: threshold work at most 18%
+  and interval work 10% of the week's metres, easy swimming at least 70%. A set that does not fit falls back to technique or easy (warning
   `swim_quality_downgraded`), and so does a quality swim whose work would leave the week under 70% easy (its
   week's other swim day blocked or taken; the last quality swim first); a long swim or quality swim with no open day is dropped with a warning
   (`long_swim_dropped`, `swim_quality_dropped`; its detail names the week's swim days that hold a swim on the

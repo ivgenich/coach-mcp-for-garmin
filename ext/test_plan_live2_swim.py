@@ -152,6 +152,57 @@ class BRaceWindowDaysSwimLess(unittest.TestCase):
         self.assertEqual(sizes, {tue: 1500.0, mini: 1200.0})
 
 
+class OneQualitySwimRotates(unittest.TestCase):
+    """N6: with one quality swim a week (a triathlon's default swim_quality 1) every build and peak week swam the
+    same threshold set; the kind never changed. A normal build or peak week's quality swim now takes threshold and
+    intervals in turn (the turn moves on only in a week whose layout holds a quality swim), as a plan of several
+    sports rotates its one quality run; base weeks keep technique."""
+
+    SNAP = pm.sample_snapshot(TODAY, RUN_KM, [4, 4.5, 4, 5, 4, 4.5, 4, 4.5], SWIM_M)
+
+    def _kinds(self, plan):
+        return [s["role"] for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")
+                for s in w["sessions"] if s.get("sport") == "swim" and s["role"] in plan_swim.QUALITY_SWIMS]
+
+    def test_triathlons_take_threshold_and_intervals_in_turn(self):
+        for preset, race in (("olympic", D(2028, 5, 14)), ("70.3", D(2028, 6, 4)), ("full", D(2028, 7, 30))):
+            with self.subTest(preset=preset):
+                plan = _plan(pe.PlanInputs(race_date=race, sport="tri", race_distance=preset, tri_preset=preset),
+                             self.SNAP)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                kinds = self._kinds(plan)
+                self.assertGreaterEqual(len(kinds), 4, kinds)
+                self.assertEqual(kinds, [("threshold", "intervals")[k % 2] for k in range(len(kinds))])
+
+    def test_a_swim_plan_with_one_quality_swim(self):
+        plan = _plan(_swim(D(2028, 3, 19), 3800.0, swim_quality=1), swim_snapshot(TODAY, G11_WEEKS))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        kinds = self._kinds(plan)
+        self.assertEqual(kinds, [("threshold", "intervals")[k % 2] for k in range(len(kinds))])
+        self.assertGreaterEqual(kinds.count("intervals"), 2)
+
+    def test_the_turn_waits_for_a_week_with_a_quality_swim_and_base_keeps_technique(self):
+        weeks = [pe.Week(n, D(2028, 1, 3) + dt.timedelta(days=7 * n), phase, kind) for n, (phase, kind) in
+                 enumerate([("base", "normal"), ("build", "normal"), ("build", "normal"), ("build", "deload"),
+                            ("build", "normal"), ("peak", "normal")])]
+        no_slot = weeks[2].start
+        kinds = plan_swim.kinds_by_week(weeks, pe.RULES, 1, lambda w: 0 if w.start == no_slot else 1)
+        self.assertEqual(kinds, [("technique",), ("threshold",), ("intervals",), ("threshold",), ("intervals",),
+                                 ("threshold",)])
+        self.assertEqual(plan_swim.kinds_by_week(weeks, pe.RULES, 2)[1:3],
+                         [("threshold", "intervals"), ("threshold", "intervals")])   # two a week: unchanged
+
+    def test_an_interval_turn_the_dose_cap_cannot_hold_swims_the_threshold_set(self):
+        # a sprint's small swim weeks: 10% of the week holds no 8 x 50 interval set, 18% holds the threshold set
+        snap = pm.sample_snapshot(TODAY, RUN_KM, [4, 4.5, 4, 5, 4, 4.5, 4, 4.5], [3600] * 8)
+        plan = _plan(pe.PlanInputs(race_date=D(2028, 3, 12), sport="tri", race_distance="sprint",
+                                   tri_preset="sprint"), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        kinds = self._kinds(plan)
+        self.assertTrue(kinds)
+        self.assertEqual(set(kinds), {"threshold"})
+
+
 def _plan_ctx(inputs):
     snap = swim_snapshot(TODAY, G11_WEEKS)
     return pe.build_plan(inputs, snap, what_if_runs=False)["_check"]["ctx"]

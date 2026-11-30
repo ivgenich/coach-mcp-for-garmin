@@ -755,6 +755,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     3.8 km swimmer's Saturday before a Sunday B race: 1900 m beside a 3200 m Tuesday swim, before 3200 m both).
     G16's B week (a triathlon B race on a Sunday) changes: Tuesday 1500 m and Thursday 1200 m (a mini-taper day),
     before 1300 m each; its other weeks do not change.
+  - With one quality swim a week (`swim_quality` 1, a triathlon's default) every build and peak week swam the
+    same threshold set, from the first build week to the last peak week; runs and rides rotate their quality.
+    A normal build or peak week's quality swim now takes threshold and intervals in turn (in a plan of several
+    sports the turn moves on only in a week whose layout holds a quality swim; base weeks keep technique), and
+    an interval turn whose set the 10% dose cap cannot hold swims the threshold set instead of a technique swim
+    (a sprint's small swim weeks keep their threshold sets). G12 changes in week 6 (12 x 50 yd intervals for 11
+    x 100 yd threshold) and G16 in weeks 19 and 25 (8 and 9 x 50 m intervals for 7 and 8 x 100 m threshold);
+    their week volumes and the other goldens do not change.
 
 ## [1.1.3] - 2026-11-29
 

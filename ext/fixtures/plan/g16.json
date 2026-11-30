@@ -99,7 +99,7 @@
     ]
    }
   ],
-  "content_hash": "238f5c29e984e64cea22172281febe88550b60263f6048c096edaa069a0d524a",
+  "content_hash": "2b7a5a5da66711109c993fc786e21eb634ef4a7f229326558cc91267ec61d491",
   "feasibility": {
    "checks": [
     {
@@ -6583,15 +6583,15 @@
       "key": "20280406-swim",
       "km": 1.3,
       "m": 1300,
-      "minutes": 29,
+      "minutes": 30,
       "pace": null,
-      "pace_100m": "1:54-1:58",
+      "pace_100m": "1:47-1:53",
       "pool": {
        "length": 25.0,
        "unit": "m"
       },
-      "role": "threshold",
-      "rpe": "7",
+      "role": "intervals",
+      "rpe": "8",
       "sport": "swim",
       "steps": [
        {
@@ -6599,26 +6599,26 @@
         "type": "warmup"
        },
        {
-        "distance_m": 300,
+        "distance_m": 600,
         "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 50,
+          "pace_100m": "1:47-1:53",
           "speed_mps": [
-           0.845,
-           0.879
+           0.888,
+           0.931
           ],
           "type": "interval"
          },
          {
-          "time_s": 15,
+          "time_s": 20,
           "type": "rest"
          }
         ],
-        "times": 7,
+        "times": 8,
         "type": "repeat"
        },
        {
@@ -6626,7 +6626,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 7 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "200 m warm-up, 600 m easy, 8 x (50 m intervals at 1:47-1:53/100 m, 20 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
@@ -8698,15 +8698,15 @@
       "key": "20280518-swim",
       "km": 1.4,
       "m": 1400,
-      "minutes": 31,
+      "minutes": 33,
       "pace": null,
-      "pace_100m": "1:54-1:58",
+      "pace_100m": "1:47-1:53",
       "pool": {
        "length": 25.0,
        "unit": "m"
       },
-      "role": "threshold",
-      "rpe": "7",
+      "role": "intervals",
+      "rpe": "8",
       "sport": "swim",
       "steps": [
        {
@@ -8714,26 +8714,26 @@
         "type": "warmup"
        },
        {
-        "distance_m": 300,
+        "distance_m": 650,
         "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 100,
-          "pace_100m": "1:54-1:58",
+          "distance_m": 50,
+          "pace_100m": "1:47-1:53",
           "speed_mps": [
-           0.845,
-           0.879
+           0.888,
+           0.931
           ],
           "type": "interval"
          },
          {
-          "time_s": 15,
+          "time_s": 20,
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 9,
         "type": "repeat"
        },
        {
@@ -8741,7 +8741,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 300 m easy, 8 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 100 m cool-down",
+      "structure": "200 m warm-up, 650 m easy, 9 x (50 m intervals at 1:47-1:53/100 m, 20 s rest), 100 m cool-down",
       "weekday": "thu"
      },
      {
