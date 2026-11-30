@@ -1506,9 +1506,14 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             f"under {int(sr['min_v0_m'])} m of swimming a week recently ({int(round(start.v0_raw))} m): the plan "
             f"starts at {int(sr['start_v0_m'])} m and grows by {int(sr['new_step_m'])} m a normal week")})
     if inputs.long_swim_day not in set(inputs.swim_days) - set(inputs.rest_days):
-        warnings.append({"id": "long_swim_day_not_a_swim_day", "dates": [], "detail": (
-            f"the long-swim day ({pe.WEEKDAYS[inputs.long_swim_day]}) is not a swim day: the long swims go on the "
-            f"nearest swim day")})
+        if inputs.long_swim_day != 6:   # given (Sunday is the default, which the inputs echo leaves out as well)
+            warnings.append({"id": "long_swim_day_not_a_swim_day", "dates": [], "detail": (
+                f"the long-swim day ({pe.WEEKDAYS[inputs.long_swim_day]}) is not a swim day: the long swims go on "
+                f"the nearest swim day")})
+        else:   # owner's second live test N8: a warning about a day the athlete never gave read as their mistake
+            assumptions.append({"id": "long_swim_day", "detail": (
+                "no long_swim_day given, and the default (sun) is not one of the swim days: the long swims go on "
+                "another swim day")})
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
     ctx.born = min(born, today) if born is not None else today

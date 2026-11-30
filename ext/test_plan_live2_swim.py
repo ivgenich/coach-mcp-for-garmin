@@ -203,6 +203,41 @@ class OneQualitySwimRotates(unittest.TestCase):
         self.assertEqual(set(kinds), {"threshold"})
 
 
+class DefaultLongSwimDayIsNoWarning(unittest.TestCase):
+    """N8: long_swim_day_not_a_swim_day said "the long-swim day (sun) is not a swim day" to an athlete who never
+    gave long_swim_day (Sunday is the default), as if they had made a mistake. Only a long_swim_day the athlete
+    gave warns now; the default that is not a swim day is a neutral assumption."""
+
+    SNAP = swim_snapshot(TODAY, G11_WEEKS)
+
+    def _ids(self, plan):
+        return [w["id"] for w in plan["warnings"]], {a["id"]: a for a in plan["assumptions"]}
+
+    def test_the_default_sunday_off_the_swim_days_is_an_assumption(self):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=(0, 2, 5)), self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        warnings, assumptions = self._ids(plan)
+        self.assertNotIn("long_swim_day_not_a_swim_day", warnings)
+        self.assertEqual(assumptions["long_swim_day"]["detail"],
+                         "no long_swim_day given, and the default (sun) is not one of the swim days: the long swims "
+                         "go on another swim day")
+
+    def test_a_given_long_swim_day_off_the_swim_days_still_warns(self):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=(0, 2, 5), long_swim_day=3), self.SNAP)
+        warnings, assumptions = self._ids(plan)
+        self.assertIn("long_swim_day_not_a_swim_day", warnings)
+        self.assertNotIn("long_swim_day", assumptions)
+
+    def test_a_triathlon_with_the_default_says_no_warning(self):
+        snap = pm.sample_snapshot(TODAY, RUN_KM, [4] * 8, SWIM_M)
+        inputs = pe.PlanInputs(race_date=D(2028, 4, 16), race_distance="olympic", sport="tri", tri_preset="olympic",
+                               swim_days=(0, 2, 5))
+        plan = _plan(inputs, snap)
+        warnings, assumptions = self._ids(plan)
+        self.assertNotIn("long_swim_day_not_a_swim_day", warnings)
+        self.assertIn("long_swim_day", assumptions)
+
+
 def _plan_ctx(inputs):
     snap = swim_snapshot(TODAY, G11_WEEKS)
     return pe.build_plan(inputs, snap, what_if_runs=False)["_check"]["ctx"]

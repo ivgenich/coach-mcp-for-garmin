@@ -852,6 +852,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     (a sprint's small swim weeks keep their threshold sets). G12 changes in week 6 (12 x 50 yd intervals for 11
     x 100 yd threshold) and G16 in weeks 19 and 25 (8 and 9 x 50 m intervals for 7 and 8 x 100 m threshold);
     their week volumes and the other goldens do not change.
+  - `long_swim_day_not_a_swim_day` warned "the long-swim day (sun) is not a swim day" to an athlete who never
+    gave `long_swim_day` (Sunday is the default), as if they had set it. Only a `long_swim_day` given warns now;
+    the default Sunday off the swim days is the assumption `long_swim_day` ("no long_swim_day given, and the
+    default (sun) is not one of the swim days: the long swims go on another swim day"), in swim plans and in
+    plans of several sports. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
