@@ -260,10 +260,14 @@ def counterfactual_slots(plan):
     mp = plan["_check"]["multi"]
     lay = mp.layout
     out = []
+    # a week the athlete edited (G16's rested Tuesday took its quality ride and long swim) planned what the edit
+    # left, not what fit
+    edited = {d for o in mp.applied_overrides for d in (o.date, o.date_b, o.week_start) if d is not None}
     for w in plan["_check"]["weeks"]:
         layout = lay.layouts.get(w.start)
         if layout is None or w.history or w.start <= lay.opens_after or w.start not in lay.searched \
-                or any(lay.week_of(sp, w).kind not in ("normal", "deload") for sp in lay.sports):
+                or any(lay.week_of(sp, w).kind not in ("normal", "deload") for sp in lay.sports) \
+                or any(w.start <= d <= w.end for d in edited):
             continue
         brick, prev_hard = lay.searched[w.start]
         want = lay._counts(w, brick)
@@ -365,12 +369,13 @@ class SwapCountsOnlyItsOwnPairs(unittest.TestCase):
     """3b: a swap with no sport (every sport's sessions on both days) was refused by the run planner's adjacency
     check, which counted every pair of hard days in the week, those already there included, and every sport's hard
     day (the swims too) with no D5 groups: two easy runs beside a long swim and a quality swim could not swap,
-    while the swims alone could."""
+    while the swims alone could. A triathlon's weekend pair (the long ride, then the long run) is such a pair in
+    every week, so no swap with no sport of two days with a run went through."""
 
     def test_a_no_sport_swap_is_the_swim_swap_when_the_runs_are_alike(self):
         import test_plan_multi as tm
-        g = tm.GOLDEN["G16"]
-        a, b = D(2028, 2, 8), D(2028, 2, 10)   # each an easy run and a swim (long; threshold)
+        g = tm.GOLDEN["G15"]
+        a, b = D(2028, 7, 5), D(2028, 7, 7)   # the race week: each an easy run and a swim (technique; easy)
         plans = {}
         for sport in (None, "swim"):
             plans[sport] = pe.build_plan(dataclasses.replace(g["inputs"], overrides=(
@@ -380,7 +385,7 @@ class SwapCountsOnlyItsOwnPairs(unittest.TestCase):
                 self.assertTrue(plans[sport]["invariants"]["ok"], plans[sport]["invariants"]["failed"])
         days = (a.isoformat(), b.isoformat())
         self.assertEqual(day_sessions(plans[None], *days), day_sessions(plans["swim"], *days))
-        self.assertEqual(day_sessions(plans[None], *days)[days[0]][1][1], "threshold")   # the swims swapped
+        self.assertEqual(day_sessions(plans[None], *days)[days[1]][1][1], "technique")   # the swims swapped
 
     def test_a_run_plan_swap_fails_only_a_pair_it_makes(self):
         snap = pm.sample_snapshot(TODAY, [40, 42, 38, 44, 41, 43, 40, 45], [0] * 8, [0] * 8)
@@ -404,6 +409,108 @@ class SwapCountsOnlyItsOwnPairs(unittest.TestCase):
         applied, refused = pe.apply_overrides(weeks, ctx)
         self.assertEqual([r["rule"] for r in refused if r["rule"] == "no_adjacent_hard"], [])
 
+
+def third_hard_days(plan):
+    """[(first, last)] of each run of more than 2 days in a row holding a hard or long session of any sport (the
+    plan's, a brick, the race, a B race, a hard calendar session) with one of the plan's in it, that the layout
+    did not say it relaxed (hard_days_relaxed)."""
+    mp = plan["_check"]["multi"]
+    mine = {s.date for w in plan["_check"]["weeks"] for s in w.sessions
+            if not s.history and s.role not in ("race", "b_race") and (s.hard_or_long or s.key.endswith("-brick"))}
+    hard = mine | {f.date for f in mp.snap.fixed if not f.own and (f.hard or f.long)} | {mp.inputs.race_date} \
+        | {bw.race.date for bw in mp.windows}
+    said = {d for x in plan["warnings"] if x["id"] == "hard_days_relaxed" for d in x["dates"]}
+    out, days = [], sorted(hard)
+    i = 0
+    while i < len(days):
+        j = i
+        while j + 1 < len(days) and days[j + 1] - days[j] == dt.timedelta(days=1):
+            j += 1
+        run = days[i:j + 1]
+        if len(run) > 2 and set(run) & mine and not all(d.isoformat() in said for d in run):
+            out.append((run[0].isoformat(), run[-1].isoformat()))
+        i = j + 1
+    return out
+
+
+class HardDaysInARow(unittest.TestCase):
+    """D-hard (owner's Claude-app test, 3): D5 keeps hard run and bike days apart and hard swims apart, so a land
+    day and a water day could alternate: a full's Tuesday quality ride, Wednesday long swim and Thursday threshold
+    run, then the weekend's long ride and long run (five hard days, three in a row). No more than 2 days in a row
+    now hold a hard or long session of any sport; the weekend pair is two, so the days around it hold none. A week
+    no layout fits so is laid out without the limit and a warning names the days, never no_week_layout."""
+
+    def test_no_third_hard_day_in_a_row_in_the_goldens(self):
+        import test_plan_multi as tm
+        for name in ("G13", "G14", "G15", "G16"):
+            with self.subTest(plan=name):
+                g = tm.GOLDEN[name]
+                plan = pe.build_plan(g["inputs"], g["snapshot"], what_if_runs=False)
+                self.assertIn("hard_days_in_a_row", plan["invariants"]["checked"])
+                self.assertEqual(third_hard_days(plan), [])
+                self.assertNotIn("hard_days_relaxed", {x["id"] for x in plan["warnings"]})
+
+    def test_the_layout_keeps_a_third_hard_day_out(self):
+        mon = D(2028, 1, 3)
+        fixed = (plan_tri.FixedSession(mon - dt.timedelta(days=1), "swim", True),   # the Sunday before
+                 plan_tri.FixedSession(mon, "bike", True))
+        spec = plan_tri.WeekSpec(week_start=mon, sports=("run", "bike", "swim"), quality={"swim": 1},
+                                 long_sports=(), rest_days=(), fixed=fixed, max_hard_run=2)
+        layout = plan_tri.week_layout_candidates(spec).layout
+        self.assertIsNotNone(layout)
+        self.assertNotEqual(layout.quality_days["swim"], (1,))   # Tuesday: the third day in a row
+        self.assertEqual(plan_tri.layout_problems(spec, layout), [])
+        tuesday = dataclasses.replace(layout, quality_days={"swim": (1,)})
+        self.assertIn("days -1 to 1: more than 2 hard days in a row", plan_tri.layout_problems(spec, tuesday))
+        # without the limit Tuesday is the first day that fits (a swim beside two land days, D5 holds)
+        free = plan_tri.week_layout_candidates(dataclasses.replace(spec, max_hard_run=0)).layout
+        self.assertEqual(free.quality_days["swim"], (1,))
+        # the two days before the week count too: Saturday and Sunday hard, Monday may hold none
+        spec2 = dataclasses.replace(spec, fixed=(plan_tri.FixedSession(mon - dt.timedelta(days=2), "bike", True),
+                                                 plan_tri.FixedSession(mon - dt.timedelta(days=1), "run", True)))
+        self.assertNotEqual(plan_tri.week_layout_candidates(spec2).layout.quality_days["swim"], (0,))
+
+    def test_a_week_no_layout_fits_so_is_relaxed_and_said(self):
+        # an olympic swimming on Monday, Saturday and Sunday with the long swim on Saturday: the weekend's long
+        # ride and long run take Saturday and Sunday, so the long swim's day is Monday after them or Saturday
+        # beside them, a third hard day in a row either way
+        snap = pm.sample_snapshot(D(2026, 11, 25), [60] * 8, [0] * 8, [0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 3, 27), sport="tri", race_distance="olympic", tri_preset="olympic",
+                               bike_quality=2, rest_days=(2, 4), run_days=(0, 1, 3, 5, 6), swim_days=(0, 5, 6),
+                               long_swim_day=5)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = [x for x in plan["warnings"] if x["id"] == "hard_days_relaxed"]
+        self.assertEqual(len(said), 1)
+        self.assertIn("more than 2 days in a row hold a hard or long session", said[0]["detail"])
+        self.assertTrue(said[0]["dates"])
+        self.assertEqual(third_hard_days(plan), [])
+
+    def test_an_edit_that_makes_a_third_hard_day_is_refused(self):
+        import test_plan_multi as tm
+        g = tm.GOLDEN["G15"]
+        # week 1: Wednesday's long swim to Friday, the day before the weekend's long ride and long run
+        plan = pe.build_plan(dataclasses.replace(g["inputs"], overrides=(
+            pe.Override(kind="swap", date=D(2027, 12, 1), date_b=D(2027, 12, 3), sport="swim"),)), g["snapshot"],
+            what_if_runs=False)
+        self.assertEqual([r["rule"] for r in plan["overrides"]["refused"]], ["hard_days_in_a_row"])
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+    def test_the_check_finds_a_third_hard_day(self):
+        import test_plan_multi as tm
+        g = tm.GOLDEN["G16"]
+        plan = pe.build_plan(g["inputs"], g["snapshot"], what_if_runs=False)
+        mp, merged = plan["_check"]["multi"], plan["_check"]["weeks"]
+        self.assertTrue(pm.hard_days_in_a_row(mp, merged)["ok"])
+        # the Friday before a weekend pair made a threshold run
+        week = next(w for w in merged if w.kind == "normal" and any(
+            x.sport == "run" and x.role == "easy" and x.date.weekday() == 4 for x in w.sessions)
+            and {x.date.weekday() for x in w.sessions if x.role == "long" and x.sport in ("run", "bike")} == {5, 6})
+        week.sessions = [dataclasses.replace(x, role="threshold") if x.sport == "run" and x.role == "easy"
+                         and x.date.weekday() == 4 else x for x in week.sessions]
+        res = pm.hard_days_in_a_row(mp, merged)
+        self.assertFalse(res["ok"])
+        self.assertRegex(res["detail"], r"hard days in a row")
 
 if __name__ == "__main__":   # pragma: no cover
     unittest.main()

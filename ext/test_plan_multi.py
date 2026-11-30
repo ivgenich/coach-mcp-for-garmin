@@ -121,8 +121,8 @@ class GoldenMultisportPlans(unittest.TestCase):
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
                 ids = set(plan["invariants"]["checked"])
                 for rule in ("one_session_per_sport_per_day", "max_sessions_per_day", "one_hard_per_day",
-                             "brick_shape", "one_run_per_day", "no_adjacent_hard", "slot_matches_sport",
-                             "run.growth_cap", "bike.growth_cap", "run.easy_share", "bike.long_cap"):
+                             "brick_shape", "one_run_per_day", "no_adjacent_hard", "hard_days_in_a_row",
+                             "slot_matches_sport", "run.growth_cap", "bike.growth_cap", "run.easy_share", "bike.long_cap"):
                     self.assertIn(rule, ids)
                 self.assertEqual(plan["invariants"]["failed"], pe.plan_answer(plan)["invariants"]["failed"])
                 self.assertTrue(all(x["ok"] for x in pe.check_invariants(plan)))
@@ -345,7 +345,10 @@ class TriathlonWeekend(unittest.TestCase):
     def test_the_pair_with_a_b_race_and_an_override(self):
         """G16 (1.2): the override's week keeps Saturday's long ride and Sunday's long run; the week after the B
         race (its window keeps Monday to Thursday easy, swims never on Friday) has Friday's long run and Sunday's
-        long ride: never the long run the day before the long ride (the pair is a ride, then a run)."""
+        long ride: never the long run the day before the long ride (the pair is a ride, then a run). D-hard
+        (owner's Claude-app test): that week's Friday long run, Saturday long swim and Sunday long ride were three
+        hard days in a row; its long swim drops (warning long_dropped) and the pair is Saturday's long ride and
+        Sunday's long run."""
         plan = build("G16", what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         self.assertIn("no_adjacent_hard", plan["invariants"]["checked"])
@@ -358,7 +361,7 @@ class TriathlonWeekend(unittest.TestCase):
         self.assertEqual(plan["overrides"]["applied"], [{"kind": "rest", "date": "2028-04-04"}])
         self.assertEqual(longs(weeks["2028-04-03"]), {"bike": 5, "run": 6})
         self.assertEqual(weeks["2028-04-24"]["kind"], "b_race")
-        self.assertEqual(longs(weeks["2028-04-24"]), {"run": 4, "bike": 6})
+        self.assertEqual(longs(weeks["2028-04-24"]), {"bike": 5, "run": 6})
 
     def test_another_multisport_plan_keeps_d5(self):
         inputs = pe.PlanInputs(race_date=D(2028, 4, 23), race_distance="half", plan_sports=("run", "bike"))
@@ -1369,20 +1372,28 @@ class QualityTurns(unittest.TestCase):
                         longest = max(longest, gap)
                     self.assertLess(longest, 3, sport)
 
-    def test_a_legal_day_places_both_without_turns(self):
+    def test_a_legal_day_places_the_swim_and_the_run_in_turns(self):
         # Wednesday as a swim day: the sprint's quality swim takes it beside the easy run (a hard swim counts only
-        # against other swims, D5; one hard session a day holds), so every build week keeps all three
+        # against other swims, D5; one hard session a day holds). Before D-hard (owner's Claude-app test) every
+        # build week held all three, Tuesday's ride, Wednesday's swim and Thursday's run, beside the weekend's
+        # long ride and long run: three hard days in a row. Now the ride keeps its place and the run and the swim
+        # take turns on the two days left
         plan = self.plan("sprint", swim_days=(1, 2, 3, 5, 6))
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertIn("hard_days_in_a_row", plan["invariants"]["checked"])
         build = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")]
         for w in build:
-            self.assertTrue(all(_quality(w, s) for s in ("run", "bike", "swim")), w["start"])
+            self.assertTrue(_quality(w, "bike"), w["start"])
+            self.assertEqual(len(_quality(w, "run")) + len(_quality(w, "swim")), 1, w["start"])
+        self.assertTrue(any(_quality(w, "run") for w in build))
+        self.assertTrue(any(_quality(w, "swim") for w in build))
         swim_q = [s for w in build for s in _quality(w, "swim")]
         self.assertTrue(any(D.fromisoformat(s["date"]).weekday() == 2 for s in swim_q))
         self.assertTrue(any(_sport(x) == "run" and x["date"] == s["date"] for s in swim_q for x in sessions(plan)))
         ids = {w["id"] for w in plan["warnings"]}
-        self.assertNotIn("brick_run_quality", ids)
-        self.assertFalse(plan["_check"]["multi"].layout.turns)
+        self.assertIn("quality_reduced", ids)   # the turns are said
+        self.assertTrue(plan["_check"]["multi"].layout.turns)
+        self.assertNotIn("hard_days_relaxed", ids)   # the limit held: the quality sessions yielded
 
     def test_turn_order(self):
         plan = self.plan("sprint")

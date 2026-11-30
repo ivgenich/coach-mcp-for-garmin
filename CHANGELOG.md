@@ -187,6 +187,21 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A plan of several sports could hold three or more hard days in a row (owner's Claude-app test, D-hard): D5 keeps
+  hard run and bike days apart and hard swims apart, so a land day and a water day alternated, as in a full's
+  quality ride Tuesday, long swim Wednesday and threshold run Thursday before the weekend's long ride and long run.
+  At most 2 days in a row now hold a hard or long session of any sport (the calendar's, the race and the B races
+  counted, the two days on each side of the week too); the weekend pair is two, so the days around it hold none. The
+  week layout keeps it as it keeps D5 (a defaulted quality count steps down, warning `quality_reduced`; a calendar
+  week drops two of three long sessions before all); a week no layout fits so is laid out with 3 days in a row, then
+  without the limit, and the new warning `hard_days_relaxed` names the days, never `no_week_layout`, and a week left
+  no layout by the week before is laid out again with that week (then every week before) free of it. New invariant
+  `hard_days_in_a_row`, which also refuses an override that makes such a run. Golden G15 (its swim days leave the
+  long swim only Wednesday) keeps the quality ride alone beside its long sessions: its quality runs and swims step
+  down; G16 puts its quality ride on the long swim's day in 5 weeks (its easy runs there are fewer and longer, the
+  week's km the same within 0.3 km), drops one more B-week long swim (its long run Friday, long swim Saturday and
+  long ride Sunday become the weekend pair), and its rested Tuesday now relaxes week 20's growth cap
+  (`override_relaxed`); G13's what-if variant changes.
 - A `swap` with no sport in a plan of several sports was refused `no_adjacent_hard` where the same swap of one
   sport was applied (owner's Claude-app test, 3b): the run planner's own check counted every pair of hard days
   in the week, those already there included, and every sport's hard day with no D5 groups, so two easy runs

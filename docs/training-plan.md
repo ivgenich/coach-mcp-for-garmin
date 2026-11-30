@@ -741,6 +741,21 @@ rest_days` (a list not given says the default it fell back to).
   - D5: hard or long run and bike days are never adjacent, and hard or long swims are never adjacent to each
     other;
   - no hard session the day before or after a brick;
+  - at most 2 days in a row hold a hard or long session of any sport (owner's Claude-app test, D-hard;
+    `MULTI_RULES` `max_hard_days_in_a_row`, `plan_tri.WeekSpec.max_hard_run`): D5 alone let a land day and a
+    water day alternate, so a full's quality ride Tuesday, long swim Wednesday and threshold run Thursday, then
+    the weekend's long ride and long run, were five hard days, three of them in a row. A day of `swim_share` is
+    one such day; the calendar's hard sessions, the race and the B races count, and so do the two days on each
+    side of the week (the week before's Saturday and Sunday as laid out, the calendar after it). The weekend pair
+    is two such days, so the day before the long ride and the day after the long run hold no hard session of any
+    sport. It binds the search as the rules above do: a defaulted quality count steps down for it (warning
+    `quality_reduced`), and in a week with calendar sessions two of three long sessions drop before all of them.
+    Only a week no layout fits even so is laid out with 3 days in a row, then without the limit, and the warning
+    `hard_days_relaxed` names each run of days ("N time(s) more than 2 days in a row hold a hard or long session
+    (first to last; ...)"); never `no_week_layout` for it. When a week has no layout at all after the week before
+    was laid out under the limit (a deload's long swim on Sunday, to keep Monday off the weekend pair, left the next
+    week's long swim, whose only day was Monday, none), the week before is laid out again without it, then every
+    week before (`lay_out_weeks`), so the limit never fails a plan the weeks fit without it;
   - the one exception, in a triathlon only (`plan_tri.WeekSpec.long_pair`): the long ride, with the brick when
     the brick is on the long ride's day, and the long run may be on adjacent days, the triathlete's weekend
     block (a big ride, then a long run on tired legs, as most triathlon plans put them). Only in that order: the
@@ -766,9 +781,14 @@ rest_days` (a list not given says the default it fell back to).
   not both: Tuesday holds the long swim and the quality ride, Thursday one hard session, Saturday the brick and
   Sunday the long run; Wednesday is no swim day and lies between the two land quality days, and Friday is a rest
   day. A layout that holds both is always taken first: a quality swim may share its day with an easy run or ride
-  (a hard swim counts only against other swims, D5, and one hard session a day holds), so with Wednesday as a
-  swim day a sprint's layout keeps all three quality sessions every week (a week too small for one still plans
-  it easy, with its warning and `quality_not_kept` when the count was given). When none does, the two take turns (1.2.0 owner
+  (a hard swim counts only against other swims, D5, and one hard session a day holds), but with the weekend pair
+  Tuesday to Thursday hold two hard days at most (D-hard), so with Wednesday as a swim day a sprint's week holds
+  the quality ride and one of the other two (before D-hard it kept all three, Tuesday to Thursday, every week;
+  a week too small for one still plans it easy, with its warning and `quality_not_kept` when the count was
+  given). A full swimming Wednesday, Friday and Sunday (Monday, a swim day too, its rest day; golden G15) has
+  its long swim Wednesday, the one day it fits, and so the quality ride alone beside it: its plan holds no quality run or
+  swim (warnings `quality_reduced` and `brick_run_quality`), where it held Tuesday's ride, Wednesday's long swim
+  and Thursday's run before. When none does, the two take turns (1.2.0 owner
   decision, `MultiLayout.turn_order`): in a normal week a defaulted sport that had no hard quality session in the
   previous normal week steps down after the others, so the quality run and the quality swim alternate week by
   week, the first such week going to the one that had none the week before (else to the run, the ladder's
@@ -849,7 +869,9 @@ rest_days` (a list not given says the default it fell back to).
   runs of the run plan alone (the long run Sunday, the quality runs Tuesday and Thursday) and rides easy; the
   long ride comes back in the weeks with room (a deload's one quality run leaves a day for it). In a week with calendar sessions where nothing fits, the layout drops one long session
   (swim, then run, then bike; then all of them; warning `long_dropped`); a triathlon week does the same when no
-  layout fits on its days at all (three days a week with a brick), unless the athlete gave a quality count.
+  layout fits on its days at all (three days a week with a brick), unless the athlete gave a quality count. A
+  week with calendar sessions drops two of three long sessions before all of them (D-hard: hard calendar days
+  Monday, Wednesday and Friday leave a 70.3's week one day for a long session, Sunday's long ride).
   Otherwise the plan fails plainly with
   `no_week_layout` and the session that could not be placed. The search stops after 20,000 placements; for 7
   days, 3 sports and up to 2 quality sessions each the worst case tries 499 placements (about 8 ms on a laptop;
@@ -921,7 +943,10 @@ rest_days` (a list not given says the default it fell back to).
   `swim_share` day), `brick_shape` (a brick run on a day with a ride, the day's only
   run), `one_run_per_day` (a brick run counts), `slot_matches_sport` (each key's slot is its sport's),
   `no_adjacent_hard` (D5 across the sports, and nothing hard next to a brick, but a triathlon's long ride and
-  long run as above), `acwr_cap` and `quality_said` (a normal build or peak week without a quality session of a
+  long run as above), `hard_days_in_a_row` (D-hard: no more than 2 days in a row with a hard or long session of
+  any sport, the calendar's, the race and the B races counted, unless the layout relaxed it there and
+  `hard_days_relaxed` says so; a run of calendar days alone is not the plan's; an override that makes such a
+  run is refused with it), `acwr_cap` and `quality_said` (a normal build or peak week without a quality session of a
   sport the plan gives quality sessions to has a warning that says why: that sport's `quality_too_small`,
   `quality_dropped`, `quality_reduced`, `q1_dropped`, `brick_run_quality`, a week without swims, the load
   cap; or a hard calendar session of the sport, a B race in the week, an applied `rest` or `easy` override

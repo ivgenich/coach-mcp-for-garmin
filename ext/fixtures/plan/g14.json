@@ -203,6 +203,7 @@
     "one_run_per_day",
     "slot_matches_sport",
     "no_adjacent_hard",
+    "hard_days_in_a_row",
     "rest_days",
     "acwr_cap",
     "quality_said",

@@ -224,6 +224,7 @@
     "one_run_per_day",
     "slot_matches_sport",
     "no_adjacent_hard",
+    "hard_days_in_a_row",
     "rest_days",
     "acwr_cap",
     "quality_said",
@@ -5258,9 +5259,9 @@
    {
     "by_sport": {
      "bike": {
-      "delta_peak": 0.0,
+      "delta_peak": -1.0,
       "delta_peak_long": 0.0,
-      "peak": 225,
+      "peak": 224,
       "peak_long": 100,
       "unit": "min"
      },
@@ -5292,7 +5293,9 @@
      "quality_not_kept",
      "swim_quality_downgraded"
     ],
-    "warnings_removed": []
+    "warnings_removed": [
+     "quality_shortened"
+    ]
    }
   ]
  }
