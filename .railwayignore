@@ -1,7 +1,11 @@
-# Files `railway up` leaves out of the upload, on top of .gitignore (which it
-# also honours). None of them is used by the Dockerfile; .dockerignore keeps
-# the rest of the image minimal.
+# Files `railway up` leaves out of the upload. scripts/deploy.sh uploads a
+# `git archive` of the commit, so only committed files reach this list; a
+# manual `railway up` from a clone also leaves out what .gitignore names. None
+# of them is used by the Dockerfile; .dockerignore keeps the rest of the image
+# minimal.
 evals/
 dashboards/
 recipes/
 .ruff_cache/
+# Claude Code's folder: settings and agent worktrees (whole copies of the repository).
+.claude/

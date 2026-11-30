@@ -67,6 +67,7 @@ DESCRIPTION_APPLY = (
     "changed workouts with it, only after the user approved exactly those changes in this conversation.")
 TEXT_NO_PLAN = "No data: there is no open plan to review. Call plan_preview to build one."
 TEXT_NOT_IN_PLAN = "week_start is not a week of this plan"
+WHY_BUSY = "plan builder busy (other plan calls are queued): call plan_review_week again in a minute for the token"
 
 
 def default_week(today: dt.date) -> dt.date:
@@ -284,7 +285,7 @@ class ReviewService:
             return pt.bad_input_text(str(exc))
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_review_week could not read the store (%s)", type(exc).__name__)
-            return pt._store_error_text(self._store_or_none())
+            return await asyncio.to_thread(self._store_error)
         if isinstance(loaded, str):
             return loaded
         plan, links, linked, feedback = loaded
@@ -300,7 +301,7 @@ class ReviewService:
             stored = await asyncio.to_thread(self._save, plan["plan_id"], week, review)
         except (ps.StoreError, ValueError, ps.PlanNotFound) as exc:
             log.warning("plans: plan_review_week could not store the proposals (%s)", type(exc).__name__)
-            return pt._store_error_text(self._store_or_none())
+            return await asyncio.to_thread(self._store_error)
         answer: Dict[str, Any] = {
             "kind": "plan_review", "rules_version": pr.REVIEW_RULES_VERSION, "plan_id": plan["plan_id"],
             "version": plan["current_version"], "week_start": week.isoformat(), "metrics": review["metrics"],
@@ -323,6 +324,11 @@ class ReviewService:
             return self._store()
         except Exception:  # noqa: BLE001
             return None
+
+    def _store_error(self) -> str:
+        """The text for a store that did not answer. It asks the store whether its tables exist (a database
+        call), so it runs in a worker thread, never on the event loop (review 4 L1)."""
+        return pt._store_error_text(self._store_or_none())
 
     def _precheck(self, pid: Optional[str], week: dt.date) -> Optional[str]:
         """Before any Garmin call (security review B-3 and N-5, 1.2.0): the plan of the account the history index
@@ -391,6 +397,8 @@ class ReviewService:
             inputs = pr.inputs_from_echo(plan["version_row"]["inputs"])
         except (KeyError, ValueError, TypeError):
             return {"token": None, "why": "the stored plan's inputs are from an older release: call plan_preview"}
+        if pt.build_queue_full():
+            return {"token": None, "why": WHY_BUSY}     # before the snapshot's Garmin reads (review 4 L3)
         try:
             snap, _pid, _failed = await pt.fetch_snapshot(client, today, inputs.race_date, inputs.course_id,
                                                           await asyncio.to_thread(pt.own_workout_ids, self._store))
@@ -398,8 +406,14 @@ class ReviewService:
             return {"token": None, "why": "Garmin did not answer the plan's numbers"}
         stored = {**plan["version_row"]["body"],
                   "inputs": plan["version_row"]["body"].get("inputs") or plan["version_row"]["inputs"]}
-        answer, _accepted, refused, applied = await asyncio.to_thread(
-            patched, stored, [change_for_apply(r) for r in proposed], today, done, snap.lt_speed_mps)
+        # review 4 L2: CPU work like a plan build (the checks of every patched version), so one at a time with
+        # the builds (plan_tools.off_loop) instead of a thread beside them
+        try:
+            answer, _accepted, refused, applied = await pt.off_loop(
+                patched, stored, [change_for_apply(r) for r in proposed], today, done, snap.lt_speed_mps)
+        except pt.Busy:
+            # the review itself is answered and its changes stored; only the token waits for a quieter minute
+            return {"token": None, "why": WHY_BUSY}
         if not applied:
             out0: Dict[str, Any] = {"token": None, "why": "no proposed change changes a session of the plan (advice "
                                                           "only, or the plan is already at or below them)"}

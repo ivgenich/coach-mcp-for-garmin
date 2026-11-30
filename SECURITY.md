@@ -105,9 +105,17 @@ Details a report may depend on:
 - **Secrets in output.** `scripts/deploy.sh` never prints the owner secret (it says where to read
   it). `scripts/setup.sh` prints a new one only to a terminal; with output to a file or a pipe
   (CI, a provisioning log) it says to read it from `.env` instead.
+- **The upload.** `scripts/deploy.sh` uploads to Railway a `git archive` of the checked-out
+  commit, unpacked in a temporary folder, never the working folder: untracked local files
+  (Claude Code's agent worktrees, notes) are not sent. It stops when a tracked file has
+  uncommitted changes, which would not be deployed.
 - **The build.** Every package is installed by hash, the upstream garmin_mcp archive too (by
   commit and by the SHA-256 of GitHub's archive of it, `GARMIN_MCP_SHA256` in the Dockerfile);
-  CI refuses a Dockerfile without it.
+  CI refuses a Dockerfile without it. The build stops unless `GARMIN_MCP_SHA256` is exactly 64
+  hex characters, since an empty build argument (or an empty Railway variable, which Railway
+  passes to the build) would turn pip's hash check off; CI refuses a Dockerfile without that
+  check and builds with the empty value to see it stop. `scripts/deploy.sh` stops while a
+  Railway variable named `GARMIN_MCP_REF` or `GARMIN_MCP_SHA256` is set.
 - **The container.** The Python server runs as the unprivileged user `app` and Caddy as the user
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
   ([How it works](docs/how-it-works.md#what-runs-where)). The Docker HTTPS edge
@@ -183,13 +191,19 @@ before. Details a report may depend on:
 Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
 
 - **Bounded work, off the event loop.** `plan_assess` and `plan_preview` build the plan in a worker
-  thread, one build at a time, so a build never holds the health check, the sign-in pages or another
-  tool's call. The next build waits for the worker thread itself, so a caller that is cancelled or
-  drops mid-build cannot start a second build beside the one still running. A call takes at most
-  20 edits (`overrides`, 8000 characters), 4 B races and 60 blocked dates, a race at most 400 days
-  out, and a plan with edits builds no what-if variants
-  (`what_if_skipped`): before 1.2.0 one legal preview (20 edits of a three-sport plan) computed for
-  about 25 s on the server's event loop and stalled every other request.
+  thread, one build at a time (the patch of a reviewed plan, `accept_changes` and the apply token of
+  `plan_review_week`, waits its turn with the builds), so a build never holds the health check, the
+  sign-in pages or another tool's call. The next build waits for the worker thread itself, so a
+  caller that is cancelled or drops mid-build cannot start a second build beside the one still
+  running. Their plan-database calls run in worker threads too, those of `plan_preview` with
+  `accept_changes` and of `plan_review_week` included (before 1.2.0 accepting made four on the event
+  loop, a connection each). One build runs and at most 4 calls wait for it; the next answers `Error:
+  plan builder busy` at once, before any Garmin or plan-database read, and builds nothing
+  (`plan_review_week` answers its review with no apply token). A call takes at most 20 edits
+  (`overrides`, 8000 characters), 4 B races and 60 blocked dates, a race at most 400 days out, and a
+  plan with edits builds no what-if variants (`what_if_skipped`): before 1.2.0 one legal preview (20
+  edits of a three-sport plan) computed for about 25 s on the server's event loop and stalled every
+  other request.
 - **Read-only hints are true.** A tool hinted read-only never switches the plan the server follows:
   `plan_preview`, also with `accept_changes` (the weekly review's change ids), stores a proposed
   version of the active plan, and only `plan_activate` (never read-only) or a commit or apply token

@@ -38,6 +38,18 @@ updates the database tables when it starts.
 
 Do these in order, in the folder of your clone that `scripts/deploy.sh` deploys from.
 
+The worker and the scheduler are deployed with `railway up`, which uploads the folder it runs
+in as it is (less what `.gitignore` and `.railwayignore` name), local files included. Upload the
+committed files of the app's commit instead, from a temporary folder, as `scripts/deploy.sh`
+does for the app (commit or put aside your changes first: `git status` shows none):
+
+```bash
+stage="$(mktemp -d)" && git archive HEAD | tar -x -C "$stage" \
+  && railway up --ci --service worker --path-as-root "$stage"; rm -rf "$stage"
+```
+
+For the scheduler, use `--detach --service scheduler` in place of `--ci --service worker`.
+
 1. **Postgres.** In the project: New, Database, PostgreSQL, using a template with the
    pgvector extension. Keep it on the private network (no public TCP proxy). Turn backups
    on or off as you prefer (see "Forget" under
@@ -59,12 +71,13 @@ Do these in order, in the folder of your clone that `scripts/deploy.sh` deploys 
    - Optional: `WORKER_CONCURRENCY` (1 to 4, default 1). More threads only help the
      embedding work: Garmin calls share one bucket whatever the number of workers.
    - In Settings, Networking: no domain. No volume. Replicas: 1 is enough.
-   - Then deploy it from your clone: `railway up --ci --service worker`.
+   - Then deploy it from your clone with the command above (`--ci --service worker`).
 4. **Scheduler.** New, Empty Service again, named `scheduler`. Its variables: `REPORT_TZ`,
    `HISTORY=1`, `HISTORY_SEARCH=on`, `DATABASE_URL` = `${{Postgres.DATABASE_URL}}` and
    `ROLE=enqueue`. No `GARMIN_AUTH`, Garmin key or token key: it never calls Garmin. In
    Settings, Cron Schedule: for example `15 9 * * *` (09:15 UTC daily). Deploy it from your
-   clone: `railway up --detach --service scheduler`, then watch its build in the dashboard.
+   clone with the command above and `--detach --service scheduler`, then watch its build in
+   the dashboard.
    The time hardly matters: the worker calls Garmin only from 12:00 to 22:00 in `REPORT_TZ`,
    and the jobs say "index what is missing", not "index this hour".
 5. Check the logs: the worker says `worker: on, 1 thread(s), handlers from ...`; the
@@ -218,7 +231,9 @@ DELETE FROM history.jobs WHERE status = 'failed' AND key = 'index_day:2026-11-23
   needs none: it holds no state, and Caddy (PID 1) stops at once, which ends the server with
   it.
 - **Update.** Deploy the same commit to all three: in your clone, `./scripts/deploy.sh` (the
-  app), then `railway up --ci --service worker` and `railway up --detach --service scheduler`.
+  app), then the worker and the scheduler with the command under
+  [Set it up on Railway](#set-it-up-on-railway) (`--ci --service worker`, then
+  `--detach --service scheduler`).
 - **Pause indexing.** Remove the worker service, or set its replicas to 0. Jobs wait in the
   queue.
 - **Forget.** Set `HISTORY_FORGET=yes` on the app, the worker and the scheduler (see
