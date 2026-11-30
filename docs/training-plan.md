@@ -698,7 +698,16 @@ rest_days` (a list not given says the default it fell back to).
     run (a day that holds a run session already, or nothing else), then the days not next to a hard day: before
     the re-review of the owner's second live test the easy ride a triathlon's long ride gave way to (below)
     took a Wednesday that held the quality swim, beside a Sunday holding only the long run, and the runs lost
-    their Wednesday easy run every normal week (their easy runs stopped at the easy cap);
+    their Wednesday easy run every normal week (their easy runs stopped at the easy cap). A week whose rides
+    need more 45-minute easy rides than it has such days rides fewer, longer ones there instead (the same
+    minutes, split in 5-minute steps, at most 90 min a ride; not when a ride would fall in a B race's window,
+    where easy rides stop at 60 min): before the final review G15 put its third 45-minute easy ride on a run's
+    day in 14 normal weeks, and their runs stopped at the easy cap (37.0-41.5 km for targets of about 41 km;
+    now 40.9-43.8 km, with 2 easy rides of 65-90 min instead of 3 of 45-60 min). Each longer ride keeps the
+    floor of the 45-minute rides it stands for (two rides for three: at least 70 min), so the combined load cap
+    cuts no more of the rides than it could before: without that floor the cap shortened them to 45 min, and
+    fuzzed plans lost up to 7% of their rides; with it, rides gain 0.08% over 4000 fuzzed plans and no plan
+    loses more than 1% (the load moves within a week, so a cap can fall on other days);
   - at most one hard or long session a day (a brick's ride and run count as one), with one exception
     (`plan_tri.WeekSpec.swim_share`): when no layout fits otherwise, before a session steps down or drops, a long
     swim may share its day with one bike or run quality session (an aerobic swim and a land session of the other

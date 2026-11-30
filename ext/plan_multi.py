@@ -179,6 +179,10 @@ class BikePlan:
     tri_need_s: Optional[float] = None
     quality_room: bool = False
     floor_cut: Dict[dt.date, Set[str]] = dataclasses.field(default_factory=dict)
+    # final5 open 1: an easy ride that took the minutes of an easy ride left off a run's day (_easy_rides) keeps
+    # their floor (key -> s): the combined load cap never shortens it under what the 45-minute rides it stands
+    # for would have kept, so leaving the run its day costs the rides nothing under the cap
+    easy_floors: Dict[str, float] = dataclasses.field(default_factory=dict)
 
     @property
     def inputs(self) -> pe.PlanInputs:
@@ -789,6 +793,8 @@ def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: 
     """The easy rides that fill week w's target beside `rides` and `carried`: on the ride days left, those not
     next to a hard day first, an even split of 45-90 min each (warning volume_capped at 90 min)."""
     br = pb.RULES
+    for d in w.days():   # the week's easy rides are planned again: their floors too
+        bp.easy_floors.pop(pe.session_key(d, "bike"), None)
     used = {s.date for s in rides} | {s.date for s in carried}
     left = target - sum(pb.ride_seconds(s) for s in rides)
     easy_min, easy_max = float(br["easy_min_s"]), float(br["easy_max_s"])
@@ -808,6 +814,33 @@ def _easy_rides(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session], carried: 
     # in a plan with runs, a day where the ride leaves the runs room first (MultiLayout.takes_run_day)
     ranked = sorted(easy_days, key=lambda d: (lay is not None and lay.takes_run_day(pb.SPORT, d),
                                               not _adjacent_ok(d, hard), d))[:k]
+    sizes: Dict[dt.date, float] = {}
+    floor_each = easy_min
+    if lay is not None:
+        # final5 open 1: a week that needs more easy rides than it has days leaving the runs room put the last
+        # ones on a run's day (G15: 14 weeks of "easy runs stop at the easy cap"). As few of them as the week's
+        # easy minutes allow at up to 90 min a ride (none in a B window, where a ride stops at 60 min) keep the
+        # runs their day; the minutes are the same, split in 5-minute steps, and each longer ride keeps the floor
+        # of the 45-minute rides it stands for (bp.easy_floors), so the combined load cap cuts them no more than
+        # it could cut those (without the floor the cap shortened them to 45 min: fuzzed plans lost up to 7% of
+        # their rides)
+        taking = [d for d in ranked if lay.takes_run_day(pb.SPORT, d)]
+        n = max(len(ranked) - len(taking), math.ceil(pb.floor_s(left) / easy_max - 1e-9))
+        if taking and 0 < n < len(ranked):
+            chosen = [d for d in ranked if d not in taking] + taking[:n - (len(ranked) - len(taking))]
+            if all(bp.ctx.window_factor(d) is None for d in chosen):
+                step = float(br["round_s"])
+                total = pb.floor_s(left)
+                base = pb.floor_s(total / n)
+                extra = int(round((total - base * n) / step))
+                sizes = {d: base + (step if i < extra else 0.0) for i, d in enumerate(sorted(chosen))}
+                floor_each = pb.floor_s(easy_min * len(ranked) / n + step - 1e-6)
+                ranked = chosen
+    if sizes:
+        out = [pb.make_ride(pe.session_key(day, "bike"), day, "easy", sizes[day]) for day in sorted(ranked)]
+        for r in out:
+            bp.easy_floors[r.key] = min(pb.ride_seconds(r), floor_each)
+        return out
     per = pb.floor_s(left / len(ranked))
     if per > easy_max:
         per = easy_max
@@ -2663,7 +2696,7 @@ class SportPlanner:
         """The week's "sports" entry: {unit, target, planned, long} in the sport's own unit."""
         raise NotImplementedError
 
-    def easy_floor(self) -> float:
+    def easy_floor(self, s: Optional[pe.Session] = None) -> float:
         raise NotImplementedError
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
@@ -2728,8 +2761,10 @@ class BikePlanner(SportPlanner):
         return {"unit": "min", "target": pb.minutes(self.target(w)), "planned": pb.minutes(planned_s(w)),
                 "long": pb.minutes(max(longs)) if longs else None}
 
-    def easy_floor(self) -> float:
-        return float(pb.RULES["easy_min_s"])
+    def easy_floor(self, s: Optional[pe.Session] = None) -> float:
+        # an easy ride that stands for two 45-minute rides keeps their floor (BikePlan.easy_floors, final5 open 1)
+        base = float(pb.RULES["easy_min_s"])
+        return max(base, self.bp.easy_floors.get(s.key, base)) if s is not None else base
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
         secs = pb.ride_seconds(s)
@@ -2784,7 +2819,7 @@ class SwimPlanner(SportPlanner):
                 "planned": int(round(math.fsum(float(s.distance) for s in swims))),
                 "long": int(round(max(longs))) if longs else None}
 
-    def easy_floor(self) -> float:
+    def easy_floor(self, s: Optional[pe.Session] = None) -> float:
         return float(plan_swim.swim_rules(self.parts.ctx.rules)["floor_m"])
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
@@ -2857,7 +2892,7 @@ class RunPlanner(SportPlanner):
         return {"unit": "km", "target": pe.km(w.target), "planned": pe.km(sum(float(s.distance) for s in runs)),
                 "long": pe.km(max(longs)) if longs else None}
 
-    def easy_floor(self) -> float:
+    def easy_floor(self, s: Optional[pe.Session] = None) -> float:
         return float(self.run_ctx.rules["easy_min_km"]) * 1000.0
 
     def shorter(self, s: pe.Session, by: float, floor: float) -> Optional[pe.Session]:
@@ -3055,7 +3090,7 @@ class MultiPlan:
                  "swim": float(cut_rules["swim_easy_m"])}
         for w, p, s in sorted(cands, key=rank):
             if s.role in ("easy", "technique"):
-                new = p.shorter(s, steps[p.sport], p.easy_floor())
+                new = p.shorter(s, steps[p.sport], p.easy_floor(s))
                 if new is not None and self._room_ok(p, w, s, new):
                     return _Cut(p.sport, w, s, new)
         for w, p, s in sorted(cands, key=rank):

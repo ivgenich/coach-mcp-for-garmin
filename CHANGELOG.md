@@ -179,6 +179,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A plan of several sports whose week needed more 45-minute easy rides than it had days that leave the runs
+  room put the last ones on a run's day, and the runs lost that day's easy run: G15 warned "easy runs stop at
+  the easy cap" in 14 normal weeks. Such a week now rides fewer, longer easy rides (the same minutes, up to 90
+  min; not in a B race's window) on the days that leave the runs room, and each keeps the floor of the
+  45-minute rides it stands for, so the combined load cap cuts no more of the rides than before. G15 changes:
+  runs from 1195.4 to 1235.2 km (weeks 13-32 reach their targets; week 30, 37.0 to 43.8 km), rides from 12178
+  to 12233 min (the 5-minute split rounds less away), the 14 warnings gone; weeks 1 and 11 move a ride the
+  same way (the same totals). G13, G14 and G16 do not change.
+
 - Four running-plan edge cases where a cap or a blocked date could raise a day or a week, found by property
   tests; present since 1.1. The planned-ratio cap could raise a week's target (a blocked week's 100 m rounding
   allowance counted the sessions placed, not those of the week without the block); a blocked date could move

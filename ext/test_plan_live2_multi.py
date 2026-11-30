@@ -513,5 +513,37 @@ class UnplannedDaysAreNoFloor(unittest.TestCase):
         self.assertEqual(plan["acwr"]["days_over"], len(held) + len(warn["acwr_unplanned"]["dates"]))
 
 
+
+class EasyRidesLeaveTheRunsTheirDay(unittest.TestCase):
+    """Open 1 of the final review: a week whose rides needed more 45-minute easy rides than it had days that
+    leave the runs room put the last ones on a run's day, and the runs lost that day's easy run (G15: 14 normal
+    weeks of "easy runs stop at the easy cap", 37.0-41.5 km for targets of about 41 km). Such a week now rides
+    fewer, longer easy rides (up to 90 min, the same minutes) on the days that leave the runs room; each keeps
+    the floor of the 45-minute rides it stands for, so the combined load cap cuts no more of the rides than
+    before."""
+
+    def test_g15_keeps_its_easy_runs_and_its_rides(self):
+        case = MULTI["G15"]
+        plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertFalse([w for w in plan["warnings"] if w["id"] == "volume_capped"
+                          and "easy runs stop" in w["detail"]])
+        answer = pe.plan_answer(plan)
+        week = next(w for w in answer["weeks"] if w["start"] == "2028-02-21")   # week 13
+        self.assertGreaterEqual(week["planned_km"], week["target_km"] - 0.5)
+        easy = [(s["date"], s.get("sport", "run"), s["minutes"]) for s in week["sessions"]
+                if s["role"] == "easy" and s.get("sport", "run") in ("run", "bike")]
+        self.assertEqual(easy, [("2028-02-22", "run", 40), ("2028-02-23", "bike", 70), ("2028-02-24", "bike", 70),
+                                ("2028-02-25", "run", 40), ("2028-02-26", "run", 15)])
+        # the rides keep their minutes: as built before (12178 min over the plan) or more
+        self.assertGreaterEqual(sum(w["sports"]["bike"]["planned"] for w in answer["weeks"]), 12178)
+        # the two 70-minute rides stand for three 45-minute ones: the cap never takes them under 70 min
+        planner = plan["_check"]["multi"].planners["bike"]
+        rides = [s for w in planner.weeks for s in w.sessions if s.role == "easy" and s.date.isoformat() in
+                 ("2028-02-23", "2028-02-24")]
+        self.assertEqual([planner.easy_floor(s) for s in rides], [4200.0, 4200.0])
+        self.assertEqual(planner.easy_floor(), 2700.0)
+
+
 if __name__ == "__main__":
     unittest.main()
