@@ -518,6 +518,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `swim_days` or the swims' default days), and a sport left with no day names the arguments: `every day of
     swim_days (mon, wed, fri) is in rest_days (mon, wed, fri); give other swim_days or rest_days`. G1-G16 are
     unchanged.
+  - A run race with other sports planned (`plan_sports`, a 10K with swims, a half with rides) answered
+    feasibility `checks` `[]` and the verdict `feasible` whatever the goal, with no corrected goal: a 10K goal
+    far faster than Garmin's prediction was `feasible` (the same goal alone is `unrealistic`), and the
+    `goal_minus_5pct` what-if said `feasible` while it added `goal_beyond_feasible`. The race sport's own planner
+    feasibility now applies (its checks with `sport`, its verdict and corrected goal), so the what-if verdicts
+    follow it too. G1-G16 are unchanged.
 
 ## [1.1.3] - 2026-11-29
 

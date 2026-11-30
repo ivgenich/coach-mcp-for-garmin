@@ -1641,5 +1641,34 @@ class LoadCapInWeekZero(unittest.TestCase):
         self.assertIn("2026-11-27", held["dates"])
 
 
+class RaceSportFeasibility(unittest.TestCase):
+    """1.2.0 live test A1 and B16: a run A race with other sports planned answered feasibility checks [] and the
+    verdict "feasible" whatever the goal (corrected_goal null), and its goal_minus what-if said "feasible" while it
+    added goal_beyond_feasible. The race sport's own planner feasibility now applies, as in a plan of that sport
+    alone."""
+
+    def test_a_run_race_with_rides_gets_the_run_planners_feasibility(self):
+        fast = dataclasses.replace(RUN_BIKE, goal_time_s=5400)   # a half in 1:30 on a 5:00/km threshold
+        plan = _build(fast)
+        alone = _build(dataclasses.replace(fast, plan_sports=()))
+        f, own = plan["feasibility"], alone["feasibility"]
+        self.assertEqual(f["verdict"], "unrealistic")
+        self.assertEqual([c["id"] for c in f["checks"]], [c["id"] for c in own["checks"]])
+        self.assertEqual({c["sport"] for c in f["checks"]}, {"run"})
+        self.assertFalse(next(c for c in f["checks"] if c["id"] == "goal_vs_threshold")["ok"])
+        self.assertEqual(f["corrected_goal_s"], own["corrected_goal_s"])
+        self.assertIsNotNone(pt.goal_feasibility(f, fast)["corrected_goal"])
+        # 1:47:00 is in reach (feasibility accepts up to 1.02 x LT, about 1:43:25), 1:42:00 is not
+        edge = _build(dataclasses.replace(RUN_BIKE, goal_time_s=6420), what_if_runs=True)
+        self.assertEqual(edge["feasibility"]["verdict"], "feasible")
+        minus = next(v for v in edge["what_if"] if v["variant"] == "goal_minus_5min")
+        self.assertEqual(minus["verdict"], "unrealistic")
+        self.assertIn("goal_beyond_feasible", minus["warnings_added"])
+        # B16: no goal, the run checks still show (weeks, start, peak, long run)
+        no_goal = _build(dataclasses.replace(RUN_BIKE, goal_time_s=None))["feasibility"]
+        self.assertEqual([c["id"] for c in no_goal["checks"]], ["weeks", "base_km", "peak_km", "long_run_km"])
+        self.assertEqual(no_goal["verdict"], "feasible")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -657,8 +657,14 @@ rest_days` (a list not given says the default it fell back to).
   plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`. The
   days of week 0 (the rest of this week, before week 1) are capped too, before week 1: their sessions are cut the
   same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`).
-- **Feasibility.** The weeks to the race against the preset's minimum (fail); a new sport is a warning
-  (`base_min`).
+- **Feasibility.** A triathlon: the weeks to the race against the preset's minimum (fail). A race of one sport
+  with other sports planned (`plan_sports`): that sport's own planner feasibility, as in a plan of that sport
+  alone: a run race's weeks, start, peak week, longest long run and goal against the threshold and Garmin's
+  prediction (`goal_vs_threshold`, `goal_vs_prediction`, `goal_unrealistic`), with its verdict and corrected goal
+  (a ride's or a swim's checks for a bike or swim race), each check with `sport`; the what-if variants' verdicts
+  follow it. Before the owner's live test of 1.2.0 such a plan checked nothing (`checks` `[]`): a 10K with swims
+  and a goal far faster than Garmin's prediction was `feasible`, and its `goal_minus_5pct` variant said
+  `feasible` while it added `goal_beyond_feasible`. A new sport is a warning (`base_min`).
 - **Invariants.** Plan-wide: `one_session_per_sport_per_day`, `max_sessions_per_day` (2, calendar sessions
   included), `one_hard_per_day` (a brick is one; a long swim with one bike or run quality session is the
   `swim_share` day), `brick_shape` (a brick run on a day with a ride, the day's only
