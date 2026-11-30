@@ -941,6 +941,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     says "held to at most 8.0 km", and `planned_km` (with `summary.peak_km`, and a swim week's planned metres) is
     the sum of the sessions as shown. G4, G5, G8, G12, G13, G14 and G15 change by 0.1 km or 1 m in a few weeks
     (and their `content_hash`, and what-if deltas that follow).
+  - A plan without a goal named "Garmin's prediction" with the prediction rounded up to the whole minute (a
+    time Garmin never gave). It now gives Garmin's time and the whole minute the paces use ("Garmin's prediction
+    4:20:20, rounded up to 4:21:00"). No golden plan changes.
 
 ### Security
 

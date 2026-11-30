@@ -997,7 +997,10 @@ round 5):
   on G1-G16 and on fictional plans in the unit tests, and on every plan of the scratchpad fuzz harness. It
   reads the swims' `volume_capped` (longest swim, metres, swims, metres not placed), every `volume_capped`'s
   final numbers (below), `peak_capped` (the ceiling against its terms and every week's target), `b_race_capped`
-  (the race-week runs at most its km, the long run or ride it holds that long) and each week's totals (below).
+  (the race-week runs at most its km, the long run or ride it holds that long), `long_ride_shortened` (the long
+  rides under the longest recent ride and its share of the week as their minutes), "Garmin's prediction" in
+  `mp_below_band`, `mp_clamped` and `goal_beyond_feasible` (a time off the whole minute never stands alone) and
+  each week's totals (below).
 - A week's `planned_km` is the sum of its runs' `km` as shown (one decimal each), and a swim week's
   `sports.swim.planned` (and `summary.peak_km`, `peak_m`) the sum of its swims' whole metres, so the week adds up
   to what its sessions say. Until the app test the metres were summed before rounding, so a week could say 0.1
@@ -1301,7 +1304,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      top: a fictional 5K goal of 0:17:00 against a corrected 0:21:00 raced at 110% of LT, neither pace, and
      the warning said "MP sessions keep the goal pace". Without a goal the warnings name where that pace
      comes from ("Garmin's prediction 3:45:00", or "0.93 x the lactate threshold speed (3:52:00)"); until the
-     1.2.0 live test they said "the corrected goal", which a plan without a goal does not answer. The pace
+     1.2.0 live test they said "the corrected goal", which a plan without a goal does not answer. A prediction
+     off the whole minute is given as Garmin gives it, with the whole minute up the paces use ("Garmin's
+     prediction 4:20:20, rounded up to 4:21:00"); until the app test the text gave the rounded time as
+     Garmin's prediction. The pace
      warnings name the race's own steps: MP sessions for a marathon, else `5K race-pace steps`, `10K ...`,
      `half-marathon ...` or `15.0 km ...`; a triathlon's run leg or the runs beside another race name them by
      the leg's band (`Standalone marathon pace sessions (not the triathlon's run pace)`, `Half-marathon pace

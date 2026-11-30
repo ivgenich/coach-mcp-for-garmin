@@ -2460,12 +2460,16 @@ def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any
 
 def corrected_source(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any], corrected: int) -> str:
     """What a plan without a goal takes its race pace from (corrected_goal_s), named for the warnings: "Garmin's
-    prediction 3:45:00", or "0.93 x the lactate threshold speed (3:52:00)" when that is slower. 1.2.0 live test:
+    prediction 3:45:00" ("Garmin's prediction 3:44:20, rounded up to 3:45:00" off the whole minute: the paces
+    use the whole minute), or "0.93 x the lactate threshold speed (3:52:00)" when that is slower. 1.2.0 live test:
     the warnings said "the corrected goal H:MM:SS" when no goal was given (feasibility answers no corrected goal
     then), in a triathlon's run leg too."""
     pred = race_prediction(inputs, snap)
     if pred and int(math.ceil(float(pred) / 60.0) * 60) >= corrected:
-        return f"Garmin's prediction {hms(corrected)}"
+        # app test 6f: the prediction as Garmin gives it, and the whole minute the paces use beside it (it said
+        # "Garmin's prediction" with the value rounded up, a time Garmin never gave)
+        return (f"Garmin's prediction {hms(pred)}" if pred == corrected else
+                f"Garmin's prediction {hms(pred)}, rounded up to {hms(corrected)}")
     f = rules["feasibility"][inputs.rules_distance]
     return f"{f['corrected_of_lt']} x the lactate threshold speed ({hms(corrected)})"
 

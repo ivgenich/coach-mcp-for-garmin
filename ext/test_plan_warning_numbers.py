@@ -238,8 +238,50 @@ def week_totals(plan: Mapping[str, Any]) -> List[str]:
     return out
 
 
+_LONG_RIDE_UNDER = re.compile(r"plan the long ride under your longest ride of the last \d+ weeks \((\d+) min\)")
+_LONG_RIDE_SHARE = re.compile(r"the long ride then takes its share of the week \((\d+)(?:-(\d+))? min\)")
+_PREDICTION = re.compile(r"Garmin's prediction (\d+):(\d\d):(\d\d)(, rounded up to (\d+):(\d\d):(\d\d))?")
+
+
+def _long_ride_shortened(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
+    """long_ride_shortened: the long rides of the weeks it dates are under the longest recent ride it names, and
+    "takes its share of the week (N min)" / "(N-M min)" are their shortest and longest."""
+    text = str(x.get("detail", ""))
+    starts = set(x.get("dates") or [])
+    longs = [float(s.get("minutes") or 0.0) for w in plan.get("weeks") or [] if w.get("start") in starts
+             for s in w.get("sessions") or [] if _sport(s) == "bike" and s.get("role") == "long"]
+    out: List[str] = []
+    under = _LONG_RIDE_UNDER.search(text)
+    if under is not None and longs and max(longs) >= float(under[1]):
+        out.append(f"long_ride_shortened: a long ride of {max(longs):g} min, 'under your longest ride ({under[1]} min)'")
+    share = _LONG_RIDE_SHARE.search(text)
+    if share is not None and longs:
+        lo, hi = float(share[1]), float(share[2] or share[1])
+        if (lo, hi) != (min(longs), max(longs)):
+            out.append(f"long_ride_shortened: 'its share of the week ({share[0].split('(')[-1]}', the long rides are "
+                       f"{min(longs):g}-{max(longs):g} min")
+    return out
+
+
+def _prediction(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
+    """"Garmin's prediction H:MM:SS" is Garmin's own time; the paces use the whole minute up, said beside it when it
+    differs ("..., rounded up to H:MM:00"), so a prediction off the whole minute never stands alone."""
+    out = []
+    for m in _PREDICTION.finditer(str(x.get("detail", ""))):
+        pred = int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])
+        if m[4] is None:
+            if pred % 60:
+                out.append(f"{x.get('id')}: Garmin's prediction {m[1]}:{m[2]}:{m[3]} with no whole minute beside it")
+            continue
+        up = int(m[5]) * 3600 + int(m[6]) * 60 + int(m[7])
+        if up != -(-pred // 60) * 60 or up == pred:
+            out.append(f"{x.get('id')}: '{m[0]}' is not the whole minute up")
+    return out
+
+
 CHECKS = {"volume_capped": (_swim_capped, _then_clause), "peak_capped": (_peak_capped,),
-          "b_race_capped": (_b_race_capped,)}
+          "b_race_capped": (_b_race_capped,), "long_ride_shortened": (_long_ride_shortened,),
+          "mp_below_band": (_prediction,), "mp_clamped": (_prediction,), "goal_beyond_feasible": (_prediction,)}
 
 
 def problems(plan: Mapping[str, Any]) -> List[str]:
@@ -369,6 +411,18 @@ class WarningNumbers(unittest.TestCase):
             self.assertTrue(x["detail"].startswith("race-week runs before a B race are held to at most 8.0 km"))
         self.assertEqual(problems(plan), [])
         self.assertEqual(week_totals(plan), [])
+
+    def test_a_prediction_off_the_whole_minute_is_said_as_garmin_gives_it(self):
+        # app test 6f: "Garmin's prediction 4:21:00" where Garmin said 4:20:20 (the paces' whole minute up)
+        snap = dataclasses.replace(pm.sample_snapshot(TODAY, [50, 55, 52, 58, 55, 60, 58, 62], [3] * 8, [3000] * 8),
+                                   prediction_s=(("marathon", 15620),))
+        plan = pe.plan_answer(pe.build_plan(pe.PlanInputs(race_date=D(2028, 5, 7), race_distance="marathon"), snap,
+                                            what_if_runs=False))
+        said = [x["detail"] for x in plan["warnings"] if "Garmin's prediction" in x["detail"]]
+        self.assertTrue(said)
+        for t in said:
+            self.assertIn("Garmin's prediction 4:20:20, rounded up to 4:21:00", t)
+        self.assertEqual(problems(plan), [])
 
     def test_the_checker_catches_a_stale_number(self):
         plan = fictional_plans()[0]
