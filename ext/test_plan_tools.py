@@ -312,6 +312,24 @@ class Preview(Base):
         self.assertEqual(row["current_version"], 1)
         self.assertEqual(row["version_row"]["inputs"]["overrides"], [])
 
+    def test_every_edit_refused_answers_dropped_and_keeps_the_stored_edits(self):
+        # app test 7a: the refuse-all answer had no overrides.dropped; it is empty (the current version stays,
+        # with its own edits) and the note says the stored edits stay
+        first = json.loads(self.preview())
+        pid = first["stored"]["plan_id"]
+        out = json.loads(self.preview(plan_id=pid, overrides=json.dumps([{"kind": "rest", "date": RACE}])))
+        self.assertEqual(out["overrides"]["dropped"], [])
+        self.assertNotIn("stored edit", out["note"])
+        long_s = next(s for w in first["weeks"] if w["kind"] == "taper" for s in w["sessions"] if s["role"] == "long")
+        edit = {"kind": "cap_long", "date": long_s["date"], "km": 12.0}
+        self.assertEqual(json.loads(self.preview(plan_id=pid, overrides=json.dumps([edit])))["stored"]["version"], 2)
+        out = json.loads(self.preview(plan_id=pid, overrides=json.dumps([{"kind": "rest", "date": RACE}])))
+        self.assertEqual(out["stored"], {"plan_id": pid, "version": 2, "changed": False})
+        self.assertEqual(out["overrides"]["dropped"], [])
+        self.assertIn("The current version's 1 stored edit (inputs.overrides of that version) stay", out["note"])
+        self.assertTrue(out["note"].endswith("Training guidance, not medical advice."))
+        self.assertEqual(self._version_row(pid)["version_row"]["inputs"]["overrides"], [edit])
+
     def test_every_edit_refused_still_applies_the_calls_other_inputs(self):
         # app test 6.3: with every override refused, a new B race given in the same call was dropped (the stored
         # version came back unchanged); the call's other inputs now make a new version, the edit is reported

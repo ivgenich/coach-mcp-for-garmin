@@ -952,6 +952,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `swim_quality_dropped` said there was no open swim day (calendar swims took the days). It now gives the
     reasons those weeks' warnings give ("too small", "has no open day for it", the easy share, hard days kept
     apart). No golden plan changes.
+  - When every edit of a call to a stored plan was refused, the answer (the current version, unchanged) had no
+    `overrides.dropped`. It answers `dropped: []` and, when the current version holds edits, the note says they
+    stay as they are.
 
 ### Security
 

@@ -78,8 +78,10 @@ NOTE = ("Every number, date, pace and warning was computed by the server's fixed
         "overrides. Training guidance, not medical advice.")
 NOTE_NOT_SAVED = "The preview was not stored: {why}."
 NOTE_NO_OVERRIDE = ("The server refused every override (overrides.refused names the rule, the value and the "
-                    "limit), so the plan did not change and no new version was stored; this is the current version. "
+                    "limit), so the plan did not change and no new version was stored; this is the current version.{stay} "
                     "Training guidance, not medical advice.")
+NOTE_EDITS_STAY = ("The current version's {n} stored edit{s} (inputs.overrides of that version) stay as they are: "
+                   "none is dropped (overrides.dropped is empty).")
 NOTE_RULES = ("It was built under plan rules version {stored}; the server's rules are now version {server} "
               "(stored.server_rules_version): plan_preview with its inputs and plan_id rebuilds it under them.")
 NOTE_STORED = ("A stored preview from {day}: the numbers are those of that day. plan_preview with the same inputs "
@@ -1689,9 +1691,14 @@ class PlanService:
         if not isinstance(stored, dict) or _without_overrides(stored) != _without_overrides(inputs.echo()):
             return None
         version = row["current_version"]
+        # app test 7a: overrides.dropped answered here too (empty: the current version, with its own edits, is
+        # what stays), and the note says the stored edits stay
+        kept = stored.get("overrides") or []
         return {"kind": "plan_overrides", "plan_id": pid, "version": version,
-                "overrides": {"applied": [], "refused": refused},
-                "stored": {"plan_id": pid, "version": version, "changed": False}, "note": NOTE_NO_OVERRIDE}
+                "overrides": {"applied": [], "refused": refused, "dropped": []},
+                "stored": {"plan_id": pid, "version": version, "changed": False},
+                "note": NOTE_NO_OVERRIDE.format(stay=" " + NOTE_EDITS_STAY.format(
+                    n=len(kept), s="" if len(kept) == 1 else "s") if kept else "")}
 
     def _save(self, answer: Dict[str, Any], inputs: pe.PlanInputs, pid: Optional[str],
               profile: Optional[str], adopt: bool = True) -> Dict[str, Any]:

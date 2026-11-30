@@ -1450,7 +1450,10 @@ fits it (new inputs, or today's numbers, changed what it edits) is listed in `ov
 `"carried": true`, `"reason": "no longer fits the rebuilt plan"` and the rule it now breaks, the warning
 `overrides_not_carried` names its days, and the new version is stored without it (a refused carried edit never
 returns the unchanged version). Given `overrides` replace the stored ones: `overrides.dropped` lists the stored
-edits the call left out (answered, never stored), and `overrides` `[]` clears them. Before the 1.2.0 live test a
+edits the call left out (answered, never stored), and `overrides` `[]` clears them. When every given edit is
+refused and nothing else in the call changes, the current version comes back unchanged: `overrides.dropped` is
+then `[]` (its stored edits stay, and the note says how many); until the app test that answer had no
+`overrides.dropped`. Before the 1.2.0 live test a
 new preview of a stored plan was built from the call's inputs alone, and the stored edits were gone with nothing
 said.
 
