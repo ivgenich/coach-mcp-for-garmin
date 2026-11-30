@@ -187,6 +187,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A calendar workout is hard or long by the same rules in the plans as in `get_daily_status` (1.2.0 app test,
+  item 1). The plans judged every calendar workout by its name alone, so a structured workout another coach
+  wrote could be easy in the plan and hard in the status (a ride with power intervals), or the other way round.
+  `plan_assess` and `plan_preview` now read the steps of the calendar's workouts of the next 14 days (at most
+  14 reads, the cycling FTP when a ride's power target needs it) and classify them as `get_daily_status` does;
+  the `calendar` field gives each one's km and `hard_basis` (`steps` or `name`). Daily status rules version 2:
+  an unstructured workout named `fartlek` or `progression` is hard by name too.
 - A plan of several sports whose week needed more 45-minute easy rides than it had days that leave the runs
   room put the last ones on a run's day, and the runs lost that day's easy run: G15 warned "easy runs stop at
   the easy cap" in 14 normal weeks. Such a week now rides fewer, longer easy rides (the same minutes, up to 90

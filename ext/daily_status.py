@@ -57,7 +57,7 @@ import mcp2_compat
 import status_common as sc
 import text_hygiene as th
 
-RULES_VERSION = 1
+RULES_VERSION = 2
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -197,9 +197,10 @@ _RANGE_RULES = {  # reference -> (THRESHOLDS factor, words in the reason)
 # raw unit is unusual (cm/ms); a value outside this band means it changed, and
 # the threshold is treated as unknown instead of silently misjudging ranges.
 _LT_SPEED_MPS_BAND = (2.0, 7.0)
-# Unstructured workouts (no steps) are hard only by name, on English keywords.
+# Unstructured workouts (no steps) are hard only by name, on English keywords. Rules version 2 (1.2.0 app test):
+# "fartlek" and "progression" too (a speed-play run and a run that builds to a hard finish are quality sessions).
 _HARD_NAME_RE = re.compile(
-    r"\binterval|\btempo|\bthreshold|\bvo2|\brac(?:e|es|ing)\b|\bhard\b|\bbrick",
+    r"\binterval|\btempo|\bthreshold|\bvo2|\brac(?:e|es|ing)\b|\bhard\b|\bbrick|\bfartlek|\bprogression",
     re.IGNORECASE,
 )
 # Phrases whose keyword says the opposite, removed before the keyword match: "pre-race" / "post-race" (the run

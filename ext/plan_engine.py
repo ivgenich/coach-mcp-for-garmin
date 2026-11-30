@@ -471,6 +471,10 @@ class FixedSession:
     # v4 multisport (plan_multi): a session of another sport the plan itself schedules, handed to the planner
     # placing after it. It is the plan's own: its load counts from the plan's weeks, not as a calendar session.
     own: bool = False
+    # 1.2.0 app test (1.5): the workout's estimated distance (None: unknown), which a calendar long session is
+    # also judged by (calendar_stand_ins), and what decided `hard` ("steps" or "name"; "" when not classified)
+    km: Optional[float] = None
+    basis: str = ""
 
 
 @dataclasses.dataclass(frozen=True)

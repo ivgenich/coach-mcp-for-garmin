@@ -50,7 +50,14 @@ argument answers `Invalid input: ...` with a fixed text, never the value.
 What the tools read from Garmin: the run activities of the last 8 full weeks (distance and date only), the
 lactate-threshold speed, Garmin's race predictions, VO2max, today's stats (the profile id, only for the
 account fingerprint) and the calendar from today to the race (each workout's date, sport and whether
-`get_daily_status` would call it hard or long, and its estimated duration). The plan's own workouts
+`get_daily_status` would call it hard or long, and its estimated duration and distance). The workouts of the
+next 14 days are read with their steps (at most 14 workout reads, the same workout once), so a calendar
+workout is hard or long by exactly the rules `get_daily_status` applies (a structured workout by its steps and
+the athlete's thresholds, the cycling FTP read when a ride's power target needs it); later workouts, and any
+whose details could not be read, are judged by name and estimate, as `get_daily_status` judges an unreadable
+workout. Before 1.2.0's app test every calendar workout was judged by its name alone, so the two tools could
+disagree about the same workout (a structured ride with power intervals was easy in the plan and hard in the
+status). The plan's own workouts
 (written by `plan_commit`, known by their Garmin workout id in the plan database) are not counted as fixed
 sessions; a workout of yours named `Coach ...` is (only while the database cannot be read is the name taken
 as the plan's own). Since plan rules v2
@@ -63,9 +70,10 @@ The answer is compact JSON: `weeks` (each with `kind`, `phase`, `target_km`, `pl
 with `key`, `date`, `role`, `km`, `pace` and a `structure` text), `warnings` (ids with dates), `feasibility`,
 `what_if`, `invariants` (`ok`, `failed`, `checked`), `missing`, `overrides` (`applied`, `refused`),
 `window` (the next 7 days rendered from the exact Garmin workout JSON `plan_commit` sends),
-`calendar` (the calendar's own sessions of the next 14 days: date, sport, minutes, hard, long; the plan works
-around them and the load cap counts them, but the weeks list only the plan's sessions, so a week the calendar
-already fills shows few of the plan's own; answered, never stored),
+`calendar` (the calendar's own sessions of the next 14 days: date, sport, minutes, km, hard, long and
+`hard_basis`, `steps` when the workout's steps decided hard, `name` when only its name and estimate could; the
+plan works around them and the load cap counts them, but the weeks list only the plan's sessions, so a week the
+calendar already fills shows few of the plan's own; answered, never stored),
 `acwr` (the planned load, see rule 12), `race_pacing` (only with a `course_id`, rule 13),
 `stored` (`plan_id`, `version`, `changed`), `inputs` and `content_hash`. `inputs` gives the inputs the plan
 uses: a plan without runs (a swim or bike race alone) leaves out `run_days`, `long_run_day`,

@@ -1228,7 +1228,7 @@ class EndToEnd(unittest.TestCase):
              "missing", "thresholds", "thresholds_athlete", "sources"],
         )
         self.assertEqual((out["kind"], out["rules_version"], out["date"], out["weekday_en"]),
-                         ("daily_status", 1, DAY, "Wednesday"))
+                         ("daily_status", 2, DAY, "Wednesday"))
         self.assertEqual((out["generated_at"], out["tz"]), ("2026-03-18T06:30:00+02:00", TZ_NAME))
         rec = out["recovery"]
         self.assertEqual(
@@ -2078,10 +2078,10 @@ class PublicApi(unittest.TestCase):
             self.assertEqual(set(meta), expected, name)
 
     def test_daily_key_sets(self):
-        self.assertEqual(ds.RULES_VERSION, 1)
+        self.assertEqual(ds.RULES_VERSION, 2)
         out = build()
         self.assertEqual(set(out), DAILY_KEYS)
-        self.assertEqual(out["rules_version"], 1)
+        self.assertEqual(out["rules_version"], 2)
         self.assertEqual(set(out["recovery"]), RECOVERY_KEYS)
         self.assertEqual(set(out["load"]), LOAD_KEYS)
         for workout in out["today"] + out["tomorrow"]:

@@ -156,7 +156,10 @@ zone and no values (Garmin's swim workouts often have a bare pace target) counts
 not at intensity; when no step qualifies and such steps exist, the reason reads
 "intensity unknown: targets without values". A workout without steps
 counts as hard when its name says so, in English (interval, tempo, threshold, VO2, race,
-hard, brick). A name in another language does not count. Phrases that say the opposite do
+hard, brick, and since rules version 2 fartlek and progression). A name in another language
+does not count. A workout with steps is judged by its steps only: a "fartlek" whose fast
+parts add up to less than the minimum hard work is not hard. `plan_assess` and `plan_preview`
+classify the calendar's workouts of the next 14 days with these same rules and steps. Phrases that say the opposite do
 not count either: "pre-race" and "post-race", "race" in a shakeout's name, "not hard" or "no
 hard", and a keyword with "-free" ("tempo-free"); any other keyword in the same name still
 does ("Intervals with recovery jogs" is hard).
