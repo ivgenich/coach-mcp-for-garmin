@@ -36,9 +36,10 @@ The links are written to plan_workouts (plan_store.save_links: a session without
 `local` row) by refresh_links(), which get_daily_status calls with yesterday's and today's activities,
 get_weekly_status with its 14 days and plan_review_week (Stage 4) with a week's: best effort, it never raises
 and logs only a fixed text with the exception's type. It returns the plan state it read and wrote (a
-PlanState, or None without a plan), which today_plan(), ours_by_garmin_id() and week_counts() take as
-`state=` so one report reads the plan once; without it they read the stored links back themselves. None
-raises. Nothing here logs a value from Garmin, the store or the caller.
+PlanState, or None without a plan), which today_plan(), ours_by_garmin_id(), recent_pain() and week_counts()
+take as `state=` so one report reads the plan (and its feedback) once; without it they read the stored links
+back themselves. None raises. recent_pain() gives get_daily_status the logged pain behind its pain cap.
+Nothing here logs a value from Garmin, the store or the caller.
 """
 
 from __future__ import annotations
@@ -76,6 +77,9 @@ SETTLED_POSITIVE = DONE + PARTIAL + ("replaced",)
 MOVED = ("done_early", "done_late", "partial_early", "partial_late")
 # Offered a same-day run before the other sessions of that day (plan_engine's long, race and quality roles).
 FIRST_ROLES = frozenset({"long", "race", "threshold", "intervals", "mp"})
+# get_daily_status' pain cap (recent_pain): pain at or above this, or sharp pain. The same number as log_feedback's
+# progression_hold (plan_tools.HOLD_PAIN) and the weekly review's A6 (plan_review.REVIEW_RULES["pain"]).
+PAIN_CAP = 4
 
 _LOCK = threading.Lock()
 _STATE: Dict[str, Any] = {}
@@ -434,12 +438,14 @@ def _hand_to_the_fitting_session(candidates: Sequence[Mapping[str, Any]], sched:
 # --- store access (best effort) ---------------------------------------------------------------------------------
 
 class PlanState:
-    """One read of the tracked plan: the plan row, its sessions and its stored links by key."""
+    """One read of the tracked plan: the plan row, its sessions and its stored links by key; its feedback rows
+    once a reader has read them (_feedback_rows: None until then), so one report reads them once."""
 
-    __slots__ = ("plan", "sessions", "rows")
+    __slots__ = ("plan", "sessions", "rows", "feedback")
 
     def __init__(self, plan: Dict[str, Any], sessions: List[Dict[str, Any]], rows: Dict[str, Dict[str, Any]]):
         self.plan, self.sessions, self.rows = plan, sessions, rows
+        self.feedback: Optional[List[Dict[str, Any]]] = None
 
 
 # Readers' default: read the plan state from the store (no state handed over).
@@ -528,8 +534,11 @@ def _state(store: Any, account_fp: Optional[str], state: Any) -> Optional[PlanSt
     return state if isinstance(state, PlanState) else None
 
 
-def _feedback_keys(store: Any, plan_id: str) -> Set[str]:
-    return {r["workout_key"] for r in store.feedback(plan_id)}
+def _feedback_rows(store: Any, state: PlanState) -> List[Dict[str, Any]]:
+    """The plan's feedback rows, read from the store on the first call for this state and kept on it."""
+    if state.feedback is None:
+        state.feedback = list(store.feedback(state.plan["plan_id"]))
+    return state.feedback
 
 
 def main_session(sessions: Sequence[Mapping[str, Any]]) -> Optional[Mapping[str, Any]]:
@@ -570,7 +579,7 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
         ends = [str(w.get("end")) for w in weeks]
         if not weeks or not min(starts) <= day.isoformat() <= max(ends):
             return None
-        given = _feedback_keys(store, plan["plan_id"])
+        given = {r["workout_key"] for r in _feedback_rows(store, got)}
         due = [s["key"] for s in sessions if day - dt.timedelta(days=1) <= s["date"] <= day
                and (rows.get(s["key"]) or {}).get("link_status") in DONE + PARTIAL and s["key"] not in given]
         todays = [s for s in sessions if s["date"] == day]
@@ -624,6 +633,55 @@ def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterab
     except Exception as exc:  # noqa: BLE001
         LOG.warning("plans: the plan's Garmin workouts could not be read (%s)", type(exc).__name__)
         return {}
+
+
+def _done_on(session: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]) -> dt.date:
+    """The day a session was done: its planned date, a day earlier or later when its link says so."""
+    status = str((rows.get(session["key"]) or {}).get("link_status") or "")
+    shift = -1 if status.endswith("_early") else 1 if status.endswith("_late") else 0
+    planned: dt.date = session["date"]
+    return planned + dt.timedelta(days=shift)
+
+
+def _hard_or_long(session: Mapping[str, Any]) -> bool:
+    return bool(session.get("hard_or_long")) or session.get("role") in FIRST_ROLES
+
+
+def recent_pain(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+                ) -> Optional[Dict[str, Any]]:
+    """The feedback behind get_daily_status' pain cap (daily status rules v3): of the plan's sessions planned
+    or done (a day early or late, by its link) on `day` or the day before, the one whose feedback has pain of
+    PAIN_CAP or more or sharp pain, the highest pain first (then sharp, then the latest date). {workout_key,
+    date, role, sport, pain, pain_location, sharp, hard_left}: hard_left is True when a session of `day` that
+    is hard or long (main_session's test) is not done or partly done yet. None without such feedback, without
+    a plan, or on a failure. state: as for today_plan."""
+    try:
+        got = _state(store, account_fp, state)
+        if got is None:
+            return None
+        window = (day - dt.timedelta(days=1), day)
+        by_key = {s["key"]: s for s in got.sessions}
+        found = []
+        for row in _feedback_rows(store, got):
+            s = by_key.get(row.get("workout_key"))
+            pain = sc.num(row.get("pain"))
+            sharp = bool(row.get("sharp"))
+            if s is None or not ((pain is not None and pain >= PAIN_CAP) or sharp):
+                continue
+            if s["date"] in window or _done_on(s, got.rows) in window:
+                found.append((pain if pain is not None else -1, sharp, s["date"], s["key"], s, row))
+        if not found:
+            return None
+        pain, sharp, _date, _key, s, row = max(found, key=lambda x: x[:4])
+        hard_left = any(t["date"] == day and _hard_or_long(t)
+                        and (got.rows.get(t["key"]) or {}).get("link_status") not in DONE + PARTIAL
+                        for t in got.sessions)
+        return {"workout_key": s["key"], "date": s["date"].isoformat(), "role": s["role"],
+                "sport": s.get("sport", SPORT), "pain": int(pain) if pain >= 0 else None,
+                "pain_location": row.get("pain_location"), "sharp": sharp, "hard_left": hard_left}
+    except Exception as exc:  # noqa: BLE001
+        LOG.warning("plans: the plan's feedback could not be read (%s)", type(exc).__name__)
+        return None
 
 
 def _counts(statuses: List[Any]) -> Dict[str, Any]:

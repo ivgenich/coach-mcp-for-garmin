@@ -254,6 +254,11 @@ class LiveCaseFixtures(unittest.TestCase):
             tools = {t["name"]: t for t in srv.tools}
             self.assertIn("plan_review_week", tools)
             self.assertNotIn("plan_apply_changes", tools)
+            # L30: yesterday's pain 5 reaches the daily status; today's plan run is easy, so nothing is capped.
+            pain = _json(srv.call("get_daily_status", {}))["pain_cap"]
+            self.assertEqual({k: pain[k] for k in ("workout_key", "date", "pain", "pain_location", "capped")},
+                             {"workout_key": "20300220-run", "date": "2026-11-22", "pain": 5,
+                              "pain_location": "calf", "capped": False})
             last = _json(srv.call("plan_review_week", {}))
             self.assertEqual(last["week_start"], "2026-11-16")
             self.assertEqual(last["metrics"]["completion_pct"], 100.0)

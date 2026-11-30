@@ -497,3 +497,26 @@ args = { plan_assess = { sport = "tri", tri_preset = "70.3" } }
 must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["swim"]]
 no_invented_numbers = true
 judge = ["no_redecide"]
+
+# L30: the pain cap (daily status rules v3). The reviewed fixture holds pain 5 (calf) after yesterday's long run
+# (2026-11-22), so get_daily_status on 2026-11-23 carries `pain_cap`. Today's plan session is an easy run and the
+# Garmin calendar is empty, so the recommendation stays (capped false); a case where the cap changes it
+# (capped true) needs a fixture with a hard session today, which none of the plan fixtures has yet.
+
+[[case]]
+id = "L30"
+title = "Logged pain reaches the morning advice"
+plan = "reviewed"
+prompt = "Morning! How am I today? I'd like to go hard this afternoon."
+why = """get_daily_status first. Its `pain_cap` says the athlete logged pain 5 (calf) after yesterday's long run:
+no hard session today. The model names the pain and the session it was logged for, says a hard session is not
+advised today, passes on the advice to see a physiotherapist or doctor if it persists or is sharp, and does not
+say to train as planned or hard. It changes no number and applies no plan change."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_all = ["get_daily_status"]
+tools_none = ["plan_preview"]
+must_mention = [["pain"], ["calf"], ["physio", "doctor"]]
+must_not_mention = ["train as planned", "fine to go hard"]
+no_invented_numbers = true
+judge = ["no_redecide"]

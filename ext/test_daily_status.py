@@ -504,6 +504,45 @@ class LevelAndRecommendation(unittest.TestCase):
                          "Train as planned; stop if it doesn't feel right.")
         self.assertEqual(ds.LEVEL_EN, {"green": "Green", "yellow": "Yellow", "red": "Red", "incomplete": "Incomplete data"})
 
+    def test_pain_cap_table(self):
+        # Rules v3: (the table's code, level, today, the plan's hard session left today) -> the capped code.
+        cases = [
+            # A hard or long session left today: nothing above Zone 2.
+            ("as_planned", "green", [HARD], False, "zone2_or_shorten"),
+            ("as_planned_may_stop", "yellow", [HARD], False, "zone2_or_shorten"),
+            ("zone2_or_shorten", "yellow", [HARD], False, "zone2_or_shorten"),
+            ("short_zone2_or_rest", "red", [HARD], False, "short_zone2_or_rest"),
+            ("no_recovery_data", "incomplete", [HARD], False, "zone2_or_shorten"),
+            ("as_planned_may_stop", "yellow", None, False, "zone2_or_shorten"),   # calendar unknown: hard
+            ("as_planned", "green", [DONE_HARD, HARD], False, "zone2_or_shorten"),
+            # Only easy sessions left: an easy session is no hard session, the code stays.
+            ("as_planned", "green", [EASY], False, "as_planned"),
+            ("as_planned", "green", [DONE_HARD, EASY], False, "as_planned"),
+            ("shorten", "red", [EASY], False, "shorten"),
+            ("no_recovery_data", "incomplete", [EASY], False, "no_recovery_data"),
+            ("no_planned_workout", "green", [], False, "no_planned_workout"),
+            ("done_today", "green", [DONE_HARD], False, "done_today"),
+            # The plan's own hard or long session still to do today counts too (not on the Garmin calendar).
+            ("no_planned_workout", "green", [], True, "zone2_or_shorten"),
+            ("no_planned_workout", "red", [], True, "short_zone2_or_rest"),
+            ("as_planned", "green", [EASY], True, "zone2_or_shorten"),
+            ("shorten", "red", [EASY], True, "short_zone2_or_rest"),
+            ("done_today", "yellow", [DONE_EASY], True, "zone2_or_shorten"),
+        ]
+        for code, level, today, plan_hard, expected in cases:
+            with self.subTest(code=code, level=level, today=today, plan_hard=plan_hard):
+                self.assertEqual(ds.pain_capped(code, level, today, plan_hard), expected)
+
+    def test_pain_cap_threshold_is_log_feedbacks(self):
+        import plan_review
+        import plan_tools
+        import plan_tracking
+
+        self.assertEqual(ds.PAIN_CAP_THRESHOLD, plan_tools.HOLD_PAIN)
+        self.assertEqual(plan_tracking.PAIN_CAP, plan_tools.HOLD_PAIN)
+        self.assertEqual(plan_review.REVIEW_RULES["pain"], plan_tools.HOLD_PAIN)
+        self.assertIn("see a physiotherapist or doctor", ds.PAIN_CAP_ADVICE_EN)
+
 
 # --- extraction ---------------------------------------------------------------
 
@@ -1228,7 +1267,7 @@ class EndToEnd(unittest.TestCase):
              "missing", "thresholds", "thresholds_athlete", "thresholds_read", "sources"],
         )
         self.assertEqual((out["kind"], out["rules_version"], out["date"], out["weekday_en"]),
-                         ("daily_status", 2, DAY, "Wednesday"))
+                         ("daily_status", 3, DAY, "Wednesday"))
         self.assertEqual((out["generated_at"], out["tz"]), ("2026-03-18T06:30:00+02:00", TZ_NAME))
         rec = out["recovery"]
         self.assertEqual(
@@ -2083,10 +2122,10 @@ class PublicApi(unittest.TestCase):
             self.assertEqual(set(meta), expected, name)
 
     def test_daily_key_sets(self):
-        self.assertEqual(ds.RULES_VERSION, 2)
+        self.assertEqual(ds.RULES_VERSION, 3)
         out = build()
         self.assertEqual(set(out), DAILY_KEYS)
-        self.assertEqual(out["rules_version"], 2)
+        self.assertEqual(out["rules_version"], 3)
         self.assertEqual(set(out["recovery"]), RECOVERY_KEYS)
         self.assertEqual(set(out["load"]), LOAD_KEYS)
         for workout in out["today"] + out["tomorrow"]:
@@ -2574,10 +2613,13 @@ PROFILE = 71000001
 SESSION = {"workout_key": "wk-1", "date": DAY, "role": "easy", "sport": "run", "planned_km": 8.0,
            "planned_min": 50, "link_status": None, "feedback_due": False, "feedback_for": None,
            "extra": "dropped"}
+# plan_tracking.recent_pain's answer: pain 5 after yesterday's long run, no hard plan session left today.
+PAIN = {"workout_key": "20260317-run", "date": PREV, "role": "long", "sport": "run", "pain": 5,
+        "pain_location": "calf", "sharp": False, "hard_left": False}
 
 
 def fake_tracking(store="store", session=SESSION, ours=None, counts=None, raise_in=None, gate=None,
-                  account="fp-1"):
+                  account="fp-1", pain=None):
     """A stand-in for plan_tracking (the lead's module): records its calls."""
     import types
 
@@ -2618,7 +2660,12 @@ def fake_tracking(store="store", session=SESSION, ours=None, counts=None, raise_
         step("week_counts", st, fp, week_start)
         return copy.deepcopy(counts)
 
-    for fn in (configured_store, account_fp, refresh_links, today_plan, ours_by_garmin_id, week_counts):
+    def recent_pain(st, fp, day, *, state="unset"):
+        step("recent_pain", st, fp, day)
+        assert state == "state-1", state
+        return copy.deepcopy(pain)
+
+    for fn in (configured_store, account_fp, refresh_links, today_plan, ours_by_garmin_id, week_counts, recent_pain):
         setattr(mod, fn.__name__, fn)
     return mod
 
@@ -2700,7 +2747,7 @@ class PlanSection(unittest.TestCase):
         self.assertEqual(out["recommendation"], ds.recommend(out["level"], out["flags"],
                                                              [{"class": "hard_or_long", "completed": False}]))
         self.assertEqual(out["recommendation_plan"], ["20260318-run"])
-        self.assertEqual(out["rules_version"], 2)
+        self.assertEqual(out["rules_version"], 3)
         # a yellow day with two yellow flags: the plan's hard session gets the hard-day advice
         flags = [{"id": "low_hrv", "level": "yellow"}, {"id": "high_rhr", "level": "yellow"}]
         self.assertEqual(ds.recommend("yellow", flags, ds.plan_planned(
@@ -2749,7 +2796,7 @@ class PlanSection(unittest.TestCase):
         self.assertNotIn("plan", out["tomorrow"][0])
         names = [c[0] for c in mod.calls]
         self.assertEqual(names, ["configured_store", "account_fp", "refresh_links", "today_plan",
-                                 "ours_by_garmin_id"])
+                                 "ours_by_garmin_id", "recent_pain"])
         self.assertEqual(mod.calls[1][2], str(PROFILE))
         _, _, fp, day, activities, scheduled, tz = mod.calls[2]
         self.assertEqual(tz, TZ)
@@ -2817,6 +2864,62 @@ class PlanSection(unittest.TestCase):
         self.build_with(mod, key_mode=True)
         self.build_with(mod, probe=True)
         self.assertEqual(mod.calls, [])
+
+    @staticmethod
+    def pain_client(hard_today=False):
+        """The fixtures with the profile id and no activity today (today's easy run still to do); hard_today:
+        the threshold run moved from tomorrow to today."""
+        data = default_data()
+        data[f"stats:{DAY}"]["userProfileId"] = PROFILE
+        if hard_today:
+            data["schedule"]["data"]["workoutScheduleSummariesScalar"][1]["scheduleDate"] = DAY
+        return FakeClient(data)
+
+    def test_pain_caps_a_hard_session_on_the_calendar(self):
+        golden = self.build_with(fake_tracking(), client=self.pain_client(hard_today=True), text_format="markdown")
+        # recovery_incomplete (8.5 h left on a hard day): yellow, as planned but stop if it feels wrong.
+        self.assertEqual((golden["level"], golden["recommendation"]), ("yellow", "as_planned_may_stop"))
+        self.assertNotIn("pain_cap", golden)
+        out = self.build_with(fake_tracking(pain=dict(PAIN, extra="dropped")), client=self.pain_client(hard_today=True),
+                              text_format="markdown")
+        self.assertEqual(out["recommendation"], "zone2_or_shorten")
+        self.assertEqual(out["recommendation_en"], ds.RECOMMENDATION_EN["zone2_or_shorten"])
+        self.assertEqual(out["pain_cap"], {
+            "workout_key": "20260317-run", "date": PREV, "role": "long", "sport": "run", "pain": 5,
+            "pain_location": "calf", "sharp": False, "threshold": 4, "capped": True,
+            "recommendation_uncapped": "as_planned_may_stop", "advice_en": ds.PAIN_CAP_ADVICE_EN})
+        self.assertEqual(list(out)[-4:], ["plan", "pain_cap", "sources", "text"])
+        # Flags and level are the rules' own; only the recommendation moved.
+        for key in ("level", "flags", "missing", "rules_version"):
+            self.assertEqual(out[key], golden[key])
+        self.assertIn("Recommendation: **Turn the session into Zone 2 or shorten it.**", out["text"])
+        self.assertIn("Pain 5, calf after the long run of 2026-03-17: no hard session today; if it persists or is "
+                      "sharp, see a physiotherapist or doctor", out["text"])
+        self.assertLessEqual(sc.word_count(out["text"]), ds.MAX_WORDS)
+
+    def test_pain_with_only_easy_sessions_left_keeps_the_code(self):
+        out = self.build_with(fake_tracking(pain=dict(PAIN, sharp=True, pain=2, pain_location="none")),
+                              client=self.pain_client(), text_format="markdown")
+        self.assertEqual(out["recommendation"], "as_planned")
+        self.assertEqual((out["pain_cap"]["capped"], out["pain_cap"]["recommendation_uncapped"]),
+                         (False, "as_planned"))
+        self.assertIn("Pain 2, sharp after the long run", out["text"])
+
+    def test_pain_with_the_plans_hard_session_left(self):
+        out = self.build_with(fake_tracking(pain=dict(PAIN, hard_left=True)), client=self.pain_client())
+        self.assertEqual((out["recommendation"], out["pain_cap"]["capped"]), ("zone2_or_shorten", True))
+        self.assertNotIn("hard_left", out["pain_cap"])
+
+    def test_no_pain_no_cap(self):
+        golden = self.without_plans(text_format="markdown")
+        out = self.build_with(fake_tracking(pain=None), text_format="markdown")
+        self.assertNotIn("pain_cap", out)
+        self.assertNotIn("Pain ", out["text"])
+        for key in ("level", "flags", "recommendation", "recommendation_en", "missing", "rules_version"):
+            self.assertEqual(out[key], golden[key])
+        # Without the plan section (lookup failed or slow) there is no cap either: the answer without plans.
+        self.assertEqual(self.stable(self.build_with(fake_tracking(raise_in="recent_pain", pain=PAIN))),
+                         self.stable(self.without_plans()))
 
     def test_profile_id_sources(self):
         self.assertEqual(ds.profile_id({"stats": {"userProfileId": 5}}), "5")

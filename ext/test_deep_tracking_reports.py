@@ -451,6 +451,138 @@ class DailyStoreFailures(Quiet):
         self.assertEqual([r["link_status"] for r in self.store.links(self.pid)], ["done"])
 
 
+class DailyPainCap(Quiet):
+    """Rules v3: pain of 4 or more, or sharp pain, logged for a plan session of yesterday or today caps today's
+    recommendation (no recovery data here, so the table says no_recovery_data on a day with a workout)."""
+
+    def setUp(self):
+        super().setUp()
+        self.store, self.fp, self.pid = plan_store([
+            session("20261130-run", day(0), role="long", km=14.0, minutes=80),
+            session("20261201-run", day(1), role="long", km=14.0, minutes=80),
+            session("20261202-run", day(2), role="threshold", km=10.0, minutes=55),
+            session("20261203-run", day(3), role="threshold", km=10.0, minutes=55)])
+        self.use(self.store)
+
+    def hard_day(self, when):
+        """The day's data with a hard workout on Garmin's calendar (by its name; no steps) still to do."""
+        return daily_data(when, entries=[entry(7002, when, "Threshold intervals")])
+
+    def feedback(self, key, rpe=7, pain=0, where=None, sharp=False):
+        self.store.save_feedback(self.pid, key, rpe, pain, where or ("calf" if pain else "none"), sharp)
+
+    def test_pain_5_yesterday_caps_todays_hard_session(self):
+        data = self.hard_day(day(2))
+        before = build_daily(data, when=day(2), text_format="markdown")
+        self.assertEqual(before["recommendation"], "no_recovery_data")
+        self.assertNotIn("pain_cap", before)
+        self.feedback("20261201-run", pain=5, where="calf")
+        out = build_daily(data, when=day(2), text_format="markdown")
+        self.assertEqual(out["recommendation"], "zone2_or_shorten")
+        self.assertEqual(out["recommendation_en"], "Turn the session into Zone 2 or shorten it.")
+        self.assertEqual(out["pain_cap"], {
+            "workout_key": "20261201-run", "date": "2026-12-01", "role": "long", "sport": "run", "pain": 5,
+            "pain_location": "calf", "sharp": False, "threshold": 4, "capped": True,
+            "recommendation_uncapped": "no_recovery_data", "advice_en": ds.PAIN_CAP_ADVICE_EN})
+        for key in ("level", "flags", "missing", "rules_version", "plan"):
+            self.assertEqual(out[key], before[key])
+        self.assertEqual(out["rules_version"], 3)
+        self.assertIn("Pain 5, calf after the long run of 2026-12-01: no hard session today", out["text"])
+
+    def test_sharp_pain_2_caps(self):
+        self.feedback("20261201-run", pain=2, where="knee", sharp=True)
+        out = build_daily(self.hard_day(day(2)), when=day(2))
+        self.assertEqual(out["recommendation"], "zone2_or_shorten")
+        self.assertEqual((out["pain_cap"]["pain"], out["pain_cap"]["sharp"]), (2, True))
+
+    def test_pain_for_todays_session_counts(self):
+        self.feedback("20261202-run", pain=4)
+        self.assertEqual(build_daily(self.hard_day(day(2)), when=day(2))["pain_cap"]["workout_key"], "20261202-run")
+
+    def test_pain_3_not_sharp_is_no_cap(self):
+        data = self.hard_day(day(2))
+        before = stable(build_daily(data, when=day(2), text_format="markdown"))
+        self.feedback("20261201-run", pain=3, where="calf")
+        self.feedback("20261202-run", pain=0)
+        self.assertEqual(stable(build_daily(data, when=day(2), text_format="markdown")), before)
+
+    def test_pain_3_days_ago_is_no_cap(self):
+        data = self.hard_day(day(3))
+        before = stable(build_daily(data, when=day(3), text_format="markdown"))
+        self.feedback("20261130-run", pain=8, sharp=True)          # day(0), three days before day(3)
+        self.assertEqual(stable(build_daily(data, when=day(3), text_format="markdown")), before)
+        self.feedback("20261202-run", pain=4)                      # yesterday: caps
+        self.assertEqual(build_daily(data, when=day(3))["pain_cap"]["workout_key"], "20261202-run")
+
+    def test_the_worst_feedback_of_the_window_is_shown(self):
+        self.feedback("20261201-run", pain=4, where="calf")
+        self.feedback("20261202-run", pain=6, where="knee")
+        self.assertEqual(build_daily(self.hard_day(day(2)), when=day(2))["pain_cap"]["pain_location"], "knee")
+
+    def test_a_session_done_a_day_late_counts_on_the_day_it_was_done(self):
+        store, fp, pid = plan_store([session("20261130-run", day(0), role="long", km=14.0, minutes=80),
+                                     session("20261202-run", day(2), role="threshold", km=10.0, minutes=55)])
+        self.use(store)
+        store.save_feedback(pid, "20261130-run", 7, 5, "hamstring", False)
+        self.assertNotIn("pain_cap", build_daily(self.hard_day(day(2)), when=day(2)))   # planned two days ago
+        build_daily(daily_data(day(1), acts_today=[run(1, day(1), km=14.0, minutes=80.0)]), when=day(1))
+        self.assertEqual([r["link_status"] for r in store.links(pid)], ["done_late"])
+        out = build_daily(self.hard_day(day(2)), when=day(2))                           # done yesterday
+        self.assertEqual((out["recommendation"], out["pain_cap"]["date"]), ("zone2_or_shorten", "2026-11-30"))
+
+    def test_the_plans_own_hard_session_counts_when_garmin_has_none(self):
+        self.feedback("20261201-run", pain=5)
+        out = build_daily(daily_data(day(2)), when=day(2))
+        self.assertEqual(out["today"], [])
+        # rules v2: the plan's threshold run counts as planned (recommendation_plan), so the table no longer says
+        # no_planned_workout; this fixture has no recovery data, hence no_recovery_data before the cap
+        self.assertEqual((out["recommendation"], out["pain_cap"]["recommendation_uncapped"],
+                          out["recommendation_plan"]), ("zone2_or_shorten", "no_recovery_data", ["20261202-run"]))
+        # Once today's threshold run is done, nothing hard is left: the code stays, pain_cap still says why not.
+        out = build_daily(daily_data(day(2), acts_today=[run(1, day(2), km=10.0, minutes=55.0)]), when=day(2))
+        self.assertEqual(out["plan"]["link_status"], "done")
+        self.assertEqual((out["recommendation"], out["pain_cap"]["capped"]), ("done_today", False))
+
+    def test_an_easy_session_left_keeps_the_code(self):
+        store, fp, pid = plan_store([session("20261201-run", day(1), role="long", km=14.0, minutes=80),
+                                     session("20261202-run", day(2))])
+        self.use(store)
+        store.save_feedback(pid, "20261201-run", 7, 6, "calf", False)
+        out = build_daily(daily_data(day(2), entries=[entry(7001, day(2))]), when=day(2))
+        self.assertEqual((out["recommendation"], out["pain_cap"]["capped"]), ("no_recovery_data", False))
+
+    def test_switch_off_no_plan_and_a_slow_store_leave_the_answer_as_it_was(self):
+        self.feedback("20261201-run", pain=9, sharp=True)
+        data = self.hard_day(day(2))
+        golden = stable(golden_daily(data, when=day(2), text_format="markdown"))
+        tr.configure(None)
+        self.assertEqual(stable(build_daily(data, when=day(2), text_format="markdown")), golden)
+        self.use(ps.MemoryPlanStore())
+        out = build_daily(data, when=day(2))
+        self.assertIsNone(out["plan"])
+        self.assertNotIn("pain_cap", out)
+        gate = threading.Event()
+        self.addCleanup(join_plan_threads, gate)
+        self.use(Spy(self.store, block_in=("feedback",), gate=gate))
+        with mock.patch.object(ds, "PLAN_TIMEOUT_S", 0.2), self.assertLogs(ds.log, "WARNING"):
+            out = build_daily(data, when=day(2), text_format="markdown")
+        self.assertEqual(stable(out), golden)
+        join_plan_threads(gate)
+
+    def test_feedback_failing_leaves_the_plan_without_a_cap(self):
+        self.feedback("20261201-run", pain=9)
+        self.use(Spy(self.store, raise_in=("feedback",)))
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            out = build_daily(self.hard_day(day(2)), when=day(2))
+        self.assertNotIn("pain_cap", out)
+        self.assertEqual(out["recommendation"], "no_recovery_data")
+        self.assertFalse(any("SECRET" in line for line in logs.output))
+
+    def test_key_mode_has_no_cap(self):
+        self.feedback("20261201-run", pain=9)
+        self.assertNotIn("pain_cap", build_daily(self.hard_day(day(2)), when=day(2), key_mode=True))
+
+
 class DailyClock(Quiet):
     def test_report_just_after_and_before_midnight(self):
         for tz_name in ("Asia/Jerusalem", "Europe/London", "Europe/Berlin"):
