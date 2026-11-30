@@ -329,8 +329,9 @@ railway whoami
 say "Project and service"
 # Which project and service this folder is linked to, read before anything
 # changes. The CLI keeps folder links in its config file and, for a folder
-# with no link of its own, uses the closest parent folder's: then `railway up`
-# would upload that whole parent folder, so the script stops. It also stops
+# with no link of its own, uses the closest parent folder's: that link can
+# name another project or service, which `railway up` would then deploy to
+# (still only the staged files), so the script stops. It also stops
 # when the linked service is not $SERVICE. Any failure to read (network,
 # expired login) stops too: taking it for "not linked yet" would create a
 # second project or service. Text that can hold secret values is matched
@@ -375,7 +376,7 @@ if ! read_link; then
 fi
 if [[ -n $LINK_DIR && $LINK_DIR != "$REPO_DIR" ]]; then
   warn "This folder has no Railway link of its own: the CLI would use the link of $LINK_DIR"
-  warn "and upload that whole folder. Nothing was changed. Give this folder its own link, then re-run:"
+  warn "and deploy to that folder's project and service. Nothing was changed. Give this folder its own link, then re-run:"
   warn "  railway link                      (an existing project; pick the $SERVICE service)"
   warn "  railway init --name $SERVICE   (a new project)"
   exit 1

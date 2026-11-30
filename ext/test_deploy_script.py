@@ -637,6 +637,10 @@ class DeployScriptFakeRailway(unittest.TestCase):
         rc, out, log = run(self.existing_full, {"FAKE_LINK_PARENT": "1"})
         self.check(rc == 1 and "has no Railway link of its own" in out and "Nothing was changed" in out
                    and "railway init --name coach-mcp-for-garmin" in out and log == "", out, log)
+        # The reason: the parent's link names where the deploy goes. Since
+        # `railway up` uploads only the staged archive, never "that whole folder".
+        self.check("deploy to that folder's project and service" in out and "upload that whole" not in out,
+                   out, log)
 
     def test_27_another_linked_service_is_refused(self):
         rc, out, log = run(self.existing_full, {"FAKE_LINKED_NAME": "my-coach"})
@@ -857,6 +861,14 @@ class DeployScriptStatic(unittest.TestCase):
         bad = [line for line in code
                if re.search(r'<<<\s*"?\$\{?(EXISTING|CLI_OUT|ENV_CONFIG|ENABLED_TOOLS|ENTRY|REST)\b', line)]
         self.assertEqual(bad, [])
+
+    def test_23c_no_stale_whole_folder_upload_reason(self):
+        # `railway up --path-as-root "$STAGE"` uploads only the staged archive:
+        # no text may still say a parent's link uploads that whole folder.
+        for path in (DEPLOY, os.path.join(ROOT, "docs", "deploy-railway.md"), os.path.join(ROOT, ".railwayignore")):
+            with self.subTest(path=os.path.basename(path)), open(path, encoding="utf-8") as f:
+                text = " ".join(f.read().replace("#", " ").split())
+                self.assertNotRegex(text, r"upload that whole|whole parent folder|which it also honours")
 
     def test_23b_no_cli_output_piped_into_grep_q(self):
         # Under pipefail, `cli | grep -q` fails when grep stops early and the

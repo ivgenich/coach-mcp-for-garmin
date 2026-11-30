@@ -89,9 +89,9 @@ linked to, and it stops (nothing changed) when:
 - the folder is linked to a service with another name than `DEPLOY_SERVICE` (or
   `coach-mcp-for-garmin`). If that service is your server, run again with
   `DEPLOY_SERVICE=<its name>`; otherwise link the right one with `railway service link <name>`.
-- the folder has no link of its own and the Railway CLI would use a parent folder's link. Then
-  `railway up` would upload that whole parent folder. Give this folder its own link with
-  `railway link` (an existing project) and run again.
+- the folder has no link of its own and the Railway CLI would use a parent folder's link, which
+  can name another project or service: the deploy would go there. Give this folder its own link
+  with `railway link` (an existing project) and run again.
 - `RAILWAY_TOKEN`, `RAILWAY_PROJECT_ID`, `RAILWAY_ENVIRONMENT_ID` or `RAILWAY_SERVICE_ID` is set
   in your shell: the CLI then ignores the folder's link. Unset it and run again.
 

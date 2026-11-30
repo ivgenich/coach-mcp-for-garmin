@@ -914,7 +914,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   it, when grep stopped early and the CLI died writing to the closed pipe). Every other step and flag is
   unchanged. It asks git whether it runs at the clone's top level, and takes the folder's path for the Railway
   link from git, never from bash's `pwd -P`: on macOS's case-insensitive disk that keeps the case the folder
-  was typed in (`cd ~/dev/...`), so a clone reached that way was refused as "not a git clone". [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and
+  was typed in (`cd ~/dev/...`), so a clone reached that way was refused as "not a git clone". The stop for a
+  folder that has only a parent folder's Railway link now gives its real reason, that the deploy would go to
+  the project and service that link names (it said `railway up` would upload that whole folder, no longer
+  true), as do the comment, [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and the
+  `.railwayignore` header. [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and
   [History worker](docs/history-worker.md#set-it-up-on-railway) give the same staged command for the worker
   and the scheduler.
 
