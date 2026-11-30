@@ -49,7 +49,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "2a6d97ceff5330e40943e830a4ff15bfe48982fa8d62c6a4d9aeb88b3af1b633",
+  "content_hash": "acd643d87d1669e7d20347dd478c5451fe64d35499f6fa35062169a0de83a373",
   "feasibility": {
    "checks": [
     {
@@ -222,6 +222,11 @@
   "overrides": {
    "applied": [],
    "refused": []
+  },
+  "quality_resolved": {
+   "bike": 1,
+   "run": 1,
+   "swim": 1
   },
   "race": {
    "date": "2028-07-09",
@@ -5251,6 +5256,7 @@
     "week": 12
    },
    {
+    "brick_km": 2.2,
     "end": "2028-02-27",
     "kind": "normal",
     "long_km": 20.4,
@@ -5626,6 +5632,7 @@
     "week": 13
    },
    {
+    "brick_km": 3.0,
     "end": "2028-03-05",
     "kind": "normal",
     "long_km": 20.5,
@@ -6001,6 +6008,7 @@
     "week": 14
    },
    {
+    "brick_km": 3.8,
     "end": "2028-03-12",
     "kind": "normal",
     "long_km": 20.7,
@@ -6750,6 +6758,7 @@
     "week": 16
    },
    {
+    "brick_km": 4.5,
     "end": "2028-03-26",
     "kind": "normal",
     "long_km": 20.8,
@@ -7125,6 +7134,7 @@
     "week": 17
    },
    {
+    "brick_km": 4.5,
     "end": "2028-04-02",
     "kind": "normal",
     "long_km": 20.9,
@@ -7500,6 +7510,7 @@
     "week": 18
    },
    {
+    "brick_km": 5.2,
     "end": "2028-04-09",
     "kind": "normal",
     "long_km": 21.0,
@@ -8249,6 +8260,7 @@
     "week": 20
    },
    {
+    "brick_km": 5.2,
     "end": "2028-04-23",
     "kind": "normal",
     "long_km": 21.1,
@@ -8624,6 +8636,7 @@
     "week": 21
    },
    {
+    "brick_km": 6.0,
     "end": "2028-04-30",
     "kind": "normal",
     "long_km": 21.3,
@@ -8999,6 +9012,7 @@
     "week": 22
    },
    {
+    "brick_km": 6.0,
     "end": "2028-05-07",
     "kind": "normal",
     "long_km": 21.4,
@@ -9748,6 +9762,7 @@
     "week": 24
    },
    {
+    "brick_km": 6.8,
     "end": "2028-05-21",
     "kind": "normal",
     "long_km": 21.5,
@@ -10123,6 +10138,7 @@
     "week": 25
    },
    {
+    "brick_km": 6.8,
     "end": "2028-05-28",
     "kind": "normal",
     "long_km": 21.6,
@@ -10498,6 +10514,7 @@
     "week": 26
    },
    {
+    "brick_km": 6.8,
     "end": "2028-06-04",
     "kind": "normal",
     "long_km": 21.7,
@@ -11247,6 +11264,7 @@
     "week": 28
    },
    {
+    "brick_km": 6.8,
     "end": "2028-06-18",
     "kind": "normal",
     "long_km": 21.9,
@@ -11622,6 +11640,7 @@
     "week": 29
    },
    {
+    "brick_km": 6.8,
     "end": "2028-06-25",
     "kind": "normal",
     "long_km": 17.5,
@@ -12662,8 +12681,8 @@
       "date": "2028-07-09",
       "hard_or_long": true,
       "key": "20280709-race",
-      "km": 226.0,
-      "minutes": null,
+      "km": null,
+      "minutes": 699,
       "pace": null,
       "role": "race",
       "sport": "tri",
@@ -12716,6 +12735,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -12740,9 +12761,9 @@
       "unit": "min"
      },
      "run": {
-      "delta_peak": 0.0,
+      "delta_peak": -0.1,
       "delta_peak_long": 0.0,
-      "peak": 43.8,
+      "peak": 43.7,
       "peak_long": 21.9,
       "unit": "km"
      },
@@ -12754,6 +12775,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -12779,9 +12802,9 @@
       "unit": "min"
      },
      "run": {
-      "delta_peak": 0.0,
+      "delta_peak": -0.1,
       "delta_peak_long": 0.0,
-      "peak": 43.8,
+      "peak": 43.7,
       "peak_long": 21.9,
       "unit": "km"
      },
@@ -12793,6 +12816,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -12832,6 +12857,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -12868,6 +12895,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {

@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "a74982416cb8a356c6d5287eaf2e948b60fff69e7b8f764f56f3a900affdfc5b",
+  "content_hash": "d5574b573bfc1b80bfc849552f1f4a64df868ab844bda55147b356e1df215102",
   "feasibility": {
    "checks": [
     {
@@ -245,6 +245,11 @@
    "applied": [],
    "refused": []
   },
+  "quality_resolved": {
+   "bike": 1,
+   "run": 1,
+   "swim": 1
+  },
   "race": {
    "date": "2028-03-12",
    "distance": "sprint",
@@ -335,7 +340,7 @@
     "dates": [
      "2027-11-29"
     ],
-    "detail": "weekly swim volume held at 3400 m: the larger of 1.3 x the biggest week of the last 8 (3600 m) and the start + 6000 m, at most 4.0 x the race distance; deloads still apply",
+    "detail": "weekly swim volume held at 3400 m: the start (4.0 x the 750 m swim leg, 3000 m, is under it, and the ceiling is never under the start); deloads still apply",
     "id": "peak_capped"
    },
    {
@@ -405,7 +410,7 @@
     "dates": [
      "2028-03-07"
     ],
-    "detail": "the week is too small for a intervals ride",
+    "detail": "the week is too small for an intervals ride",
     "id": "quality_too_small"
    },
    {
@@ -1616,7 +1621,7 @@
     "kind": "deload",
     "long_km": 9.7,
     "phase": "base",
-    "planned_km": 22.1,
+    "planned_km": 22.2,
     "sessions": [
      {
       "date": "2027-12-21",
@@ -2240,6 +2245,7 @@
     "week": 5
    },
    {
+    "brick_km": 2.2,
     "end": "2028-01-09",
     "kind": "normal",
     "long_km": 12.5,
@@ -2545,6 +2551,7 @@
     "week": 6
    },
    {
+    "brick_km": 3.0,
     "end": "2028-01-16",
     "kind": "normal",
     "long_km": 12.5,
@@ -3144,6 +3151,7 @@
     "week": 8
    },
    {
+    "brick_km": 3.8,
     "end": "2028-01-30",
     "kind": "normal",
     "long_km": 12.5,
@@ -3449,11 +3457,12 @@
     "week": 9
    },
    {
+    "brick_km": 4.5,
     "end": "2028-02-06",
     "kind": "normal",
     "long_km": 12.5,
     "phase": "build",
-    "planned_km": 28.4,
+    "planned_km": 28.5,
     "sessions": [
      {
       "date": "2028-02-01",
@@ -3773,6 +3782,7 @@
     "week": 10
    },
    {
+    "brick_km": 4.5,
     "end": "2028-02-13",
     "kind": "normal",
     "long_km": 12.5,
@@ -4353,6 +4363,7 @@
     "week": 12
    },
    {
+    "brick_km": 4.5,
     "end": "2028-02-27",
     "kind": "normal",
     "long_km": 12.5,
@@ -5056,8 +5067,8 @@
       "date": "2028-03-12",
       "hard_or_long": true,
       "key": "20280312-race",
-      "km": 25.8,
-      "minutes": null,
+      "km": null,
+      "minutes": 93,
       "pace": null,
       "role": "race",
       "sport": "tri",
@@ -5110,6 +5121,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5151,6 +5164,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5190,6 +5205,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5233,6 +5250,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5272,6 +5291,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {
@@ -5311,6 +5332,8 @@
       "unit": "m"
      }
     },
+    "checks_failed": [],
+    "checks_passed": [],
     "goal_time": null,
     "invariants_ok": true,
     "quality": {

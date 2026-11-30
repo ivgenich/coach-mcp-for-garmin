@@ -46,7 +46,8 @@ one as `missed` or `replaced`; the weekly status does. It then adds:
 - `plans` lists every session of that day (`workout_key`, `role`, `sport`, `planned_km`,
   `planned_min`, `link_status`), each tracked against activities of its own sport (a ride
   includes indoor and virtual rides, a swim pool and open water). `plans` appears only on a
-  day with more than one session; a running plan's answer has none.
+  day with more than one session; a running plan's answer has none. A day with one session has
+  it in `plan` alone (the owner's app test looked for `plans` on such a day: that is by design).
 - `today[i].plan` (`workout_key`, `role`) on each of today's calendar workouts that is the
   plan's own, of any sport.
 

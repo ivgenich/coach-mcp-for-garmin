@@ -230,10 +230,12 @@ class HalfMarathonRacePace(unittest.TestCase):
         fast = dataclasses.replace(HALF_INPUTS, goal_time_s=3600 + 15 * 60)
         mp = pe.marathon_pace(fast, HALF_RUNNER, pe.RULES, warnings)
         corrected = pe.corrected_goal_s(fast, HALF_RUNNER, pe.rules_for(pe.RULES, fast))
-        self.assertEqual(corrected, 3600 + 32 * 60)   # the slower of the prediction 1:31 and 0.97 x LT
+        # the fastest goal that passes every goal check: 3% under the prediction 1:31 (1.02 x LT is faster), up
+        # to the whole minute (app test 8g: it was the slower of the prediction and 0.97 x LT, 1:32:00)
+        self.assertEqual(corrected, 3600 + 29 * 60)
         self.assertAlmostEqual(mp, 21097.5 / corrected, places=6)
         self.assertEqual([w["id"] for w in warnings], ["goal_beyond_feasible"])
-        self.assertIn("half-marathon race-pace steps use the corrected goal 1:32:00", warnings[0]["detail"])
+        self.assertIn("half-marathon race-pace steps use the corrected goal 1:29:00", warnings[0]["detail"])
 
 
 class UnreachableShortRaceGoal(unittest.TestCase):
@@ -249,7 +251,9 @@ class UnreachableShortRaceGoal(unittest.TestCase):
         f = plan["feasibility"]
         self.assertEqual(f["verdict"], "unrealistic")
         corrected = f["corrected_goal_s"]
-        self.assertEqual(corrected, 21 * 60)   # the prediction (slower than 1.04 x LT), up to the whole minute
+        # 3% under the prediction (slower than 1.10 x LT), up to the whole minute (app test 8g: the prediction,
+        # 0:21:00)
+        self.assertEqual(corrected, 20 * 60)
         race = next(s for w in plan["weeks"] for s in w["sessions"] if s["role"] == "race")
         lo, hi = race["steps"][0]["speed_mps"]
         self.assertLessEqual(lo, 5000.0 / corrected + 1e-9)
@@ -258,7 +262,7 @@ class UnreachableShortRaceGoal(unittest.TestCase):
         ids = [w["id"] for w in plan["warnings"]]
         self.assertNotIn("mp_clamped", ids)
         text = next(w["detail"] for w in plan["warnings"] if w["id"] == "goal_beyond_feasible")
-        self.assertIn("5K race-pace steps use the corrected goal 0:21:00 (4:12/km)", text)
+        self.assertIn("5K race-pace steps use the corrected goal 0:20:00 (4:00/km)", text)
         self.assertNotIn("MP sessions", text)
         # every pace warning names the race's own steps
         names = {d: pe.race_pace_sessions(pe.PlanInputs(race_date=D(2028, 2, 13), race_distance=d))

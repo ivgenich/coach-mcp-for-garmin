@@ -88,8 +88,8 @@
      "value": -1.0
     }
    ],
-   "corrected_goal": "1:44:00",
-   "corrected_goal_s": 6240,
+   "corrected_goal": "1:41:00",
+   "corrected_goal_s": 6060,
    "missing": [],
    "verdict": "unrealistic"
   },
@@ -923,6 +923,10 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "goal_vs_prediction"
+    ],
+    "checks_passed": [],
     "delta_peak_km": -1.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "1:40:00",
@@ -938,6 +942,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "1:50:00",
@@ -953,6 +959,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": -0.1,
     "delta_peak_long_km": -1.4,
     "goal_time": "1:45:00",
@@ -966,6 +974,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": -0.1,
     "delta_peak_long_km": -1.4,
     "goal_time": "1:45:00",

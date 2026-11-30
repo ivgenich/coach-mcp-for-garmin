@@ -293,6 +293,9 @@ class YardPoolPacesPer100Yards(unittest.TestCase):
         self.assertTrue(paced)
         for s in paced:
             self.assertIn("/100 yd", s["structure"])
+            if s["role"] == "race":   # app test 8d: the race in metres, per 100 m, and per 100 yd beside it
+                self.assertRegex(s["structure"], r"^1500 m race at [\d:-]+/100 m \([\d:-]+/100 yd\)$")
+                continue
             self.assertNotIn("/100 m", s["structure"])
             for st in self._leaves(s["steps"]):
                 if "speed_mps" in st:
@@ -447,8 +450,14 @@ class RuleOneHoldsWeeksWithoutALongSwim(unittest.TestCase):
         self.assertEqual(week0["kind"], "week0")
         self.assertLessEqual(max(s["m"] for s in week0["sessions"]), week1["sports"]["swim"]["long"])
         self.assertLessEqual(week0["sports"]["swim"]["planned"], week1["sports"]["swim"]["planned"])
+        # owner's Claude-app test 5.6: a deload whose long swim the factor takes under 1500 m swims a 1500 m long
+        # swim when the week holds twice that, so the deloads here have a long swim and the taper week does not
+        self.assertEqual(weeks[4]["sports"]["swim"]["long"], 1500)
+        taper = next(w for w in weeks if w["kind"] == "taper")
+        self.assertIsNone(taper["sports"]["swim"]["long"])
+        self.assertLessEqual(max(s["m"] for s in taper["sessions"] if s.get("sport") == "swim"), last_long)
         text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
-                    and x["dates"] == [weeks[4]["start"]])
+                    and x["dates"] == [taper["start"]])
         self.assertIn("(the week has no long swim: the last one, at this week's share of its week, is its longest "
                       "swim)", text)
 

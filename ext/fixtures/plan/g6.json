@@ -186,7 +186,6 @@
    "date": "2028-01-22",
    "distance": "5k",
    "goal_time": "0:21:30",
-   "marathon_pace": "4:18",
    "race_pace": "4:18"
   },
   "rules_version": 4,
@@ -1528,6 +1527,12 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "goal_unrealistic",
+     "goal_vs_prediction",
+     "goal_vs_threshold"
+    ],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "0:20:25",
@@ -1543,6 +1548,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "0:22:35",
@@ -1556,6 +1563,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "0:21:30",
@@ -1569,6 +1578,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "0:21:30",

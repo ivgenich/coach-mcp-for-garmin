@@ -3300,6 +3300,8 @@
   ],
   "what_if": [
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak": -2.0,
     "delta_peak_long": 0.0,
     "goal_time": null,

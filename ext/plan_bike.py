@@ -387,7 +387,7 @@ def b_window_problems(ctx: pe.Context, weeks: Sequence[pe.Week], longest: float,
             if s.role == "long":
                 limit, soon = b_long_limit_s(ctx, s.date, weeks, b_ref_s(weeks, s.date, race_date, longest), skip=s)
                 if soon is not None:
-                    out.append(f"{s.date.isoformat()}: a long ride {(s.date - soon.date).days} days after a {soon.kind}")
+                    out.append(f"{s.date.isoformat()}: a long ride {(s.date - soon.date).days} days after {pe.a_an(soon.kind)}")
                 if limit is not None and ride_seconds(s) > limit + eps:
                     out.append(f"{s.date.isoformat()}: long ride {minutes(ride_seconds(s))} min around a B race > "
                                f"{minutes(limit)} min")

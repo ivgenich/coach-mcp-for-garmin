@@ -180,12 +180,13 @@ class Assess(Base):
         self.assertNotIn("IGNORE ME", json.dumps(out))
 
     def test_a_corrected_goal_only_for_a_goal_out_of_reach(self):
-        # app test: a slower "corrected goal" came back with no goal given. Garmin's prediction here is 3:57:00
-        for goal, corrected in (("", None), ("4:30:00", None), ("3:15:00", "3:57:00")):
+        # app test: a slower "corrected goal" came back with no goal given. Garmin's prediction here is 3:57:00:
+        # the corrected goal is 3% under it, up to the whole minute (app test 8g: the fastest goal that passes)
+        for goal, corrected in (("", None), ("4:30:00", None), ("3:15:00", "3:50:00")):
             with self.subTest(goal=goal):
                 feas = json.loads(self.assess(goal_time=goal))["feasibility"]
                 self.assertEqual(feas["corrected_goal"], corrected)
-                self.assertEqual(feas["corrected_goal_s"], 14220 if corrected else None)
+                self.assertEqual(feas["corrected_goal_s"], 13800 if corrected else None)
         self.assertIsNone(json.loads(self.preview(goal_time=""))["feasibility"]["corrected_goal"])
 
     def test_activity_query_covers_eight_full_weeks(self):
@@ -311,6 +312,24 @@ class Preview(Base):
         row = self._version_row(pid)
         self.assertEqual(row["current_version"], 1)
         self.assertEqual(row["version_row"]["inputs"]["overrides"], [])
+
+    def test_every_edit_refused_answers_dropped_and_keeps_the_stored_edits(self):
+        # app test 7a: the refuse-all answer had no overrides.dropped; it is empty (the current version stays,
+        # with its own edits) and the note says the stored edits stay
+        first = json.loads(self.preview())
+        pid = first["stored"]["plan_id"]
+        out = json.loads(self.preview(plan_id=pid, overrides=json.dumps([{"kind": "rest", "date": RACE}])))
+        self.assertEqual(out["overrides"]["dropped"], [])
+        self.assertNotIn("stored edit", out["note"])
+        long_s = next(s for w in first["weeks"] if w["kind"] == "taper" for s in w["sessions"] if s["role"] == "long")
+        edit = {"kind": "cap_long", "date": long_s["date"], "km": 12.0}
+        self.assertEqual(json.loads(self.preview(plan_id=pid, overrides=json.dumps([edit])))["stored"]["version"], 2)
+        out = json.loads(self.preview(plan_id=pid, overrides=json.dumps([{"kind": "rest", "date": RACE}])))
+        self.assertEqual(out["stored"], {"plan_id": pid, "version": 2, "changed": False})
+        self.assertEqual(out["overrides"]["dropped"], [])
+        self.assertIn("The current version's 1 stored edit (inputs.overrides of that version) stay", out["note"])
+        self.assertTrue(out["note"].endswith("Training guidance, not medical advice."))
+        self.assertEqual(self._version_row(pid)["version_row"]["inputs"]["overrides"], [edit])
 
     def test_every_edit_refused_still_applies_the_calls_other_inputs(self):
         # app test 6.3: with every override refused, a new B race given in the same call was dropped (the stored

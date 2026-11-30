@@ -1993,6 +1993,8 @@
   ],
   "what_if": [
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak": -5.0,
     "delta_peak_long": -15.0,
     "goal_time": "3:33:45",
@@ -2007,6 +2009,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak": 0.0,
     "delta_peak_long": 10.0,
     "goal_time": "3:56:15",
@@ -2023,6 +2027,8 @@
     ]
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak": 0.0,
     "delta_peak_long": 0.0,
     "goal_time": "3:45:00",
@@ -2037,6 +2043,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak": 0.0,
     "delta_peak_long": 0.0,
     "goal_time": "3:45:00",

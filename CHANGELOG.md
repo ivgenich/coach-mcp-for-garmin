@@ -1072,6 +1072,95 @@ with a long run on the calendar has no long run of the plan and smaller easy run
     shortens one). Such a day is now `acwr_unplanned` (not in `acwr.held`, not counted by the `acwr_cap`
     invariant), and `acwr_floor` names what the combined cap never cuts: a strides run, a quality swim and a
     normal week's long session. No golden plan changes.
+- From the owner's Claude-app test of the release candidate (warning texts, numbers, edits and answer fields):
+  - The texts hard-coded "a" before a role, kind or sport: "the week is too small for a intervals ride", "a easy
+    swim instead", "a olympic triathlon B race". The article now follows the word ("an intervals ride"), and a
+    new lint test fails on any hard-coded article before a placeholder and on any rendered text with "a"
+    before a vowel or yards at a per-100-m pace. G13, G14 and G16 change only in that text.
+  - A 25 yd pool's `volume_capped` said "no swim is longer than 1600 m ... the other 200 m are not placed" beside
+    swims of 1554 m (1700 yd: whole yard sets) and 337 m not placed (G12): the cap and its arithmetic, not the
+    swims.
+    It now gives the swims as built. A new checker compares every number of the known warning texts with the
+    final plan, on the goldens and fictional plans in the unit tests and in the fuzz harness. G12 week 1
+    changes in that text (1554 m and 337 m for 1600 m and 200 m).
+  - `volume_capped` kept the numbers of the week as first built after the load cap cut it or an edit changed it:
+    a 10K with swims said "the week ends at 3200 of 3800 m" beside 3100 m of swims, and a gran fondo week whose
+    rides were all rested still said "easy rides stop at 90 min". The text now goes on with the week's final
+    numbers and what changed them ("...; then the load cap's cut (acwr_cut) left the week at 3100 of 3800 m"), in
+    every sport. G5 changes in one such text.
+  - The swims' `peak_capped` said "held at 6000 m: the larger of 1.3 x the biggest week of the last 8 (5000 m)
+    and the start + 6000 m, at most 4.0 x the race distance" in a 10K with swims (fictional numbers): the larger
+    term far above 6000 m, and "the race distance" read as the 10 km run. It now names the term that holds
+    first, with its number ("4.0 x the 1500 m a supporting swim plans for; the larger of ... would be 11000 m";
+    "the 750 m swim leg" in a
+    triathlon; "the start" when the race cap is under it). G11, G12 and G13 change in that text.
+  - "Race-week runs before a B race are held at 8.0 km" beside strides runs a little under 8 km, and a week's
+    `planned_km` 0.1 km over the sum of its runs' km as shown (the metres were summed before rounding). The text
+    says "held to at most 8.0 km", and `planned_km` (with `summary.peak_km`, and a swim week's planned metres) is
+    the sum of the sessions as shown. G4, G5, G8, G12, G13, G14 and G15 change by 0.1 km or 1 m in a few weeks
+    (and their `content_hash`, and what-if deltas that follow).
+  - A plan without a goal named "Garmin's prediction" with the prediction rounded up to the whole minute (a
+    time Garmin never gave). It now gives Garmin's time and the whole minute the paces use ("Garmin's prediction
+    4:20:20, rounded up to 4:21:00"). No golden plan changes.
+  - A `rest` on the A race's or a B race's day in a triathlon or a plan of several sports was refused as
+    `no_session_that_day` with "run, bike, swim" as the limit, beside the race on that day; a `swap` with that
+    day the same or `nothing_to_swap`. Both are `race_session` now, as `easy`, `cap_km` and `cap_long` there
+    were already; a test tries each edit kind on both race days of every plan type. No golden plan changes.
+  - `quality_not_kept` said "the week is too small for the session" for every week it named, beside a week whose
+    `swim_quality_dropped` said there was no open swim day (calendar swims took the days). It now gives the
+    reasons those weeks' warnings give ("too small", "has no open day for it", the easy share, hard days kept
+    apart). No golden plan changes.
+  - When every edit of a call to a stored plan was refused, the answer (the current version, unchanged) had no
+    `overrides.dropped`. It answers `dropped: []` and, when the current version holds edits, the note says they
+    stay as they are.
+  - An `easy` edit with `minutes` and no sport in a triathlon (the docs: the unit names the sport, `minutes` a
+    ride) was refused as `unit` with no limit: the bike and swim planners refused any size on an edit that takes
+    none. The plan's own unit there now names the sport and sizes nothing (as `km` on a run plan's `easy`);
+    another sport's unit is refused as `unit` with the unit the plan takes.
+  - A 70.3 echoed `quality_per_week` 2 (the default) and planned one quality run a week, and a what-if variant
+    turned the verdict ambitious with no word why. A plan of several sports answers `quality_resolved` (the
+    counts it plans from), and every what-if variant, in every sport, `checks_failed` and `checks_passed` (the
+    feasibility checks that differ from the base plan's). Every golden plan's `what_if` gains the two lists
+    (G1, G2, G3, G4, G6, G7 and G8 name checks: the goal and long-share variants whose verdict is worse), and
+    G13-G16 `quality_resolved`. A `swim_quality_2` variant is still left out when its plan is the base plan
+    again, as documented.
+  - A run goal's corrected goal was the time a plan without a goal paces from (Garmin's prediction, or the LT
+    time when slower, rounded up), slower than goals feasibility called feasible: a 10K corrected to its
+    prediction while a goal 30 s faster passed. It is now the fastest goal that passes every goal check, up to
+    the whole minute (never faster than the checks allow); a goal out of reach races at it. A plan without a
+    goal still paces from the realistic time, and the easy and long bands keep their anchor. G1, G3, G5, G7 and
+    G8 change `feasibility.corrected_goal_s` (their goals pass, so plan_preview answers it as null); no session
+    changes.
+  - A triathlon's race session had `minutes` null and `km` the sum of its legs; a B race `km` 0.0, `minutes`
+    null and, in a run plan, no `sport` (a bike B race read as a 0 km run, while the load model counted its
+    minutes). A B race now has its sport when it is not a run (a run B race has none, as every run session),
+    the minutes the load model counts and `km` null; a triathlon's race
+    the event's minutes and `km` null; a run race without a race pace the goal's or the realistic time's
+    minutes. G1, G7 and G16 change in their B race session (G7's run B race in `minutes` and `km` only),
+    G13-G16 in the triathlon's race (and their `content_hash`).
+  - `race.marathon_pace` was answered for a 5K, a 10K and a custom race too, beside `race_pace`. A marathon and
+    a half answer `marathon_pace`, every other distance `race_pace` only (G6, G7 and G8 lose `marathon_pace`).
+  - A swim race in a 25 yd plan read "1640 yd race" (its distance in pool yards). The race step is in metres, its
+    own unit, at its pace per 100 m, with the pace per 100 yd beside it in a yard pool (G12: "1500 m race").
+  - A swim goal out of reach raced its race step at the corrected goal, but `race.race_pace_100m` (and
+    `race_pace_100yd`) kept the goal's pace. They give the race step's pace, and the goal's own is
+    `goal_pace_100m` (and `goal_pace_100yd`) when the two differ. No golden plan changes (G11's goal is in reach).
+  - A week's `planned_km` leaves out its brick runs (they count toward load, not the runs' weekly km), and
+    nothing gave their km without summing the sessions. A week with a brick answers `brick_km` (G13-G16 add it
+    to their brick weeks, and their `content_hash` changes).
+  - `threshold_anchor_conflict` said "the 10K pace" in every race, which in a custom 15 km plan read like a 10K
+    plan's text. It names "Garmin's 10K prediction pace" (or "the 10K pace from Garmin's 5K prediction"). No
+    golden plan changes.
+  - Docs: a moved or swapped session keeps its key, whose date part is the day it was planned on (the app test
+    read a swapped key as stale); `get_daily_status` gives `plans` only on a day with two sessions or more, and
+    a single session in `plan`.
+  - The warning-number checker in the synthetic fuzz: `b_race_capped`'s "the long run is held at 7.0 km" (or
+    the long ride's minutes) was written before the week's later passes, which could leave the day 6.7 km or no
+    long ride; the text goes on with what the day holds ("; then fitting the week's target left it at 6.7 km"),
+    as does "the long run is an easy run of 4.2 km" when the load cap's cut takes that easy run to 4.0 km.
+    A long ride held under one easy ride says "no long ride" instead of "held at 30 min" beside a 45-minute easy
+    ride. A run week's `volume_capped` "then ... left the week at" clause is its `planned_km` (it was 0.1 km
+    off). No golden plan changes.
 
 ### Security
 

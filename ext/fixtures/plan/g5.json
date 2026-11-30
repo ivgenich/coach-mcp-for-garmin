@@ -144,8 +144,8 @@
      "value": 0.845
     }
    ],
-   "corrected_goal": "3:25:00",
-   "corrected_goal_s": 12300,
+   "corrected_goal": "3:21:00",
+   "corrected_goal_s": 12060,
    "missing": [
     "goal_vs_prediction"
    ],
@@ -2629,12 +2629,14 @@
   ],
   "what_if": [
    {
-    "delta_peak_km": 0.1,
+    "checks_failed": [],
+    "checks_passed": [],
+    "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:40:00",
     "invariants_ok": true,
     "long_share": 0.5,
-    "peak_km": 65.7,
+    "peak_km": 65.6,
     "peak_long_km": 27.9,
     "variant": "goal_minus_5min",
     "verdict": "ambitious",
@@ -2644,6 +2646,8 @@
     ]
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:50:00",
@@ -2657,6 +2661,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.1,
     "delta_peak_long_km": -4.9,
     "goal_time": "3:45:00",
@@ -2670,6 +2676,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:45:00",

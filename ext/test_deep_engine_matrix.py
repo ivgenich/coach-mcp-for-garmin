@@ -15,7 +15,7 @@ import dataclasses
 import datetime as dt
 import math
 import unittest
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import plan_engine as pe
 
@@ -135,7 +135,7 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
     recs = [(_day(b["recovery"][0]), _day(b["recovery"][1])) for b in a["b_races"]]
     lt = snap.lt_speed_mps
     easy_cap = 14.0
-    e_lo, e_hi = _easy_band(inputs, snap, a["race"]["marathon_pace"], False) if lt else (0.0, 0.0)
+    e_lo, e_hi = _easy_band(inputs, snap, _race_pace(a), False) if lt else (0.0, 0.0)
     if lt and e_lo >= 1.5 and e_hi <= 7.0:
         easy_cap = min(easy_cap, int((e_lo + e_hi) / 2 * 74 * 60 / 100) / 10.0)   # 74 min at mid easy, 100 m steps
         if (e_lo, e_hi) != _easy_band(inputs, snap, None, False):
@@ -203,7 +203,7 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
                     if not 1.5 <= lo <= hi <= 7.0:
                         out.append(f"{s['key']}: band {lo}-{hi} outside the speed limits")
                     if s["role"] in ("easy", "long") and lt:
-                        out += _easy_band_problems(s, lo, hi, inputs, snap, a["race"]["marathon_pace"])
+                        out += _easy_band_problems(s, lo, hi, inputs, snap, _race_pace(a))
     if races != [race]:
         out.append(f"race sessions on {races}")
     for d, k in runs.items():
@@ -286,7 +286,7 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
     # at its band's documented speed (easy and long by rule 5, MP without one at the corrected goal's pace)
     def speed_of(band: Optional[str]) -> Optional[float]:
         if band in ("easy", "long"):
-            lo, hi = _easy_band(inputs, snap, a["race"]["marathon_pace"], band == "long")
+            lo, hi = _easy_band(inputs, snap, _race_pace(a), band == "long")
             return (lo + hi) / 2
         if band == "mp":
             return _accepted_speed(dataclasses.replace(inputs, goal_time_s=None), snap)
@@ -310,21 +310,23 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
             out.append(f"week {w['week']}: {round(100 * (1 - hard_t / total_t), 1)}% easy")
     # rule 5: mp band clamped to 0.85-0.96 of LT (a half's 0.85-1.02), but never raised past the fastest race pace
     # feasibility accepts
-    if lt and a["race"]["marathon_pace"]:
-        m, s_ = a["race"]["marathon_pace"].split(":")
+    if lt and _race_pace(a):
+        m, s_ = _race_pace(a).split(":")
         speed = 1000.0 / (int(m) * 60 + int(s_))
-        # 1.2.0 live test A6: a goal out of reach (a fail-level goal check) is paced as no goal
-        planned = inputs if not _goal_out_of_reach(inputs, snap) else dataclasses.replace(inputs, goal_time_s=None)
+        # 1.2.0 live test A6: a goal out of reach (a fail-level goal check) is paced at the corrected goal: the
+        # fastest goal that passes every goal check, up to the whole minute (app test 8g; before, as no goal)
+        planned = inputs if not _goal_out_of_reach(inputs, snap) else dataclasses.replace(
+            inputs, goal_time_s=_corrected_goal(inputs, snap))
         accept = _accepted_speed(planned, snap)
         s_lo, s_hi = (0.85, 1.02) if inputs.race_distance == "half" else (0.85, 0.96)
         floor = s_lo * lt if accept is None else min(s_lo * lt, accept)
         if not planned.goal_time_s and accept is not None:   # the corrected goal's pace, at most the band's top
             floor = min(accept, s_hi * lt)
         if not floor - 0.02 <= speed <= s_hi * lt + 0.02:
-            out.append(f"marathon pace {a['race']['marathon_pace']} outside {s_lo}-{s_hi} of LT")
+            out.append(f"marathon pace {_race_pace(a)} outside {s_lo}-{s_hi} of LT")
         goal_speed = (21097.5 if inputs.race_distance == "half" else 42195.0) / (planned.goal_time_s or 1e9)
         if accept is not None and speed > max(accept, goal_speed) + 0.02:
-            out.append(f"marathon pace {a['race']['marathon_pace']} faster than feasibility accepts")
+            out.append(f"marathon pace {_race_pace(a)} faster than feasibility accepts")
     return out
 
 
@@ -400,6 +402,21 @@ def _accepted_speed(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Optional[float]
         return min(limits) if limits else None
     times = ([float(pred)] if pred else []) + ([dist / ((0.97 if half else 0.93) * lt)] if lt else [])
     return dist / (math.ceil(max(times) / 60.0) * 60) if times else None
+
+
+def _race_pace(a: Mapping[str, Any]) -> Optional[str]:
+    """The answer's race pace: marathon_pace for a marathon or a half, race_pace for any other distance."""
+    race = a["race"]
+    return race["marathon_pace"] if "marathon_pace" in race else race.get("race_pace")
+
+
+def _corrected_goal(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Optional[int]:
+    """The corrected goal of a plan with a goal, from the documented numbers: the race at the fastest pace
+    feasibility accepts (_accepted_speed), up to the whole minute; None when that is unknown."""
+    accept = _accepted_speed(inputs, snap)
+    if not inputs.goal_time_s or accept is None:
+        return None
+    return int(math.ceil((21097.5 if inputs.race_distance == "half" else 42195.0) / accept / 60.0 - 1e-9) * 60)
 
 
 def _times(s: Dict[str, Any], by_time: bool,

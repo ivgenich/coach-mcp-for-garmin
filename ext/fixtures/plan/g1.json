@@ -108,7 +108,7 @@
     ]
    }
   ],
-  "content_hash": "63ac4edb37755ddfaa37e221efd86599134490914753d688bc3d4d4e52cc428c",
+  "content_hash": "8e1a7408032873b57edfea86404192d1531dacfe302b82214054e13e92463780",
   "feasibility": {
    "checks": [
     {
@@ -161,8 +161,8 @@
      "value": 2.1
     }
    ],
-   "corrected_goal": "3:57:00",
-   "corrected_goal_s": 14220,
+   "corrected_goal": "3:50:00",
+   "corrected_goal_s": 13800,
    "missing": [],
    "verdict": "ambitious"
   },
@@ -1732,10 +1732,11 @@
       "date": "2028-01-28",
       "hard_or_long": true,
       "key": "20280128-b",
-      "km": 0.0,
-      "minutes": null,
+      "km": null,
+      "minutes": 330,
       "pace": null,
       "role": "b_race",
+      "sport": "tri",
       "steps": [],
       "structure": "tri_half",
       "weekday": "fri"
@@ -2343,6 +2344,10 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "goal_vs_prediction"
+    ],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:47:00",
@@ -2358,6 +2363,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:57:00",
@@ -2373,6 +2380,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": -3.3,
     "delta_peak_long_km": -5.7,
     "goal_time": "3:52:00",
@@ -2390,6 +2399,8 @@
     ]
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "3:52:00",

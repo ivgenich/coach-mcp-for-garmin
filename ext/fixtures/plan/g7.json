@@ -88,7 +88,7 @@
     ]
    }
   ],
-  "content_hash": "50ada09acfec2c94bd7888e71d9e366bbfbea667be75eb8927382bc081322d30",
+  "content_hash": "c0d9702f2f2cec2dca5e480f5a8d4cfe14eed25142d0dae97ac9fa11687d1979",
   "feasibility": {
    "checks": [
     {
@@ -141,8 +141,8 @@
      "value": 2.5
     }
    ],
-   "corrected_goal": "0:48:00",
-   "corrected_goal_s": 2880,
+   "corrected_goal": "0:46:00",
+   "corrected_goal_s": 2760,
    "missing": [],
    "verdict": "feasible"
   },
@@ -211,7 +211,6 @@
    "date": "2028-03-12",
    "distance": "10k",
    "goal_time": "0:46:00",
-   "marathon_pace": "4:36",
    "race_pace": "4:36"
   },
   "rules_version": 4,
@@ -1895,8 +1894,8 @@
       "date": "2028-02-06",
       "hard_or_long": true,
       "key": "20280206-b",
-      "km": 0.0,
-      "minutes": null,
+      "km": null,
+      "minutes": 117,
       "pace": null,
       "role": "b_race",
       "steps": [],
@@ -2717,6 +2716,12 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "goal_unrealistic",
+     "goal_vs_prediction",
+     "goal_vs_threshold"
+    ],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "0:43:40",
@@ -2732,6 +2737,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "0:48:20",
@@ -2745,6 +2752,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "0:46:00",
@@ -2760,6 +2769,8 @@
     ]
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "0:46:00",

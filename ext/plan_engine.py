@@ -588,6 +588,22 @@ def km(meters: float) -> float:
     return round(meters / 1000.0, 1)
 
 
+def shown_km(sessions: Iterable["Session"]) -> float:
+    """The km of `sessions` as the answer shows them: the sum of each session's km (km(), one decimal), so a week's
+    planned_km is what its sessions add up to (app test 6d: the metres were summed before rounding, so a week
+    could say 0.1 km more or less than its sessions add up to)."""
+    return round(math.fsum(km(s.distance) for s in sessions), 1)
+
+
+def a_an(word: str) -> str:
+    """`word` with its indefinite article, for the texts that name a role, kind or sport: "an intervals ride", "an
+    easy swim", "an olympic triathlon B race", "an mp session", "a long run" (1.2.0 app test: "a intervals ride").
+    Every article before a placeholder in a warning or invariant text goes through it (test_plan_text_lint)."""
+    w = str(word)
+    vowel = w[:1].lower() in "aeiou" or w.lower().startswith(("mp", "mp_"))
+    return f"{'an' if vowel else 'a'} {w}"
+
+
 def pace_text(speed: float) -> str:
     seconds = int(round(1000.0 / speed))
     return f"{seconds // 60}:{seconds % 60:02d}"
@@ -1107,7 +1123,7 @@ def b_windows(inputs: PlanInputs, first: dt.date, rules: Mapping[str, Any]) -> T
             continue
         if not any(b_race_blocks(b.kind, sport) for sport in inputs.sports):   # v4 (step E): D5
             warnings.append({"id": "b_race_other_sport", "dates": [b.date.isoformat()],
-                             "detail": f"a {B_KIND_TEXT.get(b.kind, b.kind)} B race does not change the "
+                             "detail": f"{a_an(B_KIND_TEXT.get(b.kind, b.kind))} B race does not change the "
                                        f"{'/'.join(inputs.sports)} sessions: a swim race shapes only the swims, a "
                                        f"run, bike or triathlon race the runs and rides; it is not planned around, "
                                        f"so block its date (blocked_dates) to keep that day free"})
@@ -2248,7 +2264,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         work = quality_work(real, w.target, r, short=short)
         if work is None:
             ctx.warnings.append({"id": "quality_too_small", "dates": [day.isoformat()],
-                                 "detail": f"the week is too small for a {real} session"})
+                                 "detail": f"the week is too small for {a_an(real)} session"})
             continue
         sessions.append(make_session(session_key(day), day, real, Meters(0.0), paces, r, work))
     used = {s.date for s in sessions}
@@ -2468,8 +2484,10 @@ def _cap_mini_days(per_day: Dict[dt.date, Meters], ctx: Context) -> None:
     for d in capped:
         per_day[d] = cap
     if capped:
+        # app test 6d: "at most" -- a strides run on such a day (its easy part on the 100 m step, the strides and
+        # their jogs on top) lands under the cap, and the text said the runs were held at it
         ctx.warnings.append({"id": "b_race_capped", "dates": [d.isoformat() for d in capped],
-                             "detail": f"race-week runs before a B race are held at {km(cap)} km; "
+                             "detail": f"race-week runs before a B race are held to at most {km(cap)} km; "
                                        "the km are not made up"})
 
 
@@ -2708,8 +2726,12 @@ def anchored_bands(lt: Optional[MetersPerSecond], snap: Snapshot, rules: Mapping
                         f"{pace_text(high)}-{pace_text(low)}/km, its middle at "
                         f"{round((low + high) / 2 / lt * 100)}% of threshold speed: get_daily_status may not "
                         f"call it hard")
+                # app test 8h: it is Garmin's 10K prediction, whatever the race (a 15 km race's warning read
+                # "the 10K pace" like a 10K plan's)
+                src = ("Garmin's 10K prediction pace" if snap.prediction("10k") else
+                       "the 10K pace from Garmin's 5K prediction")
                 warnings.append({"id": "threshold_anchor_conflict", "dates": [],
-                                 "detail": f"the 10K pace {pace_text(v10k)}/km is slower than "
+                                 "detail": f"{src} {pace_text(v10k)}/km is slower than "
                                            f"{round(float(pa['threshold_min_of_lt']) * 100)}% of the lactate "
                                            f"threshold {pace_text(lt)}/km allows a full threshold band: the band "
                                            f"is {kept}"})
@@ -2723,9 +2745,10 @@ def anchored_bands(lt: Optional[MetersPerSecond], snap: Snapshot, rules: Mapping
     return out
 
 
-def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[int]:
-    """Feasibility's corrected goal: the slower of Garmin's prediction and the distance at corrected_of_lt x
-    the LT speed, up to the whole minute. None without either."""
+def realistic_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[int]:
+    """The race time a plan without a goal paces its race from: the slower of Garmin's prediction and the
+    distance at corrected_of_lt x the LT speed, up to the whole minute (the easy and long bands' marathon
+    estimate too). None without either."""
     f = rules["feasibility"][inputs.rules_distance]
     dist = inputs.race_m
     pred = race_prediction(inputs, snap)
@@ -2735,14 +2758,31 @@ def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any
     return int(math.ceil(max(options) / 60.0) * 60) if options else None
 
 
+def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[int]:
+    """Feasibility's corrected goal. With a goal: the fastest goal that passes every goal check (accepted_speed:
+    goal_vs_threshold and goal_vs_prediction, so goal_unrealistic too), up to the whole minute, so never faster
+    than the checks allow; an out-of-reach goal races at it (marathon_pace). App test 8g: it was the prediction
+    (or the 0.93 x LT time) rounded up, slower than goals feasibility called feasible (a 10K corrected to its
+    prediction beside an accepted goal 30 s faster). Without a goal: realistic_goal_s. None when neither is known."""
+    if inputs.goal_time_s:
+        v = accepted_speed(inputs, snap, rules)
+        if v:
+            return int(math.ceil(float(inputs.race_m) / v / 60.0 - 1e-9) * 60)
+    return realistic_goal_s(inputs, snap, rules)
+
+
 def corrected_source(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any], corrected: int) -> str:
     """What a plan without a goal takes its race pace from (corrected_goal_s), named for the warnings: "Garmin's
-    prediction 3:45:00", or "0.93 x the lactate threshold speed (3:52:00)" when that is slower. 1.2.0 live test:
+    prediction 3:45:00" ("Garmin's prediction 3:44:20, rounded up to 3:45:00" off the whole minute: the paces
+    use the whole minute), or "0.93 x the lactate threshold speed (3:52:00)" when that is slower. 1.2.0 live test:
     the warnings said "the corrected goal H:MM:SS" when no goal was given (feasibility answers no corrected goal
     then), in a triathlon's run leg too."""
     pred = race_prediction(inputs, snap)
     if pred and int(math.ceil(float(pred) / 60.0) * 60) >= corrected:
-        return f"Garmin's prediction {hms(corrected)}"
+        # app test 6f: the prediction as Garmin gives it, and the whole minute the paces use beside it (it said
+        # "Garmin's prediction" with the value rounded up, a time Garmin never gave)
+        return (f"Garmin's prediction {hms(pred)}" if pred == corrected else
+                f"Garmin's prediction {hms(pred)}, rounded up to {hms(corrected)}")
     f = rules["feasibility"][inputs.rules_distance]
     return f"{f['corrected_of_lt']} x the lactate threshold speed ({hms(corrected)})"
 
@@ -2752,7 +2792,7 @@ def accepted_speed(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any])
     goal_vs_threshold nor goal_vs_prediction; without one: the corrected goal's pace. None when unknown."""
     dist = float(inputs.race_m)
     if not inputs.goal_time_s:
-        corrected = corrected_goal_s(inputs, snap, rules)
+        corrected = realistic_goal_s(inputs, snap, rules)
         return dist / corrected if corrected else None
     f = rules["feasibility"]
     limits = []
@@ -2887,9 +2927,9 @@ def context(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Con
     fixed: Dict[dt.date, List[FixedSession]] = {}
     for f in snap.fixed:
         fixed.setdefault(f.date, []).append(f)
-    corrected = corrected_goal_s(inputs, snap, rules)
+    realistic = realistic_goal_s(inputs, snap, rules)
     paces = Paces(snap.lt_speed_mps, mp, rules, anchored=anchored_bands(snap.lt_speed_mps, snap, rules, warnings),
-                  mp_estimate=float(inputs.race_m) / corrected if corrected else None)
+                  mp_estimate=float(inputs.race_m) / realistic if realistic else None)
     paces.mp_label = mp_label(inputs)
     report_out_of_limits(paces, warnings, missing)
     long_wd = long_run_weekday(inputs)
@@ -3671,15 +3711,55 @@ def load_model(snap: Snapshot, ctx: Context, plan_sport: str = "run") -> LoadMod
     return LoadModel(lpm, run_mps, actual, fixed, checks, reason is None, reason, deciding_gap=deciding)
 
 
-def b_race_minutes(b: BRace, model: LoadModel, rules: Mapping[str, Any] = RULES) -> float:
+def b_race_minutes(b: BRace, model: Optional[LoadModel], rules: Mapping[str, Any] = RULES) -> float:
     """A B race's estimated duration: the documented default of its kind (rules acwr.b_race_minutes); a run
-    race is a half marathon at the recorded mean run speed (else that default)."""
+    race is a half marathon at the recorded mean run speed (else, or without a load model, that default)."""
     table = rules["acwr"]["b_race_minutes"]
-    if b.kind == "run" and model.run_mps:
+    if b.kind == "run" and model is not None and model.run_mps:
         return float(DISTANCES["half"]) / model.run_mps / 60.0
     if b.kind not in table:   # v4 (step E): the kinds added in 1.2
         return float((rules.get("b_race_v4") or RULES["b_race_v4"])["minutes"][b.kind])
     return float(table[b.kind])
+
+
+def race_sessions_json(week_list: List[Dict[str, Any]], weeks: Sequence[Week], inputs: PlanInputs,
+                       model: Optional[LoadModel], rules: Mapping[str, Any], a_minutes: Optional[float] = None,
+                       a_km: Any = ...) -> None:
+    """The race sessions of an answer's weeks, with the numbers the plan knows (app test 8a: a triathlon's race
+    had minutes null and km the sum of its legs; a B race km 0.0, minutes null and, in a run plan, no sport, so
+    a bike B race read as a 0 km run, while the load model counts its minutes). A B race: its sport when it is
+    not a run (its kind's, "tri" for a triathlon), the minutes the load model counts (b_race_minutes) and km
+    null (no distance is planned). The A race: a_minutes when its own steps give none (a triathlon's event, a run's goal or
+    prediction), and a_km when given (a triathlon: null, its legs are in the structure). The days a rebuilt
+    plan keeps as stored are left as they are."""
+    raw = {s.key for w in weeks for s in w.sessions if s.raw is not None}
+    b_of = {b.date.isoformat(): b for b in inputs.b_races}
+    for wj in week_list:
+        for sj in wj.get("sessions") or []:
+            if sj.get("key") in raw:
+                continue
+            if sj.get("role") == "b_race" and sj.get("date") in b_of:
+                b = b_of[sj["date"]]
+                sj.update(km=None, minutes=int(round(b_race_minutes(b, model, rules))))
+                # its sport only when it is not a run, as every session's (a run B race keeps the bytes of a run
+                # plan, which has no sport anywhere)
+                sport = plan_sports.B_RACE_KIND_SPORT.get(b.kind, "run")
+                if sport != "run":
+                    sj["sport"] = sport
+                else:
+                    sj.pop("sport", None)
+            elif sj.get("role") == "race":
+                if sj.get("minutes") is None and a_minutes:
+                    sj["minutes"] = int(round(float(a_minutes)))
+                if a_km is not ...:
+                    sj["km"] = a_km
+
+
+def run_race_minutes(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[float]:
+    """A run A race's minutes when its race step has no pace: the goal, else the time a plan without a goal paces
+    from (realistic_goal_s: Garmin's prediction or the LT time)."""
+    secs = inputs.goal_time_s or realistic_goal_s(inputs, snap, rules)
+    return float(secs) / 60.0 if secs else None
 
 
 def session_load(s: Session, ctx: Context) -> float:
@@ -3731,6 +3811,84 @@ def calendar_credit_of(w: Week, sport: str) -> float:
 
 def _planned(w: Week) -> float:
     return float(sum(s.distance for s in w.sessions if s.counts))
+
+
+def placed_of(slot: str, measure: Callable[[Session], float]) -> Callable[[Week], float]:
+    """A week's placed volume of one sport: `measure` summed over its counted sessions of that key slot (a run
+    planner's weeks hold no brick runs, keyed "-brick")."""
+    return lambda w: math.fsum(measure(s) for s in w.sessions if s.counts and s.key.endswith("-" + slot))
+
+
+def volume_after_passes(warnings: Sequence[Dict[str, Any]], weeks: Sequence[Week], slot: str,
+                        placed: Callable[[Week], float], before: Mapping[dt.date, float],
+                        say: Callable[[Week], str], tol: float) -> None:
+    """App test 6b and 6g: volume_capped describes a week as its planner built it. When the load cap later cut a
+    session of that sport in the week (acwr_cut) or the athlete's edits changed its sessions (overrides.applied),
+    the text goes on with what the week holds in the end ("...; then the load cap's cut left the week at 3100 of
+    3800 m"), so it never states a total the week no longer holds (a fictional 10K with swims said "the week ends
+    at 3200 of 3800 m" beside 3100 m of swims; a gran fondo week emptied by edits kept "easy rides stop at 90
+    min").
+    `warnings`: that sport planner's own; `before`: each week's placed volume before the edits (empty without
+    edits); `say(w)`: the week's final "placed of target unit"."""
+    by = {w.start.isoformat(): w for w in weeks}
+    for x in warnings:
+        if x.get("id") != "volume_capped" or not x.get("dates") or "; then " in str(x.get("detail")):
+            continue
+        w = by.get(str(x["dates"][0]))
+        if w is None:
+            continue
+        causes = []
+        if any(k.endswith("-" + slot) and float(op[2]) < float(op[1]) for k, op in w.acwr_ops.items()):
+            causes.append("the load cap's cut (acwr_cut)")
+        now = placed(w)
+        if abs(now - before.get(w.start, now)) > tol:
+            causes.append("your edits (overrides.applied)")
+        if causes:
+            x["detail"] = f"{x['detail']}; then {' and '.join(causes)} left the week at {say(w)}"
+
+
+_B_HELD = re.compile(r"^the long (run|ride) is (held at|an easy run of) ([\d.]+) (km|min), ")
+
+
+def long_of(weeks: Sequence[Week], slot: str, shown: Callable[[Session], Any]) -> Dict[Tuple[dt.date, str], Any]:
+    """Each day's long and easy session of one sport, as the answer shows it (`shown`), by (day, role):
+    held_after_passes' "before"."""
+    return {(s.date, s.role): shown(s) for w in weeks for s in w.sessions
+            if s.role in ("long", "easy") and s.counts and s.key == session_key(s.date, slot)}
+
+
+def held_after_passes(warnings: Sequence[Dict[str, Any]], weeks: Sequence[Week], slot: str,
+                      shown: Callable[[Session], Any], before: Mapping[Tuple[dt.date, str], Any]) -> None:
+    """Fuzz of the warning-number checker (round 5): b_race_capped says "the long run is held at 7.0 km" (or "the
+    long ride ... at 30 min") when rule 7 caps it, before the week's own later passes: a small week's cut
+    (_cap_week), a long ride that gives way so an easy ride fits (_event_long_yields), the load cap's cut or the
+    athlete's edits can take that long session further down or off its day, and the text then named a number
+    the day no longer held. The text goes on with what the day holds in the end ("...; then fitting the week's
+    target left it at 6.7 km", "...; then the load cap's cut (acwr_cut) left no long ride that day"). The same
+    for a held long run that became an easy run of its km ("the long run is an easy run of 4.2 km, ...": the
+    day's easy run, "left no run that day" when it is gone).
+    `before`: each day's long and easy session before the edits (long_of; empty without edits)."""
+    longs = long_of(weeks, slot, shown)
+    by_day = {d: w for w in weeks for d in w.days()}
+    for x in warnings:
+        m = _B_HELD.match(str(x.get("detail", "")))
+        if x.get("id") != "b_race_capped" or m is None or not x.get("dates") or "; then " in str(x["detail"]):
+            continue
+        if (m[1] == "run") != (slot == "run"):
+            continue
+        day = dt.date.fromisoformat(str(x["dates"][0]))
+        role = "long" if m[2] == "held at" else "easy"
+        now = longs.get((day, role))
+        if now is not None and str(now) == m[3]:
+            continue
+        w = by_day.get(day)
+        cut = w is not None and any(k.startswith(day.strftime("%Y%m%d")) and k.endswith("-" + slot) and
+                                    float(op[2]) < float(op[1]) for k, op in w.acwr_ops.items())
+        cause = ("your edits (overrides.applied)" if before and before.get((day, role)) != now else
+                 "the load cap's cut (acwr_cut)" if cut else "fitting the week's target")
+        gone = f"no long {m[1]}" if role == "long" else f"no {m[1]}"
+        x["detail"] = (f"{x['detail']}; then {cause} left it at {now} {m[4]}" if now is not None else
+                       f"{x['detail']}; then {cause} left {gone} that day")
 
 
 # Rule 4's smallest quality sessions (quality_work's minimums): an ACWR cut takes reps off down to these.
@@ -3971,8 +4129,7 @@ def _cut_text(w: Week, current: Mapping[str, Session]) -> str:
             else:
                 notes = []
                 if s.role != role:
-                    notes.append(f"an {names.get(s.role, s.role)}" if s.role in ("easy", "intervals")
-                                 else f"a {names.get(s.role, s.role)}")
+                    notes.append(a_an(names.get(s.role, s.role)))
                 if abs(float(s.distance) - now) >= 50.0:
                     notes.append(f"{km(s.distance)} km")
                 if s.date != day:
@@ -5074,9 +5231,9 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                         bands.append(f"{s.key}: {st.band} fast end {pace_text(band[1])}/km within {int(gap_s)} s/km "
                                      f"of marathon pace {pace_text(paces.mp)}/km")
                 if st.band and s.role in ("easy", "long") and st.band not in ("easy", "long"):
-                    bands.append(f"{s.key}: {st.band} step in an {s.role} run")
+                    bands.append(f"{s.key}: {st.band} step in {a_an(s.role)} run")
                 if s.role in QUALITY_ROLES and st.kind == "interval" and st.band != s.role:
-                    bands.append(f"{s.key}: {st.band} work in a {s.role} session")
+                    bands.append(f"{s.key}: {st.band} work in {a_an(s.role)} session")
     add("bands_match_roles", bands)
     bw: List[str] = []
     mini_cap = float(rules["b_race"]["mini_taper_max_km"]) * 1000.0
@@ -5098,7 +5255,7 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                 continue
             b_limit, soon = b_long_limit(b_ctx, s.date, weeks, skip=s)
             if soon is not None:
-                bw.append(f"{s.date.isoformat()}: a long run {(s.date - soon.date).days} days after a {soon.kind}")
+                bw.append(f"{s.date.isoformat()}: a long run {(s.date - soon.date).days} days after {a_an(soon.kind)}")
             if b_limit is not None and s.distance > b_limit + EPS_M:
                 bw.append(f"{s.date.isoformat()}: long {km(s.distance)} km around a B race > {km(b_limit)} km")
     add("b_windows", bw + probs["b_windows"])
@@ -5386,7 +5543,7 @@ def week_json(w: Week, paces: Paces) -> Dict[str, Any]:
     longs = [s.distance for s in w.sessions if s.role == "long"]
     return {"week": w.number, "start": w.start.isoformat(), "end": w.end.isoformat(), "phase": w.phase,
             "kind": w.kind, "target_km": km(w.target),
-            "planned_km": km(sum(s.distance for s in w.sessions if s.counts)),
+            "planned_km": shown_km(s for s in w.sessions if s.counts),
             "long_km": km(max(longs)) if longs else None,
             "sessions": [session_json(s, paces) for s in w.sessions]}
 
@@ -5400,22 +5557,21 @@ def content_hash(rules_version: int, inputs: Mapping[str, Any], weeks: Any) -> s
 def summary(weeks: Sequence[Week]) -> Dict[str, Optional[float]]:
     real = [w for w in weeks if w.kind != "week0"]
     longs = [s.distance for w in real for s in w.sessions if s.role == "long"]
-    return {"peak_km": km(max((_planned(w) for w in real), default=0.0)),   # the planned peak (rule 8)
+    return {"peak_km": max((shown_km(s for s in w.sessions if s.counts) for w in real), default=0.0),   # rule 8
             "peak_long_km": km(max(longs)) if longs else None, "weeks": float(len(real))}
 
 
 def race_block(inputs: PlanInputs, paces: Optional[Paces] = None) -> Dict[str, Any]:
-    """The answer's "race": its date, distance and goal (and, in a plan, the race pace as marathon_pace, its v3
-    name). v4: a custom distance adds distance_km, and a distance other than the marathon and the half adds
-    race_pace (the same pace), so the marathon and half answers keep their bytes."""
+    """The answer's "race": its date, distance and goal, and in a plan the race pace: marathon_pace (its v3 name)
+    for the marathon and the half, race_pace for every other distance (app test 8b: a 5K, 10K or custom race
+    answered marathon_pace too, beside race_pace). v4: a custom distance adds distance_km."""
     out: Dict[str, Any] = {"date": inputs.race_date.isoformat(), "distance": inputs.race_distance}
     if inputs.race_distance == "custom":
         out["distance_km"] = round(float(inputs.race_m) / 1000.0, 3)
     out["goal_time"] = hms(inputs.goal_time_s) if inputs.goal_time_s else None
     if paces is not None:
-        out["marathon_pace"] = pace_text(paces.mp) if paces.mp else None
-        if inputs.race_distance not in ("marathon", "half"):
-            out["race_pace"] = out["marathon_pace"]
+        pace = pace_text(paces.mp) if paces.mp else None
+        out["marathon_pace" if inputs.race_distance in ("marathon", "half") else "race_pace"] = pace
     return out
 
 
@@ -5444,9 +5600,18 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
             engine_inputs = dataclasses.replace(inputs, b_races=tuple(sorted(inputs.b_races + past_b,
                                                                               key=lambda b: b.date)))
     weeks, ctx = _build_core(engine_inputs, snap, rules, born, history)
+    run_placed = placed_of("run", lambda s: float(s.distance))
+    before = {w.start: run_placed(w) for w in weeks} if inputs.overrides else {}
+    long_before = long_of(weeks, "run", lambda s: km(s.distance)) if inputs.overrides else {}
     applied, refused = apply_overrides(weeks, ctx)
     q1_strides_after_cuts(weeks, ctx)   # an applied move can make the cap drop a strides run too
     b_notes(weeks, ctx)
+    # the week's km as its sessions show them (shown_km, as planned_km): km(run_placed) summed the metres first,
+    # so the clause could say 0.1 km off the week's planned_km (fuzz of the warning-number checker, round 5)
+    volume_after_passes(ctx.warnings, weeks, "run", run_placed, before,
+                        lambda w: f"{shown_km(s for s in w.sessions if s.counts and s.key.endswith('-run'))} of "
+                                  f"{km(w.target)} km", 1.0)
+    held_after_passes(ctx.warnings, weeks, "run", lambda s: km(s.distance), long_before)
     paces = ctx.paces
     if inputs.easy_band_slowdown:
         # Stage 4 (plan_review A4): the easy and long runs keep their planned distances, only their pace band
@@ -5457,6 +5622,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
         paces.mp_label = ctx.paces.mp_label
         report_out_of_limits(paces, ctx.warnings, ctx.missing)
     week_list = [week_json(w, paces) for w in weeks]
+    race_sessions_json(week_list, weeks, inputs, ctx.load, rules, run_race_minutes(inputs, snap, ctx.rules))
     echo = inputs.echo()
     summ = summary(weeks)
     real = [w for w in weeks if w.kind != "week0"]
@@ -5467,7 +5633,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     if long_check is not None and not long_check["ok"] and long_cuts:
         ctx.warnings.append({"id": "long_run_acwr_cut", "dates": [d.isoformat() for d, _w, _n in long_cuts],
                              "detail": f"the longest planned long run is {long_check['value']} km, under the "
-                                       f"{long_check['limit']} km a {inputs.race_distance} plan should reach; the "
+                                       f"{long_check['limit']} km {a_an(inputs.race_distance)} plan should reach; the "
                                        f"ratio cap shortened long runs ("
                                        + ", ".join(f"{d.isoformat()} {km(was)} -> {km(now)} km"
                                                    for d, was, now in long_cuts) + ")"})
@@ -5725,11 +5891,24 @@ def what_if(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
             "peak_km": os_["peak_km"], "peak_long_km": os_["peak_long_km"],
             "delta_peak_km": round((os_["peak_km"] or 0) - (bs["peak_km"] or 0), 1),
             "delta_peak_long_km": round((os_["peak_long_km"] or 0) - (bs["peak_long_km"] or 0), 1),
-            "verdict": other["feasibility"]["verdict"],
+            "verdict": other["feasibility"]["verdict"], **checks_changed(base, other),
             "warnings_added": sorted(ids - base_ids), "warnings_removed": sorted(base_ids - ids),
             "invariants_ok": other["invariants"]["ok"],
         })
     return out
+
+
+def checks_changed(base: Mapping[str, Any], other: Mapping[str, Any]) -> Dict[str, List[str]]:
+    """A what-if variant's feasibility checks against the base plan's (app test 7e: a variant turned the verdict
+    ambitious with nothing to say why): checks_failed, the ids of the checks the base passes and the variant
+    fails; checks_passed, the other way round. Each id with its sport ("bike.peak_min") in a plan of several
+    sports, as the checks carry it."""
+    def ok(plan: Mapping[str, Any]) -> Dict[str, bool]:
+        return {(f"{c['sport']}.{c['id']}" if c.get("sport") else str(c["id"])): bool(c.get("ok"))
+                for c in (plan.get("feasibility") or {}).get("checks") or []}
+    b, o = ok(base), ok(other)
+    return {"checks_failed": sorted(k for k, v in o.items() if not v and b.get(k, True)),
+            "checks_passed": sorted(k for k, v in o.items() if v and not b.get(k, True))}
 
 
 def what_if_unchanged(base: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
@@ -5774,7 +5953,7 @@ def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
                   rules: Mapping[str, Any] = RULES, born: Optional[dt.date] = None,
                   history: Optional[Mapping[str, Any]] = None) -> List[Dict[str, Any]]:
     """A bike or swim plan's what-if variants: [{variant, goal_time, quality, unit, peak, peak_long, delta_peak,
-    delta_peak_long, verdict, warnings_added, warnings_removed, invariants_ok}]."""
+    delta_peak_long, verdict, checks_failed, checks_passed, warnings_added, warnings_removed, invariants_ok}]."""
     unit, peak_key, long_key = WHAT_IF_SPORT_UNITS[inputs.sport]
     variants: List[Tuple[str, PlanInputs]] = []
     delta, names = what_if_goal_delta(inputs, rules)
@@ -5810,7 +5989,7 @@ def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
             "peak": os_.get(peak_key), "peak_long": os_.get(long_key),
             "delta_peak": round(float(os_.get(peak_key) or 0) - float(bs.get(peak_key) or 0), 1),
             "delta_peak_long": round(float(os_.get(long_key) or 0) - float(bs.get(long_key) or 0), 1),
-            "verdict": other["feasibility"]["verdict"],
+            "verdict": other["feasibility"]["verdict"], **checks_changed(base, other),
             "warnings_added": sorted(ids - base_ids), "warnings_removed": sorted(base_ids - ids),
             "invariants_ok": other["invariants"]["ok"],
         })

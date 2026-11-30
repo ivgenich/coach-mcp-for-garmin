@@ -35,7 +35,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "4156a6e72ebc55e7d409b9cb8a1bb57f2ae5aab581cf325e15aec5c6b00459c2",
+  "content_hash": "c0d73e8489a32fcbba80f1e6d838a48dec135cc1dad8a5c2613bfb4b69ba595d",
   "feasibility": {
    "checks": [
     {
@@ -88,8 +88,8 @@
      "value": 0.7
     }
    ],
-   "corrected_goal": "1:15:00",
-   "corrected_goal_s": 4500,
+   "corrected_goal": "1:13:00",
+   "corrected_goal_s": 4380,
    "missing": [],
    "verdict": "feasible"
   },
@@ -161,7 +161,6 @@
    "distance": "custom",
    "distance_km": 15.0,
    "goal_time": "1:14:00",
-   "marathon_pace": "4:56",
    "race_pace": "4:56"
   },
   "rules_version": 4,
@@ -2088,7 +2087,7 @@
     "kind": "taper",
     "long_km": 12.1,
     "phase": "taper",
-    "planned_km": 42.0,
+    "planned_km": 41.9,
     "sessions": [
      {
       "date": "2028-02-15",
@@ -2414,6 +2413,10 @@
   ],
   "what_if": [
    {
+    "checks_failed": [
+     "goal_vs_prediction"
+    ],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "1:10:20",
@@ -2429,6 +2432,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "1:17:40",
@@ -2442,6 +2447,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "1:14:00",
@@ -2455,6 +2462,8 @@
     "warnings_removed": []
    },
    {
+    "checks_failed": [],
+    "checks_passed": [],
     "delta_peak_km": 0.0,
     "delta_peak_long_km": 0.0,
     "goal_time": "1:14:00",

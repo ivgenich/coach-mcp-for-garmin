@@ -424,7 +424,8 @@ class AnyDistance(unittest.TestCase):
         sharpener = [s for s in weeks[-1]["sessions"] if s["role"] in pe.QUALITY_ROLES]
         self.assertEqual([s["role"] for s in sharpener], ["intervals"])
         self.assertGreaterEqual((D(2028, 1, 22) - D.fromisoformat(sharpener[0]["date"])).days, 2)
-        self.assertEqual(plan["race"]["race_pace"], plan["race"]["marathon_pace"])
+        self.assertIsNotNone(plan["race"]["race_pace"])
+        self.assertNotIn("marathon_pace", plan["race"])   # app test 8b: a marathon or half only
 
     def test_g8_is_a_custom_15k_with_the_10k_rules(self):
         plan = build("G8")
