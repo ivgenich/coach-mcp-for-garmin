@@ -896,7 +896,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     gave `long_swim_day` (Sunday is the default), as if they had set it. Only a `long_swim_day` given warns now;
     the default Sunday off the swim days is the assumption `long_swim_day` ("no long_swim_day given, and the
     default (sun) is not one of the swim days: the long swims go on another swim day"), in swim plans and in
-    plans of several sports. No golden plan changes.
+    plans of several sports. A `long_swim_day` of `sun` given counts as given (it warns, and the inputs echo
+    lists it, `long_swim_day_given` in the inputs): the inputs could not tell it from the default, so a given
+    Sunday got the assumption that said nothing was given. No golden plan changes.
   - A 25 yd pool's sets are in yards, but their paces were per 100 m ("10 x (100 yd threshold at .../100 m)"),
     while a yard-pool swimmer reads the clock per 100 yd. The structure and the Garmin workout's text now give a
     yard pool's paces per 100 yd, and each paced step, the session and the race block carry `pace_100yd`

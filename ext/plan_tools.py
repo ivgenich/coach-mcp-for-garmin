@@ -642,6 +642,7 @@ def swim_fields(swim: Mapping[str, Any]) -> Dict[str, Any]:
         out["swim_days"] = days
     if str(swim.get("long_swim_day") or "").strip():
         out["long_swim_day"] = parse_weekday(swim["long_swim_day"], "long_swim_day")
+        out["long_swim_day_given"] = True   # a given Sunday too (F6)
     try:
         if str(swim.get("swim_quality") or "").strip():
             out["swim_quality"] = int(str(swim["swim_quality"]).strip())
@@ -732,13 +733,13 @@ def swim_inputs(today: dt.date, race_date: Any, race_distance: Any, goal_time: A
     b = parse_b_races(b_races)
     if any(not today < x.date < race for x in b):
         raise BadInput("every B race must be after today and before race_date")
-    long_day = parse_weekday(long_swim_day, "long_swim_day") if str(long_swim_day or "").strip() \
-        else defaults.long_swim_day
+    long_given = bool(str(long_swim_day or "").strip())   # a given Sunday too (verifier of final6, F6)
+    long_day = parse_weekday(long_swim_day, "long_swim_day") if long_given else defaults.long_swim_day
     inputs = pe.PlanInputs(
         race_date=race, race_distance="custom", goal_time_s=parse_goal(goal_time), b_races=b, rest_days=rest_t,
         run_days=tuple(d for d in range(7) if d not in rest_t), blocked_dates=parse_blocked(blocked_dates),
         overrides=parse_overrides(overrides), sport="swim", distance_m=distance_m, swim_days=days_t,
-        long_swim_day=long_day, swim_quality=quality, max_long_swim_m=long_max,
+        long_swim_day=long_day, long_swim_day_given=long_given, swim_quality=quality, max_long_swim_m=long_max,
         swim_threshold_s=parse_swim_threshold(swim_threshold), pool_length_m=parse_pool_length(pool_length))
     check_days_left(inputs, rest is not None, {"swim": days is not None},
                     None if days is not None else {"swim": defaults.swim_days})

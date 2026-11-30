@@ -323,7 +323,9 @@ byte for byte the same).
   a `long_swim_day` given that is not a swim day warns `long_swim_day_not_a_swim_day`, the default Sunday that
   is not one is the assumption `long_swim_day`, "no long_swim_day given, and the default (sun) is not one of the
   swim days: the long swims go on another swim day"; before the owner's second live test the default warned as
-  if the athlete had given it).
+  if the athlete had given it). A `long_swim_day` of `sun` given warns as any other given day, and the inputs
+  echo lists it (before the verifier of final6 the inputs could not tell it from the default, so it got the
+  assumption that said nothing was given).
   In a normal week at most the larger of 0.40 x the week and the longest swim of the last 8 weeks, the last
   normal week's long swim + 400 m, the race distance x 1.1, 4200 m and `max_long_swim_m` (1500-4200); never under
   1500 m (a smaller week has none). Within 14 days of the race no long swim above 0.80 x the peak one (judged

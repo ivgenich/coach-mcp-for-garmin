@@ -1585,7 +1585,7 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
             f"under {int(sr['min_v0_m'])} m of swimming a week recently ({int(round(start.v0_raw))} m): the plan "
             f"starts at {int(sr['start_v0_m'])} m and grows by {int(sr['new_step_m'])} m a normal week")})
     if inputs.long_swim_day not in set(inputs.swim_days) - set(inputs.rest_days):
-        if inputs.long_swim_day != 6:   # given (Sunday is the default, which the inputs echo leaves out as well)
+        if inputs.long_swim_day_given:   # verifier of final6 (F6): a given Sunday too, not only another day
             warnings.append({"id": "long_swim_day_not_a_swim_day", "dates": [], "detail": (
                 f"the long-swim day ({pe.WEEKDAYS[inputs.long_swim_day]}) is not a swim day: the long swims go on "
                 f"the nearest swim day")})

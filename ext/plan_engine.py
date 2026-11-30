@@ -373,6 +373,15 @@ class PlanInputs:
     # read as "not given" and replaced by the coordinator's default; empty in a plan of one sport, echoed only
     # when given
     quality_given: Tuple[str, ...] = ()
+    # 1.2 (verifier of final6, F6): long_swim_day was given (by the tools, or a stored echo that lists it). Only a
+    # given Sunday needs it: Sunday is the default, and any other day is given (__post_init__ sets it). A given
+    # Sunday that is not a swim day warns long_swim_day_not_a_swim_day, the default only an assumption; the echo
+    # then lists long_swim_day "sun"
+    long_swim_day_given: bool = False
+
+    def __post_init__(self) -> None:
+        if self.long_swim_day != 6 and not self.long_swim_day_given:
+            object.__setattr__(self, "long_swim_day_given", True)
 
     @property
     def sports(self) -> Tuple[str, ...]:
@@ -446,7 +455,7 @@ class PlanInputs:
         out: Dict[str, Any] = {}
         if self.swim_days != (1, 3, 5, 6):
             out["swim_days"] = [WEEKDAYS[d] for d in sorted(set(self.swim_days))]
-        if self.long_swim_day != 6:
+        if self.long_swim_day_given:   # any day but Sunday, or a Sunday the athlete gave
             out["long_swim_day"] = WEEKDAYS[self.long_swim_day]
         if self.swim_quality != 2 or "swim" in self.quality_given:
             out["swim_quality"] = self.swim_quality

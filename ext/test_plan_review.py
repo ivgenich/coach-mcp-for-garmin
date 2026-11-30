@@ -289,7 +289,7 @@ class Accept(unittest.TestCase):
             plan_sports=("swim", "bike", "run"), bike_days=(0, 2, 5), long_ride_day=5, bike_quality=1,
             max_long_ride_min=240.0, swim_days=(0, 3), long_swim_day=3, swim_quality=1, max_long_swim_m=3000.0,
             swim_threshold_s=105.0, pool_length_m=22.86, tri_preset="70.3", legs_m=(1500.0, 40000.0, 10000.0),
-            brick_day=5, quality_given=("run", "swim"))
+            brick_day=5, quality_given=("run", "swim"), long_swim_day_given=True)
         default = pe.PlanInputs(race_date=dt.date(2000, 1, 1))
         for f in dataclasses.fields(pe.PlanInputs):
             self.assertIn(f.name, every, f"EVERY lacks the PlanInputs field {f.name}")
@@ -306,6 +306,9 @@ class Accept(unittest.TestCase):
             "tri legs": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="tri",
                                       legs_m=(1900.0, 90000.0, 21100.0), brick_day=6),
             "run+bike": pe.PlanInputs(race_date=dt.date(2028, 6, 4), plan_sports=("run", "bike"), bike_days=(1, 3)),
+            # F6 (verifier of final6): a long_swim_day of Sunday the athlete gave is listed and read back as given
+            "swim, a given sun": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="swim", race_distance="custom",
+                                               distance_m=1500.0, long_swim_day=6, long_swim_day_given=True),
         }
         for name, inputs in cases.items():
             with self.subTest(name):

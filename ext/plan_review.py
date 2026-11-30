@@ -461,8 +461,9 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
     swim: Dict[str, Any] = {}
     if echo.get("swim_days") is not None:
         swim["swim_days"] = tuple(pe.WEEKDAYS.index(d) for d in echo["swim_days"])
-    if echo.get("long_swim_day") is not None:
+    if echo.get("long_swim_day") is not None:   # listed only when given (a Sunday too, 1.2 F6)
         swim["long_swim_day"] = pe.WEEKDAYS.index(str(echo["long_swim_day"]))
+        swim["long_swim_day_given"] = True
     if echo.get("swim_quality") is not None:
         swim["swim_quality"] = int(echo["swim_quality"])
     if echo.get("max_long_swim_m") is not None:

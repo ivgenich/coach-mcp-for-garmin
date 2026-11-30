@@ -229,6 +229,35 @@ class DefaultLongSwimDayIsNoWarning(unittest.TestCase):
         self.assertIn("long_swim_day_not_a_swim_day", warnings)
         self.assertNotIn("long_swim_day", assumptions)
 
+    def test_a_given_sunday_off_the_swim_days_warns(self):
+        # verifier of final6 (F6): a long_swim_day of sun the athlete gave got the assumption "no long_swim_day
+        # given", as the inputs could not tell it from the default
+        import plan_tools as pt
+        for inputs in (_swim(D(2028, 3, 5), 1500.0, swim_days=(1, 3, 5), long_swim_day=6, long_swim_day_given=True),
+                       pt.plan_inputs(TODAY, race_date="2028-03-05", sport="swim", distance_km="1.5",
+                                      swim_days="tue,thu,sat", long_swim_day="sun")):
+            with self.subTest(given=inputs.long_swim_day_given):
+                self.assertTrue(inputs.long_swim_day_given)
+                self.assertEqual(inputs.echo()["long_swim_day"], "sun")
+                plan = _plan(inputs, self.SNAP)
+                warnings, assumptions = self._ids(plan)
+                self.assertIn("long_swim_day_not_a_swim_day", warnings)
+                self.assertNotIn("long_swim_day", assumptions)
+                self.assertEqual(plan["inputs"]["long_swim_day"], "sun")
+        default = pt.plan_inputs(TODAY, race_date="2028-03-05", sport="swim", distance_km="1.5",
+                                 swim_days="tue,thu,sat")
+        self.assertFalse(default.long_swim_day_given)
+        self.assertNotIn("long_swim_day", default.echo())
+
+    def test_a_triathlon_with_a_given_sunday_warns(self):
+        import plan_tools as pt
+        inputs = pt.plan_inputs(TODAY, race_date="2028-04-16", sport="tri", tri_preset="olympic",
+                                swim_days="mon,wed,sat", long_swim_day="sun")
+        self.assertTrue(inputs.long_swim_day_given)
+        warnings, assumptions = self._ids(_plan(inputs, pm.sample_snapshot(TODAY, RUN_KM, [4] * 8, SWIM_M)))
+        self.assertIn("long_swim_day_not_a_swim_day", warnings)
+        self.assertNotIn("long_swim_day", assumptions)
+
     def test_a_triathlon_with_the_default_says_no_warning(self):
         snap = pm.sample_snapshot(TODAY, RUN_KM, [4] * 8, SWIM_M)
         inputs = pe.PlanInputs(race_date=D(2028, 4, 16), race_distance="olympic", sport="tri", tri_preset="olympic",

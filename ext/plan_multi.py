@@ -1868,6 +1868,7 @@ def sub_inputs(i: pe.PlanInputs, sport: str, quality: Optional[Mapping[str, int]
         i.distance_m if race else float(MULTI_RULES["support_swim_m"]))
     return dataclasses.replace(base, sport="swim", race_distance="custom", distance_m=swim_m, goal_time_s=goal,
                                plan_sports=("swim",), swim_days=i.swim_days, long_swim_day=i.long_swim_day,
+                               long_swim_day_given=i.long_swim_day_given,
                                swim_quality=min(2, int(q.get("swim", i.swim_quality))),
                                max_long_swim_m=i.max_long_swim_m, swim_threshold_s=i.swim_threshold_s,
                                pool_length_m=i.pool_length_m)
