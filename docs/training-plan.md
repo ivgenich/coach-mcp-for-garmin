@@ -666,8 +666,8 @@ rest_days` (a list not given says the default it fell back to).
   A quality swim that is no hard session (a base week's technique swim, or one whose smallest set is over its
   dose cap even at the swim's peak week: threshold 6 x 100 m at 18% needs about 3400 m a week) never takes a
   turn from a hard run. Until the 1.2.0 live test the smallest threshold set was 8 x 100 m (about 4450 m a
-  week): a triathlete swimming just under that, whose swim targets hold the start in whole 100 m (4400 m, a
-  cap of 792 m), had no threshold or interval swim in any sprint, olympic, 70.3 or custom plan, and the run never
+  week at its 18% dose cap): a triathlete swimming under that, whose swim targets hold the start in whole
+  100 m, had no threshold or interval swim in any sprint, olympic, 70.3 or custom plan, and the run never
   gave the swim a turn; the set now takes the reps the dose cap holds, down to 6. Nor does one the swim planner would make a technique swim (or drop) in that week: the
   swims are placed first, on the week layouts, and a normal week whose swim slot holds no threshold or interval
   set is then soft too and the weeks are laid out again (`_flat_swim_weeks`; a few swim days can hold far less

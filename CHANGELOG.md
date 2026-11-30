@@ -511,19 +511,19 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     many of its weeks the swims are too small for a threshold or interval set. G13 (12 -> 10 weeks, all 10 too
     small) and G16 (13 -> 8) change only in that warning.
 - From the owner's live test of the 1.2.0 release candidate (triathlons):
-  - A full's taper session said `5.0 km mp` at the standalone marathon's band (on the owner's account about
-    40 s/km faster than the IM's run in the plan's own race estimate), and `mp_below_band` cited "the corrected
+  - A full's taper session said `5.0 km mp` at the standalone marathon's band (much faster than the IM's run in
+    the plan's own race estimate), and `mp_below_band` cited "the corrected
     goal" although no goal was given. A full's run leg now names the band `standalone
     marathon pace` (the Garmin workout "Standalone marathon pace"), as the shorter legs name theirs; the MP
     warnings of a triathlon's run say "Standalone marathon pace sessions (not the triathlon's run pace)"; and
     every plan without a goal names where the pace comes from ("Garmin's prediction 3:45:00", or "0.93 x the
     lactate threshold speed (...)"), never a corrected goal. G15 changes only in its taper session's text.
-  - No triathlon on the owner's account (sprint, olympic, 70.3, custom legs) had a single threshold or interval
-    swim, and every week said `swim_quality_downgraded` "too small": a triathlete swimming just under 4450 m a
-    week whose preset share is under the start targets 4400 m (the start in whole 100 m), and the smallest
-    threshold set, 8 x 100 m, was over its dose cap (18% of 4400 m), so the swim also never took the run's turn. The
+  - A sprint, olympic, 70.3 or custom-legs triathlon could have no threshold or interval swim at all, every
+    week saying `swim_quality_downgraded` "too small": the smallest threshold set, 8 x 100 m, needs about
+    4450 m a week at its 18% dose cap, and a triathlete swimming under that whose preset share is under the
+    start targets the start in whole 100 m, so the set never fit and the swim also never took the run's turn. The
     threshold set now takes the reps its dose cap holds, down to 6 x 100 m (a week of about 3400 m), and the turn
-    rule judges a swim's peak in whole 100 m, as the swim planner targets it. On the owner's numbers each of
+    rule judges a swim's peak in whole 100 m, as the swim planner targets it. In the live test each of
     those plans now swims threshold sets and the quality run and swim alternate in the build weeks. G13
     changes: its 3400 m sprint swimmer swims a threshold set in brick weeks 6, 9 and 11 (the run's intervals
     session goes to the swim by the turn rule, said by `brick_run_quality`); G15's taper week swims its short
@@ -533,7 +533,7 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     week held that one ride (`quality_too_small` every week, four easy rides in a deload) for a 20, 40 or 60 km
     leg. In a plan of several sports that floor now leaves the week its quality rides, and in a triathlon it is
     at most twice the bike leg's estimated duration (`tri_long_ride_of_leg`); a long ride it shortens says
-    `long_ride_shortened`. On the owner's numbers the sprint, olympic and custom legs now ride a quality ride in
+    `long_ride_shortened`. In the live test the sprint, olympic and custom legs now ride a quality ride in
     nearly every normal week beside a shorter long ride, and a half with rides gains quality rides too; a 70.3 and
     a full are unchanged. G13 changes: its long rides go from 120 to 100 min (twice
     its 44 min leg, under 0.45 of the week) and the deload and taper long rides with them, so each normal week
