@@ -3,6 +3,8 @@ each kept as a regression test. Standard library only; fictional numbers.
 
 1. A warning named an internal design code: b_race_other_sport said "(hard-day spacing, D5)", a bike plan's
    b_race_capped "(rule 7)".
+2. An edit naming the race's own key ("20270307-race") was refused as unknown_session, "a session key of this
+   plan": the key is one. It is refused as race_session, "the A race and the B races cannot be edited".
 """
 
 from __future__ import annotations
@@ -13,8 +15,10 @@ import re
 import unittest
 
 import plan_engine as pe
-from test_plan_engine import GOLDEN
 from test_plan_bike import GOLDEN as BIKE
+from test_plan_engine import GOLDEN
+from test_plan_multi import GOLDEN as MULTI
+from test_plan_swim import GOLDEN as SWIM
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -26,6 +30,15 @@ def _texts(plan):
     out = [w.get("detail") or "" for w in plan["warnings"]]
     out += [str(r.get("limit") or "") for r in (plan.get("overrides") or {}).get("refused", [])]
     return out
+
+
+def _with(case, *overrides, **kw):
+    return pe.build_plan(dataclasses.replace(case["inputs"], overrides=tuple(overrides), **kw), case["snapshot"],
+                         what_if_runs=False)
+
+
+def _key(day, slot="race"):
+    return f"{day.strftime('%Y%m%d')}-{slot}"
 
 
 class NoInternalCodes(unittest.TestCase):
@@ -46,6 +59,38 @@ class NoInternalCodes(unittest.TestCase):
         self.assertIn("b_race_capped", [w["id"] for w in plan["warnings"]])
         for text in _texts(plan):
             self.assertIsNone(INTERNAL_CODE.search(text), text)
+
+
+class RaceSessionEdits(unittest.TestCase):
+    def assertRaceRefused(self, plan, n):
+        refused = plan["overrides"]["refused"]
+        self.assertEqual(len(refused), n, refused)
+        for r in refused:
+            self.assertEqual((r["rule"], r["limit"]), ("race_session", "the A race and the B races cannot be edited"),
+                             r)
+        self.assertEqual(plan["overrides"]["applied"], [])
+
+    def test_a_run_plan_refuses_its_race_by_key_and_by_day(self):
+        case = GOLDEN["G1"]
+        race = case["inputs"].race_date
+        plan = _with(case, pe.Override(kind="easy", key=_key(race)), pe.Override(kind="cap_long", date=race, km=10.0),
+                     pe.Override(kind="move", key=_key(race), date=race - dt.timedelta(days=1)),
+                     pe.Override(kind="cap_km", date=race, km=5.0))
+        self.assertRaceRefused(plan, 4)
+        self.assertEqual(plan["overrides"]["refused"][0]["value"], _key(race))
+
+    def test_a_b_race_key_is_a_race_session_and_an_unknown_key_stays_unknown(self):
+        case = GOLDEN["G1"]
+        b = case["inputs"].b_races[0]
+        self.assertRaceRefused(_with(case, pe.Override(kind="easy", key=_key(b.date, "b"))), 1)
+        other = _with(case, pe.Override(kind="easy", key="20991231-run"))
+        self.assertEqual(other["overrides"]["refused"][0]["rule"], "unknown_session")
+
+    def test_a_swim_plan_and_a_triathlon_refuse_the_race_too(self):
+        swim = SWIM["G11"]
+        self.assertRaceRefused(_with(swim, pe.Override(kind="easy", key=_key(swim["inputs"].race_date))), 1)
+        tri = MULTI["G13"]
+        self.assertRaceRefused(_with(tri, pe.Override(kind="easy", key=_key(tri["inputs"].race_date))), 1)
 
 
 if __name__ == "__main__":

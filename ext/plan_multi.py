@@ -3727,6 +3727,10 @@ def override_sports(mp: MultiPlan, o: pe.Override) -> Tuple[List[str], Optional[
         slot = plan_sports.key_slot(o.key)
         if slot == "brick":
             return [], ("brick_session", o.key, "a brick's run goes with its ride: rest {date} rests both")
+        races = {mp.inputs.race_date.strftime("%Y%m%d") + "-race"} | {
+            b.date.strftime("%Y%m%d") + "-b" for b in mp.inputs.b_races}
+        if o.key in races:   # live test A13: the race's own key is no unknown session
+            return [], (pe.RACE_SESSION_RULE, o.key, pe.RACE_SESSION_LIMIT)
         sport = plan_sports.SLOT_SPORT.get(slot)
         if sport is None or sport not in mp.planners:
             return [], ("unknown_session", o.key, f"a session key of this plan ({names})")

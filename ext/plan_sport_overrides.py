@@ -207,6 +207,9 @@ def _refusal(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, o: pe.Overrid
             found = _find(weeks, ops, day=o.date)
         else:
             found = _find(weeks, ops, key=o.key, day=None if o.kind == "move" else o.date)
+        race = pe.race_named(weeks, o, by_date=o.kind != "move") if found is None else None
+        if race is not None:
+            return (pe.RACE_SESSION_RULE, o.key or race.date.isoformat(), pe.RACE_SESSION_LIMIT)
         if found is None:
             return ("unknown_session", o.key or (o.date.isoformat() if o.date else None),
                     f"a session key (or a day with a {ops.sport} session) of this plan")

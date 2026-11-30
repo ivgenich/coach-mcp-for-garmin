@@ -444,9 +444,10 @@ plan kept is undone and refused with that rule.
   refused (`not_for_sport`).
 - **Refusals.** `raises_load` (a cap above what is planned), `min_size` (under 45 min for a ride, 1200 m for a
   swim), `not_long`, `cap_km_role`, `already_easy`, `unknown_session`, `unknown_week`, `no_session_that_day`,
-  `race_day`, `past_day`, `not_a_ride_day` or `not_a_swim_day` (a rest day, a blocked date, a B race day, the race
-  day or a day with a fixed session of the sport), `move_within_week`, `one_session_per_sport_per_day`, and any
-  invariant the edit would newly break.
+  `race_day`, `race_session` (the edit names the A race or a B race, by its key or its day: "the A race and the B
+  races cannot be edited"), `past_day`, `not_a_ride_day` or `not_a_swim_day` (a rest day, a blocked date, a B race
+  day, the race day or a day with a fixed session of the sport), `move_within_week`,
+  `one_session_per_sport_per_day`, and any invariant the edit would newly break.
 - **As built.** The rules that compare a week with the weeks before it (`growth_cap`, `no_makeup`,
   `deload_depth`, `deload_cadence`, `a_taper`, `long_cap`, `long_step`, `easy_share`, `peak_ceiling`,
   `peak_long_timing`, `b_windows` and `acwr_cap`) count a session a reduce-only edit changed or dropped as it was
@@ -1093,7 +1094,9 @@ rules count the sessions such an edit changed or removed as they were built (as 
 so a shortened or dropped long run never becomes the step reference and the next long run keeps its planned km.
 When the plan as it now is breaks one of them (the next long run more than 2 km over the last one run, a week
 under 80% easy), the warning `override_relaxed` on the edited week says so. They are still refused for what
-can raise load or break the other rules: `raises_load`, the B-race limits (`b_windows`), `easy_min_km`.
+can raise load or break the other rules: `raises_load`, the B-race limits (`b_windows`), `easy_min_km`. An
+edit that names the A race or a B race (its key, such as `20270307-race`, or for `easy`, `cap_km` and `cap_long`
+its day) is refused as `race_session` ("the A race and the B races cannot be edited"), in every sport.
 
 | kind | fields | does |
 |---|---|---|

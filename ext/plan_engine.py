@@ -3746,6 +3746,27 @@ def _refuse(o: Override, rule: str, value: Any = None, limit: Any = None) -> Dic
     return {"edit": o.echo(), "rule": rule, "value": value, "limit": limit}
 
 
+# 1.2 (live test A13): an edit that names the A race or a B race (its key, or a day holding only the race) is
+# refused with this rule, not as an unknown session
+RACE_SESSION_RULE = "race_session"
+RACE_SESSION_LIMIT = "the A race and the B races cannot be edited"
+
+
+def race_named(weeks: Sequence[Week], o: Override, by_date: bool = True) -> Optional[Session]:
+    """The A race or B race session that edit `o` names by its key (or, by_date, by its day), else None."""
+    for w in weeks:
+        for s in w.sessions:
+            if s.role not in ("race", "b_race"):
+                continue
+            if (o.key and s.key == o.key) or (by_date and not o.key and o.date is not None and s.date == o.date):
+                return s
+    return None
+
+
+def race_refusal(s: Session, o: Override) -> Dict[str, Any]:
+    return _refuse(o, RACE_SESSION_RULE, o.key or s.date.isoformat(), RACE_SESSION_LIMIT)
+
+
 def _day_ok_for(s: Session, day: dt.date, w: Week, weeks: Sequence[Week], ctx: Context,
                 ignore: Sequence[Session] = ()) -> Optional[Tuple[str, Any, Any]]:
     """None when session `s` may move to `day`, else (rule, value, limit)."""
@@ -3910,6 +3931,10 @@ def _apply_one(weeks: List[Week], ctx: Context, edit: Override) -> Tuple[List[Di
     for o in (edit,):
         if o.kind == "cap_long":
             found = _run_on(weeks, o.date) if o.date is not None else (_find(weeks, o.key) if o.key else None)
+            race = race_named(weeks, o) if found is None or found[1].role in ("race", "b_race") else None
+            if race is not None:
+                refused.append(race_refusal(race, o))
+                continue
             if found is None or found[1].role in ("race", "b_race"):
                 refused.append(_refuse(o, "unknown_session", o.date.isoformat() if o.date else (o.key or None),
                                        "a day with a long run (or its key) of this plan"))
@@ -3925,6 +3950,11 @@ def _apply_one(weeks: List[Week], ctx: Context, edit: Override) -> Tuple[List[Di
             applied.append(o.echo())
         elif o.kind in ("move", "easy", "cap_km"):
             found = _find(weeks, o.key) if o.key or o.kind == "move" else _run_on(weeks, o.date)
+            race = race_named(weeks, o, by_date=o.kind != "move") \
+                if found is None or found[1].role in ("race", "b_race") else None
+            if race is not None:
+                refused.append(race_refusal(race, o))
+                continue
             if found is None or found[1].role in ("race", "b_race"):
                 refused.append(_refuse(o, "unknown_session", o.key or (o.date.isoformat() if o.date else None),
                                        "a session key (or a day with a run) of this plan"))

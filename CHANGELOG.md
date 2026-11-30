@@ -514,6 +514,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - Warnings named internal design codes: `b_race_other_sport` said "(hard-day spacing, D5)" and a ride's
     `b_race_capped` "(rule 7)". They now say it in plain words (a swim race shapes only the swims, a run, bike
     or triathlon race the runs and rides). G16 changes only in that text.
+  - An edit naming the race's own key (`easy` on `20270307-race`) was refused as `unknown_session`, "a session
+    key (or a day with a run) of this plan", although the key is one. An edit that names the A race or a B race
+    (its key, or the day of `easy`, `cap_km` or `cap_long`) is now refused as `race_session`, "the A race and the
+    B races cannot be edited", in run, bike, swim and multisport plans.
 
 ## [1.1.3] - 2026-11-29
 
