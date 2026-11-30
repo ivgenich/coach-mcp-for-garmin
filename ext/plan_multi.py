@@ -173,6 +173,12 @@ class BikePlan:
     built: bool = False       # the plan is built (its long rides are the ACWR's references from now on)
     # 1.2.0 app test: what holds the ceiling when a triathlon's peak split lowered it (the capped warning says it)
     ceiling_note: Optional[str] = None
+    # 1.2.0 live test (B2): in a plan of several sports the longest recent ride is the long ride's floor only up to
+    # what leaves the week room for its quality ride, and in a triathlon only up to tri_need_s (MULTI_RULES
+    # tri_long_ride_of_leg x the bike leg's estimated duration); the normal weeks it cut (long_ride_shortened)
+    tri_need_s: Optional[float] = None
+    quality_room: bool = False
+    floor_cut: Dict[dt.date, Set[str]] = dataclasses.field(default_factory=dict)
 
     @property
     def inputs(self) -> pe.PlanInputs:
@@ -277,21 +283,57 @@ def _start(snap: pe.Snapshot, inputs: pe.PlanInputs, rules: Mapping[str, Any],
 
 # --- weekly targets (assign_targets_for) -----------------------------------------------------------------------
 
-def long_room(bp: BikePlan, target: float) -> float:
+def history_floor(bp: BikePlan, target: float, quality_s: float = 0.0) -> Tuple[float, Set[str]]:
+    """The longest recent ride as long_room's floor, and why it was cut ("event", "quality"). 1.2.0 live test
+    (B2): a sprint or olympic triathlete whose longest recent ride took most of the week rode that one ride every
+    week and no quality ride in the whole plan. In a triathlon the floor is at most tri_need_s (twice the bike
+    leg's estimated duration: a sprint's 20 km leg needs no 3 h ride), and in a plan of several sports at most
+    what leaves the week its quality rides (quality_s: their seconds this week). Without them it is the longest
+    ride of the last 8 weeks, as in a bike plan."""
+    hist, why = bp.longest, set()
+    if bp.tri_need_s is not None and hist > bp.tri_need_s:
+        hist, why = bp.tri_need_s, {"event"}
+    if bp.quality_room and quality_s > 0 and hist > target - quality_s:
+        hist = max(0.0, target - quality_s)
+        why.add("quality")
+    return hist, why
+
+
+def long_room(bp: BikePlan, target: float, quality_s: float = 0.0) -> float:
     """Rule 3's share part of a normal week's long ride: the larger of long_share x the week's ride time, the
-    longest ride of the last 8 weeks and (1.2.0 app test) the event's expected duration within the event's cap
-    and long_event_share x the week. Without the event's part a rider whose longest ride was already more than
-    0.45 of the week never rode longer, however far the event (the long ride held at the longest recent one for
-    the whole plan); the 20 min step still limits it."""
+    longest ride of the last 8 weeks (history_floor: in a plan of several sports never so long that the week's
+    quality ride has no room, in a triathlon at most twice the bike leg) and (1.2.0 app test) the event's expected
+    duration within the event's cap and long_event_share x the week. Without the event's part a rider whose
+    longest ride was already more than 0.45 of the week never rode longer, however far the event (the long ride
+    held at the longest recent one for the whole plan); the 20 min step still limits it."""
     br = pb.RULES
     event = (min(float(bp.event_s), bp.cap, float(br["long_event_share"]) * target) if bp.event_s else 0.0)
-    return max(float(br["long_share"]) * target, bp.longest, event)
+    return max(float(br["long_share"]) * target, history_floor(bp, target, quality_s)[0], event)
 
 
-def long_cap(bp: BikePlan, target: float, last_long: float) -> float:
+def long_cap(bp: BikePlan, target: float, last_long: float, quality_s: float = 0.0) -> float:
     """Rule 3 for a normal week's long ride."""
     br = pb.RULES
-    return min(long_room(bp, target), last_long + float(br["long_step_s"]), bp.cap)
+    return min(long_room(bp, target, quality_s), last_long + float(br["long_step_s"]), bp.cap)
+
+
+def week_quality_s(bp: BikePlan, w: pe.Week, target: float) -> float:
+    """The seconds of normal week w's quality rides at the week's ride time `target`: the kinds the week layout
+    gives the bike (a plan of several sports), each its full set, else its short one, else none."""
+    layout = bp.ctx.layout
+    if layout is None or w.kind != "normal":
+        return 0.0
+    n = int(layout.week_quality.get(w.start, {}).get(pb.SPORT, 0))
+    total = 0.0
+    for kind in w.quality[:n]:
+        role = kind.split("_short")[0]
+        if role not in pb.QUALITY_ROLES:
+            continue
+        work = pb.quality_work(role, target, short=kind.endswith("_short")) or pb.quality_work(role, target,
+                                                                                                short=True)
+        if work is not None:
+            total += pb.ride_seconds(pb.make_ride("q", w.start, role, work=work))
+    return total
 
 
 def late_long_limit(bp: BikePlan, day: dt.date, weeks: Sequence[pe.Week]) -> Optional[float]:
@@ -371,10 +413,20 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
             bp.peak_long = max(bp.peak_long, placed_long)
         return got, n, placed_long if counted else 0.0
 
+    def limit(w: pe.Week, target: float, last: float) -> float:
+        q_s = week_quality_s(bp, w, target)
+        out = long_cap(bp, target, last, q_s)
+        why = history_floor(bp, target, q_s)[1]
+        if why and w.kind == "normal" and not w.history:
+            uncut = long_cap(dataclasses.replace(bp, tri_need_s=None, quality_room=False), target, last)
+            if pb.floor_s(out) < pb.floor_s(uncut):
+                bp.floor_cut.setdefault(w.start, set()).update(why)
+        return out
+
     pe.assign_targets_for(
         plan_sports.spec(pb.SPORT), weeks, bp.ctx.rules, start=bp.v0, ceiling=bp.ceiling, longest=last_long,
         race_date=bp.inputs.race_date, long_day=lambda w: w.start + dt.timedelta(days=long_ride_weekday(bp.inputs)),
-        long_limit=lambda _w, target, last: long_cap(bp, target, last), window_factor=bp.ctx.window_factor,
+        long_limit=limit, window_factor=bp.ctx.window_factor,
         place=place, late_days=int(br["late_long_days"]), late_of_peak=float(br["late_long_of_peak"]),
         new_step=float(br["new_step_s"]) if bp.new else None, rounding=float(br["round_s"]),
         round_target=float, round_long=pb.floor_s, late_cap=late, on_capped=capped,
@@ -603,7 +655,8 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
     if not (EPS_S < left < easy_min - EPS_S and any(bp.rideable(d) and d not in used for d in w.days())):
         return easy
     long_ride = longs[0]
-    own = max(float(br["long_share"]) * target, bp.longest)   # the long ride's room without the event's part
+    # the long ride's room without the event's part (the longest recent ride as history_floor holds it)
+    own = max(float(br["long_share"]) * target, history_floor(bp, target)[0])
     raised = pb.ride_seconds(long_ride) > pb.floor_s(own) + EPS_S
     if not bp.event_s or (not raised and w.kind == "normal"):
         return easy
@@ -1181,6 +1234,28 @@ def build_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
     return bike_answer(bp, all_weeks)
 
 
+def _say_floor_cut(bp: BikePlan) -> None:
+    """long_ride_shortened: the normal weeks whose long ride history_floor held under the longest recent ride, and
+    why (1.2.0 live test B2: a long ride shortened from the rider's history is said, not silent)."""
+    placed = {w.start: w for w in bp.ctx.all_weeks}
+    days = sorted(d for d in bp.floor_cut if d in placed and any(
+        s.role == "long" and s.sport == pb.SPORT and pb.ride_seconds(s) < bp.longest - EPS_S
+        for s in placed[d].sessions))
+    if not days:
+        return
+    why = set().union(*(bp.floor_cut[d] for d in days))
+    parts = []
+    if "event" in why and bp.event_s and bp.tri_need_s:
+        parts.append(f"the {round(float(bp.inputs.distance_m or 0.0) / 1000.0, 1):g} km bike leg takes about "
+                     f"{pb.minutes(float(bp.event_s))} min, so the long ride needs at most "
+                     f"{float(MULTI_RULES['tri_long_ride_of_leg']):g} x that ({pb.minutes(bp.tri_need_s)} min)")
+    if "quality" in why:
+        parts.append("the week's quality ride keeps the rest of its ride time")
+    bp.ctx.warnings.append({"id": "long_ride_shortened", "dates": [d.isoformat() for d in days[:5]], "detail": (
+        f"{len(days)} week(s) plan the long ride under your longest ride of the last "
+        f"{pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} min): " + "; ".join(parts))})
+
+
 def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
                born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
                layout: Optional[Any] = None) -> Tuple[BikePlan, List[pe.Week]]:
@@ -1204,6 +1279,9 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
         if long_cap_s is not None:
             bp.cap = min(float(long_cap_s), float(inputs.max_long_ride_min) * 60.0) \
                 if inputs.max_long_ride_min is not None else float(long_cap_s)
+        bp.quality_room = True   # 1.2.0 live test (B2): history_floor leaves the week's quality ride its room
+        if getattr(layout, "preset", None) is not None and bp.event_s:
+            bp.tri_need_s = float(MULTI_RULES["tri_long_ride_of_leg"]) * float(bp.event_s)
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
     ctx.born = min(born, today) if born is not None else today
@@ -1254,6 +1332,7 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
     # a rebuild: the stored weeks that ended by today go first in the chain (place() only counts them; a stored
     # base holds), so the weeks after grow from them as stored, not again from the start
     assign_targets_for(bp, [w for w in past if w.kind != "week0"] + weeks, hard)
+    _say_floor_cut(bp)
     bp.built = True
     for w in all_weeks:
         enforce_acwr(bp, w)
@@ -1502,6 +1581,10 @@ MULTI_RULES: Dict[str, Any] = {
     # the long ride's cap in a triathlon (the plan's volume model): 4 h sprint and olympic, 5 h 70.3, 6 h full;
     # a ride that supports another race: 3 h
     "tri_long_ride_s": {"sprint": 14400.0, "olympic": 14400.0, "70.3": 18000.0, "full": 21600.0},
+    # 1.2.0 live test (B2): in a triathlon the longest recent ride is the long ride's floor only up to this many
+    # times the bike leg's estimated duration (a sprint's 20 km leg about 1.5 h, an olympic's 40 km about 3 h;
+    # a 70.3's and a full's are over their caps), so a short race's long ride leaves room for the quality ride
+    "tri_long_ride_of_leg": 2.0,
     "support_long_ride_s": 10800.0,
     # the race distance a sport's planner follows when it is not the race's sport (its long-session caps):
     # runs as for a 10K, rides as for a 60 km ride, swims as for 1500 m

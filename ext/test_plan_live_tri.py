@@ -3,9 +3,11 @@ not build up. Standard library only; the athletes are fictional (sample_snapshot
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import unittest
 
+import plan_bike as pb
 import plan_engine as pe
 import plan_multi as pm
 import plan_swim
@@ -53,6 +55,35 @@ class SwimThresholdAtTheHeldStart(unittest.TestCase):
         full = next(st for st in plan_swim.quality_steps("threshold", 3000.0, 1200.0, setup, pe.RULES)
                     if st.kind == "repeat")
         self.assertEqual(full.times, 12)   # a cap that holds 8 or more keeps the most reps it holds
+
+
+class ShortTriathlonLongRideLeavesRoom(unittest.TestCase):
+    """B2: a triathlete riding about 4 h a week whose longest recent ride was 3.5 h: the long ride's floor (the
+    longest recent ride) took most of the sprint's and olympic's ride time, so the plan rode that one ride
+    every normal week and no quality ride at all (quality_too_small every week)."""
+
+    SNAP = dataclasses.replace(pm.sample_snapshot(TODAY, RUN_KM, [4.0] * 8, [3600] * 8),
+                               longest_ride_8w_s=pe.Seconds(3.5 * 3600))
+
+    def test_sprint_and_olympic_ride_quality_beside_a_long_ride_the_leg_needs(self):
+        for preset, race in (("sprint", D(2028, 3, 12)), ("olympic", D(2028, 5, 14))):
+            with self.subTest(preset=preset):
+                plan = _tri(preset, race, self.SNAP)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                build = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")]
+                with_q = [w for w in build if _sessions({"weeks": [w]}, "bike", pb.QUALITY_ROLES)]
+                self.assertGreaterEqual(len(with_q), len(build) - 1, [w["start"] for w in build])
+                cut = next(x for x in plan["warnings"] if x["id"] == "long_ride_shortened")
+                self.assertIn("under your longest ride of the last 8 weeks (210 min)", cut["detail"])
+                longs = [s["minutes"] for s in _sessions(plan, "bike", ("long",))]
+                self.assertLess(max(longs), 210)
+
+    def test_a_long_race_keeps_the_longest_recent_ride(self):
+        plan = _tri("70.3", D(2028, 6, 4), self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        normal = [w for w in plan["weeks"] if w["kind"] == "normal" and (w.get("sports") or {}).get("bike")]
+        self.assertTrue(all((w["sports"]["bike"]["long"] or 0) >= 210 for w in normal[1:]),
+                        [w["sports"]["bike"]["long"] for w in normal])
 
 
 if __name__ == "__main__":

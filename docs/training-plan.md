@@ -504,7 +504,16 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   stop at the easy cap, the sum of (easy cap - quality run) over its quality runs, at most what the week ends
   short, counts as placed for the next weeks' growth; deloads, the taper and the race week still scale the km
   placed. Before the 1.2.0 release review each such week lowered the chain again: a fictional 40 km a week
-  sprint triathlete's targets fell to 34.0 km (now 37.5 km, what its three run days hold with easy runs). A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race). A sprint's
+  sprint triathlete's targets fell to 34.0 km (now 37.5 km, what its three run days hold with easy runs). A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race).
+  In a plan of several sports the longest recent ride is the long ride's floor (`history_floor`) only up to
+  what leaves the week its quality rides (the week's ride time less their minutes, as the week layout gives the
+  bike quality slots), and in a triathlon only up to twice the bike leg's estimated duration
+  (`tri_long_ride_of_leg`: a sprint's 20 km leg about 1.5 h, an olympic's 40 km about 3 h; a 70.3's and a
+  full's are over their caps, so they keep it); 0.45 of the week and the event's part still hold. A normal week
+  whose long ride that holds under the longest recent ride warns `long_ride_shortened` with the weeks and the
+  reason. Until the 1.2.0 live test a sprint or olympic triathlete whose longest recent ride
+  took most of the week rode that one ride every normal week (four easy rides in a deload) and no quality ride in the whole
+  plan (`quality_too_small` every week). A sprint's
   long-swim cap is under the long-swim minimum, so its plan has no long swim.
 - **Quality sessions.** The defaults are one quality session per sport per week in a triathlon (beside another
   race: two for the race's own sport, one for each other). A brick week keeps one run quality session when a

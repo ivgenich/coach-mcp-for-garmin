@@ -524,10 +524,20 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     threshold set, 8 x 100 m, was over its dose cap (18% of 4400 m), so the swim also never took the run's turn. The
     threshold set now takes the reps its dose cap holds, down to 6 x 100 m (a week of about 3400 m), and the turn
     rule judges a swim's peak in whole 100 m, as the swim planner targets it. On the owner's numbers each of
-    those plans now swims threshold sets and the quality run and swim alternate in the build weeks. G13 changes: its 3400 m sprint swimmer swims a threshold
-    set in brick weeks 6, 9 and 11 (the run's intervals session goes to the swim by the turn rule, said by
-    `brick_run_quality`); G15's taper week swims its short threshold set (7 x 100 m in a 4300 m week) instead of
-    a technique swim.
+    those plans now swims threshold sets and the quality run and swim alternate in the build weeks. G13
+    changes: its 3400 m sprint swimmer swims a threshold set in brick weeks 6, 9 and 11 (the run's intervals
+    session goes to the swim by the turn rule, said by `brick_run_quality`); G15's taper week swims its short
+    threshold set (7 x 100 m in a 4300 m week) instead of a technique swim.
+  - A sprint's, olympic's and custom-legs triathlon's bike had no quality ride in the whole plan: the long
+    ride's floor, the longest ride of the last 8 weeks, took most of the week's ride time, so every normal
+    week held that one ride (`quality_too_small` every week, four easy rides in a deload) for a 20, 40 or 60 km
+    leg. In a plan of several sports that floor now leaves the week its quality rides, and in a triathlon it is
+    at most twice the bike leg's estimated duration (`tri_long_ride_of_leg`); a long ride it shortens says
+    `long_ride_shortened`. On the owner's numbers the sprint, olympic and custom legs now ride a quality ride in
+    nearly every normal week beside a shorter long ride, and a half with rides gains quality rides too; a 70.3 and
+    a full are unchanged. G13 changes: its long rides go from 120 to 100 min (twice
+    its 44 min leg, under 0.45 of the week) and the deload and taper long rides with them, so each normal week
+    adds an easy ride (39 -> 42 rides); its quality rides are unchanged.
 
 ## [1.1.3] - 2026-11-29
 
