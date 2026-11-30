@@ -4003,21 +4003,76 @@ def tri_long_ride_need_s(mp: MultiPlan) -> Optional[float]:
     return min(float(bike_p.bp.event_s), float(MULTI_RULES["tri_long_ride_s"][mp.preset]))
 
 
-def tri_long_ride_check(mp: MultiPlan, c: Dict[str, Any]) -> Dict[str, Any]:
-    """A triathlon's long_ride_min on long_short_of_race's basis (owner's second live test: a full's long ride
-    passed the check, 0.6 x the leg's estimated duration, while long_short_of_race said in the same answer that
-    it was under 0.8 x the 360 min the leg needs): the limit is long_of_race_warn x that need when it is the
-    higher, and the detail names it."""
-    need = tri_long_ride_need_s(mp)
-    if c["id"] != "long_ride_min" or need is None or c.get("value") is None:
-        return c
+LONG_CHECK_OF = {"bike": "long_ride_min", "swim": "long_swim_m", "run": "long_run_km"}
+
+
+def tri_long_limit(mp: MultiPlan, sport: str) -> Optional[Tuple[float, str]]:
+    """(limit, its text) a triathlon leg's longest long session needs, in seconds for the ride and metres for the
+    swim and run: the higher of long_of_race_warn x what the leg needs (the ride: the leg's estimated duration,
+    at most the preset's longest ride; the swim: the leg, at most the swim planner's longest swim; the run: the
+    leg, at most the run planner's longest run) and the sport's own feasibility limit for the leg (the ride:
+    0.6 x the leg's estimated duration; the swim: 0.8 x the leg; the run: the smallest long run of the leg's
+    distance, min_long_km). long_short_of_race and the feasibility's long check (tri_long_check) both read it.
+    Before the owner's second live test the ride had two bases; before the Claude-app test (5d) the run did: a
+    fictional full's 27.5 km longest run failed long_run_km (the marathon's 28 km) while long_short_of_race (0.8 x 32 km =
+    25.6 km) said nothing. None without a preset, the sport's planner or the leg's size."""
+    p = mp.planners.get(sport)
+    if mp.preset is None or p is None:
+        return None
     share = float(MULTI_RULES["long_of_race_warn"])
-    limit = share * need
-    if limit <= float(c["limit"]) * 60.0 + EPS_S:
+    legs = tri_legs(mp.inputs)
+    if isinstance(p, BikePlanner):
+        need = tri_long_ride_need_s(mp)
+        event_s = p.bp.event_s
+        if need is None or not event_s:
+            return None
+        own = float(pb.RULES["feasibility"]["min_long_of_event"]) * float(event_s)
+        if share * need >= own - EPS_S:
+            return share * need, (f"{share:g} x what the race's bike leg needs ({pb.minutes(need)} min: the leg's "
+                                  f"estimated duration, at most the {mp.preset} preset's longest ride)")
+        return own, (f"{pb.minutes(own)} min, {float(pb.RULES['feasibility']['min_long_of_event']):g} x the bike "
+                     f"leg's estimated duration ({pb.minutes(float(event_s))} min)")
+    if isinstance(p, SwimPlanner):
+        sr = plan_swim.swim_rules(mp.rules)
+        need = min(float(legs.swim_m), float(sr["long_max_m"]))
+        own = float(legs.swim_m) * float(sr["feasibility"]["min_long_of_race"])
+        if share * need >= own - 1.0:
+            return share * need, f"{share:g} x what the race's swim leg needs ({int(need)} m)"
+        return own, f"{int(own)} m, {float(sr['feasibility']['min_long_of_race']):g} x the swim leg"
+    if isinstance(p, RunPlanner):
+        ctx = p.run_ctx
+        need = min(float(legs.run_m), float(pe.max_long_m(ctx)))
+        dist = ctx.inputs.rules_distance
+        own = float(ctx.rules["feasibility"][dist]["min_long_km"]) * 1000.0
+        if share * need >= own - 1.0:
+            return share * need, f"{share:g} x what the race's run leg needs ({pe.km(need)} km)"
+        name = {"5k": "a 5K", "10k": "a 10K", "half": "a half marathon", "marathon": "a marathon"}.get(dist, dist)
+        return own, (f"{pe.km(own)} km, the smallest long run of {name} (the run leg, {pe.km(float(legs.run_m))} "
+                     f"km)")
+    return None
+
+
+def tri_long_check(mp: MultiPlan, sport: str, c: Dict[str, Any]) -> Dict[str, Any]:
+    """A triathlon leg's feasibility long check (long_ride_min, long_swim_m, long_run_km) on tri_long_limit, the
+    basis long_short_of_race reads, so the two always agree (a failed check has the warning naming the sport, and
+    the reverse); the detail names the limit when it is not the sport's own."""
+    lim = tri_long_limit(mp, sport)
+    if c["id"] != LONG_CHECK_OF.get(sport) or lim is None or c.get("value") is None:
         return c
-    return {**c, "ok": float(c["value"]) * 60.0 >= limit - EPS_S, "limit": pb.minutes(limit),
-            "detail": f"{share:g} x what the race's bike leg needs ({pb.minutes(need)} min: the leg's estimated "
-                      f"duration, at most the {mp.preset} preset's longest ride), as long_short_of_race reads it"}
+    limit, text = lim
+    if sport == "bike":
+        shown: float = pb.minutes(limit)
+        value = float(c["value"]) * 60.0
+        ok = value >= limit - EPS_S
+    elif sport == "swim":
+        shown = int(round(limit))
+        ok = float(c["value"]) >= limit - 1.0
+    else:
+        shown = pe.km(limit)
+        ok = float(c["value"]) * 1000.0 >= limit - 1.0
+    if shown == c["limit"] and ok == c["ok"]:
+        return c
+    return {**c, "ok": ok, "limit": shown, "detail": f"{text}, as long_short_of_race reads it"}
 
 
 def multi_feasibility(mp: MultiPlan, n_weeks: int, by_sport: Mapping[str, Any]) -> Dict[str, Any]:
@@ -4040,7 +4095,7 @@ def multi_feasibility(mp: MultiPlan, n_weeks: int, by_sport: Mapping[str, Any]) 
             own = sport_feasibility(mp, sport, n_weeks, by_sport)
             # a leg whose planner never plans a long session (a sprint's swim: no_long) has no long check
             skip = {"weeks"} | (set(LONG_CHECKS) if sport in mp.layout.no_long else set())
-            checks += [{**tri_long_ride_check(mp, held_peak_check(mp, sport, c)), "level": "warn", "sport": sport}
+            checks += [{**tri_long_check(mp, sport, held_peak_check(mp, sport, c)), "level": "warn", "sport": sport}
                        for c in own["checks"] if c["id"] not in skip]
             missing += list(own["missing"])
     elif mp.inputs.sport in mp.planners:
@@ -4368,8 +4423,6 @@ def long_short_of_race(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[st
     feasibility's weeks check says what is short there)."""
     if mp.preset is None or not any(w.kind == "normal" and not w.history for w in merged):
         return []
-    legs = tri_legs(mp.inputs)
-    share = float(MULTI_RULES["long_of_race_warn"])
     out: List[Dict[str, Any]] = []
 
     def peak_long(sport: str) -> float:
@@ -4377,38 +4430,37 @@ def long_short_of_race(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[st
                     if w.kind == "normal" and not w.history for s in w.sessions
                     if s.sport == sport and s.role == "long"), default=0.0)
 
-    def say(sport: str, have: str, need: str, why: str) -> None:
+    def say(sport: str, have: str, limit: str, why: str) -> None:
         out.append({"id": "long_short_of_race", "dates": [], "detail": (
-            f"the plan's longest {sport} session ({have}) is under {share:g} x what the race's {sport} leg "
-            f"needs ({need}): {why}")})
+            f"the plan's longest {sport} session ({have}) is under {limit}: {why}")})
 
     bike_p, swim_p, run_p = mp.planners.get("bike"), mp.planners.get("swim"), mp.planners.get("run")
-    event_s = bike_p.bp.event_s if isinstance(bike_p, BikePlanner) else None
-    if isinstance(bike_p, BikePlanner) and event_s:
+    # 5d (owner's Claude-app test): each sport's limit is the one its feasibility long check reads (tri_long_limit)
+    if isinstance(bike_p, BikePlanner):
         bp = bike_p.bp
-        need = float(tri_long_ride_need_s(mp) or event_s)
+        lim = tri_long_limit(mp, "bike")
         have = peak_long("bike")
-        if have < share * need - EPS_S:
-            say("bike", f"{pb.minutes(have)} min" if have else "none", f"{pb.minutes(need)} min", (
+        if lim is not None and have < lim[0] - EPS_S:
+            say("bike", f"{pb.minutes(have)} min" if have else "none", lim[1], (
                 f"a long ride is at most {float(pb.RULES['long_event_share']):g} of its week, and the weekly ride "
                 f"time at most {pb.minutes(bp.ceiling)} min ({bp.ceiling_note or 'your ride history'})"))
     if isinstance(swim_p, SwimPlanner) and "swim" not in mp.layout.no_long:
         start = swim_p.parts.start
         sr = plan_swim.swim_rules(mp.rules)
-        need = min(float(legs.swim_m), float(sr["long_max_m"]))
+        lim = tri_long_limit(mp, "swim")
         have = peak_long("swim")
-        if have < share * need - 1.0:
-            say("swim", f"{int(have)} m" if have else "none", f"{int(need)} m", (
+        if lim is not None and have < lim[0] - 1.0:
+            say("swim", f"{int(have)} m" if have else "none", lim[1], (
                 f"a long swim is at most {float(sr['long_share']):g} of its week or your longest recent swim "
                 f"({int(start.longest)} m), and the weekly swim volume at most {int(start.ceiling)} m"
                 + (f" ({mp.layout.ceiling_notes['swim']})" if "swim" in mp.layout.ceiling_notes else "")))
     if isinstance(run_p, RunPlanner):
         ctx = run_p.run_ctx
-        need = min(float(legs.run_m), float(pe.max_long_m(ctx)))
+        lim = tri_long_limit(mp, "run")
         have = peak_long("run")
         ceiling, _biggest = pe.plan_ceiling(ctx)
-        if have < share * need - 1.0:
-            say("run", f"{pe.km(have)} km" if have else "none", f"{pe.km(need)} km", (
+        if lim is not None and have < lim[0] - 1.0:
+            say("run", f"{pe.km(have)} km" if have else "none", lim[1], (
                 f"a long run is at most {ctx.inputs.long_share:g} of its week or your longest recent run "
                 f"({pe.km(ctx.longest)} km), and the weekly km at most {pe.km(ceiling)} km"
                 + (f" ({mp.layout.ceiling_notes['run']})" if "run" in mp.layout.ceiling_notes else "")))

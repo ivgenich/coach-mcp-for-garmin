@@ -210,6 +210,13 @@ class MultisportProperties(unittest.TestCase):
 
     @settings(**dict(PROPS, max_examples=40))
     @given(multi_case())
+    def test_each_legs_long_check_and_long_short_of_race_agree(self, case):
+        # 5d: one basis for the feasibility's long checks and long_short_of_race
+        import test_plan_shape
+        self.assertEqual(test_plan_shape.long_checks_disagree(multi_build(*case)), [])
+
+    @settings(**dict(PROPS, max_examples=40))
+    @given(multi_case())
     def test_no_slot_the_layout_dropped_fits_beside_what_was_planned(self, case):
         # 5.1: the counterfactual of slot_unused (test_plan_shape.counterfactual_slots)
         import test_plan_shape

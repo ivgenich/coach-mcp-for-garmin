@@ -366,7 +366,7 @@
    },
    {
     "dates": [],
-    "detail": "the plan's longest run session (21.9 km) is under 0.8 x what the race's run leg needs (32.0 km): a long run is at most 0.5 of its week or your longest recent run (16.0 km), and the weekly km at most 43.8 km (the full preset's run share of its peak week (4.2 h of 14.0 h))",
+    "detail": "the plan's longest run session (21.9 km) is under 28.0 km, the smallest long run of a marathon (the run leg, 42.2 km): a long run is at most 0.5 of its week or your longest recent run (16.0 km), and the weekly km at most 43.8 km (the full preset's run share of its peak week (4.2 h of 14.0 h))",
     "id": "long_short_of_race"
    }
   ],

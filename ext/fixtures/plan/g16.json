@@ -175,9 +175,10 @@
      "value": 38.2
     },
     {
+     "detail": "0.8 x what the race's run leg needs (21.1 km), as long_short_of_race reads it",
      "id": "long_run_km",
      "level": "warn",
-     "limit": 16.0,
+     "limit": 16.9,
      "ok": true,
      "sport": "run",
      "value": 19.1

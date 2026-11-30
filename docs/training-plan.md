@@ -631,8 +631,14 @@ rest_days` (a list not given says the default it fell back to).
   bigger than your recent weeks, about X h of the planned sports"). The long ride and long run follow the
   ramped weeks; a sport whose longest long session of the normal weeks is under 0.8 x what its leg needs
   (`long_of_race_warn`; the ride: the leg's estimated duration, at most the preset's longest ride; the swim:
-  the leg, at most 4200 m; the run: the leg, at most the run planner's longest run) warns
-  `long_short_of_race` with the limits that held it (a plan with no normal week left to plan, such as a sprint
+  the leg, at most 4200 m; the run: the leg, at most the run planner's longest run), or under the sport's own
+  feasibility limit for the leg when that is the higher (the ride: 0.6 x the leg's estimated duration; the
+  swim: 0.8 x the leg; the run: the smallest long run of the leg's distance, 28 km for a full's marathon), warns
+  `long_short_of_race` with the limits that held it (`plan_multi.tri_long_limit`; the feasibility's long checks
+  read the same limit, so a failed `long_run_km`, `long_ride_min` or `long_swim_m` always has the warning
+  naming its sport, and the reverse; before the owner's Claude-app test (5d) a fictional full's 27.5 km longest run failed
+  `long_run_km` against 28 km with no warning, the warning reading 0.8 x 32 km = 25.6 km, and a 70.3's 16 km
+  passed its 16 km check while the warning said it was under 16.9 km) (a plan with no normal week left to plan, such as a sprint
   10 days out, does not: the feasibility's weeks check says what is short there). Until the 1.2.0 live test a triathlete under the preset's
   peak hours reached every peak within the first weeks (10% a week) and then planned identical base, build and
   peak weeks for months (a 70.3's ride time flat after its first weeks, a full's long ride flat for months),
@@ -888,7 +894,9 @@ rest_days` (a list not given says the default it fell back to).
   that is the higher, with a `detail` naming it: before the owner's second live test a fictional full's
   275-min long ride passed a 240-min check while `long_short_of_race` said in the same answer that it was under
   0.8 x the 360 min the leg needs) and the run's start,
-  peak week and longest long run (`base_km`, `peak_km`, `long_run_km`: the leg's distance's minimums), each
+  peak week and longest long run (`base_km`, `peak_km`, `long_run_km`: the leg's distance's minimums; the
+  longest run at least 0.8 x the leg, at most the run planner's longest run, when that is the higher: a 70.3's
+  16.9 km), each
   check with `sport`; a leg with no long session by design (a sprint's swim) has no long check. A swim or run
   peak check whose limit is above the ceiling the preset's own share of its peak week holds the sport at (the
   same ceiling `peak_capped` names) is held to that ceiling, each session's 100 m rounding counting as reached,

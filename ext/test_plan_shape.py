@@ -179,6 +179,47 @@ class StridesRunCut(unittest.TestCase):
                         self.assertTrue(week1_run_km(plan) <= 1.10 * alone + 0.05 or said)
 
 
+LONG_CHECK_SPORT = {"long_run_km": "run", "long_ride_min": "bike", "long_swim_m": "swim"}
+
+
+def long_checks_disagree(plan):
+    """The triathlon legs whose feasibility long check and long_short_of_race disagree: a failed check with no
+    warning naming the sport, or the warning with a passed check (5d). [] when they agree, and for a plan that is
+    no triathlon (its race sport's own checks, no long_short_of_race)."""
+    mp = plan["_check"].get("multi")
+    if mp is None or mp.preset is None:
+        return []
+    said = {sp for x in plan["warnings"] if x["id"] == "long_short_of_race" for sp in ("run", "bike", "swim")
+            if x["detail"].startswith(f"the plan's longest {sp} session")}
+    return [(c["id"], c["ok"], c["value"], c["limit"]) for c in plan["feasibility"]["checks"]
+            if c["id"] in LONG_CHECK_SPORT and (not c["ok"]) != (LONG_CHECK_SPORT[c["id"]] in said)]
+
+
+class LongCheckAndWarningAgree(unittest.TestCase):
+    """5d: a triathlon's run had two bases for its longest run: the feasibility's long_run_km (the leg distance's
+    smallest long run: 16 km for a 70.3, 28 km for a full) and long_short_of_race (0.8 x the leg, at most the
+    longest run: 16.9 km, 25.6 km). A fictional full's 27.5 km longest run failed the check with no warning; a 70.3's 16 km
+    passed it while the warning said it was short."""
+
+    def test_every_leg_has_one_basis(self):
+        for preset, race in (("full", D(2028, 7, 2)), ("70.3", D(2028, 6, 4)), ("olympic", D(2028, 5, 14))):
+            for run_km in (25, 40, 55):
+                for hours in (4, 8):
+                    snap = pm.sample_snapshot(TODAY, [run_km] * 8, [hours] * 8, [4000] * 8)
+                    plan = build(pe.PlanInputs(race_date=race, sport="tri", race_distance=preset,
+                                               tri_preset=preset), snap)
+                    with self.subTest(preset=preset, run_km=run_km, hours=hours):
+                        self.assertEqual(long_checks_disagree(plan), [])
+
+    def test_a_70_3_run_held_at_16_km_is_short_in_both(self):
+        snap = pm.sample_snapshot(TODAY, [25] * 8, [6] * 8, [4000] * 8)
+        plan = build(pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3"),
+                     snap)
+        check = next(c for c in plan["feasibility"]["checks"] if c["id"] == "long_run_km")
+        self.assertEqual((check["ok"], check["value"], check["limit"]), (False, 16.0, 16.9))
+        self.assertIn("0.8 x what the race's run leg needs (21.1 km)", check["detail"])
+
+
 class LongRunYields(unittest.TestCase):
     """A long run that left the week's other km under one easy run, with a run day free, planned the long run and
     nothing on that day: a half's deload on three run days ended 22% under its target with no word, and a run

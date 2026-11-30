@@ -187,6 +187,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A triathlon's run had two bases for its longest run (owner's Claude-app test, 5d): the feasibility's
+  `long_run_km` reads the leg distance's smallest long run (16 km for a 70.3's half, 28 km for a full's
+  marathon) and `long_short_of_race` 0.8 x the leg at most the run planner's longest run (16.9 km, 25.6 km), so
+  a fictional full's 27.5 km longest run failed the check with no warning and a 70.3's 16 km passed its check while the
+  warning said it was short. Both now read one limit per leg, the higher of the two (`tri_long_limit`; the ride
+  and swim the same way), and a test checks on every triathlon that a failed long check has the warning naming
+  its sport, and the reverse. Goldens: G14 and G15 (70.3s) check `long_run_km` against 16.9 km (still passed),
+  and G16's run warning names the 28 km a full's marathon leg needs, for 0.8 x 32 km.
 - The combined load cap of a plan of several sports never cut a strides run, though its body is easy km and a
   plan of runs only shortens one (owner's Claude-app test, 4): with the calendar's sessions taking a run day,
   a run beside swims or rides put the week's easy km into one strides run the cap could not touch, and the days
