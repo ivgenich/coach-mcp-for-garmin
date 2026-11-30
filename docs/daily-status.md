@@ -89,7 +89,8 @@ design:
   (the value itself is listed);
 - fields inside list items (a session's heart rate, a planned swim's minutes); a planned
   workout whose steps could not be read is listed as `today[0].structured`;
-- `thresholds_athlete` values no planned workout needed (see "Hard or long");
+- `thresholds_athlete` values no planned workout needed (see "Hard or long"): `thresholds_read`
+  lists the ones read from Garmin, so a null not listed there was not read;
 - in key mode, the fields listed under "In key mode".
 
 Arguments: `date`

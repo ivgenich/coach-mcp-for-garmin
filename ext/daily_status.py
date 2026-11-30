@@ -720,6 +720,15 @@ def athlete_thresholds(lactate: Any, ftp: Any) -> Dict[str, Any]:
     return {"lt_speed_mps": lt_speed_mps(shr.get("speed")), "lt_hr": _pos_int(shr.get("heartRate")), "ftp_w": ftp_w}
 
 
+def thresholds_read(needed: Sequence[str], athlete: Optional[Dict[str, Any]]) -> List[str]:
+    """The "thresholds_read" field (1.2.0 app test 9c): the thresholds_athlete keys this status read from Garmin,
+    those a planned workout's range target needed and any other value the same read gave (the lactate-threshold
+    read gives both its values). A null listed here is one Garmin did not give (it is in `missing`); a key not
+    listed was not needed today and its null says nothing about Garmin."""
+    a = athlete or {}
+    return [field for key, field in ATHLETE_FIELDS if key in needed or a.get(key) is not None]
+
+
 def athlete_out(athlete: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """The "thresholds_athlete" field: no ids, pace as m:ss per km."""
     a = athlete or {}
@@ -1331,6 +1340,7 @@ def daily_status_from(
         "missing": [],
         "thresholds": copy.deepcopy(thresholds),
         "thresholds_athlete": athlete_out(athlete),
+        "thresholds_read": thresholds_read(athlete_needed, athlete),
     }
     missing = [p for p in TEXT_FIELDS if _path_value(status, p) is None]
     missing += [p for p in rule_missing if p not in missing]

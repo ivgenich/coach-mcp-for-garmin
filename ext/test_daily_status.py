@@ -1225,7 +1225,7 @@ class EndToEnd(unittest.TestCase):
             list(out),
             ["kind", "rules_version", "date", "weekday_en", "generated_at", "tz", "level", "level_en",
              "recommendation", "recommendation_en", "recovery", "load", "today", "today_done", "tomorrow", "flags",
-             "missing", "thresholds", "thresholds_athlete", "sources"],
+             "missing", "thresholds", "thresholds_athlete", "thresholds_read", "sources"],
         )
         self.assertEqual((out["kind"], out["rules_version"], out["date"], out["weekday_en"]),
                          ("daily_status", 2, DAY, "Wednesday"))
@@ -1264,6 +1264,8 @@ class EndToEnd(unittest.TestCase):
         # No range target in these workouts: no threshold fetched.
         self.assertEqual(out["thresholds_athlete"], {"lt_pace_min_km": None, "lt_hr": None, "ftp_w": None})
         self.assertFalse({"lactate_threshold", "cycling_ftp"} & set(out["sources"]))
+        # 9c: nothing read, so the nulls are "not needed", never "Garmin has none"
+        self.assertEqual(out["thresholds_read"], [])
         self.assertEqual([w["completed"] for w in out["today"]], [False])
 
     def test_schedule_query_covers_today_and_tomorrow(self):
@@ -1305,6 +1307,7 @@ class EndToEnd(unittest.TestCase):
         self.assertGreater(client.calls.index("lactate_threshold"), client.calls.index(f"workout:{RANGE_RUN_ID}"))
         self.assertIn("cycling_ftp", client.calls)
         self.assertEqual(out["thresholds_athlete"], {"lt_pace_min_km": "4:30", "lt_hr": 172, "ftp_w": 240})
+        self.assertEqual(out["thresholds_read"], ["lt_pace_min_km", "lt_hr", "ftp_w"])
         run_, ride = out["today"][0], out["tomorrow"][0]
         self.assertEqual((run_["class"], run_["structured"]), ("easy", True))
         self.assertIn("pace range at 81% of threshold speed", run_["reason"])
@@ -1333,6 +1336,8 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("thresholds_athlete.lt_pace_min_km", out["missing"])
         self.assertIn("thresholds_athlete.ftp_w", out["missing"])
         self.assertNotIn("thresholds_athlete.lt_hr", out["missing"])      # no HR range planned
+        # 9c: the needed ones were read and Garmin gave none (in missing); lt_hr was not needed, not listed
+        self.assertEqual(out["thresholds_read"], ["lt_pace_min_km", "ftp_w"])
         self.assertFalse(out["sources"]["lactate_threshold"]["ok"])
 
     @unittest.skipUnless(HAVE_UPSTREAM, NEEDS_UPSTREAM)
@@ -2056,7 +2061,7 @@ class DebugOutput(unittest.TestCase):
 DAILY_KEYS = frozenset({
     "kind", "rules_version", "date", "weekday_en", "generated_at", "tz", "level", "level_en", "recommendation",
     "recommendation_en", "recovery", "load", "today", "today_done", "tomorrow", "flags", "missing", "thresholds",
-    "thresholds_athlete", "sources"})
+    "thresholds_athlete", "thresholds_read", "sources"})
 PROBE_KEYS = frozenset({"kind", "date", "generated_at", "tz", "sleep_synced", "sleep_end_local", "readiness_ready",
                         "sources"})
 RECOVERY_KEYS = frozenset({

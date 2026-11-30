@@ -201,6 +201,10 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   Daily status rules version 2: today's plan sessions that are not on the calendar count as planned workouts
   for the recommendation (hard or long as the plan marks them, done once tracking linked them), listed in the
   new `recommendation_plan`. Flags and level are unchanged.
+- `get_daily_status`'s `thresholds_athlete.ftp_w` (and the lactate-threshold values) read `null` both when Garmin
+  has none and when no planned workout needed it, so it was not read (1.2.0 app test 9c). The new
+  `thresholds_read` lists the `thresholds_athlete` keys the status read from Garmin; a null outside it was not
+  read (a null inside it is listed in `missing`, as before).
 - The calendar's long and hard sessions count in the plan, in every sport and plan (1.2.0 app test, item 1.5).
   The plans placed their own long run and quality sessions beside the calendar's: a week with a long run on
   the calendar got a second long run, or one the day after, and a week whose long run had no day spread the
