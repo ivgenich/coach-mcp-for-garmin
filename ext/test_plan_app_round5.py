@@ -65,6 +65,33 @@ class RaceDayEdits(unittest.TestCase):
                             self.assertEqual(rule, pe.RACE_SESSION_RULE)
 
 
+class EasyWithItsUnit(unittest.TestCase):
+    """App test 7b: an easy edit with minutes and no sport was refused as `unit` with no limit, where the docs say
+    the unit names the sport (minutes a ride). An edit that takes no size with the plan's own unit applies (the
+    unit sizes nothing, as km on a run plan's easy); another sport's unit is refused with the unit it takes."""
+
+    def hard_day(self, name, sport):
+        base = pe.build_plan(PLANS[name], snapshot(), what_if_runs=False)
+        return D.fromisoformat(next(s["date"] for w in base["weeks"] for s in w["sessions"]
+                                    if s.get("sport") == sport and s["role"] in ("sweetspot", "threshold", "technique",
+                                                                                 "vo2", "intervals", "css")
+                                    and s["date"] > "2027-12-20"))
+
+    def test_the_unit_names_the_sport_and_sizes_nothing(self):
+        for name, sport, unit in (("tri", "bike", "minutes"), ("run_bike", "bike", "minutes"), ("bike", "bike", "minutes"),
+                                  ("swim", "swim", "m")):
+            with self.subTest(plan=name):
+                o = pe.Override("easy", date=self.hard_day(name, sport), **{unit: 45.0})
+                plan = pe.build_plan(dataclasses.replace(PLANS[name], overrides=(o,)), snapshot(), what_if_runs=False)
+                self.assertEqual(plan["overrides"]["refused"], [])
+                self.assertEqual(plan["overrides"]["applied"], [o.echo()])
+
+    def test_another_sports_unit_is_refused_with_the_unit_it_takes(self):
+        o = pe.Override("easy", date=self.hard_day("bike", "bike"), km=5.0)
+        out = refused(PLANS["bike"], o)
+        self.assertEqual([(r["rule"], r["value"], r["limit"]) for r in out], [("unit", "km", "minutes")])
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

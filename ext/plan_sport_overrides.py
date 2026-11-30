@@ -216,8 +216,13 @@ def _refusal(weeks: List[pe.Week], ctx: pe.Context, ops: SportOps, o: pe.Overrid
         amount, bad = _amount(o, ops)
         if bad is not None:
             return bad
-    elif o.km is not None or o.minutes is not None or o.m is not None:
-        return ("unit", "km" if o.km is not None else ("minutes" if o.minutes is not None else "m"), None)
+    else:
+        # app test 7b: an edit that takes no size (easy, rest, swap, move) with the plan's own unit: the unit names
+        # the sport (a ride by its minutes in a plan of several sports, as the docs say) and sizes nothing, as km on
+        # such an edit in a run plan; it was refused as `unit` with no limit. Another sport's unit is still refused
+        other = [name for name in ("km", "minutes", "m") if name != ops.unit and getattr(o, name) is not None]
+        if other:
+            return ("unit", other[0], ops.unit)
     if o.kind in ("move", "easy", "cap_km", "cap_long"):
         if o.kind == "cap_long" and o.date is not None:
             found = _find(weeks, ops, day=o.date)

@@ -955,6 +955,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - When every edit of a call to a stored plan was refused, the answer (the current version, unchanged) had no
     `overrides.dropped`. It answers `dropped: []` and, when the current version holds edits, the note says they
     stay as they are.
+  - An `easy` edit with `minutes` and no sport in a triathlon (the docs: the unit names the sport, `minutes` a
+    ride) was refused as `unit` with no limit: the bike and swim planners refused any size on an edit that takes
+    none. The plan's own unit there now names the sport and sizes nothing (as `km` on a run plan's `easy`);
+    another sport's unit is refused as `unit` with the unit the plan takes.
 
 ### Security
 

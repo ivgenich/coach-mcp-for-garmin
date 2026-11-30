@@ -540,7 +540,11 @@ plan kept is undone and refused with that rule.
 | `long_run_day` | `week_start`, `weekday` | moves that week's long ride or swim (an easy session there takes its day) |
 
 - **Units.** A bike plan's caps take `minutes`, a swim plan's `m` (metres); `km` there is refused (`unit`), as
-  `minutes` or `m` in a run plan (`not_for_sport`).
+  `minutes` or `m` in a run plan (`not_for_sport`). An edit that takes no size (`easy`, `rest`, `swap`, `move`)
+  given the plan's own unit applies, and the unit sizes nothing (as `km` on a run plan's `easy`); in a plan of
+  several sports that unit names the sport (`easy {date, minutes}` is the ride's). Until the app test a bike or
+  swim planner refused it as `unit` with no limit, so `easy` with `minutes` and no sport was refused in a
+  triathlon; another sport's unit is still `unit`, with the unit the plan takes as the limit.
 - **sport** (optional, `run`, `bike` or `swim`): the sport the edit is for; one the plan does not schedule is
   refused (`not_for_sport`).
 - **Refusals.** `raises_load` (a cap above what is planned), `min_size` (under 45 min for a ride, 1200 m for a
