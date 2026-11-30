@@ -897,6 +897,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 - Release gate: `scripts/release-check.py` R7 (tracked files) passed a tracked `settings.local.json` (Claude
   Code's per-person settings) and a gitlink (mode 160000: a submodule, or a nested repository such as an
   agent worktree that `git add` recorded as a bare commit id). It now fails on both and names the paths.
+- Build: an empty `GARMIN_MCP_SHA256` (`docker build --build-arg GARMIN_MCP_SHA256=`, or an empty Railway
+  variable of that name, which Railway passes to the build) left `#sha256=` in the upstream URL, and pip then
+  checked nothing and installed any bytes (pip 24, 25 and 26). The RUN that installs upstream now first stops
+  the build unless the value is exactly 64 lowercase hex characters; `scripts/ci-checks.py` refuses a
+  Dockerfile without that check, CI's container smoke test builds with the empty value and expects the stop,
+  and `scripts/deploy.sh` stops before it deploys while a Railway variable named `GARMIN_MCP_REF` or
+  `GARMIN_MCP_SHA256` is set (the value is not shown).
 
 - Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
   25 s on the server's event loop and stalled every other request meanwhile: the health check, the

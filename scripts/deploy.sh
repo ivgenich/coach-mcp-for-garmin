@@ -551,6 +551,19 @@ if grep -qE '^GARMIN_DISABLED_TOOLS=.' < <(printf '%s\n' "$EXISTING"); then
   warn "To hide tools, set GARMIN_ENABLED_TOOLS to the subset of config/enabled-tools.txt to keep. Nothing was deployed."
   exit 1
 fi
+# Railway passes every service variable to the build as a build argument, so
+# one named like the Dockerfile's pins would replace the upstream commit or the
+# SHA-256 pip checks its archive against (an empty one stops the build at the
+# Dockerfile's check). Neither is a setting of this server. The value is never shown.
+for name in GARMIN_MCP_REF GARMIN_MCP_SHA256; do
+  if grep -qE "^$name=" < <(printf '%s\n' "$EXISTING"); then
+    warn "$name is set on Railway. Railway passes it to the build, where it would replace the Dockerfile's"
+    warn "pinned upstream (the commit, or the SHA-256 pip checks the archive against). Delete it:"
+    warn "  railway variable delete $name"
+    warn "Nothing was deployed."
+    exit 1
+  fi
+done
 if grep -qE '^GARMIN_ENABLED_TOOLS=.' < <(printf '%s\n' "$EXISTING"); then
   if [[ $AUTH_MODE == key ]]; then
     echo "GARMIN_ENABLED_TOOLS is set on Railway: it narrows config/enabled-tools-key.txt (key mode; every name must be in that file)."

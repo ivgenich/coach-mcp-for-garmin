@@ -105,7 +105,11 @@ Details a report may depend on:
   (CI, a provisioning log) it says to read it from `.env` instead.
 - **The build.** Every package is installed by hash, the upstream garmin_mcp archive too (by
   commit and by the SHA-256 of GitHub's archive of it, `GARMIN_MCP_SHA256` in the Dockerfile);
-  CI refuses a Dockerfile without it.
+  CI refuses a Dockerfile without it. The build stops unless `GARMIN_MCP_SHA256` is exactly 64
+  hex characters, since an empty build argument (or an empty Railway variable, which Railway
+  passes to the build) would turn pip's hash check off; CI refuses a Dockerfile without that
+  check and builds with the empty value to see it stop. `scripts/deploy.sh` stops while a
+  Railway variable named `GARMIN_MCP_REF` or `GARMIN_MCP_SHA256` is set.
 - **The container.** The Python server runs as the unprivileged user `app` and Caddy as the user
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
   ([How it works](docs/how-it-works.md#what-runs-where)). The Docker HTTPS edge

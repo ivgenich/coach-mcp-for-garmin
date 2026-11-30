@@ -988,6 +988,9 @@ class DockerfileFeatures(unittest.TestCase):
         # The build backends by hash first; both source builds (upstream, fitparse) without build isolation, so
         # pip fetches no unhashed backend; the backends leave again before the offline re-check.
         self.assertIn("COPY config/requirements-build.txt /tmp/requirements-build.txt", text)
+        # First of all, the build stops unless GARMIN_MCP_SHA256 is 64 hex characters: empty, it would turn
+        # pip's hash check of the upstream archive off (scripts/ci-checks.py SHA256_GUARD has the exact form).
+        self.assertTrue(steps.pop(0).startswith('if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || '), run)
         self.assertEqual(steps[0], "pip install --require-hashes --no-deps -r /tmp/requirements-build.txt")
         self.assertTrue(steps[1].startswith("pip install --no-deps --no-build-isolation \"garmin-mcp @ "), steps[1])
         self.assertEqual(steps[2:6], [

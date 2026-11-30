@@ -561,6 +561,18 @@ class DeployScriptFakeRailway(unittest.TestCase):
                    and "it narrows config/enabled-tools.txt (every name must be in that file)" in out, out, log)
 
 
+    def test_22l_upstream_pin_variables_on_railway_stop_before_any_change(self):
+        # Railway passes service variables to the build: these would replace the Dockerfile's pins, and an
+        # empty GARMIN_MCP_SHA256 used to turn pip's hash check off.
+        for name, value in (("GARMIN_MCP_SHA256", ""), ("GARMIN_MCP_SHA256", secrets.token_hex(32)),
+                            ("GARMIN_MCP_REF", secrets.token_hex(20))):
+            with self.subTest(name=name, empty=not value):
+                rc, out, log = run(self.existing_full + name + "=" + value + "\n", {"FAKE_HC": "1"})
+                self.check(rc == 1 and name + " is set on Railway" in out
+                           and "railway variable delete " + name in out and "Nothing was deployed" in out
+                           and (not value or value not in out)
+                           and "variable set" not in log and "up --ci" not in log and "volume" not in log, out, log)
+
     # The linked project and service: printed first, checked before anything changes.
     def test_25_prints_the_linked_project_and_service(self):
         rc, out, log = run(self.existing_full, {"FAKE_HC": "1"})

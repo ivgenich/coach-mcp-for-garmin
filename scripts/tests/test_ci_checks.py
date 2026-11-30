@@ -9,6 +9,9 @@ import importlib.util
 import io
 import json
 import os
+import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -311,6 +314,11 @@ class InstallFull(unittest.TestCase):
     URL = f"https://github.com/Taxuspt/garmin_mcp/archive/{REF}.tar.gz"
     UPSTREAM = ('"garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/${GARMIN_MCP_REF}.tar.gz'
                 '#sha256=${GARMIN_MCP_SHA256}"')
+    # The first command of the RUN that installs upstream: stop unless GARMIN_MCP_SHA256 is 64 hex characters.
+    GUARD = ('RUN if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-f]*}" ]; then \\\n'
+             '        echo "GARMIN_MCP_SHA256 must be 64 hex characters" >&2; \\\n'
+             '        exit 1; \\\n'
+             '    fi \\\n    && ')
 
     def setUp(self):
         self.cc = load()
@@ -335,14 +343,14 @@ class InstallFull(unittest.TestCase):
         self.assertEqual(steps[first_c - 1][0][:2], ["uninstall", "--yes"])
 
     def test_an_index_install_before_the_hashed_one_fails(self):
-        run = ('RUN pip install --no-deps ' + self.UPSTREAM + ' \\\n    && export PIP_NO_INDEX=1 \\\n'
+        run = (self.GUARD + 'pip install --no-deps ' + self.UPSTREAM + ' \\\n    && export PIP_NO_INDEX=1 \\\n'
                '    && pip install -c /tmp/constraints.txt mcp==2.3.0 \\\n'
                '    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n')
         with self.assertRaisesRegex(ValueError, "hashed packages before"):
             self.cc.dockerfile_installs(self.dockerfile(run))
 
     def test_the_check_must_run_without_the_index(self):
-        run = ('RUN pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
+        run = (self.GUARD + 'pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
                '    && pip install --no-deps ' + self.UPSTREAM + ' \\\n'
                '    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
         with self.assertRaisesRegex(ValueError, "PIP_NO_INDEX=1"):
@@ -361,14 +369,53 @@ class InstallFull(unittest.TestCase):
         # Without the fragment, or without the ARG, CI refuses the Dockerfile.
         tail = (' \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
                 '    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
-        unhashed = ('RUN pip install --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
+        unhashed = (self.GUARD + 'pip install --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
                     '${GARMIN_MCP_REF}.tar.gz"' + tail)
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             self.cc.dockerfile_installs(self.dockerfile(unhashed))
-        hashed = "RUN pip install --no-deps " + self.UPSTREAM + tail
+        hashed = self.GUARD + "pip install --no-deps " + self.UPSTREAM + tail
         self.assertTrue(self.cc.dockerfile_installs(self.dockerfile(hashed)))
         with self.assertRaisesRegex(ValueError, "GARMIN_MCP_SHA256"):
             self.cc.dockerfile_installs(self.dockerfile(hashed).replace(f"ARG GARMIN_MCP_SHA256={self.SHA}\n", ""))
+
+    def test_an_empty_sha256_build_argument_stops_the_build(self):
+        """`--build-arg GARMIN_MCP_SHA256=` (or an empty Railway variable) leaves `#sha256=` in the URL, and pip
+        then installs any bytes: the RUN that installs upstream must first stop unless the value is 64 hex."""
+        tail = (' \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n'
+                '    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
+        guarded = self.GUARD + "pip install --no-deps " + self.UPSTREAM + tail
+        self.assertTrue(self.cc.dockerfile_installs(self.dockerfile(guarded)))
+        unguarded = "RUN pip install --no-deps " + self.UPSTREAM + tail
+        weak = self.GUARD.replace("exit 1;", "true;") + "pip install --no-deps " + self.UPSTREAM + tail
+        bypassed = "RUN true || " + self.GUARD[4:] + "pip install --no-deps " + self.UPSTREAM + tail
+        elsewhere = (self.GUARD + "pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n"
+                     "RUN pip install --no-deps " + self.UPSTREAM + ' \\\n    && export PIP_NO_INDEX=1 \\\n'
+                     '    && pip install -c /tmp/constraints.txt mcp==2.3.0\n')
+        for name, run in (("unguarded", unguarded), ("weak", weak), ("bypassed", bypassed),
+                          ("elsewhere", elsewhere)):
+            with self.subTest(name), self.assertRaisesRegex(ValueError, "64 hex characters"):
+                self.cc.dockerfile_installs(self.dockerfile(run))
+        # The repo's Dockerfile has the guard, and the shell refuses an empty, short or non-hex value.
+        with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
+            text = f.read()
+        joined = re.sub(r"\\\n", " ", text)
+        (line,) = [x for x in joined.splitlines() if x.startswith("RUN ") and "GARMIN_MCP_SHA256}\"" in x]
+        guard = line[4:].split("&&")[0]
+        sh = shutil.which("sh")
+        if sh is None:
+            self.skipTest("needs sh")
+        for value, ok in (("", False), ("a" * 63, False), ("g" * 64, False), ("A" * 64, False),
+                          ("a" * 64 + "\n", False), ("a" * 64, True), (self.cc.dockerfile_sha256(text), True)):
+            with self.subTest(value=value):
+                proc = subprocess.run([sh, "-c", guard], env={"GARMIN_MCP_SHA256": value, "PATH": "/usr/bin:/bin"},
+                                      capture_output=True, text=True, timeout=30)
+                self.assertEqual(proc.returncode == 0, ok, proc.stderr)
+                if not ok:
+                    self.assertIn("GARMIN_MCP_SHA256 must be", proc.stderr)
+        # CI's container smoke test builds with the empty value too: the build must stop at the guard.
+        smoke = self.cc.read(self.cc.CI_SMOKE)
+        self.assertIn('docker build --build-arg GARMIN_MCP_SHA256= -t "$IMAGE-nohash" .', smoke)
+        self.assertIn("check build-empty-sha256 yes", smoke)
 
     def test_dry_run_prints_the_steps_in_order(self):
         out = io.StringIO()
