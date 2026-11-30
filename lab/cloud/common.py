@@ -81,7 +81,8 @@ def make_reward_func(cases: Mapping[str, Any]) -> Callable[..., List[float]]:
 def setup_mlflow(mlruns_dir: str, experiment: str = "plan-edit") -> bool:
     """Point MLflow at a local file store (the owner downloads the folder at the end). False without mlflow.
     The experiment is $MLFLOW_EXPERIMENT_NAME when set (the notebook's smoke run uses "plan-edit-smoke"). MLflow
-    3.7+ defaults to sqlite; an explicit file: URI still selects the file store (maintenance mode, still works)."""
+    3.7+ defaults to sqlite; newer 3.x refuse a file: URI unless MLFLOW_ALLOW_FILE_STORE=true (set here)."""
+    os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
     try:
         import mlflow   # type: ignore
     except ImportError:
