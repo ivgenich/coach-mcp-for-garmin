@@ -535,6 +535,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     swim plan's had none and named deloads ten weeks later). The rule texts give their value against their limit
     with enough digits to differ ("385 min > 385 min" read as no excess; `deload_depth` and `b_windows` gave no
     limit), each with a plain label. G16 changes only in its `override_relaxed` warning.
+  - A long run rule 7 held around a B race could be shorter than the same week's easy runs (a 10K's 9.8 km long
+    run beside 10.1 km easy runs, 13 and 6 days before a bike B race): the easy runs were sized from the week's
+    target with no regard to the held long run. In such a week the easy runs now stop at the held long run's km
+    (warning `b_race_capped`), and what they lose is rule 7's cut, not made up. G1-G16 are unchanged.
 
 ## [1.1.3] - 2026-11-29
 

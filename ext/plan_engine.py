@@ -32,7 +32,8 @@ plans are the same as in v3):
  7. B races: a 4-day mini-taper (x0.6, strides only, each run <= 8 km), the race, then easy recovery (x0.5,
     6 days; 7 and a warning for a full-distance triathlon); a long run 5-13 days before a B race and the
     first long run after it <= 0.70 x the peak long run so far (0.60 after a full-distance triathlon, and
-    not within 10 days of it: an easy run instead), the km taken off not made up (warning b_race_capped);
+    not within 10 days of it: an easy run instead), the km taken off not made up (warning b_race_capped), and
+    no easy run of that week longer than the held long run;
     peak weeks inside a B block become B weeks (warning b_race_in_peak); the A taper never moves;
  8. feasibility (never raises growth to meet a goal) with corrected_goal_s;
  9. check_invariants(): every rule above checked on the finished plan;
@@ -1904,6 +1905,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     sessions: List[Session] = []
     w.b_cut = 0.0
     b_rest = 0.0   # a long run rule 7 holds under the easy minimum: the km it keeps, for the easy runs
+    held_long: Optional[float] = None   # a long run rule 7 holds: no easy run that week is longer (live test A5)
     easy_max = Meters(_floor_m(easy_cap(paces, r)))
     if long_day is not None:
         # rule 3 on the day the long run landed (it may have moved into the last 21 days): capped before the
@@ -1936,6 +1938,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
                           f"the km it loses are not made up"})
         if not dropped:
             sessions.append(make_session(session_key(long_day), long_day, role, new_m, paces, r))
+            if role == "long" and new_m < long_m:
+                held_long = float(new_m)
         else:
             b_rest = float(rule7_m)   # what rule 7 kept of the long run without the gap (new_m with no gap)
     for role, day in placed:
@@ -1983,6 +1987,15 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         _cap_mini_days(per_day, ctx)
         if ceiling is not None:
             per_day = {d: Meters(min(p, ceiling.get(d, 0.0))) for d, p in per_day.items()}
+        over = [d for d, p in per_day.items() if held_long is not None and p > held_long + EPS_M]
+        if held_long is not None and over:
+            # rule 7: a session labelled long is never shorter than the week's easy runs; what they lose is
+            # rule 7's cut too (b_cut: not made up, no shortfall)
+            w.b_cut += sum(float(per_day[d]) - held_long for d in over)
+            per_day.update({d: Meters(held_long) for d in over})
+            ctx.warnings.append({"id": "b_race_capped", "dates": [d.isoformat() for d in sorted(over)],
+                                 "detail": f"the easy runs of the week stop at the held long run's "
+                                           f"{km(held_long)} km; the km are not made up"})
         for day in sorted(ranked):
             if day in ctx.inputs.blocked_dates or per_day[day] <= 0:
                 continue
@@ -2005,7 +2018,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         # a small week: the fixed parts of the sessions add up past its target (never a carried day)
         _cap_week(w, w.target, ctx, frozen=fixed, keep_long=True)
     _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed)
-    _easy_run_on_spare_day(w, ctx, easy_max)
+    _easy_run_on_spare_day(w, ctx, Meters(min(easy_max, held_long)) if held_long is not None else easy_max)
     if b_rest > 0:
         # rule 7 took that long run whole: what of it no easy run took is its cut too, not a shortfall (the
         # weeks after it do not grow from a week a B race emptied)
