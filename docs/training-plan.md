@@ -535,6 +535,8 @@ rest_days` (a list not given says the default it fell back to).
   ramps from its start to that peak (`MultiLayout.week_ceiling`): the k-th of the K normal weeks up to the
   first normal week of the peak phase may reach start + (peak - start) x k / K, still growing at most 10% a
   week and never under the last normal week (a rebuild ramps over the whole grid, its past weeks included).
+  `peak_capped` is dated at the first normal week whose ramped target is the peak (a peak no week reaches
+  holds nothing and says nothing).
   When the athlete's recent weeks (each planned sport's mean over its last 4 weeks, in hours) are already at
   the preset's peak week or over it, the plan is held by the preset and `peak_capped` says so ("a peak week no
   bigger than your recent weeks, about X h of the planned sports"). The long ride and long run follow the

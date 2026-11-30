@@ -672,6 +672,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     longer fits the rebuilt plan", with the warning `overrides_not_carried`. Given `overrides` replace the stored
     ones, and `overrides.dropped` lists those left out (`[]` clears them). The tool description, docs/tools.md and
     the coach-project instructions say so.
+- From the verifiers' review of the owner's live test of the 1.2.0 release candidate:
+  - With a triathlon's ramp, `peak_capped` was dated at the first week whose growth alone would pass the
+    ceiling, months before the ramp let a week reach it, so it said "held at X" of weeks planned well under X
+    (a fictional full's run "held at 43.8 km" in a 40.9 km week). It is now dated at the first normal week whose
+    target is the ceiling, and a ceiling no week reaches says nothing. G14, G15 and G16 change only in those
+    dates.
 
 ## [1.1.3] - 2026-11-29
 

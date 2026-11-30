@@ -936,13 +936,17 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
         sw.long_ref = last_long if w.kind == "normal" else ref_long
         if w.kind == "normal":
             target = last + float(new_step) if new_step else last * growth
-            if target > ceiling:
+            over = target > ceiling
+            if over:
                 target = ceiling
-                if capped is None and on_capped is not None:
-                    on_capped(w)
-                capped = capped or w.start
             if week_ceiling is not None and not w.history:
                 target = min(target, max(last, float(week_ceiling(w))))
+            # 1.2.0 final review V2-3: the ceiling holds the first week whose target (after the ramp) is the
+            # ceiling, not the first week growth alone would pass it (the ramp may hold that week far under it)
+            if over and target >= ceiling - 1e-6 and capped is None:
+                if on_capped is not None:
+                    on_capped(w)
+                capped = w.start
             target = r_target(target)
             long_t = float(long_limit(w, target, last_long))
         elif w.kind == "deload":
@@ -1566,8 +1570,17 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
         late_cap = late_long_limit(ctx, long_day)
         if w.kind == "normal":
             w.target = Meters(last_normal * (1 + float(r["growth_max"])))
-            if w.target > ceiling:
+            over = w.target > ceiling
+            if over:
                 w.target = ceiling
+            # 1.2.0 live test B4: a triathlon's ramp from the start to the peak (MultiLayout.week_ceiling)
+            ramp = getattr(ctx.layout, "week_ceiling", None)
+            if ramp is not None and not w.history:
+                w.target = Meters(min(float(w.target), max(float(last_normal),
+                                                           float(ramp("run", w, float(ctx.km0), float(ceiling))))))
+            # 1.2.0 final review V2-3: peak_capped is dated at the first week the ceiling holds after the ramp
+            # (before, the first week growth alone passed it, which the ramp could hold far under it)
+            if over and w.target >= ceiling - EPS_M:
                 if not capped_warned and ctx.ceiling_note is not None:
                     capped_warned = True
                     ctx.warnings.append({
@@ -1585,11 +1598,6 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                         "detail": f"weekly km held at {km(ceiling)} km, the larger of {pc['of_max_week']} x the "
                                   f"biggest week of the last {r['history_weeks']} ({km(biggest)} km) and the start "
                                   f"{km(ctx.km0)} km + {pc['over_km0_km']} km; deloads still apply"})
-            # 1.2.0 live test B4: a triathlon's ramp from the start to the peak (MultiLayout.week_ceiling)
-            ramp = getattr(ctx.layout, "week_ceiling", None)
-            if ramp is not None and not w.history:
-                w.target = Meters(min(float(w.target), max(float(last_normal),
-                                                           float(ramp("run", w, float(ctx.km0), float(ceiling))))))
             long_m = long_cap(ctx, w.target, step_ref, 0.0 if gap else None)
             full_m = long_cap(ctx, w.target, step_ref) if gap else long_m
             if late_cap is not None:

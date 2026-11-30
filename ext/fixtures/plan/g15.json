@@ -303,7 +303,7 @@
    },
    {
     "dates": [
-     "2028-03-06"
+     "2028-06-12"
     ],
     "detail": "weekly swim volume held at 6200 m: the full preset's swim share of its peak week (2.1 h of 14.0 h); deloads still apply",
     "id": "peak_capped"
@@ -324,16 +324,9 @@
    },
    {
     "dates": [
-     "2028-04-24"
+     "2028-06-12"
     ],
     "detail": "weekly ride time held at 462 min: the full preset's bike share of its peak week (7.7 h of 14.0 h); deloads still apply",
-    "id": "peak_capped"
-   },
-   {
-    "dates": [
-     "2028-02-21"
-    ],
-    "detail": "weekly km held at 43.8 km: the full preset's run share of its peak week (4.2 h of 14.0 h); deloads still apply",
     "id": "peak_capped"
    },
    {
@@ -419,6 +412,13 @@
     ],
     "detail": "easy runs stop at the easy cap, so the week ends below its target",
     "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-06-12"
+    ],
+    "detail": "weekly km held at 43.8 km: the full preset's run share of its peak week (4.2 h of 14.0 h); deloads still apply",
+    "id": "peak_capped"
    },
    {
     "dates": [
