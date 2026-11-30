@@ -122,9 +122,11 @@ class SwimPlanProperties(unittest.TestCase):
         for s in _sessions(plan):
             per_day[s["date"]] = per_day.get(s["date"], 0) + (0 if s["role"] in ("race", "b_race") else 1)
             slot = s["key"].split("-", 1)[1]
-            expected = {"race": "race", "b_race": "b"}.get(s["role"], plan_sports.slot_of(s.get("sport", "run")))
+            # a B race's sport can be "tri" (app test 8a), which has no slot: the race keys come first
+            expected = ({"race": "race", "b_race": "b"}[s["role"]] if s["role"] in ("race", "b_race") else
+                        plan_sports.slot_of(s.get("sport", "run")))
             self.assertEqual(slot, expected)
-            if s.get("sport") == "swim" and s["role"] != "race":
+            if s.get("sport") == "swim" and s["role"] not in ("race", "b_race"):   # a swim B race: sport only (8a)
                 total = 0.0
                 for st_ in s["steps"]:
                     reps = st_.get("times", 1)
