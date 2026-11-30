@@ -91,8 +91,10 @@ Details a report may depend on:
   16 pieces (a generated token has about one per character; `0123456789` four times has 2). This is
   a floor against hand-picked tokens, not a strength meter: generate the token.
   Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
-  address that sends one is logged once (`mcp: refused a bearer token from ...`, capped at 50
-  addresses per process), never the token.
+  address that sends one is logged once an hour (`mcp: refused a bearer token from ...`), never
+  the token: at most 50 addresses an hour one by one, then one line an hour with the count of the
+  rest (`mcp: refused bearer tokens from N more addresses ...`), so new addresses show again the
+  next hour and a flood cannot fill the log.
 - **HSTS.** With an https `PUBLIC_URL` the sign-in page (`/consent`, its pages and redirects)
   sends `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge
   (`config/edge.Caddyfile`) sends it on every answer; no `includeSubDomains`, no `preload`. A

@@ -50,6 +50,7 @@ carries state and code_challenge there, and /consent the pending request id.
 
 from __future__ import annotations
 
+import asyncio
 import collections
 import ipaddress
 import json
@@ -310,28 +311,44 @@ async def _method_not_allowed(send, allow):
     await send({"type": "http.response.body", "body": body})
 
 
-BEARER_LOG_MAX = 50  # distinct caller addresses logged per process, so a flood cannot fill the log
+# BearerRefusalLog (security review N-4): at most BEARER_LOG_MAX address lines per BEARER_LOG_WINDOW_S, so a
+# flood cannot fill the log, and one summary line with the count of the rest; the next window logs new addresses
+# again (before: silent after 50 addresses until a restart). BEARER_LOG_SEEN_MAX addresses are remembered (least
+# recently refused dropped first), so a known one is logged at most once per window.
+BEARER_LOG_MAX = 50
+BEARER_LOG_WINDOW_S = 3600
+BEARER_LOG_SEEN_MAX = 4096
 
 
 class BearerRefusalLog:
-    """ASGI middleware: one WARNING per caller address when /mcp answers 401 to a
-    request that carried an Authorization header (a wrong, expired or revoked
-    bearer token). The SDK's own 401 writes no log line, so without this a run of
-    guesses at a hand-picked MCP_BEARER_TOKEN shows only as access-log lines.
+    """ASGI middleware: one WARNING per caller address and hour when /mcp answers
+    401 to a request that carried an Authorization header (a wrong, expired or
+    revoked bearer token). The SDK's own 401 writes no log line, so without this a
+    run of guesses at a hand-picked MCP_BEARER_TOKEN shows only as access-log lines.
 
     Never logs the header's value. Addresses are counted as rate-limit buckets
-    (bucket_key: an IPv6 caller by its /64); after `max_addresses` of them, one
-    line says so and the rest go unlogged until a restart. Claude's backend
-    sends its expired access token once before refreshing, so an Anthropic
-    address may appear once too. Only "http" scopes on `paths` are watched.
+    (bucket_key: an IPv6 caller by its /64). A window (`window_s`) logs at most
+    `max_addresses` of them; the rest are counted and one line gives the count
+    when the window ends (a timer on the event loop, or the next refusal after
+    it), and the next window logs new addresses again. `seen_max` bounds the
+    remembered addresses (LRU). Claude's backend sends its expired access token
+    once before refreshing, so an Anthropic address may appear once too. Only
+    "http" scopes on `paths` are watched.
     """
 
-    def __init__(self, app, paths: Sequence[str] = ("/mcp", "/mcp/"), max_addresses: int = BEARER_LOG_MAX) -> None:
+    def __init__(self, app, paths: Sequence[str] = ("/mcp", "/mcp/"), max_addresses: int = BEARER_LOG_MAX,
+                 window_s: float = BEARER_LOG_WINDOW_S, seen_max: int = BEARER_LOG_SEEN_MAX,
+                 clock: Callable[[], float] = time.monotonic) -> None:
         self.app = app
         self.paths = frozenset(paths)
         self.max_addresses = max_addresses
-        self._logged: set = set()
-        self._full = False
+        self.window_s = window_s
+        self.seen_max = seen_max
+        self.clock = clock
+        self._seen: "collections.OrderedDict[str, float]" = collections.OrderedDict()   # bucket -> its window
+        self._window: Optional[float] = None    # when the current window started
+        self._lines = 0                         # address lines in the current window
+        self._unlogged = 0                      # addresses past max_addresses in the current window
 
     async def __call__(self, scope, receive, send) -> None:
         if (scope.get("type") != "http" or scope.get("path") not in self.paths
@@ -346,18 +363,42 @@ class BearerRefusalLog:
 
         await self.app(scope, receive, watch)
 
+    def _flush(self) -> None:
+        if self._unlogged:
+            log.warning("mcp: refused bearer tokens from %d more addresses in %g s, not logged one by one",
+                        self._unlogged, self.window_s)
+            self._unlogged = 0
+
+    def _window_ended(self, window: float) -> None:
+        if self._window == window:
+            self._flush()
+
     def _refused(self, ip: str) -> None:
+        now = self.clock()
+        if self._window is None or now - self._window >= self.window_s:
+            self._flush()
+            self._window, self._lines = now, 0
+        window = self._window
         key = bucket_key(ip)
-        if key in self._logged:
+        if self._seen.get(key) == window:
+            self._seen.move_to_end(key)
             return
-        if len(self._logged) >= self.max_addresses:
-            if not self._full:
-                self._full = True
-                log.warning("mcp: refused bearer tokens from %d addresses; no more of these lines until a restart",
-                            self.max_addresses)
+        self._seen[key] = window
+        self._seen.move_to_end(key)
+        while len(self._seen) > self.seen_max:
+            self._seen.popitem(last=False)
+        if self._lines < self.max_addresses:
+            self._lines += 1
+            log.warning("mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address "
+                        "and hour)", ip)
             return
-        self._logged.add(key)
-        log.warning("mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address)", ip)
+        self._unlogged += 1
+        if self._unlogged == 1:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                return
+            loop.call_later(max(0.0, window + self.window_s - now), self._window_ended, window)
 
 
 class DropQueryString(logging.Filter):

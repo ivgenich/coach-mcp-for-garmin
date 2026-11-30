@@ -864,8 +864,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   someone on the browser's network path could keep it on http and serve a copy of the page. A local run on
   `http://127.0.0.1` is unchanged.
 - `MCP_BEARER_TOKEN` needs at least 10 different characters, and the server logs a bearer token `/mcp`
-  refuses, once per caller address (`mcp: refused a bearer token from <address>`, never the token, at most
-  50 addresses per process). The static token skips the sign-in page, yet a hand-picked one such as 32
+  refuses, once per caller address and hour (`mcp: refused a bearer token from <address>`, never the
+  token; at most 50 addresses an hour one by one, then one line with the count of the rest, and the next
+  hour logs new addresses again). The static token skips the sign-in page, yet a hand-picked one such as 32
   times the same letter was accepted (the owner secret already needed 12 different characters), and
   guesses at it got a silent `401`. Different characters alone still passed `0123456789` four times or
   `password` three times and `12345678`, so a token built from repeats, runs (`abc`, `987`) or common

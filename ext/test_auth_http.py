@@ -400,19 +400,50 @@ class BearerRefusals(Case):
             statuses = [self.refuse(mw) for _ in range(150)] + [self.refuse(mw, ip=OTHER), self.refuse(mw, path="/mcp/")]
         self.assertEqual(set(statuses), {401})   # the answer is the SDK's, unchanged
         self.assertEqual([r.getMessage() for r in logs.records], [
-            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address)" % CALLER,
-            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address)" % OTHER,
+            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % CALLER,
+            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % OTHER,
         ])
         self.assertNotIn(self.TOKEN, "\n".join(logs.output))
 
-    def test_capped_with_one_line_saying_so(self):
-        mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=3)
+    def line(self, ip):
+        return "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address and hour)" % ip
+
+    def test_capped_per_window_with_one_count_line(self):
+        # N-4: past max_addresses a window counts the rest and gives one line with the count when it ends; the next
+        # window logs new addresses again (before: silent until a restart after 50 addresses)
+        mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=3, window_s=3600, clock=self.clock)
         with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
             for n in range(10):
                 self.refuse(mw, ip="203.0.113.%d" % (n + 1))
-        lines = [r.getMessage() for r in logs.records]
-        self.assertEqual(len(lines), 4, lines)
-        self.assertEqual(lines[-1], "mcp: refused bearer tokens from 3 addresses; no more of these lines until a restart")
+                self.refuse(mw, ip="203.0.113.%d" % (n + 1))      # the same address again: counted once
+            self.clock.advance(3600)
+            self.refuse(mw, ip="203.0.113.50")                     # a new address in the next window
+            self.refuse(mw, ip="203.0.113.1")                      # an old one: logged again, once per window
+        self.assertEqual([r.getMessage() for r in logs.records], [
+            self.line("203.0.113.1"), self.line("203.0.113.2"), self.line("203.0.113.3"),
+            "mcp: refused bearer tokens from 7 more addresses in 3600 s, not logged one by one",
+            self.line("203.0.113.50"), self.line("203.0.113.1")])
+        self.assertNotIn(self.TOKEN, "\n".join(logs.output))
+
+    def test_the_count_line_comes_when_the_window_ends_without_another_refusal(self):
+        loop_now = [0.0]
+        mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=1, window_s=0.2, clock=lambda: loop_now[0])
+        with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
+            self.refuse(mw, ip="203.0.113.1")
+            self.refuse(mw, ip="203.0.113.2")
+            self.refuse(mw, ip="203.0.113.3")
+            self.loop.run_until_complete(asyncio.sleep(0.4))       # the timer fires; no refusal follows
+        self.assertEqual([r.getMessage() for r in logs.records], [
+            self.line("203.0.113.1"), "mcp: refused bearer tokens from 2 more addresses in 0.2 s, not logged one by one"])
+
+    def test_remembered_addresses_are_bounded(self):
+        mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=10_000, seen_max=5, clock=self.clock)
+        with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
+            for n in range(20):
+                self.refuse(mw, ip="203.0.113.%d" % (n + 1))
+            self.refuse(mw, ip="203.0.113.20")                     # still remembered: no line
+        self.assertEqual(len(logs.records), 20)
+        self.assertEqual(len(mw._seen), 5)
 
     def test_only_a_401_with_a_token_on_mcp(self):
         logger = logging.getLogger("garmin_ext.http")

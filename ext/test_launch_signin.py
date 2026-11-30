@@ -390,8 +390,8 @@ class SignInMain(UpstreamCase):
         self.assertEqual(set(statuses), {401})
         refused = [line for line in lines if line.startswith("mcp: refused a bearer token")]
         self.assertEqual(refused, [
-            "mcp: refused a bearer token from 203.0.113.30 (unknown, expired or revoked; logged once per address)",
-            "mcp: refused a bearer token from 203.0.113.31 (unknown, expired or revoked; logged once per address)"])
+            "mcp: refused a bearer token from 203.0.113.30 (unknown, expired or revoked; logged once per address and hour)",
+            "mcp: refused a bearer token from 203.0.113.31 (unknown, expired or revoked; logged once per address and hour)"])
         self.assertNotIn(guess, "\n".join(lines))
 
     def test_methods_no_client_needs_get_405_before_the_sdk(self):
