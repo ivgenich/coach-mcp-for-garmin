@@ -322,6 +322,8 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
         floor = s_lo * lt if accept is None else min(s_lo * lt, accept)
         if not planned.goal_time_s and accept is not None:   # the corrected goal's pace, at most the band's top
             floor = min(accept, s_hi * lt)
+        if planned is not inputs and planned.goal_time_s:   # the corrected goal goes up to the whole minute
+            floor = min(floor, (21097.5 if inputs.race_distance == "half" else 42195.0) / planned.goal_time_s)
         if not floor - 0.02 <= speed <= s_hi * lt + 0.02:
             out.append(f"marathon pace {_race_pace(a)} outside {s_lo}-{s_hi} of LT")
         goal_speed = (21097.5 if inputs.race_distance == "half" else 42195.0) / (planned.goal_time_s or 1e9)

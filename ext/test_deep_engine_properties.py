@@ -29,7 +29,7 @@ import plan_review as pr
 from test_deep_engine_matrix import PROFILES, check_plan, snapshot
 
 try:
-    from hypothesis import HealthCheck, assume, given, settings
+    from hypothesis import HealthCheck, assume, example, given, settings
     from hypothesis import strategies as st
     HAVE_HYPOTHESIS = True
 except ImportError:  # the classes below are skipped; the shim only lets the module load
@@ -54,7 +54,7 @@ except ImportError:  # the classes below are skipped; the shim only lets the mod
             return fn
         return keep
 
-    settings = given
+    settings = example = given
 
     def assume(condition: Any) -> bool:
         return True
@@ -183,10 +183,24 @@ def overrides_for(draw: Any, plan: Dict[str, Any]) -> Tuple[pe.Override, ...]:
     return tuple(out)
 
 
+# found by CI 1.2.0 final7's override property once its null-km check passed (fictional numbers): a half goal out
+# of reach is paced at the corrected goal, up to the whole minute (1:58:00, 5:36/km), and the oracle's floor was
+# the unrounded pace
+HALF_CORRECTED_GOAL_CASE = (
+    pe.PlanInputs(race_date=D(2026, 12, 7), race_distance="half", goal_time_s=3600, run_days=(0,), rest_days=(),
+                  long_run_day=0, quality_per_week=0, max_long_km=10.0, long_share=0.2,
+                  blocked_dates=tuple(D(2026, 11, 23) + dt.timedelta(days=i) for i in range(7))),
+    pe.Snapshot(today=D(2026, 11, 23), week_m=(18000.0, 20500.0, 19000.0, 22000.0, 19500.0, 21000.0, 18500.0,
+                                               21000.0),
+                week_runs=(4,) * 8, longest_run_8w_m=19600.0, lt_speed_mps=3.7,
+                prediction_s=(("marathon", 9000), ("half", 7238))))
+
+
 @unittest.skipUnless(HAVE_HYPOTHESIS, NEEDS_HYPOTHESIS)
 class EngineProperties(unittest.TestCase):
     @settings(**props(500))
     @given(plan_case())
+    @example(HALF_CORRECTED_GOAL_CASE)
     def test_every_rule_holds_and_the_plan_is_deterministic(self, case: Tuple[pe.PlanInputs, pe.Snapshot]) -> None:
         inputs, snap = case
         try:
