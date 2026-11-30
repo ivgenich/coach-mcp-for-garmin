@@ -4084,6 +4084,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
                                                                    + [quality_said(mp, merged, _plan["warnings"])])},
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged))
+    pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}
            for x in multi_invariants(mp, merged) + [quality_said(mp, merged, plan["warnings"])]]

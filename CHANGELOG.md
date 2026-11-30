@@ -743,6 +743,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     0:50:00)" in a fictional 10K, two different numbers. It now names one pace with its time and says what it
     is: "goal pace 4:48/km is faster than 4:51/km (0:48:30), the fastest goal feasibility passes without
     calling it ambitious; 10K race-pace steps keep the goal pace". No golden plan changes.
+  - `threshold_anchor_conflict` warned that the threshold band was narrowed in a plan with no threshold session
+    (a 5K with `quality_per_week` 0). It is now left out when no planned run has a step in that band, in a plan
+    of runs and in the runs of a plan of several sports. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

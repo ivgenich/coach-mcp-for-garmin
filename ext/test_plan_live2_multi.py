@@ -28,5 +28,31 @@ class AmbitiousGoalNamesOnePace(unittest.TestCase):
         self.assertNotIn("corrected goal", text)
 
 
+class ThresholdAnchorWarningNeedsAThresholdSession(unittest.TestCase):
+    """F6: threshold_anchor_conflict warned that the threshold band was narrowed in a 5K plan with
+    quality_per_week 0, which has no session in that band."""
+
+    SNAP = _snap(TODAY, (40, 42, 38, 44, 41, 43, 40, 44), 14.0, lt=4.5,
+                 predictions=(("5k", 20 * 60 + 30), ("10k", 43 * 60 + 20)))
+
+    def _plan(self, quality):
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 13), race_distance="5k", run_days=(0, 1, 3, 5, 6),
+                               rest_days=(2, 4), long_run_day=5, quality_per_week=quality)
+        return pe.build_plan(inputs, self.SNAP, what_if_runs=False)
+
+    def test_no_threshold_session_no_warning(self):
+        plan = self._plan(0)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        bands = {st.band for w in plan["_check"]["weeks"] for s in w.sessions for st in pe._leaves(s.steps)}
+        self.assertNotIn("threshold", bands)
+        self.assertNotIn("threshold_anchor_conflict", [w["id"] for w in plan["warnings"]])
+
+    def test_a_plan_with_threshold_sessions_still_warns(self):
+        plan = self._plan(2)
+        bands = {st.band for w in plan["_check"]["weeks"] for s in w.sessions for st in pe._leaves(s.steps)}
+        self.assertIn("threshold", bands)
+        self.assertIn("threshold_anchor_conflict", [w["id"] for w in plan["warnings"]])
+
+
 if __name__ == "__main__":
     unittest.main()

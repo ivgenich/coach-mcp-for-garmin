@@ -4945,6 +4945,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
                                                    for d, was, now in long_cuts) + ")"})
     acwr = acwr_answer(weeks, ctx)
     pacing = race_pacing(inputs, snap, rules, ctx.warnings)
+    drop_unused_band_warnings(weeks, ctx.warnings)
     if ctx.load is not None and not ctx.load.lpm:
         ctx.missing.append("training_load")
     elif ctx.load is not None and not ctx.load.checks:
@@ -5039,6 +5040,14 @@ def _classified(plan: Mapping[str, Any], rules: Mapping[str, Any]
         history = [p for p in problems if old(i["id"], p)]
         out.append((i, [p for p in problems if p not in history], history))
     return out
+
+
+def drop_unused_band_warnings(weeks: Sequence[Week], warnings: List[Dict[str, Any]]) -> None:
+    """Leave out threshold_anchor_conflict when no planned run has a step in the threshold band (owner's second
+    live test: a 5K with quality_per_week 0 warned that a band no session uses was narrowed)."""
+    if any(st.band == "threshold" for w in weeks for s in w.sessions if s.is_run for st in _leaves(s.steps)):
+        return
+    warnings[:] = [x for x in warnings if x.get("id") != "threshold_anchor_conflict"]
 
 
 def _dedupe(warnings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
