@@ -3645,17 +3645,19 @@ def acwr_held(weeks: Sequence[Week], ctx: Context) -> Tuple[List[Tuple[dt.date, 
 def acwr_unplanned_warning(over: Sequence[Tuple[dt.date, float]], acted: Iterable[dt.date], limit: Any,
                            sessions: str) -> Optional[Dict[str, Any]]:
     """The warning acwr_unplanned for the days over the limit that the cap does not act on (no planned session
-    in the 7 days ending on them: the recorded load alone takes the ratio there, and no cut of the plan lowers
-    it), or None. Live test A17: a swim plan's acwr gave days_over 2 with no held day and no warning, as
-    acwr_floor names only the days the cap acts on."""
+    in the 7 days ending on them: what is not the plan's own sessions takes the ratio there, the recorded load,
+    the Garmin calendar's sessions or a B race's modelled load, and no cut of the plan lowers it), or None. Live
+    test A17: a swim plan's acwr gave days_over 2 with no held day and no warning, as acwr_floor names only the
+    days the cap acts on. 1.2.0 final review V2-1: the text said "the recorded load alone" of future days whose
+    load comes from calendar sessions or a B race."""
     seen = set(acted)
     days = [(d, r) for d, r in over if d not in seen]
     if not days:
         return None
     return {"id": "acwr_unplanned", "dates": [d.isoformat() for d, _r in days],
             "detail": f"the planned acute:chronic ratio passes {limit} on {len(days)} day(s) with no planned "
-                      f"{sessions} in the 7 days ending on them, so the recorded load alone takes it there and no "
-                      f"cut of the plan lowers it: " + ", ".join(f"{d.isoformat()} ({round(r, 2)})" for d, r in days)}
+                      f"{sessions} in the 7 days ending on them: the recorded load, the Garmin calendar's sessions "
+                      f"or a B race's modelled load take it there and no cut of the plan lowers it: " + ", ".join(f"{d.isoformat()} ({round(r, 2)})" for d, r in days)}
 
 
 def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:

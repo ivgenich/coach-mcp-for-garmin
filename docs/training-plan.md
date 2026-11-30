@@ -952,8 +952,8 @@ a ratio cut of a normal week's long run could take it below the last normal week
     override that moves a session, the weeks are cut again where the edit raised a day's ratio.
     `acwr.planned_max` and `days_over` cover every day after today and before the A race on the plan as it
     is; `acwr.cap_max` is the highest ratio on the days the cap acts on, as the cap counts it. A day over 1.3
-    with no planned session of the plan in the 7 days ending on it (the recorded load alone takes the ratio
-    there, so no cut lowers it) is not a day the cap acts on: the warning `acwr_unplanned` names each such day
+    with no planned session of the plan in the 7 days ending on it (the recorded load, the Garmin calendar's
+    sessions or a B race's modelled load take the ratio there, so no cut lowers it) is not a day the cap acts on: the warning `acwr_unplanned` names each such day
     with its ratio, so every day `days_over` counts is in `acwr.held` (warning `acwr_floor`) or in
     `acwr_unplanned` (before the 1.2.0 live test a swim plan gave `days_over` 2 with neither). Each of
     `acwr.checks` gives the model's and Garmin's ratio, the gap and `signed_gap` (model minus Garmin); when

@@ -660,7 +660,7 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the other weeks change only in that text.
   - Three answers said less than they held. A swim plan's `acwr.days_over` counted days over the load cap that
     were neither held nor warned about: they are the days the cap does not act on (no planned session in the 7
-    days ending on them, the recorded load alone over 1.3), and `acwr_floor` names only the days it acts on. A
+    days ending on them: the recorded load, the calendar's sessions or a B race over 1.3), and `acwr_floor` names only the days it acts on. A
     new warning `acwr_unplanned` names each such day with its ratio, in run, ride and swim plans (a plan of
     several sports already held every such day). A swim or bike plan's `inputs` answered the run inputs it
     never uses (`run_days`, `long_run_day`, `quality_per_week`, `max_long_km`, `long_share`): the answers of
@@ -693,6 +693,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the docs and this changelog said only of a triathlon's ride: a gran fondo whose peak week, held at its
     ceiling, ends a few minutes under it is `feasible`, not `ambitious`. The bike Feasibility rule says
     so. No golden plan changes.
+  - `acwr_unplanned` put the ratio of a day the load cap does not act on down to "the recorded load alone",
+    while on a future day it comes as often from a Garmin calendar session or a B race's modelled load in
+    the 7 days before it. The text now says "the recorded load, the Garmin calendar's sessions or a B race's
+    modelled load take it there". No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

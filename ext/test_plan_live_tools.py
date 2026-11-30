@@ -320,7 +320,7 @@ class AnswerSaysWhatItHolds(unittest.TestCase):
         case = SWIM["G11"]
         snap = case["snapshot"]
         # a hard recorded session today and the next 4 days blocked: no planned swim in the 7 days ending on
-        # the first days after today, whose ratio the recorded load alone takes over the cap
+        # the first days after today, whose ratio the recorded load takes over the cap
         spiked = dataclasses.replace(snap, activity_load=snap.activity_load + (
             pe.ActivityLoad(snap.today, "run", pe.Seconds(3600.0), 300.0, pe.Meters(10000.0)),))
         inputs = dataclasses.replace(case["inputs"], blocked_dates=tuple(

@@ -70,5 +70,18 @@ class LegPeakCheckHeldByThePresetShare(unittest.TestCase):
         self.assertNotIn("detail", c)
 
 
+class AcwrUnplannedNamesEverySource(unittest.TestCase):
+    """V2-1: acwr_unplanned put the ratio down to "the recorded load alone", while on future days it can come
+    from the Garmin calendar's sessions or a B race's modelled load."""
+
+    def test_the_text_names_the_calendar_and_b_races(self):
+        w = pe.acwr_unplanned_warning([(D(2027, 1, 18), 2.34)], [], 1.3, "run")
+        self.assertIsNotNone(w)
+        self.assertNotIn("alone", w["detail"])
+        self.assertIn("the recorded load, the Garmin calendar's sessions or a B race's modelled load take it there",
+                      w["detail"])
+        self.assertTrue(w["detail"].endswith(": 2027-01-18 (2.34)"), w["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()
