@@ -731,6 +731,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     min, under one 45-minute easy ride, so the week has no easy ride"). It applies to every plan with rides (a
     gran fondo whose long ride `max_long_ride_min` holds says it too). The plan's sessions do not change. No
     golden plan changes.
+- From the owner's second live test:
+  - A swim race whose goal fails the threshold check (`unrealistic`, with a `corrected_goal`) still paced its
+    race step at the goal, alone or in a plan of several sports: a fictional 1500 m in 0:24:00 on a 2:00/100 m
+    threshold raced at 1:35-1:37/100 m, 25% faster than the threshold, with no warning. The race step now uses
+    the corrected goal (here 0:30:00, 1:58-2:02/100 m), and `goal_beyond_feasible` names both paces, as a run
+    goal out of reach does. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

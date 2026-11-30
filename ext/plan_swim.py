@@ -1216,7 +1216,35 @@ def setup_of(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any],
             f"swim minutes (and their load) at {pace_text(float(swim_rules(rules)['fallback_speed_mps']))}/100 m, an "
             f"assumed pace: no swim threshold and no recorded swim with a time; give swim_threshold to set it")})
     goal = float(inputs.race_m) / inputs.goal_time_s if inputs.goal_time_s else None
+    corrected = corrected_goal_s(inputs, threshold, rules)
+    if goal is not None and corrected is not None:
+        # owner's second live test F7: a goal the threshold check rejects raced its race step at that goal (a
+        # fictional 1500 m in 0:24:00 on a 2:00/100 m threshold at 1:36/100 m, 25% over the threshold); it now
+        # races at the corrected goal feasibility answers, as a run goal out of reach does (live test A6)
+        warnings.append({"id": "goal_beyond_feasible", "dates": [], "detail": (
+            f"goal pace {pace_text(goal)}/100 m is out of reach (faster than the goal check accepts, "
+            f"{goal_limit(float(inputs.race_m), rules):g} x the threshold speed): the race step uses the corrected "
+            f"goal {pe.hms(corrected)} ({pace_text(float(inputs.race_m) / corrected)}/100 m)")})
+        goal = float(inputs.race_m) / corrected
     return SwimSetup(float(pool), threshold, source, mean, goal)
+
+
+def goal_limit(race_m: float, rules: Mapping[str, Any]) -> float:
+    """The fastest goal speed goal_vs_threshold accepts, as a share of the threshold speed (by the race's length)."""
+    table = swim_rules(rules)["feasibility"]["max_goal_of_threshold"]
+    return next(float(v) for at, v in table if race_m <= float(at) + 1e-6)
+
+
+def corrected_goal_s(inputs: pe.PlanInputs, threshold_mps: Optional[float], rules: Mapping[str, Any]) -> Optional[int]:
+    """The corrected goal (s) for a goal goal_vs_threshold rejects: the race at the fastest speed it accepts, up to
+    the whole minute (1.2.0 live test A11); None for a goal it accepts, no goal or no threshold."""
+    if not inputs.goal_time_s or not threshold_mps:
+        return None
+    race = float(inputs.race_m)
+    limit = goal_limit(race, rules)
+    if round((race / inputs.goal_time_s) / threshold_mps, 3) <= limit:
+        return None
+    return int(math.ceil(race / (limit * threshold_mps) / 60.0) * 60)
 
 
 def long_limit(ctx: pe.Context, start: _Start) -> Callable[[pe.Week, float, float], float]:
@@ -1570,13 +1598,12 @@ def feasibility(inputs: pe.PlanInputs, n_weeks: Optional[int], v0: Optional[floa
     corrected: Optional[int] = None
     if inputs.goal_time_s:
         if setup is not None and setup.threshold_mps:
-            limit = next(float(v) for at, v in f["max_goal_of_threshold"] if race <= float(at) + 1e-6)
+            limit = goal_limit(race, rules)
             ratio = round((race / inputs.goal_time_s) / setup.threshold_mps, 3)
             check("goal_vs_threshold", "fail", ratio > limit, ratio, limit)
-            if ratio > limit:
-                # 1.2.0 live test A11: a goal out of reach gets the fastest goal goal_vs_threshold accepts, up to
-                # the whole minute (as the run's corrected goal)
-                corrected = int(math.ceil(race / (limit * setup.threshold_mps) / 60.0) * 60)
+            # 1.2.0 live test A11: a goal out of reach gets the fastest goal goal_vs_threshold accepts, up to the
+            # whole minute (as the run's corrected goal); the race step races at it (setup_of)
+            corrected = corrected_goal_s(inputs, setup.threshold_mps, rules)
         else:
             missing.append("goal_vs_threshold")
     failed = [c for c in checks if not c["ok"]]

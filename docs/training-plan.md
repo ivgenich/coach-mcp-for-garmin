@@ -387,7 +387,11 @@ byte for byte the same).
 - **Feasibility.** At least 6 weeks; the start at least the race distance; a peak week of 2.5 x the race and a
   long swim of 0.8 x it; a goal time no faster than 1.03 x the threshold speed at 1500 m (1.00 x at 10 km). A
   goal faster than that gets a corrected goal: the race at that speed, up to the whole minute, as a run's (1.2;
-  before the owner's live test of 1.2.0 an `unrealistic` swim goal came back with `corrected_goal` null).
+  before the owner's live test of 1.2.0 an `unrealistic` swim goal came back with `corrected_goal` null). The
+  race step then races at the corrected goal, not at the goal, and `goal_beyond_feasible` names both ("goal pace
+  1:36/100 m is out of reach (faster than the goal check accepts, 1.03 x the threshold speed): the race step uses
+  the corrected goal 0:30:00 (2:00/100 m)"), as a run goal out of reach does; before the owner's second live
+  test the race step kept the goal's pace with no warning. A goal within reach keeps its pace (+-1.5%).
 - **Invariants.** The run's set in metres: `growth_cap`, `no_makeup`, `deload_cadence`, `deload_depth`,
   `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
