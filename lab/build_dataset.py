@@ -7,6 +7,8 @@ writes, under --out (never committed):
 
   cases.jsonl              one variant per line: its spec (variations.case_from_spec rebuilds it) and its split
   train/val/test.jsonl     {id, case_id, split, plan_summary, request, expected, kind, lang, meta}
+  persona.jsonl            the hand-written test set lab/testsets/persona_requests.jsonl in the same format
+                           (real.jsonl too, from real_requests.jsonl, when that file exists)
 
 - Base cases are variants of the golden run plans (variations.py), split whole: a test plan never appears in
   train or val. Every variant of G5 and G7 (--test-families) is test: those goldens are reserved for the
@@ -245,15 +247,58 @@ def build(sizes: Mapping[str, int], seed: int = 0, n_variants: int = 150, n_test
 
 
 def load_cases(path: str) -> Dict[str, pc.PlanCase]:
-    """The variants of a cases.jsonl, by id (what reward needs for a row's case_id)."""
+    """The variants of a cases.jsonl, by id (what reward needs for a row's case_id), plus the golden run plans
+    (G1-G8), which the hand-written test sets (persona.jsonl, real.jsonl) use. Variant ids are V0001..., so the
+    two never collide."""
     goldens = pc.load_cases()
-    out = {}
+    out = dict(goldens)
     with open(path, encoding="utf-8") as fh:
         for line in fh:
             if line.strip():
                 spec = json.loads(line)
                 out[spec["case_id"]] = va.case_from_spec(spec, goldens)
     return out
+
+
+TESTSETS = os.path.join(pc.HERE, "testsets")
+TESTSET_SPLITS = {"persona": "persona_requests.jsonl", "real": "real_requests.jsonl"}
+
+
+def testset_rows(path: str, split: str, goldens: Optional[Mapping[str, pc.PlanCase]] = None) -> List[Dict[str, Any]]:
+    """A hand-written test set (lab/testsets/*.jsonl, checked by check_testset.py) in the row format of the
+    generated splits, so predict.py and evaluate.py score it the same way. kind stays doable / refuse /
+    agent_only (an agent_only row needs a question, so its single-step answer is [])."""
+    goldens = goldens if goldens is not None else pc.load_cases()
+    summaries: Dict[str, str] = {}
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if not line.strip():
+                continue
+            r = json.loads(line)
+            cid = r["case"]
+            if cid not in summaries:
+                summaries[cid] = pc.case_summary(goldens[cid])
+            out.append({"id": f"{split}-{r['id']}", "case_id": cid, "split": split, "plan_summary": summaries[cid],
+                        "request": r["request"], "expected": r["expected"], "kind": r["kind"], "lang": r["lang"],
+                        "meta": {k: r[k] for k in ("source", "persona", "category", "why", "alt") if k in r}})
+    return out
+
+
+def write_testsets(out_dir: str, src: str = TESTSETS) -> Dict[str, int]:
+    """Write persona.jsonl (and real.jsonl when lab/testsets/real_requests.jsonl exists); {split: rows}."""
+    goldens = pc.load_cases()
+    written = {}
+    for split, name in TESTSET_SPLITS.items():
+        path = os.path.join(src, name)
+        if not os.path.exists(path):
+            continue
+        rows = testset_rows(path, split, goldens)
+        with open(os.path.join(out_dir, f"{split}.jsonl"), "w", encoding="utf-8") as fh:
+            for r in rows:
+                fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+        written[split] = len(rows)
+    return written
 
 
 def describe(rows: Mapping[str, Sequence[Mapping[str, Any]]], specs: Sequence[Mapping[str, Any]],
@@ -311,7 +356,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             for r in rows[name]:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
     print(describe(rows, specs, stats), file=sys.stderr)
-    short = [n for n in SPLITS if len(rows[n]) < getattr(args, n)]
+    print(f"hand-written test sets: {write_testsets(args.out)}", file=sys.stderr)
+    short =[n for n in SPLITS if len(rows[n]) < getattr(args, n)]
     if short:
         print(f"fewer rows than asked in: {short}", file=sys.stderr)
     return 1 if short else 0

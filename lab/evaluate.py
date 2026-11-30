@@ -79,10 +79,12 @@ def _mean(xs: Sequence[float]) -> Optional[float]:
 def summarize(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
     doable = [r for r in results if r["kind"] == "doable"]
     refuse = [r for r in results if r["kind"] == "refuse"]
+    ask = [r for r in results if r["kind"] == "agent_only"]   # hand-written sets: needs a question first
     nonempty = [r for r in results if r["accepted"] is not None]
     langs = sorted({r["lang"] for r in results})
     return {
-        "rows": len(results), "doable": len(doable), "refuse": len(refuse),
+        "rows": len(results), "doable": len(doable), "refuse": len(refuse), "agent_only": len(ask),
+        "agent_only_empty_rate": _mean([1.0 if r["empty"] else 0.0 for r in ask]),
         "mean_reward": _mean([r["reward"] for r in results]),
         "exact_effect_rate": _mean([1.0 if r["reward"] == 1.0 else 0.0 for r in doable]),
         "engine_accepted_rate": _mean([1.0 if r["accepted"] else 0.0 for r in nonempty]),

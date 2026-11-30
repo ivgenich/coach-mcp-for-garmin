@@ -35,7 +35,7 @@ ENGINE_FILES = (
     "tool_errors.py",
 )
 DATA_FILES = ("cases.jsonl", "train.jsonl", "val.jsonl", "test.jsonl")
-OPTIONAL_DATA = ("episodes.jsonl", "train_para.jsonl")
+OPTIONAL_DATA = ("episodes.jsonl", "train_para.jsonl", "persona.jsonl", "real.jsonl")
 CODE_DIRS = ("", "agent", "cloud")
 CODE_EXT = (".py", ".ipynb", ".txt", ".md")
 

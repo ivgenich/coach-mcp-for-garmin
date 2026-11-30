@@ -232,8 +232,9 @@ docs, not run; they need Python 3.11+ and torch 2.6+, which Kaggle, Colab and Ru
    like real athletes (`"source": "ai_persona"`, engine-checked by `lab/testsets/check_testset.py`). Optional:
    add requests in your own words as `lab/testsets/real_requests.jsonl` (same fields, `"source": "real"`,
    against G5 or G7: `python3 lab/plan_cases.py G5` prints the plan); they are scored in their own column.
-   Not wired into the notebook yet: `make_bundle.py` leaves `lab/testsets/` out, and `evaluate.py` reads only
-   the generated splits, so for now these sets are scored on the Mac (Claude baseline) only.
+   `build_dataset.py` turns them into `lab/data/persona.jsonl` (and `real.jsonl`) in the format of the
+   generated splits; the bundle carries them and the notebook scores every model on them too
+   (`reports/<model>-persona.json`, beside `<model>.json` for the generated test split).
 3. **Create a Kaggle account** (phone verification is needed for GPU), or load $10 on RunPod with
    auto-recharge off.
 4. On the Mac: `python3 lab/build_dataset.py`, `python3 lab/agent/run.py episodes`, `python3 lab/make_bundle.py`;

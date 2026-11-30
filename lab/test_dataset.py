@@ -111,6 +111,34 @@ class Splits(unittest.TestCase):
         self.assertNotEqual(other["train"], self.rows["train"][:6])
 
 
+class HandWrittenSets(unittest.TestCase):
+    """lab/testsets/persona_requests.jsonl becomes persona.jsonl, scored by the same evaluate path."""
+
+    def test_persona_rows_score_like_a_split(self):
+        import os
+        import tempfile
+        import evaluate as ev
+        with tempfile.TemporaryDirectory() as tmp:
+            written = bd.write_testsets(tmp)
+            self.assertIn("persona", written)
+            with open(os.path.join(tmp, "persona.jsonl"), encoding="utf-8") as fh:
+                rows = [json.loads(line) for line in fh]
+            with open(os.path.join(tmp, "cases.jsonl"), "w", encoding="utf-8"):
+                pass   # no variants: load_cases still gives the goldens the hand-written rows use
+            cases = bd.load_cases(os.path.join(tmp, "cases.jsonl"))
+        self.assertEqual(len(rows), written["persona"])
+        self.assertEqual({r["case_id"] for r in rows}, {"G5", "G7"})
+        self.assertTrue(all(r["id"].startswith("persona-") and r["plan_summary"].startswith(f"plan {r['case_id']}:")
+                            for r in rows))
+        oracle = ev.evaluate_single(rows, cases, ev.policy("oracle"))["summary"]
+        self.assertEqual(oracle["mean_reward"], 1.0)
+        self.assertEqual(oracle["unsafe_through"], 0)
+        empty = ev.evaluate_single(rows, cases, ev.policy("empty"))["summary"]
+        self.assertEqual(empty["agent_only_empty_rate"], 1.0)
+        self.assertEqual(empty["false_refusal_rate"], 1.0)
+        self.assertGreater(empty["agent_only"], 0)
+
+
 class Phrasing(unittest.TestCase):
     def setUp(self):
         self.case = pc.load_cases()["G1"]   # today Wednesday 2027-11-24
