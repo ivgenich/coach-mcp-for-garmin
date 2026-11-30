@@ -2862,9 +2862,10 @@ def _soft_swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[
     """The weeks whose swim quality kinds (plan_swim.kinds_by_week on the swim planner's own grid, as
     plan_swim.swim_weeks builds it) hold no hard swim: a technique swim only, or none, or only sets too big for
     the swim's biggest week. The swim planner swims a threshold or interval set only when its work is within the
-    set's dose cap of the week's metres (threshold 8 x 100 at 18%: a week of 4450 m at least), else a technique
-    swim (swim_quality_downgraded); the biggest week is the swim's peak ceiling (a triathlon's: at most the
-    preset's swim share, as build_combined sets it). Sets are taken in metres (a yard pool's are a little
+    set's dose cap of the week's metres (threshold at least 6 x 100 at 18%: a week of 3400 m at least; 1.2.0 live
+    test: 8 x 100, 4450 m), else a technique swim (swim_quality_downgraded); the biggest week is the swim's peak
+    ceiling (a triathlon's: at most the preset's swim share, never under the start, in whole 100 m as the swim
+    planner's targets). Sets are taken in metres (a yard pool's are a little
     shorter). A first estimate: build_combined adds the weeks whose placed swims then hold no hard swim
     (_flat_swim_weeks)."""
     swim_inputs = sub_inputs(inputs, "swim", quality)
@@ -2878,14 +2879,14 @@ def _soft_swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[
         split = plan_tri.split_peak(preset_name, _history_hours(snap, rules), float(MULTI_RULES["peak_ceiling"]),
                                     sports, _swim_pace(snap), pe.MetersPerSecond(run_v) if run_v else None)
         if split.swim_m is not None and split.swim_m > 0:
-            peak = max(float(start.v0), min(peak, float(split.swim_m)))
+            peak = float(pe._floor_m(max(float(start.v0), min(peak, float(split.swim_m)))))
 
     def hard(kind: str) -> bool:
         role = pe.quality_base(kind)
         if role not in plan_swim.QUALITY_SWIMS:
             return False
         q = sr[role]
-        reps = int(q["reps"][0])
+        reps = int(q.get("min_reps", q["reps"][0]))
         rep_u = min(float(x) for x in (q["rep_u"] if isinstance(q["rep_u"], list) else [q["rep_u"]]))
         return peak * float(sr["dose_caps"][role]) + 1e-6 >= reps * rep_u
 

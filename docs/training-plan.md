@@ -326,7 +326,7 @@ byte for byte the same).
   |---|---|---|---|
   | easy | 4-8 x 200, 15 s rest (5-8 x 400 in a big swim: a main set that 8 x 200 and 300 more warm-up cannot hold) | none | 3-4 |
   | technique | 4-8 x 50 drill, then 100s easy, 15 s rest | none | 3-4 |
-  | threshold | 8-15 x 100 at the threshold pace (0.98-1.02 x threshold speed), 15 s rest (10 s from 11 reps) | yes | 7 |
+  | threshold | 8-15 x 100 at the threshold pace (0.98-1.02 x threshold speed), 15 s rest (10 s from 11 reps); 6-7 x 100 when the dose cap holds fewer than 8 | yes | 7 |
   | intervals | 8-12 x 100 (x 50 in a small week) at 1.03-1.08 x threshold speed, 20 s rest | yes | 8 |
   | long | warm-up, one continuous swim, cool-down; 1.5 km up to the race x 1.1 in all | none | 4-5 |
 
@@ -591,12 +591,15 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   current week after the last past week's Sunday, so a hard session there still keeps Monday free), so the
   weeks left keep their turns.
   A quality swim that is no hard session (a base week's technique swim, or one whose smallest set is over its
-  dose cap even at the swim's peak week: threshold 8 x 100 m at 18% needs about 4450 m a week) never takes a
-  turn from a hard run. Nor does one the swim planner would make a technique swim (or drop) in that week: the
+  dose cap even at the swim's peak week: threshold 6 x 100 m at 18% needs about 3400 m a week) never takes a
+  turn from a hard run. Until the 1.2.0 live test the smallest threshold set was 8 x 100 m (about 4450 m a
+  week): a triathlete swimming just under that, whose swim targets hold the start in whole 100 m (4400 m, a
+  cap of 792 m), had no threshold or interval swim in any sprint, olympic, 70.3 or custom plan, and the run never
+  gave the swim a turn; the set now takes the reps the dose cap holds, down to 6. Nor does one the swim planner would make a technique swim (or drop) in that week: the
   swims are placed first, on the week layouts, and a normal week whose swim slot holds no threshold or interval
   set is then soft too and the weeks are laid out again (`_flat_swim_weeks`; a few swim days can hold far less
-  than the swim's peak: an olympic on the default days swimming 3500 m a week places 3300 m though its peak
-  split is 4550 m, and before this its build weeks gave the run's threshold session to a technique swim). A
+  than the swim's peak: an olympic on the default days swimming 3300 m a week places 3200 m though its targets
+  reach 3600 m, and before this its build weeks gave the run's threshold session to a technique swim). A
   rebuild's stored weeks up to today with no threshold or interval swim count as soft in its replay; a rebuild
   plans its swims again from today's numbers, so a week the rebuilt swims are too small for the set gives the
   run its turn, and the turns go on from there. `quality_reduced` does not count a week whose quality swim is a

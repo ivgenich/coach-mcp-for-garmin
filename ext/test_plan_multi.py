@@ -1473,10 +1473,12 @@ class QualityTurns(unittest.TestCase):
 
     def test_a_swim_too_small_for_its_set_takes_no_turn(self):
         # V2-1 (1.2.0 final review): a fictional olympic triathlete swimming 3500 m a week on the default days. The
-        # swim's peak split (4550 m) holds the threshold set (8 x 100 m at 18%: about 4450 m), but its two free
+        # swim's peak split (4550 m) held the threshold set (then 8 x 100 m at 18%: about 4450 m), but its two free
         # swim days hold 3300 m a week, so the swim planner swam a technique swim in each build week that took the
-        # swim's turn (swim_quality_downgraded) and the run lost its threshold session there for nothing
-        hist = ([30] * 8, [4.0] * 8, [3500] * 8)
+        # swim's turn (swim_quality_downgraded) and the run lost its threshold session there for nothing. Since the
+        # 1.2.0 live test the set goes down to 6 x 100 m (about 3400 m a week): the same shape at 3300 m a week
+        # (targets up to 3600 m, the free swim days place 3200 m; at 3500 m a week some weeks now swim the set)
+        hist = ([30] * 8, [4.0] * 8, [3300] * 8)
         snap = pm.sample_snapshot(self.SNAP.today, *hist)
         inputs = pe.PlanInputs(race_date=self.RACES["olympic"], sport="tri", race_distance="olympic",
                                tri_preset="olympic")

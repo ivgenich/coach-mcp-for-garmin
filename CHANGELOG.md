@@ -518,6 +518,16 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     warnings of a triathlon's run say "Standalone marathon pace sessions (not the triathlon's run pace)"; and
     every plan without a goal names where the pace comes from ("Garmin's prediction 3:45:00", or "0.93 x the
     lactate threshold speed (...)"), never a corrected goal. G15 changes only in its taper session's text.
+  - No triathlon on the owner's account (sprint, olympic, 70.3, custom legs) had a single threshold or interval
+    swim, and every week said `swim_quality_downgraded` "too small": a triathlete swimming just under 4450 m a
+    week whose preset share is under the start targets 4400 m (the start in whole 100 m), and the smallest
+    threshold set, 8 x 100 m, was over its dose cap (18% of 4400 m), so the swim also never took the run's turn. The
+    threshold set now takes the reps its dose cap holds, down to 6 x 100 m (a week of about 3400 m), and the turn
+    rule judges a swim's peak in whole 100 m, as the swim planner targets it. On the owner's numbers each of
+    those plans now swims threshold sets and the quality run and swim alternate in the build weeks. G13 changes: its 3400 m sprint swimmer swims a threshold
+    set in brick weeks 6, 9 and 11 (the run's intervals session goes to the swim by the turn rule, said by
+    `brick_run_quality`); G15's taper week swims its short threshold set (7 x 100 m in a 4300 m week) instead of
+    a technique swim.
 
 ## [1.1.3] - 2026-11-29
 
