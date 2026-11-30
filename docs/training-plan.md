@@ -545,7 +545,8 @@ rest_days` (a list not given says the default it fell back to).
   ramped weeks; a sport whose longest long session of the normal weeks is under 0.8 x what its leg needs
   (`long_of_race_warn`; the ride: the leg's estimated duration, at most the preset's longest ride; the swim:
   the leg, at most 4200 m; the run: the leg, at most the run planner's longest run) warns
-  `long_short_of_race` with the limits that held it. Until the 1.2.0 live test a triathlete under the preset's
+  `long_short_of_race` with the limits that held it (a plan with no normal week left to plan, such as a sprint
+  10 days out, does not: the feasibility's weeks check says what is short there). Until the 1.2.0 live test a triathlete under the preset's
   peak hours reached every peak within the first weeks (10% a week) and then planned identical base, build and
   peak weeks for months (a 70.3's ride time flat after its first weeks, a full's long ride flat for months),
   and a full whose longest swim was about half its 3.8 km leg said nothing. A sport with no history starts

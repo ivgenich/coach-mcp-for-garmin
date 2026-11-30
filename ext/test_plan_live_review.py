@@ -101,5 +101,16 @@ class RaceDayEditsInAPlanOfSeveralSports(unittest.TestCase):
                     self.assertEqual([(r["rule"], r["value"]) for r in refused], [("race_session", "2027-04-18")])
 
 
+class NoLongShortOfRaceWithoutANormalWeek(unittest.TestCase):
+    """V2-5: a sprint 10 days out (week 0 and the race week) warned long_short_of_race that its longest sessions
+    were "none", blaming the long-session share and the weekly caps, while the plan has no build week at all."""
+
+    def test_no_normal_week_says_nothing_about_long_sessions(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [30] * 8, [4] * 8, [3000] * 8)
+        plan = _tri("sprint", D(2026, 12, 5), snap)
+        self.assertFalse([w for w in plan["weeks"] if w["kind"] == "normal"])
+        self.assertFalse([x for x in plan["warnings"] if x["id"] == "long_short_of_race"], plan["warnings"])
+
+
 if __name__ == "__main__":
     unittest.main()

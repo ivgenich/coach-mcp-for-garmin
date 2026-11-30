@@ -3782,8 +3782,11 @@ def long_short_of_race(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[st
     weeks is under long_of_race_warn x what its leg needs (the ride: the leg's estimated duration, at most the
     preset's longest ride; the swim: the leg, at most the swim planner's longest swim; the run: the leg, at most
     the run planner's longest run) says so and what held it. A full whose longest swim was about half its 3.8 km
-    leg said nothing before. A sport without long sessions by its rules (a sprint's swim) is not checked."""
-    if mp.preset is None:
+    leg said nothing before. A sport without long sessions by its rules (a sprint's swim) is not checked, nor a
+    plan with no normal week left to plan (1.2.0 final review V2-5: a sprint 10 days out, week 0 and the race
+    week, said its longest sessions were "none" and blamed the long-session share and the weekly caps; the
+    feasibility's weeks check says what is short there)."""
+    if mp.preset is None or not any(w.kind == "normal" and not w.history for w in merged):
         return []
     legs = tri_legs(mp.inputs)
     share = float(MULTI_RULES["long_of_race_warn"])

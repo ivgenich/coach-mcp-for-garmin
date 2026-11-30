@@ -702,6 +702,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     checked the race's key only, and a date-only edit resolved no sport. Such an edit on a day that holds no
     other session of the plan is now refused as `race_session`, as in a plan of one sport. No golden plan
     changes.
+  - `long_short_of_race` fired in a triathlon with no normal week (a sprint 10 days out: week 0 and the race
+    week), saying the longest bike and run sessions were "none" and blaming the long-session share and the
+    weekly caps, while the cause is that there is no build week. A plan with no normal week left to plan no
+    longer warns it; the feasibility's `weeks` check already fails there. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
