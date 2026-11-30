@@ -1,0 +1,11 @@
+# Installed INSIDE the cloud notebook runtime only (Kaggle / Colab / RunPod), never on the owner's Mac.
+# The Mac needs nothing beyond Python 3.10 (dataset building, agent evals and the bundle are standard library).
+# No pins yet: versions are to be resolved at install and then pinned here from `pip freeze` of the first good run.
+# torch is preinstalled on Kaggle and Colab (with CUDA); install it only on a bare RunPod image.
+transformers
+trl
+peft
+accelerate
+datasets
+bitsandbytes   # 4-bit loading of the 7-8B paraphrase model on a 16 GB GPU
+mlflow         # local file store (./mlruns), downloaded with the results; no server
