@@ -909,7 +909,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   other local file. It now uploads a `git archive` of the checked-out commit, unpacked in a temporary folder
   (`railway up --path-as-root`, removed afterwards), and before it changes anything it stops when a tracked
   file has changes that are not committed (they would not be deployed; the script names them), when the
-  folder is not a git clone, or when the Railway CLI has no `--path-as-root`. Every other step and flag is
+  folder is not a git clone, or when the Railway CLI has no `--path-as-root` (it reads the CLI's whole
+  `railway up --help` before it looks: a `| grep -q` there, under `pipefail`, sometimes refused a CLI that has
+  it, when grep stopped early and the CLI died writing to the closed pipe). Every other step and flag is
   unchanged. [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and
   [History worker](docs/history-worker.md#set-it-up-on-railway) give the same staged command for the worker
   and the scheduler.

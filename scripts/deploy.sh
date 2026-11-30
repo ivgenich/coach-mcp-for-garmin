@@ -305,7 +305,11 @@ if [[ -n $CHANGED ]]; then
   warn "Commit them, or put them aside (git stash push), then re-run. Nothing was changed."
   exit 1
 fi
-if ! railway up --help 2>/dev/null | grep -q -- '--path-as-root'; then
+# The whole help is read before it is matched: in `railway up --help | grep -q`,
+# grep stops at the first match and the CLI, still writing, dies on the closed
+# pipe, which pipefail takes for a failed check.
+UP_HELP="$(railway up --help 2>/dev/null || true)"
+if [[ $UP_HELP != *--path-as-root* ]]; then
   warn "This Railway CLI has no 'railway up --path-as-root', which deploy.sh needs to upload only the committed"
   warn "files. Update the CLI (brew upgrade railway, or npm i -g @railway/cli), then re-run. Nothing was changed."
   exit 1

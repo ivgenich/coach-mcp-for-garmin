@@ -51,7 +51,9 @@ HAVE_PTY = pty is not None and os.name == "posix" and BASH is not None
 # (the service checks /healthz), FAKE_HC_OTHER=1 (only another service does).
 # FAKE_EDIT_NOOP=1: the health check edit applies nothing and exits 0;
 # FAKE_SSH_FAIL=1: railway ssh exits 1; FAKE_UP_FAIL=1: railway up exits 1;
-# FAKE_OLD_CLI=1: `railway up --help` has no --path-as-root. `railway up`
+# FAKE_OLD_CLI=1: `railway up --help` has no --path-as-root; FAKE_LONG_HELP=1:
+# after the --path-as-root line it waits, then writes many more lines one at a
+# time, as a real CLI's long help can still be writing when a reader stops. `railway up`
 # logs its arguments, then "tree-of-upload <path> <files>" with the files of the
 # folder it uploads (relative, sorted, at most 50).
 FAKE_RAILWAY = r"""#!/usr/bin/env python3
@@ -151,6 +153,12 @@ elif args[:2] == ["up", "--help"]:
     print("Usage: railway up [OPTIONS] [PATH]")
     if not os.environ.get("FAKE_OLD_CLI"):
         print("      --path-as-root  Use the path argument as the prefix for the archive")
+    if os.environ.get("FAKE_LONG_HELP"):
+        import time
+        sys.stdout.flush()
+        time.sleep(0.5)
+        for i in range(2000):
+            print("      --option-%d  More help text that keeps the CLI writing" % i, flush=True)
 elif args[0] in ("up", "ssh"):
     log(" ".join(args))
     if args[0] == "up" and "--path-as-root" in args:
@@ -788,6 +796,13 @@ class DeployScriptUploadsTheCommit(unittest.TestCase):
         self.check(rc == 1 and "not a git clone with a commit" in out and "Nothing was changed" in out
                    and log == "", out, log)
 
+    def test_a_long_cli_help_is_read_whole(self):
+        # `railway up --help | grep -q` under pipefail: grep stops at the match,
+        # the CLI dies writing to the closed pipe, and the check failed.
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1", "FAKE_LONG_HELP": "1"})
+        self.check(rc == 0 and "no 'railway up --path-as-root'" not in out
+                   and "up --ci --service coach-mcp-for-garmin --path-as-root " in log, out, log)
+
     def test_a_cli_without_path_as_root_stops(self):
         rc, out, log = run(self.vars_text, {"FAKE_HC": "1", "FAKE_OLD_CLI": "1"})
         self.check(rc == 1 and "no 'railway up --path-as-root'" in out and "Nothing was changed" in out
@@ -802,6 +817,13 @@ class DeployScriptStatic(unittest.TestCase):
         bad = [line for line in code
                if re.search(r'<<<\s*"?\$\{?(EXISTING|CLI_OUT|ENV_CONFIG|ENABLED_TOOLS|ENTRY|REST)\b', line)]
         self.assertEqual(bad, [])
+
+    def test_23b_no_cli_output_piped_into_grep_q(self):
+        # Under pipefail, `cli | grep -q` fails when grep stops early and the
+        # CLI dies writing to the closed pipe (railway up --help did, 6 runs in 40).
+        with open(DEPLOY, encoding="utf-8") as f:
+            code = [line for line in f.read().splitlines() if not line.lstrip().startswith("#")]
+        self.assertEqual([line for line in code if re.search(r"\brailway\b[^<]*\|\s*grep\s+-q", line)], [])
 
     def test_24_variables_set_and_key_only_on_stdin(self):
         # The variable names the fake CLI may see set, and never a GARMIN_KEY on a command line.
