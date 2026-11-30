@@ -49,7 +49,6 @@ DEFAULT_BIKE_QUALITY = 2
 
 _FALLBACK_TEXT = {
     "q2_dropped": "the second quality ride did not fit without two hard days in a row",
-    "long_moved": "the long ride moved one day to keep hard days apart",
     "q1_dropped": "the quality ride became an easy ride to keep hard days apart",
     "long_dropped": "no day for the long ride without two hard days in a row (or the days are blocked)",
 }
@@ -544,9 +543,29 @@ def place_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date], quality: Seq
             continue
         for part in why:
             bp.ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
-                                    "detail": _FALLBACK_TEXT[part]})
+                                    "detail": _long_moved_text(bp, pref, long_day, gap) if part == "long_moved"
+                                    else _FALLBACK_TEXT[part]})
         return long_day, placed
     return None, []
+
+
+def _long_moved_text(bp: BikePlan, pref: dt.date, day: Optional[dt.date], gap: int) -> str:
+    """long_moved's reason in a bike plan, as the run's (plan_engine._long_moved_text): the long-ride day blocked,
+    closed to a ride (not a ride day, a rest day, a calendar ride, a B race day), in a B race's window or too near
+    the race for a long ride; else the hard-day spacing. Owner's second live test (final5 open 2): every move said
+    "moved one day to keep hard days apart", also off a blocked Saturday, and two days when it went that far."""
+    where = f"to {day.isoformat()}" if day is not None else ""
+    if pref in bp.inputs.blocked_dates:
+        why = f"{pref.isoformat()} is blocked"
+    elif not bp.rideable(pref):
+        why = f"{pref.isoformat()} is not open for a ride"
+    elif bp.ctx.window_factor(pref) is not None:
+        why = f"{pref.isoformat()} is in a B race's window"
+    elif (bp.inputs.race_date - pref).days < gap:
+        why = f"{pref.isoformat()} is under {gap} days before the race"
+    else:
+        return f"the long ride moved off its day ({pref.isoformat()}) {where} to keep hard days apart"
+    return f"the long ride moved off its day {where}: {why}"
 
 
 def _hard_share_ok(sessions: Sequence[pe.Session]) -> bool:

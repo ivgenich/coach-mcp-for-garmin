@@ -230,8 +230,12 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   20 min a week (so a rider whose longest ride is already past 0.45 of the week still builds toward the event),
   capped at 4 h for an event under
   100 km (or 3:30), 5 h under 150 km (or 5:30), else 6 h, and at `max_long_ride_min` (60 to 360) when given.
-  No long ride above 0.80 of the peak long ride in the last 14 days. On `long_ride_day` (default Saturday).
-  The event's part yields to one easy ride: when a long ride it raised leaves the week, beside its long and
+  No long ride above 0.80 of the peak long ride in the last 14 days. On `long_ride_day` (default Saturday);
+  one that moves off it warns `long_moved` with the day it went to and why, as the run's does ("the long ride
+  moved off its day to 2028-01-09: 2028-01-08 is blocked", "... is not open for a ride", "... is in a B race's
+  window", "... is under 3 days before the race", else "the long ride moved off its day (2028-01-15) to
+  2028-01-16 to keep hard days apart"; before the owner's second live test every move said "moved one day to
+  keep hard days apart"). The event's part yields to one easy ride: when a long ride it raised leaves the week, beside its long and
   quality rides, a leftover under 45 min with a ride day still free, the long ride is shortened so one easy ride
   fits (never under max(0.45 of the week, the longest ride of 8 weeks)); when that is under 45 min, or the week
   is a deload, taper or race week, the long ride goes and easy rides fill the week. Before the 1.2.0 release

@@ -452,5 +452,36 @@ class FloorBoundIsNotTheLongRidesCap(unittest.TestCase):
             else f"the long ride then takes its share of the week ({lo}-{hi} min)"), text["detail"])
 
 
+class LongRideMovedSaysWhy(unittest.TestCase):
+    """Final5 open 2: a bike plan's long_moved always said "the long ride moved one day to keep hard days apart",
+    also when its Saturday was blocked or held a ride on the Garmin calendar, the run's old wording (fixed for
+    the run in the second live test). It now gives the real reason, and the day the long ride went to."""
+
+    def _moved(self, inputs=None, snap=None):
+        case = BIKE["G9"]
+        plan = pe.build_plan(inputs or case["inputs"], snap or case["snapshot"], what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        return [(w["dates"], w["detail"]) for w in plan["warnings"] if w["id"] == "long_moved"]
+
+    def test_a_blocked_saturday(self):
+        inputs = dataclasses.replace(BIKE["G9"]["inputs"], blocked_dates=(D(2028, 1, 8),))
+        self.assertEqual(self._moved(inputs=inputs), [(["2028-01-03", "2028-01-09"],
+                                                       "the long ride moved off its day to 2028-01-09: 2028-01-08 is "
+                                                       "blocked")])
+
+    def test_a_calendar_ride_on_saturday(self):
+        snap = dataclasses.replace(BIKE["G9"]["snapshot"], fixed=(pe.FixedSession(D(2028, 1, 15), "bike"),))
+        self.assertEqual(self._moved(snap=snap), [(["2028-01-10", "2028-01-16"],
+                                                   "the long ride moved off its day to 2028-01-16: 2028-01-15 is not "
+                                                   "open for a ride")])
+
+    def test_the_spacing(self):
+        snap = dataclasses.replace(BIKE["G9"]["snapshot"],
+                                   fixed=(pe.FixedSession(D(2028, 1, 14), "bike", hard=True),))
+        self.assertEqual(self._moved(snap=snap), [(["2028-01-10", "2028-01-16"],
+                                                   "the long ride moved off its day (2028-01-15) to 2028-01-16 to "
+                                                   "keep hard days apart")])
+
+
 if __name__ == "__main__":
     unittest.main()

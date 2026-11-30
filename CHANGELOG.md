@@ -869,6 +869,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     week. The text now says "the long ride's floor is at most 2 x that (89
     min), not your longest ride; the long ride then takes its share of the week (100 min)". G13 changes only in
     that text.
+  - A bike plan's `long_moved` always said "the long ride moved one day to keep hard days apart", also when the
+    long-ride day was blocked or held a ride on the Garmin calendar, and when the ride moved two days (the
+    run's had the same wording until the second live test). It now names the day it went to and the real
+    reason ("the long ride moved off its day to 2028-01-09: 2028-01-08 is blocked"; not open for a ride, in a B
+    race's window, too near the race, else the hard-day spacing). No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
