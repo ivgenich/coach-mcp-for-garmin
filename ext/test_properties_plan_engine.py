@@ -594,9 +594,12 @@ class PaceProperties(unittest.TestCase):
         v10k = min(pe.prediction_speed(snap, "10k", pe.RULES) or v5k, v5k)
         self.assertLessEqual(threshold[1], v10k + 0.001)
         self.assertLess(threshold[0], threshold[1])
-        # the 0.91 x LT floor yields to the 10K bound only with a warning
+        # the 0.91 x LT floor yields to the 10K bound only with a warning, said in a plan with a run step in the
+        # threshold band (owner's second live test F6: a plan with no threshold session leaves it out)
         if threshold[0] < 0.91 * snap.lt_speed_mps - 0.001:
-            self.assertIn("threshold_anchor_conflict", [w["id"] for w in plan["warnings"]])
+            used = any(st.band == "threshold" for w in plan["_check"]["weeks"] for s in w.sessions if s.is_run
+                       for st in pe._leaves(s.steps))
+            self.assertEqual(used, "threshold_anchor_conflict" in [w["id"] for w in plan["warnings"]])
         else:
             self.assertGreater((threshold[0] + threshold[1]) / 2, 0.90 * snap.lt_speed_mps)   # still hard daily
 
