@@ -1164,7 +1164,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    when rule 7 holds or drops that long run anyway, the week's easy runs do not take what the gap took. A
    session labelled long is never shorter than its week's easy runs: when a limit holds the long run under them,
    it is an easy run of the held km and the easy runs keep theirs (warning `b_race_capped`, "the long run is an
-   easy run of ... km, 13 days before the bike B race on ... (no longer than the week's easy runs)"). Before the
+   easy run of ... km, 13 days before the bike B race on ... (no longer than the week's easy runs)"), and the
+   week counts as one with no long run due for the `long_cap` invariant. Before the
    1.2.0 live test a held long run sat beside longer easy runs; the live test's fix stopped the easy runs at the
    held km instead, so a 10K lost several km in each held build week (before the verifiers' review of 1.2.0).
 

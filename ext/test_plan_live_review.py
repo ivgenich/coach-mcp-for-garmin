@@ -225,3 +225,22 @@ class HeldLongRunCostsOnlyItsCut(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HeldWeekWithNoLongRunIsNoMissingLongRun(unittest.TestCase):
+    """The rule 7 relabel above leaves a week rule 7 holds with no long run (its held run is an easy run), and the
+    long_cap invariant counted that week as one owing a long run: a 5K 10 days after a full-distance triathlon
+    B race, whose one normal week before the race rule 7 holds, failed "no long run in any normal week 14 or more days before
+    the race". Such a week is not clean for that count."""
+
+    def test_a_short_plan_whose_only_normal_week_is_held(self):
+        inputs = pe.PlanInputs(race_date=D(2026, 12, 21), race_distance="5k",
+                               b_races=(pe.BRace(D(2026, 12, 11), "tri_full"),), run_days=(0, 1, 2),
+                               rest_days=(3, 4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=6.0,
+                               long_share=0.5)
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (12297.0,)),
+                           week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(5715.0), lt_speed_mps=None,
+                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+

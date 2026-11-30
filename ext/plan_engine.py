@@ -4524,7 +4524,9 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                 # built on the long-run day plans nothing on it), and no blocked date, fixed session or B
                 # window took it, nor rule 7 (under 10 days after a full-distance triathlon: an easy run), nor a
                 # fixed hard session or race next to every day it may go on (one the day before the week too),
-                # nor rule 7's cap holding it under the easy minimum (no long run is planned under it)
+                # nor rule 7's cap holding it under the easy minimum (no long run is planned under it) or under
+                # the week's easy runs (1.2.0 final review: the held run is an easy run then, so a week rule 7
+                # holds and that has no long run is no missing long run)
                 events = {d for d in w.days() + [w.start - dt.timedelta(days=1), w.end + dt.timedelta(days=1)]
                           if ctx.event_hard(d)}
                 b_cap, soon = b_long_limit(dataclasses.replace(ctx, rules=rules),
@@ -4535,7 +4537,8 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                                 and all(ctx.window_factor(d) is None for d in w.days())
                                 and any(w.start <= d <= w.end and ctx.runnable(d) and _adjacent_ok(d, events)
                                         for d in long_day_options(w, ctx))
-                                and soon is None and (b_cap is None or _floor_m(b_cap) >= easy_min_m))
+                                and soon is None and (b_cap is None or (_floor_m(b_cap) >= easy_min_m
+                                                                        and bool(long_s))))
             prev_reduced = False
         else:
             prev_reduced = True
