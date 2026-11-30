@@ -978,7 +978,6 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   pip checks), not only by the commit in its URL: it was the one unhashed download of the build, and the code
   with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the
   same checked bytes. If GitHub ever serves other bytes for that archive, the build stops instead.
-
 - Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
   25 s on the server's event loop and stalled every other request meanwhile: the health check, the
   sign-in pages and the other tools' calls. `plan_assess` and `plan_preview` now build the plan in a
