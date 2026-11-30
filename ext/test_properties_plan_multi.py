@@ -208,6 +208,13 @@ class MultisportProperties(unittest.TestCase):
     def test_deterministic(self, case):
         self.assertEqual(multi_build(*case)["content_hash"], multi_build(*case)["content_hash"])
 
+    @settings(**dict(PROPS, max_examples=40))
+    @given(multi_case())
+    def test_no_slot_the_layout_dropped_fits_beside_what_was_planned(self, case):
+        # 5.1: the counterfactual of slot_unused (test_plan_shape.counterfactual_slots)
+        import test_plan_shape
+        self.assertEqual(test_plan_shape.counterfactual_slots(multi_build(*case)), [])
+
     @settings(**dict(PROPS, max_examples=30))
     @given(multi_case(), st.data())
     def test_b_races_and_overrides_keep_every_rule_and_never_add_load(self, case, data):

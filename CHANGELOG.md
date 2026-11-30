@@ -196,6 +196,16 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   run, as the rides do. Goldens: G2 (week 4, the deload: a 6.2 km long run and a 4.0 km easy run, for a 7.5 km
   long run; 15.2 of 15.2 km, for 12.5) changes. A repro test of a small 5K week moves from 12 to 10 km a week:
   at 12 its deload planned 5.8 of 9.8 km this way and the weeks after grew from that.
+- A plan of several sports gave a sport more quality slots in its week layout than that sport's planner fills
+  (owner's Claude-app test, 5.1): a half with rides kept two hard run days in its base weeks, whose run kinds are
+  strides and one threshold run, so the long ride had no day ("a supporting sport's long session yields first")
+  and the second hard day held an easy run; every check passed, as nothing placed broke a rule. The layout now
+  gives each sport no more quality slots than its own kinds for the week hold (the run's hard kinds, every
+  quality ride, the threshold and interval swims; a technique swim takes no slot, as before), and a new check,
+  `slot_unused`, fails a long or quality slot left empty with no warning saying why. A test re-runs each week's
+  search with what the planners placed and fails when a slot the layout dropped fits there. Goldens: G13-G16
+  list `slot_unused`; G15 and G16 put the base weeks' technique swim on the day the empty swim slot held (the
+  easy swim or ride moves to the other day; the same sessions and totals).
 - A deload whose long session the deload factor took under the sport's minimum planned none and said
   nothing (owner's Claude-app test, 5.6): a 10K with swims had no long swim in weeks 4, 8 and 12 (its 1600 m
   long swims x 0.75 are under 1500 m), while a 70.3 kept one; a 70.3's deloads had no long ride (the leftover

@@ -809,7 +809,15 @@ rest_days` (a list not given says the default it fell back to).
   run its turn, and the turns go on from there. `quality_reduced` does not count a week whose quality swim is a
   technique swim only (a base week's): the swim planner places it on a free swim day with or without the
   layout's slot, so a slot stepped down there takes nothing away; it says in how many of its weeks the swims
-  are too small for a threshold or interval set. The warnings name the weeks (their `dates` hold every week or day they count, as does every warning of the plans; before the 1.2.0 live test a warning listed only the first 5): `quality_reduced` for the swim, `brick_run_quality` for a
+  are too small for a threshold or interval set. No sport gets more quality slots than its own planner's kinds
+  for the week hold (`MultiLayout.hard_counts`; owner's Claude-app test, 5.1): the run's hard quality kinds (a
+  base week of strides and one threshold run holds one), every quality ride, and the threshold and interval
+  swims (a technique swim takes no slot: the swim planner places it on a free swim day). Before this a half with
+  rides kept two hard run days in its base weeks of one threshold run, so its long ride had no day ("a
+  supporting sport's long session yields first") and the second hard day held an easy run; every check passed,
+  as nothing placed broke a rule. `slot_unused` now fails such a week (below), and a test re-runs each week's
+  search with what the planners actually placed (`test_plan_shape.counterfactual_slots`): no slot the layout
+  dropped may fit there. The warnings name the weeks (their `dates` hold every week or day they count, as does every warning of the plans; before the 1.2.0 live test a warning listed only the first 5): `quality_reduced` for the swim, `brick_run_quality` for a
   brick week's run, each saying in how many of them the other sport took its turn and, when a `bike_quality` of
   2 was given, in how many the week holds both quality rides, each on a hard day of its own, naming the what-if
   variant with one ("; 11 of them hold the 2 quality rides bike_quality gives, each on a hard day of its own (the
@@ -913,7 +921,10 @@ rest_days` (a list not given says the default it fell back to).
   load cap's `acwr_cut`, a B race's `b_race_capped`; or the week is too small for one by the sport's rule 3, or
   holds a B race, a blocked date, a long or hard calendar session of the sport or the athlete's own edit; owner's
   Claude-app test: a 10K with swims had no long swim in its deloads and a 70.3 no long ride in its deloads, with no
-  word); then each sport's
+  word), `slot_unused` (every long or quality slot the week layout gives a sport in a normal or deload week holds
+  that sport's long or quality session, or a warning dated in the week says why, as for `long_said` and
+  `quality_said`; a week too small for the long session, a technique or soft quality swim and the facts
+  `long_said` names need none); then each sport's
   own set, prefixed (`run.growth_cap`, `bike.long_cap`, `swim.easy_share`, ...).
 
 **Answer shapes.** A plan of several sports keeps the run plan's week keys (`target_km`, `planned_km`, `long_km`

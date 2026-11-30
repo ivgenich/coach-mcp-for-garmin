@@ -205,7 +205,8 @@
     "rest_days",
     "acwr_cap",
     "quality_said",
-    "long_said"
+    "long_said",
+    "slot_unused"
    ],
    "failed": [],
    "held": [],
@@ -6739,7 +6740,6 @@
     "variant": "bike_quality_2",
     "verdict": "feasible",
     "warnings_added": [
-     "acwr_floor",
      "brick_run_quality",
      "quality_not_kept"
     ],

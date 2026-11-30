@@ -227,7 +227,8 @@
     "rest_days",
     "acwr_cap",
     "quality_said",
-    "long_said"
+    "long_said",
+    "slot_unused"
    ],
    "failed": [],
    "held": [],
@@ -5264,9 +5265,9 @@
       "unit": "min"
      },
      "run": {
-      "delta_peak": 0.0,
+      "delta_peak": -0.1,
       "delta_peak_long": 0.0,
-      "peak": 28.5,
+      "peak": 28.4,
       "peak_long": 12.5,
       "unit": "km"
      },

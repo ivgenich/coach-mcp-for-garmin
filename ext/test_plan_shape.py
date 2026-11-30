@@ -4,11 +4,15 @@ in a row. Standard library only; every athlete here is fictional (synthetic numb
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import unittest
 
+from unittest import mock
+
 import plan_engine as pe
 import plan_multi as pm
+import plan_tri
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -155,6 +159,108 @@ class LongRunYields(unittest.TestCase):
         texts = [x["detail"] for x in plan["warnings"] if x["id"] == "long_run_dropped" and "leaves" in x["detail"]]
         self.assertTrue(texts)
         self.assertIn("under one 4.0 km easy run, and shorter by that it would be under the easy minimum", texts[0])
+
+
+def counterfactual_slots(plan):
+    """Each long or quality slot a multisport plan's week layout dropped (a sport's long session missing from the
+    layout, or fewer quality slots than the week's count) that fits beside what the sports' planners actually
+    planned: the week's search re-run (its brick and the Sunday before's hard sessions as the layout had them,
+    the long sessions it kept on their days, a dropped one's day searched unless the athlete asked for one, the long swim beside a land session as
+    the layout's own retry) with each sport's quality slots cut to the quality sessions it placed (all of them
+    when a warning says why one is empty: the week too small for the session), plus the dropped one. [] when
+    every drop was needed."""
+    mp = plan["_check"]["multi"]
+    lay = mp.layout
+    out = []
+    for w in plan["_check"]["weeks"]:
+        layout = lay.layouts.get(w.start)
+        if layout is None or w.history or w.start <= lay.opens_after or w.start not in lay.searched \
+                or any(lay.week_of(sp, w).kind not in ("normal", "deload") for sp in lay.sports):
+            continue
+        brick, prev_hard = lay.searched[w.start]
+        want = lay._counts(w, brick)
+        placed = {sp: sum(1 for x in w.sessions if x.sport == sp and pm._hard_quality_of(x)) for sp in lay.sports}
+        longs = set(lay._spec(w, want, brick, prev_hard, {}).long_sports or ())
+        gone = sorted(longs - set(layout.long_days))
+        items = [("long", sp) for sp in gone] + [("quality", sp) for sp in lay.sports
+                                                 if len(layout.quality_days.get(sp, ())) < want.get(sp, 0)]
+        days = {d.isoformat() for d in w.days()}
+        said = {x for x in lay.sports if any(pm._says_quality_gone(y, x) and days & set(y.get("dates") or [])
+                                             for y in plan["warnings"])}
+        for what, sp in items:
+            # a slot left empty for a reason a warning gives (a week too small for the ride) was laid in good faith
+            q = {x: len(layout.quality_days.get(x, ())) if x in said
+                 else min(placed[x], len(layout.quality_days.get(x, ()))) for x in lay.sports}
+            drop = tuple(x for x in gone if not (what == "long" and x == sp))
+            if what == "quality":
+                q[sp] = len(layout.quality_days.get(sp, ())) + 1
+            spec = lay._spec(w, q, brick, prev_hard, {}, drop)
+            # the long sessions the layout kept stay on their days (it keeps a long day before a quality session)
+            # (and a day the athlete asked for, as the layout's attempt without a pin keeps it)
+            spec = dataclasses.replace(spec, long_day={**spec.long_day, **{
+                x: d for x, d in layout.long_days.items() if x in (spec.long_sports or ())}})
+            res = plan_tri.week_layout_candidates(spec)
+            if res.layout is None and "swim" in (spec.long_sports or ()):
+                res = plan_tri.week_layout_candidates(dataclasses.replace(spec, swim_share=True))
+            if res.layout is not None:
+                out.append(f"week {w.number}: the {what} {sp} slot fits beside what was planned")
+    return out
+
+
+def half_with_rides(today=TODAY):
+    """A half marathon with rides (the default days: Sunday's long run, Monday and Friday rest): its base weeks'
+    run kinds are strides and one threshold run."""
+    snap = pm.sample_snapshot(today, [40, 42, 38, 44, 41, 43, 40, 45], [4.0, 4.5, 4.0, 5.0, 4.5, 5.0, 4.0, 5.0],
+                              [0] * 8)
+    inputs = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("run", "bike"))
+    return inputs, snap
+
+
+class SlotUnused(unittest.TestCase):
+    """5.1: a sport's layout slot its planner never fills took the day another sport's long or quality session
+    needed (a half with rides: two hard run days in a base week of one threshold run, no long ride and the second
+    day an easy run). The layout now gives each sport no more slots than its own kinds hold, and slot_unused
+    fails a slot left empty with no word."""
+
+    def test_a_half_with_rides_keeps_its_long_ride_beside_a_one_threshold_week(self):
+        plan = build(*half_with_rides())
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertIn("slot_unused", plan["invariants"]["checked"])
+        self.assertEqual(counterfactual_slots(plan), [])
+        lay = plan["_check"]["multi"].layout
+        for w in weeks_of(plan, "normal"):
+            start = D.fromisoformat(w["start"])
+            runs_q = [x for x in w["sessions"] if x.get("sport", "run") == "run" and x["role"] in pe.QUALITY_ROLES
+                      and pe.hard_quality(x["role"])]
+            with self.subTest(week=w["week"]):
+                self.assertLessEqual(len(lay.layouts[start].quality_days.get("run", ())), len(runs_q))
+
+    def test_without_the_kinds_cap_the_counterfactual_finds_the_dropped_slot(self):
+        # the layout as before the fix (every count the default 2): the long ride's drop was not needed
+        with mock.patch.object(pm, "_run_hard_counts", lambda *a, **k: {}):
+            plan = build(*half_with_rides())
+        found = counterfactual_slots(plan)
+        self.assertTrue(found)
+        self.assertTrue(any("long bike" in x or "quality bike" in x for x in found), found)
+
+    def test_an_empty_slot_with_no_word_fails(self):
+        plan = build(*half_with_rides())
+        mp, merged = plan["_check"]["multi"], plan["_check"]["weeks"]
+        week = next(w for w in merged if w.kind == "normal" and any(
+            x.sport == "run" and pm._hard_quality_of(x) for x in w.sessions))
+        week.sessions = [dataclasses.replace(x, role="easy") if x.sport == "run" and pm._hard_quality_of(x) else x
+                         for x in week.sessions]
+        res = pm.slot_unused(mp, merged, plan["warnings"])
+        self.assertFalse(res["ok"])
+        self.assertIn(f"week {week.number}: 1 of the layout's", res["detail"])
+
+    def test_no_dropped_slot_fits_in_the_goldens(self):
+        import test_plan_multi as tm
+        for name in ("G13", "G14", "G15", "G16"):
+            with self.subTest(plan=name):
+                g = tm.GOLDEN[name]
+                plan = pe.build_plan(g["inputs"], g["snapshot"], what_if_runs=False)
+                self.assertEqual(counterfactual_slots(plan), [])
 
 
 if __name__ == "__main__":   # pragma: no cover
