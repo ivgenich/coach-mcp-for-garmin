@@ -258,7 +258,9 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport` and `acwr_cap`, each on the
   ride numbers above.
 - **Feasibility.** At least 6 weeks (fail); a start of at least 2 h a week, a longest planned ride of at least 0.6
-  of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling) (warn).
+  of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling) (warn). A bike goal time
+  is not checked and has no corrected goal: it is the event's duration the long ride and the peak week are sized
+  from, and the recorded mean ride speed (easy rides included) says too little about race speed to judge it.
 - **plan_assess** answers `per_sport.bike`: the 8 weeks' ride minutes and rides, the 4-week average, the
   longest ride, the ride speed, the FTP, the target kind, the event's minutes, the long-ride cap and the
   projected peak week and long ride.
@@ -360,7 +362,9 @@ byte for byte the same).
   swim's easy part or one rep, the long swim, then drop an easy swim; never the week under 0.6 x its target. The
   cuts give `from_m` and `to_m`.
 - **Feasibility.** At least 6 weeks; the start at least the race distance; a peak week of 2.5 x the race and a
-  long swim of 0.8 x it; a goal time no faster than 1.03 x the threshold speed at 1500 m (1.00 x at 10 km).
+  long swim of 0.8 x it; a goal time no faster than 1.03 x the threshold speed at 1500 m (1.00 x at 10 km). A
+  goal faster than that gets a corrected goal: the race at that speed, up to the whole minute, as a run's (1.2;
+  before the owner's live test of 1.2.0 an `unrealistic` swim goal came back with `corrected_goal` null).
 - **Invariants.** The run's set in metres: `growth_cap`, `no_makeup`, `deload_cadence`, `deload_depth`,
   `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,

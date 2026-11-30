@@ -533,6 +533,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the checks and stay `feasible`; G15 (a full: swim peak 6200 of 9500 m, longest swim 2800 of 3040 m, run peak
     43.8 of 50 km, longest run 21.9 of 28 km; with no recorded ride speed its ride checks are `missing`) and G16
     (a 70.3: swim peak 4600 of 4750 m) become `ambitious`, as do their what-if verdicts. No session changes.
+  - A swim goal faster than the threshold check accepts was `unrealistic` with `corrected_goal` null (the run's
+    gives one). It now gets the fastest goal the check accepts, the race at 1.03 x the threshold speed at
+    1500 m (1.00 x at 10 km), up to the whole minute: a fictional 3.8 km goal of 0:50:00 on a 1:52/100 m
+    threshold gets 1:11:00. A bike goal has no check (it is the event's duration), so `plan_assess` now says a
+    corrected goal comes for a run or swim goal only. G1-G16 are unchanged.
 
 ## [1.1.3] - 2026-11-29
 
