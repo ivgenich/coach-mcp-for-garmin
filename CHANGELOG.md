@@ -892,6 +892,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   `.gitignore` now leaves out `.claude/settings.local.json` and `.claude/worktrees/` (a shared
   `.claude/settings.json` or `.claude/agents/` stays committable), and `.dockerignore` and `.railwayignore`
   the whole folder.
+- Release gate: `scripts/release-check.py` R7 (tracked files) passed a tracked `settings.local.json` (Claude
+  Code's per-person settings) and a gitlink (mode 160000: a submodule, or a nested repository such as an
+  agent worktree that `git add` recorded as a bare commit id). It now fails on both and names the paths.
 
 - Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
   25 s on the server's event loop and stalled every other request meanwhile: the health check, the
