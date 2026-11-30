@@ -763,6 +763,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   `cap_add: [NET_BIND_SERVICE]`): the official Caddy image runs as root, and this internet-facing container
   had Docker's default set. It still binds 80 and 443 and writes its certificate volume.
   `scripts/ci-checks.py compose` and `scripts/ci-compose.sh` check it.
+- The upstream garmin_mcp archive is pinned by its SHA-256 too (`ARG GARMIN_MCP_SHA256`, a `#sha256=` fragment
+  pip checks), not only by the commit in its URL: it was the one unhashed download of the build, and the code
+  with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the
+  same checked bytes. If GitHub ever serves other bytes for that archive, the build stops instead.
 
 ## [1.1.3] - 2026-11-29
 

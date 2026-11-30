@@ -114,8 +114,8 @@ shell history and the process list):
 
     read -rs VALUE && printf '%s' "$VALUE" | railway variable set NAME --stdin; unset VALUE
 
-Never add a variable named `GARMIN_MCP_REF`: Railway passes it to the build and it would change
-the upstream code built. Don't set `EDGE_CLIENT_IP_HEADER` on Railway either: only Docker Compose
+Never add a variable named `GARMIN_MCP_REF` (or `GARMIN_MCP_SHA256`): Railway passes it to the
+build and it would change the upstream code built, or stop the build. Don't set `EDGE_CLIENT_IP_HEADER` on Railway either: only Docker Compose
 uses it, and sets it itself.
 
 | Variable | Needed | What it does |

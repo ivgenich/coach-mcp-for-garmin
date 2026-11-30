@@ -102,9 +102,12 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 
 ## Upstream update (for maintainers)
 
-The Dockerfile pins `GARMIN_MCP_REF` to a commit, so a plain
-redeploy rebuilds the same version. To take a fix, set it to a newer commit from
-[the repo](https://github.com/Taxuspt/garmin_mcp/commits/main), regenerate
+The Dockerfile pins `GARMIN_MCP_REF` to a commit and `GARMIN_MCP_SHA256` to the SHA-256 of
+GitHub's archive of that commit, so a plain redeploy rebuilds the same code and pip refuses any
+other bytes. To take a fix, set `GARMIN_MCP_REF` to a newer commit from
+[the repo](https://github.com/Taxuspt/garmin_mcp/commits/main) (one on its `main` branch, not a
+commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's digest
+(`curl -sSL https://github.com/Taxuspt/garmin_mcp/archive/<commit>.tar.gz | shasum -a 256`), regenerate
 `constraints.txt` from that commit's `uv.lock`, regenerate `config/requirements-core.txt` and `config/requirements-build.txt`
 (the same versions with their hashes; its header has the commands), and redeploy. The build fails,
 instead of the server, if the update breaks a hook or a helper `ext/` relies on.
