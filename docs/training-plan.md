@@ -743,7 +743,11 @@ rest_days` (a list not given says the default it fell back to).
   start, peak week and longest swim (`base_m`, `peak_m`, `long_swim_m`: the leg, 2.5 x and 0.8 x it), the
   ride's start, longest ride and peak week (`base_min`, `long_ride_min`, `peak_min`: 2 h, 0.6 x and 1.5 x the
   leg's duration at the recorded ride speed, at most the long-ride cap and the ceiling; a peak held at the
-  ceiling counts each ride's 5-minute rounding as reached) and the run's start,
+  ceiling counts each ride's 5-minute rounding as reached; the longest ride at least 0.8 x what
+  `long_short_of_race` says the leg needs, the leg's estimated duration at most the preset's longest ride, when
+  that is the higher, with a `detail` naming it: before the owner's second live test a fictional full's
+  275-min long ride passed a 240-min check while `long_short_of_race` said in the same answer that it was under
+  0.8 x the 360 min the leg needs) and the run's start,
   peak week and longest long run (`base_km`, `peak_km`, `long_run_km`: the leg's distance's minimums), each
   check with `sport`; a leg with no long session by design (a sprint's swim) has no long check. A swim or run
   peak check whose limit is above the ceiling the preset's own share of its peak week holds the sport at (the

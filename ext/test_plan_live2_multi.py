@@ -93,5 +93,31 @@ class BrickRunRefusalNamesThePlan(unittest.TestCase):
                          [("one_run_per_day", "a run is already on the calendar")])
 
 
+
+class LongRideCheckAndWarningAgree(unittest.TestCase):
+    """N10: a full's feasibility long_ride_min passed (0.6 x the leg's estimated duration) while long_short_of_race
+    said in the same answer that the longest ride was under 0.8 x what the leg needs (at most the preset's longest
+    ride): two bases, opposite answers."""
+
+    def test_one_basis_for_both(self):
+        for hours in (4, 6, 8):
+            snap = pm.sample_snapshot(TODAY, RUN_KM, [hours] * 8, [4000] * 8)
+            for preset, race in (("full", D(2028, 7, 2)), ("70.3", D(2028, 6, 4))):
+                with self.subTest(hours=hours, preset=preset):
+                    plan = _tri(preset, race, snap)
+                    check = next(c for c in plan["feasibility"]["checks"] if c["id"] == "long_ride_min")
+                    short = [x for x in plan["warnings"] if x["id"] == "long_short_of_race"
+                             and x["detail"].startswith("the plan's longest bike session")]
+                    self.assertEqual(check["ok"], not short, (check, short))
+
+    def test_a_full_on_six_hours_a_week(self):
+        snap = pm.sample_snapshot(TODAY, RUN_KM, [6] * 8, [4000] * 8)
+        plan = _tri("full", D(2028, 7, 2), snap)
+        check = next(c for c in plan["feasibility"]["checks"] if c["id"] == "long_ride_min")
+        self.assertEqual((check["ok"], check["value"], check["limit"]), (False, 275, 288))
+        self.assertIn("0.8 x what the race's bike leg needs (360 min", check["detail"])
+        self.assertEqual(plan["feasibility"]["verdict"], "ambitious")
+
+
 if __name__ == "__main__":
     unittest.main()

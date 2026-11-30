@@ -750,6 +750,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `one_run_per_day` with "a run is already on the calendar", although the run there is the plan's own brick
     run and the calendar has none. It now says "the plan already has a run that day (the brick run after the
     long ride)"; a Garmin calendar run keeps the calendar's words. No golden plan changes.
+  - A triathlon's feasibility check `long_ride_min` (0.6 x the bike leg's estimated duration) could pass while
+    `long_short_of_race` said in the same answer that the longest ride was under 0.8 x what the leg needs (the
+    leg's duration at most the preset's longest ride): a fictional full's 275-min long ride passed 240 min (0.6
+    x 400) and was "under 0.8 x 360 min". The check now reads the warning's need when that is the higher, so the two agree,
+    and its `detail` names the basis. G13, G14 and G16 change only in that check's `limit` and `detail` (each
+    still passes; no verdict changes).
 
 ## [1.1.3] - 2026-11-29
 

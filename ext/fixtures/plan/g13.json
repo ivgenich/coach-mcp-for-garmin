@@ -114,9 +114,10 @@
      "value": 225
     },
     {
+     "detail": "0.8 x what the race's bike leg needs (44 min: the leg's estimated duration, at most the sprint preset's longest ride), as long_short_of_race reads it",
      "id": "long_ride_min",
      "level": "warn",
-     "limit": 27,
+     "limit": 36,
      "ok": true,
      "sport": "bike",
      "value": 100
