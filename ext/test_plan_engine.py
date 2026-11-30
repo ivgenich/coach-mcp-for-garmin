@@ -1431,11 +1431,19 @@ def long_step_problems(plan, step_km=2.0):
     # a week a reduce-only override took under the rules (override_relaxed) keeps its long run as built for the
     # step, which the answer does not show: the next normal week's long run is not checked, the step resumes from it
     relaxed = {x["dates"][0] for x in plan["warnings"] if x["id"] == "override_relaxed" and x["dates"]}
+    # likewise a week an applied edit touched (by date, key or week_start): rule 3 steps from the long run as
+    # built, not as edited, and the answer shows only the edited km (a long run capped to 6 km, or a week capped
+    # to 0 km, is no reference for the next long run's step)
+    day_of = {x["key"]: x["date"] for w in plan["weeks"] for x in w["sessions"]}
+    edited_days = {o.get("date") or day_of.get(o.get("key")) for o in plan["overrides"]["applied"]}
+    edited = {w["start"] for w in plan["weeks"]
+              if w["start"] in {o.get("week_start") for o in plan["overrides"]["applied"]}
+              or any(w["start"] <= str(d) <= w["end"] for d in edited_days if d)}
     unknown = False
     for w in plan["weeks"]:
         if w["kind"] == "week0":
             continue
-        if w["start"] in relaxed:
+        if w["start"] in relaxed or w["start"] in edited:
             unknown = True
             continue
         longs = [s for s in w["sessions"] if s["role"] == "long"]

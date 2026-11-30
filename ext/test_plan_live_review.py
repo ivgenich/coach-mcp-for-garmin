@@ -244,3 +244,36 @@ class HeldWeekWithNoLongRunIsNoMissingLongRun(unittest.TestCase):
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
+
+class LongStepCountsFromTheLongRunAsBuilt(unittest.TestCase):
+    """The test helper long_step_problems took a long run an edit capped (cap_long to 6 km) as the step's reference,
+    so the next unheld long run (10.8 km after a B race) read as a step over 6 + 2 km, while rule 3 steps from the
+    long run as built, which the answer does not show (nor for a week cap_week_km takes to 0 km). As for
+    override_relaxed, the long run after a week an edit touched is not checked and the step resumes from it."""
+
+    def test_a_capped_long_run_does_not_reset_the_step(self):
+        from test_plan_engine import long_step_problems
+        inputs = pe.PlanInputs(race_date=D(2027, 2, 15), race_distance="marathon",
+                               b_races=(pe.BRace(D(2027, 1, 18), "tri_half"),), run_days=(0, 1, 2, 3),
+                               rest_days=(4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0,
+                               long_share=0.5, overrides=(pe.Override("cap_long", date=D(2027, 1, 4), km=6.0),))
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (50344.0,)),
+                           week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(5000.0), lt_speed_mps=None,
+                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        plan = pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
+        self.assertEqual(len(plan["overrides"]["applied"]), 1)
+        self.assertEqual(long_step_problems(plan), [])
+
+    def test_a_week_capped_to_nothing_does_not_lower_the_step(self):
+        from test_plan_engine import long_step_problems
+        inputs = pe.PlanInputs(race_date=D(2027, 2, 1), race_distance="marathon",
+                               b_races=(pe.BRace(D(2026, 12, 28), "tri_half"),), run_days=(0, 1, 2, 3, 4),
+                               rest_days=(5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0,
+                               long_share=0.5, overrides=(pe.Override("cap_week_km", week_start=D(2026, 12, 14),
+                                                                      km=0.0),))
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=tuple(pe.Meters(m) for m in (8000.0,) * 7 + (70947.0,)),
+                           week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(5000.0), lt_speed_mps=None,
+                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        plan = pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
+        self.assertEqual(len(plan["overrides"]["applied"]), 1)
+        self.assertEqual(long_step_problems(plan), [])
