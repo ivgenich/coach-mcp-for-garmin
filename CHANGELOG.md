@@ -748,6 +748,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   `includeSubDomains`, no `preload`). Nothing sent it before, so after a plain-http visit to the host name
   someone on the browser's network path could keep it on http and serve a copy of the page. A local run on
   `http://127.0.0.1` is unchanged.
+- `MCP_BEARER_TOKEN` needs at least 10 different characters, and the server logs a bearer token `/mcp`
+  refuses, once per caller address (`mcp: refused a bearer token from <address>`, never the token, at most
+  50 addresses per process). The static token skips the sign-in page, yet a hand-picked one such as 32
+  times the same letter was accepted (the owner secret already needed 12 different characters), and
+  guesses at it got a silent `401`. Every generated token (`openssl rand -hex 32`, `deploy.sh
+  --rotate-token`) passes; a too-simple one now stops the server at startup with the A8 line.
 
 ## [1.1.3] - 2026-11-29
 

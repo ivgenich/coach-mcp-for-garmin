@@ -372,6 +372,63 @@ class PassThrough(Case):
         self.assertEqual(self.app.scopes[-2:], ["lifespan", "websocket"])
 
 
+class Answer401:
+    """The SDK behind /mcp: 401 to every request, as for a wrong bearer token."""
+
+    def __init__(self, status=401):
+        self.status = status
+        self.calls = 0
+
+    async def __call__(self, scope, receive, send):
+        self.calls += 1
+        await send({"type": "http.response.start", "status": self.status, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+
+class BearerRefusals(Case):
+    """BearerRefusalLog: one WARNING per caller address for a bearer token /mcp refuses, never the token."""
+
+    TOKEN = "guess-" + "x" * 32
+
+    def refuse(self, mw, ip=CALLER, path="/mcp", auth=True):
+        headers = [(b"authorization", b"Bearer " + self.TOKEN.encode())] if auth else []
+        return self.send(mw, http_scope(path=path, ip=ip, headers=headers))[0]
+
+    def test_one_line_per_address_and_never_the_token(self):
+        mw = auth_http.BearerRefusalLog(Answer401())
+        with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
+            statuses = [self.refuse(mw) for _ in range(150)] + [self.refuse(mw, ip=OTHER), self.refuse(mw, path="/mcp/")]
+        self.assertEqual(set(statuses), {401})   # the answer is the SDK's, unchanged
+        self.assertEqual([r.getMessage() for r in logs.records], [
+            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address)" % CALLER,
+            "mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address)" % OTHER,
+        ])
+        self.assertNotIn(self.TOKEN, "\n".join(logs.output))
+
+    def test_capped_with_one_line_saying_so(self):
+        mw = auth_http.BearerRefusalLog(Answer401(), max_addresses=3)
+        with self.assertLogs("garmin_ext.http", logging.WARNING) as logs:
+            for n in range(10):
+                self.refuse(mw, ip="203.0.113.%d" % (n + 1))
+        lines = [r.getMessage() for r in logs.records]
+        self.assertEqual(len(lines), 4, lines)
+        self.assertEqual(lines[-1], "mcp: refused bearer tokens from 3 addresses; no more of these lines until a restart")
+
+    def test_only_a_401_with_a_token_on_mcp(self):
+        logger = logging.getLogger("garmin_ext.http")
+        for app, kwargs in ((Answer401(200), {}), (Answer401(403), {}), (Answer401(), {"auth": False}),
+                            (Answer401(), {"path": "/token"}), (Answer401(), {"path": "/consent"})):
+            with self.subTest(status=app.status, **kwargs), mock_warning(logger) as warned:
+                self.refuse(auth_http.BearerRefusalLog(app), **kwargs)
+                self.assertEqual(app.calls, 1)
+                self.assertFalse(warned.called)
+
+
+def mock_warning(logger):
+    from unittest import mock
+    return mock.patch.object(logger, "warning")
+
+
 class NotAllowed(Case):
     """V1-2: methods the SDK's sign-in routes take that no client needs get 405
     before any rule, and are counted nowhere."""

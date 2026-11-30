@@ -15,7 +15,10 @@ It limits the sign-in endpoints per client IP:
 
 There is no total (global) budget: any stranger could spend it and lock the
 owner out. /token and /revoke have no limit: tokens and codes are 256-bit, and
-every claude.ai refresh comes from Anthropic's addresses.
+every claude.ai refresh comes from Anthropic's addresses. Neither has /mcp: an
+access token is 256-bit, and MCP_BEARER_TOKEN must have 32+ characters with at
+least 10 different (auth_config). BearerRefusalLog logs one WARNING per caller
+address for a bearer token /mcp refuses, so a guessing run shows in the log.
 
 Methods no client needs get 405 here, before any rule counts them: HEAD
 /authorize (Starlette adds HEAD to every GET route, and the SDK's handler reads
@@ -304,6 +307,56 @@ async def _method_not_allowed(send, allow):
         ],
     })
     await send({"type": "http.response.body", "body": body})
+
+
+BEARER_LOG_MAX = 50  # distinct caller addresses logged per process, so a flood cannot fill the log
+
+
+class BearerRefusalLog:
+    """ASGI middleware: one WARNING per caller address when /mcp answers 401 to a
+    request that carried an Authorization header (a wrong, expired or revoked
+    bearer token). The SDK's own 401 writes no log line, so without this a run of
+    guesses at a hand-picked MCP_BEARER_TOKEN shows only as access-log lines.
+
+    Never logs the header's value. Addresses are counted as rate-limit buckets
+    (bucket_key: an IPv6 caller by its /64); after `max_addresses` of them, one
+    line says so and the rest go unlogged until a restart. Claude's backend
+    sends its expired access token once before refreshing, so an Anthropic
+    address may appear once too. Only "http" scopes on `paths` are watched.
+    """
+
+    def __init__(self, app, paths: Sequence[str] = ("/mcp", "/mcp/"), max_addresses: int = BEARER_LOG_MAX) -> None:
+        self.app = app
+        self.paths = frozenset(paths)
+        self.max_addresses = max_addresses
+        self._logged: set = set()
+        self._full = False
+
+    async def __call__(self, scope, receive, send) -> None:
+        if (scope.get("type") != "http" or scope.get("path") not in self.paths
+                or _header(scope, "authorization") is None):
+            await self.app(scope, receive, send)
+            return
+
+        async def watch(message):
+            if message.get("type") == "http.response.start" and message.get("status") == 401:
+                self._refused(client_ip(scope))
+            await send(message)
+
+        await self.app(scope, receive, watch)
+
+    def _refused(self, ip: str) -> None:
+        key = bucket_key(ip)
+        if key in self._logged:
+            return
+        if len(self._logged) >= self.max_addresses:
+            if not self._full:
+                self._full = True
+                log.warning("mcp: refused bearer tokens from %d addresses; no more of these lines until a restart",
+                            self.max_addresses)
+            return
+        self._logged.add(key)
+        log.warning("mcp: refused a bearer token from %s (unknown, expired or revoked; logged once per address)", ip)
 
 
 class DropQueryString(logging.Filter):

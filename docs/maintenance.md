@@ -69,6 +69,11 @@ For the optional `MCP_BEARER_TOKEN`. Do it right away if the token may have leak
 header wherever you use it (Claude Code: `claude mcp remove garmin`, then add it again).
 To turn it off: `railway variable delete MCP_BEARER_TOKEN`.
 
+The token skips the sign-in page, so generate it, never pick it by hand: the server refuses to
+start with one under 32 characters or with fewer than 10 different characters. `/mcp` has no
+limit on wrong tokens; the server log shows `mcp: refused a bearer token from <address>` once per
+caller address, which is how a guessing run shows.
+
 Without deploy.sh:
 
 - Railway, with the CLI:

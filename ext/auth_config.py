@@ -63,6 +63,11 @@ EVICT_IDLE_DAYS = 7               # eviction tier 2: idle this long
 OWNER_SECRET_MIN, OWNER_SECRET_MAX = 32, 256
 OWNER_SECRET_MIN_DISTINCT = 12
 STATIC_BEARER_RE = re.compile(r"[A-Za-z0-9._~-]{32,512}")
+# A hand-picked MCP_BEARER_TOKEN such as "a" * 32 or "password" * 4 skips the owner-secret page:
+# refuse one with few different characters. 10, not the owner secret's 12: a 64-digit hex token
+# (`openssl rand -hex 32`, deploy.sh --rotate-token) has at most 16 and has fewer than 10 about
+# once in 10^12, while 12 would refuse about 1.6 in 10^7 and 16 about one in four.
+STATIC_BEARER_MIN_DISTINCT = 10
 MAX_REDIRECT_LEN = 512
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")   # as urlsplit().hostname spells them
@@ -80,7 +85,8 @@ ERR_A4 = ("OWNER_SECRET is not set: on Railway ./scripts/deploy.sh generates one
 ERR_A5 = "OWNER_SECRET must be 32 to 256 printable ASCII characters, with no space at the start or end"
 ERR_A6 = "OWNER_SECRET is too simple: use at least 12 different characters"
 ERR_A7 = "OWNER_SECRET must not be the same as MCP_BEARER_TOKEN"
-ERR_A8 = "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -"
+ERR_A8 = ("MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
+          "at least 10 of them different")
 ERR_A9 = "AUTH_DB must be an absolute file path, e.g. /data/auth.sqlite"
 ERR_A10 = "ALLOWED_REDIRECT_URIS: entry {n} must be an https:// URL with a host and no fragment or user info"
 ERR_A11 = "ALLOWED_REDIRECT_URIS: at most 10 entries"
@@ -300,7 +306,8 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     secret = _set(environ, "OWNER_SECRET")
     secret_errors = _owner_secret_errors(secret)
     static = _set(environ, "MCP_BEARER_TOKEN") or None   # an empty value counts as unset
-    static_ok = static is None or STATIC_BEARER_RE.fullmatch(static) is not None
+    static_ok = static is None or (STATIC_BEARER_RE.fullmatch(static) is not None
+                                   and len(set(static)) >= STATIC_BEARER_MIN_DISTINCT)
     errors += secret_errors
     if not secret_errors and static is not None and static_ok:
         # Both are printable ASCII here, so compare_digest takes them as str.

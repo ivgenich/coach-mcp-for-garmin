@@ -84,6 +84,11 @@ Details a report may depend on:
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
+- **The static token.** `MCP_BEARER_TOKEN` must be 32 to 512 characters with at least 10
+  different (the owner secret needs 12; 10 is what every `openssl rand -hex 32` token passes).
+  Wrong tokens on `/mcp` get `401` with no rate limit, as access tokens are 256-bit; each caller
+  address that sends one is logged once (`mcp: refused a bearer token from ...`, capped at 50
+  addresses per process), never the token.
 - **HSTS.** With an https `PUBLIC_URL` the sign-in page (`/consent`, its pages and redirects)
   sends `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge
   (`config/edge.Caddyfile`) sends it on every answer; no `includeSubDomains`, no `preload`. A
