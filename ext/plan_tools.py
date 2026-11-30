@@ -1157,7 +1157,10 @@ def build_rebuilt(inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any, *,
 #
 # Review 4 L3: the queue had no bound, so a burst of calls (a client retrying a slow preview) stacked builds
 # behind the lock for minutes, each holding its request and its Garmin snapshot. One build runs and at most
-# BUILD_QUEUE_MAX calls wait for it; the next call gets TEXT_BUSY at once and builds nothing.
+# BUILD_QUEUE_MAX calls wait for it; the next call gets TEXT_BUSY at once and builds nothing. "At once" means
+# before its Garmin reads too: each tool asks build_queue_full() before it fetches its snapshot (an overflow
+# call made every Garmin read first, then got TEXT_BUSY), and off_loop's own check stays the gate for a call
+# that passed while the queue was still short.
 BUILD_QUEUE_MAX = 4
 TEXT_BUSY = "Error: plan builder busy (other plan calls are queued); try again in a minute."
 
@@ -1179,6 +1182,17 @@ WHAT_IF_SKIPPED = {
     "id": "what_if_skipped", "dates": [],
     "detail": "the what-if variants are left out of a plan with edits (overrides, the stored version's included): "
               "each would build the whole plan again with every edit; a preview without edits answers them"}
+
+
+def build_queue_full() -> bool:
+    """True when BUILD_QUEUE_MAX calls already wait for this event loop's build lock: the call would get Busy
+    from off_loop, so it answers TEXT_BUSY before any Garmin or store read. Reserves nothing (review 4 L3)."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    queue = _BUILD_QUEUES.get(loop)
+    return queue is not None and queue.waiting >= BUILD_QUEUE_MAX
 
 
 async def off_loop(fn: Callable[..., Any], *args: Any) -> Any:
@@ -1418,6 +1432,8 @@ class PlanService:
             inputs = plan_inputs(today, **args)
         except BadInput as exc:
             return bad_input_text(str(exc))
+        if build_queue_full():
+            return TEXT_BUSY
         try:
             snap, _pid, failed = await fetch_snapshot(self._client(), today, inputs.race_date,
                                                       own_ids=await self._own_ids(), sports=inputs.sports)
@@ -1448,6 +1464,8 @@ class PlanService:
             days = _commit_days(commit_days) if self.commit_hook is not None else None
         except BadInput as exc:
             return bad_input_text(str(exc))
+        if build_queue_full():
+            return TEXT_BUSY
         try:
             snap, profile, failed = await fetch_snapshot(self._client(), today, inputs.race_date, inputs.course_id,
                                                          await self._own_ids(), inputs.sports)
@@ -1554,6 +1572,8 @@ class PlanService:
             return bad_input_text(str(exc).replace("change_ids", "accept_changes"))
         except BadInput as exc:
             return bad_input_text(str(exc))
+        if build_queue_full():
+            return TEXT_BUSY
         rows = await asyncio.to_thread(self._accept_rows, pid, ids)
         if isinstance(rows, str):
             return rows

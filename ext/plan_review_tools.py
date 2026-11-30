@@ -397,6 +397,8 @@ class ReviewService:
             inputs = pr.inputs_from_echo(plan["version_row"]["inputs"])
         except (KeyError, ValueError, TypeError):
             return {"token": None, "why": "the stored plan's inputs are from an older release: call plan_preview"}
+        if pt.build_queue_full():
+            return {"token": None, "why": WHY_BUSY}     # before the snapshot's Garmin reads (review 4 L3)
         try:
             snap, _pid, _failed = await pt.fetch_snapshot(client, today, inputs.race_date, inputs.course_id,
                                                           await asyncio.to_thread(pt.own_workout_ids, self._store))

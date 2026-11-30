@@ -498,6 +498,115 @@ class BusyReviewedPlan(ReviewedPlan):
         self.assertEqual(out["apply"], {"token": None, "why": prt.WHY_BUSY})
 
 
+class CountingClient:
+    """A Garmin client that records the name of every method called on it."""
+
+    def __init__(self, real) -> None:
+        self._real = real
+        self.calls: list = []
+
+    def __getattr__(self, name):
+        attr = getattr(self._real, name)
+        if not callable(attr):
+            return attr
+
+        def call(*args, **kwargs):
+            self.calls.append(name)
+            return attr(*args, **kwargs)
+        return call
+
+
+async def with_full_queue(coro_fn):
+    """coro_fn() awaited while one off_loop build runs and pt.BUILD_QUEUE_MAX calls wait for it; its answer."""
+    started, release = threading.Event(), threading.Event()
+
+    def hold():
+        started.set()
+        release.wait(10)
+
+    first = asyncio.create_task(pt.off_loop(hold))
+    queued: list = []
+    try:
+        if not await asyncio.to_thread(started.wait, 5):
+            raise AssertionError("the holding build did not start")
+        queued += [asyncio.create_task(pt.off_loop(time.sleep, 0)) for _ in range(pt.BUILD_QUEUE_MAX)]
+        await asyncio.sleep(0.05)
+        assert pt.build_queue_full()
+        return await coro_fn()
+    finally:
+        release.set()
+        await asyncio.gather(first, *queued)
+
+
+class SnapshotSpy:
+    """Counts pt.fetch_snapshot calls (plan_tools and plan_review_tools both call it through pt)."""
+
+    def __init__(self, test: unittest.TestCase) -> None:
+        self.calls = 0
+        real = pt.fetch_snapshot
+
+        async def spy(*args, **kwargs):
+            self.calls += 1
+            return await real(*args, **kwargs)
+        patch = unittest.mock.patch.object(pt, "fetch_snapshot", spy)
+        patch.start()
+        test.addCleanup(patch.stop)
+
+
+class BusyBeforeGarmin(tpt.Base):
+    """Review 4 L3, "at once": with the queue full, plan_assess and plan_preview met the limit only inside
+    off_loop, after their Garmin snapshot (9 Garmin calls, 0.35 s each time). They now answer TEXT_BUSY before
+    any Garmin read."""
+
+    def setUp(self):
+        super().setUp()
+        self.counting = CountingClient(self.client)
+        self.svc = pt.PlanService(lambda: self.counting, lambda: self.store, lambda: tpt.TODAY)
+        self.snapshots = SnapshotSpy(self)
+
+    def test_preview_answers_busy_before_any_garmin_read(self):
+        out = asyncio.run(with_full_queue(lambda: self.svc.preview(**tpt.ARGS)))
+        self.assertEqual((out, self.counting.calls, self.snapshots.calls), (pt.TEXT_BUSY, [], 0))
+
+    def test_assess_answers_busy_before_any_garmin_read(self):
+        out = asyncio.run(with_full_queue(lambda: self.svc.assess(**tpt.ARGS)))
+        self.assertEqual((out, self.counting.calls, self.snapshots.calls), (pt.TEXT_BUSY, [], 0))
+
+    def test_bad_input_still_says_what_to_fix(self):
+        out = asyncio.run(with_full_queue(lambda: self.svc.preview(**{**tpt.ARGS, "race_date": "soon"})))
+        self.assertTrue(out.startswith("Error: Invalid input: race_date"), out)
+
+    def test_a_short_queue_reads_garmin_and_builds(self):
+        out = json.loads(asyncio.run(self.svc.preview(**tpt.ARGS)))
+        self.assertEqual((out["kind"], self.snapshots.calls), ("training_plan", 1))
+        self.assertTrue(self.counting.calls)
+
+
+class BusyBeforeGarminReviewedPlan(ReviewedPlan):
+    """The same for accept_changes (before its store reads too) and plan_review_week's apply token (before the
+    snapshot it fetches for the patch; the review's own Garmin reads come first and are answered)."""
+
+    def setUp(self):
+        super().setUp()
+        self.counting = CountingClient(self.garmin)
+        self.plans = pt.PlanService(lambda: self.counting, self._get_store, lambda: self.today)
+        self.snapshots = SnapshotSpy(self)
+
+    def test_accept_answers_busy_before_any_garmin_or_store_read(self):
+        self.store.slow = 0.001
+        out = asyncio.run(with_full_queue(lambda: self.plans.preview(plan_id=self.pid,
+                                                                     accept_changes=",".join(self.ids))))
+        self.assertEqual((out, self.counting.calls, self.snapshots.calls, self.store.calls),
+                         (pt.TEXT_BUSY, [], 0, []))
+
+    def test_review_apply_fetches_no_snapshot_when_busy(self):
+        self.review_svc.apply_hook = pw.apply_section
+        out = json.loads(asyncio.run(with_full_queue(
+            lambda: self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat()))))
+        self.assertEqual(out["apply"], {"token": None, "why": prt.WHY_BUSY})
+        self.assertEqual(self.snapshots.calls, 0)
+
+
 class WhatIfWithEdits(tpt.Base):
     def setUp(self):
         super().setUp()

@@ -921,8 +921,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   calls (a client retrying a slow preview) stacked builds for minutes, each call holding its request and its
   Garmin numbers meanwhile. One build runs and at most 4 calls wait; the next `plan_assess`, `plan_preview`
   or `accept_changes` answers `Error: plan builder busy (other plan calls are queued); try again in a minute.`
-  at once and builds nothing, and `plan_review_week` answers its review with `apply.token` null and that
-  reason.
+  at once, before it reads Garmin or the plan database, and builds nothing, and `plan_review_week` answers
+  its review with `apply.token` null and that reason, without fetching the snapshot for the patch. (A call
+  that passed while fewer waited and finds the queue full when its build is due still gets the busy answer
+  then.)
 - Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
   version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
   without asking let a model steered by text from Garmin switch the plan the server follows, with the

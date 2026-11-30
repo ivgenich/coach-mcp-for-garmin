@@ -188,11 +188,12 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   running. Their plan-database calls run in worker threads too, those of `plan_preview` with
   `accept_changes` and of `plan_review_week` included (before 1.2.0 accepting made four on the event
   loop, a connection each). One build runs and at most 4 calls wait for it; the next answers `Error:
-  plan builder busy` at once and builds nothing (`plan_review_week` answers its review with no apply
-  token). A call takes at most 20 edits (`overrides`, 8000 characters), 4 B races and 60 blocked
-  dates, a race at most 400 days out, and a plan with edits builds no what-if variants
-  (`what_if_skipped`): before 1.2.0 one legal preview (20 edits of a three-sport plan) computed for
-  about 25 s on the server's event loop and stalled every other request.
+  plan builder busy` at once, before any Garmin or plan-database read, and builds nothing
+  (`plan_review_week` answers its review with no apply token). A call takes at most 20 edits
+  (`overrides`, 8000 characters), 4 B races and 60 blocked dates, a race at most 400 days out, and a
+  plan with edits builds no what-if variants (`what_if_skipped`): before 1.2.0 one legal preview (20
+  edits of a three-sport plan) computed for about 25 s on the server's event loop and stalled every
+  other request.
 - **Read-only hints are true.** A tool hinted read-only never switches the plan the server follows:
   `plan_preview`, also with `accept_changes` (the weekly review's change ids), stores a proposed
   version of the active plan, and only `plan_activate` (never read-only) or a commit or apply token

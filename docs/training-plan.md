@@ -1324,9 +1324,11 @@ plan in a worker thread, one build at a time, so a build never holds the server'
 check, the sign-in pages, the other tools). The patch of a reviewed plan (`plan_preview` with `accept_changes`,
 `plan_review_week`'s apply token) checks every changed version again, so it waits its turn with the builds.
 One build runs and at most 4 calls wait for it: the next `plan_assess`, `plan_preview` or `accept_changes`
-answers `Error: plan builder busy (other plan calls are queued); try again in a minute.` at once and builds
-nothing, and `plan_review_week` answers its review with `apply.token` null and that reason (1.2.0; before, the
-queue had no bound). The next build waits until the previous worker thread has ended,
+answers `Error: plan builder busy (other plan calls are queued); try again in a minute.` at once, before it
+reads Garmin or the plan database, and builds nothing, and `plan_review_week` answers its review with
+`apply.token` null and that reason, without the Garmin reads of the patch (1.2.0; before, the queue had no
+bound). A call that started while fewer waited and finds the queue full when its build is due gets the same
+answer then. The next build waits until the previous worker thread has ended,
 also when its caller was cancelled or dropped mid-build, so builds never run side by side. The plan database
 is read and written from worker threads too, also by `plan_preview` with `accept_changes` and by
 `plan_review_week`: before 1.2.0 accepting read the plan, its changes, its links and the account check on the
