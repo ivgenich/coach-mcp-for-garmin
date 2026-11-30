@@ -863,6 +863,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     (`race_pace_100yd`) beside `pace_100m`. Metre pools keep per 100 m, and the m/s targets Garmin takes do not
     change. G12 (a 25 yd pool with no threshold, so no paces) changes only in a `pace_100yd: null` on each swim
     and its `content_hash`.
+  - `long_ride_shortened` in a sprint triathlon said "the 20 km bike leg takes about 44 min, so the long ride
+    needs at most 2 x that (89 min)" beside long rides of 100 min (G13), a cap the plan seemed to break. The
+    twice-the-leg bound limits the long ride's floor, not the long ride, which still takes its share of the
+    week. The text now says "the long ride's floor is at most 2 x that (89
+    min), not your longest ride; the long ride then takes its share of the week (100 min)". G13 changes only in
+    that text.
 
 ## [1.1.3] - 2026-11-29
 

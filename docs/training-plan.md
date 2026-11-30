@@ -621,7 +621,11 @@ rest_days` (a list not given says the default it fell back to).
   (`tri_long_ride_of_leg`: a sprint's 20 km leg about 1.5 h, an olympic's 40 km about 3 h; a 70.3's and a
   full's are over their caps, so they keep it); 0.45 of the week and the event's part still hold. A normal week
   whose long ride that holds under the longest recent ride warns `long_ride_shortened` with the weeks and the
-  reason. Until the 1.2.0 live test a sprint or olympic triathlete whose longest recent ride
+  reason; the leg's bound is the floor's, not the long ride's, so the text says so and gives those weeks' long
+  rides when they take more from their share of the week ("the 20 km bike leg takes about 44 min, so the long
+  ride's floor is at most 2 x that (89 min), not your longest ride; the long ride then takes its share of the
+  week (100 min)", G13; before the owner's second live test it said the long ride "needs at most" 89 min
+  beside 100-min long rides). Until the 1.2.0 live test a sprint or olympic triathlete whose longest recent ride
   took most of the week rode that one ride every normal week (four easy rides in a deload) and no quality ride in the whole
   plan (`quality_too_small` every week). A sprint's
   long-swim cap is under the long-swim minimum, so its plan has no long swim.

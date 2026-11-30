@@ -1330,9 +1330,19 @@ def _say_floor_cut(bp: BikePlan) -> None:
     why = set().union(*(bp.floor_cut[d] for d in days))
     parts = []
     if "event" in why and bp.event_s and bp.tri_need_s:
+        # owner's second live test N9: "the long ride needs at most 2 x that (89 min)" beside long rides of 100 min
+        # (G13) read as a cap the plan broke. The bound limits the floor (history_floor), not the long ride, which
+        # still grows from its share of the week: said so, with the long rides of those weeks
+        longs = [pb.ride_seconds(s) for d in days for s in placed[d].sessions if s.role == "long"
+                 and s.sport == pb.SPORT]
+        lo, hi = pb.minutes(min(longs)), pb.minutes(max(longs))
+        need = pb.minutes(bp.tri_need_s)
+        grows = (f"; the long ride then takes its share of the week ({lo} min)" if lo == hi else
+                 f"; the long ride then takes its share of the week ({lo}-{hi} min)")
         parts.append(f"the {round(float(bp.inputs.distance_m or 0.0) / 1000.0, 1):g} km bike leg takes about "
-                     f"{pb.minutes(float(bp.event_s))} min, so the long ride needs at most "
-                     f"{float(MULTI_RULES['tri_long_ride_of_leg']):g} x that ({pb.minutes(bp.tri_need_s)} min)")
+                     f"{pb.minutes(float(bp.event_s))} min, so the long ride's floor is at most "
+                     f"{float(MULTI_RULES['tri_long_ride_of_leg']):g} x that ({need} min), not your longest ride"
+                     + (grows if hi > need else ""))
     if "quality" in why:
         parts.append("the week's quality ride keeps the rest of its ride time")
     if "easy" in why:

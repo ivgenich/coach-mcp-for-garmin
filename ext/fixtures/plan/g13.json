@@ -417,7 +417,7 @@
      "2028-02-07",
      "2028-02-21"
     ],
-    "detail": "10 week(s) plan the long ride under your longest ride of the last 8 weeks (120 min): the 20 km bike leg takes about 44 min, so the long ride needs at most 2 x that (89 min)",
+    "detail": "10 week(s) plan the long ride under your longest ride of the last 8 weeks (120 min): the 20 km bike leg takes about 44 min, so the long ride's floor is at most 2 x that (89 min), not your longest ride; the long ride then takes its share of the week (100 min)",
     "id": "long_ride_shortened"
    },
    {

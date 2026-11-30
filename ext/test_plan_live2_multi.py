@@ -429,5 +429,28 @@ class EveryDayOverTheRatioIsSaid(unittest.TestCase):
             self.assertNotIn("acwr_edited", [x["id"] for x in plan["warnings"]])
 
 
+class FloorBoundIsNotTheLongRidesCap(unittest.TestCase):
+    """N9: long_ride_shortened said "the 20 km bike leg takes about 44 min, so the long ride needs at most 2 x that
+    (89 min)" beside long rides of 100 min (G13). The 2 x leg bound limits the long ride's floor (instead of the
+    longest recent ride), and the long ride still takes its share of the week: the text says that, with the long
+    rides of the weeks it lists."""
+
+    def test_the_text_matches_the_long_rides(self):
+        case = MULTI["G13"]
+        plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+        text = next(w for w in plan["warnings"] if w["id"] == "long_ride_shortened")
+        longs = [s["minutes"] for w in plan["weeks"] for s in w["sessions"]
+                 if s["role"] == "long" and s.get("sport") == "bike" and w["start"] in text["dates"]]
+        self.assertTrue(longs)
+        self.assertNotIn("needs at most", text["detail"])
+        self.assertIn("so the long ride's floor is at most 2 x that (89 min), not your longest ride",
+                      text["detail"])
+        self.assertGreater(min(longs), 89)
+        lo, hi = min(longs), max(longs)
+        self.assertTrue(text["detail"].endswith(
+            f"the long ride then takes its share of the week ({lo} min)" if lo == hi
+            else f"the long ride then takes its share of the week ({lo}-{hi} min)"), text["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()
