@@ -84,6 +84,11 @@ Details a report may depend on:
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
   and other programs) are not affected. `ORIGIN_CHECK=off` turns the check off.
 - **Authorization responses** carry `iss` (RFC 9207), and the server's metadata says so.
+- **HSTS.** With an https `PUBLIC_URL` the sign-in page (`/consent`, its pages and redirects)
+  sends `Strict-Transport-Security: max-age=31536000`, and the Docker HTTPS edge
+  (`config/edge.Caddyfile`) sends it on every answer; no `includeSubDomains`, no `preload`. A
+  loopback http `PUBLIC_URL` gets none. On Railway or behind a Cloudflare Tunnel, HTTPS ends at
+  the host's edge, outside this repository; HSTS on the other paths there is that edge's setting.
 - **Secrets in output.** `scripts/deploy.sh` never prints the owner secret (it says where to read
   it). `scripts/setup.sh` prints a new one only to a terminal; with output to a file or a pipe
   (CI, a provisioning log) it says to read it from `.env` instead.

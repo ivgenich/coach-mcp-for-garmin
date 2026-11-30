@@ -74,7 +74,12 @@ SHA-256 hashes, the secrets of registered clients as issued (a client secret alo
 token). A new owner secret revokes every sign-in (see
 [Rotate the owner secret](maintenance.md#rotate-the-owner-secret)). The sign-in endpoints
 (`/consent`, `/authorize`, `/register`) are rate-limited per caller address, and three
-wrong secrets cancel a sign-in. On Railway, Caddy takes the caller address from
+wrong secrets cancel a sign-in. With an https `PUBLIC_URL`, the sign-in page carries
+`Strict-Transport-Security: max-age=31536000`, and so does every answer of the Docker HTTPS edge
+(choice 2), where HTTPS ends on your own server: a browser that saw it never sends this host a
+plain-http request again, so nobody on its network path can serve it a copy of the page. There is
+no `includeSubDomains` or `preload`, since your host may be a subdomain of a domain you use for
+other things. A local run on `http://127.0.0.1` gets none. On Railway, Caddy takes the caller address from
 `X-Real-IP`, which Railway's edge sets. Behind a Cloudflare Tunnel, it takes
 `CF-Connecting-IP`, which Cloudflare sets on requests from its edge; compose.yaml fixes
 this, and no port is published, so only the tunnel reaches the server. Cloudflare does not

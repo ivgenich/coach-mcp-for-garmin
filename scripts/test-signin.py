@@ -106,6 +106,7 @@ CONSENT_HEADERS = {
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
 }
+CONSENT_HSTS = "max-age=31536000"
 LOOPBACK_REGISTERED = "http://localhost:1/callback"
 LOOPBACK_USED = "http://localhost:54321/callback"
 PROTOCOL_VERSION = "2025-06-18"
@@ -634,6 +635,10 @@ class SignInCheck:
         if "no-store" not in r.header("cache-control").lower():
             problems.append("Cache-Control")
         problems += [name for name, want in CONSENT_HEADERS.items() if r.header(name).strip().lower() != want]
+        # HSTS where the owner secret is typed, on an https server only (a local http run gets none).
+        hsts = r.header("strict-transport-security").strip().lower()
+        if hsts != (CONSENT_HSTS if self.base.startswith("https://") else ""):
+            problems.append("Strict-Transport-Security")
         csp = {d.strip() for d in r.header("content-security-policy").split(";") if d.strip()}
         if csp != CONSENT_CSP:
             extra = sorted(d.split()[0] for d in csp - CONSENT_CSP)

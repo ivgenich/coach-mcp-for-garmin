@@ -22,6 +22,12 @@
 	# to proxied responses.
 	header -Server
 	header -Via
+	# HTTPS ends here: a browser that saw this never sends a plain-http
+	# request to this host again, so nobody on its network path can keep it
+	# on http and serve a copy of the sign-in page. One year; no
+	# includeSubDomains and no preload, since DOMAIN may be a subdomain of a
+	# domain the owner uses for other things.
+	header Strict-Transport-Security "max-age=31536000"
 
 	reverse_proxy app:8080 {
 		# The app takes the caller's address from CF-Connecting-IP

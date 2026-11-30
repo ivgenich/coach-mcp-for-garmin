@@ -26,8 +26,9 @@
 #      HTTPS: health, the OAuth metadata at https://<test name>:<port>, the
 #      sign-in end to end, the caller address (planted CF-Connecting-IP,
 #      X-Real-IP and X-Forwarded-For are replaced), the edge's settings, that
-#      it holds none of the app's secrets, and, with the app stopped, a 502
-#      with no banner and no query string or request header in the edge's log.
+#      it holds none of the app's secrets, its HSTS header, and, with the
+#      app stopped, a 502 with no banner and no query string or request
+#      header in the edge's log.
 #   5. History search and training plans: compose.history.yaml on top of
 #      compose.yaml and the test edge, in a Compose project of its own
 #      (<name>-history), with scripts/tests/compose-history.yaml for the test
@@ -369,6 +370,9 @@ ok=no
 [ "$health" = healthy ] && [ "$code" = 200 ] && ok=yes
 check domain/up "$ok" \
 	"app health $health, GET $HTTPS_BASE/healthz $code over HTTPS verified against Caddy's local root, after ${i}s"
+hcurl -o /dev/null -D "$WORK/hhsts" "$HTTPS_BASE/healthz" || true
+got=$(tr -d '\r' <"$WORK/hhsts" | sed -n 's/^[Ss]trict-[Tt]ransport-[Ss]ecurity: *//p')
+check domain/hsts "$(yes_if test "$got" = "max-age=31536000")" "the edge's Strict-Transport-Security: ${got:-none} (want max-age=31536000)"
 code=$(hcode "$HTTPS_BASE/readyz")
 check domain/readyz "$(yes_if test "$code" = 503)" "GET /readyz $code (want 503: full mode, no Garmin login)"
 hcurl "$HTTPS_BASE/.well-known/oauth-authorization-server" >"$WORK/as.json" || true
