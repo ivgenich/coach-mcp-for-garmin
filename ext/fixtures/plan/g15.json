@@ -49,7 +49,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "2c9938a50908632f9cd29d7f8e0317ef3a3f78cfc1d651743d0c0305ceb3b734",
+  "content_hash": "790a0e69128eb470e6c7c5d057b1823ff3f3ed89c4999244c17a152d5f699e6a",
   "feasibility": {
    "checks": [
     {
@@ -199,14 +199,14 @@
      "hard_or_long": 56,
      "peak": 43.8,
      "peak_long": 21.9,
-     "sessions": 111,
+     "sessions": 110,
      "unit": "km"
     },
     "swim": {
      "hard_or_long": 35,
      "peak": 6200,
      "peak_long": 2800,
-     "sessions": 94,
+     "sessions": 95,
      "unit": "m"
     }
    },
@@ -246,7 +246,7 @@
     "dates": [
      "2028-07-05"
     ],
-    "detail": "week 32: the week is too small for the smallest intervals set (its dose cap 10% of 2300 m, or the swim's 2300 m): a technique swim instead",
+    "detail": "week 32: the week is too small for the smallest intervals set (its dose cap 10% of 2300 m, or the swim's 1150 m): a technique swim instead",
     "id": "swim_quality_downgraded"
    },
    {
@@ -13123,13 +13123,13 @@
       "date": "2028-07-04",
       "hard_or_long": false,
       "key": "20280704-run",
-      "km": 4.2,
-      "minutes": 27,
+      "km": 5.6,
+      "minutes": 36,
       "pace": "6:15-7:09",
       "role": "strides",
       "steps": [
        {
-        "distance_m": 2700,
+        "distance_m": 4100,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -13157,7 +13157,7 @@
         "type": "repeat"
        }
       ],
-      "structure": "2.7 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
+      "structure": "4.1 km easy at 6:15-7:09/km, 6 x (100 m strides at 4:33-4:46/km, 60 s jog)",
       "weekday": "tue"
      },
      {
@@ -13236,9 +13236,9 @@
       "date": "2028-07-05",
       "hard_or_long": false,
       "key": "20280705-swim",
-      "km": 2.3,
-      "m": 2300,
-      "minutes": 59,
+      "km": 1.1,
+      "m": 1100,
+      "minutes": 29,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -13250,7 +13250,7 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 300,
+        "distance_m": 200,
         "type": "warmup"
        },
        {
@@ -13265,7 +13265,7 @@
           "type": "rest"
          }
         ],
-        "times": 8,
+        "times": 6,
         "type": "repeat"
        },
        {
@@ -13279,32 +13279,28 @@
           "type": "rest"
          }
         ],
-        "times": 10,
+        "times": 5,
         "type": "repeat"
        },
        {
-        "distance_m": 400,
-        "type": "interval"
-       },
-       {
-        "distance_m": 200,
+        "distance_m": 100,
         "type": "cooldown"
        }
       ],
-      "structure": "300 m warm-up, 8 x (50 m drill, 15 s rest), 10 x (100 m easy, 15 s rest), 400 m easy, 200 m cool-down",
+      "structure": "200 m warm-up, 6 x (50 m drill, 15 s rest), 5 x (100 m easy, 15 s rest), 100 m cool-down",
       "weekday": "wed"
      },
      {
       "date": "2028-07-06",
       "hard_or_long": false,
       "key": "20280706-run",
-      "km": 4.2,
-      "minutes": 28,
+      "km": 5.6,
+      "minutes": 37,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4200,
+        "distance_m": 5600,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -13313,7 +13309,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.2 km easy at 6:15-7:09/km",
+      "structure": "5.6 km easy at 6:15-7:09/km",
       "weekday": "thu"
      },
      {
@@ -13342,28 +13338,6 @@
      {
       "date": "2028-07-07",
       "hard_or_long": false,
-      "key": "20280707-run",
-      "km": 4.2,
-      "minutes": 28,
-      "pace": "6:15-7:09",
-      "role": "easy",
-      "steps": [
-       {
-        "distance_m": 4200,
-        "pace": "6:15-7:09",
-        "speed_mps": [
-         2.333,
-         2.667
-        ],
-        "type": "interval"
-       }
-      ],
-      "structure": "4.2 km easy at 6:15-7:09/km",
-      "weekday": "fri"
-     },
-     {
-      "date": "2028-07-07",
-      "hard_or_long": false,
       "key": "20280707-bike",
       "km": null,
       "minutes": 45,
@@ -13385,16 +13359,59 @@
       "weekday": "fri"
      },
      {
+      "date": "2028-07-07",
+      "hard_or_long": false,
+      "key": "20280707-swim",
+      "km": 1.1,
+      "m": 1100,
+      "minutes": 26,
+      "pace": null,
+      "pace_100m": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "m"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 200,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 200,
+          "type": "interval"
+         },
+         {
+          "time_s": 15,
+          "type": "rest"
+         }
+        ],
+        "times": 4,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 100,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "200 m warm-up, 4 x (200 m easy, 15 s rest), 100 m cool-down",
+      "weekday": "fri"
+     },
+     {
       "date": "2028-07-08",
       "hard_or_long": false,
       "key": "20280708-run",
-      "km": 4.2,
-      "minutes": 28,
+      "km": 5.6,
+      "minutes": 37,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4200,
+        "distance_m": 5600,
         "pace": "6:15-7:09",
         "speed_mps": [
          2.333,
@@ -13403,7 +13420,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.2 km easy at 6:15-7:09/km",
+      "structure": "5.6 km easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -13429,7 +13446,7 @@
      },
      "swim": {
       "long": null,
-      "planned": 2300,
+      "planned": 2200,
       "target": 2300,
       "unit": "m"
      }

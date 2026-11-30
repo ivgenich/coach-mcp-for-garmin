@@ -5,6 +5,8 @@ each kept as a regression test. Standard library only; fictional numbers.
    b_race_capped "(rule 7)".
 2. An edit naming the race's own key ("20270307-race") was refused as unknown_session, "a session key of this
    plan": the key is one. It is refused as race_session, "the A race and the B races cannot be edited".
+3. A swim race week held one swim on its first open day and nothing for four days before the race, and warned
+   "swims stop at 2000 m" for it: the race week now holds short openers on the days nearest the race.
 """
 
 from __future__ import annotations
@@ -224,6 +226,64 @@ class HeldLongRunIsTheLongest(unittest.TestCase):
         self.assertGreaterEqual(checked, 2)
         self.assertIn("the easy runs of the week stop at the held long run's",
                       " ".join(x["detail"] for x in plan["warnings"] if x["id"] == "b_race_capped"))
+
+
+class SwimRaceWeekOpeners(unittest.TestCase):
+    """Live test A9: a 1.5 km swim race's week held one 2000 m swim on its Tuesday and nothing for four days, and
+    warned "swims stop at 2000 m" for that one swim."""
+
+    def _race_week(self, inputs, snap):
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        w = plan["weeks"][-1]
+        self.assertEqual(w["kind"], "race")
+        swims = [s for s in w["sessions"] if s.get("sport") == "swim" and s["role"] != "race"]
+        mine = [x for x in plan["warnings"] if any(w["start"] <= d <= w["end"] for d in x["dates"])]
+        return swims, mine
+
+    def test_a_small_race_week_holds_two_openers_the_last_one_or_two_days_before_the_race(self):
+        case = SWIM["G12"]   # a 1500 m race, a 2300 m race week
+        race = case["inputs"].race_date
+        swims, mine = self._race_week(case["inputs"], case["snapshot"])
+        self.assertGreaterEqual(len(swims), 2)
+        self.assertIn((race - D.fromisoformat(swims[-1]["date"])).days, (1, 2))
+        for s in swims:
+            self.assertGreaterEqual(s["m"], 700)
+        self.assertNotIn("volume_capped", [x["id"] for x in mine])
+
+    def test_a_race_week_opener_under_the_shortest_swim_is_short_reps(self):
+        case = SWIM["G11"]
+        inputs = dataclasses.replace(case["inputs"], distance_m=1500.0, swim_quality=0)
+        swims, _mine = self._race_week(inputs, case["snapshot"])
+        self.assertEqual(len(swims), 3)
+        race = inputs.race_date
+        self.assertEqual((race - D.fromisoformat(swims[-1]["date"])).days, 1)
+        for s in swims:
+            self.assertLess(s["m"], 1200)
+            self.assertIn("x (100 m easy", s["structure"])
+
+    def test_an_opener_can_be_made_easy_and_the_review_checks_take_it(self):
+        import plan_review as pr
+
+        case = SWIM["G16"] if "G16" in SWIM else MULTI["G16"]
+        plan = pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False))
+        today = case["snapshot"].today
+        self.assertNotIn("swim_session_min", pr.sport_patch_problems(plan, "swim", today))
+        g12 = SWIM["G12"]
+        week = pe.build_plan(g12["inputs"], g12["snapshot"], what_if_runs=False)["weeks"][-1]
+        tech = next(s for s in week["sessions"] if s["role"] == "technique")
+        edited = pe.build_plan(dataclasses.replace(g12["inputs"], overrides=(
+            pe.Override("easy", key=tech["key"]),)), g12["snapshot"], what_if_runs=False)
+        self.assertEqual(len(edited["overrides"]["applied"]), 1, edited["overrides"])
+
+    def test_the_capped_text_says_how_many_swims_the_week_holds(self):
+        found = [x["detail"] for case in (SWIM["G12"], MULTI["G13"], MULTI["G15"])
+                 for x in pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)["warnings"]
+                 if x["id"] == "volume_capped" and "longer than" in x["detail"]]
+        self.assertTrue(found)
+        for text in found:
+            self.assertNotIn("swims stop at", text)
+            self.assertRegex(text, r"the week ends at \d+ of \d+ m \(\d+ swims?\)$")
 
 
 if __name__ == "__main__":

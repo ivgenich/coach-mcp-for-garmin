@@ -540,6 +540,17 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     run beside 10.1 km easy runs, 13 and 6 days before a bike B race): the easy runs were sized from the week's
     target with no regard to the held long run. In such a week the easy runs now stop at the held long run's km
     (warning `b_race_capped`), and what they lose is rule 7's cut, not made up. G1-G16 are unchanged.
+  - A swim race week held one swim on its first open day and nothing for the four days before the race (a
+    1.5 km race: one 2000 m swim on the Tuesday), and `volume_capped` said "swims stop at 2000 m" for that one
+    swim: the week's swims were placed earliest first, each at least the 1200 m shortest swim, so a small race
+    week held one. The race week now places its swims latest first, each at least 800 m (an easy opener of 100s
+    when 200s do not fit), so it holds two or three openers, the last one or two days before the race. The
+    `volume_capped` text gives the week's metres against its target and its swim count ("no swim is longer than
+    1800 m (...), so the week ends at 1800 of 2300 m (1 swim)"). Golden race weeks change: G11 (its intervals
+    swim moves from Tuesday to Thursday), G12 (two openers on Wednesday and Friday for one Monday swim), G13
+    (its one swim moves to the day before the race), G15 (two 1100 m swims for one 2300 m on the Wednesday; the
+    Friday run gives its day to the swim, the week's run km kept over three runs) and G16 (two 800 m openers);
+    the other weeks change only in that text.
 
 ## [1.1.3] - 2026-11-29
 

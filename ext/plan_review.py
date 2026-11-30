@@ -1823,8 +1823,11 @@ def sport_patch_problems(body: Mapping[str, Any], sport: str, today: dt.date) ->
         later = [s for s in own if str(s.get("date")) > today.isoformat()]
         if not later:
             continue
+        # a swim race week's openers are shorter (plan_swim's race_week_session_min_m; live test A9)
+        least = float(plan_swim.SWIM_RULES["race_week_session_min_m"]) - 100.0 \
+            if sport == "swim" and w.get("kind") == "race" else smallest
         for s in later:
-            if s.get("role") in SPORT_EASY[sport] + ("long",) and amount_of(s, sport) < smallest - 1.0:
+            if s.get("role") in SPORT_EASY[sport] + ("long",) and amount_of(s, sport) < least - 1.0:
                 out.setdefault(f"{sport}_session_min", []).append(
                     f"{s.get('date')}: {_fmt_u(amount_of(s, sport), sport)}")
         hard = total = 0.0

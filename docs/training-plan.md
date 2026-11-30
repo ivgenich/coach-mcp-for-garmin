@@ -318,7 +318,8 @@ byte for byte the same).
   that each hold a swim already ("week 1: swims 0 of 2000 m: the blocked date(s) 2026-11-30 take their share
   (1000 m); the 1000 m left is under the shortest swim (1200 m), ..."). Before the 1.2.0 release review such
   weeks said nothing, and the swim `growth_cap` check failed a plan whose weeks never reached the start (no
-  commit token):
+  commit token). The `volume_capped` text gives the week's metres against its target and how many swims it holds
+  ("week 14: no swim is longer than 1800 m (...), so the week ends at 1800 of 2300 m (1 swim)"). The sets:
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|
@@ -345,6 +346,13 @@ byte for byte the same).
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
   start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
   the whole week's metres used to go into one easy swim the day after today, and its load broke the cap.
+- **Race week.** The race week's swims are short openers on the days nearest the race: they go on its open swim
+  days latest first (its interval set too, at least 2 days before the race), each at least 800 m (an easy swim of
+  4-8 x 100 when 4 x 200 does not fit), so a 2300 m race week holds two swims, the last one or two days before
+  the race. Before the 1.2.0 live test the week's swims went earliest first and each was at least 1200 m: a
+  1.5 km race's week held one 2000 m swim on its Tuesday and nothing for four days. The review checks
+  (`swim_session_min`) take the race week's 800 m openers; `cap_km` on one is refused (`min_size`, 1200 m),
+  `rest` and `easy` work.
 - **Threshold pace.** The median of the three fastest paces per 100 m (moving time) of the pool swims of at
   least 800 m in the last 8 weeks, x 0.97, rounded to the second (assumption `swim_threshold_estimated`). With
   fewer than two such swims `swim_threshold` is in `missing` and no session has a pace target (distance,
