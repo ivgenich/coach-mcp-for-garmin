@@ -2339,6 +2339,18 @@ def corrected_goal_s(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any
     return int(math.ceil(max(options) / 60.0) * 60) if options else None
 
 
+def corrected_source(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any], corrected: int) -> str:
+    """What a plan without a goal takes its race pace from (corrected_goal_s), named for the warnings: "Garmin's
+    prediction 3:45:00", or "0.93 x the lactate threshold speed (3:52:00)" when that is slower. 1.2.0 live test:
+    the warnings said "the corrected goal H:MM:SS" when no goal was given (feasibility answers no corrected goal
+    then), in a triathlon's run leg too."""
+    pred = race_prediction(inputs, snap)
+    if pred and int(math.ceil(float(pred) / 60.0) * 60) >= corrected:
+        return f"Garmin's prediction {hms(corrected)}"
+    f = rules["feasibility"][inputs.rules_distance]
+    return f"{f['corrected_of_lt']} x the lactate threshold speed ({hms(corrected)})"
+
+
 def accepted_speed(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[float]:
     """The fastest race pace (m/s) feasibility accepts. With a goal: the fastest goal that fails neither
     goal_vs_threshold nor goal_vs_prediction; without one: the corrected goal's pace. None when unknown."""
@@ -2378,7 +2390,7 @@ def marathon_pace(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
     accept = accepted_speed(inputs, snap, rules)
     corrected = corrected_goal_s(inputs, snap, rules)
     mp = dist / (goal or corrected or 1)
-    what = "goal pace" if goal else f"the corrected goal {hms(corrected or 0)}"
+    what = "goal pace" if goal else corrected_source(inputs, snap, rules, corrected or 0)
     lo, hi = (float(x) for x in by_distance(rules, inputs.rules_distance, "mp_of_lt_sanity"))
     ratio = mp / lt
     if ratio > hi:
@@ -4521,16 +4533,18 @@ def mp_label(inputs: PlanInputs) -> str:
 
 
 # a run that is not the A race (release review RL-3): the "mp" band named by the standalone race whose pace it is
-LEG_PACE_LABELS = (("marathon", "mp"), ("half", "half-marathon pace"), ("10k", "10K pace"), ("5k", "5K pace"))
+LEG_PACE_LABELS = (("marathon", "standalone marathon pace"), ("half", "half-marathon pace"), ("10k", "10K pace"),
+                   ("5k", "5K pace"))
 
 
 def leg_pace_label(inputs: PlanInputs) -> str:
     """How the structure text names the "mp" band of a run planner whose race is not the A race: a triathlon's
     run leg or a supporting sport's runs (plan_multi.RunPlanner). The band is the standalone race's pace at that
     distance (Garmin's prediction, by Riegel for another length), not the pace of the race the plan is for (a
-    70.3's run off the bike is slower than a standalone half), so it is named by that distance: "mp" for a
-    marathon, "half-marathon pace", "10K pace", "5K pace" (within 1%: a 70.3's 21.1 km leg is the half), else
-    "standalone race pace". Before, mp_label called a 70.3's half-marathon band "race pace", about 1 min/km
+    70.3's run off the bike is slower than a standalone half), so it is named by that distance: "standalone
+    marathon pace" (1.2.0 live test: a full's taper said "mp", the race's own marathon pace, at the standalone
+    marathon's band), "half-marathon pace", "10K pace", "5K pace" (within 1%: a 70.3's 21.1 km leg is the half),
+    else "standalone race pace". Before, mp_label called a 70.3's half-marathon band "race pace", about 1 min/km
     faster than the plan's own race_estimate."""
     for name, label in LEG_PACE_LABELS:
         if abs(float(inputs.race_m) - float(DISTANCES[name])) <= 0.01 * float(DISTANCES[name]):

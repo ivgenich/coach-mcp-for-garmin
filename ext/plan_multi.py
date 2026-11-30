@@ -2512,7 +2512,15 @@ class RunPlanner(SportPlanner):
         self.weeks, self.run_ctx = pe._build_core(self.inputs, snap, rules, born, None, layout=layout)
         self.ctx = self.run_ctx
         if layout.inputs.sport != "run":   # a triathlon's run leg, or runs beside another sport's race
-            self.run_ctx.paces.mp_label = pe.leg_pace_label(self.inputs)
+            label = pe.leg_pace_label(self.inputs)
+            self.run_ctx.paces.mp_label = label
+            # 1.2.0 live test: the MP warnings name the sessions by their band, a standalone race's pace, not the
+            # pace of the race the plan is for (a full's taper session read as the triathlon's marathon pace)
+            for x in self.run_ctx.warnings:
+                if x["id"] in ("mp_below_band", "mp_clamped"):
+                    x["detail"] = str(x["detail"]).replace(
+                        "MP sessions", f"{label[0].upper()}{label[1:]} sessions"
+                        + (" (not the triathlon's run pace)" if layout.inputs.sport == "tri" else ""))
 
     def sessions(self) -> List[pe.Session]:
         return [s for w in self.weeks for s in w.sessions if s.sport == "run"]

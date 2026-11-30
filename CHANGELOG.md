@@ -510,6 +510,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     day), like the base weeks it did not count. Such weeks are no longer counted, and the warning says in how
     many of its weeks the swims are too small for a threshold or interval set. G13 (12 -> 10 weeks, all 10 too
     small) and G16 (13 -> 8) change only in that warning.
+- From the owner's live test of the 1.2.0 release candidate (triathlons):
+  - A full's taper session said `5.0 km mp` at the standalone marathon's band (on the owner's account about
+    40 s/km faster than the IM's run in the plan's own race estimate), and `mp_below_band` cited "the corrected
+    goal" although no goal was given. A full's run leg now names the band `standalone
+    marathon pace` (the Garmin workout "Standalone marathon pace"), as the shorter legs name theirs; the MP
+    warnings of a triathlon's run say "Standalone marathon pace sessions (not the triathlon's run pace)"; and
+    every plan without a goal names where the pace comes from ("Garmin's prediction 3:45:00", or "0.93 x the
+    lactate threshold speed (...)"), never a corrected goal. G15 changes only in its taper session's text.
 
 ## [1.1.3] - 2026-11-29
 

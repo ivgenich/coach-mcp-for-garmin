@@ -61,6 +61,7 @@ RACE_PACE_LABEL = "Race pace"
 # a run that is not the A race (a triathlon's run leg, runs beside another sport's race): the band is named by the
 # standalone race whose pace it is (plan_engine.leg_pace_label), and so is the workout (release review RL-3)
 LEG_PACE_WORKOUT_LABELS = (("standalone race pace", "Standalone race pace"),
+                           ("standalone marathon pace", "Standalone marathon pace"),
                            ("half-marathon pace", "Half-marathon pace"), ("10K pace", "10K pace"),
                            ("5K pace", "5K pace"), ("race pace", RACE_PACE_LABEL))
 

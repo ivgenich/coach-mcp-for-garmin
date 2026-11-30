@@ -172,14 +172,16 @@ and the half. A race distance's own values replace the general ones in every rul
 - Outside a marathon plan the `mp` band is named `race pace` in the structure text (`10.0 km race pace at
   4:32-4:40/km`; a half's marathon-pace sessions, role `mp`, run at the half's race pace, and their Garmin workout
   is named "Race pace", not "Marathon pace"); the role and the session keys keep `mp`. A race of the marathon's
-  length keeps `mp`: the marathon, a custom race of 42.195 km (it plans as the marathon does) and a full
-  triathlon's run (1.2.0 app test: a 10K's race step said `mp`). A run that is not the A race (a triathlon's run
+  length keeps `mp`: the marathon and a custom race of 42.195 km (it plans as the marathon does; 1.2.0 app
+  test: a 10K's race step said `mp`). A run that is not the A race (a triathlon's run
   leg, the runs beside a ride or swim race) runs that band at a standalone race's pace, not at the pace of the
   race the plan is for, so it is named by that distance: `half-marathon pace` (a 70.3), `10K pace` (an olympic,
-  or the runs beside another sport's race), `5K pace` (a sprint), `standalone race pace` (custom legs), `mp` (a
-  full); the Garmin workout takes the same name ("Half-marathon pace"). Before the 1.2.0 release review a 70.3's
-  taper session said `race pace` at the standalone half's band, about 1 min/km faster than the run its own
-  `race_estimate` assumes off the bike.
+  or the runs beside another sport's race), `5K pace` (a sprint), `standalone race pace` (custom legs),
+  `standalone marathon pace` (a full); the Garmin workout takes the same name ("Half-marathon pace"), and so do
+  `mp_below_band` and `mp_clamped` ("Standalone marathon pace sessions (not the triathlon's run pace) at
+  ..."). Before the 1.2.0 release review a 70.3's taper session said `race pace` at the standalone half's band,
+  about 1 min/km faster than the run its own `race_estimate` assumes off the bike; until the 1.2.0 live test a
+  full's said `mp`, read as the triathlon's own marathon pace.
 - A 5K or 10K without its own Garmin prediction takes the nearest prediction by Riegel's formula, as a custom
   race does (a half or marathon reads only its own).
 - The load cap's long-run cut stops at the distance's smallest long run (feasibility's longest long run: 8 km
@@ -993,8 +995,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
      raised past the fastest goal feasibility accepts; a goal faster than that keeps its pace and warns
      `goal_beyond_feasible` with the corrected goal. Without a goal: the pace of feasibility's
      `corrected_goal_s` (Garmin's prediction, or the 0.93 x LT time when that is slower), never sped up to
-     the sanity band (`mp_below_band` says so instead). Without a goal or a prediction there are no MP
-     targets (`marathon_pace` missing).
+     the sanity band (`mp_below_band` says so instead). Without a goal the warnings name where that pace
+     comes from ("Garmin's prediction 3:45:00", or "0.93 x the lactate threshold speed (3:52:00)"); until the
+     1.2.0 live test they said "the corrected goal", which a plan without a goal does not answer. Without a
+     goal or a prediction there are no MP targets (`marathon_pace` missing).
 6. Placement: long run first, then Q1 and Q2, so that no two hard-or-long days touch, counting fixed
    calendar sessions, the races and the weeks before and after. When a session does not fit, a fallback
    (Q2 dropped, long run moved, Q1 as strides, long run dropped) warns with its dates (`q1_dropped` instead
