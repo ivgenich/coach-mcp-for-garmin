@@ -502,6 +502,36 @@ def calendar_swims_text(ctx: pe.Context, w: pe.Week) -> str:
     return "; swims on the calendar on " + ", ".join(d.isoformat() for d in days) + " take those days (kept as they are)"
 
 
+# what a week layout's slot holds, in words (layout_long_text): (slot, kind) as plan_tri.WeekLayout.sessions gives it
+_LAYOUT_WORDS = {("run", "long"): "the long run", ("bike", "long"): "the long ride",
+                 ("run", "quality"): "a run quality session", ("bike", "quality"): "a quality ride",
+                 ("bike", "brick_ride"): "the brick ride", ("brick", "brick"): "the brick run"}
+
+
+def layout_long_text(w: pe.Week, ctx: pe.Context) -> str:
+    """long_swim_dropped's reason in a plan of several sports whose week layout gives week w no long-swim day: the
+    layout's (owner's second live test F9: a 5K with swims, the rest days not given, so tue, thu and sat, left the
+    swims Sunday only, which held the long run; the warning blamed a hard swim, a blocked date or a B window, none
+    of which the week had, and nothing said the swims had one day or which argument gives them more)."""
+    i = ctx.inputs
+    swim_wd = sorted(set(i.swim_days) - set(i.rest_days))
+    names = ", ".join(pe.WEEKDAYS[d] for d in swim_wd)
+    layout = getattr(ctx.layout, "layouts", {}).get(w.start)
+    held = [f"{_LAYOUT_WORDS[(slot, kind)]} on {pe.WEEKDAYS[d]}" for d, slot, kind in
+            (layout.sessions() if layout is not None else ()) if d in swim_wd and (slot, kind) in _LAYOUT_WORDS]
+    if len(swim_wd) == 1:
+        rest = ", ".join(pe.WEEKDAYS[d] for d in sorted(set(i.rest_days))) or "none"
+        given = ", ".join(pe.WEEKDAYS[d] for d in sorted(set(i.swim_days)))
+        default = tuple(i.swim_days) == pe.PlanInputs(race_date=i.race_date).swim_days
+        return (f"no day for the long swim: the swims have one day a week ({names}), the swim days ({given}"
+                f"{', the default' if default else ''}) less the rest days ({rest}), and the week layout gives it to "
+                f"{', '.join(held) or 'another session'} (one hard session a day); give swim_days with more days, "
+                f"or other rest_days, for a long swim")
+    return (f"no day for the long swim: the week layout fits it on none of the swim days ({names})"
+            + (f": they hold {', '.join(held)}" if held else "")
+            + " (one hard session a day and the hard-day spacing)")
+
+
 def open_day(ctx: pe.Context, day: dt.date, after: Optional[dt.date] = None) -> bool:
     """A swim day of the plan, blocked or not: a swim day that is not a rest day, the race day, a B race day or a
     day with a fixed swim or with two fixed sessions (at most two sessions a day), after `after` (default today)
@@ -582,15 +612,29 @@ def planned_long_day(w: pe.Week, ctx: pe.Context, hard: Optional[Set[dt.date]] =
 
 def quality_kinds(weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
     """Each week's quality kinds (SWIM_RULES quality_mix, as the run's assign_quality)."""
-    for w, q in zip(weeks, kinds_by_week(weeks, ctx.rules, ctx.inputs.swim_quality)):
+    layout = ctx.layout
+    turns = getattr(layout, "week_quality", None)
+
+    def slots(w: pe.Week) -> int:   # the week layout's quality swims (a plan of one sport: 1)
+        return int(turns.get(w.start, {}).get(SPORT, 1)) if isinstance(turns, Mapping) else 1
+
+    for w, q in zip(weeks, kinds_by_week(weeks, ctx.rules, ctx.inputs.swim_quality, slots)):
         w.quality = q
 
 
-def kinds_by_week(weeks: Sequence[pe.Week], rules: Mapping[str, Any], swim_quality: int) -> List[Tuple[str, ...]]:
+def kinds_by_week(weeks: Sequence[pe.Week], rules: Mapping[str, Any], swim_quality: int,
+                  slots: Optional[Callable[[pe.Week], int]] = None) -> List[Tuple[str, ...]]:
     """quality_kinds' kinds per week, in order, without setting them (plan_multi reads which weeks' quality swim
-    is a technique swim only)."""
+    is a technique swim only).
+
+    One quality swim a week (swim_quality 1, a triathlon's default): a normal build or peak week takes the phase's
+    threshold and interval kinds in turn, as a plan of several sports rotates its one quality run (owner's second
+    live test N6: every build and peak week of a triathlon swam the same threshold set). The turn moves on only in
+    a week whose layout holds a quality swim (`slots`, default 1), so a swim that takes turns with the run week by
+    week still rotates. Base weeks keep technique; deloads, taper and race week their first kind."""
     mix = swim_rules(rules)["quality_mix"]
     seen = {"base": 0, "build": 0, "peak": 0}
+    turn = 0
     out: List[Tuple[str, ...]] = []
     for w in weeks:
         q: Tuple[str, ...] = ()
@@ -598,6 +642,10 @@ def kinds_by_week(weeks: Sequence[pe.Week], rules: Mapping[str, Any], swim_quali
             entries = mix[w.phase]
             q = tuple(entries[seen[w.phase] % len(entries)])
             seen[w.phase] += 1
+            kinds = list(dict.fromkeys(k for group in entries for k in group if k in QUALITY_SWIMS))
+            if swim_quality == 1 and w.phase != "base" and w.kind == "normal" and len(kinds) > 1:
+                q = (kinds[turn % len(kinds)],)
+                turn += int((slots(w) if slots is not None else 1) > 0)
         elif w.kind in ("taper", "race"):
             q = tuple(mix[w.kind][0])
         if w.kind == "deload":
@@ -617,7 +665,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     """Places week w's swims (its SportWeek's target and long target): the long swim on the first of its days that
     is open, outside a B window and not next to another hard swim; the quality swims on open days, earliest first,
     not next to a hard swim and at least last_quality_days_before_race before the race; easy swims on the other
-    days. The week's volume is split evenly over its swims (the long one at its target), each at least
+    days. The week's volume is split evenly over its swims (the long one at its target; an easy swim on a B window
+    day takes its window share, _window_sizes), each at least
     session_min_m (fewer swims in a small week: the easy ones go first) and at most week_cap_m(ctx, long target,
     longest) (the rest is not placed: warning volume_capped when the week ends short of its target). The race week
     places its swims latest first, each at least race_week_session_min_m (short openers, the last one or two days
@@ -660,9 +709,10 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         long_day = free_long_day(w, ctx, hard, carried) if laid_q is None else (
             laid_long if laid_long in days else None)
         if long_day is None and days:
+            why = (layout_long_text(w, ctx) if laid_q is not None and laid_long is None else
+                   "no open swim day for the long swim (next to another hard swim, blocked or in a B window)")
             ctx.warnings.append({"id": "long_swim_dropped", "dates": [w.start.isoformat()],
-                                 "detail": f"week {w.number}: no open swim day for the long swim (next to another "
-                                           f"hard swim, blocked or in a B window)" + calendar_swims_text(ctx, w)})
+                                 "detail": f"week {w.number}: {why}" + calendar_swims_text(ctx, w)})
     plan: Dict[dt.date, str] = {}
     if long_day is not None:
         plan[long_day] = "long"
@@ -676,6 +726,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     quality = list(w.quality)
     for c in carried:   # a rebuild in the week: a kind swum already (up to today) is not planned again
         done = next((q for q in quality if c.role in (q, q[:-len("_short")] if q.endswith("_short") else q)), None)
+        if (done is None and c.sport == SPORT and c.role == "threshold" and "intervals" in quality
+                and "threshold" not in quality):
+            done = "intervals"   # N6: the week's interval turn, swum as the threshold set its dose cap held
         if done is not None:
             quality.remove(done)
     if laid_q is not None:   # the layout's hard swims: the first of the week's hard kinds, as many as it has days
@@ -725,8 +778,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     n_easy = max(0, min(len(rest), n_max - len(extra)))
     for d in rest[:n_easy]:
         plan[d] = "easy"
-    n_other = sum(1 for r in plan.values() if r != "long")
-    each = others / n_other if n_other else 0.0
+    share = window_shares(plan, ctx)
+    size = _window_sizes(share, others, session_min)
+    each = max(size.values(), default=0.0)   # a full day's swim: the quality swims' (never on a window day)
     # Few swim days: no swim longer than the plan's long swim may be (easy_cap_m) nor, in a week with a long swim,
     # than that long swim unless a recent swim was longer (week_cap_m); the rest is not placed, and the quality
     # swims' dose caps are shares of the metres the week can hold instead of its target. What only the week's long
@@ -737,10 +791,14 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
            else week_cap_m(ctx, done_long, longest) if done_long is not None else wide)
     dose_of = float(sw.target)
     capped = each > top + EPS
-    withheld = max(0.0, min(each, wide) - top) * n_other if capped else 0.0
-    if capped:
-        each = top
-        dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + each * n_other)
+    withheld = 0.0
+    windowed: List[str] = []   # the window days' swims held to their share of the capped full day's
+    if capped:   # a window day's swim keeps its share of the capped full day's (never under the shortest swim)
+        held = {d: min(m, max(top * share[d], min(session_min, m))) for d, m in size.items()}
+        withheld = math.fsum(max(0.0, min(m, wide) - held[d]) for d, m in size.items())
+        windowed = [d.isoformat() for d in sorted(held) if held[d] < min(size[d], top) - EPS]
+        each, size = top, held
+        dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + math.fsum(size.values()))
     placed_long = done_long or 0.0
     for d in sorted(plan):
         q = plan[d]
@@ -748,18 +806,23 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         if role == "long":
             s = build_session(d, "long", long_m, ctx)
         else:
-            s = build_session(d, role, each, ctx, cap_m=dose_of * float(sr["dose_caps"].get(role, 0.0)),
+            s = build_session(d, role, size[d], ctx, cap_m=dose_of * float(sr["dose_caps"].get(role, 0.0)),
                               short=q.endswith("_short"), small=race_week)
+            if s is None and q == "intervals" and "threshold" not in plan.values():
+                # N6: a build or peak week whose interval set its dose cap cannot hold (10%) swims the threshold set
+                # (18%) instead of a technique swim, as before the quality swim took the two kinds in turn
+                s = build_session(d, "threshold", size[d], ctx, cap_m=dose_of * float(sr["dose_caps"]["threshold"]))
             if s is None and role in QUALITY_SWIMS:   # too small for the set: technique, else easy
                 hard.discard(d)
-                s = build_session(d, "technique", each, ctx) or build_session(d, "easy", each, ctx, small=race_week)
+                s = (build_session(d, "technique", size[d], ctx)
+                     or build_session(d, "easy", size[d], ctx, small=race_week))
                 ctx.warnings.append({"id": "swim_quality_downgraded", "dates": [d.isoformat()], "detail": (
                     f"week {w.number}: the week is too small for the smallest {role} set (its dose cap "
                     f"{int(float(sr['dose_caps'][role]) * 100)}% of {int(dose_of)} m, or the swim's "
-                    f"{int(each)} m): " + (f"{'an' if s.role == 'easy' else 'a'} {s.role} swim instead"
-                                           if s is not None else "no swim"))})
+                    f"{int(size[d])} m): " + (f"{'an' if s.role == 'easy' else 'a'} {s.role} swim instead"
+                                              if s is not None else "no swim"))})
             elif s is None:
-                s = build_session(d, "easy", each, ctx, small=race_week)
+                s = build_session(d, "easy", size[d], ctx, small=race_week)
         if s is None:
             continue
         if s.role == "long":
@@ -772,10 +835,18 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if capped and got < float(sw.target) - 100.0 * max(1, n_got):   # short of the target beyond the rounding
         why = ("the week's long swim, the long-swim cap or the longest recent swim" if withheld > 0 else
                "the long-swim cap or the longest recent swim")
+        # owner's second live test F3: the metres the week swims, not with the blocked dates' share (`got`, which
+        # the volume chain counts as placed, so a week said it ended at more metres than it swims); that share is
+        # said on its own
+        blocked = sorted(d.isoformat() for d in w.days() if d in ctx.inputs.blocked_dates and d in nominal)
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
                              "detail": f"week {w.number}: no swim is longer than {int(top)} m ({why}), so the "
-                                       f"week ends at {int(round(got))} of {int(round(float(sw.target)))} m "
-                                       f"({n_got} swim{'' if n_got == 1 else 's'})"})
+                                       f"week ends at {int(round(got - lost))} of {int(round(float(sw.target)))} m "
+                                       f"({n_got} swim{'' if n_got == 1 else 's'})"
+                                       + (f"; the blocked date(s) {', '.join(blocked)} take their share "
+                                          f"({int(round(lost))} m)" if lost > EPS and blocked else "")
+                                       + (f"; the easy swim(s) on {', '.join(windowed)}, in a B race's window, "
+                                          f"take their share of a full day's swim" if windowed else "")})
     sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
@@ -783,6 +854,35 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if w.kind == "normal" and got - lost < float(sw.target) - 100.0 * max(1, n_got):
         _say_short_week(w, ctx, lost, slack, len(days), len(plan), got - lost)
     return got + withheld + sw.credit, n_got, placed_long
+
+
+def window_shares(plan: Mapping[dt.date, str], ctx: pe.Context) -> Dict[dt.date, float]:
+    """Each of the week's swims other than the long one (fill_week's `plan`): its share of a full day's swim. Rule
+    7 per day, as the run's easy days: an easy swim on a B window day takes the day's factor (mini-taper 0.6,
+    recovery 0.5), relative to the week's largest (so with every swim on a window day of one factor, each takes
+    a full day's); every other swim 1 (the quality swims never go on a window day). Owner's second live test F5:
+    the metres were split evenly, so the day before a B race got the week's largest easy swim, the long swim three
+    days before the race)."""
+    weight = {d: (ctx.window_factor(d) or 1.0) if r == "easy" else 1.0 for d, r in plan.items() if r != "long"}
+    top = max(weight.values(), default=1.0)
+    return {d: f / top for d, f in weight.items()}
+
+
+def _window_sizes(weight: Mapping[dt.date, float], others: float, session_min: float) -> Dict[dt.date, float]:
+    """The metres of each swim of `weight` (window_shares), `others` in all, by their shares, but never under the
+    shortest swim (session_min: such a window day takes it, the others share the rest by their shares; fill_week
+    plans no more swims than others holds at session_min each). Without window days the split is even."""
+    fixed: Dict[dt.date, float] = {}
+    while True:
+        free = [d for d in weight if d not in fixed]
+        left = others - math.fsum(fixed.values())
+        total = math.fsum(weight[d] for d in free)
+        out = {d: left * weight[d] / total for d in free} if total > 0 else {}
+        low = [d for d in free if out[d] < session_min - EPS and weight[d] < 1.0]
+        if not low:
+            return {**out, **fixed}
+        for d in low:
+            fixed[d] = min(session_min, left / len(free))
 
 
 def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_days: int, n_swims: int,
@@ -1219,7 +1319,35 @@ def setup_of(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any],
             f"swim minutes (and their load) at {pace_text(float(swim_rules(rules)['fallback_speed_mps']))}/100 m, an "
             f"assumed pace: no swim threshold and no recorded swim with a time; give swim_threshold to set it")})
     goal = float(inputs.race_m) / inputs.goal_time_s if inputs.goal_time_s else None
+    corrected = corrected_goal_s(inputs, threshold, rules)
+    if goal is not None and corrected is not None:
+        # owner's second live test F7: a goal the threshold check rejects raced its race step at that goal (a
+        # fictional 1500 m in 0:24:00 on a 2:00/100 m threshold at 1:36/100 m, 25% over the threshold); it now
+        # races at the corrected goal feasibility answers, as a run goal out of reach does (live test A6)
+        warnings.append({"id": "goal_beyond_feasible", "dates": [], "detail": (
+            f"goal pace {pace_text(goal)}/100 m is out of reach (faster than the goal check accepts, "
+            f"{goal_limit(float(inputs.race_m), rules):g} x the threshold speed): the race step uses the corrected "
+            f"goal {pe.hms(corrected)} ({pace_text(float(inputs.race_m) / corrected)}/100 m)")})
+        goal = float(inputs.race_m) / corrected
     return SwimSetup(float(pool), threshold, source, mean, goal)
+
+
+def goal_limit(race_m: float, rules: Mapping[str, Any]) -> float:
+    """The fastest goal speed goal_vs_threshold accepts, as a share of the threshold speed (by the race's length)."""
+    table = swim_rules(rules)["feasibility"]["max_goal_of_threshold"]
+    return next(float(v) for at, v in table if race_m <= float(at) + 1e-6)
+
+
+def corrected_goal_s(inputs: pe.PlanInputs, threshold_mps: Optional[float], rules: Mapping[str, Any]) -> Optional[int]:
+    """The corrected goal (s) for a goal goal_vs_threshold rejects: the race at the fastest speed it accepts, up to
+    the whole minute (1.2.0 live test A11); None for a goal it accepts, no goal or no threshold."""
+    if not inputs.goal_time_s or not threshold_mps:
+        return None
+    race = float(inputs.race_m)
+    limit = goal_limit(race, rules)
+    if round((race / inputs.goal_time_s) / threshold_mps, 3) <= limit:
+        return None
+    return int(math.ceil(race / (limit * threshold_mps) / 60.0) * 60)
 
 
 def long_limit(ctx: pe.Context, start: _Start) -> Callable[[pe.Week, float, float], float]:
@@ -1573,13 +1701,12 @@ def feasibility(inputs: pe.PlanInputs, n_weeks: Optional[int], v0: Optional[floa
     corrected: Optional[int] = None
     if inputs.goal_time_s:
         if setup is not None and setup.threshold_mps:
-            limit = next(float(v) for at, v in f["max_goal_of_threshold"] if race <= float(at) + 1e-6)
+            limit = goal_limit(race, rules)
             ratio = round((race / inputs.goal_time_s) / setup.threshold_mps, 3)
             check("goal_vs_threshold", "fail", ratio > limit, ratio, limit)
-            if ratio > limit:
-                # 1.2.0 live test A11: a goal out of reach gets the fastest goal goal_vs_threshold accepts, up to
-                # the whole minute (as the run's corrected goal)
-                corrected = int(math.ceil(race / (limit * setup.threshold_mps) / 60.0) * 60)
+            # 1.2.0 live test A11: a goal out of reach gets the fastest goal goal_vs_threshold accepts, up to the
+            # whole minute (as the run's corrected goal); the race step races at it (setup_of)
+            corrected = corrected_goal_s(inputs, setup.threshold_mps, rules)
         else:
             missing.append("goal_vs_threshold")
     failed = [c for c in checks if not c["ok"]]

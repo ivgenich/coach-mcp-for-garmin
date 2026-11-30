@@ -3131,7 +3131,11 @@ def _soft_swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, quality: Mapping[
         q = sr[role]
         reps = int(q.get("min_reps", q["reps"][0]))
         rep_u = min(float(x) for x in (q["rep_u"] if isinstance(q["rep_u"], list) else [q["rep_u"]]))
-        return peak * float(sr["dose_caps"][role]) + 1e-6 >= reps * rep_u
+        # owner's second live test N6: an interval set too big for the dose cap is swum as the threshold set
+        # (plan_swim.fill_week; a build or peak week's, not the race week's short set), so a week whose one quality
+        # swim takes the interval turn is hard as one of threshold
+        return peak * float(sr["dose_caps"][role]) + 1e-6 >= reps * rep_u or (
+            kind == "intervals" and hard("threshold"))
 
     return {w.start for w, q in zip(weeks, kinds) if not any(hard(k) for k in q)}
 

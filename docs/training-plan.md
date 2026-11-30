@@ -345,7 +345,10 @@ byte for byte the same).
   (1000 m); the 1000 m left is under the shortest swim (1200 m), ..."). Before the 1.2.0 release review such
   weeks said nothing, and the swim `growth_cap` check failed a plan whose weeks never reached the start (no
   commit token). The `volume_capped` text gives the week's metres against its target and how many swims it holds
-  ("week 14: no swim is longer than 1800 m (...), so the week ends at 1800 of 2300 m (1 swim)"). The sets:
+  ("week 14: no swim is longer than 1800 m (...), so the week ends at 1800 of 2300 m (1 swim)"): the metres
+  placed (`sports.swim.planned`), with a blocked date's share named apart ("...; the blocked date(s) 2028-01-11
+  take their share (1933 m)"). Before the owner's second live test that number counted the blocked share as
+  placed (a fictional week "ended at 5433" of a week that swims 3500 m). The sets:
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|
@@ -362,12 +365,24 @@ byte for byte the same).
 
   Quality kinds: base technique + threshold; build and peak threshold + intervals; taper week a short threshold
   set; race week a short interval set (8 x 50), the last at least 2 days before the race. A deload keeps the
-  first kind, a B week none. Dose caps: threshold work at most 18% and interval work 10% of the week's metres,
-  easy swimming at least 70%. A set that does not fit falls back to technique or easy (warning
+  first kind, a B week none. With one quality swim a week (`swim_quality` 1, a triathlon's default) a normal
+  build or peak week takes threshold and intervals in turn, as a plan of several sports rotates its one quality
+  run; in a plan of several sports the turn moves on only in a week whose layout holds a quality swim (a swim
+  taking turns with the run still alternates its kinds), and base weeks keep technique. An interval turn whose
+  set the dose cap cannot hold (10%: 8 x 50 needs a 4000 m week) swims the threshold set (18%) instead, not a
+  technique swim. Before the owner's second live test every build and peak week of a triathlon swam the same
+  threshold set (G12's interval turn is week 6, G16's weeks 19 and 25). Dose caps: threshold work at most 18%
+  and interval work 10% of the week's metres, easy swimming at least 70%. A set that does not fit falls back to technique or easy (warning
   `swim_quality_downgraded`), and so does a quality swim whose work would leave the week under 70% easy (its
   week's other swim day blocked or taken; the last quality swim first); a long swim or quality swim with no open day is dropped with a warning
   (`long_swim_dropped`, `swim_quality_dropped`; its detail names the week's swim days that hold a swim on the
-  Garmin calendar, which the plan keeps and plans around: a calendar swim's day gets no planned swim). Paces are given per 100 m (`pace_100m`, `/100 m` in the
+  Garmin calendar, which the plan keeps and plans around: a calendar swim's day gets no planned swim). In a
+  plan of several sports whose week layout gives the long swim no day, `long_swim_dropped` gives the layout's
+  reason: with one swim day left after the rest days, "the swims have one day a week (sun), the swim days (tue,
+  thu, sat, sun, the default) less the rest days (tue, thu, sat), and the week layout gives it to the long run on
+  sun (one hard session a day); give swim_days with more days, or other rest_days, for a long swim"; with more,
+  what the layout put on the swim days. Before the owner's second live test it blamed a hard swim, a blocked
+  date or a B window the week did not have. Paces are given per 100 m (`pace_100m`, `/100 m` in the
   structure) in every pool. The rest of this week (week 0) has easy swims only, on its open swim days: each the
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
   start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
@@ -395,7 +410,11 @@ byte for byte the same).
 - **Feasibility.** At least 6 weeks; the start at least the race distance; a peak week of 2.5 x the race and a
   long swim of 0.8 x it; a goal time no faster than 1.03 x the threshold speed at 1500 m (1.00 x at 10 km). A
   goal faster than that gets a corrected goal: the race at that speed, up to the whole minute, as a run's (1.2;
-  before the owner's live test of 1.2.0 an `unrealistic` swim goal came back with `corrected_goal` null).
+  before the owner's live test of 1.2.0 an `unrealistic` swim goal came back with `corrected_goal` null). The
+  race step then races at the corrected goal, not at the goal, and `goal_beyond_feasible` names both ("goal pace
+  1:36/100 m is out of reach (faster than the goal check accepts, 1.03 x the threshold speed): the race step uses
+  the corrected goal 0:30:00 (2:00/100 m)"), as a run goal out of reach does; before the owner's second live
+  test the race step kept the goal's pace with no warning. A goal within reach keeps its pace (+-1.5%).
 - **Invariants.** The run's set in metres: `growth_cap`, `no_makeup`, `deload_cadence`, `deload_depth`,
   `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
@@ -457,7 +476,12 @@ time is the window factors' share of the last normal week; the long ride 5-13 da
 peak long ride so far and the first one after it at most the kind's share (none within 10 days of a full-distance
 triathlon). The bike invariants then include `b_windows` (only in a plan with a B race to plan around, so the
 B-race-free plans' list of checks stays as it was). **In a swim plan** a B race's window holds no long or quality
-swim and no swim on its day, as before.
+swim and no swim on its day, as before, and an easy swim on a window day takes the day's factor of a full day's
+swim, as a run plan's easy days do (mini-taper 0.6, recovery 0.5, relative to the week's other swims; never under
+the shortest swim, 1200 m, the other swims sharing the rest). In a week held at the longest swim (`volume_capped`)
+the window day keeps its share of the capped full day's swim, and the warning names it ("the easy swim(s) on
+2028-02-19, in a B race's window, take their share of a full day's swim"). Before the owner's second live test the
+week's metres were split evenly, so the day before a B race got the week's largest easy swim.
 
 **Overrides in a bike or swim plan** (`ext/plan_sport_overrides.py`). The same kinds as a run plan's, with the
 same promise: an edit only moves a session within its week or reduces one, and an edit that breaks a rule the

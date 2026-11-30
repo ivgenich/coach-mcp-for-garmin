@@ -731,7 +731,7 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     min, under one 45-minute easy ride, so the week has no easy ride"). It applies to every plan with rides (a
     gran fondo whose long ride `max_long_ride_min` holds says it too). The plan's sessions do not change. No
     golden plan changes.
-- From the owner's second live test of the 1.2.0 release candidate:
+- From the owner's second live test:
   - A quality run the 80%-easy rule removed left its day empty: a 10K build week whose long-run Sunday was
     blocked (the long run moved to Saturday, so the easy runs had no day) lost its Thursday intervals too and
     planned about half its target, and `volume_capped` blamed the easy cap (the blocked Sunday's dropped share
@@ -788,6 +788,37 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     ratio passed 1.3 where the cap saw it under. The new warning `acwr_edited` names each such day with both
     ratios ("(1.35; 1.28 as built)"), so every day `days_over` counts is in `acwr.held`, `acwr_unplanned` or
     `acwr_edited`, in run, ride and swim plans.
+  - A swim race whose goal fails the threshold check (`unrealistic`, with a `corrected_goal`) still paced its
+    race step at the goal, alone or in a plan of several sports: a fictional 1500 m in 0:24:00 on a 2:00/100 m
+    threshold raced at 1:35-1:37/100 m, 25% faster than the threshold, with no warning. The race step now uses
+    the corrected goal (here 0:30:00, 1:58-2:02/100 m), and `goal_beyond_feasible` names both paces, as a run
+    goal out of reach does. No golden plan changes.
+  - A swim week held at the longest swim (`volume_capped`, "no swim is longer than ...") with a blocked date
+    said "the week ends at" the metres placed plus the blocked date's share (a fictional week: 5433 of 5800 m,
+    while it swims 3500 m). It now gives the metres placed and names the blocked share apart ("3500 of 5800 m
+    (2 swims); the blocked date(s) 2028-01-11 take their share (1933 m)"). No golden plan changes.
+  - In a plan of several sports whose week layout gave the long swim no day, `long_swim_dropped` gave the swim
+    planner's own reasons ("next to another hard swim, blocked or in a B window") for weeks that had none of
+    them: a 5K with swims and `run_days` mon, wed, fri, sun (no `rest_days`, so tue, thu and sat) left the swims
+    Sunday only, which held the long run, and nothing said why or what to change. It now says the layout's
+    reason: the swims' one day, the swim days (the default, when not given) less the rest days, what the layout
+    gave that day, and to give `swim_days` with more days or other `rest_days`; with more swim days, what the
+    layout put on them. No golden plan changes.
+  - A swim B week split its metres evenly over its easy swims, ignoring the B race's window, so the day before
+    a B race (a mini-taper day) got the week's largest easy swim, the long swim three days before the race. An
+    easy swim on a window day now takes the day's factor of a full day's swim, as a run plan's easy days do
+    (mini-taper 0.6, recovery 0.5, relative to the week's other swims, never under the shortest swim; a fictional
+    3.8 km swimmer's Saturday before a Sunday B race: 1900 m beside a 3200 m Tuesday swim, before 3200 m both).
+    G16's B week (a triathlon B race on a Sunday) changes: Tuesday 1500 m and Thursday 1200 m (a mini-taper day),
+    before 1300 m each; no other week changes for this.
+  - With one quality swim a week (`swim_quality` 1, a triathlon's default) every build and peak week swam the
+    same threshold set, from the first build week to the last peak week; runs and rides rotate their quality.
+    A normal build or peak week's quality swim now takes threshold and intervals in turn (in a plan of several
+    sports the turn moves on only in a week whose layout holds a quality swim; base weeks keep technique), and
+    an interval turn whose set the 10% dose cap cannot hold swims the threshold set instead of a technique swim
+    (a sprint's small swim weeks keep their threshold sets). G12 changes in week 6 (12 x 50 yd intervals for 11
+    x 100 yd threshold) and G16 in weeks 19 and 25 (8 and 9 x 50 m intervals for 7 and 8 x 100 m threshold);
+    their week volumes and the other goldens do not change.
 
 ## [1.1.3] - 2026-11-29
 

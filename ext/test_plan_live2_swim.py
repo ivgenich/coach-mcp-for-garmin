@@ -1,0 +1,212 @@
+"""The owner's second live test of the 1.2.0 release candidate: swim findings (F3, F5, F7, F9, N6). Standard library
+only; the athletes are fictional (synthetic snapshots shaped like the findings, never the owner's numbers)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import unittest
+
+import plan_engine as pe
+import plan_multi as pm
+import plan_swim
+import plan_tri
+from test_plan_swim import G11_WEEKS, swim_snapshot
+
+D = dt.date
+TODAY = D(2027, 11, 24)
+RUN_KM = [40, 42, 38, 44, 40, 43, 41, 42]
+SWIM_M = [5000, 5200, 4800, 5400, 5000, 5200, 5100, 5300]
+
+
+def _plan(inputs, snap):
+    return pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
+
+
+def _swim(race, distance_m, **kw):
+    return pe.PlanInputs(race_date=race, race_distance="custom", distance_m=distance_m, sport="swim", **kw)
+
+
+def _race_step(plan):
+    race = next(s for w in plan["weeks"] for s in w["sessions"] if s["role"] == "race")
+    return race["steps"][0]
+
+
+class SwimGoalOutOfReachRacesAtTheCorrectedGoal(unittest.TestCase):
+    """F7: a swim goal the threshold check rejects (a fictional 1500 m in 0:24:00 on a 2:00/100 m threshold: 1.25
+    x the threshold speed, the check's limit 1.03) was `unrealistic` with corrected_goal 0:30:00, yet its race
+    step was paced at the goal (1:35-1:37/100 m) and no warning said so. The race step now uses the corrected
+    goal, and goal_beyond_feasible names both paces, alone and in a plan of several sports."""
+
+    SNAP = pm.sample_snapshot(TODAY, RUN_KM, [0] * 8, SWIM_M)
+
+    def _check(self, plan):
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(plan["feasibility"]["corrected_goal"], "0:30:00")
+        step = _race_step(plan)
+        self.assertEqual(step["pace_100m"], "1:58-2:02")   # 1500 m in 0:30:00 is 2:00/100 m, +-1.5%
+        text = next(w["detail"] for w in plan["warnings"] if w["id"] == "goal_beyond_feasible")
+        self.assertIn("goal pace 1:36/100 m is out of reach", text)
+        self.assertIn("the corrected goal 0:30:00 (2:00/100 m)", text)
+
+    def test_a_swim_race(self):
+        self._check(_plan(_swim(D(2028, 3, 5), 1500.0, goal_time_s=24 * 60, swim_threshold_s=120.0), self.SNAP))
+
+    def test_a_swim_race_with_runs(self):
+        inputs = _swim(D(2028, 3, 5), 1500.0, goal_time_s=24 * 60, swim_threshold_s=120.0,
+                       plan_sports=("swim", "run"), run_days=(1, 3, 6), swim_quality=1)
+        self._check(_plan(inputs, self.SNAP))
+
+    def test_a_goal_within_reach_keeps_its_pace(self):
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, goal_time_s=30 * 60, swim_threshold_s=120.0), self.SNAP)
+        self.assertNotIn("goal_beyond_feasible", [w["id"] for w in plan["warnings"]])
+        self.assertEqual(_race_step(plan)["pace_100m"], "1:58-2:02")
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, goal_time_s=29 * 60 + 30, swim_threshold_s=120.0), self.SNAP)
+        self.assertNotIn("goal_beyond_feasible", [w["id"] for w in plan["warnings"]])   # 1.017 x: within 1.03
+        self.assertIsNone(plan["feasibility"]["corrected_goal"])
+
+
+class CappedWeekSaysTheMetresItSwims(unittest.TestCase):
+    """F3: a swim week held at the longest swim (volume_capped) with a blocked date printed the metres placed
+    plus the blocked date's share as what "the week ends at" (5433 of 5800 m of a week that swims 3500 m). It now
+    prints the metres placed (sports.swim.planned) and names the blocked share on its own."""
+
+    def test_the_blocked_share_is_said_apart(self):
+        blocked = D(2028, 1, 11)   # week 7's Tuesday
+        snap = swim_snapshot(TODAY, [(1900, 1900, 1900)] * 8)
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=(1, 3, 5), long_swim_day=5, blocked_dates=(blocked,)),
+                     snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = next(w for w in plan["weeks"] if w["start"] <= blocked.isoformat() <= w["end"])
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                    and x["dates"] == [week["start"]])
+        planned, target = week["sports"]["swim"]["planned"], week["sports"]["swim"]["target"]
+        self.assertLess(planned, target - 1900)
+        self.assertIn(f"so the week ends at {planned} of {target} m (2 swims); the blocked date(s) "
+                      f"{blocked.isoformat()} take their share (1933 m)", text)
+
+
+class LongSwimDroppedSaysTheLayoutsReason(unittest.TestCase):
+    """F9: a 5K with swims, run_days mon, wed, fri, sun and no swim_days or rest_days: the rest days not given
+    are tue, thu and sat, so the swims have Sunday only, which holds the long run. long_swim_dropped said "no open
+    swim day for the long swim (next to another hard swim, blocked or in a B window)", none of which the week had,
+    and nothing said the swims had one day or which argument gives them more."""
+
+    SNAP = pm.sample_snapshot(TODAY, RUN_KM, [0] * 8, [3600] * 8)
+
+    def test_one_swim_day_holding_the_long_run(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="5k", plan_sports=("run", "swim"),
+                               run_days=(0, 2, 4, 6), rest_days=(1, 3, 5), quality_per_week=1)
+        plan = _plan(inputs, self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        texts = [x["detail"] for x in plan["warnings"] if x["id"] == "long_swim_dropped"]
+        self.assertTrue(texts)
+        for text in texts:
+            self.assertNotIn("blocked or in a B window", text)
+            self.assertIn("the swims have one day a week (sun), the swim days (tue, thu, sat, sun, the default) "
+                          "less the rest days (tue, thu, sat), and the week layout gives it to the long run on sun",
+                          text)
+            self.assertIn("give swim_days with more days, or other rest_days, for a long swim", text)
+
+    def test_more_swim_days_name_what_the_layout_put_there(self):
+        class Layout:   # a week layout that put the long run on Sunday and a run quality session on Wednesday
+            layouts = {D(2028, 1, 3): plan_tri.WeekLayout({"run": 6}, {"run": (2,)}, None)}
+
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="5k", plan_sports=("run", "swim"),
+                               swim_days=(2, 6), rest_days=(1,))
+        ctx = pe.Context(inputs, self.SNAP, pe.RULES, pe.Paces(None, None, pe.RULES), pe.Meters(0.0), pe.Meters(0.0),
+                         [], {}, [], [])
+        ctx.layout = Layout()
+        text = plan_swim.layout_long_text(pe.Week(6, D(2028, 1, 3), "build", "normal"), ctx)
+        self.assertEqual(text, "no day for the long swim: the week layout fits it on none of the swim days (wed, "
+                               "sun): they hold a run quality session on wed, the long run on sun (one hard session "
+                               "a day and the hard-day spacing)")
+
+
+class BRaceWindowDaysSwimLess(unittest.TestCase):
+    """F5: a swim plan with a swim B race on a Sunday split its B week's metres evenly over its easy swims, so the
+    Saturday before the race (a mini-taper day) got the week's largest easy swim, as large as the Tuesday's. The
+    easy swims on B window days now take the day's factor of a full day's swim (mini-taper 0.6, recovery 0.5),
+    as the run planner's easy days do."""
+
+    def test_the_day_before_a_b_race_is_the_smaller_easy_swim(self):
+        b_day = D(2028, 2, 20)
+        snap = swim_snapshot(TODAY, G11_WEEKS)
+        plan = _plan(_swim(D(2028, 3, 19), 3800.0, b_races=(pe.BRace(b_day, "swim"),)), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        swims = {s["date"]: s for w in plan["weeks"] for s in w["sessions"] if s.get("sport") == "swim"}
+        before, tuesday = swims["2028-02-19"], swims["2028-02-15"]
+        self.assertEqual((before["role"], tuesday["role"]), ("easy", "easy"))
+        self.assertLessEqual(before["m"], 0.6 * tuesday["m"] + 100)   # at most its share, in whole 100 m
+        after, thursday = swims["2028-02-22"], swims["2028-02-24"]   # a recovery day against a normal one
+        self.assertLessEqual(after["m"], 0.5 * thursday["m"] + 100)
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and "week 12" in x["detail"])
+        self.assertIn("the easy swim(s) on 2028-02-19, in a B race's window, take their share", text)
+
+    def test_window_shares_are_relative(self):
+        ctx = _plan_ctx(_swim(D(2028, 3, 19), 3800.0, b_races=(pe.BRace(D(2028, 2, 20), "swim"),)))
+        mini, tue, rec = D(2028, 2, 19), D(2028, 2, 15), D(2028, 2, 21)
+        self.assertEqual(plan_swim.window_shares({tue: "easy", mini: "easy", D(2028, 2, 13): "long"}, ctx),
+                         {tue: 1.0, mini: 0.6})
+        self.assertEqual(plan_swim.window_shares({mini: "easy", rec: "easy"}, ctx), {mini: 1.0, rec: 0.5 / 0.6})
+        sizes = plan_swim._window_sizes({tue: 1.0, mini: 0.6}, 2700.0, 1200.0)   # 1012 m under the shortest
+        self.assertEqual(sizes, {tue: 1500.0, mini: 1200.0})
+
+
+class OneQualitySwimRotates(unittest.TestCase):
+    """N6: with one quality swim a week (a triathlon's default swim_quality 1) every build and peak week swam the
+    same threshold set; the kind never changed. A normal build or peak week's quality swim now takes threshold and
+    intervals in turn (the turn moves on only in a week whose layout holds a quality swim), as a plan of several
+    sports rotates its one quality run; base weeks keep technique."""
+
+    SNAP = pm.sample_snapshot(TODAY, RUN_KM, [4, 4.5, 4, 5, 4, 4.5, 4, 4.5], SWIM_M)
+
+    def _kinds(self, plan):
+        return [s["role"] for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")
+                for s in w["sessions"] if s.get("sport") == "swim" and s["role"] in plan_swim.QUALITY_SWIMS]
+
+    def test_triathlons_take_threshold_and_intervals_in_turn(self):
+        for preset, race in (("olympic", D(2028, 5, 14)), ("70.3", D(2028, 6, 4)), ("full", D(2028, 7, 30))):
+            with self.subTest(preset=preset):
+                plan = _plan(pe.PlanInputs(race_date=race, sport="tri", race_distance=preset, tri_preset=preset),
+                             self.SNAP)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                kinds = self._kinds(plan)
+                self.assertGreaterEqual(len(kinds), 4, kinds)
+                self.assertEqual(kinds, [("threshold", "intervals")[k % 2] for k in range(len(kinds))])
+
+    def test_a_swim_plan_with_one_quality_swim(self):
+        plan = _plan(_swim(D(2028, 3, 19), 3800.0, swim_quality=1), swim_snapshot(TODAY, G11_WEEKS))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        kinds = self._kinds(plan)
+        self.assertEqual(kinds, [("threshold", "intervals")[k % 2] for k in range(len(kinds))])
+        self.assertGreaterEqual(kinds.count("intervals"), 2)
+
+    def test_the_turn_waits_for_a_week_with_a_quality_swim_and_base_keeps_technique(self):
+        weeks = [pe.Week(n, D(2028, 1, 3) + dt.timedelta(days=7 * n), phase, kind) for n, (phase, kind) in
+                 enumerate([("base", "normal"), ("build", "normal"), ("build", "normal"), ("build", "deload"),
+                            ("build", "normal"), ("peak", "normal")])]
+        no_slot = weeks[2].start
+        kinds = plan_swim.kinds_by_week(weeks, pe.RULES, 1, lambda w: 0 if w.start == no_slot else 1)
+        self.assertEqual(kinds, [("technique",), ("threshold",), ("intervals",), ("threshold",), ("intervals",),
+                                 ("threshold",)])
+        self.assertEqual(plan_swim.kinds_by_week(weeks, pe.RULES, 2)[1:3],
+                         [("threshold", "intervals"), ("threshold", "intervals")])   # two a week: unchanged
+
+    def test_an_interval_turn_the_dose_cap_cannot_hold_swims_the_threshold_set(self):
+        # a sprint's small swim weeks: 10% of the week holds no 8 x 50 interval set, 18% holds the threshold set
+        snap = pm.sample_snapshot(TODAY, RUN_KM, [4, 4.5, 4, 5, 4, 4.5, 4, 4.5], [3600] * 8)
+        plan = _plan(pe.PlanInputs(race_date=D(2028, 3, 12), sport="tri", race_distance="sprint",
+                                   tri_preset="sprint"), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        kinds = self._kinds(plan)
+        self.assertTrue(kinds)
+        self.assertEqual(set(kinds), {"threshold"})
+
+
+def _plan_ctx(inputs):
+    snap = swim_snapshot(TODAY, G11_WEEKS)
+    return pe.build_plan(inputs, snap, what_if_runs=False)["_check"]["ctx"]
+
+
+if __name__ == "__main__":
+    unittest.main()
