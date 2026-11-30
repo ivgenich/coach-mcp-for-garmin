@@ -35,7 +35,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "f3677f12a1dd42b9ce390d1ccfa2c846f4cc8054a0a47ee2b3ab415faaaa6788",
+  "content_hash": "993be36f0aed3eb04515df997d482add35b9e69ab91c6b2b1f68bebfc65bc20f",
   "feasibility": {
    "checks": [
     {
@@ -522,9 +522,9 @@
    {
     "end": "2027-12-26",
     "kind": "deload",
-    "long_km": 7.5,
+    "long_km": 6.2,
     "phase": "base",
-    "planned_km": 12.5,
+    "planned_km": 15.2,
     "sessions": [
      {
       "date": "2027-12-21",
@@ -567,16 +567,38 @@
       "weekday": "tue"
      },
      {
+      "date": "2027-12-23",
+      "hard_or_long": false,
+      "key": "20271223-run",
+      "km": 4.0,
+      "minutes": 29,
+      "pace": "6:52-7:33",
+      "role": "easy",
+      "steps": [
+       {
+        "distance_m": 4000,
+        "pace": "6:52-7:33",
+        "speed_mps": [
+         2.209,
+         2.425
+        ],
+        "type": "interval"
+       }
+      ],
+      "structure": "4.0 km easy at 6:52-7:33/km",
+      "weekday": "thu"
+     },
+     {
       "date": "2027-12-26",
       "hard_or_long": true,
       "key": "20271226-run",
-      "km": 7.5,
-      "minutes": 53,
+      "km": 6.2,
+      "minutes": 44,
       "pace": "6:43-7:33",
       "role": "long",
       "steps": [
        {
-        "distance_m": 7500,
+        "distance_m": 6200,
         "pace": "6:43-7:33",
         "speed_mps": [
          2.209,
@@ -585,7 +607,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.5 km long at 6:43-7:33/km",
+      "structure": "6.2 km long at 6:43-7:33/km",
       "weekday": "sun"
      }
     ],

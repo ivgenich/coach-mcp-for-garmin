@@ -279,6 +279,9 @@ RULES: Dict[str, Any] = {
 # A jog speed for distance estimates of timed recoveries when the LT speed is unknown.
 FALLBACK_JOG_MPS = MetersPerSecond(2.5)
 EPS_M = 1.0   # rounding slack for the invariants, in metres
+# a long run yields (shorter, else none) to one easy run when the week's other km are under one and over this share of
+# the week (fill_week; plan_multi's cut_long_yield_share for the rides)
+LONG_YIELD_SHARE = 0.10
 
 
 class PlanError(ValueError):
@@ -2100,6 +2103,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         _cap_week(w, w.target, ctx, frozen=fixed, keep_long=True)
     _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed, held_long=held_long)
     _easy_run_on_spare_day(w, ctx, Meters(min(easy_max, held_long)) if held_long is not None else easy_max)
+    if held_long is None and b_rest == 0 and past_m == 0:
+        _long_run_yields(w, ctx, easy_max)
     if b_rest > 0:
         # rule 7 took that long run whole: what of it no easy run took is its cut too, not a shortfall (the
         # weeks after it do not grow from a week a B race emptied)
@@ -2134,6 +2139,50 @@ def _easy_run_on_spare_day(w: Week, ctx: Context, easy_max: float) -> None:
     hard = {s.date for s in w.sessions if s.hard_or_long} | {d for d in w.days() if ctx.event_hard(d)}
     day = sorted(free, key=lambda d: (not _adjacent_ok(d, hard), d))[0]
     w.sessions.append(make_session(session_key(day), day, "easy", left, ctx.paces, r))
+    w.sessions.sort(key=lambda s: (s.date, s.key))
+
+
+def _long_run_yields(w: Week, ctx: Context, easy_max: float) -> None:
+    """A normal or deload week whose long run leaves the rest of its target under one easy run (and over
+    LONG_YIELD_SHARE of the week: a week a few hundred metres short keeps its long run, as the rides do) with a
+    free run day, once every other fill had its turn (rule 4's easy runs, the 80%-easy check): the long run is
+    shorter by what one easy run of the minimum needs, else none, and an easy run takes the free day
+    (long_run_dropped says so). Before this a half's deload on three run days ended 22% under its target with no
+    word, and a run beside other sports with a 7 km week had a 4 km long run and nothing else, so it planned 4 of
+    7 km and, each week growing from what was planned, fell to a third of its volume. Not in a week with a
+    blocked date or a calendar session (their km are dropped, not moved), nor on a B window's day."""
+    r = ctx.rules
+    long_run = next((s for s in w.sessions if s.role == "long"), None)
+    easy_min = float(r["easy_min_km"]) * 1000.0
+    left = float(w.target) - w.b_cut - _planned(w)
+    if long_run is None or w.kind not in ("normal", "deload") or calendar_week(w, ctx) \
+            or not LONG_YIELD_SHARE * float(w.target) < left < easy_min - EPS_M:
+        return
+    used = {s.date for s in w.sessions}
+    free = [d for d in w.days() if ctx.runnable(d) and d not in used and ctx.window_factor(d) is None]
+    if not free:
+        return
+    cut = _floor_m(float(long_run.distance) - (easy_min - left))
+    w.sessions.remove(long_run)
+    if cut >= easy_min - EPS_M:
+        w.sessions.append(make_session(long_run.key, long_run.date, "long", cut, ctx.paces, r))
+        run_m = _floor_m(min(float(w.target) - w.b_cut - _planned(w), easy_max))
+    else:
+        ctx.warnings.append({"id": "long_run_dropped", "dates": [w.start.isoformat()], "detail": (
+            f"week {w.number}: the long run ({km(long_run.distance)} km) leaves {km(max(0.0, left))} km of the "
+            f"week's {km(w.target)} km, under one {km(easy_min)} km easy run, and shorter by that it would be "
+            f"under the easy minimum: easy runs instead")})
+        free.append(long_run.date)
+        run_m = _floor_m(min(float(w.target) - w.b_cut - _planned(w), easy_max))
+    hard = {s.date for s in w.sessions if s.hard_or_long} | {d for d in w.days() if ctx.event_hard(d)}
+    ranked = sorted(free, key=lambda d: (not _adjacent_ok(d, hard), d))
+    if cut < easy_min - EPS_M and run_m >= 2 * easy_min and len(ranked) > 1:
+        each = _floor_m((float(w.target) - w.b_cut - _planned(w)) / 2.0)
+        for day in ranked[:2]:
+            w.sessions.append(make_session(session_key(day), day, "easy", Meters(min(each, easy_max)), ctx.paces, r))
+    elif run_m >= easy_min - EPS_M:
+        day = ranked[0]
+        w.sessions.append(make_session(session_key(day), day, "easy", run_m, ctx.paces, r))
     w.sessions.sort(key=lambda s: (s.date, s.key))
 
 

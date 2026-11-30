@@ -187,6 +187,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A long run that left the week's other km under one easy run, with a run day free, planned the long run and
+  nothing on that day, and said nothing: a half's deload on three run days ended 22% under its target, and a
+  run beside other sports with a 7 km week planned a 4 km long run and nothing else, so each week, growing from
+  what was planned, fell (the 5.1 fix below gave such a run its long day). Once the week's other fills had
+  their turn, such a long run is now shorter by what one easy run needs and an easy run takes the free day,
+  else the week has easy runs instead (`long_run_dropped`); a leftover within a tenth of the week keeps the long
+  run, as the rides do. Goldens: G2 (week 4, the deload: a 6.2 km long run and a 4.0 km easy run, for a 7.5 km
+  long run; 15.2 of 15.2 km, for 12.5) changes. A repro test of a small 5K week moves from 12 to 10 km a week:
+  at 12 its deload planned 5.8 of 9.8 km this way and the weeks after grew from that.
 - A deload whose long session the deload factor took under the sport's minimum planned none and said
   nothing (owner's Claude-app test, 5.6): a 10K with swims had no long swim in weeks 4, 8 and 12 (its 1600 m
   long swims x 0.75 are under 1500 m), while a 70.3 kept one; a 70.3's deloads had no long ride (the leftover

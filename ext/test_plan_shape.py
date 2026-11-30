@@ -81,9 +81,11 @@ class DeloadLongSession(unittest.TestCase):
         self.assertNotIn("long_said", failed(plan))
         deloads = weeks_of(plan, "deload")
         self.assertTrue(deloads)
+        self.assertTrue(warned(plan, "long_run_dropped", deloads[0]))
         for w in deloads:
             with self.subTest(week=w["week"]):
-                self.assertTrue(warned(plan, "long_run_dropped", w))
+                self.assertTrue(any(s["role"] == "long" for s in w["sessions"])
+                                or warned(plan, "long_run_dropped", w))
 
 
 class LongSaid(unittest.TestCase):
@@ -124,6 +126,35 @@ class LongSaid(unittest.TestCase):
             with self.subTest(plan=name):
                 self.assertIn("long_said", plan["invariants"]["checked"])
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+
+class LongRunYields(unittest.TestCase):
+    """A long run that left the week's other km under one easy run, with a run day free, planned the long run and
+    nothing on that day: a half's deload on three run days ended 22% under its target with no word, and a run
+    beside other sports with a 7 km week planned a 4 km long run and nothing else, so each week, growing from
+    what was planned, fell. The long run is now shorter by what one easy run needs, else easy runs instead
+    (long_run_dropped); a leftover within a tenth of the week keeps the long run, as the rides do."""
+
+    def _plan(self):
+        snap = pm.sample_snapshot(TODAY, [16, 18, 17, 19, 18, 17, 19, 18], [0] * 8, [0] * 8)
+        return build(pe.PlanInputs(race_date=D(2028, 3, 19), race_distance="half", run_days=(1, 3, 6),
+                                   rest_days=(0, 2, 4, 5), quality_per_week=1), snap)
+
+    def test_a_deload_long_run_leaves_room_for_an_easy_run(self):
+        plan = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = weeks_of(plan, "deload")[0]
+        self.assertGreaterEqual(week["planned_km"], week["target_km"] - 0.5)
+        self.assertEqual(sorted(s["role"] for s in week["sessions"]), ["easy", "long", "threshold"])
+
+    def test_a_long_run_that_cannot_yield_enough_goes_and_says_so(self):
+        snap = pm.sample_snapshot(TODAY, [7, 8, 7, 8, 7, 8, 7, 8], [0] * 8, [0] * 8)
+        plan = build(pe.PlanInputs(race_date=D(2028, 3, 19), race_distance="half", run_days=(1, 3, 6),
+                                   rest_days=(0, 2, 4, 5), quality_per_week=1), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        texts = [x["detail"] for x in plan["warnings"] if x["id"] == "long_run_dropped" and "leaves" in x["detail"]]
+        self.assertTrue(texts)
+        self.assertIn("under one 4.0 km easy run, and shorter by that it would be under the easy minimum", texts[0])
 
 
 if __name__ == "__main__":   # pragma: no cover
