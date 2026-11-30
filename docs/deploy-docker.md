@@ -518,9 +518,10 @@ edge, using Caddy's own test certificate authority for a test name instead of Le
 checks over HTTPS: health, the sign-in end to end, that the edge replaces a `CF-Connecting-IP`,
 `X-Real-IP` or `X-Forwarded-For` the caller sent with the address it saw, and that the edge holds
 none of the server's settings or secrets. Its Caddyfile is mode 600 and not root's, as a clone under
-`umask 077` leaves it, so the edge comes up only through the `edge-config` copy. Last, in a Compose
-project of its own, it starts `compose.history.yaml` in `full` mode with `PLAN_TOOLS=on` (as setup.sh
-writes it) and checks: the build with the history packages, the sign-in with the history and plan tools in the tool list, that
+`umask 077` leaves it, so the edge comes up only through the `edge-config` copy; port 80's redirect to
+https carries no `Server` banner. Last, in a Compose project of its own, it starts
+`compose.history.yaml` in `full` mode with `PLAN_TOOLS=on` (as setup.sh writes it) and checks: the
+build with the history packages, the sign-in with the history and plan tools in the tool list, that
 the database is healthy, publishes no port and shares no network with the edge, that the worker
 starts and connects to the database, that the scheduler runs at start and once more on demand and
 puts jobs in the queue, the database tables, that

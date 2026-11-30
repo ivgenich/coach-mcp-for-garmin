@@ -428,6 +428,13 @@ check domain/edge-config "$(yes_if test "$got" = "$want")" "edge-config: state, 
 src=$("$PY" -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$WORK/edge.Caddyfile")
 copy=$(dd exec -T edge stat -c '%a %u' /etc/caddy-edge/Caddyfile 2>/dev/null || echo none)
 check domain/edge-config-copy "$(yes_if test "$src|$copy" = "600|444 0")" "the test Caddyfile's mode $src, the edge's copy: $copy (want 600 and 444 0, root's)"
+# N-7: port 80 (not published by the test) answers the http->https redirect with no banner.
+dd exec -T edge wget -S -T 5 -O /dev/null --header "Host: $DOMAIN_HOST" "http://127.0.0.1/ci-port80?x=1" >"$WORK/h80" 2>&1 || true
+status=$(tr -d '\r' <"$WORK/h80" | sed -n 's/^ *HTTP\/1\.1 \([0-9]*\).*/\1/p' | head -n 1)
+loc=$(tr -d '\r' <"$WORK/h80" | sed -n 's/^ *[Ll]ocation: *//p' | head -n 1)
+banners=$(grep -ciE '^ *(server|via):' "$WORK/h80" || true)
+want="308|https://$DOMAIN_HOST/ci-port80?x=1|0"
+check domain/edge-http-redirect "$(yes_if test "$status|$loc|$banners" = "$want")" "port 80: ${status:-none} to ${loc:-none} with $banners banner header(s) (want $want)"
 # shellcheck disable=SC2016 # a Go template, not a shell expansion
 port=$(einspect '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}}->{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' | sed 's/ *$//')
 check domain/edge-port "$(yes_if test "$port" = "443/tcp->127.0.0.1:$PORT")" "the edge publishes $port (the test maps only 443, on 127.0.0.1)"

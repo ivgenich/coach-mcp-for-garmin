@@ -888,6 +888,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   read-only file system, no-new-privileges, every capability dropped but `DAC_OVERRIDE`) now copies it
   into the `edge-config` volume with mode 444 on each `docker compose up`, and the edge reads that copy;
   `scripts/ci-compose.sh` runs the edge with a mode-600 Caddyfile of the test user's.
+- The Docker HTTPS edge's automatic redirect from port 80 to https answered with `Server: Caddy`: the
+  site's `header -Server` does not reach it. `config/edge.Caddyfile` now has explicit port-80 sites (the
+  domain, and a catch-all for any other name) that answer the same `308` to https without the banner;
+  Caddy still answers Let's Encrypt's HTTP challenge there before any route.
 - The upstream garmin_mcp archive is pinned by its SHA-256 too (`ARG GARMIN_MCP_SHA256`, a `#sha256=` fragment
   pip checks), not only by the commit in its URL: it was the one unhashed download of the build, and the code
   with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the

@@ -54,3 +54,19 @@
 		respond "" {err.status_code}
 	}
 }
+
+# Port 80. Caddy's automatic http->https redirect answers with "Server: Caddy",
+# and the header -Server above does not reach it. These two sites take its
+# place (Caddy adds no redirect of its own for a name served over http): the
+# same 308 to https, for DOMAIN and for any other name, with no banner. ACME
+# HTTP challenges are still answered here: Caddy handles them before any
+# route of a site.
+http://{$DOMAIN} {
+	header -Server
+	redir https://{host}{uri} 308
+}
+
+http:// {
+	header -Server
+	redir https://{host}{uri} 308
+}

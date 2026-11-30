@@ -310,6 +310,12 @@ class EdgeCaddyfile(unittest.TestCase):
         self.assertIn("header -Via", before_proxy)
         self.assertFalse([line for line in self.lines if line == "log" or line.startswith("log ")])
 
+    def test_port_80_has_no_banner(self):
+        # N-7: Caddy's automatic http->https redirect sends "Server: Caddy" and the site's header -Server does not
+        # reach it. An http site for DOMAIN and a catch-all one redirect the same way, without the banner.
+        for opener in ("http://{$DOMAIN}", "http://"):
+            self.assertEqual(caddy_block(self.lines, opener), ["header -Server", "redir https://{host}{uri} 308"])
+
     def test_hsts_where_https_ends(self):
         # HTTPS ends at this edge: HSTS for a year, without includeSubDomains or preload (DOMAIN may be a
         # subdomain of a domain the owner uses for other things).
@@ -336,8 +342,18 @@ class EdgeCaddyfile(unittest.TestCase):
             self.assertNotIn("not formatted", result.stderr)
             config = json.loads(result.stdout)
             self.assertTrue(config["admin"]["disabled"])
-            (server,) = config["apps"]["http"]["servers"].values()
-            self.assertEqual(server["listen"], [":443"])
+            servers = {tuple(s["listen"]): s for s in config["apps"]["http"]["servers"].values()}
+            self.assertEqual(sorted(servers), [(":443",), (":80",)])
+            server, plain = servers[(":443",)], servers[(":80",)]
+            # Port 80 (N-7): DOMAIN's own http site, then the catch-all, both a 308 to https without a banner;
+            # Caddy adds no redirect of its own for a name served over http.
+            self.assertEqual([r.get("match") for r in plain["routes"]], [[{"host": ["coach.example.com"]}], None])
+            for route in plain["routes"]:
+                (redirect,) = handlers(route, "static_response")
+                self.assertEqual((redirect["status_code"], redirect["headers"]["Location"]),
+                                 (308, ["https://{http.request.host}{http.request.uri}"]))
+                (strip,) = handlers(route, "headers")
+                self.assertEqual(strip["response"]["delete"], ["Server"])
             self.assertNotIn("automatic_https", server)  # on: certificates and the http->https redirect
             self.assertEqual(server["routes"][0]["match"], [{"host": ["coach.example.com"]}])
             (proxy,) = handlers(server["routes"], "reverse_proxy")

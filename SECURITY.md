@@ -113,7 +113,8 @@ Details a report may depend on:
   but `NET_BIND_SERVICE`, a read-only file system and no-new-privileges. It reads its config
   from a 0444 copy that the one-shot `edge-config` container (same image, no network, every
   capability dropped but `DAC_OVERRIDE`, read-only, no-new-privileges) makes on each start, so a
-  restrictive host umask never leaves it a file it cannot read.
+  restrictive host umask never leaves it a file it cannot read. Its answers on port 80 (the
+  redirect to https) carry no `Server` banner either.
 
 ## How plan writes behave
 

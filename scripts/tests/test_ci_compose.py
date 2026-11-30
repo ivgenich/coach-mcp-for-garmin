@@ -229,14 +229,16 @@ class DomainOverride(unittest.TestCase):
         for key in ("image:", "environment:", "env_file:", "volumes:", "edge-certs", "Caddyfile"):
             self.assertNotIn(key, edge)
 
-    def test_leg_4_proves_a_restrictive_umask(self):
+    def test_leg_4_proves_a_restrictive_umask_and_port_80(self):
         # R-1: the test Caddyfile is mode 600 and the test user's, as umask 077 leaves a clone's; the edge comes up
-        # only through edge-config's 0444 copy, which leg 4 checks with edge-config's settings.
+        # only through edge-config's 0444 copy, which leg 4 checks with edge-config's settings. N-7: port 80's
+        # redirect carries no banner.
         text = read(SCRIPT)
         self.assertLess(text.index('chmod 600 "$WORK/edge.Caddyfile"'), text.index("dd up -d --no-build"))
         for line in ("""want='exited 0|["ALL"]|["DAC_OVERRIDE"]|none|true|["no-new-privileges:true"]'""",
                      'check domain/edge-config-copy "$(yes_if test "$src|$copy" = "600|444 0")"',
-                     'want="volume:${CP}_edge-certs:/data:true volume:${CP}_edge-config:/etc/caddy-edge:false"'):
+                     'want="volume:${CP}_edge-certs:/data:true volume:${CP}_edge-config:/etc/caddy-edge:false"',
+                     'want="308|https://$DOMAIN_HOST/ci-port80?x=1|0"'):
             self.assertIn(line, text)
 
 
