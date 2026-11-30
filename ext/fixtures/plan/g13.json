@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "e2b2cf45fbd09c260f5ac8c585cdfd3fd5abde950a654533e7bdbd7c6d311b22",
+  "content_hash": "57fcc7bfa4a3045d87ede10e1b5a15b6f98c5eb12dfa0fb871dbb1fb422c4368",
   "feasibility": {
    "checks": [
     {
@@ -2211,6 +2211,7 @@
     "week": 5
    },
    {
+    "brick_km": 2.2,
     "end": "2028-01-09",
     "kind": "normal",
     "long_km": 12.5,
@@ -2516,6 +2517,7 @@
     "week": 6
    },
    {
+    "brick_km": 3.0,
     "end": "2028-01-16",
     "kind": "normal",
     "long_km": 12.5,
@@ -3115,6 +3117,7 @@
     "week": 8
    },
    {
+    "brick_km": 3.8,
     "end": "2028-01-30",
     "kind": "normal",
     "long_km": 12.5,
@@ -3420,6 +3423,7 @@
     "week": 9
    },
    {
+    "brick_km": 4.5,
     "end": "2028-02-06",
     "kind": "normal",
     "long_km": 12.5,
@@ -3744,6 +3748,7 @@
     "week": 10
    },
    {
+    "brick_km": 4.5,
     "end": "2028-02-13",
     "kind": "normal",
     "long_km": 12.5,
@@ -4324,6 +4329,7 @@
     "week": 12
    },
    {
+    "brick_km": 4.5,
     "end": "2028-02-27",
     "kind": "normal",
     "long_km": 12.5,

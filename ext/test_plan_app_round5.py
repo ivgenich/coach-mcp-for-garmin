@@ -262,6 +262,26 @@ class SwimRacePaceIsTheRaceSteps(unittest.TestCase):
         self.assertEqual(race["race_pace_100m"], plan_swim.pace_text(1500.0 / (40 * 60)))
 
 
+class BrickKm(unittest.TestCase):
+    """App test 8e: a week's planned_km leaves the brick runs out (they count toward load, not toward the runs'
+    weekly km), and nothing gave their km without summing the sessions. A week with a brick answers brick_km."""
+
+    def test_a_triathlon_week_with_a_brick(self):
+        plan = pe.build_plan(PLANS["tri"], snapshot(), what_if_runs=False)
+        with_brick = 0
+        for w in plan["weeks"]:
+            bricks = [s for s in w["sessions"] if s["key"].endswith("-brick")]
+            if bricks:
+                with_brick += 1
+                self.assertEqual(w["brick_km"], round(sum(s["km"] for s in bricks), 1))
+                runs = [s for s in w["sessions"] if s.get("sport", "run") == "run" and s["role"] not in
+                        ("race", "b_race") and not s["key"].endswith("-brick")]
+                self.assertEqual(w["planned_km"], round(sum(s["km"] for s in runs), 1))
+            else:
+                self.assertNotIn("brick_km", w)
+        self.assertGreater(with_brick, 0)
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

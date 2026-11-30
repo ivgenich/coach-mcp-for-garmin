@@ -986,6 +986,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - A swim goal out of reach raced its race step at the corrected goal, but `race.race_pace_100m` (and
     `race_pace_100yd`) kept the goal's pace. They give the race step's pace, and the goal's own is
     `goal_pace_100m` (and `goal_pace_100yd`) when the two differ. No golden plan changes (G11's goal is in reach).
+  - A week's `planned_km` leaves out its brick runs (they count toward load, not the runs' weekly km), and
+    nothing gave their km without summing the sessions. A week with a brick answers `brick_km` (G13-G16 add it
+    to their brick weeks, and their `content_hash` changes).
 
 ### Security
 

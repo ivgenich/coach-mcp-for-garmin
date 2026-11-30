@@ -49,7 +49,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "fcc3b5b63eb9bef8f88b78641d5a1efdb424a84a53c9e7c39a791a1e421d5e66",
+  "content_hash": "9827c5033c072bd173455f83ec00402f1b8c5c072f58044cc206082fce689061",
   "feasibility": {
    "checks": [
     {
@@ -5243,6 +5243,7 @@
     "week": 12
    },
    {
+    "brick_km": 2.2,
     "end": "2028-02-27",
     "kind": "normal",
     "long_km": 20.4,
@@ -5646,6 +5647,7 @@
     "week": 13
    },
    {
+    "brick_km": 3.0,
     "end": "2028-03-05",
     "kind": "normal",
     "long_km": 20.5,
@@ -6049,6 +6051,7 @@
     "week": 14
    },
    {
+    "brick_km": 3.8,
     "end": "2028-03-12",
     "kind": "normal",
     "long_km": 20.7,
@@ -6841,6 +6844,7 @@
     "week": 16
    },
    {
+    "brick_km": 4.5,
     "end": "2028-03-26",
     "kind": "normal",
     "long_km": 20.8,
@@ -7244,6 +7248,7 @@
     "week": 17
    },
    {
+    "brick_km": 4.5,
     "end": "2028-04-02",
     "kind": "normal",
     "long_km": 20.9,
@@ -7647,6 +7652,7 @@
     "week": 18
    },
    {
+    "brick_km": 4.5,
     "end": "2028-04-09",
     "kind": "normal",
     "long_km": 21.0,
@@ -8439,6 +8445,7 @@
     "week": 20
    },
    {
+    "brick_km": 4.5,
     "end": "2028-04-23",
     "kind": "normal",
     "long_km": 21.1,
@@ -8842,6 +8849,7 @@
     "week": 21
    },
    {
+    "brick_km": 4.5,
     "end": "2028-04-30",
     "kind": "normal",
     "long_km": 21.3,
@@ -9245,6 +9253,7 @@
     "week": 22
    },
    {
+    "brick_km": 4.5,
     "end": "2028-05-07",
     "kind": "normal",
     "long_km": 21.4,
@@ -10037,6 +10046,7 @@
     "week": 24
    },
    {
+    "brick_km": 4.5,
     "end": "2028-05-21",
     "kind": "normal",
     "long_km": 21.5,
@@ -10440,6 +10450,7 @@
     "week": 25
    },
    {
+    "brick_km": 4.5,
     "end": "2028-05-28",
     "kind": "normal",
     "long_km": 21.6,
@@ -10843,6 +10854,7 @@
     "week": 26
    },
    {
+    "brick_km": 4.5,
     "end": "2028-06-04",
     "kind": "normal",
     "long_km": 21.7,
@@ -11635,6 +11647,7 @@
     "week": 28
    },
    {
+    "brick_km": 5.2,
     "end": "2028-06-18",
     "kind": "normal",
     "long_km": 21.9,
@@ -12038,6 +12051,7 @@
     "week": 29
    },
    {
+    "brick_km": 6.0,
     "end": "2028-06-25",
     "kind": "normal",
     "long_km": 17.5,

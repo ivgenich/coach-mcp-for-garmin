@@ -248,6 +248,11 @@ def week_totals(plan: Mapping[str, Any]) -> List[str]:
             shown = round(sum(float(s.get("km") or 0.0) for s in runs), 1)
             if abs(shown - float(w["planned_km"])) > 0.01:
                 out.append(f"week {w.get('week')}: planned_km {w['planned_km']}, its runs show {shown} km")
+        bricks = [s for s in w.get("sessions") or [] if str(s.get("key", "")).endswith("-brick")]
+        if bricks or "brick_km" in w:   # app test 8e: the brick runs' km beside planned_km
+            shown_b = round(sum(float(s.get("km") or 0.0) for s in bricks), 1)
+            if not bricks or w.get("brick_km") is None or abs(shown_b - float(w["brick_km"])) > 0.01:
+                out.append(f"week {w.get('week')}: brick_km {w.get('brick_km')}, its brick runs show {shown_b} km")
         block = (w.get("sports") or {}).get("swim")
         swims = _swims(w)
         if block is not None and block.get("planned") is not None and swims:

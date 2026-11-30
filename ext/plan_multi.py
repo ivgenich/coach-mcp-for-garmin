@@ -3834,6 +3834,11 @@ def _week_json(mp: MultiPlan, w: pe.Week) -> Dict[str, Any]:
                            "target_km": pe.km(w.target) if run is not None else 0.0,
                            "planned_km": pe.shown_km(runs) if run is not None else 0.0,
                            "long_km": pe.km(max(longs)) if longs else None}
+    bricks = [s for s in w.sessions if s.key.endswith("-brick")]
+    if bricks:
+        # app test 8e: the brick runs' km as shown, beside planned_km, which leaves them out (a brick run counts
+        # toward load, not toward the runs' weekly km); only in a week with a brick, so other weeks keep their bytes
+        out["brick_km"] = pe.shown_km(bricks)
     if sports:
         out["sports"] = sports
     out["sessions"] = [_session_json(mp, s) for s in w.sessions]

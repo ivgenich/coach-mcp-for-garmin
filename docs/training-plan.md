@@ -918,7 +918,8 @@ rest_days` (a list not given says the default it fell back to).
   own set, prefixed (`run.growth_cap`, `bike.long_cap`, `swim.easy_share`, ...).
 
 **Answer shapes.** A plan of several sports keeps the run plan's week keys (`target_km`, `planned_km`, `long_km`
-are the runs') and adds `sports` with one block per other planned sport in the same shape:
+are the runs'; a week with a brick adds `brick_km`, its brick runs' km as shown, which `planned_km` leaves out:
+until the app test only the sessions gave them) and adds `sports` with one block per other planned sport in the same shape:
 `{"unit", "target", "planned", "long"}`, `unit` `min` for rides and `m` for swims. The summary adds `by_sport`:
 per sport `unit`, `sessions`, `hard_or_long`, `peak` and `peak_long`, and `brick.sessions`. The plans of one
 sport keep their shapes: a bike plan's week has `sports.bike` with `target_min`, `planned_min` and `long_min` and
