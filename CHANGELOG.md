@@ -202,6 +202,9 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- plan_preview's description now says what the calendar's own workouts do (they count toward each sport's volume,
+  long session and quality, and in the load cap, which never cuts them) and that at most 2 days in a row hold a
+  hard or long session of any sport.
 - A plan of several sports gave a run's load-cap cut in metres ("run easy ... 5000 -> 4000 m"); it is in km now, as
   the sessions and a plan of runs only say. Golden G14 changes only in that text.
 - A short 70.3's or full's brick run jumped from 20 to 35 minutes in its first peak week (the peak grew from at
