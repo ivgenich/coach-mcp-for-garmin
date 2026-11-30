@@ -152,10 +152,14 @@ class PlanProperties(unittest.TestCase):
         self.assertTrue(edited["invariants"]["ok"], edited["invariants"]["failed"])
         after = pe.plan_answer(edited)
         for wa, wb in zip(base["weeks"], after["weeks"]):
-            # a later week may place one 100 m step more of the same target: the blocked date can lower its
-            # long run (rule 3's gap) and the easy runs split the rest in whole 100 m (known, owner's decision:
-            # test_plan_engine_edges item 4)
-            self.assertLessEqual(wb["planned_km"], wa["planned_km"] + (0.05 if wa["start"] <= start else 0.15),
+            # a later week may place up to one 100 m step more per easy run of the same target, never past it:
+            # the blocked date can lower its long run (rule 3's gap) and the easy runs split the rest in whole
+            # 100 m, each rounded down (known, owner's decision: test_plan_engine_edges item 4; an extra seed
+            # after CI 1.2.0 r5-ci: 3 easy runs of 4.8 km beside a 7.5 km long run, 21.9 km of 22.1, against
+            # 3 x 5.4 km beside 5.9 km, 22.1 km)
+            n_easy = sum(1 for x in wa["sessions"] if x["role"] == "easy")
+            self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05 if wa["start"] <= start
+                                 else min(wa["planned_km"] + 0.05 + 0.1 * max(1, n_easy), wa["target_km"] + 0.05),
                                  wb["start"])
             if wa["start"] != start:
                 continue
