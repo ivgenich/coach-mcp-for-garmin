@@ -218,6 +218,24 @@ class RacePaceName(unittest.TestCase):
                 self.assertNotIn(other, race)
 
 
+def swim_plan(goal):
+    """A fictional 1.5 km swim in a 25 yd pool (G12's weeks, with a threshold pace)."""
+    from test_plan_swim import G12_WEEKS, swim_inputs, swim_snapshot
+    inputs = swim_inputs(D(2028, 2, 6), 1500.0, swim_days=(0, 2, 4, 6), rest_days=(1, 5),
+                         run_days=(0, 2, 3, 4, 6), swim_quality=1, pool_length_m=22.86, goal_time_s=goal)
+    snap = swim_snapshot(D(2027, 11, 24), G12_WEEKS, pool_m=22.86, pace_s=128.0, gap=None)
+    return pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=False))
+
+
+class SwimRaceStepInMetres(unittest.TestCase):
+    """App test 8d: a 1.5 km race in a 25 yd plan read "1640 yd race". The race step is in metres, its own unit,
+    at its pace per 100 m, with the pace per 100 yd beside it."""
+
+    def test_a_yard_pool_race(self):
+        race = next(s for w in swim_plan(40 * 60)["weeks"] for s in w["sessions"] if s["role"] == "race")
+        self.assertRegex(race["structure"], r"^1500 m race at [\d:-]+/100 m \([\d:-]+/100 yd\)$")
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

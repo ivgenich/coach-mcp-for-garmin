@@ -36,7 +36,7 @@
   },
   "assumptions": [],
   "b_races": [],
-  "content_hash": "d18ae3e107422ab49d55ca099837835242b5d0e5e3c854a67b5e5173509ae749",
+  "content_hash": "6e88e12e2ca8368b952dda5754dfe90e210ee80f58425cee7f1e1f8f28774e74",
   "feasibility": {
    "checks": [
     {
@@ -2075,7 +2075,7 @@
         "type": "interval"
        }
       ],
-      "structure": "1640 yd race",
+      "structure": "1500 m race",
       "weekday": "sun"
      }
     ],

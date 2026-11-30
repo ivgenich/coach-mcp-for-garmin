@@ -1714,8 +1714,15 @@ def structure_text(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) ->
             return f"{st.times} x (" + ", ".join(one(c) for c in st.children) + ")"
         if st.end == "time":
             return f"{int(st.value)} s rest"
-        size = f"{int(round(st.value / setup.unit_m))} {unit}"
         what = {"warmup": "warm-up", "cooldown": "cool-down"}.get(st.kind, st.band or "swim")
+        if st.band == "race":
+            # app test 8d: the race in its own unit, metres (a 1.5 km race in a 25 yd plan read "1640 yd race"),
+            # at its pace per 100 m, and in a yard pool per 100 yd beside it
+            b = band(st.band, setup, rules)
+            pace = band_text(b, 1.0)
+            yd = f" ({band_text(b, YARD_M)}/100 yd)" if setup.yards and pace else ""
+            return f"{int(round(st.value))} m {what}" + (f" at {pace}/100 m{yd}" if pace else "")
+        size = f"{int(round(st.value / setup.unit_m))} {unit}"
         pace = band_text(band(st.band, setup, rules), setup.unit_m)
         return f"{size} {what}" + (f" at {pace}/{setup.pace_per}" if pace else "")
     return ", ".join(one(st) for st in s.steps)

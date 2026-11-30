@@ -263,6 +263,9 @@ class YardPoolPacesPer100Yards(unittest.TestCase):
         self.assertTrue(paced)
         for s in paced:
             self.assertIn("/100 yd", s["structure"])
+            if s["role"] == "race":   # app test 8d: the race in metres, per 100 m, and per 100 yd beside it
+                self.assertRegex(s["structure"], r"^1500 m race at [\d:-]+/100 m \([\d:-]+/100 yd\)$")
+                continue
             self.assertNotIn("/100 m", s["structure"])
             for st in self._leaves(s["steps"]):
                 if "speed_mps" in st:

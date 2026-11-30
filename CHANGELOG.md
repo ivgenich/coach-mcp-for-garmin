@@ -981,6 +981,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `content_hash`).
   - `race.marathon_pace` was answered for a 5K, a 10K and a custom race too, beside `race_pace`. A marathon and
     a half answer `marathon_pace`, every other distance `race_pace` only (G6, G7 and G8 lose `marathon_pace`).
+  - A swim race in a 25 yd plan read "1640 yd race" (its distance in pool yards). The race step is in metres, its
+    own unit, at its pace per 100 m, with the pace per 100 yd beside it in a yard pool (G12: "1500 m race").
 
 ### Security
 
