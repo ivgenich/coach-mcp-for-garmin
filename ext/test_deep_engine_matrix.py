@@ -272,8 +272,11 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
                         _day(b["recovery"][-1]) + dt.timedelta(days=1))
             first += dt.timedelta(days=(_long_weekday(a) - first.weekday()) % 7)
             after = sorted((d, k) for d, k in all_longs if bd < d <= first + dt.timedelta(days=1))
+            # the hold before it only for a B race that races a run (owner decision for 1.2.0): not a bike race
+            # (a swim race is not planned around in a run plan at all)
+            holds = b["kind"] not in ("bike", "swim")
             for d, k in all_longs:
-                if 5 <= (bd - d).days <= 13 and top_before(d) and k > 0.7 * top_before(d) + 0.1:
+                if holds and 5 <= (bd - d).days <= 13 and top_before(d) and k > 0.7 * top_before(d) + 0.1:
                     out.append(f"{d}: long {k} km {(bd - d).days} days before a B race")
                 if b["kind"] == "tri_full" and 0 < (d - bd).days < 10:
                     out.append(f"{d}: a long run {(d - bd).days} days after a full-distance triathlon")

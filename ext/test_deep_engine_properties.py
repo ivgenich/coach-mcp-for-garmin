@@ -183,6 +183,16 @@ def overrides_for(draw: Any, plan: Dict[str, Any]) -> Tuple[pe.Override, ...]:
     return tuple(out)
 
 
+# CI 1.2.0 final7's falsifying case (fictional numbers): a long run 7 days before a bike B race, which rule 7 no
+# longer holds (owner decision, b3eda48: the hold protects the running legs of a B race that has a run)
+BIKE_B_RACE_CASE = (
+    pe.PlanInputs(race_date=D(2026, 12, 14), race_distance="marathon", b_races=(pe.BRace(D(2026, 12, 7), "bike"),),
+                  run_days=(0,), rest_days=(), long_run_day=0, quality_per_week=0, max_long_km=10.0,
+                  long_share=0.2),
+    pe.Snapshot(today=D(2026, 11, 23), week_m=(7000.0, 8000.0, 6000.0, 7500.0, 8500.0, 7000.0, 7500.0, 8000.0),
+                week_runs=(4,) * 8, longest_run_8w_m=7000.0, lt_speed_mps=3.0,
+                prediction_s=(("marathon", 9000), ("half", 4000))))
+
 # found by CI 1.2.0 final7's override property once its null-km check passed (fictional numbers): a half goal out
 # of reach is paced at the corrected goal, up to the whole minute (1:58:00, 5:36/km), and the oracle's floor was
 # the unrounded pace
@@ -200,6 +210,7 @@ HALF_CORRECTED_GOAL_CASE = (
 class EngineProperties(unittest.TestCase):
     @settings(**props(500))
     @given(plan_case())
+    @example(BIKE_B_RACE_CASE)
     @example(HALF_CORRECTED_GOAL_CASE)
     def test_every_rule_holds_and_the_plan_is_deterministic(self, case: Tuple[pe.PlanInputs, pe.Snapshot]) -> None:
         inputs, snap = case
