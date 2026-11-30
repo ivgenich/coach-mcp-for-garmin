@@ -886,9 +886,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 - Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
   25 s on the server's event loop and stalled every other request meanwhile: the health check, the
   sign-in pages and the other tools' calls. `plan_assess` and `plan_preview` now build the plan in a
-  worker thread, one build at a time, and a plan with edits builds no what-if variants (`what_if` is `[]`
-  with the warning `what_if_skipped`; each variant rebuilt the whole plan with every edit). The same
-  preview now takes about 4 s and holds the loop for none of it. The limit of 20 edits a call stays.
+  worker thread, one build at a time (the next build waits for the thread itself, so a caller cancelled
+  mid-build cannot start a second build beside the one still running), and a plan with edits builds no
+  what-if variants (`what_if` is `[]` with the warning `what_if_skipped`; each variant rebuilt the whole
+  plan with every edit). The same preview now takes about 4 s and holds the loop for none of it. The
+  limit of 20 edits a call stays.
 - Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
   version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
   without asking let a model steered by text from Garmin switch the plan the server follows, with the

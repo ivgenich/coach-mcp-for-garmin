@@ -1163,13 +1163,29 @@ WHAT_IF_SKIPPED = {
 
 async def off_loop(fn: Callable[..., Any], *args: Any) -> Any:
     """fn(*args) in a worker thread with the caller's context, one at a time on this event loop: a plan build
-    never blocks the loop (B-1), and parallel calls queue instead of piling up threads."""
+    never blocks the loop (B-1), and parallel calls queue instead of piling up threads.
+
+    The lock is held until the worker thread ends, not until the caller stops waiting: a thread cannot be
+    cancelled, so a caller cancelled mid-build (a dropped client) leaves its build running, and releasing the
+    lock then let the next call start a second build beside it (security review N-6/R-3). The worker is shielded
+    from the caller's cancellation and its done-callback releases the lock."""
     loop = asyncio.get_running_loop()
     lock = _BUILD_LOCKS.get(loop)
     if lock is None:
         lock = _BUILD_LOCKS[loop] = asyncio.Lock()
-    async with lock:
-        return await asyncio.to_thread(fn, *args)
+    await lock.acquire()
+    try:
+        worker = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+    except BaseException:
+        lock.release()
+        raise
+
+    def finished(done: "asyncio.Future[Any]") -> None:
+        lock.release()
+        if not done.cancelled():
+            done.exception()    # retrieved: a cancelled caller's failed build logs no "never retrieved" error
+    worker.add_done_callback(finished)
+    return await asyncio.shield(worker)
 
 
 def check_final_days(answer: Dict[str, Any]) -> None:

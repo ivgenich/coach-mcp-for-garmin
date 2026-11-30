@@ -117,6 +117,77 @@ class OffTheLoop(tpt.Base):
         self.assertEqual(self.spy.most, 1)
 
 
+class CancelledCallKeepsTheQueue(unittest.TestCase):
+    """N-6/R-3: a caller cancelled while its build runs must not let the next call build beside it: the worker
+    thread cannot be cancelled, so off_loop holds its lock until the thread ends."""
+
+    def test_a_cancelled_call_holds_the_lock_until_its_build_ends(self):
+        started, release = threading.Event(), threading.Event()
+        live: list = []
+        most = [0]
+        guard = threading.Lock()
+
+        def work(tag):
+            with guard:
+                live.append(tag)
+                most[0] = max(most[0], len(live))
+            try:
+                if tag == "first":
+                    started.set()
+                    release.wait(5)
+                return tag
+            finally:
+                with guard:
+                    live.remove(tag)
+
+        async def main():
+            first = asyncio.create_task(pt.off_loop(work, "first"))
+            self.assertTrue(await asyncio.to_thread(started.wait, 5))
+            first.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await first
+            second = asyncio.create_task(pt.off_loop(work, "second"))
+            await asyncio.sleep(0.2)
+            waiting = not second.done()     # queued behind the first build's thread, which still runs
+            release.set()
+            return waiting, await second
+
+        waiting, out = asyncio.run(main())
+        self.assertTrue(waiting)
+        self.assertEqual(out, "second")
+        self.assertEqual(most[0], 1)
+
+    def test_a_cancelled_call_whose_build_fails_still_frees_the_lock(self):
+        started, release = threading.Event(), threading.Event()
+
+        def boom():
+            started.set()
+            release.wait(5)
+            raise pe.PlanError("synthetic")
+
+        async def main():
+            first = asyncio.create_task(pt.off_loop(boom))
+            self.assertTrue(await asyncio.to_thread(started.wait, 5))
+            first.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await first
+            release.set()
+            return await asyncio.wait_for(pt.off_loop(lambda: "next"), 5)
+
+        self.assertEqual(asyncio.run(main()), "next")
+
+    def test_a_failed_build_reaches_its_caller(self):
+        def boom():
+            raise pe.PlanError("synthetic")
+
+        async def main():
+            with self.assertRaises(pe.PlanError):
+                await pt.off_loop(boom)
+            return await pt.off_loop(lambda: "next")
+
+        self.assertEqual(asyncio.run(main()), "next")
+
+
 class WhatIfWithEdits(tpt.Base):
     def setUp(self):
         super().setUp()

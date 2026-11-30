@@ -1321,7 +1321,8 @@ whole plan built again with every edit applied and checked again, up to 2 + 3 x 
 several sports and twice when an edit was refused: the security review measured one legal preview (20 edits
 of a three-sport plan 400 days out) at about 25 s, now about 4 s. `plan_assess` and `plan_preview` build the
 plan in a worker thread, one build at a time, so a build never holds the server's other requests (the health
-check, the sign-in pages, the other tools).
+check, the sign-in pages, the other tools). The next build waits until the previous worker thread has ended,
+also when its caller was cancelled or dropped mid-build, so builds never run side by side.
 
 A new preview of a stored plan (`plan_id`) with no `overrides` argument keeps the stored version's edits: those
 that still name a day after today are applied to the rebuilt plan, each by its rule as above. One that no longer
