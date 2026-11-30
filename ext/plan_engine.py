@@ -2219,7 +2219,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     cal = calendar_stand_ins(ctx.fixed, "run", w, float(w.long_target))
     cal_credit = 0.0
     if cal.long is not None and w.long_target > 0:
-        cal_credit = float(w.long_target)
+        # the long run without rule 3's gap (long_full): a blocked date that lowers it moves no km to the easy runs
+        cal_credit = float(max(w.long_target, w.long_full))
         w.long_target = Meters(0.0)
         ctx.warnings.append(calendar_long_warning("run", cal.longs, cal_credit))
     if cal.hard:

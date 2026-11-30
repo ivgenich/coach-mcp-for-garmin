@@ -1549,7 +1549,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    The plan places no other long session of it that week, and none within 2 days of it in the weeks around it
    (the long session tries its other days, else that week has none; a run week with a day that near counts as
    a calendar week for rule 2 and `long_cap`). The week's long target stays off its other sessions of the sport (rule 2 counts it as the calendar's share, and the load cap's floor is 0.6 x the target
-   less it), so the easy runs do not swell by the long run's km. A hard calendar session of a sport is one of
+   less it), so the easy runs do not swell by the long run's km. For a run week that target is the long run
+   without rule 3's gap, so a blocked date before it moves no km to the easy runs. A hard calendar session of a sport is one of
    that week's quality sessions of the sport: the plan places one fewer hard quality session (the last of the
    week's kinds first), and the spacing of hard days applies around it as before. Each choice is a warning
    dated with the calendar's date: `calendar_long` ("the long run on the calendar on 2027-12-18 is this
