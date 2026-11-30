@@ -4534,12 +4534,14 @@ def override_sports(mp: MultiPlan, o: pe.Override) -> Tuple[List[str], Optional[
         if sport is None or sport not in mp.planners:
             return [], ("unknown_session", o.key, f"a session key of this plan ({names})")
         return [sport], None
-    if o.kind in ("easy", "cap_km", "cap_long") and o.date is not None and \
-            (o.date == mp.inputs.race_date or any(b.date == o.date for b in mp.inputs.b_races)) and \
-            not any(s.role not in ("race", "b_race") for _sport, s in _sessions_on(mp, o.date)):
-        # 1.2.0 final review V2-2: a day that holds the A race or a B race and no other session of the plan is
-        # the race's day (race_session), as in a plan of one sport, not an unknown session
-        return [], (pe.RACE_SESSION_RULE, o.date.isoformat(), pe.RACE_SESSION_LIMIT)
+    race_days = {mp.inputs.race_date} | {b.date for b in mp.inputs.b_races}
+    for day in ([o.date] if o.kind in ("easy", "cap_km", "cap_long", "rest") else
+                [o.date, o.date_b] if o.kind == "swap" else []):
+        if day in race_days and not any(s.role not in ("race", "b_race") for _sport, s in _sessions_on(mp, day)):
+            # 1.2.0 final review V2-2: a day that holds the A race or a B race and no other session of the plan is
+            # the race's day (race_session), as in a plan of one sport, not an unknown session. App test 6h: a
+            # rest or a swap there too (it was refused no_session_that_day, "run, bike, swim", beside the race)
+            return [], (pe.RACE_SESSION_RULE, day.isoformat(), pe.RACE_SESSION_LIMIT)
     units = [sport for name, sport in UNIT_SPORT if getattr(o, name) is not None]
     if units:
         return ([units[0]], None) if units[0] in mp.planners else ([], ("not_for_sport", units[0], names))

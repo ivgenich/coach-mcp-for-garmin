@@ -1472,7 +1472,10 @@ can raise load or break the other rules: `raises_load`, the B-race limits (`b_wi
 edit that names the A race or a B race (its key, such as `20270307-race`, or for `easy`, `cap_km` and `cap_long`
 its day, when no other session of the plan is on it) is refused as `race_session` ("the A race and the B races
 cannot be edited"), in every sport and in plans of several sports (before the verifiers' review of 1.2.0 a
-triathlon or a run plan with swims refused an edit naming the race only by its day as `unknown_session`).
+triathlon or a run plan with swims refused an edit naming the race only by its day as `unknown_session`). In a
+plan of several sports a `rest` on such a day, or a `swap` with it, is `race_session` too (until the app test it
+was `no_session_that_day` with every planned sport as the limit, "run, bike, swim", beside the race); a plan of
+one sport refuses those as `race_day`, the day of a race.
 
 | kind | fields | does |
 |---|---|---|

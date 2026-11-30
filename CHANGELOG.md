@@ -944,6 +944,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - A plan without a goal named "Garmin's prediction" with the prediction rounded up to the whole minute (a
     time Garmin never gave). It now gives Garmin's time and the whole minute the paces use ("Garmin's prediction
     4:20:20, rounded up to 4:21:00"). No golden plan changes.
+  - A `rest` on the A race's or a B race's day in a triathlon or a plan of several sports was refused as
+    `no_session_that_day` with "run, bike, swim" as the limit, beside the race on that day; a `swap` with that
+    day the same or `nothing_to_swap`. Both are `race_session` now, as `easy`, `cap_km` and `cap_long` there
+    were already; a test tries each edit kind on both race days of every plan type. No golden plan changes.
 
 ### Security
 
