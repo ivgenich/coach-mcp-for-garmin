@@ -912,7 +912,9 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   folder is not a git clone, or when the Railway CLI has no `--path-as-root` (it reads the CLI's whole
   `railway up --help` before it looks: a `| grep -q` there, under `pipefail`, sometimes refused a CLI that has
   it, when grep stopped early and the CLI died writing to the closed pipe). Every other step and flag is
-  unchanged. [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and
+  unchanged. It asks git whether it runs at the clone's top level, and takes the folder's path for the Railway
+  link from git, never from bash's `pwd -P`: on macOS's case-insensitive disk that keeps the case the folder
+  was typed in (`cd ~/dev/...`), so a clone reached that way was refused as "not a git clone". [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh) and
   [History worker](docs/history-worker.md#set-it-up-on-railway) give the same staged command for the worker
   and the scheduler.
 

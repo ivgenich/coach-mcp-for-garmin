@@ -288,13 +288,25 @@ class _Sandbox:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
-def run(vars_text, extra, args=(), prepare=None, git=True):
-    """Run deploy.sh without a terminal; prepare(root), when given, changes the sandbox first."""
+def case_variant(path):
+    """The path with its last name in upper case, when the disk finds the same
+    folder under it (case-insensitive, as macOS's default); else None."""
+    head, name = os.path.split(path)
+    variant = os.path.join(head, name.upper())
+    if variant != path and os.path.exists(variant) and os.path.samefile(variant, path):
+        return variant
+    return None
+
+
+def run(vars_text, extra, args=(), prepare=None, git=True, script=None):
+    """Run deploy.sh without a terminal; prepare(root), when given, changes the
+    sandbox first; script(root), when given, is the path deploy.sh is run by."""
     box = _Sandbox(vars_text, extra, git=git)
     try:
         if prepare is not None:
             prepare(box.root)
-        p = subprocess.run([BASH, box.script, *args], env=box.env, stdin=subprocess.DEVNULL,
+        path = box.script if script is None else script(box.root)
+        p = subprocess.run([BASH, path, *args], env=box.env, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60)
         return p.returncode, p.stdout + p.stderr, box.log()
     finally:
@@ -795,6 +807,34 @@ class DeployScriptUploadsTheCommit(unittest.TestCase):
         rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, git=False)
         self.check(rc == 1 and "not a git clone with a commit" in out and "Nothing was changed" in out
                    and log == "", out, log)
+
+    def test_a_folder_reached_by_another_case_of_its_name_deploys(self):
+        # bash's `pwd -P` keeps the typed case (cd ~/dev/...), git and the CLI
+        # the real one: neither the top-level check nor the link may compare them.
+        probe = tempfile.mkdtemp(prefix="case-probe-")
+        try:
+            insensitive = case_variant(probe) is not None
+        finally:
+            shutil.rmtree(probe, ignore_errors=True)
+        if not insensitive:
+            self.skipTest("needs a case-insensitive disk for the temporary folder")
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"},
+                           script=lambda root: os.path.join(case_variant(root), "scripts", "deploy.sh"))
+        self.check(rc == 0 and "not a git clone" not in out and "no Railway link of its own" not in out
+                   and "up --ci --service coach-mcp-for-garmin --path-as-root " in log, out, log)
+
+    def test_a_subfolder_of_a_clone_is_not_its_top_level(self):
+        # deploy.sh cds to the folder above scripts/: a copy of it one level
+        # deeper inside the clone must stop, not deploy the whole clone.
+        def nest(root):
+            os.makedirs(os.path.join(root, "sub", "scripts"))
+            shutil.copy(os.path.join(root, "scripts", "deploy.sh"), os.path.join(root, "sub", "scripts"))
+            sandbox_git(root, "add", "sub")
+            sandbox_git(root, "commit", "-q", "-m", "nested")
+
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=nest,
+                           script=lambda root: os.path.join(root, "sub", "scripts", "deploy.sh"))
+        self.check(rc == 1 and "not a git clone with a commit" in out and log == "", out, log)
 
     def test_a_long_cli_help_is_read_whole(self):
         # `railway up --help | grep -q` under pipefail: grep stops at the match,

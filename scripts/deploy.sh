@@ -285,7 +285,13 @@ if ! command -v git >/dev/null 2>&1; then
   warn "repository (docs/deploy-railway.md), then re-run. Nothing was changed."
   exit 1
 fi
-if [[ "$(git --no-optional-locks rev-parse --show-toplevel 2>/dev/null)" != "$(pwd -P)" ]] ||
+# The top level is asked of git (--show-cdup is empty there), never compared as
+# a path with `pwd -P`: on a case-insensitive disk (macOS) bash keeps the case
+# the folder was typed in (cd ~/dev/...), while git and the Railway CLI use the
+# real one.
+if [[ "$(git --no-optional-locks rev-parse --is-inside-work-tree 2>/dev/null)" != true ]] ||
+  [[ -n "$(git --no-optional-locks rev-parse --show-cdup 2>/dev/null)" ]] ||
+  ! REPO_DIR="$(git --no-optional-locks rev-parse --show-toplevel 2>/dev/null)" || [[ -z $REPO_DIR ]] ||
   ! DEPLOY_COMMIT="$(git --no-optional-locks rev-parse --verify --quiet 'HEAD^{commit}')"; then
   warn "This folder is not a git clone with a commit: deploy.sh deploys the committed files of one."
   warn "Clone the repository (docs/deploy-railway.md), then re-run there. Nothing was changed."
@@ -329,8 +335,9 @@ say "Project and service"
 # expired login) stops too: taking it for "not linked yet" would create a
 # second project or service. Text that can hold secret values is matched
 # through a pipe, never a here-string (<<<): bash 3.2, the macOS bash, writes
-# here-string text to a temporary file.
-REPO_DIR="$(pwd -P)"
+# here-string text to a temporary file. REPO_DIR (set under "Files to
+# deploy") is git's path of this folder, in the real case of its names, as the
+# CLI stores it.
 case "$(printf '%s' "${RAILWAY_ENV:-}" | tr '[:upper:]' '[:lower:]')" in
   staging) LINK_FILE="$HOME/.railway/config-staging.json" ;;
   dev | develop) LINK_FILE="$HOME/.railway/config-dev.json" ;;
