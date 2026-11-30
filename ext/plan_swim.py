@@ -666,6 +666,34 @@ def _window(ctx: pe.Context, day: dt.date) -> bool:
     return ctx.window_factor(day) is not None
 
 
+def deload_long_m(w: pe.Week, ctx: pe.Context, long_m: float, done: bool, no_day: bool = False) -> float:
+    """The long swim of deload week w (5.6, owner's Claude-app test): the deload factor can take the long swim
+    under long_min_m (a supporting swim's 1600 m long swim x 0.75 is 1200 m), and the week then planned no long
+    swim and no word. When the plan's normal weeks hold a long swim (the reduced week scales one, long_ref, of at
+    least long_min_m) the deload's long swim is long_min_m if the week's metres allow it (its target at least
+    twice that: the long swim at most half the week); else it is dropped with the true reason
+    (long_swim_dropped). Other weeks and a week whose long swim is already swum (a rebuild, `done`) keep
+    `long_m`; a week the layout gives no long-swim day (`no_day`) gets long_min_m, so fill_week's own
+    long_swim_dropped names the layout's reason."""
+    sr = swim_rules(ctx.rules)
+    low = float(sr["long_min_m"])
+    sw = w.volumes[SPORT]
+    if w.kind != "deload" or done or long_m >= low or float(sw.long_ref) < low - EPS:
+        return long_m
+    if no_day:
+        return low
+    late = (ctx.inputs.race_date - w.end).days < int(sr["late_long_days"])
+    if float(sw.target) >= 2.0 * low - EPS and not late:
+        sw.long_target = pe.Meters(low)
+        return low
+    why = (f"within {sr['late_long_days']} days of the race a long swim is at most {sr['late_long_of_peak']:g} x "
+           f"the peak long swim" if late else f"the week's {int(sw.target)} m are under twice that")
+    ctx.warnings.append({"id": "long_swim_dropped", "dates": [w.start.isoformat()], "detail": (
+        f"week {w.number}: the deload's long swim ({int(long_m)} m) is under the {int(low)} m long-swim minimum, "
+        f"and {why}: easy swims instead")})
+    return long_m
+
+
 def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence[pe.Session] = (),
               longest: float = 0.0) -> Tuple[float, int, float]:
     """Places week w's swims (its SportWeek's target and long target): the long swim on the first of its days that
@@ -711,6 +739,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     # fuzz cluster R1: a rebuild on or after the long swim's day carries it (swum or due today); the rest of the
     # week plans no second one (it did: two long swims, the week over its growth cap), as the bike and run planners
     done_long = next((float(s.distance) for s in carried if s.role == "long" and s.sport == SPORT), None)
+    long_m = deload_long_m(w, ctx, long_m, done_long is not None, laid_q is not None and laid_long is None)
     if long_m >= float(sr["long_min_m"]) and done_long is None:
         long_day = free_long_day(w, ctx, hard, carried) if laid_q is None else (
             laid_long if laid_long in days else None)
@@ -2035,6 +2064,9 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
         add("acwr_cap", bad)
         if held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r, _o in held]
+    out.append(pe.long_said([w for w in weeks if w.kind != "week0"], plan.get("warnings") or ctx.warnings, SPORT,
+                            small=lambda w: pe.long_rule_small(w, SPORT, float(sr["long_min_m"])),
+                            exempt=lambda w: pe._long_exempt(w, ctx, SPORT)))
     return out
 
 

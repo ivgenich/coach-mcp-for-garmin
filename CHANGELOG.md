@@ -187,6 +187,23 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A deload whose long session the deload factor took under the sport's minimum planned none and said
+  nothing (owner's Claude-app test, 5.6): a 10K with swims had no long swim in weeks 4, 8 and 12 (its 1600 m
+  long swims x 0.75 are under 1500 m), while a 70.3 kept one; a 70.3's deloads had no long ride (the leftover
+  beside it was under one easy ride, so it went). Such a deload now swims a 1500 m long swim when the week holds
+  at least 3000 m and ends 14 days or more before the race, and keeps a long ride shortened by what one easy ride
+  needs while it stays over 90 min; otherwise `long_swim_dropped`, `long_ride_dropped` or `long_run_dropped`
+  says why, with the numbers (a normal week's long ride that goes, a long ride or run the late-long limit takes
+  under its minimum, and a run week whose every long-run day sits next to a hard calendar session, which had
+  `long_dropped` only when the run had no day at all, say so too). A new plan-wide check, `long_said`, in every plan: each normal or deload week of a sport with
+  long sessions holds one, or a warning dated in the week says why (a week too small for one by the sport's rule
+  3, a B race, a blocked date, a long or hard calendar session of the sport or the athlete's own edit needs no
+  word). Goldens: every plan lists `long_said`; G10 (week 4: a 130-minute long ride for three 55-minute easy
+  rides), G12 (weeks 4 and 8: a 1463 m long swim for an easy one; the next week's quality swim moves off the
+  Monday after it; week 8's 211 m not placed are now said), G14 (week 8: a 95-minute long ride; week 4 says why
+  it has none), G16 (week 8's long ride; weeks 12 and 16 a 1500 m long swim, week 16 then 3000 of 3200 m with
+  `volume_capped`; weeks 4 and 8 say why they have no long swim and week 4 no long ride) and G5 (its heavy
+  TrainingPeaks week says `long_dropped`; its sessions are the same) change.
 - A plan of several sports whose week needed more 45-minute easy rides than it had days that leave the runs
   room put the last ones on a run's day, and the runs lost that day's easy run: G15 warned "easy runs stop at
   the easy cap" in 14 normal weeks. Such a week now rides fewer, longer easy rides (the same minutes, up to 90

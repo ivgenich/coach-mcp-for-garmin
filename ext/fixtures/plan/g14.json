@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "06b950a5bd40a72bacdb28e04dc23a0cc186a9583d6b154caa497fe4ae0346b0",
+  "content_hash": "6a937c80e88d9f1cc4ad7806b3041cb54e10d5ceeb76c0bdfcd34a567107b1ed",
   "feasibility": {
    "checks": [
     {
@@ -204,7 +204,8 @@
     "no_adjacent_hard",
     "rest_days",
     "acwr_cap",
-    "quality_said"
+    "quality_said",
+    "long_said"
    ],
    "failed": [],
    "held": [],
@@ -245,10 +246,10 @@
   "summary": {
    "by_sport": {
     "bike": {
-     "hard_or_long": 47,
+     "hard_or_long": 48,
      "peak": 310,
      "peak_long": 185,
-     "sessions": 80,
+     "sessions": 79,
      "unit": "min"
     },
     "brick": {
@@ -273,6 +274,13 @@
     ],
     "detail": "the week is too small for a full sweetspot ride: its short set (2 x 10 min) instead",
     "id": "quality_shortened"
+   },
+   {
+    "dates": [
+     "2027-12-20"
+    ],
+    "detail": "week 4: the long ride (100 min) leaves 31 min of the week's 186 min, under one 45-minute easy ride, and shorter by that it would be no longer than an easy ride (90 min): easy rides instead",
+    "id": "long_ride_dropped"
    },
    {
     "dates": [
@@ -2162,36 +2170,13 @@
       "weekday": "thu"
      },
      {
-      "date": "2028-01-21",
-      "hard_or_long": false,
-      "key": "20280121-bike",
-      "km": null,
-      "minutes": 45,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 2700,
-        "type": "interval"
-       }
-      ],
-      "structure": "45 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "fri"
-     },
-     {
       "date": "2028-01-22",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280122-bike",
       "km": null,
-      "minutes": 45,
+      "minutes": 95,
       "pace": null,
-      "role": "easy",
+      "role": "long",
       "sport": "bike",
       "steps": [
        {
@@ -2199,11 +2184,11 @@
          56,
          75
         ],
-        "time_s": 2700,
+        "time_s": 5700,
         "type": "interval"
        }
       ],
-      "structure": "45 min easy at 56-75% FTP",
+      "structure": "95 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      },
@@ -2232,8 +2217,8 @@
     ],
     "sports": {
      "bike": {
-      "long": null,
-      "planned": 190,
+      "long": 95,
+      "planned": 195,
       "target": 197,
       "unit": "min"
      }
@@ -6723,6 +6708,7 @@
     "verdict": "feasible",
     "warnings_added": [],
     "warnings_removed": [
+     "long_ride_dropped",
      "quality_shortened",
      "quality_too_small"
     ]

@@ -237,8 +237,14 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   2028-01-16 to keep hard days apart"; before the owner's second live test every move said "moved one day to
   keep hard days apart"). The event's part yields to one easy ride: when a long ride it raised leaves the week, beside its long and
   quality rides, a leftover under 45 min with a ride day still free, the long ride is shortened so one easy ride
-  fits (never under max(0.45 of the week, the longest ride of 8 weeks)); when that is under 45 min, or the week
-  is a deload, taper or race week, the long ride goes and easy rides fill the week. Before the 1.2.0 release
+  fits (never under max(0.45 of the week, the longest ride of 8 weeks)); a deload keeps its long ride, shorter
+  by what one easy ride needs, while it stays longer than any easy ride (90 min); when that is under 45 min, the
+  deload's shortened ride would be 90 min or less, or the week is a taper or race week, the long ride goes and
+  easy rides fill the week, and a normal or deload week says so (`long_ride_dropped`, with the numbers: "week 4:
+  the long ride (100 min) leaves 31 min of the week's 186 min, under one 45-minute easy ride, and shorter by
+  that it would be no longer than an easy ride (90 min): easy rides instead"). So does a deload whose long ride
+  the factor takes under 45 min, and a long ride the late-long limit takes under 45 min (owner's Claude-app
+  test: a 70.3's deloads lost their long ride with no word). Before the 1.2.0 release
   review such a week held its long ride only and the leftover counted as ridden: a 1 h/week rider's normal
   weeks planned 30-45% under their target, with deloads bigger than the weeks around them. A long ride whose
   history floor was cut (a short triathlon's leg, the week's quality ride: below) yields the same way, down to
@@ -283,7 +289,10 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   ride day, is no shortfall there, as the weeks after count it), `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`,
   `easy_share`, `peak_ceiling`, `no_adjacent_hard`, `bands_match_roles`, `a_taper`, `last_quality`, `rest_days`,
   `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport` and `acwr_cap`, each on the
-  ride numbers above.
+  ride numbers above, and `long_said` (every normal or deload week holds a long ride, or a warning dated in the
+  week says why: `long_ride_dropped`, `long_dropped`, a B race's `b_race_capped`, the load cap's `acwr_cut`; a
+  week whose long-ride target is under 45 min by rule 3 (a deload: the long ride it scales is), a B race, a
+  blocked date, a long or hard calendar ride or the athlete's own edit that week needs no word).
 - **Feasibility.** At least 6 weeks (fail); a start of at least 2 h a week, a longest planned ride of at least 0.6
   of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling; a peak held at the
   ceiling counts each ride's 5-minute rounding as reached, as in a triathlon's ride) (warn).
@@ -355,8 +364,13 @@ byte for byte the same).
   are shares of the week's metres before the hold, never so large that the week's quality work at its caps
   leaves under 70% of what it swims easy (as shares of the held metres alone, a week of two swims of at most a
   1600 m long swim, 3200 m, had room for neither 6 x 100 threshold nor 8 x 50 intervals, and every quality swim
-  of such a week became a technique swim). Weeks with no long swim (week 0,
-  most deloads, a sprint's weeks) keep their swims' sizes. The load cap never cuts the long swim under the
+  of such a week became a technique swim). Weeks with no long swim (week 0, a
+  sprint's weeks) keep their swims' sizes. A deload whose long swim the factor takes under the 1500 m minimum,
+  in a plan whose normal weeks hold long swims, swims a 1500 m long swim when the week holds at least twice that
+  (3000 m) and ends 14 days or more before the race; else it says why (`long_swim_dropped`: "week 4: the
+  deload's long swim (1200 m) is under the 1500 m long-swim minimum, and the week's 2000 m are under twice that:
+  easy swims instead"). Before the owner's Claude-app test such a deload (a 10K with swims: its 1600 m long swims
+  x 0.75) had no long swim and no word, while a 70.3's 2000 m long swims kept one. The load cap never cuts the long swim under the
   week's other swims nor under 1500 m, in a swim plan and in the combined cap of a plan of several sports (which
   cut a reduced week's 1500 m long swim to 900 m beside 1200-1500 m swims). With few swim days (a plan of several sports, a blocked day) the
   rest is not placed, and the week ends below its target (warning `volume_capped`; its quality swims' dose caps
@@ -447,7 +461,8 @@ byte for byte the same).
 - **Invariants.** The run's set in metres: `growth_cap`, `no_makeup`, `deload_cadence`, `deload_depth`,
   `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
-  `one_session_per_sport_per_day`, `max_sessions_per_day` (2) and `acwr_cap`.
+  `one_session_per_sport_per_day`, `max_sessions_per_day` (2), `acwr_cap` and `long_said` (every normal or
+  deload week of a plan with long swims holds one, or a warning dated in the week says why, as the ride's).
 - Not yet for swim plans: `easy_band_slowdown` and a course. The what-if runs and the weekly review (in metres)
   came in step E, see [Weekly review and what-if in every sport](#weekly-review-and-what-if-in-every-sport).
   Swims are tracked like runs, paired with a pool or open-water swim ([Tracking](#tracking)). B races and
@@ -892,7 +907,13 @@ rest_days` (a list not given says the default it fell back to).
   `quality_dropped`, `quality_reduced`, `q1_dropped`, `brick_run_quality`, a week without swims, the load
   cap; or a hard calendar session of the sport, a B race in the week, an applied `rest` or `easy` override
   that took a session of the sport that week, or an applied `cap_week_km` of the sport on that week: before the
-  1.2.0 release review a run week capped at 3 km failed the plan); then each sport's
+  1.2.0 release review a run week capped at 3 km failed the plan), `long_said` (every normal or deload week, on
+  the sport's own grid, of a sport with long sessions holds one, or a warning dated in the week says why: the
+  layout's `long_dropped` naming the sport, `long_run_dropped`, `long_ride_dropped`, `long_swim_dropped`, the
+  load cap's `acwr_cut`, a B race's `b_race_capped`; or the week is too small for one by the sport's rule 3, or
+  holds a B race, a blocked date, a long or hard calendar session of the sport or the athlete's own edit; owner's
+  Claude-app test: a 10K with swims had no long swim in its deloads and a 70.3 no long ride in its deloads, with no
+  word); then each sport's
   own set, prefixed (`run.growth_cap`, `bike.long_cap`, `swim.easy_share`, ...).
 
 **Answer shapes.** A plan of several sports keeps the run plan's week keys (`target_km`, `planned_km`, `long_km`
@@ -1179,7 +1200,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    B race does not count; before any, the longest run of the last 8 weeks, never under the easy minimum of
    4 km), `max_long_km`, 32 km; 24 km for a half marathon). No long run is under the easy minimum: a week
    whose long run would be (a small week, a reduced week, rule 7's cap around a B race) has none, and its
-   easy runs take the km (rule 7's cut stays off; when that leaves less than one easy run, rule 7 takes back
+   easy runs take the km (a deload whose long run the factor takes under it says so: `long_run_dropped`, "week
+   4: the deload's long run (3.0 km) is under the 4.0 km easy minimum: easy runs instead"; so does a long run
+   the late-long limit below takes under it; a week whose every long-run day sits next to a hard calendar
+   session or race says `long_dropped`, and `q1_dropped` for its quality run, as a week with no day at all) (rule 7's cut stays off; when that leaves less than one easy run, rule 7 takes back
    only what is past one easy run of the minimum, and what of the long run no run took counts as its cut,
    not as a shortfall); `long_cap` fails a long run under it.
    Reduced weeks scale it. Within 21 days of the A race no long run is longer than 0.80 x the peak long run
@@ -1344,7 +1368,10 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    planned weeks and the long run the 2 km step counts from, recomputed by the check) (`growth_cap`, `no_makeup`,
    `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`, `easy_share`,
    `no_adjacent_hard`, `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
-   `one_run_per_day`, `peak_ceiling`), plus `dto_valid` (upstream's workout checks pass on every workout
+   `one_run_per_day`, `peak_ceiling`, `long_said`: every normal or deload week holds a long run, or a warning
+   dated in the week says why, `long_dropped`, `long_run_dropped`, `b_race_capped`, the load cap's `acwr_cut`;
+   a week too small for a long run by this rule, a B race, a blocked date, a long or hard calendar run or the
+   athlete's own edit that week needs no word), plus `dto_valid` (upstream's workout checks pass on every workout
    JSON, and every step's values are sane: a distance of 1 m to 50 km or a time of 1 s to 6 h, repeats 1 to
    50 times, a pace target slower < faster within 1.5-7.0 m/s) and
    `cross_engine` (every session `get_daily_status` would call hard or long is one the plan marks so).

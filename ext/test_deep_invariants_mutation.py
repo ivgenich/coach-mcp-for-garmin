@@ -134,7 +134,7 @@ class EveryInvariantIsCovered(unittest.TestCase):
 
 ENGINE_INVARIANTS = ("growth_cap", "no_makeup", "deload_cadence", "deload_depth", "long_cap", "long_step",
                      "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
-                     "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day", "acwr_cap")
+                     "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day", "acwr_cap", "long_said")
 
 
 class Volume(Mutation):
@@ -217,6 +217,13 @@ class LongRuns(Mutation):
         remake(plan, "20280206-run", km=23.0)   # a short week (travel): long run 23 km
         self.assertAlmostEqual(session(plan, "20280213-run").distance / 23000.0, 32.0 / 23.0)   # +39% next week
         self.caught(plan, "long_step")
+
+    def test_long_said_g4_deload_long_run_made_easy_with_no_word(self):
+        plan = self.start("G4", "long_said")
+        w = next(w for w in plan["_check"]["weeks"] if w.kind == "deload")
+        long_run = next(s for s in w.sessions if s.role == "long")
+        remake(plan, long_run.key, role="easy")   # the deload's long run gone, and no warning says why
+        self.caught(plan, "long_said")
 
     def test_peak_long_timing_g1_long_run_in_the_last_21_days(self):
         plan = self.start("G1", "peak_long_timing")

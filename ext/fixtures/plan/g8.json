@@ -134,7 +134,8 @@
     "a_taper",
     "last_quality",
     "rest_days",
-    "one_run_per_day"
+    "one_run_per_day",
+    "long_said"
    ],
    "failed": [],
    "held": [],

@@ -212,7 +212,8 @@
     "last_quality",
     "rest_days",
     "one_run_per_day",
-    "acwr_cap"
+    "acwr_cap",
+    "long_said"
    ],
    "failed": [],
    "held": [

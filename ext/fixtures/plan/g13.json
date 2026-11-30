@@ -226,7 +226,8 @@
     "no_adjacent_hard",
     "rest_days",
     "acwr_cap",
-    "quality_said"
+    "quality_said",
+    "long_said"
    ],
    "failed": [],
    "held": [],

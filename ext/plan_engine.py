@@ -66,7 +66,7 @@ import itertools
 import json
 import math
 import re
-from typing import Any, Callable, Dict, Iterable, List, Mapping, NewType, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, NewType, Optional, Sequence, Set, Tuple
 
 import plan_sports
 
@@ -1636,6 +1636,13 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
         if late_cap is not None and w.kind != "normal":
             w.long_target = _floor_m(min(w.long_target, late_cap))
         if w.long_target < float(r["easy_min_km"]) * 1000.0:
+            if w.kind == "deload" and not w.history and w.long_target > 0 \
+                    and w.long_ref >= float(r["easy_min_km"]) * 1000.0 - EPS_M:
+                # long_said (5.6's sibling, owner's Claude-app test): a deload whose long run the factor takes
+                # under the easy minimum says so (the plan's sessions are unchanged)
+                ctx.warnings.append({"id": "long_run_dropped", "dates": [w.start.isoformat()], "detail": (
+                    f"week {w.number}: the deload's long run ({km(w.long_target)} km) is under the "
+                    f"{km(float(r['easy_min_km']) * 1000.0)} km easy minimum: easy runs instead")})
             w.long_target = Meters(0.0)   # no long run under the easy minimum: the easy runs take the week
         if w.kind != "normal":
             w.long_full = w.long_target
@@ -1896,6 +1903,11 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
             if spot is not None:
                 placed.append((q, spot))
         return long_day, placed
+    # no attempt fits (every long-run day next to a hard calendar session or race): said, not a week without its
+    # long run and quality and no word (long_said; a run plan beside hard calendar rides every day)
+    for part in (["long_dropped"] if want_long else []) + (["q1_dropped"] if hard_q else []):
+        ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
+                             "detail": _FALLBACK_TEXT[part]})
     return None, []
 
 
@@ -1993,6 +2005,11 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
                           if not dropped else
                           f"no long run: around the B race it would be under {km(r['easy_min_km'] * 1000.0)} km; "
                           f"the km it loses are not made up"})
+        elif dropped and w.kind in ("normal", "deload"):   # long_said: rule 3's late limit took it under the minimum
+            ctx.warnings.append({"id": "long_run_dropped", "dates": [w.start.isoformat()], "detail": (
+                f"week {w.number}: the long run ({km(new_m)} km) is under the {km(r['easy_min_km'] * 1000.0)} km "
+                f"easy minimum: within {r['late_long_days']} days of the race a long run is at most "
+                f"{float(r['late_long_of_peak']):g} x the peak long run; easy runs instead")})
         if not dropped:
             sessions.append(make_session(session_key(long_day), long_day, role, new_m, paces, r))
             if role == "long" and new_m < long_m:
@@ -4816,7 +4833,110 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
         add("acwr_cap", bad)
         if held:   # allowed (nothing left to cut for them), but listed: ok is never read as "all under the cap"
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r, _o in held]
+    out.append(long_said(weeks, plan.get("warnings") or ctx.warnings, "run",
+                         small=lambda w: long_rule_small(w, "run", float(rules["easy_min_km"]) * 1000.0),
+                         exempt=lambda w: _long_exempt(w, ctx, "run")))
     return out
+
+
+# --- long_said (owner's Claude-app test, 5.6 and 5.1): a week of a sport with long sessions holds one or says why --
+
+# the warnings that say why a normal or deload week of a sport has no long session (says_long_gone)
+LONG_GONE_WARNINGS: Dict[str, FrozenSet[str]] = {
+    "run": frozenset({"long_dropped", "long_run_dropped", "b_race_capped", "b_race_long_recovery", "long_run_acwr_cut"}),
+    "bike": frozenset({"long_dropped", "long_ride_dropped", "b_race_capped"}),
+    "swim": frozenset({"long_dropped", "long_swim_dropped", "volume_capped"}),
+}
+LONG_NOUN = {"run": "long run", "bike": "long ride", "swim": "long swim"}
+
+
+def says_long_gone(x: Mapping[str, Any], sport: str) -> bool:
+    """Warning x says why a week has no long `sport` session: the load cap's cut (acwr_cut), the sport's own ids
+    (LONG_GONE_WARNINGS); a long_dropped only when it names the sport (a plan of several sports: "long bike
+    session"; a planner's own: "long run", "long ride"), a swim's volume_capped only for a week with no swim."""
+    wid, detail = str(x.get("id")), str(x.get("detail"))
+    if wid == "acwr_cut":
+        return True
+    if wid not in LONG_GONE_WARNINGS[sport]:
+        return False
+    if wid == "long_dropped":
+        return f"long {sport} " in detail or LONG_NOUN[sport] in detail
+    if wid == "volume_capped":
+        return "no swim this week" in detail
+    return True
+
+
+def _long_exempt(w: Week, ctx: Context, sport: str) -> bool:
+    """A week long_said does not ask a long session of: a B race in it or its day book's long or hard calendar
+    session of the sport on its days or the day before or after (the calendar's own long session, the hard-day
+    spacing), a run's rule 7 (an easy run for the long run soon after a B race), a blocked date, or an edit of the
+    athlete's there."""
+    days = w.days()
+    if any(ctx.b_race_on(d) is not None for d in days) or any(d in ctx.inputs.blocked_dates for d in days):
+        return True
+    near = [w.start - dt.timedelta(days=1)] + days + [w.end + dt.timedelta(days=1)]   # the spacing's neighbours
+    if any(f.sport == sport and (f.long or f.hard) and not f.own for d in near for f in ctx.fixed.get(d, ())):
+        return True
+    if sport == "run" and ctx.windows and any(b_long_limit(ctx, d)[1] is not None for d in days):
+        return True   # rule 7: the first days after a B race hold an easy run for the long run
+    return edited_week(w, ctx.inputs.overrides, sport)
+
+
+def edited_week(w: Week, overrides: Iterable[Override], sport: str) -> bool:
+    """An edit of the athlete's (given, applied or not: the edit itself is checked against the plan's rules) of
+    `sport` (or of no sport) touches week w: long_said asks the week for no long session then (the edit says
+    why)."""
+    days = w.days()
+    for o in overrides:
+        day = o.date
+        if day is None and len(o.key) >= 8 and o.key[:8].isdigit():
+            day = dt.date(int(o.key[:4]), int(o.key[4:6]), int(o.key[6:8]))
+        if o.sport in (None, sport) and (day in days or o.date_b in days or o.week_start == w.start
+                                         or o.kind == "long_run_day"):
+            return True
+    return False
+
+
+def long_rule_small(w: Week, sport: str, low: float) -> bool:
+    """long_said's small(week) of a sport's own week w: a normal week whose long target is under `low` (the
+    shortest long session its planner places), a deload whose long_ref (the long session it scales) is."""
+    if sport == "run":
+        ref = float(w.long_target if w.kind == "normal" else w.long_ref)
+    else:
+        sw = w.volumes.get(sport) or SportWeek()
+        ref = float(sw.long_target if w.kind == "normal" else sw.long_ref)
+    return ref < low - 1e-6
+
+
+def long_said(weeks: Sequence[Week], warnings: Sequence[Mapping[str, Any]], sport: str, *,
+              kind_of: Optional[Callable[[Week], str]] = None,
+              small: Optional[Callable[[Week], bool]] = None,
+              exempt: Optional[Callable[[Week], bool]] = None, rule: str = "long_said") -> Dict[str, Any]:
+    """The plan-wide check long_said (owner's Claude-app test, 5.6): every normal or deload week of a sport the plan
+    gives long sessions to holds a long session of it, or a warning dated in the week says why (says_long_gone).
+    A deload week's long swim the deload factor took under the 1500 m minimum went with no word, and so did a
+    layout's long ride slot the planner left unused. kind_of(week): the week's kind on the sport's own grid
+    (its B weeks); small(week): a week with no long session by the sport's own rule 3, which needs no word (a
+    normal week's long target under the shortest long session the planner places; a deload's long_ref, the long
+    session it scales, under it: no long session before it); exempt(week): a week whose calendar, B race,
+    blocked dates or the athlete's edits say why."""
+    problems: List[str] = []
+    mine = [s for w in weeks for s in w.sessions if (s.sport or "run") == sport]
+    if not any(s.role == "long" for s in mine):
+        return {"id": rule, "ok": True, "detail": "", "problems": []}
+    said = {d for x in warnings if says_long_gone(x, sport) for d in x.get("dates") or []}
+    for w in weeks:
+        kind = kind_of(w) if kind_of is not None else w.kind
+        if w.history or kind not in ("normal", "deload"):
+            continue
+        if any(s.role == "long" and (s.sport or "run") == sport for s in w.sessions):
+            continue
+        if any(d.isoformat() in said for d in w.days()):
+            continue
+        if (small is not None and small(w)) or (exempt is not None and exempt(w)):
+            continue
+        problems.append(f"week {w.number} ({kind}): no {LONG_NOUN[sport]} and no warning says why")
+    return {"id": rule, "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
 
 
 def _leaves(steps: Iterable[Step]) -> Iterable[Step]:

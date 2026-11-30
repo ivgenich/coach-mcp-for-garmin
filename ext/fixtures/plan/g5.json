@@ -192,7 +192,8 @@
     "last_quality",
     "rest_days",
     "one_run_per_day",
-    "acwr_cap"
+    "acwr_cap",
+    "long_said"
    ],
    "failed": [],
    "held": [
@@ -233,6 +234,14 @@
     "dates": [],
     "detail": "goal pace at 84% of threshold speed; MP sessions use 85%",
     "id": "mp_clamped"
+   },
+   {
+    "dates": [
+     "2027-12-13",
+     "2027-12-19"
+    ],
+    "detail": "no day for the long run without two hard days in a row (or the days are blocked)",
+    "id": "long_dropped"
    },
    {
     "dates": [

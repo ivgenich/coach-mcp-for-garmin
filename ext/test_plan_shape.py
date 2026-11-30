@@ -1,0 +1,130 @@
+"""Plan shape and intent checks (round 5 of 1.2.0, the owner's Claude-app test): every long and quality session a
+plan's rules or week layout give a sport is planned or said, long sessions build, and hard days never run three
+in a row. Standard library only; every athlete here is fictional (synthetic numbers)."""
+
+from __future__ import annotations
+
+import datetime as dt
+import unittest
+
+import plan_engine as pe
+import plan_multi as pm
+
+D = dt.date
+TODAY = D(2027, 11, 24)
+SWIM_M = [5000, 5500, 5000, 5500, 5200, 5600, 5400, 5600]
+
+
+def build(inputs, snap):
+    return pe.build_plan(inputs, snap, what_if_runs=False)
+
+
+def weeks_of(plan, kind=None):
+    return [w for w in plan["weeks"] if w["kind"] != "week0" and (kind is None or w["kind"] == kind)]
+
+
+def warned(plan, wid, week):
+    return any(x["id"] == wid and week["start"] in (x.get("dates") or []) for x in plan["warnings"])
+
+
+def failed(plan):
+    return {x["id"] for x in plan["invariants"]["failed"]}
+
+
+def ten_k_with_swims(swim_m):
+    """A 10K with swims Monday, Wednesday and Friday and runs on the other days (no rest day): the swims are
+    planned as for 1500 m, so the normal weeks' long swim is 1600 m and the deload factor takes it to 1200 m."""
+    snap = pm.sample_snapshot(TODAY, [30] * 8, [0] * 8, swim_m)
+    inputs = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="10k", plan_sports=("run", "swim"),
+                           run_days=(1, 3, 5, 6), swim_days=(0, 2, 4), rest_days=())
+    return build(inputs, snap)
+
+
+class DeloadLongSession(unittest.TestCase):
+    """5.6: a deload whose long session the factor took under the sport's minimum planned none and said nothing
+    (a 10K with swims: weeks 4, 8 and 12 without a long swim, while a 70.3 kept one)."""
+
+    def test_a_deload_with_room_swims_a_1500_m_long_swim(self):
+        plan = ten_k_with_swims(SWIM_M)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        deloads = weeks_of(plan, "deload")
+        self.assertEqual(len(deloads), 3)
+        for w in deloads:
+            with self.subTest(week=w["week"]):
+                longs = [s for s in w["sessions"] if s.get("sport") == "swim" and s["role"] == "long"]
+                self.assertEqual([s["m"] for s in longs], [1500])
+
+    def test_a_deload_without_room_says_why(self):
+        plan = ten_k_with_swims([3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600])
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        for w in weeks_of(plan, "deload"):
+            with self.subTest(week=w["week"]):
+                self.assertFalse(any(s.get("sport") == "swim" and s["role"] == "long" for s in w["sessions"]))
+                text = next(x["detail"] for x in plan["warnings"] if x["id"] == "long_swim_dropped"
+                            and w["start"] in x["dates"])
+                self.assertIn("under the 1500 m long-swim minimum", text)
+
+    def test_a_small_riders_deloads_say_why_they_have_no_long_ride(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [0] * 8, [1.0] * 8, [0] * 8)
+        plan = build(pe.PlanInputs(race_date=D(2027, 3, 14), sport="bike", race_distance="custom",
+                                   distance_m=40000.0), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        for w in weeks_of(plan, "deload"):
+            with self.subTest(week=w["week"]):
+                self.assertTrue(any(s["role"] == "long" for s in w["sessions"])
+                                or warned(plan, "long_ride_dropped", w))
+
+    def test_a_small_runners_deloads_say_why_they_have_no_long_run(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [10.0, 9.4, 8.9, 8.3, 7.7, 7.1, 6.6, 6.0], [0] * 8, [0] * 8)
+        plan = build(pe.PlanInputs(race_date=D(2027, 5, 15), race_distance="marathon", run_days=tuple(range(7)),
+                                   rest_days=()), snap)
+        self.assertNotIn("long_said", failed(plan))
+        deloads = weeks_of(plan, "deload")
+        self.assertTrue(deloads)
+        for w in deloads:
+            with self.subTest(week=w["week"]):
+                self.assertTrue(warned(plan, "long_run_dropped", w))
+
+
+class LongSaid(unittest.TestCase):
+    """long_said fails a normal or deload week whose long session is gone with no warning, and passes it once a
+    warning dated in the week says why."""
+
+    def test_a_silent_missing_long_swim_fails_and_a_warning_passes(self):
+        plan = ten_k_with_swims(SWIM_M)
+        mp = plan["_check"]["multi"]
+        merged = plan["_check"]["weeks"]
+        week = next(w for w in merged if w.kind == "deload")
+        week.sessions = [s for s in week.sessions if not (s.sport == "swim" and s.role == "long")]
+        res = pm.multi_long_said(mp, merged, plan["warnings"])
+        self.assertFalse(res["ok"])
+        self.assertIn(f"week {week.number} (deload): no long swim", res["detail"])
+        said = list(plan["warnings"]) + [{"id": "long_swim_dropped", "dates": [week.start.isoformat()],
+                                          "detail": "a reason"}]
+        self.assertTrue(pm.multi_long_said(mp, merged, said)["ok"])
+
+    def test_a_long_dropped_naming_another_sport_says_nothing(self):
+        self.assertFalse(pe.says_long_gone({"id": "long_dropped", "detail": "2 week(s) without a long bike session"},
+                                           "swim"))
+        self.assertTrue(pe.says_long_gone({"id": "long_dropped", "detail": "2 week(s) without a long swim session"},
+                                          "swim"))
+        self.assertTrue(pe.says_long_gone({"id": "long_dropped", "detail": pe._FALLBACK_TEXT["long_dropped"]},
+                                          "run"))
+
+    def test_the_check_is_listed_in_every_kind_of_plan(self):
+        swim = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 12), sport="swim", race_distance="custom",
+                                           distance_m=3800.0),
+                             pm.sample_snapshot(TODAY, [0] * 8, [0] * 8, SWIM_M), what_if_runs=False)
+        bike = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 12), sport="bike", race_distance="custom",
+                                           distance_m=90000.0),
+                             pm.sample_snapshot(TODAY, [0] * 8, [4.0] * 8, [0] * 8), what_if_runs=False)
+        run = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half"),
+                            pm.sample_snapshot(TODAY, [30] * 8, [0] * 8, [0] * 8), what_if_runs=False)
+        for name, plan in (("multi", ten_k_with_swims(SWIM_M)), ("swim", swim), ("bike", bike), ("run", run)):
+            with self.subTest(plan=name):
+                self.assertIn("long_said", plan["invariants"]["checked"])
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+
+if __name__ == "__main__":   # pragma: no cover
+    unittest.main()

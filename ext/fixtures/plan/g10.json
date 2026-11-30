@@ -42,7 +42,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "a9fa3d66aeacaa3e835453cbbc7816ce79f4f0deedecc2ebeb23e5939ee48db1",
+  "content_hash": "100b63da91c390d28047090da1c4bf9893070b3993cdfd9a5e877823794df67c",
   "feasibility": {
    "checks": [
     {
@@ -131,7 +131,8 @@
     "rest_days",
     "one_session_per_sport_per_day",
     "max_sessions_per_day",
-    "slot_matches_sport"
+    "slot_matches_sport",
+    "long_said"
    ],
    "failed": [],
    "held": [],
@@ -622,66 +623,46 @@
       "hard_or_long": false,
       "key": "20271223-bike",
       "km": null,
-      "minutes": 55,
+      "minutes": 45,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3300,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "55 min easy at HR zone 2",
+      "structure": "45 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
      {
       "date": "2027-12-25",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20271225-bike",
       "km": null,
-      "minutes": 55,
+      "minutes": 130,
       "pace": null,
-      "role": "easy",
+      "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3300,
+        "time_s": 7800,
         "type": "interval"
        }
       ],
-      "structure": "55 min easy at HR zone 2",
+      "structure": "130 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
-     },
-     {
-      "date": "2027-12-26",
-      "hard_or_long": false,
-      "key": "20271226-bike",
-      "km": null,
-      "minutes": 55,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "hr_zone": 2,
-        "time_s": 3300,
-        "type": "interval"
-       }
-      ],
-      "structure": "55 min easy at HR zone 2",
-      "target": "HR zone 2",
-      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": null,
-      "planned_min": 224,
+      "long_min": 130,
+      "planned_min": 234,
       "target_min": 237
      }
     },

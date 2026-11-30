@@ -593,6 +593,13 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         if kind is not None:
             quality.remove(kind)
     want_long = v.long_target >= float(br["easy_min_s"]) and not any(s.role == "long" for s in carried)
+    if w.kind == "deload" and not want_long and v.long_ref >= float(br["easy_min_s"]) - EPS_S \
+            and not any(s.role == "long" for s in carried):
+        # long_said (5.6's sibling): the deload factor took the long ride under the shortest ride the plan
+        # plans; said, not a deload without its long ride and no word
+        bp.ctx.warnings.append({"id": "long_ride_dropped", "dates": [w.start.isoformat()], "detail": (
+            f"week {w.number}: the deload's long ride ({pb.minutes(v.long_target)} min) is under the "
+            f"{pb.minutes(float(br['easy_min_s']))}-minute minimum of a ride: easy rides instead")})
     if want_long and w.kind == "b_race":   # v4 (step E): a B week's long ride only on a day outside the window
         want_long = any(bp.ctx.window_factor(d) is None for d in long_day_options(bp, w)[:3] if w.start <= d <= w.end)
     long_day, placed = place_week(bp, w, hard_before, quality, want_long)
@@ -602,9 +609,17 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         late = late_long_limit(bp, long_day, bp.ctx.all_weeks)
         if late is not None:
             long_s = pb.floor_s(min(long_s, late))
-        long_s = b_long_capped(bp, long_day, long_s)
-        if long_s >= float(br["easy_min_s"]):
-            rides.append(pb.make_ride(pe.session_key(long_day, "bike"), long_day, "long", long_s))
+        capped_s = b_long_capped(bp, long_day, long_s)
+        if capped_s >= float(br["easy_min_s"]):
+            rides.append(pb.make_ride(pe.session_key(long_day, "bike"), long_day, "long", capped_s))
+        elif w.kind in ("normal", "deload") and capped_s == long_s:   # long_said: a B race's limit says it itself
+            bp.ctx.warnings.append({"id": "long_ride_dropped", "dates": [w.start.isoformat()], "detail": (
+                f"week {w.number}: the long ride ({pb.minutes(long_s)} min) is under the "
+                f"{pb.minutes(float(br['easy_min_s']))}-minute minimum of a ride"
+                + (f": within {br['late_long_days']} days of the race a long ride is at most "
+                   f"{float(br['late_long_of_peak']):g} x the peak long ride" if late is not None else "")
+                + "; easy rides instead")})
+        long_s = capped_s
     shortened: Dict[dt.date, Dict[str, Any]] = {}   # quality_shortened, said for the rides the week keeps
     for kind, day in placed:
         short = kind.endswith("_short")
@@ -752,8 +767,21 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
         rides[rides.index(long_ride)] = pb.make_ride(long_ride.key, long_ride.date, "long", cut)
         if at_floor and yields and w.kind == "normal" and cut < bp.longest - EPS_S:
             bp.floor_cut.setdefault(w.start, set()).add("easy")
+    elif w.kind == "deload" and cut >= float(br["easy_max_s"]) - EPS_S:
+        # 5.6's sibling (owner's Claude-app test): a deload keeps its long ride, shorter by what one easy ride
+        # needs, while it stays longer than any easy ride (90 min); it went with no word before
+        rides[rides.index(long_ride)] = pb.make_ride(long_ride.key, long_ride.date, "long", cut)
     elif own < easy_min or w.kind != "normal":
         rides.remove(long_ride)
+        if w.kind in ("normal", "deload"):   # long_said: the week says why it has no long ride
+            bp.ctx.warnings.append({"id": "long_ride_dropped", "dates": [w.start.isoformat()], "detail": (
+                f"week {w.number}: the long ride ({pb.minutes(pb.ride_seconds(long_ride))} min) leaves "
+                f"{pb.minutes(max(0.0, left))} min of the week's {pb.minutes(target)} min, under one "
+                f"{pb.minutes(easy_min)}-minute easy ride, and "
+                + (f"shorter by that it would be no longer than an easy ride ({pb.minutes(float(br['easy_max_s']))} "
+                   f"min)" if w.kind == "deload" else
+                   f"its share of the week without the race's part ({pb.minutes(own)} min) is under one easy ride")
+                + ": easy rides instead")})
     else:
         return easy
     return _easy_rides(bp, w, rides, carried, target)
@@ -1251,6 +1279,9 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
         add("acwr_cap", bad)
         if held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(x, 2)}" for d, x, _o in held]
+    out.append(pe.long_said([w for w in weeks if w.kind != "week0"], bp.ctx.warnings, pb.SPORT,
+                            small=lambda w: pe.long_rule_small(w, pb.SPORT, float(pb.RULES["easy_min_s"])),
+                            exempt=lambda w: pe._long_exempt(w, bp.ctx, pb.SPORT)))
     return out
 
 
@@ -4173,6 +4204,63 @@ def quality_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Ma
     return {"id": "quality_said", "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
 
 
+def _long_min(sport: str, rules: Mapping[str, Any]) -> float:
+    """The shortest long session a sport's planner places (its long target under it plans none, rule 3)."""
+    if sport == "run":
+        return float(rules["easy_min_km"]) * 1000.0
+    if sport == "bike":
+        return float(pb.RULES["easy_min_s"])
+    return float(plan_swim.swim_rules(rules)["long_min_m"])
+
+
+def _own_week(mp: MultiPlan, sport: str, start: dt.date) -> Optional[pe.Week]:
+    return next((w for w in mp.planners[sport].weeks if w.start == start), None)
+
+
+def _long_small(mp: MultiPlan, sport: str, w: pe.Week) -> bool:
+    """A week of `sport` with no long session by its own rule 3 (pe.long_rule_small on the sport's own week)."""
+    own = _own_week(mp, sport, w.start)
+    return own is None or pe.long_rule_small(own, sport, _long_min(sport, mp.rules))
+
+
+def _week_exempt(mp: MultiPlan, sport: str, w: pe.Week, edited: Set[dt.date]) -> bool:
+    """A week whose missing long or quality session of `sport` its own facts say why: an edit of the athlete's
+    (applied or given), a blocked date, a B race, a long or hard calendar session of the sport."""
+    days = w.days()
+    return (any(d in edited for d in days) or pe.edited_week(w, mp.inputs.overrides, sport)
+            or any(d in mp.inputs.blocked_dates for d in days) or any(b.date in days for b in mp.inputs.b_races)
+            or any(f.sport == sport and (f.long or f.hard) and not f.own for f in mp.snap.fixed
+                   if w.start <= f.date <= w.end))
+
+
+def multi_long_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mapping[str, Any]]
+                    ) -> Dict[str, Any]:
+    """long_said (pe.long_said) over every sport of a multisport plan: a normal or deload week (on the sport's own
+    grid) of a sport with long sessions holds one, or a warning dated in the week says why. A sport the layout
+    plans no long session for (a sprint's swim) has none to say; a week the layout dropped the long session of
+    says so in its long_dropped warning; a B race, a blocked date, a long or hard calendar session of the sport
+    and the athlete's edits of the week say why too."""
+    problems: List[str] = []
+    for sport in SPORT_ORDER:
+        if sport not in mp.planners or sport in mp.layout.no_long:
+            continue
+        edited = _edited_days(mp, sport)
+
+        def kind_of(w: pe.Week, sport: str = sport) -> str:
+            return mp.layout.week_of(sport, w).kind
+
+        def small(w: pe.Week, sport: str = sport) -> bool:
+            return _long_small(mp, sport, w)
+
+        def exempt(w: pe.Week, sport: str = sport, edited: Set[dt.date] = edited) -> bool:
+            return _week_exempt(mp, sport, w, edited)
+
+        res = pe.long_said([w for w in merged if w.kind != "week0"], warnings, sport, kind_of=kind_of, small=small,
+                           exempt=exempt)
+        problems += [f"{sport}: {x}" for x in res["problems"]]
+    return {"id": "long_said", "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
+
+
 def long_short_of_race(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """long_short_of_race (1.2.0 live test B4): in a triathlon, a sport whose longest long session of the normal
     weeks is under long_of_race_warn x what its leg needs (the ride: the leg's estimated duration, at most the
@@ -4400,6 +4488,12 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     return out
 
 
+def plan_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mapping[str, Any]]
+              ) -> List[Dict[str, Any]]:
+    """The plan-wide checks that read the answer's warnings: quality_said, long_said."""
+    return [quality_said(mp, merged, warnings), multi_long_said(mp, merged, warnings)]
+
+
 def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: Optional[dt.date]) -> Dict[str, Any]:
     inputs, snap = mp.inputs, mp.snap
     merged = merged_weeks(mp, grid)
@@ -4452,13 +4546,13 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
         "content_hash": pe.content_hash(pe.RULES_VERSION, echo, week_list),
         "_check": {"weeks": merged, "ctx": first_ctx, "multi": mp, "basis": basis,
                    "invariants": lambda _plan, _rules, _as_built: (multi_invariants(mp, merged)
-                                                                   + [quality_said(mp, merged, _plan["warnings"])])},
+                                                                   + plan_said(mp, merged, _plan["warnings"]))},
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}
-           for x in multi_invariants(mp, merged) + [quality_said(mp, merged, plan["warnings"])]]
+           for x in multi_invariants(mp, merged) + plan_said(mp, merged, plan["warnings"])]
     plan["invariants"] = {"ok": all(x["ok"] for x in inv), "failed": [x for x in inv if not x["ok"]],
                           "checked": [x["id"] for x in inv if not x.get("not_enforced")],
                           "not_enforced": [{"id": x["id"], "detail": x["detail"]} for x in inv
