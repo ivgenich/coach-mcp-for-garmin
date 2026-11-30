@@ -1075,7 +1075,7 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
         for w in weeks:
             days = [(d, r) for d, r, owner in held if owner is w]
             if days:
-                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days[:5]],
+                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days],
                                      "detail": f"the planned acute:chronic ratio stays above {a['max']} (up to "
                                                f"{round(max(r for _d, r in days), 2)}) with nothing of week "
                                                f"{w.number} left to cut for it (easy swims at "
@@ -1086,7 +1086,7 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
     else:
         ctx.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
         if over:
-            ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over[:5]],
+            ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
                                  "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} "
                                            f"days (up to {round(top[0], 2) if top else None}); not enforced"})
     b_loads = []

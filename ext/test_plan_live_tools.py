@@ -93,5 +93,29 @@ class RaceSessionEdits(unittest.TestCase):
         self.assertRaceRefused(_with(tri, pe.Override(kind="easy", key=_key(tri["inputs"].race_date))), 1)
 
 
+COUNTED = re.compile(r"^(\d+) (?:[A-Za-z ]+ )?week\(s\)|passes [0-9.]+ on (\d+) days")
+
+
+class WarningsNameEveryDate(unittest.TestCase):
+    def test_a_warning_that_counts_weeks_or_days_lists_them_all(self):
+        seen = 0
+        for case in (MULTI["G13"], MULTI["G15"], MULTI["G16"]):
+            plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+            for w in plan["warnings"]:
+                m = COUNTED.search(w["detail"])
+                if m:
+                    n = int(m.group(1) or m.group(2))
+                    self.assertEqual(len(w["dates"]), n, w)
+                    seen += n > 5
+        self.assertGreater(seen, 0)   # a warning over more than 5 weeks was checked
+
+    def test_the_load_cap_floor_lists_every_day_it_holds(self):
+        plan = pe.build_plan(MULTI["G14"]["inputs"], MULTI["G14"]["snapshot"], what_if_runs=False)
+        floor = next(w for w in plan["warnings"] if w["id"] == "acwr_floor")
+        held = next(h for h in plan["invariants"]["held"] if h["id"] == "acwr_cap")
+        self.assertEqual(len(floor["dates"]), held["days"])
+        self.assertGreater(held["days"], 5)
+
+
 if __name__ == "__main__":
     unittest.main()

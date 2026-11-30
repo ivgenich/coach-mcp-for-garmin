@@ -601,7 +601,7 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   run its turn, and the turns go on from there. `quality_reduced` does not count a week whose quality swim is a
   technique swim only (a base week's): the swim planner places it on a free swim day with or without the
   layout's slot, so a slot stepped down there takes nothing away; it says in how many of its weeks the swims
-  are too small for a threshold or interval set. The warnings name the weeks: `quality_reduced` for the swim, `brick_run_quality` for a
+  are too small for a threshold or interval set. The warnings name the weeks (their `dates` hold every week or day they count, as does every warning of the plans; before the 1.2.0 live test a warning listed only the first 5): `quality_reduced` for the swim, `brick_run_quality` for a
   brick week's run, each saying in how many of them the other sport took its turn. Before the owner decision a
   brick week kept its quality run in every week and the quality swim stepped down in all of them (a real 70.3
   and sprint had no threshold or interval swim in the whole plan); before the 1.2.0 app test it was the other way

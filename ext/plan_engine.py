@@ -3577,7 +3577,7 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
                         groups.append(([(d, r)], why))
                 text = " | ".join(", ".join(f"{d.isoformat()} ({round(r, 2)})" for d, r in g) + f": {why}"
                                   for g, why in groups)
-                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days[:5]],
+                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days],
                                      "detail": f"the planned acute:chronic ratio stays above {a['max']} (up to "
                                                f"{round(max(r for _d, r in days), 2)}) with nothing of week "
                                                f"{w.number} left to cut for it (quality at its fewest reps, easy "
@@ -3596,7 +3596,7 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
                                        f"switch the cap {'off' if model.enforced else 'on'} and change the plan"})
     if not model.enforced:
         if over:
-            ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over[:5]],
+            ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
                                  "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} "
                                            f"days (up to {round(top[0], 2) if top else None}); not enforced"})
     b_loads = []
@@ -4684,7 +4684,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     long_cuts = sorted(((op[3], op[1], op[2]) for w in real for op in w.acwr_ops.values()
                         if op[0] == "long" and op[2] < op[1]), key=lambda x: x[0])
     if long_check is not None and not long_check["ok"] and long_cuts:
-        ctx.warnings.append({"id": "long_run_acwr_cut", "dates": [d.isoformat() for d, _w, _n in long_cuts[:5]],
+        ctx.warnings.append({"id": "long_run_acwr_cut", "dates": [d.isoformat() for d, _w, _n in long_cuts],
                              "detail": f"the longest planned long run is {long_check['value']} km, under the "
                                        f"{long_check['limit']} km a {inputs.race_distance} plan should reach; the "
                                        f"ratio cap shortened long runs ("

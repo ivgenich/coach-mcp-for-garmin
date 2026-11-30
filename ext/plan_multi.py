@@ -858,7 +858,7 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
         for w in weeks:
             days = [(d, ratio) for d, ratio, owner in held if owner is w]
             if days:
-                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days[:5]],
+                ctx.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in days],
                                      "detail": f"the planned acute:chronic ratio stays above {a['max']} (up to "
                                                f"{round(max(x for _d, x in days), 2)}) with nothing of week "
                                                f"{w.number} left to cut for it (quality at its fewest reps, easy "
@@ -874,7 +874,7 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
                                        f"margin: the deciding check's gap between the model's and Garmin's ratio is "
                                        f"{round(gap, 3)} against the {a['track_tolerance']} tolerance"})
     if not model.enforced and over:
-        ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over[:5]],
+        ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
                              "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} days (up "
                                        f"to {round(top[0], 2) if top else None}); not enforced"})
     return {"enforced": model.enforced, "reason": model.reason, "rules": rules_echo,
@@ -3058,64 +3058,64 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         planners = new_planners()
         swims_placed = False
     for sport, days in sorted(layout.long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: with the calendar's sessions no week layout fit "
             f"one")})
     for sport, days in sorted(layout.b_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} B race week(s) without a long {sport} session: no day outside the B race's days fit one "
             f"with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.partial_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"this week has no long {sport} session: the days left after today hold no day for it with one hard "
             f"session a day and the hard-day spacing")})
     for sport, days in sorted(layout.partial_reduced.items()):
-        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"this week plans fewer {sport} quality sessions: the days left after today hold no day for them "
             f"with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.blocked_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) with blocked dates without a long {sport} session: the days left hold no day for "
             f"it with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.blocked_reduced.items()):
-        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{len(days)} week(s) with blocked dates plan fewer {sport} quality sessions: the days left hold no "
             f"day for them with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.blocked_out_long.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: every {sport} day of the week is a blocked date")})
     for sport, days in sorted(layout.blocked_out_reduced.items()):
-        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{len(days)} week(s) without a {sport} quality session: every {sport} day of the week is a blocked "
             f"date")})
     for sport, days in sorted(layout.support_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: a supporting sport's long session yields first, "
             f"so the race's own sport keeps its long session and as many quality sessions as fit (one hard session "
             f"a day and the hard-day spacing)")})
     for sport, days in sorted(layout.tight_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: on the plan's days no week layout fit every long "
             f"session with one hard session a day and the hard-day spacing")})
     for sport, days in sorted(layout.moved.items()):
-        warnings.append({"id": "long_day_moved", "dates": days[:5], "detail": (
+        warnings.append({"id": "long_day_moved", "dates": days, "detail": (
             f"{len(days)} week(s) have the long {sport} session on another day than the one asked: no week layout "
             f"fit it there with one hard session a day and the hard-day spacing")})
     if layout.run_first:
-        warnings.append({"id": "long_run_before_ride", "dates": layout.run_first[:5], "detail": (
+        warnings.append({"id": "long_run_before_ride", "dates": layout.run_first, "detail": (
             f"{len(layout.run_first)} week(s) have the long run the day before the long ride, as the days you chose "
             f"put them (long_run_day {pe.WEEKDAYS[inputs.long_run_day]}): two days of running load in a row with "
             f"the brick run; the usual order is the long ride, then the long run the day after")})
     for sport, days in sorted(layout.reduced.items()):
         small = [d for d in days if dt.date.fromisoformat(d) in layout.soft_quality.get(sport, ())]
-        warnings.append({"id": "quality_reduced", "dates": days[:5], "detail": (
+        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
             f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days)
             + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
                f"be a technique swim), so the swim yields first" if small else ""))})
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
     if bricks:
-        warnings.append({"id": "brick_run_quality", "dates": bricks[:5], "detail": (
+        warnings.append({"id": "brick_run_quality", "dates": bricks, "detail": (
             f"{len(bricks)} brick week(s) plan no run quality session: no week layout fit one beside the brick and "
             f"the week's other quality sessions (one hard session a day, nothing hard the day before or after the "
             f"brick, the hard-day spacing), so the brick run off the long ride stands for it"
@@ -3359,14 +3359,14 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
                 f"{round(w.acwr_first[1], 2)} on {w.acwr_first[0].isoformat()} (limit {a['max']})")})
     model.cuts = cuts
     if model.enforced and mp.held:
-        mp.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in mp.held[:5]], "detail": (
+        mp.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in mp.held], "detail": (
             f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(r for _d, r in mp.held), 2)}) "
             f"with nothing left to cut (easy sessions at their floors, quality at its fewest reps, long sessions at "
             f"their floors, every sport's week not under {a['min_keep_of_target']} x its target)")})
     elif not model.enforced:
         mp.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
         if over:
-            mp.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over[:5]], "detail": (
+            mp.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over], "detail": (
                 f"the planned acute:chronic ratio passes {a['max']} on {len(over)} days (up to "
                 f"{round(top[1], 2) if top else None}); not enforced")})
     return {"enforced": model.enforced, "reason": model.reason, "rules": rules_echo,

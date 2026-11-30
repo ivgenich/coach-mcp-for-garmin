@@ -221,7 +221,16 @@
      "2028-02-28",
      "2028-03-06",
      "2028-03-20",
-     "2028-03-27"
+     "2028-03-27",
+     "2028-04-03",
+     "2028-04-17",
+     "2028-04-24",
+     "2028-05-01",
+     "2028-05-15",
+     "2028-05-22",
+     "2028-05-29",
+     "2028-06-12",
+     "2028-06-19"
     ],
     "detail": "14 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
     "id": "quality_reduced"
