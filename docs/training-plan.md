@@ -67,7 +67,11 @@ with `key`, `date`, `role`, `km`, `pace` and a `structure` text), `warnings` (id
 around them and the load cap counts them, but the weeks list only the plan's sessions, so a week the calendar
 already fills shows few of the plan's own; answered, never stored),
 `acwr` (the planned load, see rule 12), `race_pacing` (only with a `course_id`, rule 13),
-`stored` (`plan_id`, `version`, `changed`) and `content_hash`.
+`stored` (`plan_id`, `version`, `changed`), `inputs` and `content_hash`. `inputs` gives the inputs the plan
+uses: a plan without runs (a swim or bike race alone) leaves out `run_days`, `long_run_day`,
+`quality_per_week`, `max_long_km` and `long_share`, which it never uses (the stored version keeps them, as
+`content_hash` counts them; before the 1.2.0 live test they were answered too). `plan_assess` lists a VO2max
+Garmin did not give in `missing` (`vo2max`), as it lists the threshold speed.
 
 ### Session keys
 
@@ -860,7 +864,11 @@ a ratio cut of a normal week's long run could take it below the last normal week
     for a drop) and never cuts those sessions. After an
     override that moves a session, the weeks are cut again where the edit raised a day's ratio.
     `acwr.planned_max` and `days_over` cover every day after today and before the A race on the plan as it
-    is; `acwr.cap_max` is the highest ratio on the days the cap acts on, as the cap counts it. Each of
+    is; `acwr.cap_max` is the highest ratio on the days the cap acts on, as the cap counts it. A day over 1.3
+    with no planned session of the plan in the 7 days ending on it (the recorded load alone takes the ratio
+    there, so no cut lowers it) is not a day the cap acts on: the warning `acwr_unplanned` names each such day
+    with its ratio, so every day `days_over` counts is in `acwr.held` (warning `acwr_floor`) or in
+    `acwr_unplanned` (before the 1.2.0 live test a swim plan gave `days_over` 2 with neither). Each of
     `acwr.checks` gives the model's and Garmin's ratio, the gap and `signed_gap` (model minus Garmin); when
     the gap that decides enforcement (the 2nd smallest) is within 0.02 (`acwr.rules.marginal_band`) of the
     0.15 tolerance, the warning `acwr_marginal` says the switch is marginal (report only: enforcement is

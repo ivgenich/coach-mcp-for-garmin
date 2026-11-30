@@ -816,6 +816,7 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
     loads = pe.day_loads(weeks, ctx)
     top: Optional[Tuple[float, dt.date]] = None
     over: List[dt.date] = []
+    over_r: List[Tuple[dt.date, float]] = []
     for w in weeks:
         for d in w.days():
             if not bp.today < d < bp.inputs.race_date:
@@ -827,6 +828,7 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
                 top = (ratio, d)
             if ratio > float(a["max"]) + 1e-9:
                 over.append(d)
+                over_r.append((d, ratio))
     cuts = []
     names = {"easy": "easy ride", "long": "long ride", "sweetspot": "sweet spot", "threshold": "threshold",
              "intervals": "intervals"}
@@ -851,9 +853,13 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
     cap_top: Optional[Tuple[float, dt.date]] = None
     held: List[Tuple[dt.date, float, pe.Week]] = []
     if model.enforced:
-        for d, ratio, _o in pe.acwr_cap_days(weeks, ctx):
+        cap_days = pe.acwr_cap_days(weeks, ctx)
+        for d, ratio, _o in cap_days:
             if cap_top is None or ratio > cap_top[0] + 1e-12:
                 cap_top = (ratio, d)
+        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "ride")
+        if unplanned is not None:
+            ctx.warnings.append(unplanned)
         held, _bad = acwr_held(bp, weeks)
         for w in weeks:
             days = [(d, ratio) for d, ratio, owner in held if owner is w]

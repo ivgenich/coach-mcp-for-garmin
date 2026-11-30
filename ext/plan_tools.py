@@ -992,10 +992,31 @@ async def fetch_snapshot(client: Any, today: dt.date, race_date: dt.date, course
 
 # --- answers ---------------------------------------------------------------------------------------------------
 
+# the inputs only a plan with runs uses (shown_inputs)
+RUN_ONLY_INPUTS = ("run_days", "long_run_day", "quality_per_week", "max_long_km", "long_share", "easy_band_slowdown")
+
+
+def shown_inputs(echo: Any) -> Any:
+    """The answered inputs: the stored echo (hashed into content_hash, parsed back for a rebuild) without the run
+    inputs when the plan has no runs. Live test A17: a swim or bike plan answered run_days, long_run_day,
+    quality_per_week, max_long_km and long_share, which it never uses. The stored version keeps them."""
+    if not isinstance(echo, Mapping):
+        return echo
+    sport = str(echo.get("sport") or "run")
+    given = echo.get("plan_sports")
+    sports = [str(x) for x in given] if isinstance(given, list) and given else \
+        (["swim", "bike", "run"] if sport == "tri" else [sport])
+    if "run" in sports:
+        return dict(echo)
+    return {k: v for k, v in echo.items() if k not in RUN_ONLY_INPUTS}
+
+
 def _slim(plan: Mapping[str, Any]) -> Dict[str, Any]:
     """The plan answer without each session's step list (its "structure" text says the same) and without the
-    stored plan_basis (what a rebuild grows from)."""
+    stored plan_basis (what a rebuild grows from); its inputs as shown_inputs gives them."""
     out = {k: v for k, v in plan.items() if k != "basis"}
+    if "inputs" in out:
+        out["inputs"] = shown_inputs(out["inputs"])
     out["weeks"] = [{**w, "sessions": [{k: v for k, v in s.items() if k != "steps"} for s in w["sessions"]]}
                     for w in plan.get("weeks") or []]
     return out

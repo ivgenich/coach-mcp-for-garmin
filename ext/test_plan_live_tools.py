@@ -7,6 +7,8 @@ each kept as a regression test. Standard library only; fictional numbers.
    plan": the key is one. It is refused as race_session, "the A race and the B races cannot be edited".
 3. A swim race week held one swim on its first open day and nothing for four days before the race, and warned
    "swims stop at 2000 m" for it: the race week now holds short openers on the days nearest the race.
+4. A swim plan's acwr counted days over the cap (days_over) with no held day and no warning; a swim or bike
+   plan answered the run inputs it never uses; plan_assess answered vo2max null without listing it missing.
 """
 
 from __future__ import annotations
@@ -284,6 +286,67 @@ class SwimRaceWeekOpeners(unittest.TestCase):
         for text in found:
             self.assertNotIn("swims stop at", text)
             self.assertRegex(text, r"the week ends at \d+ of \d+ m \(\d+ swims?\)$")
+
+
+class AnswerSaysWhatItHolds(unittest.TestCase):
+    """Live test A17: a swim plan's acwr gave days_over with no held day and no warning; a swim or bike plan's
+    inputs answered the run inputs it never uses; plan_assess answered vo2max null without listing it missing."""
+
+    def test_every_day_over_the_load_cap_is_held_or_said_to_come_from_the_recorded_load(self):
+        case = SWIM["G11"]
+        snap = case["snapshot"]
+        # a hard recorded session today and the next 4 days blocked: no planned swim in the 7 days ending on
+        # the first days after today, whose ratio the recorded load alone takes over the cap
+        spiked = dataclasses.replace(snap, activity_load=snap.activity_load + (
+            pe.ActivityLoad(snap.today, "run", pe.Seconds(3600.0), 300.0, pe.Meters(10000.0)),))
+        inputs = dataclasses.replace(case["inputs"], blocked_dates=tuple(
+            snap.today + dt.timedelta(days=i) for i in range(1, 5)))
+        plan = pe.build_plan(inputs, spiked, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        acwr = plan["acwr"]
+        self.assertTrue(acwr["enforced"])
+        unplanned = [w for w in plan["warnings"] if w["id"] == "acwr_unplanned"]
+        self.assertEqual(len(unplanned), 1)
+        dates = unplanned[0]["dates"]
+        self.assertTrue(dates)
+        self.assertFalse(set(dates) & {h["date"] for h in acwr["held"]})
+        self.assertEqual(acwr["days_over"], len(acwr["held"]) + len(dates))
+        self.assertIn("no planned swim in the 7 days ending on them", unplanned[0]["detail"])
+        self.assertIn(dates[0] + " (", unplanned[0]["detail"])
+
+    def test_the_golden_plans_count_no_day_over_that_nothing_names(self):
+        cases = [GOLDEN[k] for k in ("G1", "G5")] + [SWIM[k] for k in SWIM] + [BIKE["G9"]] + \
+            [MULTI[k] for k in ("G13", "G14")]
+        for case in cases:
+            plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+            acwr = plan["acwr"]
+            if not acwr.get("enforced"):
+                continue
+            named = {d for w in plan["warnings"] if w["id"] in ("acwr_floor", "acwr_unplanned") for d in w["dates"]}
+            self.assertGreaterEqual(len(named), acwr["days_over"], case["inputs"])
+
+    def test_a_plan_without_runs_answers_no_run_inputs(self):
+        import plan_tools as pt
+
+        for case in (SWIM["G11"], BIKE["G9"]):
+            echo = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)["inputs"]
+            self.assertIn("long_run_day", echo)   # stored and hashed as before
+            shown = pt._slim(pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"],
+                                                          what_if_runs=False)))["inputs"]
+            for name in ("run_days", "long_run_day", "quality_per_week", "max_long_km", "long_share"):
+                self.assertNotIn(name, shown)
+            self.assertIn("rest_days", shown)
+        for case in (GOLDEN["G1"], MULTI["G13"]):
+            shown = pt._slim(pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"],
+                                                          what_if_runs=False)))["inputs"]
+            self.assertIn("long_run_day", shown)
+
+    def test_assess_lists_a_missing_vo2max(self):
+        case = GOLDEN["G1"]
+        none = dataclasses.replace(case["snapshot"], vo2max=None)
+        self.assertIn("vo2max", pe.assess(case["inputs"], none)["missing"])
+        given = dataclasses.replace(case["snapshot"], vo2max=52.0)
+        self.assertNotIn("vo2max", pe.assess(case["inputs"], given)["missing"])
 
 
 if __name__ == "__main__":

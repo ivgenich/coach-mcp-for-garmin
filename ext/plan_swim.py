@@ -1074,6 +1074,7 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
     loads = pe.day_loads(weeks, ctx)
     top: Optional[Tuple[float, dt.date]] = None
     over: List[dt.date] = []
+    over_r: List[Tuple[dt.date, float]] = []
     for w in weeks:
         for d in pe._report_days(w, ctx):
             r = pe.acwr_on(d, loads, ctx.rules)
@@ -1083,6 +1084,7 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
                 top = (r, d)
             if r > float(a["max"]) + 1e-9:
                 over.append(d)
+                over_r.append((d, r))
     cuts = []
     for w in weeks:
         if not w.acwr_ops or w.acwr_first is None:
@@ -1102,9 +1104,13 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
     cap_top: Optional[Tuple[float, dt.date]] = None
     held: List[Tuple[dt.date, float, pe.Week]] = []
     if model.enforced:
-        for d, r, _o in _cap_days(weeks, ctx):
+        cap_days = _cap_days(weeks, ctx)
+        for d, r, _o in cap_days:
             if cap_top is None or r > cap_top[0] + 1e-12:
                 cap_top = (r, d)
+        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "swim")
+        if unplanned is not None:
+            ctx.warnings.append(unplanned)
         held, _bad = acwr_held(weeks, ctx)
         for w in weeks:
             days = [(d, r) for d, r, owner in held if owner is w]

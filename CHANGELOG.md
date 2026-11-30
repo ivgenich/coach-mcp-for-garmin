@@ -551,6 +551,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     (its one swim moves to the day before the race), G15 (two 1100 m swims for one 2300 m on the Wednesday; the
     Friday run gives its day to the swim, the week's run km kept over three runs) and G16 (two 800 m openers);
     the other weeks change only in that text.
+  - Three answers said less than they held. A swim plan's `acwr.days_over` counted days over the load cap that
+    were neither held nor warned about: they are the days the cap does not act on (no planned session in the 7
+    days ending on them, the recorded load alone over 1.3), and `acwr_floor` names only the days it acts on. A
+    new warning `acwr_unplanned` names each such day with its ratio, in run, ride and swim plans (a plan of
+    several sports already held every such day). A swim or bike plan's `inputs` answered the run inputs it
+    never uses (`run_days`, `long_run_day`, `quality_per_week`, `max_long_km`, `long_share`): the answers of
+    `plan_preview` and `plan_get` leave them out of a plan without runs (the stored version and
+    `content_hash` keep them). `plan_assess` answered `vo2max` null without listing it in `missing`; it does
+    now. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

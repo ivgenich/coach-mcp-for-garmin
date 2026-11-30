@@ -3539,6 +3539,22 @@ def acwr_held(weeks: Sequence[Week], ctx: Context) -> Tuple[List[Tuple[dt.date, 
     return held, bad
 
 
+def acwr_unplanned_warning(over: Sequence[Tuple[dt.date, float]], acted: Iterable[dt.date], limit: Any,
+                           sessions: str) -> Optional[Dict[str, Any]]:
+    """The warning acwr_unplanned for the days over the limit that the cap does not act on (no planned session
+    in the 7 days ending on them: the recorded load alone takes the ratio there, and no cut of the plan lowers
+    it), or None. Live test A17: a swim plan's acwr gave days_over 2 with no held day and no warning, as
+    acwr_floor names only the days the cap acts on."""
+    seen = set(acted)
+    days = [(d, r) for d, r in over if d not in seen]
+    if not days:
+        return None
+    return {"id": "acwr_unplanned", "dates": [d.isoformat() for d, _r in days],
+            "detail": f"the planned acute:chronic ratio passes {limit} on {len(days)} day(s) with no planned "
+                      f"{sessions} in the 7 days ending on them, so the recorded load alone takes it there and no "
+                      f"cut of the plan lowers it: " + ", ".join(f"{d.isoformat()} ({round(r, 2)})" for d, r in days)}
+
+
 def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
     """The answer's "acwr" block: whether item 12 is enforced and why not, the model's numbers, the checks
     against Garmin, the B races' modelled load, the cuts, the highest planned ratio (every day after today
@@ -3552,6 +3568,7 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
     loads = day_loads(weeks, ctx)
     top: Optional[Tuple[float, dt.date]] = None
     over: List[dt.date] = []
+    over_r: List[Tuple[dt.date, float]] = []
     for w in weeks:
         for d in _report_days(w, ctx):
             r = acwr_on(d, loads, ctx.rules)
@@ -3561,6 +3578,7 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
                 top = (r, d)
             if r > float(a["max"]) + 1e-9:
                 over.append(d)
+                over_r.append((d, r))
     cuts = _acwr_cuts(weeks)
     model.cuts = cuts
     current = {s.key: s for w in weeks for s in w.sessions}
@@ -3574,9 +3592,13 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
     cap_top: Optional[Tuple[float, dt.date]] = None
     held: List[Tuple[dt.date, float, Week]] = []
     if model.enforced:
-        for d, r, _o in acwr_cap_days(weeks, ctx):
+        cap_days = acwr_cap_days(weeks, ctx)
+        for d, r, _o in cap_days:
             if cap_top is None or r > cap_top[0] + 1e-12:
                 cap_top = (r, d)
+        unplanned = acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "run")
+        if unplanned is not None:
+            ctx.warnings.append(unplanned)
         held, _bad = acwr_held(weeks, ctx)
         for w in weeks:
             days = [(d, r) for d, r, owner in held if owner is w]
@@ -5061,6 +5083,8 @@ def assess(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RULES)
             n = (monday(inputs.race_date) - first).days // 7 + 1
     feas = feasibility(inputs, snap, n, peak, (longest or 0.0) if peak is not None else None, km0, rules)
     pred = race_prediction(inputs, snap)
+    if snap.vo2max is None:   # live test A17: answered as null, and not listed missing
+        missing.append("vo2max")
     return {
         "kind": "plan_assessment", "rules_version": RULES_VERSION,
         "race": race_block(inputs),
