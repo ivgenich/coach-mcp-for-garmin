@@ -213,12 +213,50 @@ class HalfMarathonRacePace(unittest.TestCase):
         self.assertLess(float(half[0]), float(f["corrected_of_lt"]))
         self.assertEqual(pe.by_distance(pe.RULES, "marathon", "mp_of_lt_sanity"), pe.RULES["mp_of_lt_sanity"])
 
-    def test_a_half_goal_past_its_band_is_still_clamped(self):
+    def test_a_half_goal_out_of_reach_races_at_the_corrected_goal(self):
+        # 1.2.0 live test A6: a goal past the band (1.12 x LT) fails goal_vs_threshold; it was clamped to the band's
+        # top (1.02 x LT, a pace neither the goal nor the corrected goal), now its sessions take the corrected goal
         warnings = []
-        fast = dataclasses.replace(HALF_INPUTS, goal_time_s=3600 + 15 * 60)   # 1.12 x LT
+        fast = dataclasses.replace(HALF_INPUTS, goal_time_s=3600 + 15 * 60)
         mp = pe.marathon_pace(fast, HALF_RUNNER, pe.RULES, warnings)
-        self.assertAlmostEqual(mp, 1.02 * 3.95, places=6)
-        self.assertIn("mp_clamped", [w["id"] for w in warnings])
+        corrected = pe.corrected_goal_s(fast, HALF_RUNNER, pe.rules_for(pe.RULES, fast))
+        self.assertEqual(corrected, 3600 + 32 * 60)   # the slower of the prediction 1:31 and 0.97 x LT
+        self.assertAlmostEqual(mp, 21097.5 / corrected, places=6)
+        self.assertEqual([w["id"] for w in warnings], ["goal_beyond_feasible"])
+        self.assertIn("half-marathon race-pace steps use the corrected goal 1:32:00", warnings[0]["detail"])
+
+
+class UnreachableShortRaceGoal(unittest.TestCase):
+    """1.2.0 live test A6: a 5K goal far beyond feasibility (unrealistic, corrected goal 0:21:00) raced its race
+    step at 110% of LT, neither the goal nor the corrected goal, and its warnings spoke of MP sessions a 5K does
+    not have, and said they keep the goal pace."""
+
+    def test_a_5k_goal_out_of_reach_races_at_the_corrected_goal(self):
+        snap = _snap(TODAY, (40, 42, 38, 44, 41, 43, 40, 44), 14.0, lt=4.2, predictions=(("5k", 20 * 60 + 15),))
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 13), race_distance="5k", goal_time_s=17 * 60)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        f = plan["feasibility"]
+        self.assertEqual(f["verdict"], "unrealistic")
+        corrected = f["corrected_goal_s"]
+        self.assertEqual(corrected, 21 * 60)   # the prediction (slower than 1.04 x LT), up to the whole minute
+        race = next(s for w in plan["weeks"] for s in w["sessions"] if s["role"] == "race")
+        lo, hi = race["steps"][0]["speed_mps"]
+        self.assertLessEqual(lo, 5000.0 / corrected + 1e-9)
+        self.assertGreaterEqual(hi, 5000.0 / corrected - 1e-9)
+        self.assertEqual(plan["race"]["race_pace"], pe.pace_text(5000.0 / corrected))
+        ids = [w["id"] for w in plan["warnings"]]
+        self.assertNotIn("mp_clamped", ids)
+        text = next(w["detail"] for w in plan["warnings"] if w["id"] == "goal_beyond_feasible")
+        self.assertIn("5K race-pace steps use the corrected goal 0:21:00 (4:12/km)", text)
+        self.assertNotIn("MP sessions", text)
+        # every pace warning names the race's own steps
+        names = {d: pe.race_pace_sessions(pe.PlanInputs(race_date=D(2028, 2, 13), race_distance=d))
+                 for d in ("5k", "10k", "half", "marathon")}
+        self.assertEqual(names, {"5k": "5K race-pace steps", "10k": "10K race-pace steps",
+                                 "half": "half-marathon race-pace steps", "marathon": "MP sessions"})
+        custom = pe.PlanInputs(race_date=D(2028, 2, 13), race_distance="custom", distance_m=15000.0)
+        self.assertEqual(pe.race_pace_sessions(custom), "15.0 km race-pace steps")
 
 
 # --- 3. the anchored bands against rule 5 -------------------------------------------------------------------------

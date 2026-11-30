@@ -616,7 +616,11 @@ class Feasibility(unittest.TestCase):
         fast = pe.plan_answer(build(pe.PlanInputs(race_date=RACE, goal_time_s=2 * 3600 + 30 * 60), snap))
         self.assertEqual([w["target_km"] for w in slow["weeks"]], [w["target_km"] for w in fast["weeks"]])
         self.assertEqual(fast["feasibility"]["verdict"], "unrealistic")
-        self.assertIn("mp_clamped", [w["id"] for w in fast["warnings"]])
+        # an out-of-reach goal paces its MP sessions at the corrected goal (1.2.0 live test A6), not the band's top
+        ids = [w["id"] for w in fast["warnings"]]
+        self.assertNotIn("mp_clamped", ids)
+        beyond = next(w for w in fast["warnings"] if w["id"] == "goal_beyond_feasible")
+        self.assertIn("MP sessions use the corrected goal", beyond["detail"])
 
 
 class WhatIfAndAssess(Oracle):

@@ -569,6 +569,50 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     alternates threshold and intervals, a few small deloads lose a threshold ride (`quality_too_small`) and the
     gentler build needs fewer load cuts (`acwr_cut`); G15 adds `long_short_of_race` for its swim and run, and
     G16 adds `volume_capped` in three weeks whose swims stop under a ramped target.
+- From the owner's live test of the 1.2.0 release candidate (feasibility and inputs):
+  - A plan of several sports with `run_days` given and no `rest_days` made every day that is not a run day a
+    rest day, the swim days too: `run_days` `tue,thu,sat,sun` with `swim_days` `mon,wed,fri` failed with "no swim
+    day is left once the rest days are taken out", about rest days the athlete never gave. Rest days not given
+    are now the days in none of the plan's day lists (`bike_days` were already left out; now the swim days too,
+    `swim_days` or the swims' default days), and a sport left with no day names the arguments: `every day of
+    swim_days (mon, wed, fri) is in rest_days (mon, wed, fri); give other swim_days or rest_days`. G1-G16 are
+    unchanged.
+  - A run race with other sports planned (`plan_sports`, a 10K with swims, a half with rides) answered
+    feasibility `checks` `[]` and the verdict `feasible` whatever the goal, with no corrected goal: a 10K goal
+    far faster than Garmin's prediction was `feasible` (the same goal alone is `unrealistic`), and the
+    `goal_minus_5pct` what-if said `feasible` while it added `goal_beyond_feasible`. The race sport's own planner
+    feasibility now applies (its checks with `sport`, its verdict and corrected goal), so the what-if verdicts
+    follow it too. G1-G16 are unchanged.
+  - A triathlon's feasibility checked only the weeks to the race, so a full on a few hours of riding a week and
+    a longest swim about half the leg was `feasible`, and `plan_assess` gave per sport only the plan's peaks. Each leg's start,
+    peak week and longest session are now checked as its sport's planner checks a race of that length (warn
+    level, with `sport`; a sprint's swim, which has no long swim, has no long check; a ride peak held at its
+    ceiling counts each ride's 5-minute rounding as reached), and `per_sport` carries
+    each sport's recorded weeks, average, longest session and threshold, ride speed or FTP. G13 and G14 gain
+    the checks and stay `feasible`; G15 (a full: swim peak 6200 of 9500 m, longest swim 2800 of 3040 m, run peak
+    41.5 of 50 km, longest run 21.9 of 28 km; with no recorded ride speed its ride checks are `missing`) and G16
+    (a 70.3: swim peak 4600 of 4750 m) become `ambitious`, as do their what-if verdicts. No session changes.
+  - A swim goal faster than the threshold check accepts was `unrealistic` with `corrected_goal` null (the run's
+    gives one). It now gets the fastest goal the check accepts, the race at 1.03 x the threshold speed at
+    1500 m (1.00 x at 10 km), up to the whole minute: a fictional 3.8 km goal of 0:50:00 on a 1:52/100 m
+    threshold gets 1:11:00. A bike goal has no check (it is the event's duration), so `plan_assess` now says a
+    corrected goal comes for a run or swim goal only. G1-G16 are unchanged.
+  - A run goal out of reach (verdict `unrealistic`: it fails `goal_vs_threshold` or `goal_unrealistic`) set its
+    race-pace sessions to the top of the distance's band (1.10 x LT for a 5K), a pace that was neither the goal
+    nor the corrected goal, and the warnings said "MP sessions use 110%" and "MP sessions keep the goal pace"
+    for a 5K, which has no MP sessions and did not keep it. Such a goal is now planned as no goal is: the
+    race-pace sessions and the race step take the corrected goal's pace, and `goal_beyond_feasible` says so
+    (a fictional 5K: `5K race-pace steps use the corrected goal 0:21:00 (4:12/km)`); every pace warning names
+    the race's own steps (MP sessions only for a marathon). An ambitious goal (only `goal_vs_prediction` fails) keeps its pace.
+    G6 and G7 change only in their `goal_minus_5pct` what-if, which no longer adds `mp_clamped`; no week or
+    session of G1-G16 changes.
+  - In a plan of several sports, a week 1 the Garmin calendar filled set every later run target: the run
+    planner's dry runs of the week (what it would place without its calendar items, rule 2's credit) cleared
+    its own fixed sessions but still read the week layout's day book, laid out with the calendar, so the week's
+    shortfall counted as placed and the weeks after grew from it (a 10K with swims targeted far fewer km than
+    the same 10K's runs alone for the whole plan, while removing the calendar made them equal). The dry runs
+    now see the layout's days without the calendar's sessions (the B races still count), so the calendar's share
+    of a week is credit as in a plan of runs alone. G1-G16 are unchanged.
 
 ## [1.1.3] - 2026-11-29
 

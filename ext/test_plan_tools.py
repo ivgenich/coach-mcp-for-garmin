@@ -599,6 +599,31 @@ class Parsing(unittest.TestCase):
         self.assertEqual(j.run_days, (1, 2, 3, 4, 5, 6))
         self.assertEqual(pt.plan_inputs(TODAY, RACE).rest_days, pe.PlanInputs(race_date=TODAY).rest_days)
 
+    def test_rest_days_not_given_are_in_no_sports_day_list(self):
+        # 1.2.0 live test A2: run Tue/Thu/Sat/Sun and swim Mon/Wed/Fri with no rest_days failed with "no swim day
+        # is left once the rest days are taken out" (every non-run day was made a rest day, the swim days too)
+        i = pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", plan_sports="run,swim",
+                           run_days="tue,thu,sat,sun", swim_days="mon,wed,fri")
+        self.assertEqual(i.rest_days, ())
+        self.assertEqual(i.swim_days, (0, 2, 4))
+        # swim_days not given: the swims' default days (tue, thu, sat, sun) are no rest day either
+        j = pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", plan_sports="run,swim", run_days="mon,wed,sat")
+        self.assertEqual(j.rest_days, (4,))
+        # rest days the athlete gave still win, and the error names the arguments
+        with self.assertRaises(pt.BadInput) as cm:
+            pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", plan_sports="run,swim",
+                           run_days="tue,thu,sat,sun", swim_days="mon,wed,fri", rest_days="mon,wed,fri")
+        self.assertEqual(str(cm.exception), "no swim day is left once the rest days are taken out: every day of "
+                                            "swim_days (mon, wed, fri) is in rest_days (mon, wed, fri); give other "
+                                            "swim_days or rest_days")
+        with self.assertRaises(pt.BadInput) as cm:
+            pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", plan_sports="run,swim",
+                           rest_days="tue,thu,sat,sun")
+        self.assertIn("swim_days (not given, so tue, thu, sat, sun) is in rest_days", str(cm.exception))
+        with self.assertRaises(pt.BadInput) as cm:
+            pt.plan_inputs(TODAY, "2028-03-05", race_distance="10k", run_days="mon,tue", rest_days="mon,tue")
+        self.assertIn("every day of run_days (mon, tue) is in rest_days (mon, tue)", str(cm.exception))
+
     def test_goal_b_races_blocked(self):
         i = pt.plan_inputs(TODAY, RACE, goal_time="3:29:59", b_races="2028-01-28:tri_full; 2028-01-09",
                            blocked_dates="2027-12-23,2027-12-23,2027-12-30")

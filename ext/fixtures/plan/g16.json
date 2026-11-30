@@ -108,12 +108,84 @@
      "limit": 12,
      "ok": true,
      "value": 27
+    },
+    {
+     "id": "base_m",
+     "level": "warn",
+     "limit": 1900,
+     "ok": true,
+     "sport": "swim",
+     "value": 3450
+    },
+    {
+     "id": "peak_m",
+     "level": "warn",
+     "limit": 4750,
+     "ok": false,
+     "sport": "swim",
+     "value": 4600
+    },
+    {
+     "id": "long_swim_m",
+     "level": "warn",
+     "limit": 1520,
+     "ok": true,
+     "sport": "swim",
+     "value": 1800
+    },
+    {
+     "id": "base_min",
+     "level": "warn",
+     "limit": 120,
+     "ok": true,
+     "sport": "bike",
+     "value": 225
+    },
+    {
+     "id": "long_ride_min",
+     "level": "warn",
+     "limit": 120,
+     "ok": true,
+     "sport": "bike",
+     "value": 180
+    },
+    {
+     "id": "peak_min",
+     "level": "warn",
+     "limit": 300,
+     "ok": true,
+     "sport": "bike",
+     "value": 310
+    },
+    {
+     "id": "base_km",
+     "level": "warn",
+     "limit": 15.0,
+     "ok": true,
+     "sport": "run",
+     "value": 28.5
+    },
+    {
+     "id": "peak_km",
+     "level": "warn",
+     "limit": 30.0,
+     "ok": true,
+     "sport": "run",
+     "value": 38.3
+    },
+    {
+     "id": "long_run_km",
+     "level": "warn",
+     "limit": 16.0,
+     "ok": true,
+     "sport": "run",
+     "value": 19.1
     }
    ],
    "corrected_goal": null,
    "corrected_goal_s": null,
    "missing": [],
-   "verdict": "feasible"
+   "verdict": "ambitious"
   },
   "inputs": {
    "b_races": [
@@ -9340,7 +9412,7 @@
      "swim": 1
     },
     "variant": "quality_per_week_0",
-    "verdict": "feasible",
+    "verdict": "ambitious",
     "warnings_added": [],
     "warnings_removed": [
      "brick_run_quality",
@@ -9379,7 +9451,7 @@
      "swim": 1
     },
     "variant": "quality_per_week_2",
-    "verdict": "feasible",
+    "verdict": "ambitious",
     "warnings_added": [],
     "warnings_removed": [
      "brick_run_quality",
@@ -9418,7 +9490,7 @@
      "swim": 1
     },
     "variant": "bike_quality_0",
-    "verdict": "feasible",
+    "verdict": "ambitious",
     "warnings_added": [
      "acwr_cut"
     ],
@@ -9461,7 +9533,7 @@
      "swim": 1
     },
     "variant": "bike_quality_2",
-    "verdict": "feasible",
+    "verdict": "ambitious",
     "warnings_added": [
      "acwr_cut",
      "acwr_floor",
@@ -9501,7 +9573,7 @@
      "swim": 0
     },
     "variant": "swim_quality_0",
-    "verdict": "feasible",
+    "verdict": "ambitious",
     "warnings_added": [],
     "warnings_removed": [
      "brick_run_quality",

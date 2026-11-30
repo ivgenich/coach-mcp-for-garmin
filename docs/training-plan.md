@@ -248,7 +248,8 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   watch's cycling heart-rate zones (heart-rate zone target, id 4: zone 2 easy and long, 3 sweet spot, 4
   threshold, 5 intervals; warning `bike_targets_hr`); else no target (warning `bike_no_targets`, `ftp` in
   `missing`). Absolute watts are never written (see [Garmin facts](#garmin-facts)).
-- **Days.** `bike_days` (empty: `run_days`) minus `rest_days`; a rest day not given is never a ride day given.
+- **Days.** `bike_days` (empty: `run_days`) minus `rest_days`; a rest day not given is never a ride day given
+  (nor, in a plan that swims, a swim day: 1.2).
   One ride a day, no hard ride the day before or after another hard session (a fixed one included), the long
   ride counted as hard.
 - **Load.** The planned-load cap is the run rules', with the rides' own load per minute (`load_per_min.bike`),
@@ -261,7 +262,9 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport` and `acwr_cap`, each on the
   ride numbers above.
 - **Feasibility.** At least 6 weeks (fail); a start of at least 2 h a week, a longest planned ride of at least 0.6
-  of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling) (warn).
+  of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling) (warn). A bike goal time
+  is not checked and has no corrected goal: it is the event's duration the long ride and the peak week are sized
+  from, and the recorded mean ride speed (easy rides included) says too little about race speed to judge it.
 - **plan_assess** answers `per_sport.bike`: the 8 weeks' ride minutes and rides, the 4-week average, the
   longest ride, the ride speed, the FTP, the target kind, the event's minutes, the long-ride cap and the
   projected peak week and long ride.
@@ -363,7 +366,9 @@ byte for byte the same).
   swim's easy part or one rep, the long swim, then drop an easy swim; never the week under 0.6 x its target. The
   cuts give `from_m` and `to_m`.
 - **Feasibility.** At least 6 weeks; the start at least the race distance; a peak week of 2.5 x the race and a
-  long swim of 0.8 x it; a goal time no faster than 1.03 x the threshold speed at 1500 m (1.00 x at 10 km).
+  long swim of 0.8 x it; a goal time no faster than 1.03 x the threshold speed at 1500 m (1.00 x at 10 km). A
+  goal faster than that gets a corrected goal: the race at that speed, up to the whole minute, as a run's (1.2;
+  before the owner's live test of 1.2.0 an `unrealistic` swim goal came back with `corrected_goal` null).
 - **Invariants.** The run's set in metres: `growth_cap`, `no_makeup`, `deload_cadence`, `deload_depth`,
   `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
@@ -472,7 +477,15 @@ one of the two); `race_distance` echoes the preset, or `custom` for legs. `plan_
 `brick_day` (default: the long-ride day), `long_ride_day`, `bike_days`, `bike_quality`, `swim_days`,
 `long_swim_day`, `swim_quality`, `quality_per_week` (the runs), `run_days`, `rest_days` and `blocked_dates` all
 apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of several sports: `course_id` and
-`easy_band_slowdown`; `tri_preset`, `legs` and `brick_day` are refused outside a triathlon.
+`easy_band_slowdown`; `tri_preset`, `legs` and `brick_day` are refused outside a triathlon. When `rest_days` is
+not given, the rest days are the days in none of the plan's day lists: the days that are not `run_days` (Monday
+and Friday when neither is given), less `bike_days` and the swim days (`swim_days`, else the swims' default
+Tuesday, Thursday, Saturday and Sunday). So `run_days` `tue,thu,sat,sun` with `swim_days` `mon,wed,fri` plans
+every day (before the owner's live test of 1.2.0 the swim days stayed rest days and the plan failed with "no swim
+day is left once the rest days are taken out", about rest days the athlete never gave). A sport with no day left
+once the rest days are taken out is refused with the arguments named: `no swim day is left once the rest days are
+taken out: every day of swim_days (mon, wed, fri) is in rest_days (mon, wed, fri); give other swim_days or
+rest_days` (a list not given says the default it fell back to).
 
 | Preset | Legs (swim / bike / run) | Time share (swim / bike / run) | Peak hours a week | Longest ride | Weeks at least |
 |---|---|---|---|---|---|
@@ -519,7 +532,13 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   stop at the easy cap, the sum of (easy cap - quality run) over its quality runs, at most what the week ends
   short, counts as placed for the next weeks' growth; deloads, the taper and the race week still scale the km
   placed. Before the 1.2.0 release review each such week lowered the chain again: a fictional 40 km a week
-  sprint triathlete's targets fell to 34.0 km (now 37.5 km, what its three run days hold with easy runs). A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race).
+  sprint triathlete's targets fell to 34.0 km (now 37.5 km, what its three run days hold with easy runs). What a
+  week loses to the calendar's sessions is credit as in a plan of runs alone (rule 2): the run planner's dry runs
+  of the week (what it would place without its calendar items, and the clean week rule 2's floor reads) see the
+  week layout's days with no calendar session on them (`plan_multi.MultiLayout.without_calendar`; the B races
+  still count). Before the owner's live test of 1.2.0 they still saw the calendar there, so a week 1 the
+  calendar filled set every later run target: a 10K with swims targeted far fewer km than the same 10K's
+  runs alone for the whole plan. A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race).
   In a plan of several sports the longest recent ride is the long ride's floor (`history_floor`) only up to
   what leaves the week its quality rides (the week's ride time less their minutes, as the week layout gives the
   bike quality slots), and in a triathlon only up to twice the bike leg's estimated duration
@@ -688,8 +707,26 @@ apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of se
   plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`. The
   days of week 0 (the rest of this week, before week 1) are capped too, before week 1: their sessions are cut the
   same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`).
-- **Feasibility.** The weeks to the race against the preset's minimum (fail); a new sport is a warning
-  (`base_min`).
+- **Feasibility.** A triathlon: the weeks to the race against the preset's minimum (fail), then each leg as its
+  sport's planner checks a race of that length, at warn level (the three sports share each week): the swim's
+  start, peak week and longest swim (`base_m`, `peak_m`, `long_swim_m`: the leg, 2.5 x and 0.8 x it), the
+  ride's start, longest ride and peak week (`base_min`, `long_ride_min`, `peak_min`: 2 h, 0.6 x and 1.5 x the
+  leg's duration at the recorded ride speed, at most the long-ride cap and the ceiling; a peak held at the
+  ceiling counts each ride's 5-minute rounding as reached) and the run's start,
+  peak week and longest long run (`base_km`, `peak_km`, `long_run_km`: the leg's distance's minimums), each
+  check with `sport`; a leg with no long session by design (a sprint's swim) has no long check. Before the
+  owner's live test of 1.2.0 the weeks were all a triathlon checked: a full on a few hours of riding a week and a
+  longest swim about half the leg was `feasible`. `plan_assess` answers `per_sport` for every planned sport: the plan's
+  sessions and peaks, and the sport's recorded weeks (`history`), its 4-week average and longest session as its
+  own assess gives them, plus the run's lactate threshold pace (and Garmin's prediction for a run race), the ride
+  speed, FTP and event minutes, and the swim threshold. A race of one sport
+  with other sports planned (`plan_sports`): that sport's own planner feasibility, as in a plan of that sport
+  alone: a run race's weeks, start, peak week, longest long run and goal against the threshold and Garmin's
+  prediction (`goal_vs_threshold`, `goal_vs_prediction`, `goal_unrealistic`), with its verdict and corrected goal
+  (a ride's or a swim's checks for a bike or swim race), each check with `sport`; the what-if variants' verdicts
+  follow it. Before the owner's live test of 1.2.0 such a plan checked nothing (`checks` `[]`): a 10K with swims
+  and a goal far faster than Garmin's prediction was `feasible`, and its `goal_minus_5pct` variant said
+  `feasible` while it added `goal_beyond_feasible`. A new sport is a warning (`base_min`).
 - **Invariants.** Plan-wide: `one_session_per_sport_per_day`, `max_sessions_per_day` (2, calendar sessions
   included), `one_hard_per_day` (a brick is one; a long swim with one bike or run quality session is the
   `swim_share` day), `brick_shape` (a brick run on a day with a ride, the day's only
@@ -1030,13 +1067,21 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    - Marathon pace (the race pace of the MP sessions; a half's for a half) and the feasibility check use
      one source. With a goal: the goal pace +-1.5%, clamped to 0.85-0.96 of LT (a half's 0.85-1.02,
      `rules.by_distance`, up to the fastest goal its feasibility accepts) (`mp_clamped`), but never
-     raised past the fastest goal feasibility accepts; a goal faster than that keeps its pace and warns
-     `goal_beyond_feasible` with the corrected goal. Without a goal: the pace of feasibility's
-     `corrected_goal_s` (Garmin's prediction, or the 0.93 x LT time when that is slower), never sped up to
-     the sanity band (`mp_below_band` says so instead). Without a goal the warnings name where that pace
+     raised past the fastest goal feasibility accepts; an ambitious goal faster than that (it fails only
+     `goal_vs_prediction`) keeps its pace and warns `goal_beyond_feasible` with the corrected goal. Without a
+     goal, or with a goal out of reach (it fails `goal_vs_threshold` or `goal_unrealistic`, verdict
+     `unrealistic`): the pace of feasibility's `corrected_goal_s` (Garmin's prediction, or the 0.93 x LT time
+     when that is slower), never sped up to the sanity band (`mp_below_band` says so instead); an
+     out-of-reach goal warns `goal_beyond_feasible` with that pace (`5K race-pace steps use the corrected goal
+     0:21:00 (4:12/km)`). Before the owner's live test of 1.2.0 an out-of-reach goal was clamped to the band's
+     top: a fictional 5K goal of 0:17:00 against a corrected 0:21:00 raced at 110% of LT, neither pace, and
+     the warning said "MP sessions keep the goal pace". Without a goal the warnings name where that pace
      comes from ("Garmin's prediction 3:45:00", or "0.93 x the lactate threshold speed (3:52:00)"); until the
-     1.2.0 live test they said "the corrected goal", which a plan without a goal does not answer. Without a
-     goal or a prediction there are no MP targets (`marathon_pace` missing).
+     1.2.0 live test they said "the corrected goal", which a plan without a goal does not answer. The pace
+     warnings name the race's own steps: MP sessions for a marathon, else `5K race-pace steps`, `10K ...`,
+     `half-marathon ...` or `15.0 km ...`; a triathlon's run leg or the runs beside another race name them by
+     the leg's band (`Standalone marathon pace sessions (not the triathlon's run pace)`, `Half-marathon pace
+     sessions ...`). Without a goal or a prediction there are no MP targets (`marathon_pace` missing).
 6. Placement: long run first, then Q1 and Q2, so that no two hard-or-long days touch, counting fixed
    calendar sessions, the races and the weeks before and after. When a session does not fit, a fallback
    (Q2 dropped, long run moved, Q1 as strides, long run dropped) warns with its dates (`q1_dropped` instead

@@ -2713,8 +2713,7 @@
     "variant": "goal_minus_5pct",
     "verdict": "unrealistic",
     "warnings_added": [
-     "goal_beyond_feasible",
-     "mp_clamped"
+     "goal_beyond_feasible"
     ],
     "warnings_removed": []
    },

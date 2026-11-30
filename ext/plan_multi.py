@@ -28,12 +28,13 @@ steps): race pacing, what-if variants and the weekly review.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 import datetime as dt
 import itertools
 import math
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 import plan_bike as pb
 import plan_engine as pe
@@ -1156,7 +1157,11 @@ def feasibility(bp: BikePlan, n_weeks: Optional[int], peak_s: Optional[float], l
                   pb.minutes(need))
         if peak_s is not None:
             need = min(float(f["min_peak_of_event"]) * bp.event_s, bp.ceiling)
-            check("peak_min", "warn", peak_s < need - EPS_S, pb.minutes(peak_s), pb.minutes(need))
+            # a peak held at the ceiling: each ride's 5-minute rounding is no shortfall (as week_base counts it);
+            # without it a triathlon's peak a few minutes under its ride share warned (1.2.0 live test B5's check)
+            slack = (float(pb.RULES["round_s"]) * max(1, len(ride_days(bp.inputs)))
+                     if need >= bp.ceiling - EPS_S else EPS_S)
+            check("peak_min", "warn", peak_s < need - slack, pb.minutes(peak_s), pb.minutes(need))
     failed = [c for c in checks if not c["ok"]]
     verdict = ("unrealistic" if any(c["level"] == "fail" for c in failed) else "ambitious" if failed else "feasible")
     return {"verdict": verdict, "checks": checks, "corrected_goal_s": None, "corrected_goal": None,
@@ -1885,11 +1890,13 @@ class MultiLayout:
         self.turn_to: Dict[str, Set[str]] = {}
         # the triathlon preset's peak split per sport (build_combined): what a capped ceiling's warning says
         self.ceiling_notes: Dict[str, str] = {}
+        self.b_cal: Dict[dt.date, int] = {}   # the B races' share of cal (without_calendar keeps it)
+        for b in self.b_races:   # a B race takes a session of its day (the sports it shapes plan none there)
+            self.b_cal[b.date] = self.b_cal.get(b.date, 0) + 1
+        self.cal = dict(self.b_cal)
         for f in snap.fixed:
             if not f.own:
                 self.cal[f.date] = self.cal.get(f.date, 0) + 1
-        for b in self.b_races:   # a B race takes a session of its day (the sports it shapes plan none there)
-            self.cal[b.date] = self.cal.get(b.date, 0) + 1
         phase_index: Dict[str, int] = {}
         prev_hard: Tuple[plan_tri.FixedSession, ...] = ()
         past_index: Dict[str, int] = {}
@@ -2284,6 +2291,21 @@ class MultiLayout:
         pending = {s for s in self.reserved.get(day, set()) if s not in self.done and s != sport}
         return self.cal.get(day, 0) + sum(taken.values()) + len(pending)
 
+    @contextlib.contextmanager
+    def without_calendar(self) -> Iterator[None]:
+        """The day book with no calendar session counted on any day (the B races still are), for the run
+        planner's dry runs of a week (plan_engine._capacity, _clean_week: what the week would place without its
+        calendar items, rule 2's credit). 1.2.0 live test A3: the dry runs cleared the run planner's own fixed
+        sessions but still read this day book, laid out with the calendar, so a calendar week's capacity was what
+        it placed, its shortfall was no credit, and the run targets of a 10K with swims grew from it for the
+        whole plan, well under the same plan's runs alone."""
+        saved = self.cal
+        self.cal = dict(self.b_cal)
+        try:
+            yield
+        finally:
+            self.cal = saved
+
     def easy_ok(self, sport: str, day: dt.date) -> bool:
         """A day still free for a session of `sport` (an easy one, or its own layout slot). On a run_keep day an
         easy swim or ride (placed before the runs) takes no more than the one slot the run leaves."""
@@ -2637,7 +2659,7 @@ class RunPlanner(SportPlanner):
             for x in self.run_ctx.warnings:
                 if x["id"] in ("mp_below_band", "mp_clamped"):
                     x["detail"] = str(x["detail"]).replace(
-                        "MP sessions", f"{label[0].upper()}{label[1:]} sessions"
+                        pe.race_pace_sessions(self.inputs), f"{label[0].upper()}{label[1:]} sessions"
                         + (" (not the triathlon's run pace)" if layout.inputs.sport == "tri" else ""))
 
     def sessions(self) -> List[pe.Session]:
@@ -3454,18 +3476,72 @@ def multi_summary(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
             "weeks": float(len(real)), "by_sport": by_sport}
 
 
-def multi_feasibility(mp: MultiPlan, n_weeks: int) -> Dict[str, Any]:
+def _recorded_km0(snap: pe.Snapshot, rules: Mapping[str, Any]) -> float:
+    """The recorded runs' km a week (the mean of the last km0_weeks), 0 without runs: a multisport plan's run
+    planner starts a new runner at MULTI_RULES run_start_m (_run_snapshot), which feasibility does not count."""
+    recent = list(snap.week_m)[-int(rules["km0_weeks"]):]
+    return float(pe.km(sum(recent) / len(recent))) if recent else 0.0
+
+
+def sport_feasibility(mp: MultiPlan, sport: str, n_weeks: int, by_sport: Mapping[str, Any]) -> Dict[str, Any]:
+    """One planned sport's own planner feasibility on its share of the multisport plan (1.2.0 live test A1, B5):
+    the run planner's (plan_engine.feasibility: weeks, start, peak, long run, the goal against the threshold and
+    Garmin's prediction, the corrected goal), the bike planner's (feasibility above) or the swim planner's
+    (plan_swim.feasibility), on its race (the A race, or a triathlon's leg) and the peak week and longest session
+    the plan places."""
+    p = mp.planners[sport]
+    mine = by_sport.get(sport) or {}
+    peak, long_ = mine.get("peak"), mine.get("peak_long")
+    if isinstance(p, RunPlanner):
+        ctx = p.run_ctx
+        return pe.feasibility(p.inputs, ctx.snapshot, n_weeks, peak, float(long_ or 0.0),
+                              _recorded_km0(mp.snap, ctx.rules), ctx.rules)
+    if isinstance(p, BikePlanner):
+        return feasibility(p.bp, n_weeks, float(peak or 0.0) * 60.0, float(long_ or 0.0) * 60.0)
+    assert isinstance(p, SwimPlanner)
+    return plan_swim.feasibility(p.inputs, n_weeks, p.parts.start.v0_raw, peak, float(long_ or 0.0), p.parts.setup,
+                                 p.parts.ctx.rules)
+
+
+LONG_CHECKS = ("long_run_km", "long_ride_min", "long_swim_m")
+
+
+def multi_feasibility(mp: MultiPlan, n_weeks: int, by_sport: Mapping[str, Any]) -> Dict[str, Any]:
+    """A multisport plan's feasibility. A race of one sport with other sports planned (1.2.0 live test A1): that
+    sport's own planner feasibility, its checks (each with "sport"), verdict and corrected goal, as a plan of that
+    sport alone (before, the plan said "feasible" with no checks, whatever the goal). A triathlon (B5): the
+    preset's minimum weeks (fail), then each leg's start, peak week and longest session against the leg as its
+    sport's planner checks them, all at warn level (the plan shares one week between three sports; before, the
+    weeks were all it checked: a full on a few hours of riding a week and a longest swim about half the leg was
+    "feasible"). A new sport is a warning (base_min)."""
     checks: List[Dict[str, Any]] = []
+    missing: List[str] = []
+    corrected: Optional[int] = None
     if mp.preset is not None:
         need = int(MULTI_RULES["min_weeks"][mp.preset])
         checks.append({"id": "weeks", "level": "fail", "ok": n_weeks >= need, "value": n_weeks, "limit": need})
+        for sport in plan_tri.TRI_SPORTS:
+            if sport not in mp.planners:
+                continue
+            own = sport_feasibility(mp, sport, n_weeks, by_sport)
+            # a leg whose planner never plans a long session (a sprint's swim: no_long) has no long check
+            skip = {"weeks"} | (set(LONG_CHECKS) if sport in mp.layout.no_long else set())
+            checks += [{**c, "level": "warn", "sport": sport} for c in own["checks"] if c["id"] not in skip]
+            missing += list(own["missing"])
+    elif mp.inputs.sport in mp.planners:
+        sport = mp.inputs.sport
+        own = sport_feasibility(mp, sport, n_weeks, by_sport)
+        checks += [{**c, "sport": sport} for c in own["checks"]]
+        missing += list(own["missing"])
+        corrected = own["corrected_goal_s"]
     for w in mp.warnings:
         if w["id"] == "sport_new":
             checks.append({"id": "base_min", "level": "warn", "ok": False, "value": None, "limit": None})
             break
     failed = [c for c in checks if not c["ok"]]
     verdict = "unrealistic" if any(c["level"] == "fail" for c in failed) else "ambitious" if failed else "feasible"
-    return {"verdict": verdict, "checks": checks, "corrected_goal_s": None, "corrected_goal": None, "missing": []}
+    return {"verdict": verdict, "checks": checks, "corrected_goal_s": corrected,
+            "corrected_goal": pe.hms(corrected) if corrected else None, "missing": missing}
 
 
 def multi_race_block(mp: MultiPlan) -> Dict[str, Any]:
@@ -3890,7 +3966,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
     week_list = [_week_json(mp, w) for w in merged]
     echo = inputs.echo()
     summ = multi_summary(mp, merged)
-    feas = multi_feasibility(mp, len([w for w in merged if w.kind != "week0"]))
+    feas = multi_feasibility(mp, len([w for w in merged if w.kind != "week0"]), summ["by_sport"])
     if mp.model is not None and not mp.model.lpm:
         mp.missing.append("training_load")
     elif mp.model is not None and not mp.model.checks:
@@ -4195,9 +4271,46 @@ def what_if_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, base: Mapping[str
     return out
 
 
+def sport_history(mp: MultiPlan, sport: str) -> Dict[str, Any]:
+    """plan_assess' per_sport numbers of one planned sport beside the plan's own (1.2.0 live test A1, B5: a
+    multisport assess gave only the plan's peaks): the recorded weeks, the 4-week average and the longest
+    session as the sport's own assess gives them; the run's lactate threshold pace (and Garmin's prediction for
+    a run A race), the ride speed, FTP and the event's minutes, the swim threshold."""
+    p, snap = mp.planners[sport], mp.snap
+    if isinstance(p, RunPlanner):
+        rules = p.run_ctx.rules
+        recent = list(snap.week_m)[-int(rules["km0_weeks"]):]
+        out: Dict[str, Any] = {
+            "history": [{"km": pe.km(m), "runs": r} for m, r in zip(snap.week_m, snap.week_runs)],
+            "avg_km_4w": pe.km(sum(recent) / len(recent)) if recent and sum(recent) > 0 else None,
+            "longest_run_8w_km": pe.km(snap.longest_run_8w_m) if snap.longest_run_8w_m else None,
+            "lt_pace": pe.pace_text(snap.lt_speed_mps) if snap.lt_speed_mps else None}
+        if mp.inputs.sport == "run":
+            pred = pe.race_prediction(p.inputs, snap)
+            out["prediction"] = pe.hms(pred) if pred else None
+        return out
+    if isinstance(p, BikePlanner):
+        bp = p.bp
+        rides = list(snap.bike_week_rides) + [0] * max(0, len(snap.bike_week_s) - len(snap.bike_week_rides))
+        speed = pb.ride_speed(snap)
+        return {"history": [{"minutes": pb.minutes(x), "rides": k} for x, k in zip(snap.bike_week_s, rides)],
+                "avg_min_4w": pb.minutes(bp.v0_recorded) if snap.bike_week_s else None,
+                "longest_ride_8w_min": pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
+                "ride_speed_kmh": round(speed * 3.6, 1) if speed else None, "ftp_w": snap.ftp_w,
+                "event_minutes": pb.minutes(bp.event_s) if bp.event_s else None}
+    assert isinstance(p, SwimPlanner)
+    week_m, longest, _n = plan_swim.swim_history(snap, p.parts.ctx.rules)
+    setup = p.parts.setup
+    return {"history": [{"m": int(round(m))} for m in week_m], "avg_m_4w": int(round(p.parts.start.v0_raw)),
+            "longest_swim_8w_m": int(round(longest)) if longest else None,
+            "swim_threshold": plan_swim.pace_text(setup.threshold_mps) if setup.threshold_mps else None,
+            "swim_threshold_source": setup.threshold_source}
+
+
 def assess_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES) -> Dict[str, Any]:
-    """plan_assess' numbers for a multisport plan: the race, the weeks, per sport the start, the projected peak
-    week and long session (the plan build_combined would build), the feasibility."""
+    """plan_assess' numbers for a multisport plan: the race, the weeks, per sport the recorded history and start
+    (sport_history), the projected peak week and long session (the plan build_combined would build), the
+    feasibility."""
     missing: List[str] = []
     per_sport: Dict[str, Any] = {}
     n: Optional[int] = None
@@ -4208,7 +4321,9 @@ def assess_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str
         plan = build_combined(inputs, snap, rules)
         race, feas, assumptions = plan["race"], plan["feasibility"], plan["assumptions"]
         n = int(plan["summary"]["weeks"] or 0)
-        per_sport = plan["summary"]["by_sport"]
+        mp: MultiPlan = plan["_check"]["multi"]
+        per_sport = {sport: {**sport_history(mp, sport), **entry} if sport in mp.planners else entry
+                     for sport, entry in plan["summary"]["by_sport"].items()}
         missing = list(plan["missing"])
     except pe.PlanError as exc:
         missing.append(f"plan: {exc}")

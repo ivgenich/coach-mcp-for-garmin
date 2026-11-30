@@ -313,14 +313,16 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
     if lt and a["race"]["marathon_pace"]:
         m, s_ = a["race"]["marathon_pace"].split(":")
         speed = 1000.0 / (int(m) * 60 + int(s_))
-        accept = _accepted_speed(inputs, snap)
+        # 1.2.0 live test A6: a goal out of reach (a fail-level goal check) is paced as no goal
+        planned = inputs if not _goal_out_of_reach(inputs, snap) else dataclasses.replace(inputs, goal_time_s=None)
+        accept = _accepted_speed(planned, snap)
         s_lo, s_hi = (0.85, 1.02) if inputs.race_distance == "half" else (0.85, 0.96)
         floor = s_lo * lt if accept is None else min(s_lo * lt, accept)
-        if not inputs.goal_time_s and accept is not None:   # the corrected goal's pace, at most the band's top
+        if not planned.goal_time_s and accept is not None:   # the corrected goal's pace, at most the band's top
             floor = min(accept, s_hi * lt)
         if not floor - 0.02 <= speed <= s_hi * lt + 0.02:
             out.append(f"marathon pace {a['race']['marathon_pace']} outside {s_lo}-{s_hi} of LT")
-        goal_speed = (21097.5 if inputs.race_distance == "half" else 42195.0) / (inputs.goal_time_s or 1e9)
+        goal_speed = (21097.5 if inputs.race_distance == "half" else 42195.0) / (planned.goal_time_s or 1e9)
         if accept is not None and speed > max(accept, goal_speed) + 0.02:
             out.append(f"marathon pace {a['race']['marathon_pace']} faster than feasibility accepts")
     return out
@@ -369,6 +371,20 @@ def _easy_band_problems(s: Dict[str, Any], lo: float, hi: float, inputs: pe.Plan
     elif abs(hi - exp_hi * f) > 0.002 or abs(lo - exp_lo * f) > 0.002:
         out.append(f"{s['key']}: {s['role']} band {lo}-{hi}")
     return out
+
+
+def _goal_out_of_reach(inputs: pe.PlanInputs, snap: pe.Snapshot) -> bool:
+    """A goal feasibility fails, from the documented numbers: faster than 0.95 (half 1.02) x LT, or more than 7%
+    faster than the prediction."""
+    goal = inputs.goal_time_s
+    if not goal:
+        return False
+    half = inputs.race_distance == "half"
+    dist = 21097.5 if half else 42195.0
+    lt = snap.lt_speed_mps
+    pred = snap.prediction(inputs.race_distance)
+    return bool((lt and round(dist / goal / lt, 3) > (1.02 if half else 0.95))
+                or (pred and round(100.0 * (pred - goal) / pred, 1) > 7.0))
 
 
 def _accepted_speed(inputs: pe.PlanInputs, snap: pe.Snapshot) -> Optional[float]:

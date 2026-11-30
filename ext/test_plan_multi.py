@@ -1651,5 +1651,106 @@ class LoadCapInWeekZero(unittest.TestCase):
         self.assertIn("2026-11-27", held["dates"])
 
 
+class RaceSportFeasibility(unittest.TestCase):
+    """1.2.0 live test A1 and B16: a run A race with other sports planned answered feasibility checks [] and the
+    verdict "feasible" whatever the goal (corrected_goal null), and its goal_minus what-if said "feasible" while it
+    added goal_beyond_feasible. The race sport's own planner feasibility now applies, as in a plan of that sport
+    alone."""
+
+    def test_a_run_race_with_rides_gets_the_run_planners_feasibility(self):
+        fast = dataclasses.replace(RUN_BIKE, goal_time_s=5400)   # a half in 1:30 on a 5:00/km threshold
+        plan = _build(fast)
+        alone = _build(dataclasses.replace(fast, plan_sports=()))
+        f, own = plan["feasibility"], alone["feasibility"]
+        self.assertEqual(f["verdict"], "unrealistic")
+        self.assertEqual([c["id"] for c in f["checks"]], [c["id"] for c in own["checks"]])
+        self.assertEqual({c["sport"] for c in f["checks"]}, {"run"})
+        self.assertFalse(next(c for c in f["checks"] if c["id"] == "goal_vs_threshold")["ok"])
+        self.assertEqual(f["corrected_goal_s"], own["corrected_goal_s"])
+        self.assertIsNotNone(pt.goal_feasibility(f, fast)["corrected_goal"])
+        # 1:47:00 is in reach (feasibility accepts up to 1.02 x LT, about 1:43:25), 1:42:00 is not
+        edge = _build(dataclasses.replace(RUN_BIKE, goal_time_s=6420), what_if_runs=True)
+        self.assertEqual(edge["feasibility"]["verdict"], "feasible")
+        minus = next(v for v in edge["what_if"] if v["variant"] == "goal_minus_5min")
+        self.assertEqual(minus["verdict"], "unrealistic")
+        self.assertIn("goal_beyond_feasible", minus["warnings_added"])
+        # B16: no goal, the run checks still show (weeks, start, peak, long run)
+        no_goal = _build(dataclasses.replace(RUN_BIKE, goal_time_s=None))["feasibility"]
+        self.assertEqual([c["id"] for c in no_goal["checks"]], ["weeks", "base_km", "peak_km", "long_run_km"])
+        self.assertEqual(no_goal["verdict"], "feasible")
+
+
+class CalendarWeekRunCredit(unittest.TestCase):
+    """1.2.0 live test A3: in a plan of several sports, the run planner's dry runs of a calendar week (rule 2's
+    capacity and clean week) still read the week layout's day book with the calendar's sessions, so week 1's
+    calendar shortfall was no credit and every later run target grew from what week 1 placed (a 10K with swims
+    ran well under the same plan's runs alone). The calendar's share of week 1 is credit now: the weeks
+    after it target what they would without the calendar."""
+
+    def test_week_one_calendar_does_not_lower_the_run_targets_after_it(self):
+        mon = pe.week1_start(TODAY)
+        cal = (pe.FixedSession(mon + dt.timedelta(days=1), "bike", minutes=60.0),   # Tuesday full: 2 sessions
+               pe.FixedSession(mon + dt.timedelta(days=1), "swim", minutes=60.0),
+               pe.FixedSession(mon + dt.timedelta(days=3), "swim", minutes=60.0),
+               pe.FixedSession(mon + dt.timedelta(days=3), "bike", minutes=45.0),   # Thursday full too
+               pe.FixedSession(mon + dt.timedelta(days=5), "run", minutes=45.0))    # a calendar run on Saturday
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="10k", goal_time_s=50 * 60,
+                               plan_sports=("run", "swim"), run_days=(1, 3, 5, 6), rest_days=(4,),
+                               swim_days=(0, 2, 5), long_run_day=6, swim_quality=1, quality_given=("swim",))
+        with_cal = _build(inputs, pm.sample_snapshot(TODAY, RUN_KM, [0.0] * 8, SWIM_M, fixed=cal))
+        without = _build(inputs, pm.sample_snapshot(TODAY, RUN_KM, [0.0] * 8, SWIM_M))
+        for plan in (with_cal, without):
+            self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        first = [w for w in with_cal["weeks"] if w["start"] == mon.isoformat()][0]
+        self.assertLess(first["planned_km"], first["target_km"] - 5.0)   # the calendar holds week 1 short
+        targets = [[w["target_km"] for w in p["weeks"] if w["start"] > mon.isoformat()][:6]
+                   for p in (with_cal, without)]
+        self.assertEqual(targets[0], targets[1])
+
+
+class TriathlonLegFeasibility(unittest.TestCase):
+    """1.2.0 live test B5: a triathlon's feasibility checked the weeks only, so a full on 2 h of riding a week and a
+    1000 m longest swim was "feasible", and plan_assess gave per sport only the plan's peaks. Each leg's start, peak
+    week and longest session are now checked against the leg as its sport's planner checks them (warn level), and
+    per_sport carries each sport's history."""
+
+    def test_a_ride_peak_held_at_its_ceiling_is_no_shortfall(self):
+        # each ride rounds to 5 minutes: a peak week a few minutes under the ceiling it is held at is that peak
+        plan = _build(GOLDEN["G13"]["inputs"])
+        bp = plan["_check"]["multi"].planners["bike"].bp
+        bp = dataclasses.replace(bp, event_s=bp.ceiling / float(pb.RULES["feasibility"]["min_peak_of_event"]))
+        peak = {c["ok"]
+                for c in pm.feasibility(bp, 20, bp.ceiling - 360.0, bp.cap)["checks"] if c["id"] == "peak_min"}
+        self.assertEqual(peak, {True})
+        short = [c for c in pm.feasibility(bp, 20, bp.ceiling - 3600.0, bp.cap)["checks"] if c["id"] == "peak_min"]
+        self.assertFalse(short[0]["ok"])
+
+    def test_a_full_on_a_small_base_is_ambitious_with_the_numbers(self):
+        inputs = GOLDEN["G15"]["inputs"]
+        snap = pm.sample_snapshot(TODAY, RUN_KM, [2.0] * 8, [2000.0] * 8)
+        a = pe.assess(inputs, snap)
+        f = a["feasibility"]
+        self.assertEqual(f["verdict"], "ambitious")
+        self.assertEqual(f["checks"][0], {"id": "weeks", "level": "fail", "ok": True, "value": f["checks"][0]["value"],
+                                          "limit": 16})
+        legs = [(c["sport"], c["id"]) for c in f["checks"][1:]]
+        self.assertEqual(legs, [("swim", "base_m"), ("swim", "peak_m"), ("swim", "long_swim_m"),
+                                ("bike", "base_min"), ("bike", "long_ride_min"), ("bike", "peak_min"),
+                                ("run", "base_km"), ("run", "peak_km"), ("run", "long_run_km")])
+        self.assertEqual({c["level"] for c in f["checks"][1:]}, {"warn"})
+        failed = {(c["sport"], c["id"]) for c in f["checks"] if not c["ok"]}
+        self.assertIn(("swim", "peak_m"), failed)
+        self.assertIn(("swim", "long_swim_m"), failed)
+        swim_base = next(c for c in f["checks"] if c["id"] == "base_m")
+        self.assertEqual((swim_base["value"], swim_base["limit"]), (2000, 3800))
+        self.assertIsNone(f["corrected_goal_s"])
+        per = a["per_sport"]
+        self.assertEqual(len(per["bike"]["history"]), 8)
+        self.assertEqual(per["bike"]["avg_min_4w"], 120)
+        self.assertEqual((per["swim"]["avg_m_4w"], per["swim"]["longest_swim_8w_m"]), (2000, 1000))
+        self.assertEqual((per["run"]["avg_km_4w"], per["run"]["lt_pace"]), (28.5, "5:00"))
+        self.assertIn("peak", per["run"])
+
+
 if __name__ == "__main__":
     unittest.main()

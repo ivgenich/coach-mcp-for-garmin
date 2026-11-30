@@ -723,5 +723,33 @@ class RebuildKeepsANewSwimmer(unittest.TestCase):
         self.assertTrue(any(w["id"] == "sport_new" for w in later["warnings"]))
 
 
+class CorrectedSwimGoal(unittest.TestCase):
+    """1.2.0 live test A11: a swim goal faster than goal_vs_threshold accepts said "unrealistic" with corrected_goal
+    null. It gets the fastest goal the check accepts, up to the whole minute, alone and as the A race of a plan of
+    several sports."""
+
+    def test_an_unrealistic_swim_goal_gets_a_corrected_goal(self):
+        fast = dataclasses.replace(GOLDEN["G11"]["inputs"], goal_time_s=50 * 60)
+        snap = GOLDEN["G11"]["snapshot"]
+        a = pe.assess(fast, snap)
+        thr = pe.build_plan(fast, snap, what_if_runs=False)["_check"]["ctx"].swim.threshold_mps
+        want = int(-(-3800.0 / (1.0 * thr) // 60) * 60)
+        self.assertEqual(a["feasibility"]["verdict"], "unrealistic")
+        self.assertEqual(a["feasibility"]["corrected_goal_s"], want)
+        self.assertEqual(a["feasibility"]["corrected_goal"], pe.hms(want))
+        self.assertEqual(pt.goal_feasibility(a["feasibility"], fast)["corrected_goal_s"], want)
+        # the corrected goal passes the check it failed
+        ok = pe.assess(dataclasses.replace(fast, goal_time_s=want), snap)["feasibility"]
+        self.assertTrue(next(c for c in ok["checks"] if c["id"] == "goal_vs_threshold")["ok"])
+        self.assertIsNone(ok["corrected_goal_s"])
+        # the swim A race of a plan that runs too: the same check and corrected goal
+        both = dataclasses.replace(fast, plan_sports=("swim", "run"))
+        multi = pe.assess(both, pm.sample_snapshot(TODAY, [25.0] * 8, [0.0] * 8, [7900.0] * 8, swim_pace_s=112.0))
+        self.assertEqual(multi["feasibility"]["verdict"], "unrealistic")
+        self.assertIsNotNone(multi["feasibility"]["corrected_goal_s"])
+        self.assertIn(("swim", "goal_vs_threshold", False),
+                      [(c.get("sport"), c["id"], c["ok"]) for c in multi["feasibility"]["checks"]])
+
+
 if __name__ == "__main__":
     unittest.main()

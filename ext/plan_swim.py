@@ -1527,17 +1527,22 @@ def feasibility(inputs: pe.PlanInputs, n_weeks: Optional[int], v0: Optional[floa
     if longest is not None:
         lim = int(round(race * float(f["min_long_of_race"])))
         check("long_swim_m", "warn" if longest > 0 else "fail", longest < lim, int(round(longest)), lim)
+    corrected: Optional[int] = None
     if inputs.goal_time_s:
         if setup is not None and setup.threshold_mps:
             limit = next(float(v) for at, v in f["max_goal_of_threshold"] if race <= float(at) + 1e-6)
             ratio = round((race / inputs.goal_time_s) / setup.threshold_mps, 3)
             check("goal_vs_threshold", "fail", ratio > limit, ratio, limit)
+            if ratio > limit:
+                # 1.2.0 live test A11: a goal out of reach gets the fastest goal goal_vs_threshold accepts, up to
+                # the whole minute (as the run's corrected goal)
+                corrected = int(math.ceil(race / (limit * setup.threshold_mps) / 60.0) * 60)
         else:
             missing.append("goal_vs_threshold")
     failed = [c for c in checks if not c["ok"]]
     verdict = ("unrealistic" if any(c["level"] == "fail" for c in failed) else "ambitious" if failed else "feasible")
-    return {"verdict": verdict, "checks": checks, "corrected_goal_s": None, "corrected_goal": None,
-            "missing": missing}
+    return {"verdict": verdict, "checks": checks, "corrected_goal_s": corrected,
+            "corrected_goal": pe.hms(corrected) if corrected else None, "missing": missing}
 
 
 def basis_of(ctx: pe.Context, weeks: Sequence[pe.Week], start: _Start) -> Dict[str, Any]:
