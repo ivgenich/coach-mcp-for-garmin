@@ -515,7 +515,13 @@ rest_days` (a list not given says the default it fell back to).
   stop at the easy cap, the sum of (easy cap - quality run) over its quality runs, at most what the week ends
   short, counts as placed for the next weeks' growth; deloads, the taper and the race week still scale the km
   placed. Before the 1.2.0 release review each such week lowered the chain again: a fictional 40 km a week
-  sprint triathlete's targets fell to 34.0 km (now 37.5 km, what its three run days hold with easy runs). A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race). A sprint's
+  sprint triathlete's targets fell to 34.0 km (now 37.5 km, what its three run days hold with easy runs). What a
+  week loses to the calendar's sessions is credit as in a plan of runs alone (rule 2): the run planner's dry runs
+  of the week (what it would place without its calendar items, and the clean week rule 2's floor reads) see the
+  week layout's days with no calendar session on them (`plan_multi.MultiLayout.without_calendar`; the B races
+  still count). Before the owner's live test of 1.2.0 they still saw the calendar there, so a week 1 the
+  calendar filled set every later run target: a 10K with swims targeted far fewer km than the same 10K's
+  runs alone for the whole plan. A ride is at most the preset's longest ride (3 h for a ride beside a run or swim race). A sprint's
   long-swim cap is under the long-swim minimum, so its plan has no long swim.
 - **Quality sessions.** The defaults are one quality session per sport per week in a triathlon (beside another
   race: two for the race's own sport, one for each other). A brick week keeps one run quality session when a

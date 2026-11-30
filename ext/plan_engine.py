@@ -56,6 +56,7 @@ answer, so mypy catches a km/m or pace/speed mix-up.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 import datetime as dt
@@ -3116,9 +3117,18 @@ def _capacity(w: Week, ctx: Context, hard: Set[dt.date], index: Dict[str, int]) 
     dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), fixed={},
                                   warnings=[], opens_after=opens)
     dry = dataclasses.replace(w, sessions=[])
-    fill_week(dry, dry_ctx, set(hard), dict(index))
+    with _without_calendar(ctx):
+        fill_week(dry, dry_ctx, set(hard), dict(index))
     counted = [s for s in dry.sessions if s.counts]
     return sum(s.distance for s in counted) + dry.b_cut, len(counted)
+
+
+def _without_calendar(ctx: Context) -> Any:
+    """The dry runs' view of a multisport plan's week layout (ctx.layout) with no calendar session on its days
+    (plan_multi.MultiLayout.without_calendar), as the dry run's own fixed sessions are cleared; a plan of runs
+    alone has no layout (nothing changes)."""
+    hook = getattr(ctx.layout, "without_calendar", None)
+    return hook() if hook is not None else contextlib.nullcontext()
 
 
 def _clean_week(w: Week, ctx: Context, hard: Set[dt.date], index: Dict[str, int]) -> Callable[[Meters, Meters], float]:
@@ -3134,7 +3144,8 @@ def _clean_week(w: Week, ctx: Context, hard: Set[dt.date], index: Dict[str, int]
         dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), fixed={},
                                       warnings=[], opens_after=opens)
         dry = dataclasses.replace(w, sessions=[], target=target, long_target=long_target, long_full=long_target)
-        fill_week(dry, dry_ctx, set(hard0), dict(index0))
+        with _without_calendar(ctx):
+            fill_week(dry, dry_ctx, set(hard0), dict(index0))
         return float(sum(s.distance for s in dry.sessions if s.counts)) + dry.b_cut
     return run
 

@@ -28,12 +28,13 @@ steps): race pacing, what-if variants and the weekly review.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 import datetime as dt
 import itertools
 import math
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 import plan_bike as pb
 import plan_engine as pe
@@ -1790,11 +1791,13 @@ class MultiLayout:
         self.turn_to: Dict[str, Set[str]] = {}
         # the triathlon preset's peak split per sport (build_combined): what a capped ceiling's warning says
         self.ceiling_notes: Dict[str, str] = {}
+        self.b_cal: Dict[dt.date, int] = {}   # the B races' share of cal (without_calendar keeps it)
+        for b in self.b_races:   # a B race takes a session of its day (the sports it shapes plan none there)
+            self.b_cal[b.date] = self.b_cal.get(b.date, 0) + 1
+        self.cal = dict(self.b_cal)
         for f in snap.fixed:
             if not f.own:
                 self.cal[f.date] = self.cal.get(f.date, 0) + 1
-        for b in self.b_races:   # a B race takes a session of its day (the sports it shapes plan none there)
-            self.cal[b.date] = self.cal.get(b.date, 0) + 1
         phase_index: Dict[str, int] = {}
         prev_hard: Tuple[plan_tri.FixedSession, ...] = ()
         past_index: Dict[str, int] = {}
@@ -2188,6 +2191,21 @@ class MultiLayout:
         taken = self.taken.get(day, {})
         pending = {s for s in self.reserved.get(day, set()) if s not in self.done and s != sport}
         return self.cal.get(day, 0) + sum(taken.values()) + len(pending)
+
+    @contextlib.contextmanager
+    def without_calendar(self) -> Iterator[None]:
+        """The day book with no calendar session counted on any day (the B races still are), for the run
+        planner's dry runs of a week (plan_engine._capacity, _clean_week: what the week would place without its
+        calendar items, rule 2's credit). 1.2.0 live test A3: the dry runs cleared the run planner's own fixed
+        sessions but still read this day book, laid out with the calendar, so a calendar week's capacity was what
+        it placed, its shortfall was no credit, and the run targets of a 10K with swims grew from it for the
+        whole plan, well under the same plan's runs alone."""
+        saved = self.cal
+        self.cal = dict(self.b_cal)
+        try:
+            yield
+        finally:
+            self.cal = saved
 
     def easy_ok(self, sport: str, day: dt.date) -> bool:
         """A day still free for a session of `sport` (an easy one, or its own layout slot). On a run_keep day an

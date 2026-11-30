@@ -1670,6 +1670,34 @@ class RaceSportFeasibility(unittest.TestCase):
         self.assertEqual(no_goal["verdict"], "feasible")
 
 
+class CalendarWeekRunCredit(unittest.TestCase):
+    """1.2.0 live test A3: in a plan of several sports, the run planner's dry runs of a calendar week (rule 2's
+    capacity and clean week) still read the week layout's day book with the calendar's sessions, so week 1's
+    calendar shortfall was no credit and every later run target grew from what week 1 placed (a 10K with swims
+    ran well under the same plan's runs alone). The calendar's share of week 1 is credit now: the weeks
+    after it target what they would without the calendar."""
+
+    def test_week_one_calendar_does_not_lower_the_run_targets_after_it(self):
+        mon = pe.week1_start(TODAY)
+        cal = (pe.FixedSession(mon + dt.timedelta(days=1), "bike", minutes=60.0),   # Tuesday full: 2 sessions
+               pe.FixedSession(mon + dt.timedelta(days=1), "swim", minutes=60.0),
+               pe.FixedSession(mon + dt.timedelta(days=3), "swim", minutes=60.0),
+               pe.FixedSession(mon + dt.timedelta(days=3), "bike", minutes=45.0),   # Thursday full too
+               pe.FixedSession(mon + dt.timedelta(days=5), "run", minutes=45.0))    # a calendar run on Saturday
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="10k", goal_time_s=50 * 60,
+                               plan_sports=("run", "swim"), run_days=(1, 3, 5, 6), rest_days=(4,),
+                               swim_days=(0, 2, 5), long_run_day=6, swim_quality=1, quality_given=("swim",))
+        with_cal = _build(inputs, pm.sample_snapshot(TODAY, RUN_KM, [0.0] * 8, SWIM_M, fixed=cal))
+        without = _build(inputs, pm.sample_snapshot(TODAY, RUN_KM, [0.0] * 8, SWIM_M))
+        for plan in (with_cal, without):
+            self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        first = [w for w in with_cal["weeks"] if w["start"] == mon.isoformat()][0]
+        self.assertLess(first["planned_km"], first["target_km"] - 5.0)   # the calendar holds week 1 short
+        targets = [[w["target_km"] for w in p["weeks"] if w["start"] > mon.isoformat()][:6]
+                   for p in (with_cal, without)]
+        self.assertEqual(targets[0], targets[1])
+
+
 class TriathlonLegFeasibility(unittest.TestCase):
     """1.2.0 live test B5: a triathlon's feasibility checked the weeks only, so a full on 2 h of riding a week and a
     1000 m longest swim was "feasible", and plan_assess gave per sport only the plan's peaks. Each leg's start, peak

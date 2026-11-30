@@ -547,6 +547,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     the race's own steps (MP sessions only for a marathon). An ambitious goal (only `goal_vs_prediction` fails) keeps its pace.
     G6 and G7 change only in their `goal_minus_5pct` what-if, which no longer adds `mp_clamped`; no week or
     session of G1-G16 changes.
+  - In a plan of several sports, a week 1 the Garmin calendar filled set every later run target: the run
+    planner's dry runs of the week (what it would place without its calendar items, rule 2's credit) cleared
+    its own fixed sessions but still read the week layout's day book, laid out with the calendar, so the week's
+    shortfall counted as placed and the weeks after grew from it (a 10K with swims targeted far fewer km than
+    the same 10K's runs alone for the whole plan, while removing the calendar made them equal). The dry runs
+    now see the layout's days without the calendar's sessions (the B races still count), so the calendar's share
+    of a week is credit as in a plan of runs alone. G1-G16 are unchanged.
 
 ## [1.1.3] - 2026-11-29
 
