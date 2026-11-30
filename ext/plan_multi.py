@@ -620,7 +620,7 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
                     f"{int(work[1] // 60)} min) instead")}
         if work is None:
             bp.ctx.warnings.append({"id": "quality_too_small", "dates": [day.isoformat()],
-                                    "detail": f"the week is too small for a {role} ride"})
+                                    "detail": f"the week is too small for {pe.a_an(role)} ride"})
             continue
         rides.append(pb.make_ride(pe.session_key(day, "bike"), day, role, work=work))
     # the fixed parts past the week's target (a small week): quality rides off from the last, then the long ride
@@ -630,7 +630,7 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         shortened.pop(drop.date, None)
         # 1.2.0 app test: said, as rule 2's run cut is (a week of only its long ride had no quality and no word)
         bp.ctx.warnings.append({"id": "quality_too_small", "dates": [drop.date.isoformat()], "detail": (
-            f"the week is too small for its long ride and a {drop.role} ride")})
+            f"the week is too small for its long ride and {pe.a_an(drop.role)} ride")})
     bp.ctx.warnings.extend(shortened[d] for d in sorted(shortened))
     for s in [s for s in rides if s.role == "long"]:
         if pb.ride_seconds(s) > target + EPS_S:
@@ -1206,9 +1206,9 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
                 continue
             for st in pe._leaves(s.steps):
                 if s.role in pb.QUALITY_ROLES and st.kind == "interval" and st.band != s.role:
-                    bands.append(f"{s.key}: {st.band} work in a {s.role} ride")
+                    bands.append(f"{s.key}: {st.band} work in {pe.a_an(s.role)} ride")
                 if s.role in ("easy", "long") and st.band not in (None, "easy", "long"):
-                    bands.append(f"{s.key}: {st.band} step in an {s.role} ride")
+                    bands.append(f"{s.key}: {st.band} step in {pe.a_an(s.role)} ride")
                 t = bp.targets.of(st.band)
                 if st.band is not None and t is None and "ftp" not in bp.ctx.missing:
                     bands.append(f"{s.key}: a step without a target, not reported")
@@ -1239,7 +1239,7 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
         [f"{d.isoformat()}: {n} {sport} sessions" for (d, sport), n in sorted(per_day.items()) if n > 1]
         + [f"key {k}: {n} sessions" for k, n in sorted(keys.items()) if n > 1])
     add("max_sessions_per_day", [f"{d.isoformat()}: {n} sessions" for d, n in sorted(count.items()) if n > 2])
-    slots = [f"{s.key}: a {s.sport} session in the {s.key.split('-', 1)[1]} slot" for w in weeks for s in w.sessions
+    slots = [f"{s.key}: {pe.a_an(s.sport)} session in the {s.key.split('-', 1)[1]} slot" for w in weeks for s in w.sessions
              if plan_sports.sport_of_slot(s.key.split("-", 1)[1]) not in (None, s.sport)]
     add("slot_matches_sport", slots)
     model = bp.ctx.load
@@ -3628,7 +3628,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             f"{len(days)} week(s) without a long {sport} session: every {sport} day of the week is a blocked date")})
     for sport, days in sorted(layout.blocked_out_reduced.items()):
         warnings.append({"id": "quality_reduced", "dates": days, "detail": (
-            f"{len(days)} week(s) without a {sport} quality session: every {sport} day of the week is a blocked "
+            f"{len(days)} week(s) without {pe.a_an(sport)} quality session: every {sport} day of the week is a blocked "
             f"date")})
     for sport, days in sorted(layout.support_long_dropped.items()):
         warnings.append({"id": "long_dropped", "dates": days, "detail": (
@@ -4337,7 +4337,7 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
         if s.sport == "run":
             runs[s.date] = runs.get(s.date, 0) + 1
     add("one_run_per_day", [f"{d.isoformat()}: {n} runs" for d, n in sorted(runs.items()) if n > 1])
-    add("slot_matches_sport", [f"{s.key}: a {s.sport} session in the {s.key.split('-', 1)[1]} slot" for s in sessions
+    add("slot_matches_sport", [f"{s.key}: {pe.a_an(s.sport)} session in the {s.key.split('-', 1)[1]} slot" for s in sessions
                                if plan_sports.sport_of_slot(s.key.split("-", 1)[1]) not in (None, s.sport)])
     # D5 and the brick rule, with the calendar's hard sessions and the race
     land: Set[dt.date] = set()
@@ -4382,7 +4382,7 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     add("rest_days", [f"{s.date.isoformat()}: a session on a rest day or blocked date" for s in planned
                       if s.date.weekday() in i.rest_days or s.date in i.blocked_dates])
     if mp.windows:   # 1.2: checked when the plan has B races (a plan without keeps its list)
-        add("b_race_day", [f"{s.date.isoformat()}: a {s.sport} session on the day of a {bw.race.kind} B race"
+        add("b_race_day", [f"{s.date.isoformat()}: {pe.a_an(s.sport)} session on the day of {pe.a_an(bw.race.kind)} B race"
                            for bw in mp.windows for s in planned
                            if s.date == bw.race.date and pe.b_race_blocks(bw.race.kind, s.sport)])
     model = mp.model

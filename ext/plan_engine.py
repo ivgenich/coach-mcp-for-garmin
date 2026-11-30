@@ -568,6 +568,15 @@ def km(meters: float) -> float:
     return round(meters / 1000.0, 1)
 
 
+def a_an(word: str) -> str:
+    """`word` with its indefinite article, for the texts that name a role, kind or sport: "an intervals ride", "an
+    easy swim", "an olympic triathlon B race", "an mp session", "a long run" (1.2.0 app test: "a intervals ride").
+    Every article before a placeholder in a warning or invariant text goes through it (test_plan_text_lint)."""
+    w = str(word)
+    vowel = w[:1].lower() in "aeiou" or w.lower().startswith(("mp", "mp_"))
+    return f"{'an' if vowel else 'a'} {w}"
+
+
 def pace_text(speed: float) -> str:
     seconds = int(round(1000.0 / speed))
     return f"{seconds // 60}:{seconds % 60:02d}"
@@ -1081,7 +1090,7 @@ def b_windows(inputs: PlanInputs, first: dt.date, rules: Mapping[str, Any]) -> T
             continue
         if not any(b_race_blocks(b.kind, sport) for sport in inputs.sports):   # v4 (step E): D5
             warnings.append({"id": "b_race_other_sport", "dates": [b.date.isoformat()],
-                             "detail": f"a {B_KIND_TEXT.get(b.kind, b.kind)} B race does not change the "
+                             "detail": f"{a_an(B_KIND_TEXT.get(b.kind, b.kind))} B race does not change the "
                                        f"{'/'.join(inputs.sports)} sessions: a swim race shapes only the swims, a "
                                        f"run, bike or triathlon race the runs and rides; it is not planned around, "
                                        f"so block its date (blocked_dates) to keep that day free"})
@@ -2007,7 +2016,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         work = quality_work(real, w.target, r, short=short)
         if work is None:
             ctx.warnings.append({"id": "quality_too_small", "dates": [day.isoformat()],
-                                 "detail": f"the week is too small for a {real} session"})
+                                 "detail": f"the week is too small for {a_an(real)} session"})
             continue
         sessions.append(make_session(session_key(day), day, real, Meters(0.0), paces, r, work))
     used = {s.date for s in sessions}
@@ -3659,8 +3668,7 @@ def _cut_text(w: Week, current: Mapping[str, Session]) -> str:
             else:
                 notes = []
                 if s.role != role:
-                    notes.append(f"an {names.get(s.role, s.role)}" if s.role in ("easy", "intervals")
-                                 else f"a {names.get(s.role, s.role)}")
+                    notes.append(a_an(names.get(s.role, s.role)))
                 if abs(float(s.distance) - now) >= 50.0:
                     notes.append(f"{km(s.distance)} km")
                 if s.date != day:
@@ -4756,9 +4764,9 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                         bands.append(f"{s.key}: {st.band} fast end {pace_text(band[1])}/km within {int(gap_s)} s/km "
                                      f"of marathon pace {pace_text(paces.mp)}/km")
                 if st.band and s.role in ("easy", "long") and st.band not in ("easy", "long"):
-                    bands.append(f"{s.key}: {st.band} step in an {s.role} run")
+                    bands.append(f"{s.key}: {st.band} step in {a_an(s.role)} run")
                 if s.role in QUALITY_ROLES and st.kind == "interval" and st.band != s.role:
-                    bands.append(f"{s.key}: {st.band} work in a {s.role} session")
+                    bands.append(f"{s.key}: {st.band} work in {a_an(s.role)} session")
     add("bands_match_roles", bands)
     bw: List[str] = []
     mini_cap = float(rules["b_race"]["mini_taper_max_km"]) * 1000.0
@@ -4780,7 +4788,7 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                 continue
             b_limit, soon = b_long_limit(b_ctx, s.date, weeks, skip=s)
             if soon is not None:
-                bw.append(f"{s.date.isoformat()}: a long run {(s.date - soon.date).days} days after a {soon.kind}")
+                bw.append(f"{s.date.isoformat()}: a long run {(s.date - soon.date).days} days after {a_an(soon.kind)}")
             if b_limit is not None and s.distance > b_limit + EPS_M:
                 bw.append(f"{s.date.isoformat()}: long {km(s.distance)} km around a B race > {km(b_limit)} km")
     add("b_windows", bw + probs["b_windows"])
@@ -5042,7 +5050,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     if long_check is not None and not long_check["ok"] and long_cuts:
         ctx.warnings.append({"id": "long_run_acwr_cut", "dates": [d.isoformat() for d, _w, _n in long_cuts],
                              "detail": f"the longest planned long run is {long_check['value']} km, under the "
-                                       f"{long_check['limit']} km a {inputs.race_distance} plan should reach; the "
+                                       f"{long_check['limit']} km {a_an(inputs.race_distance)} plan should reach; the "
                                        f"ratio cap shortened long runs ("
                                        + ", ".join(f"{d.isoformat()} {km(was)} -> {km(now)} km"
                                                    for d, was, now in long_cuts) + ")"})

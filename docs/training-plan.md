@@ -972,6 +972,18 @@ warnings `quality_reduced` and `long_dropped`, "this week ..."), so a rebuild on
 fails for want of days. Its easy sessions still follow each sport's planner (the runs and rides plan the whole
 current week, the swims the days after today), as before.
 
+### Warning texts and their numbers
+
+The warning, assumption, structure and refusal texts are checked as text, in every sport (1.2.0 app test,
+round 5):
+
+- An article before a role, kind or sport is chosen for the word (`plan_engine.a_an`): "an intervals ride",
+  "an easy swim", "an olympic triathlon B race", "an mp session", "a long run". Until the app test the texts
+  hard-coded "a", so a sprint's small week said "the week is too small for a intervals ride" (G13, G14 and G16
+  change only in that text). `test_plan_text_lint` fails on any "a {...}" written into the plan modules' source,
+  and lints every text of the goldens and of fictional plans of every role and pool unit for "a" before a
+  vowel, "an" before a consonant and yards paired with a per-100-m pace (or metres with a per-100-yd one).
+
 ### Weekly review and what-if in every sport
 
 Step E. `plan_review_week` reviews every sport the plan schedules, each in its own unit, by the same rules and

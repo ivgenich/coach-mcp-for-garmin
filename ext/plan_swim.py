@@ -847,7 +847,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
                 ctx.warnings.append({"id": "swim_quality_downgraded", "dates": [d.isoformat()], "detail": (
                     f"week {w.number}: the week is too small for the smallest {role} set (its dose cap "
                     f"{int(float(sr['dose_caps'][role]) * 100)}% of {int(dose_of)} m, or the swim's "
-                    f"{int(size[d])} m): " + (f"{'an' if s.role == 'easy' else 'a'} {s.role} swim instead"
+                    f"{int(size[d])} m): " + (f"{pe.a_an(s.role)} swim instead"
                                               if s is not None else "no swim"))})
             elif s is None:
                 s = build_session(d, "easy", size[d], ctx, small=race_week)
@@ -1002,7 +1002,7 @@ def _keep_easy_share(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], each: floa
         ctx.warnings.append({"id": "swim_quality_downgraded", "dates": [s.date.isoformat()], "detail": (
             f"week {w.number}: its {s.role} work would be over {int(round(100 * (1 - float(sr['easy_share_min']))))}% "
             f"of the week's metres (a blocked or taken swim day): " +
-            (f"a {new.role} swim instead" if new is not None else "no swim"))})
+            (f"{pe.a_an(new.role)} swim instead" if new is not None else "no swim"))})
 
 
 def week0(ctx: pe.Context, v0: float) -> Optional[pe.Week]:
@@ -1984,7 +1984,7 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
                 if st.kind == "rest":
                     continue
                 if st.band not in allowed_bands.get(s.role, set()):
-                    bands.append(f"{s.key}: {st.band} step in a {s.role} swim")
+                    bands.append(f"{s.key}: {st.band} step in {pe.a_an(s.role)} swim")
                 b = band(st.band, setup_of_ctx(ctx), rules)
                 if b is not None and not lo_lim <= b[0] <= b[1] <= hi_lim:
                     bands.append(f"{s.key}: {st.band} band outside the speed limits")

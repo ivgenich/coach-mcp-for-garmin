@@ -449,7 +449,7 @@ def _optional_number(value: Any, name: str, lo: float, hi: float, whole: bool = 
     except (TypeError, ValueError):
         raise BadInput(f"{name} must be a number from {lo:g} to {hi:g}") from None
     if not math.isfinite(number) or not lo <= number <= hi or (whole and number != int(number)):
-        raise BadInput(f"{name} must be a {'whole ' if whole else ''}number from {lo:g} to {hi:g}")
+        raise BadInput(f"{name} must be {'a whole' if whole else 'a'} number from {lo:g} to {hi:g}")
     return number
 
 

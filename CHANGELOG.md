@@ -914,6 +914,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     shortens one). Such a day is now `acwr_unplanned` (not in `acwr.held`, not counted by the `acwr_cap`
     invariant), and `acwr_floor` names what the combined cap never cuts: a strides run, a quality swim and a
     normal week's long session. No golden plan changes.
+- From the owner's Claude-app test of the release candidate (warning texts, numbers, edits and answer fields):
+  - The texts hard-coded "a" before a role, kind or sport: "the week is too small for a intervals ride", "a easy
+    swim instead", "a olympic triathlon B race". The article now follows the word ("an intervals ride"), and a
+    new lint test fails on any hard-coded article before a placeholder and on any rendered text with "a"
+    before a vowel or yards at a per-100-m pace. G13, G14 and G16 change only in that text.
 
 ### Security
 
