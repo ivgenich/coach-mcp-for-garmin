@@ -60,7 +60,9 @@ RULES: Dict[str, Any] = {
         # brick_run minutes: build weeks from `build_min` growing by `step_min` a week to `build_max_min`; peak
         # weeks up to `peak_max_min` (45) for 70.3 and full, else `build_max_min` (30). The plan's numbers
         # ("Bricks": 15-30 min, up to 45 min in peak weeks for 70.3 and full); the 5-minute step is this module's.
-        "brick": {"build_min": 15, "step_min": 5, "build_max_min": 30, "peak_max_min": 45,
+        # 70.3 and full (owner's Claude-app test, 2d): after 30 min the build's brick run grows `step_min` every
+        # `build_long_every` build weeks up to `peak_max_min`, and a peak week never runs less than the build's last
+        "brick": {"build_min": 15, "step_min": 5, "build_max_min": 30, "peak_max_min": 45, "build_long_every": 2,
                   "long_peak_presets": ["70.3", "full"], "phases": ["build", "peak"]},
         # week_layout_candidates: at most this many search nodes (placements tried), then no_week_layout; at most
         # this many sessions a day (fixed ones included), quality sessions a sport a week.
@@ -320,30 +322,40 @@ def split_peak(preset_name: str, history_hours_by_sport: Mapping[str, float], pe
 # --- bricks ----------------------------------------------------------------------------------------------------
 
 def brick_cap(phase: str, preset_name: str) -> int:
-    """The longest brick run of a phase in minutes (0: the phase has no brick)."""
+    """The longest brick run of a phase in minutes (0: the phase has no brick): 30, a 70.3's and a full's 45 (in
+    build too since D-long's brick, 2d)."""
     b = _TRI["brick"]
     preset(preset_name)
     if phase not in b["phases"]:
         return 0
-    if phase == "peak" and preset_name in b["long_peak_presets"]:
+    if preset_name in b["long_peak_presets"]:
         return int(b["peak_max_min"])
     return int(b["build_max_min"])
 
 
-def brick_run(phase: str, preset_name: str, week_index: int) -> int:
-    """The brick run's minutes in a week of `phase`, `week_index` its 0-based index within that phase.
+def brick_run(phase: str, preset_name: str, week_index: int, build_weeks: int = 0) -> int:
+    """The brick run's minutes in a week of `phase`, `week_index` its 0-based index within that phase;
+    `build_weeks`: the brick weeks of the build before a peak week.
 
-    Build: 15 min, +5 a week, at most 30. Peak: 70.3 and full 35, 40, then 45 (30 + 5 x (index + 1), at most
-    45); sprint and olympic 30. Other phases (base, taper, race, a B week): 0, no brick."""
+    Build: 15 min, +5 a week, up to 30; a 70.3 and a full then +5 every other build week (build_long_every), up
+    to 45 (owner's Claude-app test, 2d: a 70.3's build held its brick run at 30 min for 10 weeks). Peak: a 70.3
+    and a full the build's last (at least 30) + 5 x (index + 1), at most 45; sprint and olympic 30. Other
+    phases (base, taper, race, a B week): 0, no brick."""
     b = _TRI["brick"]
     cap = brick_cap(phase, preset_name)
     if cap == 0:
         return 0
     i = max(0, int(week_index))
+    first = int(b["build_max_min"])
     if phase == "build":
-        return min(cap, int(b["build_min"]) + int(b["step_min"]) * i)
-    if cap > int(b["build_max_min"]):
-        return min(cap, int(b["build_max_min"]) + int(b["step_min"]) * (i + 1))
+        ramp = int(b["build_min"]) + int(b["step_min"]) * i
+        if ramp <= first or cap <= first:
+            return min(cap, ramp)
+        reach = (first - int(b["build_min"])) // int(b["step_min"])   # the index that reaches 30
+        return min(cap, first + int(b["step_min"]) * ((i - reach) // int(b["build_long_every"])))
+    if cap > first:
+        built = brick_run("build", preset_name, build_weeks - 1) if build_weeks > 0 else 0
+        return min(cap, max(built, first) + int(b["step_min"]) * (i + 1))
     return cap
 
 
@@ -410,7 +422,12 @@ class WeekSpec:
     other D5 group: an aerobic swim and a land session, the day's two sessions), never with a long ride or run, a
     brick, a quality swim or a calendar session; one hard session a day otherwise. run_ride_pair: with long_pair,
     the pair the other way round too, the long run the day before the long ride (with its brick): only when the
-    athlete chose those days (plan_multi passes it for a long_run_day the day before long_ride_day or brick_day)."""
+    athlete chose those days (plan_multi passes it for a long_run_day the day before long_ride_day or brick_day).
+    max_hard_run: at most that many days in a row hold a hard or long session of any sport (a swim, a ride, a run,
+    a brick or a calendar session; a day of swim_share is one such day), counted over the week and the two days
+    on each side of it (the fixed sessions there); the long pair is two of them, so the days around it hold no
+    hard session (owner's Claude-app test, D-hard). 0: no such limit. A run of calendar days alone is never the
+    layout's."""
     week_start: dt.date
     sports: Tuple[str, ...]
     quality: Mapping[str, int] = dataclasses.field(default_factory=dict)
@@ -425,6 +442,7 @@ class WeekSpec:
     first: Optional[str] = None
     swim_share: bool = False
     run_ride_pair: bool = False
+    max_hard_run: int = 0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -494,6 +512,8 @@ def _validate_spec(spec: WeekSpec) -> None:
         raise ValueError("plan_tri: rest_days are weekdays 0-6")
     if not all(isinstance(x, bool) for x in (spec.long_pair, spec.swim_share, spec.run_ride_pair)):
         raise ValueError("plan_tri: long_pair, swim_share and run_ride_pair are true or false")
+    if not isinstance(spec.max_hard_run, int) or isinstance(spec.max_hard_run, bool) or spec.max_hard_run < 0:
+        raise ValueError("plan_tri: max_hard_run is a whole number of days (0: no limit)")
     if spec.brick_day is not None and not day_ok(spec.brick_day):
         raise ValueError("plan_tri: brick_day is a weekday 0-6")
     if spec.brick and not {"bike", "run"} <= set(spec.sports):
@@ -521,8 +541,9 @@ class _Day:
 
 
 def _calendar(spec: WeekSpec) -> Dict[int, _Day]:
-    """Days -1..7 (the day before and after the week too) with the fixed sessions."""
-    days = {d: _Day() for d in range(-1, 8)}
+    """Days -2..8 (the two days before and after the week too: D5 reads the next one, max_hard_run both) with the
+    fixed sessions."""
+    days = {d: _Day() for d in range(-2, 9)}
     for f in spec.fixed:
         d = (f.date - spec.week_start).days
         if d not in days:
@@ -613,7 +634,36 @@ def _fits(item: _Item, d: int, days: Mapping[int, _Day], spec: WeekSpec, max_per
             return False
         if group in nh:   # D5: land against land, water against water
             return False
+    if spec.max_hard_run and _hard_run(days, d) > spec.max_hard_run:   # D-hard: no third hard day in a row
+        return False
     return True
+
+
+def _hard_run(days: Mapping[int, _Day], d: int) -> int:
+    """The days in a row with a hard session that day `d` would make, `d` counted as hard."""
+    n = 1
+    for step in (-1, 1):
+        k = d + step
+        while k in days and days[k].hard:
+            n += 1
+            k += step
+    return n
+
+
+def hard_runs(hard_days: Iterable[int], mine: Iterable[int], limit: int) -> List[Tuple[int, int]]:
+    """(first, last) of each run of more than `limit` days in a row in `hard_days` holding a day of `mine` (a
+    planned hard session: a run of calendar days alone is not the plan's)."""
+    days, own = sorted(set(hard_days)), set(mine)
+    out: List[Tuple[int, int]] = []
+    i = 0
+    while i < len(days):
+        j = i
+        while j + 1 < len(days) and days[j + 1] == days[j] + 1:
+            j += 1
+        if j - i + 1 > limit and own & set(range(days[i], days[j] + 1)):
+            out.append((days[i], days[j]))
+        i = j + 1
+    return out
 
 
 def _long_pair(spec: WeekSpec, item: _Item, near: _Day, near_after: bool) -> bool:
@@ -821,9 +871,9 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
         want = spec.brick_day if spec.brick_day is not None else layout.long_days.get("bike", layout.brick_day)
         if layout.brick_day != want:
             problems.append("brick not on brick_day (or the long ride's day)")
-    # day table: (sport, hard group or None, is_planned) per day -1..7
-    table: Dict[int, List[Tuple[str, Optional[str], bool]]] = {d: [] for d in range(-1, 8)}
-    kinds: Dict[int, List[Tuple[str, str]]] = {d: [] for d in range(-1, 8)}   # the planned (sport, kind)
+    # day table: (sport, hard group or None, is_planned) per day -2..8
+    table: Dict[int, List[Tuple[str, Optional[str], bool]]] = {d: [] for d in range(-2, 9)}
+    kinds: Dict[int, List[Tuple[str, str]]] = {d: [] for d in range(-2, 9)}   # the planned (sport, kind)
     for f in spec.fixed:
         d = (f.date - spec.week_start).days
         if d in table:
@@ -894,4 +944,8 @@ def layout_problems(spec: WeekSpec, layout: WeekLayout) -> List[str]:
         why = clash(planned_hard[d], every[d + 1]) or clash(every[d], planned_hard[d + 1])
         if why:
             problems.append(f"days {d} and {d + 1}: {why}")
+    if spec.max_hard_run:
+        for first, last in hard_runs([d for d in table if every[d]], [d for d in table if planned_hard[d]],
+                                     spec.max_hard_run):
+            problems.append(f"days {first} to {last}: more than {spec.max_hard_run} hard days in a row")
     return problems

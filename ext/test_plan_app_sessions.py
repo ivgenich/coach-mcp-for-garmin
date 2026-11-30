@@ -143,11 +143,16 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
         # 1 min/km faster than the run the plan's own race_estimate assumes off the bike. The band is named by the
         # standalone race whose pace it is; a full's run too (1.2.0 live test: its "mp" read as the triathlon's own
         # marathon pace, at the standalone marathon's band)
-        for name, band, workout in (("G14", "half-marathon pace", "Coach Half-marathon pace"),
-                                    ("G15", "standalone marathon pace", "Coach Standalone marathon pace")):
+        # G15 swims on Tuesday and Thursday too: on its own swim days (Wednesday, Friday, Sunday) the long swim takes
+        # Wednesday, and with the weekend's long ride and long run (D-hard: no third hard day in a row) the week
+        # holds the quality ride alone, its taper no run quality session
+        for name, band, workout, kw in (("G14", "half-marathon pace", "Coach Half-marathon pace", {}),
+                                        ("G15", "standalone marathon pace", "Coach Standalone marathon pace",
+                                         {"swim_days": (1, 3, 5, 6)})):
             with self.subTest(plan=name):
                 case = MULTI[name]
-                plan = pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False))
+                plan = pe.plan_answer(pe.build_plan(dataclasses.replace(case["inputs"], **kw), case["snapshot"],
+                                                    what_if_runs=False))
                 mp = next(s for s in _sessions(plan) if s["role"] == "mp" and s.get("sport") is None)
                 self.assertIn(f"5.0 km {band}", mp["structure"])
                 self.assertNotIn("race pace", mp["structure"])

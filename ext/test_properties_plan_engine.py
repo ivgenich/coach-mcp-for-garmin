@@ -110,6 +110,8 @@ class PlanProperties(unittest.TestCase):
         inputs, snap = case
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        import test_plan_shape   # D-long: a long run flat for 6 normal weeks has long_held
+        self.assertEqual(test_plan_shape.flat_long_unsaid(plan), [])
 
     @settings(**PROPS)
     @given(plan_case())

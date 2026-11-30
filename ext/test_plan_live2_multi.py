@@ -193,7 +193,10 @@ class RideCapKeepsALayoutThatHeld(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         capped = next(w for w in plan["warnings"] if w["id"] == "quality_too_small"
                       and "first gave them" in w["detail"])
-        self.assertIn("2027-01-11", capped["dates"])   # the week keeps its cap: given back, it had no layout
+        # the weeks keep their caps: given back, a week had no layout. D-hard (owner's Claude-app test) lays its
+        # weeks out with the long swim Monday after the weekend pair (warning hard_days_relaxed), so the capped
+        # weeks are others than 2027-01-11
+        self.assertEqual(capped["dates"], ["2026-12-28", "2027-01-04"])
 
 
 class RideCapNeverCostsTheRides(unittest.TestCase):
@@ -507,7 +510,7 @@ class UnplannedDaysAreNoFloor(unittest.TestCase):
         held = [h["date"] for h in plan["acwr"]["held"]]
         self.assertTrue(held)
         self.assertFalse({"2027-11-25", "2027-11-26"} & set(held + warn["acwr_floor"]["dates"]))
-        self.assertIn("never cuts a strides run, a quality swim or a normal week's long session",
+        self.assertIn("never cuts a quality swim or a normal week's long session",
                       warn["acwr_floor"]["detail"])
         # every day over the limit is held or unplanned
         self.assertEqual(plan["acwr"]["days_over"], len(held) + len(warn["acwr_unplanned"]["dates"]))
@@ -533,8 +536,10 @@ class EasyRidesLeaveTheRunsTheirDay(unittest.TestCase):
         self.assertGreaterEqual(week["planned_km"], week["target_km"] - 0.5)
         easy = [(s["date"], s.get("sport", "run"), s["minutes"]) for s in week["sessions"]
                 if s["role"] == "easy" and s.get("sport", "run") in ("run", "bike")]
-        self.assertEqual(easy, [("2028-02-22", "run", 40), ("2028-02-23", "bike", 70), ("2028-02-24", "bike", 70),
-                                ("2028-02-25", "run", 40), ("2028-02-26", "run", 15)])
+        # D-hard (owner's Claude-app test): Thursday's threshold run, after Tuesday's quality ride and Wednesday's
+        # long swim, was a third hard day in a row: an easy run now, so three easy runs of 45 min
+        self.assertEqual(easy, [("2028-02-22", "run", 45), ("2028-02-23", "bike", 70), ("2028-02-24", "run", 45),
+                                ("2028-02-24", "bike", 70), ("2028-02-25", "run", 45), ("2028-02-26", "run", 15)])
         # the rides keep their minutes: as built before (12178 min over the plan) or more
         self.assertGreaterEqual(sum(w["sports"]["bike"]["planned"] for w in answer["weeks"]), 12178)
         # the two 70-minute rides stand for three 45-minute ones: the cap never takes them under 70 min

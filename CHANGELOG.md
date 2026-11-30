@@ -235,6 +235,114 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   golden's `checked` gains `calendar_counted`. A week with several long calendar sessions names them all in one
   `calendar_long`, and a swim week whose long swim is the calendar's keeps rule 1 of the swims (no other swim
   longer than its long-swim target).
+- A blocked date could make a week's long run longer (found by the property test after the long-run yield
+  above): a week with a blocked date never yielded its long run, so blocking the day of the easy run the yield
+  had made room for gave the long run back its yield (4.6 to 4.7 km, a fictional case). A week with a blocked
+  date now yields as the week without it would, and an easy run that would go on the blocked date is not placed
+  (the date's share, dropped, not moved). No golden changes.
+- The docs did not say why a plan's peak week can have a shorter long run than its build weeks, or below what
+  shortfall a ride week says nothing (owner's Claude-app test, 2b and 5c; both by design). They now do: within
+  `late_long_days` (21 days for a half, a marathon and a triathlon's run, 14 for a 5K or 10K) no long run is
+  over 0.80 x the peak long run, so a "peak" week inside that window runs less than the build (the phase names
+  the volume's build-up, not the long run's); and a normal ride week 10% or less under its target
+  (`cut_long_yield_share`) has no `volume_capped`.
+- Nothing checked that the same athlete and race give the same plan however the request is put (owner's
+  Claude-app test, process gaps: the week-1 load cap beside swims or rides, and a swap with no sport refused
+  where the swim swap went through). New parity tests: a run race beside rides or swims keeps the runs-only
+  plan's long runs; a swap with no sport goes through, to the same days, whenever the swaps of each sport do;
+  a plan's stored inputs rebuild it and resolve the same quality counts, and no normal week places more
+  quality sessions of a sport than its resolved count.
+- A 70.3's or a full's brick run stopped growing at 30 minutes for the whole build and could end under the
+  45-minute peak with no word (owner's Claude-app test, 2d): the build's ramp capped at 30 and only the peak
+  weeks counted on from there. After 30 the build now adds 5 minutes every other week up to 45, a peak week runs
+  5 more than the build's last, and a triathlon whose brick run never reaches its peak has the new warning
+  `brick_held`. Goldens G14 and G15 reach 45 minutes in their build, G16 in its peak (only their brick runs'
+  minutes and km change).
+- A triathlon's long run could sit at the athlete's longest recent run for the whole plan, over the race's need
+  and up to three quarters of the week's run km, and no plan said when a long session stopped growing (owner's
+  Claude-app test, D-long, 2a and 2c): rule 3's history floor held the long run whenever 0.5 x the week was
+  under it. A triathlon's history floor is now at most what the run leg needs (the leg, at least its distance's
+  smallest long run, at most the long-run caps: a 70.3 21.1 km, a full 30-32 km), the long run steps from there
+  and is never over 0.55 of its week (a week that places fewer runs than its km need says so: new warning
+  `long_run_share`); a run race with rides or swims keeps the runs-only long runs. A long session of any plan
+  and sport unchanged in 6 or more normal weeks in a row has the new warning `long_held`, naming what holds it
+  (a cap, the longest recent session, the week's volume). Golden G13's long run builds from 10 km in week 1 to
+  12.5 km (it held 12.5 km from week 1, the athlete's longest recent run; the sprint needs 8 km); G7-G16 gain
+  `long_held` (G7, G8 a run's time cap; G9, G10 a ride; G11, G12 a swim's cap; G13 the run and the ride; G15
+  the ride and the swim; G16 the swim); no other session changes.
+- A plan of several sports could hold three or more hard days in a row (owner's Claude-app test, D-hard): D5 keeps
+  hard run and bike days apart and hard swims apart, so a land day and a water day alternated, as in a full's
+  quality ride Tuesday, long swim Wednesday and threshold run Thursday before the weekend's long ride and long run.
+  At most 2 days in a row now hold a hard or long session of any sport (the calendar's, the race and the B races
+  counted, the two days on each side of the week too); the weekend pair is two, so the days around it hold none. The
+  week layout keeps it as it keeps D5 (a defaulted quality count steps down, warning `quality_reduced`; a calendar
+  week drops two of three long sessions before all); a week no layout fits so is laid out with 3 days in a row, then
+  without the limit, and the new warning `hard_days_relaxed` names the days, never `no_week_layout`, and a week left
+  no layout by the week before is laid out again with that week (then every week before) free of it. New invariant
+  `hard_days_in_a_row`, which also refuses an override that makes such a run. Golden G15 (its swim days leave the
+  long swim only Wednesday) keeps the quality ride alone beside its long sessions: its quality runs and swims step
+  down; G16 puts its quality ride on the long swim's day in 5 weeks (its easy runs there are fewer and longer, the
+  week's km the same within 0.3 km), drops one more B-week long swim (its long run Friday, long swim Saturday and
+  long ride Sunday become the weekend pair), and its rested Tuesday now relaxes week 20's growth cap
+  (`override_relaxed`); G13's what-if variant changes.
+- A `swap` with no sport in a plan of several sports was refused `no_adjacent_hard` where the same swap of one
+  sport was applied (owner's Claude-app test, 3b): the run planner's own check counted every pair of hard days
+  in the week, those already there included, and every sport's hard day with no D5 groups, so two easy runs
+  beside a long swim and a quality swim could not swap. A swap now fails only a pair of hard days it makes, and
+  in a plan of several sports the plan-wide `no_adjacent_hard` (D5's groups, the long pair) judges it. A test
+  checks that such a swap gives the swim swap's days. No golden plan changes.
+- A triathlon's run had two bases for its longest run (owner's Claude-app test, 5d): the feasibility's
+  `long_run_km` reads the leg distance's smallest long run (16 km for a 70.3's half, 28 km for a full's
+  marathon) and `long_short_of_race` 0.8 x the leg at most the run planner's longest run (16.9 km, 25.6 km), so
+  a fictional full's 27.5 km longest run failed the check with no warning and a 70.3's 16 km passed its check while the
+  warning said it was short. Both now read one limit per leg, the higher of the two (`tri_long_limit`; the ride
+  and swim the same way), and a test checks on every triathlon that a failed long check has the warning naming
+  its sport, and the reverse. Goldens: G14 and G15 (70.3s) check `long_run_km` against 16.9 km (still passed),
+  and G16's run warning names the 28 km a full's marathon leg needs, for 0.8 x 32 km.
+- The combined load cap of a plan of several sports never cut a strides run, though its body is easy km and a
+  plan of runs only shortens one (owner's Claude-app test, 4): with the calendar's sessions taking a run day,
+  a run beside swims or rides put the week's easy km into one strides run the cap could not touch, and the days
+  after it stayed over 1.3 (`acwr_floor`, "nothing left to cut"). The cap now shortens a strides run's easy
+  body as it shortens an easy run (never under the easy minimum, so the strides run stays), and `acwr_floor`
+  no longer lists it among what the cap never cuts. A test checks that week 1's runs beside swims or rides
+  are at most a tenth over the same runner's plan of runs only unless the cap says why. No golden plan
+  changes.
+- A long run that left the week's other km under one easy run, with a run day free, planned the long run and
+  nothing on that day, and said nothing: a half's deload on three run days ended 22% under its target, and a
+  run beside other sports with a 7 km week planned a 4 km long run and nothing else, so each week, growing from
+  what was planned, fell (the 5.1 fix below gave such a run its long day). Once the week's other fills had
+  their turn, such a long run is now shorter by what one easy run needs and an easy run takes the free day,
+  else the week has easy runs instead (`long_run_dropped`); a leftover within a tenth of the week keeps the long
+  run, as the rides do. Goldens: G2 (week 4, the deload: a 6.2 km long run and a 4.0 km easy run, for a 7.5 km
+  long run; 15.2 of 15.2 km, for 12.5) changes. A repro test of a small 5K week moves from 12 to 10 km a week:
+  at 12 its deload planned 5.8 of 9.8 km this way and the weeks after grew from that.
+- A plan of several sports gave a sport more quality slots in its week layout than that sport's planner fills
+  (owner's Claude-app test, 5.1): a half with rides kept two hard run days in its base weeks, whose run kinds are
+  strides and one threshold run, so the long ride had no day ("a supporting sport's long session yields first")
+  and the second hard day held an easy run; every check passed, as nothing placed broke a rule. The layout now
+  gives each sport no more quality slots than its own kinds for the week hold (the run's hard kinds, every
+  quality ride, the threshold and interval swims; a technique swim takes no slot, as before), and a new check,
+  `slot_unused`, fails a long or quality slot left empty with no warning saying why. A test re-runs each week's
+  search with what the planners placed and fails when a slot the layout dropped fits there. Goldens: G13-G16
+  list `slot_unused`; G15 and G16 put the base weeks' technique swim on the day the empty swim slot held (the
+  easy swim or ride moves to the other day; the same sessions and totals).
+- A deload whose long session the deload factor took under the sport's minimum planned none and said
+  nothing (owner's Claude-app test, 5.6): a 10K with swims had no long swim in weeks 4, 8 and 12 (its 1600 m
+  long swims x 0.75 are under 1500 m), while a 70.3 kept one; a 70.3's deloads had no long ride (the leftover
+  beside it was under one easy ride, so it went). Such a deload now swims a 1500 m long swim when the week holds
+  at least 3000 m and ends 14 days or more before the race, and keeps a long ride shortened by what one easy ride
+  needs while it stays over 90 min; otherwise `long_swim_dropped`, `long_ride_dropped` or `long_run_dropped`
+  says why, with the numbers (a normal week's long ride that goes, a long ride or run the late-long limit takes
+  under its minimum, and a run week whose every long-run day sits next to a hard calendar session, which had
+  `long_dropped` only when the run had no day at all, say so too). A new plan-wide check, `long_said`, in every plan: each normal or deload week of a sport with
+  long sessions holds one, or a warning dated in the week says why (a week too small for one by the sport's rule
+  3, a B race, a blocked date, a long or hard calendar session of the sport or the athlete's own edit needs no
+  word). Goldens: every plan lists `long_said`; G10 (week 4: a 130-minute long ride for three 55-minute easy
+  rides), G12 (weeks 4 and 8: a 1463 m long swim for an easy one; the next week's quality swim moves off the
+  Monday after it; week 8's 211 m not placed are now said), G14 (week 8: a 95-minute long ride; week 4 says why
+  it has none), G16 (week 8's long ride; weeks 12 and 16 a 1500 m long swim, week 16 then 3000 of 3200 m with
+  `volume_capped`; weeks 4 and 8 say why they have no long swim and week 4 no long ride) and G5 (its heavy
+  TrainingPeaks week says `long_dropped`; its sessions are the same) change.
 - A plan of several sports whose week needed more 45-minute easy rides than it had days that leave the runs
   room put the last ones on a run's day, and the runs lost that day's easy run: G15 warned "easy runs stop at
   the easy cap" in 14 normal weeks. Such a week now rides fewer, longer easy rides (the same minutes, up to 90

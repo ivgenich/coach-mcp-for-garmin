@@ -147,17 +147,18 @@ class WarningsNameEveryDate(unittest.TestCase):
 
 
 class SportMovesNameTheirRule(unittest.TestCase):
-    """A triathlon (G16), week 3: Tue 14 Dec long swim and easy ride, Wed 15 strides run and sweet-spot ride, Thu 16
-    and Fri 17 easy runs, Sat 18 long ride and technique swim, Sun 19 long run; week 6: Wed 5 Jan easy run and easy
-    ride, Thu 6 threshold run and technique swim; swim days Tue, Thu, Sat, Sun."""
+    """A triathlon (G16), week 3: Tue 14 Dec long swim and strides run, Wed 15 easy run and sweet-spot ride, Thu 16
+    easy run and technique swim, Fri 17 easy ride, Sat 18 long ride, Sun 19 long run; week 4 (a deload): Tue 21
+    technique swim, Thu 23 easy swim; week 6: Wed 5 Jan easy run and easy ride, Thu 6 threshold run and technique
+    swim; swim days Tue, Thu, Sat, Sun."""
 
     def refused(self, *overrides):
         plan = _with(MULTI["G16"], *overrides)
         return [(r["rule"], r["value"]) for r in plan["overrides"]["refused"]]
 
     def test_a_swim_day_holding_the_plans_own_swim_is_one_swim_a_day(self):
-        self.assertEqual(self.refused(pe.Override(kind="move", key="20271214-swim", date=D(2027, 12, 18))),
-                         [("one_session_per_sport_per_day", "2027-12-18")])
+        self.assertEqual(self.refused(pe.Override(kind="move", key="20271223-swim", date=D(2027, 12, 21))),
+                         [("one_session_per_sport_per_day", "2027-12-21")])
 
     def test_a_ride_day_with_two_sessions_says_so(self):
         self.assertEqual(self.refused(pe.Override(kind="move", key="20280105-bike", date=D(2028, 1, 6))),

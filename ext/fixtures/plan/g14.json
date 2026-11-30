@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "06b950a5bd40a72bacdb28e04dc23a0cc186a9583d6b154caa497fe4ae0346b0",
+  "content_hash": "cef1187b9f85103ae828ef7bd64b943dff0bf81c19432e3db0a5e9081db6b7cc",
   "feasibility": {
    "checks": [
     {
@@ -131,9 +131,10 @@
      "value": 38.1
     },
     {
+     "detail": "0.8 x what the race's run leg needs (21.1 km), as long_short_of_race reads it",
      "id": "long_run_km",
      "level": "warn",
-     "limit": 16.0,
+     "limit": 16.9,
      "ok": true,
      "sport": "run",
      "value": 18.9
@@ -202,10 +203,13 @@
     "one_run_per_day",
     "slot_matches_sport",
     "no_adjacent_hard",
+    "hard_days_in_a_row",
     "rest_days",
     "acwr_cap",
     "calendar_counted",
-    "quality_said"
+    "quality_said",
+    "long_said",
+    "slot_unused"
    ],
    "failed": [],
    "held": [],
@@ -246,10 +250,10 @@
   "summary": {
    "by_sport": {
     "bike": {
-     "hard_or_long": 47,
+     "hard_or_long": 48,
      "peak": 310,
      "peak_long": 185,
-     "sessions": 80,
+     "sessions": 79,
      "unit": "min"
     },
     "brick": {
@@ -274,6 +278,13 @@
     ],
     "detail": "the week is too small for a full sweetspot ride: its short set (2 x 10 min) instead",
     "id": "quality_shortened"
+   },
+   {
+    "dates": [
+     "2027-12-20"
+    ],
+    "detail": "week 4: the long ride (100 min) leaves 31 min of the week's 186 min, under one 45-minute easy ride, and shorter by that it would be no longer than an easy ride (90 min): easy rides instead",
+    "id": "long_ride_dropped"
    },
    {
     "dates": [
@@ -2163,36 +2174,13 @@
       "weekday": "thu"
      },
      {
-      "date": "2028-01-21",
-      "hard_or_long": false,
-      "key": "20280121-bike",
-      "km": null,
-      "minutes": 45,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 2700,
-        "type": "interval"
-       }
-      ],
-      "structure": "45 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "fri"
-     },
-     {
       "date": "2028-01-22",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20280122-bike",
       "km": null,
-      "minutes": 45,
+      "minutes": 95,
       "pace": null,
-      "role": "easy",
+      "role": "long",
       "sport": "bike",
       "steps": [
        {
@@ -2200,11 +2188,11 @@
          56,
          75
         ],
-        "time_s": 2700,
+        "time_s": 5700,
         "type": "interval"
        }
       ],
-      "structure": "45 min easy at 56-75% FTP",
+      "structure": "95 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      },
@@ -2233,8 +2221,8 @@
     ],
     "sports": {
      "bike": {
-      "long": null,
-      "planned": 190,
+      "long": 95,
+      "planned": 195,
       "target": 197,
       "unit": "min"
      }
@@ -4519,8 +4507,8 @@
       "date": "2028-04-01",
       "hard_or_long": false,
       "key": "20280401-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 5.2,
+      "minutes": 35,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -4530,11 +4518,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2100,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2100 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -4773,8 +4761,8 @@
       "date": "2028-04-08",
       "hard_or_long": false,
       "key": "20280408-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 5.2,
+      "minutes": 35,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -4784,11 +4772,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2100,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2100 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -5236,8 +5224,8 @@
       "date": "2028-04-22",
       "hard_or_long": false,
       "key": "20280422-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 6.0,
+      "minutes": 40,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -5247,11 +5235,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2400,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2400 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -5490,8 +5478,8 @@
       "date": "2028-04-29",
       "hard_or_long": false,
       "key": "20280429-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 6.0,
+      "minutes": 40,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -5501,11 +5489,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2400,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2400 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -5744,8 +5732,8 @@
       "date": "2028-05-06",
       "hard_or_long": false,
       "key": "20280506-brick",
-      "km": 4.5,
-      "minutes": 30,
+      "km": 6.8,
+      "minutes": 45,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -5755,11 +5743,11 @@
          2.333,
          2.667
         ],
-        "time_s": 1800,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "1800 s easy at 6:15-7:09/km",
+      "structure": "2700 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -6251,8 +6239,8 @@
       "date": "2028-05-20",
       "hard_or_long": false,
       "key": "20280520-brick",
-      "km": 5.2,
-      "minutes": 35,
+      "km": 6.8,
+      "minutes": 45,
       "pace": "6:15-7:09",
       "role": "easy",
       "steps": [
@@ -6262,11 +6250,11 @@
          2.333,
          2.667
         ],
-        "time_s": 2100,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "2100 s easy at 6:15-7:09/km",
+      "structure": "2700 s easy at 6:15-7:09/km",
       "weekday": "sat"
      },
      {
@@ -6724,6 +6712,7 @@
     "verdict": "feasible",
     "warnings_added": [],
     "warnings_removed": [
+     "long_ride_dropped",
      "quality_shortened",
      "quality_too_small"
     ]
@@ -6754,7 +6743,6 @@
     "variant": "bike_quality_2",
     "verdict": "feasible",
     "warnings_added": [
-     "acwr_floor",
      "brick_run_quality",
      "quality_not_kept"
     ],

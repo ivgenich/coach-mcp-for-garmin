@@ -42,7 +42,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "a9fa3d66aeacaa3e835453cbbc7816ce79f4f0deedecc2ebeb23e5939ee48db1",
+  "content_hash": "100b63da91c390d28047090da1c4bf9893070b3993cdfd9a5e877823794df67c",
   "feasibility": {
    "checks": [
     {
@@ -132,7 +132,8 @@
     "one_session_per_sport_per_day",
     "max_sessions_per_day",
     "slot_matches_sport",
-    "calendar_counted"
+    "calendar_counted",
+    "long_said"
    ],
    "failed": [],
    "held": [],
@@ -187,6 +188,18 @@
     ],
     "detail": "weekly ride time held at 422 min, the larger of 1.3 x the biggest week of the last 8 (264 min) and the start 242 min + 180 min; deloads still apply",
     "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2028-01-10",
+     "2028-01-24",
+     "2028-01-31",
+     "2028-02-07",
+     "2028-02-21",
+     "2028-02-28"
+    ],
+    "detail": "the long ride holds at 225 min in 6 normal weeks in a row (weeks 7 to 14): its share of weeks whose ride time grows too little for the next step",
+    "id": "long_held"
    },
    {
     "dates": [],
@@ -623,66 +636,46 @@
       "hard_or_long": false,
       "key": "20271223-bike",
       "km": null,
-      "minutes": 55,
+      "minutes": 45,
       "pace": null,
       "role": "easy",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3300,
+        "time_s": 2700,
         "type": "interval"
        }
       ],
-      "structure": "55 min easy at HR zone 2",
+      "structure": "45 min easy at HR zone 2",
       "target": "HR zone 2",
       "weekday": "thu"
      },
      {
       "date": "2027-12-25",
-      "hard_or_long": false,
+      "hard_or_long": true,
       "key": "20271225-bike",
       "km": null,
-      "minutes": 55,
+      "minutes": 130,
       "pace": null,
-      "role": "easy",
+      "role": "long",
       "sport": "bike",
       "steps": [
        {
         "hr_zone": 2,
-        "time_s": 3300,
+        "time_s": 7800,
         "type": "interval"
        }
       ],
-      "structure": "55 min easy at HR zone 2",
+      "structure": "130 min long at HR zone 2",
       "target": "HR zone 2",
       "weekday": "sat"
-     },
-     {
-      "date": "2027-12-26",
-      "hard_or_long": false,
-      "key": "20271226-bike",
-      "km": null,
-      "minutes": 55,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "hr_zone": 2,
-        "time_s": 3300,
-        "type": "interval"
-       }
-      ],
-      "structure": "55 min easy at HR zone 2",
-      "target": "HR zone 2",
-      "weekday": "sun"
      }
     ],
     "sports": {
      "bike": {
-      "long_min": null,
-      "planned_min": 224,
+      "long_min": 130,
+      "planned_min": 234,
       "target_min": 237
      }
     },
@@ -2025,7 +2018,9 @@
     "variant": "goal_plus_5pct",
     "verdict": "feasible",
     "warnings_added": [],
-    "warnings_removed": []
+    "warnings_removed": [
+     "long_held"
+    ]
    },
    {
     "delta_peak": 0.0,
@@ -2056,7 +2051,9 @@
      "quality_dropped",
      "quality_shortened"
     ],
-    "warnings_removed": []
+    "warnings_removed": [
+     "long_held"
+    ]
    }
   ]
  }

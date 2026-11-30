@@ -36,7 +36,7 @@
   },
   "assumptions": [],
   "b_races": [],
-  "content_hash": "e69c03bea3faf102dde244daf9561ac444f772f8e885a348ad1c5631cd635dd5",
+  "content_hash": "65d4151366803b9e162fc2aa101497d51d442b70e3bfd7dbb55997f7e8ea3521",
   "feasibility": {
    "checks": [
     {
@@ -125,7 +125,8 @@
     "rest_days",
     "one_session_per_sport_per_day",
     "max_sessions_per_day",
-    "calendar_counted"
+    "calendar_counted",
+    "long_said"
    ],
    "failed": [],
    "held": [],
@@ -184,7 +185,7 @@
     "dates": [
      "2028-01-17"
     ],
-    "detail": "week 8: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 4389 of 4600 m (3 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
+    "detail": "week 8: no swim is longer than 1500 m (the week's long swim is its longest swim), so the week ends at 4389 of 4600 m (3 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
     "id": "volume_capped"
    },
    {
@@ -200,6 +201,18 @@
     ],
     "detail": "weekly swim volume held at 6000 m: the larger of 1.3 x the biggest week of the last 8 (4900 m) and the start + 6000 m, at most 4.0 x the race distance; deloads still apply",
     "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2027-11-29",
+     "2027-12-06",
+     "2027-12-13",
+     "2027-12-27",
+     "2028-01-03",
+     "2028-01-10"
+    ],
+    "detail": "the long swim holds at 1554 m in 6 normal weeks in a row (weeks 1 to 7): the long swim's cap (1650 m: 1.1 x the race, at most 4200 m and max_long_swim_m)",
+    "id": "long_held"
    },
    {
     "dates": [],
@@ -933,9 +946,67 @@
       "weekday": "wed"
      },
      {
-      "date": "2027-12-24",
+      "date": "2027-12-26",
+      "hard_or_long": true,
+      "key": "20271226-swim",
+      "km": 1.5,
+      "m": 1463,
+      "minutes": 31,
+      "pace": null,
+      "pace_100m": null,
+      "pace_100yd": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "yd"
+      },
+      "role": "long",
+      "rpe": "4-5",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "warmup"
+       },
+       {
+        "distance_m": 1097.28,
+        "distance_yd": 1200,
+        "target": "long",
+        "type": "interval"
+       },
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "200 yd warm-up, 1200 yd long, 200 yd cool-down",
+      "weekday": "sun"
+     }
+    ],
+    "sports": {
+     "swim": {
+      "long": 1463,
+      "planned": 4389,
+      "target": 4500,
+      "unit": "m"
+     }
+    },
+    "start": "2027-12-20",
+    "target_km": 0.0,
+    "week": 4
+   },
+   {
+    "end": "2028-01-02",
+    "kind": "normal",
+    "long_km": null,
+    "phase": "build",
+    "planned_km": 0.0,
+    "sessions": [
+     {
+      "date": "2027-12-27",
       "hard_or_long": false,
-      "key": "20271224-swim",
+      "key": "20271227-swim",
       "km": 1.5,
       "m": 1463,
       "minutes": 33,
@@ -977,32 +1048,12 @@
        }
       ],
       "structure": "200 yd warm-up, 6 x (200 yd easy, 15 s rest), 200 yd cool-down",
-      "weekday": "fri"
-     }
-    ],
-    "sports": {
-     "swim": {
-      "long": null,
-      "planned": 4389,
-      "target": 4500,
-      "unit": "m"
-     }
-    },
-    "start": "2027-12-20",
-    "target_km": 0.0,
-    "week": 4
-   },
-   {
-    "end": "2028-01-02",
-    "kind": "normal",
-    "long_km": null,
-    "phase": "build",
-    "planned_km": 0.0,
-    "sessions": [
+      "weekday": "mon"
+     },
      {
-      "date": "2027-12-27",
+      "date": "2027-12-29",
       "hard_or_long": true,
-      "key": "20271227-swim",
+      "key": "20271229-swim",
       "km": 1.5,
       "m": 1463,
       "minutes": 31,
@@ -1050,53 +1101,6 @@
        }
       ],
       "structure": "200 yd warm-up, 100 yd easy, 11 x (100 yd threshold, 10 s rest), 200 yd cool-down",
-      "weekday": "mon"
-     },
-     {
-      "date": "2027-12-29",
-      "hard_or_long": false,
-      "key": "20271229-swim",
-      "km": 1.5,
-      "m": 1463,
-      "minutes": 33,
-      "pace": null,
-      "pace_100m": null,
-      "pace_100yd": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "yd"
-      },
-      "role": "easy",
-      "rpe": "3-4",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 182.88,
-        "distance_yd": 200,
-        "type": "warmup"
-       },
-       {
-        "steps": [
-         {
-          "distance_m": 182.88,
-          "distance_yd": 200,
-          "type": "interval"
-         },
-         {
-          "time_s": 15,
-          "type": "rest"
-         }
-        ],
-        "times": 6,
-        "type": "repeat"
-       },
-       {
-        "distance_m": 182.88,
-        "distance_yd": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "200 yd warm-up, 6 x (200 yd easy, 15 s rest), 200 yd cool-down",
       "weekday": "wed"
      },
      {
@@ -1715,12 +1719,12 @@
       "weekday": "wed"
      },
      {
-      "date": "2028-01-21",
-      "hard_or_long": false,
-      "key": "20280121-swim",
+      "date": "2028-01-23",
+      "hard_or_long": true,
+      "key": "20280123-swim",
       "km": 1.5,
       "m": 1463,
-      "minutes": 33,
+      "minutes": 31,
       "pace": null,
       "pace_100m": null,
       "pace_100yd": null,
@@ -1728,8 +1732,8 @@
        "length": 25.0,
        "unit": "yd"
       },
-      "role": "easy",
-      "rpe": "3-4",
+      "role": "long",
+      "rpe": "4-5",
       "sport": "swim",
       "steps": [
        {
@@ -1738,19 +1742,10 @@
         "type": "warmup"
        },
        {
-        "steps": [
-         {
-          "distance_m": 182.88,
-          "distance_yd": 200,
-          "type": "interval"
-         },
-         {
-          "time_s": 15,
-          "type": "rest"
-         }
-        ],
-        "times": 6,
-        "type": "repeat"
+        "distance_m": 1097.28,
+        "distance_yd": 1200,
+        "target": "long",
+        "type": "interval"
        },
        {
         "distance_m": 182.88,
@@ -1758,13 +1753,13 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 yd warm-up, 6 x (200 yd easy, 15 s rest), 200 yd cool-down",
-      "weekday": "fri"
+      "structure": "200 yd warm-up, 1200 yd long, 200 yd cool-down",
+      "weekday": "sun"
      }
     ],
     "sports": {
      "swim": {
-      "long": null,
+      "long": 1463,
       "planned": 4389,
       "target": 4600,
       "unit": "m"
@@ -1783,8 +1778,55 @@
     "sessions": [
      {
       "date": "2028-01-24",
-      "hard_or_long": true,
+      "hard_or_long": false,
       "key": "20280124-swim",
+      "km": 1.4,
+      "m": 1372,
+      "minutes": 31,
+      "pace": null,
+      "pace_100m": null,
+      "pace_100yd": null,
+      "pool": {
+       "length": 25.0,
+       "unit": "yd"
+      },
+      "role": "easy",
+      "rpe": "3-4",
+      "sport": "swim",
+      "steps": [
+       {
+        "distance_m": 274.32,
+        "distance_yd": 300,
+        "type": "warmup"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 182.88,
+          "distance_yd": 200,
+          "type": "interval"
+         },
+         {
+          "time_s": 15,
+          "type": "rest"
+         }
+        ],
+        "times": 5,
+        "type": "repeat"
+       },
+       {
+        "distance_m": 182.88,
+        "distance_yd": 200,
+        "type": "cooldown"
+       }
+      ],
+      "structure": "300 yd warm-up, 5 x (200 yd easy, 15 s rest), 200 yd cool-down",
+      "weekday": "mon"
+     },
+     {
+      "date": "2028-01-26",
+      "hard_or_long": true,
+      "key": "20280126-swim",
       "km": 1.4,
       "m": 1372,
       "minutes": 30,
@@ -1832,53 +1874,6 @@
        }
       ],
       "structure": "200 yd warm-up, 300 yd easy, 8 x (100 yd threshold, 15 s rest), 200 yd cool-down",
-      "weekday": "mon"
-     },
-     {
-      "date": "2028-01-26",
-      "hard_or_long": false,
-      "key": "20280126-swim",
-      "km": 1.4,
-      "m": 1372,
-      "minutes": 31,
-      "pace": null,
-      "pace_100m": null,
-      "pace_100yd": null,
-      "pool": {
-       "length": 25.0,
-       "unit": "yd"
-      },
-      "role": "easy",
-      "rpe": "3-4",
-      "sport": "swim",
-      "steps": [
-       {
-        "distance_m": 274.32,
-        "distance_yd": 300,
-        "type": "warmup"
-       },
-       {
-        "steps": [
-         {
-          "distance_m": 182.88,
-          "distance_yd": 200,
-          "type": "interval"
-         },
-         {
-          "time_s": 15,
-          "type": "rest"
-         }
-        ],
-        "times": 5,
-        "type": "repeat"
-       },
-       {
-        "distance_m": 182.88,
-        "distance_yd": 200,
-        "type": "cooldown"
-       }
-      ],
-      "structure": "300 yd warm-up, 5 x (200 yd easy, 15 s rest), 200 yd cool-down",
       "weekday": "wed"
      },
      {
