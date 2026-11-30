@@ -124,7 +124,8 @@
     "last_quality",
     "rest_days",
     "one_session_per_sport_per_day",
-    "max_sessions_per_day"
+    "max_sessions_per_day",
+    "calendar_counted"
    ],
    "failed": [],
    "held": [],

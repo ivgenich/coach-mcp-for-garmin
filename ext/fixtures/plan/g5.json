@@ -6,7 +6,7 @@
    "b_races": [],
    "cap_max": {
     "date": "2027-12-18",
-    "ratio": 1.99
+    "ratio": 1.87
    },
    "checks": [
     {
@@ -34,9 +34,9 @@
    "cuts": [
     {
      "date": "2027-12-18",
-     "from_km": 35.7,
-     "ratio": 2.03,
-     "to_km": 30.8,
+     "from_km": 25.5,
+     "ratio": 1.97,
+     "to_km": 15.5,
      "week": 3
     }
    ],
@@ -45,31 +45,31 @@
    "held": [
     {
      "date": "2027-12-14",
-     "ratio": 1.62
+     "ratio": 1.58
     },
     {
      "date": "2027-12-15",
-     "ratio": 1.67
+     "ratio": 1.63
     },
     {
      "date": "2027-12-16",
-     "ratio": 1.81
+     "ratio": 1.68
     },
     {
      "date": "2027-12-17",
-     "ratio": 1.84
+     "ratio": 1.71
     },
     {
      "date": "2027-12-18",
-     "ratio": 1.99
+     "ratio": 1.87
     },
     {
      "date": "2027-12-19",
-     "ratio": 1.79
+     "ratio": 1.61
     },
     {
      "date": "2027-12-20",
-     "ratio": 1.79
+     "ratio": 1.61
     }
    ],
    "load_per_min": {
@@ -80,7 +80,7 @@
    },
    "planned_max": {
     "date": "2027-12-18",
-    "ratio": 1.99
+    "ratio": 1.87
    },
    "reason": null,
    "rules": {
@@ -105,7 +105,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "4782a9d3fb6c8ccb2dd97d97d76e8f431e65957c084735c8ed8976eb3d7fedd8",
+  "content_hash": "00da28e2647ba88cf28930f22c25e47440c215d68bea2ef7027e798b69720e0a",
   "feasibility": {
    "checks": [
     {
@@ -192,13 +192,14 @@
     "last_quality",
     "rest_days",
     "one_run_per_day",
-    "acwr_cap"
+    "acwr_cap",
+    "calendar_counted"
    ],
    "failed": [],
    "held": [
     {
      "days": 7,
-     "detail": "above the limit with nothing left to cut: 2027-12-14: ratio 1.62; 2027-12-15: ratio 1.67; 2027-12-16: ratio 1.81; 2027-12-17: ratio 1.84; 2027-12-18: ratio 1.99",
+     "detail": "above the limit with nothing left to cut: 2027-12-14: ratio 1.58; 2027-12-15: ratio 1.63; 2027-12-16: ratio 1.68; 2027-12-17: ratio 1.71; 2027-12-18: ratio 1.87",
      "id": "acwr_cap"
     }
    ],
@@ -236,10 +237,10 @@
    },
    {
     "dates": [
-     "2027-12-13"
+     "2027-12-18"
     ],
-    "detail": "easy runs stop at the easy cap, so the week ends below its target",
-    "id": "volume_capped"
+    "detail": "the long run on the calendar on 2027-12-18 is this week's long run: the plan places no other long run this week (the 25.6 km of the week's long-run target stay off its other runs)",
+    "id": "calendar_long"
    },
    {
     "dates": [
@@ -252,7 +253,7 @@
     "dates": [
      "2027-12-13"
     ],
-    "detail": "run km cut from 35.7 to 30.8 km (easy run 2027-12-14 11.9 -> 7.0 km): the planned acute:chronic ratio reached 2.03 on 2027-12-18 (limit 1.3)",
+    "detail": "run km cut from 25.5 to 15.5 km (strides run 2027-12-14 8.5 -> 4.0 km, easy run 2027-12-16 8.5 -> 4.0 km, easy run 2027-12-19 8.5 -> 7.5 km): the planned acute:chronic ratio reached 1.97 on 2027-12-18 (limit 1.3)",
     "id": "acwr_cut"
    },
    {
@@ -265,7 +266,7 @@
      "2027-12-19",
      "2027-12-20"
     ],
-    "detail": "the planned acute:chronic ratio stays above 1.3 (up to 1.99) with nothing of week 3 left to cut for it (quality at its fewest reps, easy runs at the minimum, a long run not under the last normal week's, one easy run and the week's first run kept, 80% of the time easy, the week not under 0.6 x its target): 2027-12-14 (1.62): 55% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-08 5.9 km, easy run 2027-12-09 5.9 km, easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (easy run 2027-12-14 7.0 km) | 2027-12-15 (1.67): 45% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-09 5.9 km, easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (easy run 2027-12-14 7.0 km) | 2027-12-16 (1.81), 2027-12-17 (1.84): 32% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (easy run 2027-12-14 7.0 km, easy run 2027-12-16 11.9 km) | 2027-12-18 (1.99): 22% of its 7-day load is runs already planned in an earlier week, not cut for a later day (long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (easy run 2027-12-14 7.0 km, easy run 2027-12-16 11.9 km) | 2027-12-19 (1.79), 2027-12-20 (1.79): week 3's runs in it have no cut left (easy run 2027-12-14 7.0 km, easy run 2027-12-16 11.9 km, easy run 2027-12-19 11.9 km)",
+    "detail": "the planned acute:chronic ratio stays above 1.3 (up to 1.87) with nothing of week 3 left to cut for it (quality at its fewest reps, easy runs at the minimum, a long run not under the last normal week's, one easy run and the week's first run kept, 80% of the time easy, the week not under 0.6 x its target): 2027-12-14 (1.58): 57% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-08 5.9 km, easy run 2027-12-09 5.9 km, easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km) | 2027-12-15 (1.63): 46% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-09 5.9 km, easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km) | 2027-12-16 (1.68), 2027-12-17 (1.71): 37% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km) | 2027-12-18 (1.87): 25% of its 7-day load is runs already planned in an earlier week, not cut for a later day (long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km) | 2027-12-19 (1.61), 2027-12-20 (1.61): week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km, easy run 2027-12-19 7.5 km)",
     "id": "acwr_floor"
    }
   ],
@@ -635,41 +636,60 @@
     "kind": "normal",
     "long_km": null,
     "phase": "base",
-    "planned_km": 30.8,
+    "planned_km": 15.5,
     "sessions": [
      {
       "date": "2027-12-14",
       "hard_or_long": false,
       "key": "20271214-run",
-      "km": 7.0,
-      "minutes": 43,
+      "km": 4.0,
+      "minutes": 23,
       "pace": "5:48-6:38",
-      "role": "easy",
+      "role": "strides",
       "steps": [
        {
-        "distance_m": 7000,
+        "distance_m": 2400,
         "pace": "5:48-6:38",
         "speed_mps": [
          2.515,
          2.874
         ],
         "type": "interval"
+       },
+       {
+        "steps": [
+         {
+          "distance_m": 100,
+          "pace": "4:06-4:17",
+          "speed_mps": [
+           3.885,
+           4.07
+          ],
+          "type": "interval"
+         },
+         {
+          "time_s": 60,
+          "type": "recovery"
+         }
+        ],
+        "times": 6,
+        "type": "repeat"
        }
       ],
-      "structure": "7.0 km easy at 5:48-6:38/km",
+      "structure": "2.4 km easy at 5:48-6:38/km, 6 x (100 m strides at 4:06-4:17/km, 60 s jog)",
       "weekday": "tue"
      },
      {
       "date": "2027-12-16",
       "hard_or_long": false,
       "key": "20271216-run",
-      "km": 11.9,
-      "minutes": 74,
+      "km": 4.0,
+      "minutes": 25,
       "pace": "5:48-6:38",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 11900,
+        "distance_m": 4000,
         "pace": "5:48-6:38",
         "speed_mps": [
          2.515,
@@ -678,20 +698,20 @@
         "type": "interval"
        }
       ],
-      "structure": "11.9 km easy at 5:48-6:38/km",
+      "structure": "4.0 km easy at 5:48-6:38/km",
       "weekday": "thu"
      },
      {
       "date": "2027-12-19",
       "hard_or_long": false,
       "key": "20271219-run",
-      "km": 11.9,
-      "minutes": 74,
+      "km": 7.5,
+      "minutes": 46,
       "pace": "5:48-6:38",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 11900,
+        "distance_m": 7500,
         "pace": "5:48-6:38",
         "speed_mps": [
          2.515,
@@ -700,7 +720,7 @@
         "type": "interval"
        }
       ],
-      "structure": "11.9 km easy at 5:48-6:38/km",
+      "structure": "7.5 km easy at 5:48-6:38/km",
       "weekday": "sun"
      }
     ],

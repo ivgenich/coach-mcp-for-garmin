@@ -164,7 +164,8 @@
     "one_session_per_sport_per_day",
     "max_sessions_per_day",
     "slot_matches_sport",
-    "acwr_cap"
+    "acwr_cap",
+    "calendar_counted"
    ],
    "failed": [],
    "held": [],

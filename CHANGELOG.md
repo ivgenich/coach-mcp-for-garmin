@@ -11,9 +11,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 1.2.0 in progress: training plans for any sport and any distance. Plan rules version 4 (old: 3), once
 for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a
 marathon or half plan built again has the same weeks as under rules 3 (only `rules_version` and
-`content_hash` change), with two exceptions: a long run that went over its 3-hour cap at the band's slow
-edge is shorter (G1), and a half's marathon-pace sessions say `race pace` and are the Garmin workout "Race
-pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on its next commit.
+`content_hash` change), with three exceptions: a long run that went over its 3-hour cap at the band's slow
+edge is shorter (G1), a half's marathon-pace sessions say `race pace` and are the Garmin workout "Race
+pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on its next commit, and a week
+with a long run on the calendar has no long run of the plan and smaller easy runs (G5's week 3). Every plan's
+`invariants.checked` lists the new `calendar_counted`.
 
 ### Added
 
@@ -194,6 +196,17 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   14 reads, the cycling FTP when a ride's power target needs it) and classify them as `get_daily_status` does;
   the `calendar` field gives each one's km and `hard_basis` (`steps` or `name`). Daily status rules version 2:
   an unstructured workout named `fartlek` or `progression` is hard by name too.
+- The calendar's long and hard sessions count in the plan, in every sport and plan (1.2.0 app test, item 1.5).
+  The plans placed their own long run and quality sessions beside the calendar's: a week with a long run on
+  the calendar got a second long run, or one the day after, and a week whose long run had no day spread the
+  long run's km over its easy runs (G5's week 3 had three 11.9 km easy runs beside an 18 Dec long run). Now a
+  long calendar session of a sport (`get_daily_status` calls it long, or it is at least 0.8 x the week's long
+  target) is that week's long session: no other long session of the sport that week nor within 2 days of it,
+  and its share of the week's target stays off the other sessions. A hard calendar session takes one of the
+  week's quality sessions of its sport. Warnings `calendar_long` and `calendar_quality` name the calendar's
+  date, and the new invariant `calendar_counted` checks every plan. Goldens: G5's week 3 (no long run, easy
+  runs of 8.5 km before the load cap; the cap's floor is 0.6 x the target less the long run's share); every
+  golden's `checked` gains `calendar_counted`.
 - A plan of several sports whose week needed more 45-minute easy rides than it had days that leave the runs
   room put the last ones on a run's day, and the runs lost that day's easy run: G15 warned "easy runs stop at
   the easy cap" in 14 normal weeks. Such a week now rides fewer, longer easy rides (the same minutes, up to 90

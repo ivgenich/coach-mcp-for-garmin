@@ -720,7 +720,11 @@ class Acwr(unittest.TestCase):
         # run, so no cut of week 4 can lower it and week 4 keeps its runs
         self.assertEqual([c["week"] for c in acwr["cuts"]], [3])
         w3 = next(w for w in plan["weeks"] if w["week"] == 3)
-        self.assertGreaterEqual(w3["planned_km"], round(0.6 * w3["target_km"], 1))
+        # D-cal: the calendar's long run (18 Dec) is week 3's long run, so the cut's floor is 0.6 x the target less
+        # the long-run target it stands in for (25.6 km)
+        self.assertEqual(next(w for w in plan["_check"]["weeks"] if w.number == 3).cal_credit, 25600.0)
+        self.assertGreaterEqual(w3["planned_km"], round(0.6 * (w3["target_km"] - 25.6), 1))
+        self.assertIsNone(w3["long_km"])
         w4 = next(w for w in plan["weeks"] if w["week"] == 4)
         self.assertEqual(w4["planned_km"], 39.8)
         self.assertIn("acwr_cap", plan["invariants"]["checked"])
@@ -734,9 +738,11 @@ class Acwr(unittest.TestCase):
         for held, loose in zip(plan["weeks"], free["weeks"]):
             self.assertEqual(held["target_km"], loose["target_km"])
             self.assertLessEqual(held["planned_km"], loose["planned_km"])
-            long_held = [s for s in held["sessions"] if s["role"] != "easy"]
-            long_free = [s for s in loose["sessions"] if s["role"] != "easy"]
-            self.assertEqual(long_held, long_free, held["start"])   # long runs and quality untouched
+            long_held = [s for s in held["sessions"] if s["role"] not in pe.EASY_ROLES]
+            long_free = [s for s in loose["sessions"] if s["role"] not in pe.EASY_ROLES]
+            # long runs and quality untouched (D-cal: week 3 has no long run of the plan, so its cut takes the
+            # strides run too, an easy role)
+            self.assertEqual(long_held, long_free, held["start"])
 
     def test_g1_respects_the_b_race_and_the_recovery_after_it(self):
         plan = build("G1")

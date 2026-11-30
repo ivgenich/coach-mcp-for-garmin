@@ -888,6 +888,9 @@ class SportWeek:
     review_cap: Optional[float] = None
     review_from: Optional[dt.date] = None
     credit: float = 0.0
+    # D-cal (1.2.0 app test 1.5): the long target a long calendar session of the sport stands in for (part of
+    # credit for a ride; the load cap's floor is min_keep_of_target x the target less it)
+    cal_credit: float = 0.0
 
 
 def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rules: Mapping[str, Any], *,
@@ -1019,6 +1022,9 @@ class Week:
     # normal week of a multisport plan (release review RL-4): the metres its quality runs are shorter than the easy
     # runs their days would hold, counted toward its base as placed (quality_credit), never toward what deloads scale
     q_credit: float = 0.0
+    # D-cal (1.2.0 app test 1.5): the long target the calendar's long run stands in for (no easy run takes it; the
+    # load cap's floor is min_keep_of_target x the target less it)
+    cal_credit: float = 0.0
     quality: Tuple[str, ...] = ()
     sessions: List[Session] = dataclasses.field(default_factory=list)
     # an existing plan rebuilt: a week that ended by today, the stored version's (raw: its JSON, answered as it
@@ -1447,8 +1453,148 @@ def plan_ceiling(ctx: "Context", rules: Optional[Mapping[str, Any]] = None) -> T
 
 
 def calendar_week(w: Week, ctx: Context) -> bool:
-    """A week with a blocked date or a fixed calendar session: what it loses to them is not a cap."""
-    return any(d in ctx.inputs.blocked_dates or d in ctx.fixed for d in w.days())
+    """A week with a blocked date or a fixed calendar session, or (D-cal, 1.2.0 app test 1.5) a day within
+    CALENDAR_LONG_GAP_DAYS of another week's long calendar run (its long run may have no day): what it loses to
+    them is not a cap."""
+    return any(d in ctx.inputs.blocked_dates or d in ctx.fixed for d in w.days()) or any(
+        near_calendar_long(ctx.fixed, "run", d, w, float(w.long_target)) is not None
+        for d in (w.start, w.start + dt.timedelta(days=1), w.end - dt.timedelta(days=1), w.end))
+
+
+# --- calendar stand-ins (1.2.0 app test 1.5, owner decision D-cal) --------------------------------------------
+# A long calendar session of a sport is the week's long session of that sport, and a hard one one of its quality
+# sessions: the planners (the run's fill_week, plan_multi.fill_week for the rides, plan_swim.fill_week) place no
+# other long session of the sport that week nor within CALENDAR_LONG_GAP_DAYS of it, and one quality session fewer
+# per hard calendar session, each said in a warning that names the calendar date (calendar_long, calendar_quality).
+# The long session's share of the week stays off the easy sessions (the calendar one stands in for it). Before, a
+# 10K placed its long run on the Sunday of a week whose calendar already held three long runs, and no word.
+CALENDAR_LONG_OF_TARGET = 0.8   # a calendar session this big (x the week's long target, in its unit) is long too
+CALENDAR_LONG_GAP_DAYS = 2      # no plan long session of the sport this near a calendar one (another week's)
+CALENDAR_NOUN = {"run": "run", "bike": "ride", "swim": "swim"}
+
+
+def calendar_volume(f: FixedSession, sport: str) -> Optional[float]:
+    """A calendar session's volume in `sport`'s unit (plan_sports: metres for a run or swim, seconds for a ride);
+    None when the calendar gives none."""
+    if sport == "bike":
+        return f.minutes * 60.0 if f.minutes else None
+    return f.km * 1000.0 if f.km else None
+
+
+def calendar_long(f: FixedSession, sport: str, long_target: float) -> bool:
+    """f is a long calendar session of `sport`: classified long (get_daily_status's rule), or at least
+    CALENDAR_LONG_OF_TARGET x the week's long target (long_target, in the sport's unit). Never the plan's own."""
+    if f.own or f.sport != sport:
+        return False
+    if f.long:
+        return True
+    v = calendar_volume(f, sport)
+    return v is not None and long_target > 0 and v >= CALENDAR_LONG_OF_TARGET * long_target
+
+
+@dataclasses.dataclass(frozen=True)
+class CalendarStandIns:
+    """What week w's calendar holds of a sport: its long session (the first) and its hard sessions."""
+
+    long: Optional[FixedSession]
+    hard: Tuple[FixedSession, ...]
+
+
+def calendar_stand_ins(fixed: Mapping[dt.date, Sequence[FixedSession]], sport: str, w: "Week",
+                       long_target: float) -> CalendarStandIns:
+    inweek = [f for d in w.days() for f in fixed.get(d, ()) if not f.own and f.sport == sport]
+    return CalendarStandIns(next((f for f in inweek if calendar_long(f, sport, long_target)), None),
+                            tuple(f for f in inweek if f.hard))
+
+
+def near_calendar_long(fixed: Mapping[dt.date, Sequence[FixedSession]], sport: str, day: dt.date, w: "Week",
+                       long_target: float) -> Optional[FixedSession]:
+    """A long calendar session of `sport` outside week w within CALENDAR_LONG_GAP_DAYS of `day` (a long session of
+    the plan may not go on `day`), or None."""
+    for k in range(-CALENDAR_LONG_GAP_DAYS, CALENDAR_LONG_GAP_DAYS + 1):
+        d = day + dt.timedelta(days=k)
+        if w.start <= d <= w.end:
+            continue
+        hit = next((f for f in fixed.get(d, ()) if calendar_long(f, sport, long_target)), None)
+        if hit is not None:
+            return hit
+    return None
+
+
+def calendar_quality_left(quality: Sequence[str], hard: Sequence[FixedSession], is_hard: Callable[[str], bool]
+                          ) -> Tuple[Tuple[str, ...], List[FixedSession]]:
+    """(the week's quality kinds less one hard kind, the last first, per hard calendar session; the calendar
+    sessions that took one)."""
+    kinds = list(quality)
+    used: List[FixedSession] = []
+    for f in hard:
+        k = next((i for i in range(len(kinds) - 1, -1, -1) if is_hard(kinds[i])), None)
+        if k is None:
+            break
+        del kinds[k]
+        used.append(f)
+    return tuple(kinds), used
+
+
+def calendar_volume_text(sport: str, v: float) -> str:
+    """A volume in `sport`'s unit as the plan says it: km for a run, min for a ride, m for a swim."""
+    if sport == "bike":
+        return f"{int(round(v / 60.0))} min"
+    if sport == "swim":
+        return f"{int(round(v))} m"
+    return f"{round(v / 1000.0, 1)} km"
+
+
+def calendar_long_warning(sport: str, f: FixedSession, credit: float = 0.0) -> Dict[str, Any]:
+    """calendar_long for the week of f; credit: the week's long target it stands in for (in the sport's unit),
+    which the plan's other sessions of the sport do not take."""
+    noun = CALENDAR_NOUN.get(sport, sport)
+    share = (f" (the {calendar_volume_text(sport, credit)} of the week's long-{noun} target stay off its other "
+             f"{noun}s)" if credit > 0 else "")
+    return {"id": "calendar_long", "dates": [f.date.isoformat()],
+            "detail": f"the long {noun} on the calendar on {f.date.isoformat()} is this week's long {noun}: the plan "
+                      f"places no other long {noun} this week{share}"}
+
+
+def calendar_near_warning(sport: str, f: FixedSession, w: "Week") -> Dict[str, Any]:
+    noun = CALENDAR_NOUN.get(sport, sport)
+    return {"id": "calendar_long", "dates": [w.start.isoformat(), w.end.isoformat()],
+            "detail": f"no long {noun} this week: its days for one are within {CALENDAR_LONG_GAP_DAYS} days of the "
+                      f"long {noun} on the calendar on {f.date.isoformat()}"}
+
+
+def calendar_quality_warning(sport: str, used: Sequence[FixedSession]) -> Dict[str, Any]:
+    noun = CALENDAR_NOUN.get(sport, sport)
+    days = ", ".join(f.date.isoformat() for f in used)
+    n = len(used)
+    return {"id": "calendar_quality", "dates": [f.date.isoformat() for f in used],
+            "detail": (f"the hard {noun} on the calendar on {days} counts as one of this week's quality sessions: "
+                       f"the plan places one fewer" if n == 1 else
+                       f"the hard {noun}s on the calendar on {days} count as {n} of this week's quality sessions: "
+                       f"the plan places {n} fewer")}
+
+
+def calendar_counted_problems(weeks: Sequence["Week"], fixed: Iterable[FixedSession],
+                              long_target: Optional[Callable[["Week", str], float]] = None) -> List[str]:
+    """The invariant calendar_counted: no long session of the plan in a week whose calendar holds a long session of
+    its sport, nor within CALENDAR_LONG_GAP_DAYS of one. long_target(week, sport): the week's long target in the
+    sport's unit, for the size rule (None: only sessions classified long count)."""
+    cal = [f for f in fixed if not f.own]
+    out: List[str] = []
+    for w in weeks:
+        for s in w.sessions:
+            if s.role != "long" or s.history:
+                continue
+            sport = s.sport
+            lt = long_target(w, sport) if long_target is not None else 0.0
+            hit = next((f for f in cal if (w.start <= f.date <= w.end
+                                           or abs((f.date - s.date).days) <= CALENDAR_LONG_GAP_DAYS)
+                        and calendar_long(f, sport, lt)), None)
+            if hit is not None:
+                noun = CALENDAR_NOUN.get(sport, sport)
+                out.append(f"week {w.number}: a long {noun} on {s.date.isoformat()} beside the long {noun} on the "
+                           f"calendar on {hit.date.isoformat()}")
+    return out
 
 
 def closed_days(w: Week, ctx: Context) -> bool:
@@ -1485,9 +1631,10 @@ def base_floor(ctx: Context) -> float:
 
 
 # warnings that say why a normal week is held under the start (stalled_weeks): the cap on one session, the load
-# cap, a dropped long session, blocked days
+# cap, a dropped long session, blocked days, a calendar long session standing in for the plan's (D-cal)
 HOLD_WARNINGS = frozenset({"volume_capped", "acwr_cut", "acwr_floor", "acwr_cap", "long_dropped",
-                           "long_swim_dropped", "no_runs_blocked", "no_rides_blocked", "no_swims_blocked"})
+                           "long_swim_dropped", "no_runs_blocked", "no_rides_blocked", "no_swims_blocked",
+                           "calendar_long"})
 
 
 def stalled_weeks(normals: Sequence[Tuple["Week", float, bool]], v0: float, ceiling: float,
@@ -1840,8 +1987,17 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
     if want_long and w.kind == "b_race":
         want_long = any(d in free for d in options[:3])
     pref = options[0]
-    long_opts: List[Optional[dt.date]] = [d for d in options if d in free and w.start <= d <= w.end] \
-        if want_long else [None]
+    # D-cal: never within CALENDAR_LONG_GAP_DAYS of another week's long calendar run
+    near = {d: near_calendar_long(ctx.fixed, "run", d, w, float(w.long_target)) for d in options} \
+        if want_long else {}
+    long_opts: List[Optional[dt.date]] = [d for d in options if d in free and w.start <= d <= w.end
+                                          and near.get(d) is None] if want_long else [None]
+    if want_long and not long_opts:
+        hit = next((f for d in options if d in free and w.start <= d <= w.end
+                    for f in [near.get(d)] if f is not None), None)
+        if hit is not None:   # the days a long run had are all near a calendar long run: said, not long_dropped
+            ctx.warnings.append(calendar_near_warning("run", hit, w))
+            want_long, long_opts = False, [None]
     hard_q = [q for q in w.quality if hard_quality(q)]
     soft_q = [q for q in w.quality if q == "strides"]
 
@@ -1888,7 +2044,7 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
         if why:
             for part in _why_parts(why):
                 ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
-                                     "detail": _long_moved_text(pref, ctx) if part == "long_moved"
+                                     "detail": _long_moved_text(pref, ctx, near.get(pref)) if part == "long_moved"
                                      else _FALLBACK_TEXT[part]})
         if "q1_to_strides" in why or (len(qs) < len(hard_q) and not qs):
             soft_q = ["strides"] + soft_q
@@ -1903,10 +2059,13 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
     return None, []
 
 
-def _long_moved_text(pref: dt.date, ctx: Context) -> str:
+def _long_moved_text(pref: dt.date, ctx: Context, near: Optional[FixedSession] = None) -> str:
     """long_moved's reason: the long-run day blocked, closed to a run (a rest day, the calendar's run, a B race)
-    or in a B race's window; else the hard-day spacing (re-review of the owner's second live test: a long run that
-    left its blocked Sunday said "to keep hard days apart")."""
+    or in a B race's window, or (D-cal) near another week's long calendar run; else the hard-day spacing (re-review
+    of the owner's second live test: a long run that left its blocked Sunday said "to keep hard days apart")."""
+    if near is not None:
+        return (f"the long run moved off its day: {pref.isoformat()} is within {CALENDAR_LONG_GAP_DAYS} days of the "
+                f"long run on the calendar on {near.date.isoformat()}")
     if pref in ctx.inputs.blocked_dates:
         return f"the long run moved off its day: {pref.isoformat()} is blocked"
     if not ctx.open_day(pref):
@@ -1957,10 +2116,28 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         w.quality = quality_left(w.quality, fixed)
         if any(s.role == "long" for s in fixed):
             w.long_target = Meters(0.0)
+    # D-cal (1.2.0 app test 1.5): the calendar's long run is the week's long run, each hard calendar run one of its
+    # quality runs; the long run's share of the week stays off the easy runs (cal_credit)
+    cal = calendar_stand_ins(ctx.fixed, "run", w, float(w.long_target))
+    cal_credit = 0.0
+    if cal.long is not None and w.long_target > 0:
+        cal_credit = float(w.long_target)
+        w.long_target = Meters(0.0)
+        ctx.warnings.append(calendar_long_warning("run", cal.long, cal_credit))
+    if cal.hard:
+        w.quality, cal_used = calendar_quality_left(w.quality, cal.hard, hard_quality)
+        if cal_used:
+            ctx.warnings.append(calendar_quality_warning("run", cal_used))
+    w.cal_credit = cal_credit
     w.sessions = list(fixed)
     n_warn = len(ctx.warnings)
     try:
         long_day, placed = place_week(w, ctx, hard_before)
+        near = near_calendar_long(ctx.fixed, "run", long_day, w, float(w.long_target)) \
+            if long_day is not None else None
+        if near is not None:   # a week layout's long-run day next to another week's calendar long run
+            ctx.warnings.append(calendar_near_warning("run", near, w))
+            long_day = None
     finally:
         w.quality, w.long_target = quality, long_target
     sessions: List[Session] = []
@@ -2020,7 +2197,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # A blocked date keeps its share of the week's km and drops it: the other days do not make it up.
     easy_days = [d for d in w.days() if ctx.open_day(d) and d not in used]
     _limit_easy_share(w, sessions, ctx, extra=fixed, past_m=past_m, held_long=held_long)
-    left = w.target - w.b_cut - sum(s.distance for s in sessions) - past_m
+    left = w.target - w.b_cut - sum(s.distance for s in sessions) - past_m - cal_credit
     easy_min = float(r["easy_min_km"]) * 1000.0
     if b_rest > 0 and easy_days and left < easy_min <= left + w.b_cut:
         # a long run rule 7 holds under the easy minimum leaves the week one easy run of the minimum when its
@@ -3418,7 +3595,15 @@ def _report_days(w: Week, ctx: Context) -> List[dt.date]:
 
 
 def _acwr_floor(w: Week, ctx: Context) -> float:
-    return float(ctx.rules["acwr"]["min_keep_of_target"]) * float(w.target)
+    return float(ctx.rules["acwr"]["min_keep_of_target"]) * (float(w.target) - w.cal_credit)
+
+
+def calendar_credit_of(w: Week, sport: str) -> float:
+    """D-cal: the long target week w's long calendar session of sport stands in for (0.0 without one)."""
+    if sport == "run":
+        return w.cal_credit
+    v = w.volumes.get(sport)
+    return v.cal_credit if v is not None else 0.0
 
 
 def _planned(w: Week) -> float:
@@ -4820,6 +5005,10 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
         add("acwr_cap", bad)
         if held:   # allowed (nothing left to cut for them), but listed: ok is never read as "all under the cap"
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r, _o in held]
+    # D-cal (1.2.0 app test 1.5): a long calendar run is the week's long run
+    add("calendar_counted", calendar_counted_problems(
+        [w for w in weeks if w.kind != "week0"], (f for fs in ctx.fixed.values() for f in fs),
+        lambda w, _s: float(w.long_target)))
     return out
 
 

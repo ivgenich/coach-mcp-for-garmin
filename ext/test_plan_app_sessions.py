@@ -260,9 +260,14 @@ class CalendarSwimsTakeTheirDays(unittest.TestCase):
         plan = pe.build_plan(case["inputs"], snap, what_if_runs=False)
         days = {s["date"] for s in plan["weeks"][1]["sessions"]}
         self.assertFalse(days & {tue.isoformat(), thu.isoformat()})
-        dropped = [w for w in plan["warnings"] if w["id"] == "swim_quality_dropped" and w["dates"] == [week1.isoformat()]]
-        self.assertTrue(dropped)
-        self.assertIn(f"swims on the calendar on {tue.isoformat()}, {thu.isoformat()} take those days", dropped[0]["detail"])
+        # D-cal (1.2.0 app test 1.5): the hard calendar swim is the week's threshold swim, said as such (before, the
+        # plan looked for a day for its own threshold swim and said swim_quality_dropped)
+        said = [w for w in plan["warnings"] if w["id"] == "calendar_quality" and w["dates"] == [thu.isoformat()]]
+        self.assertTrue(said)
+        self.assertIn(f"the hard swim on the calendar on {thu.isoformat()} counts as one of this week's quality",
+                      said[0]["detail"])
+        self.assertFalse([w for w in plan["warnings"] if w["id"] == "swim_quality_dropped"
+                          and w["dates"] == [week1.isoformat()]])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
 
 

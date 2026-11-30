@@ -591,12 +591,16 @@ def long_day_options(w: pe.Week, ctx: pe.Context) -> List[dt.date]:
 
 
 def free_long_day(w: pe.Week, ctx: pe.Context, hard: Set[dt.date],
-                  carried: Sequence[pe.Session] = ()) -> Optional[dt.date]:
+                  carried: Sequence[pe.Session] = (), near_ok: bool = False) -> Optional[dt.date]:
     """The day fill_week puts week w's long swim on without a week layout: the first of long_day_options that is
-    open, not blocked, not taken by a carried session, outside a B window and not next to a hard swim."""
+    open, not blocked, not taken by a carried session, outside a B window, not next to a hard swim and (D-cal,
+    unless near_ok) not within CALENDAR_LONG_GAP_DAYS of another week's long calendar swim."""
     used = {s.date for s in carried}
+    sw = w.volumes.get(SPORT)
+    long_m = float(sw.long_target) if sw is not None else 0.0
     return next((d for d in long_day_options(w, ctx) if open_day(ctx, d) and d not in used
-                 and d not in ctx.inputs.blocked_dates and not _window(ctx, d) and pe._adjacent_ok(d, hard)), None)
+                 and d not in ctx.inputs.blocked_dates and not _window(ctx, d) and pe._adjacent_ok(d, hard)
+                 and (near_ok or pe.near_calendar_long(ctx.fixed, SPORT, d, w, long_m) is None)), None)
 
 
 def planned_long_day(w: pe.Week, ctx: pe.Context, hard: Optional[Set[dt.date]] = None,
@@ -692,6 +696,16 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     nominal = [d for d in w.days() if open_day(ctx, d) and d not in used]
     days = [d for d in nominal if d not in ctx.inputs.blocked_dates]
     target = float(sw.target) - taken
+    # D-cal (1.2.0 app test 1.5): the calendar's long swim is the week's long swim (its share of the week stays off
+    # the other swims and counts as placed: cal_credit), each hard calendar swim one of its quality swims
+    cal = pe.calendar_stand_ins(ctx.fixed, SPORT, w, float(sw.long_target))
+    cal_credit = 0.0
+    if cal.long is not None and float(sw.long_target) >= float(sr["long_min_m"]) \
+            and not any(s.role == "long" and s.sport == SPORT for s in carried):
+        cal_credit = min(float(sw.long_target), max(0.0, target))
+        target -= cal_credit
+        ctx.warnings.append(pe.calendar_long_warning(SPORT, cal.long, cal_credit))
+    sw.cal_credit = cal_credit
     if not nominal and target > 0 and w.kind == "normal" and ctx.layout is not None and any(
             d.weekday() in ctx.inputs.swim_days and d.weekday() not in ctx.inputs.rest_days
             and (ctx.opens_after or ctx.snapshot.today) < d < ctx.inputs.race_date and not _fixed_swim(ctx, d)
@@ -711,10 +725,20 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     # fuzz cluster R1: a rebuild on or after the long swim's day carries it (swum or due today); the rest of the
     # week plans no second one (it did: two long swims, the week over its growth cap), as the bike and run planners
     done_long = next((float(s.distance) for s in carried if s.role == "long" and s.sport == SPORT), None)
-    if long_m >= float(sr["long_min_m"]) and done_long is None:
+    if long_m >= float(sr["long_min_m"]) and done_long is None and not cal_credit:
         long_day = free_long_day(w, ctx, hard, carried) if laid_q is None else (
             laid_long if laid_long in days else None)
-        if long_day is None and days:
+        near = pe.near_calendar_long(ctx.fixed, SPORT, long_day, w, long_m) if long_day is not None else None
+        if near is None and long_day is None and laid_q is None:
+            # D-cal: the long swim's free days are all near another week's long calendar swim
+            near = next((f for f in (pe.near_calendar_long(ctx.fixed, SPORT, d, w, long_m)
+                                     for d in long_day_options(w, ctx) if d in days) if f is not None), None)
+            if near is not None and free_long_day(w, ctx, hard, carried, near_ok=True) is None:
+                near = None   # no day for it even without the calendar's long swim: long_swim_dropped says why
+        if near is not None:   # said: calendar_long, not long_swim_dropped
+            ctx.warnings.append(pe.calendar_near_warning(SPORT, near, w))
+            long_day = None
+        elif long_day is None and days:
             why = (layout_long_text(w, ctx) if laid_q is not None and laid_long is None else
                    "no open swim day for the long swim (next to another hard swim, blocked or in a B window)")
             ctx.warnings.append({"id": "long_swim_dropped", "dates": [w.start.isoformat()],
@@ -730,6 +754,12 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     race_week = w.kind == "race"
     session_min = float(sr["race_week_session_min_m" if race_week else "session_min_m"])
     quality = list(w.quality)
+    if cal.hard:   # D-cal: each hard calendar swim takes one of the week's hard quality swims
+        cal_kinds, cal_used = pe.calendar_quality_left(
+            quality, cal.hard, lambda q: (q[:-len("_short")] if q.endswith("_short") else q) in QUALITY_SWIMS)
+        quality = list(cal_kinds)
+        if cal_used:
+            ctx.warnings.append(pe.calendar_quality_warning(SPORT, cal_used))
     for c in carried:   # a rebuild in the week: a kind swum already (up to today) is not planned again
         done = next((q for q in quality if c.role in (q, q[:-len("_short")] if q.endswith("_short") else q)), None)
         if (done is None and c.sport == SPORT and c.role == "threshold" and "intervals" in quality
@@ -858,7 +888,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         w.sessions.append(s)
     _keep_easy_share(w, ctx, hard, each, carried)
     w.sessions.sort(key=lambda s: (s.date, s.key))
-    got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost
+    got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost + cal_credit
     n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
     held_by_long = long_day is not None or done_long is not None
     # short of the target beyond the rounding, or (rule 1) metres the week's long swim holds back that no free
@@ -877,19 +907,23 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         blocked = sorted(d.isoformat() for d in w.days() if d in ctx.inputs.blocked_dates and d in nominal)
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
                              "detail": f"week {w.number}: no swim is longer than {int(top)} m ({why}), so the "
-                                       f"week ends at {int(round(got - lost))} of {int(round(float(sw.target)))} m "
+                                       f"week ends at {int(round(got - lost - cal_credit))} of "
+                                       f"{int(round(float(sw.target)))} m "
                                        f"({n_got} swim{'' if n_got == 1 else 's'})"
                                        + (f"; the blocked date(s) {', '.join(blocked)} take their share "
                                           f"({int(round(lost))} m)" if lost > EPS and blocked else "")
                                        + (f"; the easy swim(s) on {', '.join(windowed)}, in a B race's window, "
                                           f"take their share of a full day's swim" if windowed else "")
-                                       + rest_why})
+                                       + rest_why
+                                       + (f"; the long swim on the calendar on {cal.long.date.isoformat()} "
+                                          f"stands in for the week's long swim ({int(round(cal_credit))} m)"
+                                          if cal.long is not None and cal_credit else "")})
     sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
         _say_days_taken(w, ctx, nominal)
     if w.kind == "normal" and got - lost < float(sw.target) - 100.0 * max(1, n_got):
-        _say_short_week(w, ctx, lost, slack, len(days), len(plan), got - lost)
+        _say_short_week(w, ctx, lost, slack, len(days), len(plan), got - lost - cal_credit)
     return got + withheld + sw.credit, n_got, placed_long
 
 
@@ -1147,7 +1181,7 @@ def week_cuts(weeks: Sequence[pe.Week], ctx: pe.Context, day: dt.date, owner: pe
     w = owner
     target = float(w.volumes[SPORT].target)
     planned = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT)
-    room = planned - float(a["min_keep_of_target"]) * target
+    room = planned - float(a["min_keep_of_target"]) * (target - w.volumes[SPORT].cal_credit)
     cut = math.floor(min(float(a["cut_step"]) * target, room) / 100.0 + 1e-9) * 100.0
     shorter: List[Tuple[Tuple[float, str], pe.Session, pe.Session]] = []
     drops: List[Tuple[Tuple[float, str], pe.Session]] = []
@@ -2035,6 +2069,10 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
         add("acwr_cap", bad)
         if held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r, _o in held]
+    # D-cal (1.2.0 app test 1.5): a long calendar swim is the week's long swim
+    add("calendar_counted", pe.calendar_counted_problems(
+        [w for w in weeks if w.kind != "week0"], (f for fs in ctx.fixed.values() for f in fs),
+        lambda w, _s: float(w.volumes[SPORT].long_target) if SPORT in w.volumes else 0.0))
     return out
 
 

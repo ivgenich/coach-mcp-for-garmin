@@ -164,7 +164,8 @@
     "rest_days",
     "one_session_per_sport_per_day",
     "max_sessions_per_day",
-    "acwr_cap"
+    "acwr_cap",
+    "calendar_counted"
    ],
    "failed": [],
    "held": [],
