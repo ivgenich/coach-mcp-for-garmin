@@ -3110,11 +3110,13 @@ class MultiPlan:
         return p.easy_share_ok(rest) or not p.easy_share_ok(w.sessions)
 
     def best_cut(self, start: dt.date, day: dt.date) -> Optional[_Cut]:
-        """The cut for `day` (in its week, rule 12's order): an easy session shorter, the largest load first
-        (ties: run, bike, swim); then a quality session one rep shorter (runs and rides); then a reduced week's
-        long session 5% of its week's target shorter. Each keeps its sport's floors, its week at least
-        min_keep_of_target x its target and its easy share. A strides run is never cut, so a run week's
-        q1_to_strides warning still names a strides run the plan has (pe.q1_strides_after_cuts is not needed here)."""
+        """The cut for `day` (in its week, rule 12's order): an easy session shorter (a strides run's easy body
+        too, as a plan of runs only cuts it: owner's Claude-app test, 4), the largest load first (ties: run, bike,
+        swim); then a quality session one rep shorter (runs and rides); then a reduced week's long session 5% of
+        its week's target shorter. Each keeps its sport's floors, its week at least min_keep_of_target x its
+        target and its easy share. A strides run is shortened, never dropped (down to the easy minimum), so a run
+        week's q1_to_strides warning still names a strides run the plan has (pe.q1_strides_after_cuts is not
+        needed here)."""
         a = self.rules["acwr"]
         cut_rules = MULTI_RULES["cut"]
         lo = day - dt.timedelta(days=int(a["acute_days"]) - 1)
@@ -3136,7 +3138,7 @@ class MultiPlan:
         steps = {"run": float(cut_rules["run_easy_m"]), "bike": float(cut_rules["bike_easy_s"]),
                  "swim": float(cut_rules["swim_easy_m"])}
         for w, p, s in sorted(cands, key=rank):
-            if s.role in ("easy", "technique"):
+            if s.role in ("easy", "technique") or (s.role == "strides" and p.sport == "run"):
                 new = p.shorter(s, steps[p.sport], p.easy_floor(s))
                 if new is not None and self._room_ok(p, w, s, new):
                     return _Cut(p.sport, w, s, new)
@@ -4104,14 +4106,15 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
         if unplanned is not None:
             mp.warnings.append(unplanned)
     if model.enforced and mp.held:
-        # F8: the text names what the combined cap never cuts (a strides run, a quality swim, a normal week's long
-        # session), so "nothing left to cut" beside an uncut strides run is not read as a cut forgotten
+        # F8: the text names what the combined cap never cuts (a quality swim, a normal week's long session), so
+        # "nothing left to cut" beside an uncut session is not read as a cut forgotten (a strides run is cut since
+        # the owner's Claude-app test, 4, as in a plan of runs only)
         mp.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in mp.held], "detail": (
             f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(r for _d, r in mp.held), 2)}) "
             f"with nothing left to cut (easy sessions at their floors, run and ride quality at its fewest reps, a "
             f"reduced week's long sessions at their floors, every sport's week not under "
-            f"{a['min_keep_of_target']} x its target; the cap of a plan of several sports never cuts a strides run, "
-            f"a quality swim or a normal week's long session)")})
+            f"{a['min_keep_of_target']} x its target; the cap of a plan of several sports never cuts a quality "
+            f"swim or a normal week's long session)")})
     elif not model.enforced:
         mp.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
         if over:

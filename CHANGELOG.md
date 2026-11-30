@@ -187,6 +187,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- The combined load cap of a plan of several sports never cut a strides run, though its body is easy km and a
+  plan of runs only shortens one (owner's Claude-app test, 4): with the calendar's sessions taking a run day,
+  a run beside swims or rides put the week's easy km into one strides run the cap could not touch, and the days
+  after it stayed over 1.3 (`acwr_floor`, "nothing left to cut"). The cap now shortens a strides run's easy
+  body as it shortens an easy run (never under the easy minimum, so the strides run stays), and `acwr_floor`
+  no longer lists it among what the cap never cuts. A test checks that week 1's runs beside swims or rides
+  are at most a tenth over the same runner's plan of runs only unless the cap says why. No golden plan
+  changes.
 - A long run that left the week's other km under one easy run, with a run day free, planned the long run and
   nothing on that day, and said nothing: a half's deload on three run days ended 22% under its target, and a
   run beside other sports with a 7 km week planned a 4 km long run and nothing else, so each week, growing from

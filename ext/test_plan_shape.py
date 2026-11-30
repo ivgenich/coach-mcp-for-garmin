@@ -132,6 +132,53 @@ class LongSaid(unittest.TestCase):
                 self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
 
+CAL = (pe.FixedSession(D(2027, 11, 25), "run", False, True, 120.0),
+       pe.FixedSession(D(2027, 11, 27), "run", False, True, 150.0),
+       pe.FixedSession(D(2027, 11, 30), "bike", False, False, 60.0),
+       pe.FixedSession(D(2027, 11, 30), "swim", False, False, 45.0))
+
+
+def ten_k_beside(sports, run_km=25, run_days=(1, 3, 6), rest_days=(0, 2, 4, 5)):
+    """A 10K (runs Tuesday, Thursday, Sunday) with two long calendar runs before week 1 and a calendar ride and
+    swim on week 1's Tuesday, recorded loads: the load cap binds in week 1."""
+    snap = pm.sample_snapshot(TODAY, [run_km] * 8, [3.0] * 8, [3000] * 8, loads=True, fixed=CAL)
+    return build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="10k", plan_sports=sports,
+                               run_days=run_days, rest_days=rest_days), snap)
+
+
+def week1_run_km(plan):
+    return next(w for w in plan["weeks"] if w["week"] == 1)["planned_km"]
+
+
+class StridesRunCut(unittest.TestCase):
+    """4: the combined load cap never cut a strides run, though its body is easy km and a plan of runs only cuts
+    it. With the calendar taking a run day, the week's easy km went into one strides run the cap could not touch
+    and the days after it stayed over the limit (acwr_floor, "nothing left to cut")."""
+
+    def test_no_held_day_has_an_uncut_strides_run_in_its_window(self):
+        for sports in (("run", "bike"), ("run", "swim")):
+            plan = ten_k_beside(sports)
+            with self.subTest(sports=sports):
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                for h in plan["acwr"]["held"]:
+                    day = D.fromisoformat(h["date"])
+                    strides = [s for w in plan["weeks"] for s in w["sessions"] if s["role"] == "strides"
+                               and 0 <= (day - D.fromisoformat(s["date"])).days < 7 and s["km"] > 4.05]
+                    self.assertEqual(strides, [], h)
+
+    def test_week1_runs_beside_another_sport_stay_near_the_runs_only_plan(self):
+        # parity (owner's Claude-app test, 4): the run's week 1 after the cap beside swims or rides is at most a
+        # tenth over the same runner's plan of runs only, unless the load cap says why (a day it could not cut)
+        for run_km in (20, 25, 30):
+            for days, rest in (((1, 3, 6), (0, 2, 4, 5)), ((1, 3, 5, 6), (0, 2, 4))):
+                alone = week1_run_km(ten_k_beside((), run_km, days, rest))
+                for sports in (("run", "bike"), ("run", "swim")):
+                    plan = ten_k_beside(sports, run_km, days, rest)
+                    with self.subTest(run_km=run_km, days=days, sports=sports):
+                        said = {x["id"] for x in plan["warnings"]} & {"acwr_floor", "acwr_unplanned"}
+                        self.assertTrue(week1_run_km(plan) <= 1.10 * alone + 0.05 or said)
+
+
 class LongRunYields(unittest.TestCase):
     """A long run that left the week's other km under one easy run, with a run day free, planned the long run and
     nothing on that day: a half's deload on three run days ended 22% under its target with no word, and a run

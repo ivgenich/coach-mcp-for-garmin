@@ -507,7 +507,7 @@ class UnplannedDaysAreNoFloor(unittest.TestCase):
         held = [h["date"] for h in plan["acwr"]["held"]]
         self.assertTrue(held)
         self.assertFalse({"2027-11-25", "2027-11-26"} & set(held + warn["acwr_floor"]["dates"]))
-        self.assertIn("never cuts a strides run, a quality swim or a normal week's long session",
+        self.assertIn("never cuts a quality swim or a normal week's long session",
                       warn["acwr_floor"]["detail"])
         # every day over the limit is held or unplanned
         self.assertEqual(plan["acwr"]["days_over"], len(held) + len(warn["acwr_unplanned"]["dates"]))

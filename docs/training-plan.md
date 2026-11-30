@@ -864,14 +864,17 @@ rest_days` (a list not given says the default it fell back to).
   it gave `legs_km`, every leg in km to one decimal, so a sprint's 750 m swim read 0.8 km.
 - **Combined load cap (rule 12).** One load model for all sports: each session's minutes x its sport's load per
   minute from the activity list, else the all-sport rate (warning `load_rate_fallback`). Over the cap a day's
-  week is cut: an easy session shorter, the largest load first (ties: run, bike, swim; steps of 1 km, 5 minutes,
+  week is cut: an easy session shorter (a strides run's easy body too), the largest load first (ties: run, bike, swim; steps of 1 km, 5 minutes,
   200 m), then a quality session one rep shorter (runs and rides), then a reduced week's long session 5% of its
   week's target shorter. Each cut keeps its sport's floors (a long run: the distance's smallest long run, as in a
   plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`. The
   days of week 0 (the rest of this week, before week 1) are capped too, before week 1: their sessions are cut the
   same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`). The
-  combined cap never cuts a strides run, a quality swim or a normal week's long session, and `acwr_floor` says
-  so. A day over 1.3 with no planned session of any sport in the 7 days ending on it is not held: it is
+  combined cap never cuts a quality swim or a normal week's long session, and `acwr_floor` says so. Until the
+  owner's Claude-app test (4) it never cut a strides run either, while a plan of runs only shortens one: in week
+  1, with the calendar's sessions taking a run day, a run beside swims or rides put the week's easy km into one
+  long strides run the cap could not touch, and the run planned far more km than the same runner's plan of runs
+  only; the cap now shortens a strides run to the easy minimum, as it shortens an easy run. A day over 1.3 with no planned session of any sport in the 7 days ending on it is not held: it is
   `acwr_unplanned`, as in a plan of one sport, and the `acwr_cap` invariant does not count it (before the
   owner's second live test such a day, four days before a 5K-with-swims plan's first session, was held as
   `acwr_floor`, "nothing left to cut").
