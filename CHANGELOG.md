@@ -766,7 +766,11 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     only the slots its rides filled, so the day goes to the run's or the swim's quality session (a week where
     nothing else takes it keeps the slot). Where a cap, or a slot given back, would leave a later week no
     layout (it moves the hard days that week's spacing starts from), the caps of the last layout that held
-    stay, so no plan the first layout fit fails for them. `quality_too_small` names those weeks once and
+    stay, so no plan the first layout fit fails for them. A cap never costs volume: a week whose cap leaves
+    its rides more than half a 45-minute easy ride further short of their target (the freed day was the rides'
+    only room for their easy ride) keeps its slot, and the caps stay only when no sport plans more than 1% less
+    in all than the same plan without them (each week grows from what was planned, so a lost easy ride or a
+    run the new layout left short shrank every week after it). `quality_too_small` names those weeks once and
     `quality_not_kept` still counts them. G14 changes only in its `bike_quality_2` what-if variant, which no
     longer adds `quality_reduced`.
   - A triathlon whose long ride sat at its floor (the longest recent ride, under twice the bike leg) rode that

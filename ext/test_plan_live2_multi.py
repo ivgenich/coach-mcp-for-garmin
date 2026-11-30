@@ -179,6 +179,68 @@ class RideCapKeepsALayoutThatHeld(unittest.TestCase):
         self.assertIn("2027-01-11", capped["dates"])   # the week keeps its cap: given back, it had no layout
 
 
+class RideCapNeverCostsTheRides(unittest.TestCase):
+    """Re-review of N1: capping a quality-ride slot the bike planner could not fill took the rides' only spare day.
+    A 70.3 riding Wednesday (the long ride) and Sunday, Sunday also the long swim's and the long run's day: the
+    capped Sunday went to the run's threshold session, so the day had no room for the easy ride, the week planned
+    60 of 68 minutes, and since each week grows from what was planned the bike build stalled at its long ride
+    (1820 minutes of rides in all became 955). The cap is kept only when it costs the week no ride time."""
+
+    def _plan(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [80.0] * 8, [2.0, 1.9, 1.8, 1.7, 1.5, 1.4, 1.3, 1.2],
+                                  [7000.0] * 8, lt_pace_s=340, ftp_w=280, swim_pace_s=160, loads=True,
+                                  garmin_gap=0.03)
+        inputs = pe.PlanInputs(race_date=D(2027, 3, 28), rest_days=(4, 5), run_days=(0, 1, 2, 3, 6), long_run_day=6,
+                               sport="tri", race_distance="70.3", tri_preset="70.3", long_ride_day=2,
+                               bike_days=(2, 6), swim_days=(1, 3, 6), pool_length_m=22.86)
+        return pe.build_plan(inputs, snap, what_if_runs=False)
+
+    def test_the_easy_ride_keeps_its_day(self):
+        plan = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = pe.plan_answer(plan)["weeks"]
+        for w in weeks:
+            if w["kind"] != "normal" or w["week"] < 5:
+                continue
+            bike = w["sports"]["bike"]
+            rides = [s for s in w["sessions"] if s.get("sport") == "bike"]
+            self.assertGreaterEqual(len(rides), 2, w["start"])
+            self.assertGreaterEqual(bike["planned"], bike["target"] - 5, w["start"])
+        by_week = {w["week"]: w["sports"]["bike"] for w in weeks}
+        self.assertGreater(by_week[15]["target"], by_week[5]["target"] + 30)   # the build grows
+        capped = [x for x in plan["warnings"] if x["id"] == "quality_too_small" and "first gave" in x["detail"]]
+        for x in capped:
+            for d in x["dates"]:
+                w = next(w for w in weeks if w["start"] == d)
+                self.assertGreaterEqual(w["sports"]["bike"]["planned"], w["sports"]["bike"]["target"] - 5, d)
+
+
+class RideCapNeverCostsAnotherSport(unittest.TestCase):
+    """Re-review of N1: a cap moves the week's hard days, and another sport's planner can lose volume on the new
+    layout. A 90 km bike race with runs and swims (runs 10 km a week, run quality given): with the caps the run's
+    long run took Monday, the rest of the week's km fell under the easy minimum, and as each week grows from what
+    was planned the runs fell from about 310 km in all to 116. The caps stay only when no sport plans less."""
+
+    def _plan(self, **kw):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [10.0] * 6 + [2.0, 4.0], [1.0, 0.9, 0.9, 0.8, 0.8, 0.7, 0.7, 0.6],
+                                  [1000.0] * 6 + [400.0, 0.0], lt_pace_s=None, ftp_w=280, swim_pace_s=160, loads=True,
+                                  garmin_gap=0.1)
+        inputs = pe.PlanInputs(race_date=D(2027, 5, 15), rest_days=(1, 6), run_days=(0, 2, 3, 4, 5),
+                               long_run_day=0, sport="bike", race_distance="custom", distance_m=90000.0,
+                               plan_sports=("bike", "run", "swim"), long_ride_day=3, swim_days=(2, 5),
+                               long_swim_day=2, pool_length_m=50.0, quality_per_week=2, quality_given=("run",))
+        pe.check_inputs(inputs)
+        return pm.build_combined(inputs, snap, **kw)
+
+    def test_no_sport_plans_less_than_without_the_caps(self):
+        plan, plain = self._plan(), self._plan(ride_caps=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        mine, theirs = pm._planned_totals(plan), pm._planned_totals(plain)
+        for sport, total in theirs.items():
+            self.assertGreaterEqual(mine[sport], 0.99 * total, sport)
+        self.assertGreater(mine["run"], 250)
+
+
 class FloorHeldLongRideGivesWay(unittest.TestCase):
     """N2: a custom-leg triathlon (0.8, 65, 15 km) with bike_quality 0 held its long ride at the longest recent ride
     (under twice the leg, so never cut) and rode that one ride every normal week, well under its target: the

@@ -3186,6 +3186,34 @@ def _small_ride_weeks(layout: MultiLayout, rides: "SportPlanner") -> Dict[dt.dat
     return out
 
 
+def _planned_totals(answer: Mapping[str, Any]) -> Dict[str, float]:
+    """Each sport's planned volume over the answer's weeks (run km, ride minutes, swim metres)."""
+    out: Dict[str, float] = {}
+    for w in answer.get("weeks") or []:
+        if w.get("planned_km") is not None:
+            out["run"] = out.get("run", 0.0) + float(w["planned_km"])
+        for sport, block in (w.get("sports") or {}).items():
+            if sport != "run" and block.get("planned") is not None:
+                out[sport] = out.get(sport, 0.0) + float(block["planned"])
+    return out
+
+
+def _caps_cost_volume(capped: Mapping[str, Any], plain: Mapping[str, Any]) -> bool:
+    """Whether the plan with quality-ride caps plans a sport more than CAP_COST_SHARE less in all than the plan
+    without them (build_combined's N1 loop)."""
+    mine, theirs = _planned_totals(capped), _planned_totals(plain)
+    return any(mine.get(sport, 0.0) < (1.0 - CAP_COST_SHARE) * total for sport, total in theirs.items())
+
+
+CAP_COST_SHARE = 0.01
+
+
+def _ride_short(rides: "SportPlanner") -> Dict[dt.date, float]:
+    """Each week of the rides: the seconds its planned rides fall short of its ride target (build_combined's N1
+    cap keeps a cap only when that does not grow)."""
+    return {w.start: rides.target(w) - planned_s(w) for w in rides.weeks}
+
+
 def _stored_soft_swims(history: Mapping[str, Any], today: dt.date) -> Set[dt.date]:
     """A rebuild's stored weeks up to today (over, or today's) whose swims hold no threshold or interval set: the
     turns' replay (MultiLayout._turn_state) takes their quality swim as no hard session, as the plan did once
@@ -3220,10 +3248,13 @@ def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanI
 
 
 def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
-                   born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                   born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
+                   ride_caps: bool = True) -> Dict[str, Any]:
     """A multisport plan (combined(inputs)) as a JSON-ready dict, plan_engine.build_plan's keys; "_check" holds
     the MultiPlan the checks read. history (a rebuild's stored version): only which of its weeks up to today
-    swam no hard swim (_stored_soft_swims), for the turns' replay; the plan keeps its week grid only."""
+    swam no hard swim (_stored_soft_swims), for the turns' replay; the plan keeps its week grid only.
+    ride_caps False: no quality-ride slot is capped (the N1 loop below); the plan with caps is checked against
+    that one and gives way to it when the caps cost a sport its planned volume (_caps_cost_volume)."""
     today = snap.today
     preset_name = tri_preset_of(inputs, snap) if inputs.sport == "tri" else None
     quality = resolved_quality(inputs, preset_name)
@@ -3340,6 +3371,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     ride_slots: Dict[dt.date, int] = {}   # the slots the first layout gave the weeks ride_cap holds
     ride_kept: Set[dt.date] = set()        # weeks whose cap gave no other sport a quality session
     pending: Dict[dt.date, int] = {}       # weeks capped last round: the other sports' quality slots before
+    short_before: Dict[dt.date, float] = {}  # capped weeks: their ride time short of target before the cap
     good: Optional[Tuple[Dict[dt.date, int], Dict[dt.date, int], Set[dt.date]]] = None
     frozen = False
 
@@ -3362,6 +3394,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             ride_kept.update(kept)
             frozen = True
             pending = {}
+            short_before = {}
             planners = new_planners()
             swims_placed = False
             continue
@@ -3389,7 +3422,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
                 swims_placed = False
                 continue
         bike_p = planners.get("bike")
-        if bike_p is None or len(planners) < 2 or frozen \
+        if bike_p is None or len(planners) < 2 or frozen or not ride_caps \
                 or not any(q.get("bike") for q in layout.week_quality.values()):
             break
         taken, done = copy.deepcopy(layout.taken), set(layout.done)
@@ -3400,6 +3433,22 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             probe = _own_fixed(mine_swims, swim_p.minutes)
         bike_p.plan(layout, dataclasses.replace(snap, fixed=tuple(snap.fixed) + tuple(probe)), born)
         layout.taken, layout.done = taken, done
+        # re-review of N1: a cap that leaves the week's rides short of what they rode with the slot (the freed
+        # day was the rides' only room for their easy ride) is given back too: each week grows from what was
+        # planned, so the lost easy ride stalled the whole bike build
+        short_now = _ride_short(bike_p)
+        costly = [d for d, before in short_before.items()
+                  if d in ride_cap and short_now.get(d, before) > before + 0.5 * float(pb.RULES["easy_min_s"])]
+        if costly:
+            good = (dict(ride_cap), dict(ride_slots), set(ride_kept))
+            for d in costly:
+                ride_cap.pop(d, None)
+                ride_slots.pop(d, None)
+                short_before.pop(d, None)
+                ride_kept.add(d)
+            planners = new_planners()
+            swims_placed = False
+            continue
         too_small = {d: n for d, n in _small_ride_weeks(layout, bike_p).items()
                      if d not in ride_kept and n < ride_cap.get(d, 99)}
         if not too_small:
@@ -3407,6 +3456,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         good = (dict(ride_cap), dict(ride_slots), set(ride_kept))
         for d, n in too_small.items():
             pending[d] = others(layout, d)
+            short_before.setdefault(d, short_now.get(d, 0.0))
             ride_slots.setdefault(d, int(layout.week_quality[d]["bike"]))
             ride_cap[d] = n
         planners = new_planners()
@@ -3550,7 +3600,16 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     run_p = planners.get("run")
     if isinstance(run_p, RunPlanner) and run_p.run_ctx.windows:
         pe.b_notes(run_p.weeks, run_p.run_ctx)   # rule 7's notes after a half-distance triathlon B race
-    return multi_answer(mp, grid, anchored, born)
+    answer = multi_answer(mp, grid, anchored, born)
+    if ride_slots:
+        # re-review of N1: a cap moves the week's hard days, and the other sports' planners can lose volume to
+        # the new layout (a run whose long run moved left the week's easy run under its minimum, and each week
+        # grows from what was planned: a bike race's runs fell from 310 to 115 km). The caps stay only when no
+        # sport plans less in all than without them
+        plain = build_combined(inputs, snap, rules, born=born, history=history, ride_caps=False)
+        if _caps_cost_volume(answer, plain):
+            return plain
+    return answer
 
 
 def brick_pace_assumption() -> Dict[str, Any]:
