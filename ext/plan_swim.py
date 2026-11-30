@@ -812,8 +812,20 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         # are not placed, and volume_capped says so with their numbers, as when no swim day is free
         spill = math.fsum(m - held[d] for d, m in size.items())
         free_left = any(x not in plan for x in days)
+        # the dose caps are shares of the metres the week's swims hold under the few-swim-days cap (easy_cap_m),
+        # before rule 1's hold (what the long swim holds back still counts as placed for the chain), but never so
+        # large that the week's quality work at its caps leaves under easy_share_min of the metres it swims easy
+        # (_keep_easy_share would then take a quality swim out). Verifier of final6: a share of the held metres
+        # alone (two swims of at most a 1600 m long swim, 18% of 3200 m = 576 m) took the smallest threshold set
+        # (6 x 100) and interval set (8 x 50) out of every two-swim week, so a triathlon block lost its quality
+        # swims to technique swims
+        swum = (long_m if long_day is not None else 0.0) + math.fsum(held.values())
+        kinds = {q[:-len("_short")] if q.endswith("_short") else q for q in plan.values()} & set(QUALITY_SWIMS)
+        share_q = math.fsum(float(sr["dose_caps"].get(k, 0.0)) for k in kinds)
+        room = swum * (1.0 - float(sr["easy_share_min"])) / share_q if share_q > 0.0 else math.inf
+        before = (long_m if long_day is not None else 0.0) + math.fsum(min(m, wide) for m in size.values())
+        dose_of = min(dose_of, max(swum, min(before, room)))
         each, size = top, held
-        dose_of = min(dose_of, (long_m if long_day is not None else 0.0) + math.fsum(size.values()))
     placed_long = done_long or 0.0
     for d in sorted(plan):
         q = plan[d]

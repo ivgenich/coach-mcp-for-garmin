@@ -351,7 +351,11 @@ byte for byte the same).
   swims); the other 1600 m are not placed: no free swim day for another easy swim", or "...: under the shortest
   swim (1200 m)"), also within the rounding slack once they reach 100 m. It costs a swimmer whose recent swims
   are much longer than the race's long swim (at most 1.1 x the race) real metres; the weeks after still grow from
-  the week's target (what the long swim holds back counts as placed for them). Weeks with no long swim (week 0,
+  the week's target (what the long swim holds back counts as placed for them), and the quality swims' dose caps
+  are shares of the week's metres before the hold, never so large that the week's quality work at its caps
+  leaves under 70% of what it swims easy (as shares of the held metres alone, a week of two swims of at most a
+  1600 m long swim, 3200 m, had room for neither 6 x 100 threshold nor 8 x 50 intervals, and every quality swim
+  of such a week became a technique swim). Weeks with no long swim (week 0,
   most deloads, a sprint's weeks) keep their swims' sizes. The load cap never cuts the long swim under the
   week's other swims nor under 1500 m, in a swim plan and in the combined cap of a plan of several sports (which
   cut a reduced week's 1500 m long swim to 900 m beside 1200-1500 m swims). With few swim days (a plan of several sports, a blocked day) the

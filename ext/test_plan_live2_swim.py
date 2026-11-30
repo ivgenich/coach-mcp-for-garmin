@@ -336,6 +336,51 @@ class LongSwimIsTheWeeksLongest(unittest.TestCase):
         self.assertGreaterEqual(week1["sports"]["swim"]["planned"], week1["sports"]["swim"]["target"] - 400)
 
 
+class RuleOneKeepsTheQualitySwims(unittest.TestCase):
+    """Verifier of final6: rule 1 holds every swim of a week with a long swim at that long swim, and the quality
+    swims' dose caps were shares of the metres it holds. A week of two swims, each at most the 1600 m long swim,
+    held 3200 m: 18% of it (576 m) is under the smallest threshold set (6 x 100) and 10% (320 m) under the
+    smallest interval set (8 x 50), so every quality swim of a two-swim week became a technique swim
+    (swim_quality_downgraded), a whole triathlon block without intensity. The dose caps are now shares of the
+    metres before rule 1's hold, never so large that the week's quality work leaves under 70% of what it swims
+    easy (a three-swim build week keeps both its threshold and its interval swim)."""
+
+    SNAP = swim_snapshot(TODAY, [(2400, 2000, 2000)] * 8)
+
+    def _plan(self, swim_days):
+        built = pe.build_plan(_swim(D(2028, 3, 5), 1500.0, swim_days=swim_days, long_swim_day=6), self.SNAP,
+                              what_if_runs=False)
+        plan = pe.plan_answer(built)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        for w in built["_check"]["ctx"].all_weeks:   # rule 4: at least 70% of every week's metres easy
+            self.assertTrue(plan_swim._hard_share_ok(w.sessions, pe.RULES), w.number)
+        return plan
+
+    def _build_weeks(self, plan):
+        return [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")
+                and w["sports"]["swim"]["long"]]
+
+    def test_a_two_swim_build_week_keeps_its_threshold_swim(self):
+        plan = self._plan((1, 6))
+        weeks = self._build_weeks(plan)
+        self.assertGreaterEqual(len(weeks), 4)
+        downgraded = {d for x in plan["warnings"] if x["id"] == "swim_quality_downgraded" for d in x["dates"]}
+        for w in weeks:
+            swims = [s for s in w["sessions"] if s.get("sport") == "swim"]
+            self.assertEqual(len(swims), 2, w["week"])
+            self.assertLessEqual(max(s["m"] for s in swims), w["sports"]["swim"]["long"], w["week"])
+            self.assertIn("threshold", [s["role"] for s in swims], w["week"])
+            self.assertFalse({s["date"] for s in swims} & downgraded, w["week"])
+
+    def test_a_three_swim_build_week_keeps_both_quality_swims(self):
+        plan = self._plan((1, 3, 6))
+        weeks = self._build_weeks(plan)
+        self.assertGreaterEqual(len(weeks), 4)
+        for w in weeks:
+            roles = sorted(s["role"] for s in w["sessions"] if s.get("sport") == "swim")
+            self.assertEqual(roles, ["intervals", "long", "threshold"], w["week"])
+
+
 def _plan_ctx(inputs):
     snap = swim_snapshot(TODAY, G11_WEEKS)
     return pe.build_plan(inputs, snap, what_if_runs=False)["_check"]["ctx"]

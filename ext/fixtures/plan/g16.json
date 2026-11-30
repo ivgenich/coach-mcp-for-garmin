@@ -99,7 +99,7 @@
     ]
    }
   ],
-  "content_hash": "1ae7ab3a303cd6133a7f6706427dc04a1bf317c9848c9e81ed336faac2d72892",
+  "content_hash": "336949ec4280958a86989175040dea288f1a65bc18ea4a224d384506d0dc9791",
   "feasibility": {
    "checks": [
     {
@@ -4055,7 +4055,7 @@
         "type": "warmup"
        },
        {
-        "distance_m": 700,
+        "distance_m": 600,
         "type": "interval"
        },
        {
@@ -4074,7 +4074,7 @@
           "type": "rest"
          }
         ],
-        "times": 6,
+        "times": 7,
         "type": "repeat"
        },
        {
@@ -4082,7 +4082,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "300 m warm-up, 700 m easy, 6 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 200 m cool-down",
+      "structure": "300 m warm-up, 600 m easy, 7 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 200 m cool-down",
       "weekday": "thu"
      },
      {
@@ -4984,7 +4984,7 @@
         "type": "warmup"
        },
        {
-        "distance_m": 700,
+        "distance_m": 600,
         "type": "interval"
        },
        {
@@ -5003,7 +5003,7 @@
           "type": "rest"
          }
         ],
-        "times": 6,
+        "times": 7,
         "type": "repeat"
        },
        {
@@ -5011,7 +5011,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "300 m warm-up, 700 m easy, 6 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 200 m cool-down",
+      "structure": "300 m warm-up, 600 m easy, 7 x (100 m threshold at 1:54-1:58/100 m, 15 s rest), 200 m cool-down",
       "weekday": "thu"
      },
      {

@@ -169,13 +169,19 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   placed: no free swim day for another easy swim"), also within the rounding slack once they reach 100 m. This
   costs metres where recent swims are much longer than the race's long swim allows (at most 1.1 x the race): in
   the fuzz set, swims of 2-3 times a short race's long swim lose up to half their metres; the weeks after still
-  grow from the week's target. Weeks without a long swim keep their swims. The load cap no longer cuts a long
+  grow from the week's target. The quality swims' dose caps (threshold 18%, intervals 10%) are shares of the
+  week's metres before that hold, never so large that the week's quality work at its caps leaves under 70% of
+  what it swims easy: as shares of the held metres alone, a week of two swims of at most a 1600 m long swim
+  (3200 m) had room for neither the smallest threshold set (6 x 100) nor the smallest interval set (8 x 50),
+  so every quality swim of such a week became a technique swim (`swim_quality_downgraded`), a triathlon
+  block's included. Weeks without a long swim keep their swims. The load cap no longer cuts a long
   swim under the week's other swims or under 1500 m (the combined cap of a plan of several sports cut a reduced
   week's 1500 m long swim to 900 m). G12 (week 1: technique and easy swims of 1554 m, for 1646 m, beside the
   1600 m long swim; `volume_capped` with 200 m not placed), G15 (weeks 8 and 12: the technique swim 2100 m, for
   2200 and 2300 m, with `volume_capped`) and G16 (`volume_capped` names the metres not placed in weeks 10, 11,
-  13 and 14, and now warns in weeks 5, 6, 7 and 9, where 100-200 m were left within the rounding slack; its
-  sessions do not change) change.
+  13 and 14, and now warns in weeks 5, 6, 7 and 9, where 100-200 m were left within the rounding slack; the
+  threshold swims of weeks 11 and 14 are 7 x 100, for 6 x 100, as their dose cap is a share of the metres
+  before the hold) change.
 
 ### Fixed
 
