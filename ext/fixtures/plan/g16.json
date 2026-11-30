@@ -99,7 +99,7 @@
     ]
    }
   ],
-  "content_hash": "336949ec4280958a86989175040dea288f1a65bc18ea4a224d384506d0dc9791",
+  "content_hash": "045e18121dcfe566e45ba936c98254b46d3d436ef50880ae3f2b91b7689efa2a",
   "feasibility": {
    "checks": [
     {
@@ -7652,10 +7652,11 @@
       "date": "2028-04-23",
       "hard_or_long": true,
       "key": "20280423-b",
-      "km": 0.0,
-      "minutes": null,
+      "km": null,
+      "minutes": 165,
       "pace": null,
       "role": "b_race",
+      "sport": "tri",
       "steps": [],
       "structure": "tri_olympic",
       "weekday": "sun"
@@ -9585,8 +9586,8 @@
       "date": "2028-06-04",
       "hard_or_long": true,
       "key": "20280604-race",
-      "km": 113.0,
-      "minutes": null,
+      "km": null,
+      "minutes": 364,
       "pace": null,
       "role": "race",
       "sport": "tri",

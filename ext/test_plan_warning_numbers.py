@@ -218,6 +218,25 @@ def _b_race_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     return out
 
 
+def race_sessions(plan: Mapping[str, Any]) -> List[str]:
+    """Every B race session has a sport, km null and the minutes the load model counts (acwr.b_races); a
+    triathlon's race the event's minutes (app test 8a)."""
+    out = []
+    loads = {x["date"]: x["minutes"] for x in (plan.get("acwr") or {}).get("b_races") or []}
+    event = (plan.get("race") or {}).get("event_minutes")
+    for w in plan.get("weeks") or []:
+        for s in w.get("sessions") or []:
+            if s.get("role") == "b_race" and not w.get("history"):
+                if not s.get("sport") or s.get("km") is not None or s.get("minutes") is None:
+                    out.append(f"b_race {s.get('date')}: sport {s.get('sport')}, km {s.get('km')}, minutes "
+                               f"{s.get('minutes')}")
+                elif s["date"] in loads and loads[s["date"]] != s["minutes"]:
+                    out.append(f"b_race {s['date']}: {s['minutes']} min, the load model counts {loads[s['date']]}")
+            if s.get("role") == "race" and s.get("sport") == "tri" and event and s.get("minutes") != event:
+                out.append(f"race {s.get('date')}: {s.get('minutes')} min, the event is {event} min")
+    return out
+
+
 def week_totals(plan: Mapping[str, Any]) -> List[str]:
     """Each week's planned_km is the sum of its runs' km as shown (brick runs apart), and a swim week's planned
     metres the sum of its swims' metres (app test 6d: a week 0.1 km over the sum of its runs as shown)."""
@@ -286,7 +305,7 @@ CHECKS = {"volume_capped": (_swim_capped, _then_clause), "peak_capped": (_peak_c
 
 def problems(plan: Mapping[str, Any]) -> List[str]:
     """Every number of a known warning text that does not match the plan answer (empty: all match)."""
-    out: List[str] = week_totals(plan)
+    out: List[str] = week_totals(plan) + race_sessions(plan)
     for x in plan.get("warnings") or []:
         for check in CHECKS.get(str(x.get("id")), ()):
             out += check(plan, x)

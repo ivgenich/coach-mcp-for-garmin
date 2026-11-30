@@ -88,7 +88,7 @@
     ]
    }
   ],
-  "content_hash": "50ada09acfec2c94bd7888e71d9e366bbfbea667be75eb8927382bc081322d30",
+  "content_hash": "dc613be0c7a224e9e219dc28be5c5213ca665982375c7c344b5a6dc23b3a8e7d",
   "feasibility": {
    "checks": [
     {
@@ -1881,10 +1881,11 @@
       "date": "2028-02-06",
       "hard_or_long": true,
       "key": "20280206-b",
-      "km": 0.0,
-      "minutes": null,
+      "km": null,
+      "minutes": 117,
       "pace": null,
       "role": "b_race",
+      "sport": "run",
       "steps": [],
       "structure": "run",
       "weekday": "sun"

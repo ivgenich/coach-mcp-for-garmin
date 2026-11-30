@@ -1827,6 +1827,7 @@ def answer(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any], c
            weeks: List[pe.Week], start: _Start, setup: SwimSetup, assumptions: List[Dict[str, Any]],
            refused: List[Dict[str, Any]], applied: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
     week_list = [week_json(w, setup, rules) for w in weeks]
+    pe.race_sessions_json(week_list, weeks, inputs, ctx.load, rules)
     echo = inputs.echo()
     summ = summary(weeks)
     real = [w for w in weeks if w.kind != "week0"]

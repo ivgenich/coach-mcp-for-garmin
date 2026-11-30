@@ -3403,15 +3403,49 @@ def load_model(snap: Snapshot, ctx: Context, plan_sport: str = "run") -> LoadMod
     return LoadModel(lpm, run_mps, actual, fixed, checks, reason is None, reason, deciding_gap=deciding)
 
 
-def b_race_minutes(b: BRace, model: LoadModel, rules: Mapping[str, Any] = RULES) -> float:
+def b_race_minutes(b: BRace, model: Optional[LoadModel], rules: Mapping[str, Any] = RULES) -> float:
     """A B race's estimated duration: the documented default of its kind (rules acwr.b_race_minutes); a run
-    race is a half marathon at the recorded mean run speed (else that default)."""
+    race is a half marathon at the recorded mean run speed (else, or without a load model, that default)."""
     table = rules["acwr"]["b_race_minutes"]
-    if b.kind == "run" and model.run_mps:
+    if b.kind == "run" and model is not None and model.run_mps:
         return float(DISTANCES["half"]) / model.run_mps / 60.0
     if b.kind not in table:   # v4 (step E): the kinds added in 1.2
         return float((rules.get("b_race_v4") or RULES["b_race_v4"])["minutes"][b.kind])
     return float(table[b.kind])
+
+
+def race_sessions_json(week_list: List[Dict[str, Any]], weeks: Sequence[Week], inputs: PlanInputs,
+                       model: Optional[LoadModel], rules: Mapping[str, Any], a_minutes: Optional[float] = None,
+                       a_km: Any = ...) -> None:
+    """The race sessions of an answer's weeks, with the numbers the plan knows (app test 8a: a triathlon's race
+    had minutes null and km the sum of its legs; a B race km 0.0, minutes null and, in a run plan, no sport, so
+    a bike B race read as a 0 km run, while the load model counts its minutes). A B race: its sport (its kind's,
+    "tri" for a triathlon), the minutes the load model counts (b_race_minutes) and km null (no distance is
+    planned). The A race: a_minutes when its own steps give none (a triathlon's event, a run's goal or
+    prediction), and a_km when given (a triathlon: null, its legs are in the structure). The days a rebuilt
+    plan keeps as stored are left as they are."""
+    raw = {s.key for w in weeks for s in w.sessions if s.raw is not None}
+    b_of = {b.date.isoformat(): b for b in inputs.b_races}
+    for wj in week_list:
+        for sj in wj.get("sessions") or []:
+            if sj.get("key") in raw:
+                continue
+            if sj.get("role") == "b_race" and sj.get("date") in b_of:
+                b = b_of[sj["date"]]
+                sj.update(km=None, minutes=int(round(b_race_minutes(b, model, rules))),
+                          sport=plan_sports.B_RACE_KIND_SPORT.get(b.kind, "run"))
+            elif sj.get("role") == "race":
+                if sj.get("minutes") is None and a_minutes:
+                    sj["minutes"] = int(round(float(a_minutes)))
+                if a_km is not ...:
+                    sj["km"] = a_km
+
+
+def run_race_minutes(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any]) -> Optional[float]:
+    """A run A race's minutes when its race step has no pace: the goal, else the time a plan without a goal paces
+    from (realistic_goal_s: Garmin's prediction or the LT time)."""
+    secs = inputs.goal_time_s or realistic_goal_s(inputs, snap, rules)
+    return float(secs) / 60.0 if secs else None
 
 
 def session_load(s: Session, ctx: Context) -> float:
@@ -5105,6 +5139,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
         paces.mp_label = ctx.paces.mp_label
         report_out_of_limits(paces, ctx.warnings, ctx.missing)
     week_list = [week_json(w, paces) for w in weeks]
+    race_sessions_json(week_list, weeks, inputs, ctx.load, rules, run_race_minutes(inputs, snap, ctx.rules))
     echo = inputs.echo()
     summ = summary(weeks)
     real = [w for w in weeks if w.kind != "week0"]

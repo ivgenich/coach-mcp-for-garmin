@@ -942,6 +942,14 @@ around (`b_race_other_sport`).
   run goes Friday and the long ride Sunday, not Saturday).
 - **One B race session.** The answer has one session per B race (key slot `-b`, role `b_race`, its kind as the
   structure), `b_races` with each window, and `acwr.b_races` with its minutes and load.
+- **Race sessions carry their numbers** (every plan type). A B race session has its `sport` (its kind's: `run`,
+  `bike`, `swim`, or `tri` for a triathlon kind), `minutes` as the load model counts them (`acwr.b_races`, or
+  the kind's default without a load model) and `km` null (no distance is planned). A triathlon's race session
+  has the event's `minutes` (`race.event_minutes`) and `km` null (its legs are in its `structure`); a run race
+  whose race step has no pace gets the goal's minutes, else those of the time a plan without a goal paces from.
+  Until the app test a B race had `km` 0.0, `minutes` null and, in a run plan, no `sport` (a bike B race read as
+  a 0 km run), and a triathlon's race `minutes` null and `km` the sum of its legs. The days a rebuilt plan
+  keeps as stored are left as they are.
 - **Load.** The combined cap counts each B race at its estimated minutes x the all-sport load per minute, as a
   run plan does.
 - **Invariants.** With a B race to plan around: each shaped sport's `b_windows` (`run.b_windows`, ...) and

@@ -79,7 +79,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "95eeb9679b289ee256e9ffae2d0ea3f1f75fcd1803616797dc6c3c20fd428b94",
+  "content_hash": "e2b2cf45fbd09c260f5ac8c585cdfd3fd5abde950a654533e7bdbd7c6d311b22",
   "feasibility": {
    "checks": [
     {
@@ -5027,8 +5027,8 @@
       "date": "2028-03-12",
       "hard_or_long": true,
       "key": "20280312-race",
-      "km": 25.8,
-      "minutes": null,
+      "km": null,
+      "minutes": 93,
       "pace": null,
       "role": "race",
       "sport": "tri",

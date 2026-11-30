@@ -165,6 +165,42 @@ class CorrectedGoalIsTheFastestThatPasses(unittest.TestCase):
         self.assertEqual(out["race"]["race_pace"], pe.pace_text(10000.0 / (47 * 60)))
 
 
+def race_sessions(plan):
+    return [s for w in plan["weeks"] for s in w["sessions"] if s["role"] in ("race", "b_race")]
+
+
+class RaceSessionsCarryTheirNumbers(unittest.TestCase):
+    """App test 8a: a triathlon's race session had minutes null and km the sum of its legs; a B race km 0.0 and
+    minutes null, and in a run plan no sport, so a bike B race read as a 0 km run while the load model counted
+    its 180 minutes. A B race now has its sport, the minutes the load model counts and km null; a triathlon's
+    race the event's minutes and km null (its legs are in its structure)."""
+
+    def test_a_bike_b_race_in_a_run_plan(self):
+        inputs = pe.PlanInputs(race_date=A, race_distance="half", b_races=(pe.BRace(B, "bike"),))
+        plan = pe.build_plan(inputs, snapshot(), what_if_runs=False)
+        b = next(s for s in race_sessions(plan) if s["role"] == "b_race")
+        self.assertEqual((b["sport"], b["km"], b["minutes"]), ("bike", None, 180))
+        loads = {x["date"]: x["minutes"] for x in plan["acwr"].get("b_races") or []}
+        self.assertEqual(loads.get(B.isoformat(), b["minutes"]), b["minutes"])
+
+    def test_every_plan_types_race_sessions(self):
+        for name, inputs in PLANS.items():
+            with self.subTest(plan=name):
+                plan = pe.build_plan(inputs, snapshot(), what_if_runs=False)
+                loads = {x["date"]: x["minutes"] for x in plan["acwr"].get("b_races") or []}
+                for s in race_sessions(plan):
+                    self.assertIsNotNone(s["minutes"], s)
+                    if s["role"] == "b_race":
+                        self.assertIsNone(s["km"], s)
+                        self.assertEqual(s["sport"], {"run": "run", "bike": "bike", "swim": "swim",
+                                                      "tri_olympic": "tri"}[next(b.kind for b in inputs.b_races)])
+                        self.assertEqual(loads.get(s["date"], s["minutes"]), s["minutes"])
+                if name == "tri":
+                    race = next(s for s in race_sessions(plan) if s["role"] == "race")
+                    self.assertIsNone(race["km"])
+                    self.assertEqual(race["minutes"], plan["race"]["event_minutes"])
+
+
 class QualityNotKeptReason(unittest.TestCase):
     """App test 6i: quality_not_kept said "the week is too small for the session" for every week, beside a week
     whose swim_quality_dropped said "no open swim day" (calendar swims took the days). It gives the reasons the

@@ -973,6 +973,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     goal still paces from the realistic time, and the easy and long bands keep their anchor. G1, G3, G5, G7 and
     G8 change `feasibility.corrected_goal_s` (their goals pass, so plan_preview answers it as null); no session
     changes.
+  - A triathlon's race session had `minutes` null and `km` the sum of its legs; a B race `km` 0.0, `minutes`
+    null and, in a run plan, no `sport` (a bike B race read as a 0 km run, while the load model counted its
+    minutes). A B race now has its sport, the minutes the load model counts and `km` null; a triathlon's race
+    the event's minutes and `km` null; a run race without a race pace the goal's or the realistic time's
+    minutes. G1, G7 and G16 change in their B race session, G13-G16 in the triathlon's race (and their
+    `content_hash`).
 
 ### Security
 

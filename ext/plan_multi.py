@@ -1499,6 +1499,7 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     pe.volume_after_passes(ctx.warnings, all_weeks, pb.SPORT, ride_placed, before,
                            lambda w: f"{pb.minutes(ride_placed(w))} of {pb.minutes(sw(w).target)} min", 1.0)
     week_list = [week_json(bp, w) for w in all_weeks]
+    pe.race_sessions_json(week_list, all_weeks, inputs, ctx.load, ctx.rules)
     echo = inputs.echo()
     summ = summary([w for w in all_weeks if not w.history])
     real = [w for w in all_weeks if w.kind != "week0" and not w.history]
@@ -4460,6 +4461,14 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
         mp.assumptions += swim_p.parts.assumptions
     acwr = multi_acwr(mp, merged)
     week_list = [_week_json(mp, w) for w in merged]
+    if inputs.sport == "tri":
+        est = next((a for a in mp.assumptions if a["id"] == "race_estimate"), None)
+        pe.race_sessions_json(week_list, merged, inputs, mp.model, mp.rules, est["minutes"] if est else None, None)
+    else:
+        run_p = mp.planners.get("run")
+        pe.race_sessions_json(week_list, merged, inputs, mp.model, mp.rules,
+                              pe.run_race_minutes(inputs, snap, run_p.run_ctx.rules)
+                              if inputs.sport == "run" and isinstance(run_p, RunPlanner) else None)
     echo = inputs.echo()
     summ = multi_summary(mp, merged)
     feas = multi_feasibility(mp, len([w for w in merged if w.kind != "week0"]), summ["by_sport"])
