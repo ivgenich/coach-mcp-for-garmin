@@ -15,7 +15,7 @@ rules in words. SWIM_RULES holds every number.
   swim above 0.80 x the peak one.
 - Sessions (in the pool's unit: a 25 yd pool's sets are in yards, their steps in metres, as Garmin takes them,
   status_common.step_distance_m): easy 4-8 x 200 (x 400 in a big week); technique: drills (50s) and 100s;
-  threshold 8-15 x 100 at the threshold pace, 10-15 s rest; intervals 8-12 x 100 (or x 50 in a small week)
+  threshold 8-15 x 100 at the threshold pace (down to 6 x 100 when the dose cap holds fewer), 10-15 s rest; intervals 8-12 x 100 (or x 50 in a small week)
   faster than threshold, 20 s rest; long continuous; warm-up and cool-down around each set.
 - Threshold pace (estimate_threshold): the median of the three fastest paces per 100 m (moving time) of the pool
   swims of 800 m or more in the last 8 weeks, x 0.97, labelled an estimate (assumption swim_threshold_estimated);
@@ -70,7 +70,9 @@ SWIM_RULES: Dict[str, Any] = {
     "easy": {"reps": [4, 8], "rep_u": 200, "big_rep_u": 400, "rest_s": 15},
     "technique": {"drill_u": 50, "drill_reps": [4, 8], "drill_share": 0.4, "rep_u": 100, "reps": [4, 10],
                   "rest_s": 15},
-    "threshold": {"rep_u": 100, "reps": [8, 15], "rest_s": [15, 10], "rest_10_from_reps": 11},
+    # min_reps (1.2.0 live test): a week whose dose cap holds fewer than 8 x 100 takes the set down to 6 x 100
+    # (a swimmer of 3400-4400 m a week) instead of a technique swim
+    "threshold": {"rep_u": 100, "reps": [8, 15], "min_reps": 6, "rest_s": [15, 10], "rest_10_from_reps": 11},
     "intervals": {"rep_u": [100, 50], "reps": [8, 12], "rest_s": 20},
     # pace targets as fractions of the threshold speed; the speeds of steps without a target are for the time
     # estimates only (of the threshold speed, else of the recent mean swim speed: "of_mean")
@@ -384,16 +386,22 @@ def technique_steps(size_u: float, setup: SwimSetup, rules: Mapping[str, Any]) -
 def quality_steps(role: str, size_u: float, cap_u: float, setup: SwimSetup, rules: Mapping[str, Any],
                   short: bool = False) -> Optional[Tuple[pe.Step, ...]]:
     """Warm-up, an easy part (what the set leaves of the session), the set, cool-down. threshold: 8-15 x 100 at
-    threshold pace, 15 s rest (10 s from 11 reps); intervals: 8-12 x 100 faster than threshold (x 50 when the dose
-    cap holds 100s under 8), 20 s rest. The set's work at most cap_u (the dose cap); short: the fewest reps (the
-    taper and race week). None when even the smallest set does not fit."""
+    threshold pace, 15 s rest (10 s from 11 reps), down to min_reps (6) x 100 when the dose cap or the session
+    holds fewer than 8; intervals: 8-12 x 100 faster than threshold (x 50 when the dose cap holds 100s under 8),
+    20 s rest. The set's work at most cap_u (the dose cap); short: the fewest reps (the taper and race week).
+    None when even the smallest set does not fit. 1.2.0 live test: a triathlete swimming just under 4450 m a
+    week (its targets the start in whole 100 m, 4400 m: a dose cap of 792 m) had no threshold swim in the whole
+    plan."""
     sr = swim_rules(rules)
     q = sr[role]
     lo, hi = (int(x) for x in q["reps"])
+    least = int(q.get("min_reps", lo))
     reps_rest: Optional[Tuple[float, int, float]] = None
     for rep in ((float(q["rep_u"]),) if role == "threshold" else tuple(float(x) for x in q["rep_u"])):
         n = lo if short else min(hi, int(cap_u // rep))
-        if n >= lo and n * rep <= cap_u + 1e-9:
+        if n * rep > cap_u + 1e-9 or n < lo:
+            n = min(lo, int((cap_u + 1e-9) // rep))   # the dose cap holds fewer: down to least
+        if n >= least and n * rep <= cap_u + 1e-9:
             if role == "threshold":
                 rest = float(q["rest_s"][1] if n >= int(q["rest_10_from_reps"]) else q["rest_s"][0])
             else:
@@ -405,7 +413,7 @@ def quality_steps(role: str, size_u: float, cap_u: float, setup: SwimSetup, rule
     rep, n, rest = reps_rest
     while True:
         wu, cd, easy = _wrap(size_u, n * rep)
-        if easy >= 0 or n <= lo:
+        if easy >= 0 or n <= least:
             break
         n -= 1
     if easy < 0:
@@ -1390,7 +1398,10 @@ def swim_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
         long_limit=long_limit(ctx, start), window_factor=ctx.window_factor, place=place,
         late_days=int(sr["late_long_days"]), late_of_peak=float(sr["late_long_of_peak"]),
         new_step=float(sr["new_step_m"]) if start.new else None,
-        floor=float(rules.get("base_floor_of_km0", 0.0)) * start.v0)
+        floor=float(rules.get("base_floor_of_km0", 0.0)) * start.v0,
+        # 1.2.0 live test B4: a triathlon's ramp from the start to the peak (plan_multi.MultiLayout.week_ceiling)
+        week_ceiling=(lambda w: layout.week_ceiling(SPORT, w, start.v0, start.ceiling))
+        if layout is not None and hasattr(layout, "week_ceiling") else None)
     if capped is not None and note is not None:
         warnings.append({"id": "peak_capped", "dates": [capped.isoformat()], "detail": (
             f"weekly swim volume held at {int(start.ceiling)} m: {note}"

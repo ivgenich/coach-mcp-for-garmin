@@ -1473,10 +1473,12 @@ class QualityTurns(unittest.TestCase):
 
     def test_a_swim_too_small_for_its_set_takes_no_turn(self):
         # V2-1 (1.2.0 final review): a fictional olympic triathlete swimming 3500 m a week on the default days. The
-        # swim's peak split (4550 m) holds the threshold set (8 x 100 m at 18%: about 4450 m), but its two free
+        # swim's peak split (4550 m) held the threshold set (then 8 x 100 m at 18%: about 4450 m), but its two free
         # swim days hold 3300 m a week, so the swim planner swam a technique swim in each build week that took the
-        # swim's turn (swim_quality_downgraded) and the run lost its threshold session there for nothing
-        hist = ([30] * 8, [4.0] * 8, [3500] * 8)
+        # swim's turn (swim_quality_downgraded) and the run lost its threshold session there for nothing. Since the
+        # 1.2.0 live test the set goes down to 6 x 100 m (about 3400 m a week): the same shape at 3300 m a week
+        # (targets up to 3600 m, the free swim days place 3200 m; at 3500 m a week some weeks now swim the set)
+        hist = ([30] * 8, [4.0] * 8, [3300] * 8)
         snap = pm.sample_snapshot(self.SNAP.today, *hist)
         inputs = pe.PlanInputs(race_date=self.RACES["olympic"], sport="tri", race_distance="olympic",
                                tri_preset="olympic")
@@ -1591,7 +1593,11 @@ class RideLeftoverIsNoStall(unittest.TestCase):
     little above the longest recent ride (150 min), the start 180 min after a drop. Each normal week holds the long
     ride only; the 39 min left are under one easy ride with a ride day free, so rule 2 (week_credit) counts them as
     ridden and the targets hold. The bike growth_cap stall check ignored that credit and failed (no commit token);
-    the plan is the same as before the check (every such week also warns quality_too_small)."""
+    the plan is the same as before the check (every such week also warned quality_too_small). Since the 1.2.0
+    live test (B2) the long ride's floor is at most twice the sprint's bike leg (88 min), and (B4) the weekly ride
+    time ramps from the start to the ceiling: week 1 targets 181 min and holds the long ride and two easy rides
+    (its sweetspot ride, even the short set, is over the dose cap of so small a week), only the rounding credited;
+    a ramped week whose leftover is under one easy ride shortens the cut long ride so that one fits."""
 
     def test_the_credited_leftover_is_no_silent_stall(self):
         snap = pm.sample_snapshot(D(2026, 11, 25), [30.0] * 8, [5.0] * 6 + [2.0, 0.0], [2000.0] * 8)
@@ -1602,11 +1608,15 @@ class RideLeftoverIsNoStall(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         week1 = next(w for w in plan["weeks"] if w["week"] == 1)
         bike = week1["sports"]["bike"]
-        self.assertEqual((bike["target"], bike["planned"]), (189, 150))
+        self.assertEqual((bike["target"], bike["planned"], bike["long"]), (181, 175, 85))
         rides = plan["_check"]["multi"].planners["bike"]
         built = next(w for w in rides.weeks if w.number == 1)
-        self.assertAlmostEqual(pm.sw(built).credit / 60.0, 39.0, delta=1.0)
-        self.assertTrue(any(w["id"] == "quality_too_small" and w["dates"] == ["2026-11-30"] for w in plan["warnings"]))
+        self.assertAlmostEqual(pm.sw(built).credit / 60.0, 6.0, delta=1.0)
+        self.assertTrue(any(w["id"] == "quality_too_small" and w["dates"][0] >= "2026-11-30"
+                            and w["dates"][0] < "2026-12-07" for w in plan["warnings"]))
+        self.assertTrue(any(w["id"] == "long_ride_shortened" for w in plan["warnings"]))
+        week3 = next(w for w in plan["weeks"] if w["week"] == 3)["sports"]["bike"]
+        self.assertEqual((week3["target"], week3["planned"], week3["long"]), (183, 180, 80))
 
 
 class LoadCapInWeekZero(unittest.TestCase):

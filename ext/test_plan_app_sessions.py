@@ -141,19 +141,44 @@ class RacePaceIsNamedForTheRace(unittest.TestCase):
     def test_a_triathlon_run_names_the_standalone_band_it_runs_at(self):
         # release review RL-3: a 70.3's taper session read "5.0 km race pace" at the standalone half's band, about
         # 1 min/km faster than the run the plan's own race_estimate assumes off the bike. The band is named by the
-        # standalone race whose pace it is; a full's run keeps "mp" (the marathon's)
+        # standalone race whose pace it is; a full's run too (1.2.0 live test: its "mp" read as the triathlon's own
+        # marathon pace, at the standalone marathon's band)
         for name, band, workout in (("G14", "half-marathon pace", "Coach Half-marathon pace"),
-                                    ("G15", "mp", "Coach Marathon pace")):
+                                    ("G15", "standalone marathon pace", "Coach Standalone marathon pace")):
             with self.subTest(plan=name):
                 case = MULTI[name]
                 plan = pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False))
                 mp = next(s for s in _sessions(plan) if s["role"] == "mp" and s.get("sport") is None)
                 self.assertIn(f"5.0 km {band}", mp["structure"])
                 self.assertNotIn("race pace", mp["structure"])
+                self.assertNotIn(" mp", mp["structure"])
                 self.assertEqual(plan_dto.workout_dto(mp)["workoutName"], workout)
         self.assertEqual([pe.leg_pace_label(pe.PlanInputs(race_date=D(2028, 5, 21), race_distance="custom",
                                                           distance_m=m)) for m in (5000.0, 10000.0, 15000.0)],
                          ["5K pace", "10K pace", "standalone race pace"])
+
+
+    def test_a_full_without_a_goal_cites_no_corrected_goal(self):
+        # 1.2.0 live test: a full's mp_below_band said "MP sessions at ... (the corrected goal H:MM:SS)"
+        # with no goal given: the sessions are a standalone marathon's pace, and the pace is Garmin's prediction
+        case = MULTI["G15"]
+        snap = dataclasses.replace(case["snapshot"], prediction_s=(("marathon", 4 * 3600 + 1800),))
+        plan = pe.plan_answer(pe.build_plan(case["inputs"], snap, what_if_runs=False))
+        below = next(w["detail"] for w in plan["warnings"] if w["id"] == "mp_below_band")
+        self.assertNotIn("corrected goal", below)
+        self.assertTrue(below.startswith("Standalone marathon pace sessions (not the triathlon's run pace) at "),
+                        below)
+        self.assertIn("(Garmin's prediction 4:30:00)", below)
+
+    def test_a_marathon_without_a_goal_names_where_its_pace_comes_from(self):
+        snap = _runner([50, 52, 48, 55, 50, 53, 49, 54], 26.0, 4.0, (("marathon", 4 * 3600 + 1800),))
+        plan = pe.plan_answer(pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 19)), snap, what_if_runs=False))
+        below = next(w["detail"] for w in plan["warnings"] if w["id"] == "mp_below_band")
+        self.assertNotIn("corrected goal", below)
+        self.assertIn("(Garmin's prediction 4:30:00)", below)
+        lt = pe.corrected_source(pe.PlanInputs(race_date=D(2028, 3, 19)),
+                                 dataclasses.replace(snap, prediction_s=(("marathon", 3 * 3600),)), pe.RULES, 11400)
+        self.assertEqual(lt, "0.93 x the lactate threshold speed (3:10:00)")
 
 
 class SwimLegsInMetres(unittest.TestCase):
