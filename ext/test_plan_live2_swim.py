@@ -377,9 +377,10 @@ class RuleOneKeepsTheQualitySwims(unittest.TestCase):
 
     SNAP = swim_snapshot(TODAY, [(2400, 2000, 2000)] * 8)
 
-    def _plan(self, swim_days):
-        built = pe.build_plan(_swim(D(2028, 3, 5), 1500.0, swim_days=swim_days, long_swim_day=6), self.SNAP,
-                              what_if_runs=False)
+    def _plan(self, swim_days, pool=None):
+        snap = self.SNAP if pool is None else swim_snapshot(TODAY, [(2400, 2000, 2000)] * 8, pool_m=pool)
+        built = pe.build_plan(_swim(D(2028, 3, 5), 1500.0, swim_days=swim_days, long_swim_day=6, pool_length_m=pool),
+                              snap, what_if_runs=False)
         plan = pe.plan_answer(built)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         for w in built["_check"]["ctx"].all_weeks:   # rule 4: at least 70% of every week's metres easy
@@ -403,12 +404,18 @@ class RuleOneKeepsTheQualitySwims(unittest.TestCase):
             self.assertFalse({s["date"] for s in swims} & downgraded, w["week"])
 
     def test_a_three_swim_build_week_keeps_both_quality_swims(self):
-        plan = self._plan((1, 3, 6))
-        weeks = self._build_weeks(plan)
-        self.assertGreaterEqual(len(weeks), 4)
-        for w in weeks:
-            roles = sorted(s["role"] for s in w["sessions"] if s.get("sport") == "swim")
-            self.assertEqual(roles, ["intervals", "long", "threshold"], w["week"])
+        # a 25 yd pool too: its swims round down to whole 100 yd (1600 m is 1554 m), so the bound takes the metres
+        # the swims will hold, not the held targets (else the larger threshold set passed 30% of the week and its
+        # interval swim became a technique swim; in a triathlon the coordinator then gave the swim's quality
+        # turn away for the whole plan)
+        for pool in (None, 25 * plan_swim.YARD_M):
+            with self.subTest(pool=pool):
+                plan = self._plan((1, 3, 6), pool)
+                weeks = self._build_weeks(plan)
+                self.assertGreaterEqual(len(weeks), 4)
+                for w in weeks:
+                    roles = sorted(s["role"] for s in w["sessions"] if s.get("sport") == "swim")
+                    self.assertEqual(roles, ["intervals", "long", "threshold"], w["week"])
 
 
 class RuleOneHoldsWeeksWithoutALongSwim(unittest.TestCase):
