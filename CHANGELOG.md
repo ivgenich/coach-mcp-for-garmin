@@ -170,9 +170,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   swim, a B race or another sport's session takes them, "no other swim day is open for another easy swim (the
   week's other sessions, a calendar swim or a B race take 2027-11-30)"), also within the rounding slack once
   they reach 100 m. This
-  costs metres where recent swims are much longer than the race's long swim allows (at most 1.1 x the race): in
-  the fuzz set, swims of 2-3 times a short race's long swim lose up to half their metres; the weeks after still
-  grow from the week's target. The quality swims' dose caps (threshold 18%, intervals 10%) are shares of the
+  costs metres where recent swims are much longer than the race's long swim allows (at most 1.1 x the race), and
+  most with few swim days, each at most the long swim: in the fuzz set (4000 synthetic plans) swim metres are
+  13% lower in all, a strong swimmer's week of two swim days ends at about a fifth of its target (3109 of
+  17200 m), 116 of 2494 plans with swims lose more than half of their metres and the worst 71%. A plan with no
+  swim race (a run or bike race with `plan_sports` holding `swim`) sizes its swims for a 1500 m race, so every
+  swim there is held at about 1600 m and the week at its swim days x that. The weeks after still grow from the
+  week's target. The quality swims' dose caps (threshold 18%, intervals 10%) are shares of the
   week's metres before that hold, never so large that the week's quality work at its caps leaves under 70% of
   what it swims easy: as shares of the held metres alone, a week of two swims of at most a 1600 m long swim
   (3200 m) had room for neither the smallest threshold set (6 x 100) nor the smallest interval set (8 x 50),
