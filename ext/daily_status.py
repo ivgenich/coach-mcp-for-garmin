@@ -50,14 +50,14 @@ import logging
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, FrozenSet, Iterator, List, Mapping, Optional, Tuple, TypeVar, cast
+from typing import Any, Callable, Dict, FrozenSet, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar, cast
 from zoneinfo import ZoneInfo
 
 import mcp2_compat
 import status_common as sc
 import text_hygiene as th
 
-RULES_VERSION = 1
+RULES_VERSION = 2
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -197,9 +197,10 @@ _RANGE_RULES = {  # reference -> (THRESHOLDS factor, words in the reason)
 # raw unit is unusual (cm/ms); a value outside this band means it changed, and
 # the threshold is treated as unknown instead of silently misjudging ranges.
 _LT_SPEED_MPS_BAND = (2.0, 7.0)
-# Unstructured workouts (no steps) are hard only by name, on English keywords.
+# Unstructured workouts (no steps) are hard only by name, on English keywords. Rules version 2 (1.2.0 app test):
+# "fartlek" and "progression" too (a speed-play run and a run that builds to a hard finish are quality sessions).
 _HARD_NAME_RE = re.compile(
-    r"\binterval|\btempo|\bthreshold|\bvo2|\brac(?:e|es|ing)\b|\bhard\b|\bbrick",
+    r"\binterval|\btempo|\bthreshold|\bvo2|\brac(?:e|es|ing)\b|\bhard\b|\bbrick|\bfartlek|\bprogression",
     re.IGNORECASE,
 )
 # Phrases whose keyword says the opposite, removed before the keyword match: "pre-race" / "post-race" (the run
@@ -717,6 +718,15 @@ def athlete_thresholds(lactate: Any, ftp: Any) -> Dict[str, Any]:
     ftp_w = next((w for w in (_pos_int(r.get("functionalThresholdPower"))
                               for r in records if isinstance(r, dict)) if w), None)
     return {"lt_speed_mps": lt_speed_mps(shr.get("speed")), "lt_hr": _pos_int(shr.get("heartRate")), "ftp_w": ftp_w}
+
+
+def thresholds_read(needed: Sequence[str], athlete: Optional[Dict[str, Any]]) -> List[str]:
+    """The "thresholds_read" field (1.2.0 app test 9c): the thresholds_athlete keys this status read from Garmin,
+    those a planned workout's range target needed and any other value the same read gave (the lactate-threshold
+    read gives both its values). A null listed here is one Garmin did not give (it is in `missing`); a key not
+    listed was not needed today and its null says nothing about Garmin."""
+    a = athlete or {}
+    return [field for key, field in ATHLETE_FIELDS if key in needed or a.get(key) is not None]
 
 
 def athlete_out(athlete: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -1330,6 +1340,7 @@ def daily_status_from(
         "missing": [],
         "thresholds": copy.deepcopy(thresholds),
         "thresholds_athlete": athlete_out(athlete),
+        "thresholds_read": thresholds_read(athlete_needed, athlete),
     }
     missing = [p for p in TEXT_FIELDS if _path_value(status, p) is None]
     missing += [p for p in rule_missing if p not in missing]
@@ -1768,8 +1779,9 @@ async def build_daily_status(
 # plan's links from the day's activities and calendar and adds today's plan session ("plan") and, on each of
 # today's calendar workouts that is the plan's own, today[i].plan. Best effort: a missing module, the switch
 # off, no profile id, a database error or a lookup slower than PLAN_TIMEOUT_S leave the report as it is
-# without the plan (switch off: byte for byte the answer without plans). The plan never feeds a rule, a
-# flag, the level or the recommendation, and RULES_VERSION does not cover it.
+# without the plan (switch off: byte for byte the answer without plans). The plan feeds no flag and not the
+# level; since RULES_VERSION 2 (1.2.0 app test 9a) the day's plan sessions not on the calendar count as planned
+# workouts for the recommendation (plan_planned, recommendation_plan).
 
 _T = TypeVar("_T")
 _TODAY_PLAN_KEYS = ("workout_key", "date", "role", "sport", "planned_km", "planned_min", "link_status",
@@ -1870,7 +1882,8 @@ def plan_activities(payloads: Mapping[str, Any], day: dt.date, zone: dt.tzinfo) 
 
 def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, payloads: Dict[str, Any],
                        scheduled: Optional[List[Dict[str, Any]]], today_ids: List[int], today: dt.date
-                       ) -> Optional[Tuple[Optional[Dict[str, Any]], Dict[int, Dict[str, Any]]]]:
+                       ) -> Optional[Tuple[Optional[Dict[str, Any]], Dict[int, Dict[str, Any]],
+                                       List[Dict[str, Any]]]]:
     pid = profile_id(payloads)
     account = module.account_fp(store, pid) if pid is not None else None
     if not account:
@@ -1885,7 +1898,26 @@ def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, pa
         for workout_id, row in (found.items() if isinstance(found, dict) else []):
             if isinstance(row, dict) and isinstance(workout_id, int):
                 ours[workout_id] = {"workout_key": row.get("workout_key"), "role": row.get("role")}
-    return session, ours
+    reader = getattr(module, "day_sessions", None)
+    sessions = reader(store, account, day, state=state) if reader is not None else []
+    return session, ours, [s for s in sessions or [] if isinstance(s, dict)]
+
+
+def plan_planned(sessions: Sequence[Mapping[str, Any]], ours: Mapping[int, Mapping[str, Any]],
+                 today_ids: Sequence[Optional[int]], done: Sequence[str]) -> List[Dict[str, Any]]:
+    """Daily status rules v2 (1.2.0 app test 9a): the day's plan sessions not on the Garmin calendar (no calendar
+    workout of today is theirs: plan writes off, or not committed yet), as planned workouts for the
+    recommendation: {class, completed, plan}. class hard_or_long as the plan marks the session (its long and
+    quality roles), else easy; completed once tracking linked it (done or partly done)."""
+    on_calendar = {str(row.get("workout_key")) for row in ours.values()}
+    ids = {i for i in today_ids if i is not None}
+    out = []
+    for s in sessions:
+        if str(s.get("workout_key")) in on_calendar or s.get("garmin_workout_id") in ids:
+            continue
+        out.append({"class": "hard_or_long" if s.get("hard_or_long") else "easy",
+                    "completed": s.get("link_status") in done, "plan": s.get("workout_key")})
+    return out
 
 
 async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payloads: Dict[str, Any],
@@ -1902,11 +1934,22 @@ async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payload
                             PLAN_TIMEOUT_S)
     if found is None:
         return
-    session, ours = found
+    session, ours, sessions = found
     status["plan"] = session
     for workout, workout_id in zip(status.get("today") or [], ids):
         if workout_id is not None and workout_id in ours:
             workout["plan"] = ours[workout_id]
+    today_list = status.get("today")
+    done = tuple(getattr(module, "DONE", ())) + tuple(getattr(module, "PARTIAL", ()))
+    extra = plan_planned(sessions, ours, ids, done)
+    if extra and today_list is not None:
+        # rules v2 (9a): the plan's sessions not on the calendar are today's planned workouts too, so a plan
+        # without plan writes gets the advice for its hard day (before: no_planned_workout on an empty calendar)
+        planned = list(today_list) + extra
+        code = recommend(str(status.get("level")), list(status.get("flags") or []), planned)
+        status["recommendation"] = code
+        status["recommendation_en"] = recommendation_en(code, planned)
+        status["recommendation_plan"] = [str(x["plan"]) for x in extra]
 
 
 # --- text ---------------------------------------------------------------------

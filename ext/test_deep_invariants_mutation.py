@@ -134,7 +134,8 @@ class EveryInvariantIsCovered(unittest.TestCase):
 
 ENGINE_INVARIANTS = ("growth_cap", "no_makeup", "deload_cadence", "deload_depth", "long_cap", "long_step",
                      "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
-                     "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day", "acwr_cap")
+                     "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day", "acwr_cap",
+                     "calendar_counted")
 
 
 class Volume(Mutation):
@@ -348,6 +349,12 @@ class Calendar(Mutation):
         plan = self.start("G4", "one_run_per_day")
         remake(plan, "20280108-run", date=D(2028, 1, 5))   # onto the Wednesday easy run's day
         self.caught(plan, "one_run_per_day")
+
+    def test_calendar_counted_g5_long_run_in_the_week_of_the_calendar_long_run(self):
+        # D-cal: the calendar's long run on 18 Dec is week 3's long run; a long run of the plan beside it fails
+        plan = self.start("G5", "calendar_counted")
+        remake(plan, "20271219-run", role="long", km=20.0)
+        self.caught(plan, "calendar_counted")
 
     def test_one_run_per_day_g5_run_on_the_fixed_run_day(self):
         plan = self.start("G5", "one_run_per_day")

@@ -500,8 +500,17 @@ def place_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date], quality: Seq
                                 if bp.event_hard(d)}
     options = long_day_options(bp, w)
     pref = options[0]
-    long_opts: List[Optional[dt.date]] = [d for d in options if d in free and w.start <= d <= w.end] \
-        if want_long else [None]
+    # D-cal (1.2.0 app test 1.5): never within CALENDAR_LONG_GAP_DAYS of another week's long calendar ride
+    near = {d: pe.near_calendar_long(bp.ctx.fixed, pb.SPORT, d, w, float(sw(w).long_target)) for d in options} \
+        if want_long else {}
+    long_opts: List[Optional[dt.date]] = [d for d in options if d in free and w.start <= d <= w.end
+                                          and near.get(d) is None] if want_long else [None]
+    if want_long and not long_opts:
+        hit = next((f for d in options if d in free and w.start <= d <= w.end
+                    for f in [near.get(d)] if f is not None), None)
+        if hit is not None:   # every day a long ride had is near a calendar long ride: said, not long_dropped
+            bp.ctx.warnings.append(pe.calendar_near_warning(pb.SPORT, hit, w))
+            want_long, long_opts = False, [None]
     qs = list(quality)
 
     def try_place(long_day: Optional[dt.date], kinds: Sequence[str]) -> Optional[List[Tuple[str, dt.date]]]:
@@ -547,19 +556,24 @@ def place_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date], quality: Seq
             continue
         for part in why:
             bp.ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
-                                    "detail": _long_moved_text(bp, pref, long_day, gap) if part == "long_moved"
+                                    "detail": _long_moved_text(bp, pref, long_day, gap, near.get(pref))
+                                    if part == "long_moved"
                                     else _FALLBACK_TEXT[part]})
         return long_day, placed
     return None, []
 
 
-def _long_moved_text(bp: BikePlan, pref: dt.date, day: Optional[dt.date], gap: int) -> str:
+def _long_moved_text(bp: BikePlan, pref: dt.date, day: Optional[dt.date], gap: int,
+                     near: Optional[pe.FixedSession] = None) -> str:
     """long_moved's reason in a bike plan, as the run's (plan_engine._long_moved_text): the long-ride day blocked,
     closed to a ride (not a ride day, a rest day, a calendar ride, a B race day), in a B race's window or too near
     the race for a long ride; else the hard-day spacing. Owner's second live test (final5 open 2): every move said
     "moved one day to keep hard days apart", also off a blocked Saturday, and two days when it went that far."""
     where = f"to {day.isoformat()}" if day is not None else ""
-    if pref in bp.inputs.blocked_dates:
+    if near is not None:   # D-cal: near another week's long calendar ride
+        why = (f"{pref.isoformat()} is within {pe.CALENDAR_LONG_GAP_DAYS} days of the long ride on the calendar on "
+               f"{near.date.isoformat()}")
+    elif pref in bp.inputs.blocked_dates:
         why = f"{pref.isoformat()} is blocked"
     elif not bp.rideable(pref):
         why = f"{pref.isoformat()} is not open for a ride"
@@ -595,7 +609,27 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
     want_long = v.long_target >= float(br["easy_min_s"]) and not any(s.role == "long" for s in carried)
     if want_long and w.kind == "b_race":   # v4 (step E): a B week's long ride only on a day outside the window
         want_long = any(bp.ctx.window_factor(d) is None for d in long_day_options(bp, w)[:3] if w.start <= d <= w.end)
+    # D-cal (1.2.0 app test 1.5): the calendar's long ride is the week's long ride (its share of the week stays off
+    # the easy rides), each hard calendar ride one of its quality rides
+    cal = pe.calendar_stand_ins(bp.ctx.fixed, pb.SPORT, w, float(v.long_target))
+    cal_credit = 0.0
+    if cal.long is not None and want_long:
+        cal_credit = min(float(v.long_target), max(0.0, target))
+        target -= cal_credit
+        want_long = False
+        bp.ctx.warnings.append(pe.calendar_long_warning(pb.SPORT, cal.longs, cal_credit))
+    v.cal_credit = cal_credit
+    if cal.hard:
+        cal_kinds, cal_used = pe.calendar_quality_left(quality, cal.hard, lambda q: True)
+        quality = list(cal_kinds)
+        if cal_used:
+            bp.ctx.warnings.append(pe.calendar_quality_warning(pb.SPORT, cal_used))
     long_day, placed = place_week(bp, w, hard_before, quality, want_long)
+    near = pe.near_calendar_long(bp.ctx.fixed, pb.SPORT, long_day, w, float(v.long_target)) \
+        if long_day is not None else None
+    if near is not None:   # a week layout's long-ride day next to another week's calendar long ride
+        bp.ctx.warnings.append(pe.calendar_near_warning(pb.SPORT, near, w))
+        long_day = None
     rides: List[pe.Session] = []
     if long_day is not None:
         long_s = v.long_target
@@ -646,7 +680,7 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
         easy = _easy_rides(bp, w, rides, carried, target)
     easy = _event_long_yields(bp, w, rides, carried, target, easy)
     rides += easy
-    v.credit = week_credit(bp, w, target, rides, carried)
+    v.credit = week_credit(bp, w, target, rides, carried) + cal_credit   # D-cal: the calendar's long ride counts
     _say_small_leftover(bp, w, target, rides, easy)
     for d in w.days():
         b = bp.ctx.b_race_on(d)   # v4 (step E): the B race on its day
@@ -881,7 +915,7 @@ def _cuts(bp: BikePlan, w: pe.Week, day: dt.date) -> List[Tuple[pe.Session, Opti
     today = bp.today
     lo = day - dt.timedelta(days=int(a["acute_days"]) - 1)
     v = sw(w)
-    room = planned_s(w) - float(a["min_keep_of_target"]) * v.target
+    room = planned_s(w) - float(a["min_keep_of_target"]) * (v.target - v.cal_credit)
     cut = pb.floor_s(min(float(br["acwr_cut_step"]) * v.target, room))
     shorter: List[Tuple[Tuple[float, str], pe.Session, pe.Session]] = []
     drops: List[Tuple[Tuple[float, str], pe.Session]] = []
@@ -1128,8 +1162,11 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             # only the calendar share's base (taking the carried rides off twice zeroed a mid-week rebuild's credit)
             carried = [s for s in w.sessions if s.history]
             left = v.target - sum(pb.ride_seconds(s) for s in carried if s.counts)
+            # D-cal (1.2.0 app test 1.5): and the week's long-ride share when the calendar's long ride stands in
+            cal_long = pe.calendar_stand_ins(bp.ctx.fixed, pb.SPORT, w, float(v.long_target)).long
+            stand_in = min(float(v.long_target), max(0.0, left)) if cal_long is not None and not longs else 0.0
             credit = min(v.credit, max(0.0, v.target - got[0]),
-                         left * calendar_share(bp, w) + float(br["easy_min_s"]))
+                         left * calendar_share(bp, w) + float(br["easy_min_s"]) + stand_in)
             base = max(week_base(v.target, got[0] + credit, got[1]), min(v.target, base_floor(bp)))
             last_normal = min(allowed, base)
             peak = max(peak, last_normal)
@@ -1251,6 +1288,10 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
         add("acwr_cap", bad)
         if held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(x, 2)}" for d, x, _o in held]
+    # D-cal (1.2.0 app test 1.5): a long calendar ride is the week's long ride
+    add("calendar_counted", pe.calendar_counted_problems(
+        [w for w in weeks if w.kind != "week0"], (f for fs in bp.ctx.fixed.values() for f in fs),
+        lambda w, _s: float(sw(w).long_target)))
     return out
 
 
@@ -2130,6 +2171,22 @@ class MultiLayout:
         """Grid week w as `sport`'s own grid has it (its kind and phase: the B weeks of its own B races)."""
         return self.sport_weeks.get(sport, {}).get(w.start, w)
 
+    def calendar_takes(self, w: pe.Week) -> Tuple[Dict[str, int], Set[str]]:
+        """D-cal (1.2.0 app test 1.5): week w's hard calendar sessions per sport (each takes one of the sport's
+        quality slots) and the sports whose calendar holds a long session that week (no long slot: it is the
+        week's long session). The size rule (plan_engine.calendar_long's 0.8 x the long target) is the sport
+        planner's, which knows the target; the layout reads the classification only."""
+        hard: Dict[str, int] = {}
+        longs: Set[str] = set()
+        for f in self.snap.fixed:
+            if f.own or not w.start <= f.date <= w.end or f.sport not in self.sports:
+                continue
+            if f.hard:
+                hard[f.sport] = hard.get(f.sport, 0) + 1
+            if f.long:
+                longs.add(f.sport)
+        return hard, longs
+
     # the search --------------------------------------------------------------------------------------------
     def _counts(self, w: pe.Week, brick: bool) -> Dict[str, int]:
         q: Dict[str, int] = {}
@@ -2154,7 +2211,8 @@ class MultiLayout:
             if w.start in self.quality_cap.get(s, {}):
                 n = min(n, self.quality_cap[s][w.start])
             q[s] = min(n, int(plan_tri.RULES["triathlon"]["layout"]["max_quality_per_sport"]))
-        return q
+        cal_hard = self.calendar_takes(w)[0]   # D-cal: a hard calendar session is one of the sport's quality sessions
+        return {s: max(0, n - cal_hard.get(s, 0)) for s, n in q.items()}
 
     def _allowed(self, sport: str, w: pe.Week) -> Tuple[int, ...]:
         """The weekdays of week w a slot (long or quality session) of `sport` may take: its days, not a day of
@@ -2187,8 +2245,9 @@ class MultiLayout:
         elif not pin:   # a triathlon's last attempt: every long day searched, long_ride_day, brick_day,
             long_day.clear()   # long_run_day and long_swim_day included (before a long session drops)
         allowed = {s: self._allowed(s, w) for s in self.sports}
+        cal_long = self.calendar_takes(w)[1]   # D-cal: a long calendar session is the sport's long session
         longs = tuple(s for s in self.sports if not race_week and allowed[s] and s not in self.no_long
-                      and s not in drop)
+                      and s not in drop and s not in cal_long)
         for s, d in pin.items():
             if s not in long_day and d in allowed.get(s, ()):
                 long_day[s] = d
@@ -3058,7 +3117,7 @@ class MultiPlan:
         a = self.rules["acwr"]
         planned = sum(p.measure(x) for x in w.sessions if x.counts and x.sport == p.sport)
         after = planned - p.measure(s) + p.measure(new)
-        if after < float(a["min_keep_of_target"]) * p.target(w) - 1e-6:
+        if after < float(a["min_keep_of_target"]) * (p.target(w) - pe.calendar_credit_of(w, p.sport)) - 1e-6:
             return False
         rest = [new if x is s else x for x in w.sessions]
         return p.easy_share_ok(rest) or not p.easy_share_ok(w.sessions)
@@ -4398,6 +4457,9 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
         add("acwr_cap", bad)
         if mp.held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r in mp.held]
+    # D-cal (1.2.0 app test 1.5): a long calendar session of a sport is the week's long session of it (classified
+    # long; the size rule is each planner's)
+    add("calendar_counted", pe.calendar_counted_problems([w for w in merged if w.kind != "week0"], mp.snap.fixed))
     return out
 
 

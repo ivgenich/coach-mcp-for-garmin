@@ -29,6 +29,7 @@ import logging
 import math
 import re
 import threading
+import time
 import weakref
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
@@ -967,32 +968,102 @@ def vo2max(payload: Any, training_status: Any = None) -> Optional[float]:
 
 
 def fixed_sessions(entries: Optional[List[Dict[str, Any]]], athlete: Mapping[str, Any],
-                   own_ids: Optional[Set[int]] = None) -> Tuple[pe.FixedSession, ...]:
+                   own_ids: Optional[Set[int]] = None,
+                   details: Optional[Mapping[int, Optional[Dict[str, Any]]]] = None) -> Tuple[pe.FixedSession, ...]:
     """The calendar's workouts that are not the plan's own, as daily_status classifies them (hard or long). Ours:
     the workout ids in `own_ids` (the plan store's Garmin workout ids), so the user's own session named "Coach ..."
     still counts; only when the store could not be read (own_ids None), a workout named "Coach ..." is taken as
-    ours."""
+    ours. details (calendar_details): entry index -> upstream's curated workout (None: not read), the steps
+    classify_workout judges hard by, as get_daily_status does (1.2.0 app test 1.5: without them a structured
+    workout was hard by its name alone, so the two tools disagreed about the same workout). km: the workout's
+    estimated distance (None: unknown); basis: "steps" when the steps decided hard, else "name"."""
     out = []
-    for e in entries or []:
-        name = e.get("workoutName")
-        if own_ids is not None:
-            if _garmin_id(e.get("workoutId")) in own_ids:
-                continue
-        elif isinstance(name, str) and name.startswith(OWN_PREFIX):
+    for i, e in enumerate(entries or []):
+        if _own_entry(e, own_ids):
             continue
-        day_text = str(e.get("scheduleDate") or "")[:10]
-        if not _DATE_RE.fullmatch(day_text):
+        day = _entry_day(e)
+        if day is None:
             continue
-        try:
-            day = dt.date.fromisoformat(day_text)
-        except ValueError:
-            continue
-        c = ds.classify_workout(e, None, athlete=dict(athlete))
+        cur = details.get(i) if details is not None else None
+        c = ds.classify_workout(e, cur, athlete=dict(athlete))
         sport = c.get("sport") if c.get("sport") in ("run", "bike", "swim") else "other"
         minutes = sc.num(c.get("minutes"))
+        dist = sc.num(c.get("km"))
         out.append(pe.FixedSession(date=day, sport=str(sport), hard=bool(c.get("hard")), long=bool(c.get("long")),
-                                   minutes=float(minutes) if minutes and 0 < minutes <= 1440 else None))
+                                   minutes=float(minutes) if minutes and 0 < minutes <= 1440 else None,
+                                   km=float(dist) if dist and 0 < dist <= 1000 else None,
+                                   basis="steps" if c.get("structured") else "name"))
     return tuple(sorted(out, key=lambda f: (f.date, f.sport)))
+
+
+def _own_entry(e: Mapping[str, Any], own_ids: Optional[Set[int]]) -> bool:
+    """A calendar entry that is the plan's own workout (fixed_sessions)."""
+    name = e.get("workoutName")
+    if own_ids is not None:
+        return _garmin_id(e.get("workoutId")) in own_ids
+    return isinstance(name, str) and name.startswith(OWN_PREFIX)
+
+
+def _entry_day(e: Mapping[str, Any]) -> Optional[dt.date]:
+    day_text = str(e.get("scheduleDate") or "")[:10]
+    if not _DATE_RE.fullmatch(day_text):
+        return None
+    try:
+        return dt.date.fromisoformat(day_text)
+    except ValueError:
+        return None
+
+
+# 1.2.0 app test (1.5, item 1): the calendar's workouts of the plan's first CALENDAR_DETAIL_DAYS days (the days the
+# answer's calendar field shows, which weeks 0 and 1 depend on) are read with their steps, at most
+# MAX_CALENDAR_DETAILS workouts (one read per workout), so hard means the same as in get_daily_status. Later ones and
+# any that could not be read are judged by name and estimate, as get_daily_status judges an unreadable workout.
+CALENDAR_DETAIL_DAYS = 2 * WINDOW_DAYS
+MAX_CALENDAR_DETAILS = 14
+
+
+async def calendar_details(client: Any, entries: Optional[List[Dict[str, Any]]], today: dt.date,
+                           own_ids: Optional[Set[int]], deadline_s: float
+                           ) -> Dict[int, Optional[Dict[str, Any]]]:
+    """Entry index -> upstream's curated workout (daily_status's curate step) for the calendar entries of the next
+    CALENDAR_DETAIL_DAYS days that are not the plan's own, at most MAX_CALENDAR_DETAILS reads (the same workout twice:
+    one read), within deadline_s. Nothing without upstream's curate helper (unit tests without garmin_mcp)."""
+    curate = ds._upstream("workouts", "_curate_workout_details")
+    if curate is None or not entries:
+        return {}
+    last = today + dt.timedelta(days=CALENDAR_DETAIL_DAYS - 1)
+    calls: Dict[str, sc.Call] = {}
+    source_of: Dict[int, str] = {}
+    by_key: Dict[Any, str] = {}
+    for i, e in enumerate(entries):
+        day = _entry_day(e)
+        if day is None or not today <= day <= last or _own_entry(e, own_ids):
+            continue
+        key = e.get("workoutId") or e.get("workoutUuid")
+        if key is not None and key in by_key:
+            source_of[i] = by_key[key]
+            continue
+        if len(calls) >= MAX_CALENDAR_DETAILS:
+            continue
+        spec = ds._workout_call(client, e)
+        if spec is None:
+            continue
+        name = f"calendar_workout_{len(calls) + 1}"
+        calls[name] = spec
+        source_of[i] = name
+        if key is not None:
+            by_key[key] = name
+    if not calls:
+        return {}
+    results = await sc.fetch_all(calls, deadline_s=max(0.0, deadline_s))
+    curated: Dict[str, Optional[Dict[str, Any]]] = {}
+    for name, res in results.items():
+        raw = sc.data_of(res) if res.get("ok") else None
+        try:
+            curated[name] = curate(raw) if isinstance(raw, dict) and raw else None
+        except Exception:  # noqa: BLE001 - an unreadable workout is judged by its name, as in daily_status
+            curated[name] = None
+    return {i: curated.get(name) for i, name in source_of.items()}
 
 
 def _garmin_id(value: Any) -> Optional[int]:
@@ -1021,6 +1092,7 @@ async def fetch_snapshot(client: Any, today: dt.date, race_date: dt.date, course
     """(Snapshot, Garmin profile id or None, the sources that failed). Raises sc.SystemicFailure when the first
     call failed for every call alike (login, rate limit, Garmin down). The course is read only with a
     course_id; the cycling FTP and heart-rate zones only for a plan that schedules rides (`sports`)."""
+    started = time.monotonic()
     results = await sc.fetch_all(snapshot_calls(client, today, race_date, course_id, sports), first="stats")
     reason = sc.systemic_failure(results, "stats")
     if reason:
@@ -1032,6 +1104,18 @@ async def fetch_snapshot(client: Any, today: dt.date, race_date: dt.date, course
     entries = ds.schedule_entries(data.get("schedule"))
     if entries is None and "schedule" not in failed:
         failed.append("schedule")
+    details = await calendar_details(client, entries, today, own_ids,
+                                     sc.DEFAULT_DEADLINE_S - (time.monotonic() - started))
+    # the thresholds the calendar workouts' range targets need, as get_daily_status reads them: the cycling FTP
+    # too when a ride's power target needs it (a plan without rides does not read it otherwise)
+    needed = ds.thresholds_needed([(ds.workout_sport(entries[i], c), c) for i, c in details.items()
+                                   if c is not None]) if entries else []
+    ftp_payload = data.get("cycling_ftp")
+    if "ftp_w" in needed and "cycling_ftp" not in data:
+        more = await sc.fetch_all({"cycling_ftp": sc.call(sc.client_method(client, "get_cycling_ftp"))},
+                                  deadline_s=max(0.0, sc.DEFAULT_DEADLINE_S - (time.monotonic() - started)))
+        ftp_payload = sc.data_of(more.get("cycling_ftp")) if more.get("cycling_ftp", {}).get("ok") else None
+    cal_athlete = ds.athlete_thresholds(data.get("lactate_threshold"), ftp_payload)
     course = course_of(data.get("course")) if course_id is not None else None
     if course_id is not None and course is None and "course" not in failed:
         failed.append("course")
@@ -1041,7 +1125,7 @@ async def fetch_snapshot(client: Any, today: dt.date, race_date: dt.date, course
         today=today, week_m=week_m, week_runs=runs, longest_run_8w_m=longest,
         lt_speed_mps=pe.MetersPerSecond(athlete["lt_speed_mps"]) if athlete.get("lt_speed_mps") else None,
         vo2max=vo2max(data.get("max_metrics"), data.get(load_call_name(0))), prediction_s=predictions(data.get("race_predictions")),
-        fixed=fixed_sessions(entries, athlete, own_ids), activity_load=activity_loads(data.get("activities"), today),
+        fixed=fixed_sessions(entries, cal_athlete, own_ids, details), activity_load=activity_loads(data.get("activities"), today),
         garmin_load=garmin, course=course, swims=swim_activities(data.get("activities"), today),
         acwr=round(now.acute / now.chronic, 2) if now is not None and now.chronic > 0 else None)
     if "bike" in sports:
@@ -1102,10 +1186,14 @@ def window(plan: Mapping[str, Any], today: dt.date) -> List[Dict[str, Any]]:
 def calendar_window(snap: pe.Snapshot, today: dt.date) -> List[Dict[str, Any]]:
     """The calendar's own sessions of the next 2 x WINDOW_DAYS days (1.2.0 app test): the plan works around them
     and its load cap counts them, but its weeks list only its own sessions, so a week the calendar fills looked
-    gutted with no reason shown. Date, sport, minutes (null: unknown), hard, long; never a workout name."""
+    gutted with no reason shown. Date, sport, minutes and km (null: unknown), hard, long, and hard_basis: "steps"
+    when the workout's steps decided hard (as get_daily_status judges it), "name" when only its name and estimate
+    could (no steps, or the details not read); never a workout name."""
     last = today + dt.timedelta(days=2 * WINDOW_DAYS - 1)
     return [{"date": f.date.isoformat(), "sport": f.sport,
-             "minutes": int(round(f.minutes)) if f.minutes is not None else None, "hard": f.hard, "long": f.long}
+             "minutes": int(round(f.minutes)) if f.minutes is not None else None,
+             "km": round(f.km, 1) if f.km is not None else None, "hard": f.hard, "long": f.long,
+             "hard_basis": f.basis or "name"}
             for f in sorted(snap.fixed, key=lambda f: (f.date, f.sport)) if not f.own and today <= f.date <= last]
 
 

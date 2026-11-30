@@ -226,6 +226,7 @@
     "no_adjacent_hard",
     "rest_days",
     "acwr_cap",
+    "calendar_counted",
     "quality_said"
    ],
    "failed": [],

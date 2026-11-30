@@ -589,6 +589,26 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
         return None
 
 
+def day_sessions(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+                 ) -> List[Dict[str, Any]]:
+    """Every session of the tracked plan on `day` for get_daily_status' recommendation (1.2.0 app test 9a):
+    {workout_key, role, sport, hard_or_long, link_status, garmin_workout_id} (garmin_workout_id None while the
+    session has no Garmin workout: plan writes off, or not committed). [] without a plan or on a failure.
+    state: refresh_links()'s answer (None: no plan), else the plan is read here."""
+    try:
+        got = _state(store, account_fp, state)
+        if got is None:
+            return []
+        return [{"workout_key": s["key"], "role": s["role"], "sport": s.get("sport", SPORT),
+                 "hard_or_long": bool(s.get("hard_or_long")),
+                 "link_status": (got.rows.get(s["key"]) or {}).get("link_status"),
+                 "garmin_workout_id": _int_id((got.rows.get(s["key"]) or {}).get("garmin_workout_id"))}
+                for s in got.sessions if s["date"] == day and s["role"] not in UNTRACKED_ROLES]
+    except Exception as exc:  # noqa: BLE001
+        LOG.warning("plans: the day's plan sessions could not be read (%s)", type(exc).__name__)
+        return []
+
+
 def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterable[Any], *,
                       state: Any = _READ) -> Dict[int, Dict[str, Any]]:
     """Garmin workout id -> {workout_key, role} for the tracked plan's current workouts among workout_ids

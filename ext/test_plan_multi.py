@@ -1154,7 +1154,8 @@ class AppTest120(unittest.TestCase):
         snap = pb.sample_snapshot(self.TODAY, [4.0] * 8, 2.5, ftp_w=210, fixed=self.CAL)
         rows = pt.calendar_window(snap, self.TODAY)
         self.assertEqual(len(rows), len(self.CAL))
-        self.assertEqual(rows[0], {"date": "2027-11-29", "sport": "run", "minutes": 95, "hard": False, "long": True})
+        self.assertEqual(rows[0], {"date": "2027-11-29", "sport": "run", "minutes": 95, "km": None, "hard": False,
+                                   "long": True, "hard_basis": "name"})
         self.assertEqual(pt.calendar_window(snap, self.TODAY + dt.timedelta(days=14)), [])
 
 

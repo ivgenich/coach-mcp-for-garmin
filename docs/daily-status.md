@@ -53,9 +53,14 @@ one as `missed` or `replaced`; the weekly status does. It then adds:
 The report text adds one "Plan" line (with `plans`, each session in turn; a swim's distance in metres). The plan is read from the server's database, never
 from Garmin, and it is best effort: when the database does not answer within 3 seconds, or
 the Garmin answers carry no account id, the status comes without `plan`, exactly as with
-plan tracking off. The plan feeds no rule: flags, level, recommendation and
-`RULES_VERSION` stay the same. `plan` is never listed in `missing`. In key mode and in the
-probe there is no plan.
+plan tracking off. The plan feeds one rule, the recommendation (since rules version 2):
+the day's sessions of the plan that are not on the Garmin calendar (plan writes off, or not
+committed yet) count as today's planned workouts, hard or long when the plan marks them so
+(its long and quality sessions), done once tracking linked them, and
+`recommendation_plan` lists their `workout_key`s. A session whose Garmin workout is on the
+calendar counts once, as that calendar workout. Before 1.2.0's app test a plan without
+plan writes got `no_planned_workout` on its hard days. Flags and level stay the same.
+`plan` is never listed in `missing`. In key mode and in the probe there is no plan.
 
 Garmin writes several Training Readiness readings a day. `recovery.readiness` (and its
 level) is the morning one, taken at `readiness_at`; `recovery_hours` comes from the
@@ -84,7 +89,8 @@ design:
   (the value itself is listed);
 - fields inside list items (a session's heart rate, a planned swim's minutes); a planned
   workout whose steps could not be read is listed as `today[0].structured`;
-- `thresholds_athlete` values no planned workout needed (see "Hard or long");
+- `thresholds_athlete` values no planned workout needed (see "Hard or long"): `thresholds_read`
+  lists the ones read from Garmin, so a null not listed there was not read;
 - in key mode, the fields listed under "In key mode".
 
 Arguments: `date`
@@ -100,7 +106,7 @@ tool answers with that error instead of a status. A rate limit on any later call
 starts the server's 15-minute call guard ([Troubleshooting](troubleshooting.md)). The calibration recipe then ends with
 "calibration failed: no thresholds": fix the Garmin login and run it again.
 
-## Daily status rules v1
+## Daily status rules v2
 
 Baselines are your own: Garmin's 7-day averages. The thresholds are starting values (see
 "Calibration"); each status carries them under `thresholds`, and the lactate threshold
@@ -124,7 +130,8 @@ until the workout" is approximated by the 6 h rule.
 **Level:** any red flag → red; otherwise sleep and readiness both missing → incomplete;
 otherwise 3 or more yellow flags → red, 1–2 → yellow, none → green.
 
-**Recommendation:** nothing planned today → `no_planned_workout`; everything planned today
+**Recommendation:** nothing planned today (on the calendar, or with plan tracking on in the
+plan: see "Training plan") → `no_planned_workout`; everything planned today
 already done → `done_today`; level incomplete → `no_recovery_data` (decide by feel);
 otherwise, by the workouts still to do:
 
@@ -156,7 +163,10 @@ zone and no values (Garmin's swim workouts often have a bare pace target) counts
 not at intensity; when no step qualifies and such steps exist, the reason reads
 "intensity unknown: targets without values". A workout without steps
 counts as hard when its name says so, in English (interval, tempo, threshold, VO2, race,
-hard, brick). A name in another language does not count. Phrases that say the opposite do
+hard, brick, and since rules version 2 fartlek and progression). A name in another language
+does not count. A workout with steps is judged by its steps only: a "fartlek" whose fast
+parts add up to less than the minimum hard work is not hard. `plan_assess` and `plan_preview`
+classify the calendar's workouts of the next 14 days with these same rules and steps. Phrases that say the opposite do
 not count either: "pre-race" and "post-race", "race" in a shakeout's name, "not hard" or "no
 hard", and a keyword with "-free" ("tempo-free"); any other keyword in the same name still
 does ("Intervals with recovery jogs" is hard).

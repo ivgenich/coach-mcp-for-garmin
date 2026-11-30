@@ -50,7 +50,14 @@ argument answers `Invalid input: ...` with a fixed text, never the value.
 What the tools read from Garmin: the run activities of the last 8 full weeks (distance and date only), the
 lactate-threshold speed, Garmin's race predictions, VO2max, today's stats (the profile id, only for the
 account fingerprint) and the calendar from today to the race (each workout's date, sport and whether
-`get_daily_status` would call it hard or long, and its estimated duration). The plan's own workouts
+`get_daily_status` would call it hard or long, and its estimated duration and distance). The workouts of the
+next 14 days are read with their steps (at most 14 workout reads, the same workout once), so a calendar
+workout is hard or long by exactly the rules `get_daily_status` applies (a structured workout by its steps and
+the athlete's thresholds, the cycling FTP read when a ride's power target needs it); later workouts, and any
+whose details could not be read, are judged by name and estimate, as `get_daily_status` judges an unreadable
+workout. Before 1.2.0's app test every calendar workout was judged by its name alone, so the two tools could
+disagree about the same workout (a structured ride with power intervals was easy in the plan and hard in the
+status). The plan's own workouts
 (written by `plan_commit`, known by their Garmin workout id in the plan database) are not counted as fixed
 sessions; a workout of yours named `Coach ...` is (only while the database cannot be read is the name taken
 as the plan's own). Since plan rules v2
@@ -63,9 +70,10 @@ The answer is compact JSON: `weeks` (each with `kind`, `phase`, `target_km`, `pl
 with `key`, `date`, `role`, `km`, `pace` and a `structure` text), `warnings` (ids with dates), `feasibility`,
 `what_if`, `invariants` (`ok`, `failed`, `checked`), `missing`, `overrides` (`applied`, `refused`),
 `window` (the next 7 days rendered from the exact Garmin workout JSON `plan_commit` sends),
-`calendar` (the calendar's own sessions of the next 14 days: date, sport, minutes, hard, long; the plan works
-around them and the load cap counts them, but the weeks list only the plan's sessions, so a week the calendar
-already fills shows few of the plan's own; answered, never stored),
+`calendar` (the calendar's own sessions of the next 14 days: date, sport, minutes, km, hard, long and
+`hard_basis`, `steps` when the workout's steps decided hard, `name` when only its name and estimate could; the
+plan works around them and the load cap counts them, but the weeks list only the plan's sessions, so a week the
+calendar already fills shows few of the plan's own; answered, never stored),
 `acwr` (the planned load, see rule 12), `race_pacing` (only with a `course_id`, rule 13),
 `stored` (`plan_id`, `version`, `changed`), `inputs` and `content_hash`. `inputs` gives the inputs the plan
 uses: a plan without runs (a swim or bike race alone) leaves out `run_days`, `long_run_day`,
@@ -282,8 +290,9 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   `volume_capped`, `acwr_cut`, `long_dropped`, ...; rule 2's credit, a leftover under one easy ride beside a free
   ride day, is no shortfall there, as the weeks after count it), `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`,
   `easy_share`, `peak_ceiling`, `no_adjacent_hard`, `bands_match_roles`, `a_taper`, `last_quality`, `rest_days`,
-  `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport` and `acwr_cap`, each on the
-  ride numbers above.
+  `one_session_per_sport_per_day`, `max_sessions_per_day`, `slot_matches_sport`, `acwr_cap` and
+  `calendar_counted` (run rule 6: a long ride of the calendar is the week's long ride, a hard one a quality ride),
+  each on the ride numbers above.
 - **Feasibility.** At least 6 weeks (fail); a start of at least 2 h a week, a longest planned ride of at least 0.6
   of the event (or the cap) and a peak week of at least 1.5 x the event (or the ceiling; a peak held at the
   ceiling counts each ride's 5-minute rounding as reached, as in a triathlon's ride) (warn).
@@ -344,7 +353,8 @@ byte for byte the same).
   for 1.2.0: the long swim is the week's longest swim), so the long swim's step (400 m a week) holds for every
   swim (1.2.0 re-review MS-5: a new full-distance triathlete got a 4100 m threshold swim beside a 2800 m long
   swim). Before the owner's decision a swimmer whose recent swims were longer kept them beside a shorter long
-  swim (a fictional 1.5 km plan: 2400 m technique and threshold swims beside a 1600 m long swim). What the long
+  swim (a fictional 1.5 km plan: 2400 m technique and threshold swims beside a 1600 m long swim). A week whose
+  long swim is the calendar's (run rule 6) keeps the same cap at its long-swim target. What the long
   swim holds back would go to another easy swim on a free swim day (one swim a day, at most two sessions a day,
   not a rest day or in a B window, at least 1200 m), but the week's split already gives every free swim day a
   swim as long as its metres allow one of 1200 m, so a week that leaves a swim day free always holds back less
@@ -466,7 +476,8 @@ byte for byte the same).
 - **Invariants.** The run's set in metres: `growth_cap`, `no_makeup`, `deload_cadence`, `deload_depth`,
   `long_cap`, `long_step`, `peak_long_timing`, `easy_share` (with the dose caps), `peak_ceiling`,
   `no_adjacent_hard` (swims only), `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
-  `one_session_per_sport_per_day`, `max_sessions_per_day` (2) and `acwr_cap`.
+  `one_session_per_sport_per_day`, `max_sessions_per_day` (2), `acwr_cap` and `calendar_counted` (run rule 6:
+  a long swim of the calendar is the week's long swim, a hard one a threshold or interval swim).
 - Not yet for swim plans: `easy_band_slowdown` and a course. The what-if runs and the weekly review (in metres)
   came in step E, see [Weekly review and what-if in every sport](#weekly-review-and-what-if-in-every-sport).
   Swims are tracked like runs, paired with a pool or open-water swim ([Tracking](#tracking)). B races and
@@ -909,7 +920,9 @@ rest_days` (a list not given says the default it fell back to).
   `swim_share` day), `brick_shape` (a brick run on a day with a ride, the day's only
   run), `one_run_per_day` (a brick run counts), `slot_matches_sport` (each key's slot is its sport's),
   `no_adjacent_hard` (D5 across the sports, and nothing hard next to a brick, but a triathlon's long ride and
-  long run as above), `acwr_cap` and `quality_said` (a normal build or peak week without a quality session of a
+  long run as above), `acwr_cap`, `calendar_counted` (run rule 6, each sport: the week layout gives no long slot
+  to a sport whose calendar holds a long session that week, and one quality slot fewer per hard calendar session
+  of the sport) and `quality_said` (a normal build or peak week without a quality session of a
   sport the plan gives quality sessions to has a warning that says why: that sport's `quality_too_small`,
   `quality_dropped`, `quality_reduced`, `q1_dropped`, `brick_run_quality`, a week without swims, the load
   cap; or a hard calendar session of the sport, a B race in the week, an applied `rest` or `easy` override
@@ -1301,6 +1314,26 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    long run then tries every run day of the week, nearest first, still never next to another hard day. A
    week whose run days are all blocked gets no run and one warning, `no_runs_blocked`, instead of the
    fallbacks.
+   The calendar's long and hard sessions count (1.2.0 app test, the same in every sport and plan): a long
+   calendar session of a sport (one `get_daily_status` calls long, or one whose estimated distance, or a ride's
+   duration, is at least 0.8 x that week's long target of the sport) is that week's long session of the sport.
+   The plan places no other long session of it that week, and none within 2 days of it in the weeks around it
+   (the long session tries its other days, else that week has none; a run week with a day that near counts as
+   a calendar week for rule 2 and `long_cap`). The week's long target stays off its other sessions of the sport (rule 2 counts it as the calendar's share, and the load cap's floor is 0.6 x the target
+   less it), so the easy runs do not swell by the long run's km. A hard calendar session of a sport is one of
+   that week's quality sessions of the sport: the plan places one fewer hard quality session (the last of the
+   week's kinds first), and the spacing of hard days applies around it as before. Each choice is a warning
+   dated with the calendar's date: `calendar_long` ("the long run on the calendar on 2027-12-18 is this
+   week's long run: the plan places no other long run this week (the 25.6 km of the week's long-run target stay
+   off its other runs)"; a week with several long calendar runs names them all in one warning, "the long runs
+   on the calendar on ..., ... and ... stand in for this week's long run", dated with each; or, dated with the
+   week, "no long run this week: its days for one are within 2 days of the long run on the calendar on ...")
+   and `calendar_quality` ("the hard run on the calendar on ... counts as
+   one of this week's quality sessions: the plan places one fewer"). The invariant `calendar_counted` fails a
+   long session of the plan in a week with a long calendar session of its sport, or within 2 days of one.
+   Before the app test the plan placed its own long run and quality sessions beside the calendar's (two long
+   runs in a week, or a long run the day after the calendar's), and a week whose long run had no day spread its
+   km over the easy runs.
 7. B races: a 4-day mini-taper (0.6, strides only), the race, then easy recovery at 0.5 for 6 days after the
    race day (a 7-day window with the race: a Friday half-distance triathlon is followed by easy runs only
    through Thursday; 7 days after it and a warning after a full-distance triathlon). A peak week inside a B block becomes a B week (warning
@@ -1366,7 +1399,7 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    planned weeks and the long run the 2 km step counts from, recomputed by the check) (`growth_cap`, `no_makeup`,
    `deload_cadence`, `deload_depth`, `long_cap`, `long_step`, `peak_long_timing`, `easy_share`,
    `no_adjacent_hard`, `bands_match_roles`, `b_windows`, `a_taper`, `last_quality`, `rest_days`,
-   `one_run_per_day`, `peak_ceiling`), plus `dto_valid` (upstream's workout checks pass on every workout
+   `one_run_per_day`, `peak_ceiling`, `calendar_counted`), plus `dto_valid` (upstream's workout checks pass on every workout
    JSON, and every step's values are sane: a distance of 1 m to 50 km or a time of 1 s to 6 h, repeats 1 to
    50 times, a pace target slower < faster within 1.5-7.0 m/s) and
    `cross_engine` (every session `get_daily_status` would call hard or long is one the plan marks so).
@@ -1589,7 +1622,10 @@ With `PLAN_TRACKING=on`, `plan_review_week(plan_id, week_start)` reviews one wee
 or this week on a Sunday). A `week_start` that is not a week of the plan is refused (`Invalid input:
 week_start is not a week of this plan`) before any Garmin call, and so is one more than 800 days back
 (twice the 400 days a plan can reach); before 1.2.0 the check came after all the reads, and a Monday in year 1
-ended as an internal error. The same holds for the other refusals: an unknown `plan_id`, no open plan, a
+ended as an internal error. With no `week_start` before any week of the plan has ended (the plan's first days:
+the last week that has ended precedes the plan) the answer is the fixed text "No data: no week of this plan has
+ended yet; the first review is possible on <the plan's first Sunday>", before any Garmin read; before 1.2.0's
+app test it was the refusal above, for a week the user never gave. The same holds for the other refusals: an unknown `plan_id`, no open plan, a
 Garmin account the history index has not recorded (only that account's plans are reviewed, as for `plan_get`)
 and a plan database that does not answer give their fixed texts before any Garmin read. It reads from Garmin the activities from two weeks before the week to today, the
 calendar, four weeks of HRV, the week's nights and Garmin's training status at the week's end (today's daily

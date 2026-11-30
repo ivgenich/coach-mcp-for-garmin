@@ -197,6 +197,7 @@
     "slot_matches_sport",
     "no_adjacent_hard",
     "rest_days",
+    "calendar_counted",
     "quality_said"
    ],
    "failed": [],
