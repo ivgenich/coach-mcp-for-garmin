@@ -53,8 +53,10 @@ class ConsentPageWritesOff(SignInCase):
             response = owner_auth._form_page(auth, "PENDING", row, name, error=error, status=status)
             out[(uri, name, error, status)] = hashlib.sha256(response.body).hexdigest()
             self.assertEqual(response.status_code, status)
+            # HSTS is added by the /consent endpoint, not by the page itself (test_owner_auth covers it).
             for header, value in PAGE_HEADERS.items():
-                self.assertEqual(response.headers.get(header), value, header)
+                if header != "strict-transport-security":
+                    self.assertEqual(response.headers.get(header), value, header)
         return out
 
     def test_byte_identical_to_main(self):
