@@ -362,7 +362,13 @@ byte for byte the same).
   `swim_quality_downgraded`), and so does a quality swim whose work would leave the week under 70% easy (its
   week's other swim day blocked or taken; the last quality swim first); a long swim or quality swim with no open day is dropped with a warning
   (`long_swim_dropped`, `swim_quality_dropped`; its detail names the week's swim days that hold a swim on the
-  Garmin calendar, which the plan keeps and plans around: a calendar swim's day gets no planned swim). Paces are given per 100 m (`pace_100m`, `/100 m` in the
+  Garmin calendar, which the plan keeps and plans around: a calendar swim's day gets no planned swim). In a
+  plan of several sports whose week layout gives the long swim no day, `long_swim_dropped` gives the layout's
+  reason: with one swim day left after the rest days, "the swims have one day a week (sun), the swim days (tue,
+  thu, sat, sun, the default) less the rest days (tue, thu, sat), and the week layout gives it to the long run on
+  sun (one hard session a day); give swim_days with more days, or other rest_days, for a long swim"; with more,
+  what the layout put on the swim days. Before the owner's second live test it blamed a hard swim, a blocked
+  date or a B window the week did not have. Paces are given per 100 m (`pace_100m`, `/100 m` in the
   structure) in every pool. The rest of this week (week 0) has easy swims only, on its open swim days: each the
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
   start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day

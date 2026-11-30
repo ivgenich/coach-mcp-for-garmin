@@ -502,6 +502,36 @@ def calendar_swims_text(ctx: pe.Context, w: pe.Week) -> str:
     return "; swims on the calendar on " + ", ".join(d.isoformat() for d in days) + " take those days (kept as they are)"
 
 
+# what a week layout's slot holds, in words (layout_long_text): (slot, kind) as plan_tri.WeekLayout.sessions gives it
+_LAYOUT_WORDS = {("run", "long"): "the long run", ("bike", "long"): "the long ride",
+                 ("run", "quality"): "a run quality session", ("bike", "quality"): "a quality ride",
+                 ("bike", "brick_ride"): "the brick ride", ("brick", "brick"): "the brick run"}
+
+
+def layout_long_text(w: pe.Week, ctx: pe.Context) -> str:
+    """long_swim_dropped's reason in a plan of several sports whose week layout gives week w no long-swim day: the
+    layout's (owner's second live test F9: a 5K with swims, the rest days not given, so tue, thu and sat, left the
+    swims Sunday only, which held the long run; the warning blamed a hard swim, a blocked date or a B window, none
+    of which the week had, and nothing said the swims had one day or which argument gives them more)."""
+    i = ctx.inputs
+    swim_wd = sorted(set(i.swim_days) - set(i.rest_days))
+    names = ", ".join(pe.WEEKDAYS[d] for d in swim_wd)
+    layout = getattr(ctx.layout, "layouts", {}).get(w.start)
+    held = [f"{_LAYOUT_WORDS[(slot, kind)]} on {pe.WEEKDAYS[d]}" for d, slot, kind in
+            (layout.sessions() if layout is not None else ()) if d in swim_wd and (slot, kind) in _LAYOUT_WORDS]
+    if len(swim_wd) == 1:
+        rest = ", ".join(pe.WEEKDAYS[d] for d in sorted(set(i.rest_days))) or "none"
+        given = ", ".join(pe.WEEKDAYS[d] for d in sorted(set(i.swim_days)))
+        default = tuple(i.swim_days) == pe.PlanInputs(race_date=i.race_date).swim_days
+        return (f"no day for the long swim: the swims have one day a week ({names}), the swim days ({given}"
+                f"{', the default' if default else ''}) less the rest days ({rest}), and the week layout gives it to "
+                f"{', '.join(held) or 'another session'} (one hard session a day); give swim_days with more days, "
+                f"or other rest_days, for a long swim")
+    return (f"no day for the long swim: the week layout fits it on none of the swim days ({names})"
+            + (f": they hold {', '.join(held)}" if held else "")
+            + " (one hard session a day and the hard-day spacing)")
+
+
 def open_day(ctx: pe.Context, day: dt.date, after: Optional[dt.date] = None) -> bool:
     """A swim day of the plan, blocked or not: a swim day that is not a rest day, the race day, a B race day or a
     day with a fixed swim or with two fixed sessions (at most two sessions a day), after `after` (default today)
@@ -660,9 +690,10 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         long_day = free_long_day(w, ctx, hard, carried) if laid_q is None else (
             laid_long if laid_long in days else None)
         if long_day is None and days:
+            why = (layout_long_text(w, ctx) if laid_q is not None and laid_long is None else
+                   "no open swim day for the long swim (next to another hard swim, blocked or in a B window)")
             ctx.warnings.append({"id": "long_swim_dropped", "dates": [w.start.isoformat()],
-                                 "detail": f"week {w.number}: no open swim day for the long swim (next to another "
-                                           f"hard swim, blocked or in a B window)" + calendar_swims_text(ctx, w)})
+                                 "detail": f"week {w.number}: {why}" + calendar_swims_text(ctx, w)})
     plan: Dict[dt.date, str] = {}
     if long_day is not None:
         plan[long_day] = "long"

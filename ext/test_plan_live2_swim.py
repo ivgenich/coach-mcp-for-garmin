@@ -8,6 +8,8 @@ import unittest
 
 import plan_engine as pe
 import plan_multi as pm
+import plan_swim
+import plan_tri
 from test_plan_swim import swim_snapshot
 
 D = dt.date
@@ -81,6 +83,43 @@ class CappedWeekSaysTheMetresItSwims(unittest.TestCase):
         self.assertLess(planned, target - 1900)
         self.assertIn(f"so the week ends at {planned} of {target} m (2 swims); the blocked date(s) "
                       f"{blocked.isoformat()} take their share (1933 m)", text)
+
+
+class LongSwimDroppedSaysTheLayoutsReason(unittest.TestCase):
+    """F9: a 5K with swims, run_days mon, wed, fri, sun and no swim_days or rest_days: the rest days not given
+    are tue, thu and sat, so the swims have Sunday only, which holds the long run. long_swim_dropped said "no open
+    swim day for the long swim (next to another hard swim, blocked or in a B window)", none of which the week had,
+    and nothing said the swims had one day or which argument gives them more."""
+
+    SNAP = pm.sample_snapshot(TODAY, RUN_KM, [0] * 8, [3600] * 8)
+
+    def test_one_swim_day_holding_the_long_run(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="5k", plan_sports=("run", "swim"),
+                               run_days=(0, 2, 4, 6), rest_days=(1, 3, 5), quality_per_week=1)
+        plan = _plan(inputs, self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        texts = [x["detail"] for x in plan["warnings"] if x["id"] == "long_swim_dropped"]
+        self.assertTrue(texts)
+        for text in texts:
+            self.assertNotIn("blocked or in a B window", text)
+            self.assertIn("the swims have one day a week (sun), the swim days (tue, thu, sat, sun, the default) "
+                          "less the rest days (tue, thu, sat), and the week layout gives it to the long run on sun",
+                          text)
+            self.assertIn("give swim_days with more days, or other rest_days, for a long swim", text)
+
+    def test_more_swim_days_name_what_the_layout_put_there(self):
+        class Layout:   # a week layout that put the long run on Sunday and a run quality session on Wednesday
+            layouts = {D(2028, 1, 3): plan_tri.WeekLayout({"run": 6}, {"run": (2,)}, None)}
+
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 27), race_distance="5k", plan_sports=("run", "swim"),
+                               swim_days=(2, 6), rest_days=(1,))
+        ctx = pe.Context(inputs, self.SNAP, pe.RULES, pe.Paces(None, None, pe.RULES), pe.Meters(0.0), pe.Meters(0.0),
+                         [], {}, [], [])
+        ctx.layout = Layout()
+        text = plan_swim.layout_long_text(pe.Week(6, D(2028, 1, 3), "build", "normal"), ctx)
+        self.assertEqual(text, "no day for the long swim: the week layout fits it on none of the swim days (wed, "
+                               "sun): they hold a run quality session on wed, the long run on sun (one hard session "
+                               "a day and the hard-day spacing)")
 
 
 if __name__ == "__main__":

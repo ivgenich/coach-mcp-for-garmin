@@ -741,6 +741,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     said "the week ends at" the metres placed plus the blocked date's share (a fictional week: 5433 of 5800 m,
     while it swims 3500 m). It now gives the metres placed and names the blocked share apart ("3500 of 5800 m
     (2 swims); the blocked date(s) 2028-01-11 take their share (1933 m)"). No golden plan changes.
+  - In a plan of several sports whose week layout gave the long swim no day, `long_swim_dropped` gave the swim
+    planner's own reasons ("next to another hard swim, blocked or in a B window") for weeks that had none of
+    them: a 5K with swims and `run_days` mon, wed, fri, sun (no `rest_days`, so tue, thu and sat) left the swims
+    Sunday only, which held the long run, and nothing said why or what to change. It now says the layout's
+    reason: the swims' one day, the swim days (the default, when not given) less the rest days, what the layout
+    gave that day, and to give `swim_days` with more days or other `rest_days`; with more swim days, what the
+    layout put on them. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
