@@ -202,6 +202,8 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- A plan of several sports gave a run's load-cap cut in metres ("run easy ... 5000 -> 4000 m"); it is in km now, as
+  the sessions and a plan of runs only say. Golden G14 changes only in that text.
 - A short 70.3's or full's brick run jumped from 20 to 35 minutes in its first peak week (the peak grew from at
   least 30, whatever the build reached), against `brick_held`'s "+5 ... each peak week". The peak now steps 5
   minutes from the build's last brick (15 without one). Goldens unchanged (their builds reach 30 or more).

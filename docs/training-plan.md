@@ -996,7 +996,9 @@ rest_days` (a list not given says the default it fell back to).
   week is cut: an easy session shorter (a strides run's easy body too), the largest load first (ties: run, bike, swim; steps of 1 km, 5 minutes,
   200 m), then a quality session one rep shorter (runs and rides), then a reduced week's long session 5% of its
   week's target shorter. Each cut keeps its sport's floors (a long run: the distance's smallest long run, as in a
-  plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`. The
+  plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`, each
+  in its sport's unit: a run's km ("run easy 2027-12-01 5.0 -> 4.0 km"; before, metres), a ride's minutes, a
+  swim's metres. The
   days of week 0 (the rest of this week, before week 1) are capped too, before week 1: their sessions are cut the
   same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`). The
   combined cap never cuts a quality swim or a normal week's long session, and `acwr_floor` says so. Until the

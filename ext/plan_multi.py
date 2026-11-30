@@ -4375,8 +4375,10 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
             parts = []
             for key in sorted(w.acwr_ops, key=lambda k: (w.acwr_ops[k][3], k)):
                 role, was, now, day = w.acwr_ops[key]
-                unit = "min" if sport == "bike" else "m"
-                shown = [pb.minutes(x) if sport == "bike" else int(round(x)) for x in (was, now)]
+                # coach review C12: a run's km as the sessions and a runs-only plan give them (it printed metres)
+                unit = "min" if sport == "bike" else "km" if sport == "run" else "m"
+                shown = [pb.minutes(x) if sport == "bike" else pe.km(x) if sport == "run" else int(round(x))
+                         for x in (was, now)]
                 parts.append(f"{sport} {role} {day.isoformat()} {shown[0]} -> {shown[1]} {unit}")
             cuts.append({"week": w.number, "sport": sport, "date": w.acwr_first[0].isoformat(),
                          "ratio": round(w.acwr_first[1], 2), "detail": ", ".join(parts)})
