@@ -8,7 +8,9 @@ import unittest
 
 import plan_engine as pe
 import plan_multi as pm
+from test_plan_bike import GOLDEN as BIKE
 from test_plan_engine import TODAY, _snap
+from test_plan_multi import GOLDEN as MULTI
 
 D = dt.date
 
@@ -198,6 +200,45 @@ class FloorHeldLongRideGivesWay(unittest.TestCase):
         for x in plan["warnings"]:
             if x["id"] == "volume_capped" and "kept:" in x["detail"]:
                 self.assertGreaterEqual(weeks[x["dates"][0]]["sports"]["bike"]["long"], int(longest // 5 * 5))
+
+
+
+class RelaxedNamesTheEditThatCausedIt(unittest.TestCase):
+    """N3: override_relaxed gave each problem to the latest edited week whose weeks reached it, so a rest the
+    week after a cap_week_km carried the long ride's cap and step and the week's growth that the cap had made
+    (the limits counted from the capped week), and the cap had no entry for them."""
+
+    def _relaxed(self, case, *overrides):
+        plan = pe.build_plan(dataclasses.replace(case["inputs"], overrides=overrides), case["snapshot"],
+                             what_if_runs=False)
+        self.assertEqual(len(plan["overrides"]["applied"]), len(overrides), plan["overrides"]["refused"])
+        return {x["dates"][0]: x["detail"] for x in plan["warnings"] if x["id"] == "override_relaxed"}
+
+    def _week(self, case, number):
+        plan = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+        return next(w for w in plan["weeks"] if w["week"] == number)
+
+    def _cap_then_rest(self, case, number, sport=None):
+        capped, after = self._week(case, number), self._week(case, number + 1)
+        minutes = sum(s.get("minutes") or 0 for s in capped["sessions"] if s.get("sport") == (sport or "bike"))
+        rest = [s for s in after["sessions"] if s.get("sport") == (sport or "bike") and s["role"] != "long"][-1]
+        return capped, after, (pe.Override("cap_week_km", week_start=D.fromisoformat(capped["start"]), sport=sport,
+                                           minutes=round(minutes * 0.6)),
+                               pe.Override("rest", date=D.fromisoformat(rest["date"]), sport=sport))
+
+    def test_a_ride_plan_gives_the_next_weeks_breaks_to_the_cap(self):
+        capped, after, edits = self._cap_then_rest(BIKE["G9"], 2)
+        relaxed = self._relaxed(BIKE["G9"], *edits)
+        self.assertEqual(list(relaxed), [capped["start"]], relaxed)   # the rest made none of them
+        for rule in ("long_cap: week 3: ", "long_step: week 3: ", "growth_cap: week 3: "):
+            self.assertIn(rule, relaxed[capped["start"]])
+
+    def test_a_multisport_plan_gives_the_next_weeks_growth_to_the_cap(self):
+        capped, after, edits = self._cap_then_rest(MULTI["G16"], 5, sport="bike")
+        relaxed = self._relaxed(MULTI["G16"], *edits)
+        self.assertEqual(list(relaxed), [capped["start"]], relaxed)
+        self.assertIn("growth_cap: week 6: ", relaxed[capped["start"]])
+        self.assertTrue(relaxed[capped["start"]].startswith("cap_week_km below the plan's rules"))
 
 
 if __name__ == "__main__":

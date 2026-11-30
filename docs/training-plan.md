@@ -1276,8 +1276,14 @@ easy run back leaves no "no easy run" behind; `dates` are the edited week's Mond
 what the edits added from the edited week up to the next normal week and the next normal week with a long run
 (where the weekly growth and the long run's step count from it, after a gap too), each problem with its value against its limit ("growth_cap: week 13: 385.4 min > 385.0
 min (the week's growth over its cap)"); a later week's problem only follows from counting the reduced week as it
-is, which the plan does not do. Before the 1.2.0 live test it was worked out after each edit, a bike or swim
-plan's had no dates and named weeks the edit did not touch, and `deload_depth` and `b_windows` gave no limit. They are still refused for what
+is, which the plan does not do. Each problem goes to the edit that made it: the first edit, in order, after
+which that rule broke in that week or day (whatever its numbers became after later edits), when its weeks reach
+it; one only the edits together made goes to the latest edited week that reaches it. Before the 1.2.0 live test
+it was worked out after each edit, a bike or swim plan's had no dates and named weeks the edit did not touch,
+and `deload_depth` and `b_windows` gave no limit; before the owner's second live test a problem went to the latest
+edited week that reached it, so a `rest` the week after a `cap_week_km` carried the long ride's cap and step and
+the week's growth that the cap had made, and an `easy` edit that changed no minutes carried a growth break a
+`rest` made two weeks before. They are still refused for what
 can raise load or break the other rules: `raises_load`, the B-race limits (`b_windows`), `easy_min_km`. An
 edit that names the A race or a B race (its key, such as `20270307-race`, or for `easy`, `cap_km` and `cap_long`
 its day, when no other session of the plan is on it) is refused as `race_session` ("the A race and the B races

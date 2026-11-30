@@ -4402,7 +4402,8 @@ def apply_overrides(mp: MultiPlan) -> None:
     mp.applied_overrides). Then each sport's warning override_relaxed, once, on the final plan (live test A12)."""
     base = ({sport: _relaxed_of(p)[0] for sport, p in mp.planners.items()}
             if any(o.kind in pe.REDUCE_ONLY_OVERRIDES for o in mp.inputs.overrides) else {})
-    reduced: Dict[str, List[Tuple[pe.Override, Optional[dt.date]]]] = {}
+    reduced: Dict[str, List[Tuple[pe.Override, Optional[dt.date], Set[Tuple[str, str]]]]] = {}
+    running = {sport: set(b) for sport, b in base.items()}   # each sport's relaxed problems after the edits so far
     for o in mp.inputs.overrides:
         sports, why = override_sports(mp, o)
         if why is not None:
@@ -4444,9 +4445,12 @@ def apply_overrides(mp: MultiPlan) -> None:
             continue
         mp.applied.append(o.echo())
         mp.applied_overrides.append(o)
-        if o.kind in pe.REDUCE_ONLY_OVERRIDES:
-            for sport in sports:
-                reduced.setdefault(sport, []).append((o, pe.edit_day(o, was)))
+        for sport in running:
+            # owner's second live test (N3): what this edit added, so override_relaxed names its own
+            cur = _relaxed_of(mp.planners[sport])[0]
+            if o.kind in pe.REDUCE_ONLY_OVERRIDES and sport in sports:
+                reduced.setdefault(sport, []).append((o, pe.edit_day(o, was), cur - running[sport]))
+            running[sport] = cur
     for sport, edits in reduced.items():
         p = mp.planners[sport]
         assert p.ctx is not None

@@ -773,6 +773,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     longest ride); `long_ride_shortened` says so. A long ride the leg still needs is kept, and the week's
     `volume_capped` now says why ("kept: an easy ride beside it would take it under the 360 min the race's bike
     leg needs"). No golden plan changes.
+  - `override_relaxed` gave each problem to the latest edited week whose weeks reached it, not to the edit that
+    made it: a `rest` the week after a `cap_week_km` carried the long ride's cap and step and the week's growth
+    that the cap had made (their limits count from the capped week), with no entry for the cap, and an `easy`
+    edit that changed no minutes carried a growth break that a `rest` two weeks before had made. Each edit now
+    records the problems it added as it applies (the same rule in the same week or day, whatever its numbers
+    become after later edits), and each problem goes to the first edit that made it whose weeks reach it; one
+    only the edits together made goes to the latest edited week, as before. In run, ride, swim and multisport
+    plans.
 
 ## [1.1.3] - 2026-11-29
 

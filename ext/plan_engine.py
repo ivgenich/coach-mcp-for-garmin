@@ -3987,7 +3987,8 @@ def apply_overrides(weeks: List[Week], ctx: Context, relaxed: bool = True
     refused: List[Dict[str, Any]] = []
     base = relaxed_set(weeks, ctx) if relaxed and any(o.kind in REDUCE_ONLY_OVERRIDES
                                                       for o in ctx.inputs.overrides) else None
-    reduced: List[Tuple[Override, Optional[dt.date]]] = []
+    reduced: List[Tuple[Override, Optional[dt.date], Set[Tuple[str, str]]]] = []
+    running = set(base) if base is not None else set()   # the relaxed problems after the edits so far
     for o in ctx.inputs.overrides:
         saved = [copy.deepcopy(w.sessions) for w in weeks]
         saved_from = [(w.acwr_from, w.acwr_held, copy.deepcopy(w.acwr_ops), w.acwr_first) for w in weeks]
@@ -4020,8 +4021,14 @@ def apply_overrides(weeks: List[Week], ctx: Context, relaxed: bool = True
                 rule = after[0][0]
                 refused.append(_refuse(o, rule, "; ".join([p for r, p in after if r == rule][:5]), "the plan's rules"))
                 continue
-            if reduce_only:
-                reduced.append((o, edit_day(o, was)))
+            if base is not None:
+                # owner's second live test (N3): what this edit added, so override_relaxed names its own
+                cur = relaxed_set(weeks, ctx)
+                if reduce_only:
+                    reduced.append((o, edit_day(o, was), cur - running))
+                running = cur
+            elif reduce_only:
+                reduced.append((o, edit_day(o, was), set()))
             ctx.applied_overrides.append(o)
         applied += ok
         refused += no
@@ -4091,9 +4098,18 @@ RELAXED_LABELS = {
 }
 _PROBLEM_WEEK = re.compile(r"week (\d+):")
 _PROBLEM_DAY = re.compile(r"(\d{4}-\d{2}-\d{2})")
+_PROBLEM_WHERE = re.compile(r"^(week \d+|\d{4}-\d{2}-\d{2}):")
 
 
-def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], weeks: Sequence[Week],
+def _same_problem(rule: str, p: str) -> Tuple[str, str, str]:
+    """(rule, where, what) of an invariant's problem with its numbers left out: the same break of the same week
+    or day whatever its value and limit, so a later edit that changed its numbers did not add it."""
+    m = _PROBLEM_WHERE.match(p)
+    where = m.group(1) if m else ""
+    return rule, where, re.sub(r"[0-9.]+", "#", p[m.end():] if m else p)
+
+
+def relaxed_warnings(reduced: Sequence[Tuple[Any, ...]], weeks: Sequence[Week],
                      before: Set[Tuple[str, str]], now: Set[Tuple[str, str]], easy_share_min: float
                      ) -> List[Dict[str, Any]]:
     """The warnings override_relaxed of the reduce-only edits that applied (each with its day, edit_day), from the
@@ -4103,7 +4119,13 @@ def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], week
     there). A problem of a later week only follows
     from the chain counted from the reduced week as it is, which the plan does not do (it counts the session as
     built), so it is not named. Live test A12: the warning was computed after each edit, so a later edit could
-    make it untrue ("no easy run" in a week a later edit had given one); B13: weeks the edit does not touch."""
+    make it untrue ("no easy run" in a week a later edit had given one); B13: weeks the edit does not touch.
+    Each entry of `reduced` is (edit, its day) or (edit, its day, the problems applying it added, in order): a
+    problem goes to the first edit that added it (the same break of the same week, _same_problem) whose weeks
+    reach it (owner's second live test N3: it went to the
+    latest edited week whose weeks reached it, so a rest took the long step a week cap made the week before, and an
+    easy edit that changed no minutes the growth a rest made two weeks before); one an edit added beyond its weeks
+    is not named (the chain above); one no edit added alone goes to the latest edited week that reaches it."""
     new = sorted(now - before)
     if not new:
         return []
@@ -4113,10 +4135,14 @@ def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], week
         return next((n for n, w in enumerate(weeks) if day is not None and w.start <= day <= w.end), None)
 
     edited: Dict[int, List[Override]] = {}
-    for o, day in reduced:
+    added: List[Tuple[int, Set[Tuple[str, str]]]] = []   # (edited week, what the edit added), in edit order
+    for entry in reduced:
+        o, day = entry[0], entry[1]
         n = index_of(day)
         if n is not None:
             edited.setdefault(n, []).append(o)
+            if len(entry) > 2:
+                added.append((n, set(entry[2])))
     if not edited:
         return []
     def nxt(t: int, need_long: bool) -> int:
@@ -4134,7 +4160,11 @@ def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], week
         else:
             d = _PROBLEM_DAY.match(p)
             j = index_of(dt.date.fromisoformat(d.group(1))) if d else max(edited)
-        owner = max((t for t in edited if j is not None and t <= j <= span[t]), default=None)
+        causes = [t for t, adds in added if _same_problem(rule, p) in {_same_problem(*x) for x in adds}]
+        if causes:
+            owner = next((t for t in causes if j is not None and t <= j <= span[t]), None)
+        else:
+            owner = max((t for t in edited if j is not None and t <= j <= span[t]), default=None)
         if owner is not None:
             plain = "" if rule == "easy_share" and "% easy" not in p else \
                 f" ({RELAXED_LABELS.get(rule, rule).format(pct=pct)})"   # "no easy run" says it already
