@@ -491,6 +491,15 @@ Choice 2. `docker compose logs edge` shows what Caddy did; `./scripts/setup.sh -
   certificate on every start and soon reaches the weekly limit.
 - **The edge does not start** (`address already in use`): another program uses port 80 or 443.
   `sudo ss -ltnp` shows which; stop it, then run `docker compose up -d`.
+- **The edge's config.** The edge runs as root with every capability dropped but binding ports, so
+  it cannot read a file only its owner may read. On a server with a restrictive `umask` (027 from
+  CIS hardening, or 077) a clone leaves `config/edge.Caddyfile` mode 640 or 600, so the edge does
+  not read it directly: on every `docker compose up` the short-lived `edge-config` container (the
+  same Caddy image, no network, one capability: reading that file) copies it into the `edge-config`
+  volume with mode 444, and the edge reads that copy. `docker compose ps -a` lists it as exited
+  (0); after you change `config/edge.Caddyfile`, run `docker compose run --rm edge-config` and then
+  `docker compose restart edge`. `docker compose logs edge-config` shows why a copy failed (1.2.0;
+  before, the edge restarted in a loop with `permission denied`).
 - **Everything works from outside, but not from your own network**: many home routers do not send
   a request for your own public address back inside. Test from another network, for example a phone
   without Wi-Fi.
@@ -508,9 +517,10 @@ survive a stop, a start and a crash. Then it starts choice 2 with `compose.caddy
 edge, using Caddy's own test certificate authority for a test name instead of Let's Encrypt, and
 checks over HTTPS: health, the sign-in end to end, that the edge replaces a `CF-Connecting-IP`,
 `X-Real-IP` or `X-Forwarded-For` the caller sent with the address it saw, and that the edge holds
-none of the server's settings or secrets. Last, in a Compose project of its own, it starts
-`compose.history.yaml` in `full` mode with `PLAN_TOOLS=on` (as setup.sh writes it) and checks: the
-build with the history packages, the sign-in with the history and plan tools in the tool list, that
+none of the server's settings or secrets. Its Caddyfile is mode 600 and not root's, as a clone under
+`umask 077` leaves it, so the edge comes up only through the `edge-config` copy. Last, in a Compose
+project of its own, it starts `compose.history.yaml` in `full` mode with `PLAN_TOOLS=on` (as setup.sh
+writes it) and checks: the build with the history packages, the sign-in with the history and plan tools in the tool list, that
 the database is healthy, publishes no port and shares no network with the edge, that the worker
 starts and connects to the database, that the scheduler runs at start and once more on demand and
 puts jobs in the queue, the database tables, that

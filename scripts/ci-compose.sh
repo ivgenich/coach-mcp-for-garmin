@@ -181,6 +181,11 @@ awk 'n == 0 && $0 == "{" { print; print "\tlocal_certs"; print "\tskip_install_t
 	{ print }' config/edge.Caddyfile >"$WORK/edge.Caddyfile"
 [ "$(grep -c -e '^	local_certs$' -e '^	header X-CI-Edge-Client-IP ' "$WORK/edge.Caddyfile")" = 2 ] ||
 	fatal "config/edge.Caddyfile needs a global options block ('{' alone on a line) and then a '{\$DOMAIN} {' line"
+# Mode 600 and owned by the user running the test, as a clone under umask 077 leaves
+# config/edge.Caddyfile (R-1): the edge (root without CAP_DAC_OVERRIDE) cannot read such a
+# bind-mounted file, so leg 4 comes up only through edge-config's 0444 copy. (Docker Desktop
+# maps bind-mount ownership to root, so only a Linux Docker host proves it.)
+chmod 600 "$WORK/edge.Caddyfile"
 # Compose's own variables, so the repository's .env (a real one, on a maintainer's machine) is
 # never read. DOMAIN and ACME_EMAIL: what compose.caddy.yaml reads from .env on a real server.
 printf 'CI_COMPOSE_ENV=%s\nCI_COMPOSE_TUNNEL_ENV=%s\nCI_EDGE_IMAGE=%s\nCI_EDGE_PORT=%s\n' \
@@ -411,8 +416,18 @@ check domain/edge-settings "$(yes_if test "$got" = "$want")" "image, restart pol
 # Root in the official image, with one capability: binding 80 and 443 (Docker may spell it CAP_...).
 got=$(einspect '{{json .HostConfig.CapDrop}}|{{json .HostConfig.CapAdd}}' | sed 's/CAP_//g')
 check domain/edge-caps "$(yes_if test "$got" = '["ALL"]|["NET_BIND_SERVICE"]')" "the edge's dropped and added capabilities: $got"
-got=$(einspect '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}:{{.Destination}} {{end}}{{end}}' | sed 's/ *$//')
-check domain/edge-volume "$(yes_if test "$got" = "${CP}_edge-certs:/data")" "the edge's volumes: $got (want ${CP}_edge-certs:/data, never the app's coach-data)"
+got=$(einspect '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}}:{{.RW}} {{end}}' | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ *$//')
+want="volume:${CP}_edge-certs:/data:true volume:${CP}_edge-config:/etc/caddy-edge:false"
+check domain/edge-volume "$(yes_if test "$got" = "$want")" "the edge's mounts: $got (want $want: no host file, never the app's coach-data)"
+# R-1: edge-config copied the 600 test Caddyfile into its volume, readable by everyone, with
+# one capability, no network and a read-only file system, and exited 0.
+copier=$(dd ps --all -q edge-config 2>/dev/null)
+got=$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}|{{json .HostConfig.CapDrop}}|{{json .HostConfig.CapAdd}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.ReadonlyRootfs}}|{{json .HostConfig.SecurityOpt}}' "$copier" 2>/dev/null | sed 's/CAP_//g' || echo "inspect failed")
+want='exited 0|["ALL"]|["DAC_OVERRIDE"]|none|true|["no-new-privileges:true"]'
+check domain/edge-config "$(yes_if test "$got" = "$want")" "edge-config: state, capabilities, network, read-only, security options: $got (want $want)"
+src=$("$PY" -c 'import os, sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$WORK/edge.Caddyfile")
+copy=$(dd exec -T edge stat -c '%a %u' /etc/caddy-edge/Caddyfile 2>/dev/null || echo none)
+check domain/edge-config-copy "$(yes_if test "$src|$copy" = "600|444 0")" "the test Caddyfile's mode $src, the edge's copy: $copy (want 600 and 444 0, root's)"
 # shellcheck disable=SC2016 # a Go template, not a shell expansion
 port=$(einspect '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{$p}}->{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' | sed 's/ *$//')
 check domain/edge-port "$(yes_if test "$port" = "443/tcp->127.0.0.1:$PORT")" "the edge publishes $port (the test maps only 443, on 127.0.0.1)"

@@ -190,7 +190,8 @@ class DomainOverride(unittest.TestCase):
         self.services = blocks(section(self.text, "services"), 2)
 
     def test_only_the_edge_publishes_and_only_443_on_loopback(self):
-        self.assertEqual(set(self.services), {"app", "edge"})
+        self.assertEqual(set(self.services), {"app", "edge", "edge-config"})
+        self.assertNotIn("ports:", "\n".join(self.services["edge-config"]))
         self.assertNotIn("ports:", "\n".join(self.services["app"]))
         edge = "\n".join(self.services["edge"])
         self.assertIn("ports: !override", edge)  # compose.caddy.yaml's 80 and 443 on every address are dropped
@@ -215,12 +216,28 @@ class DomainOverride(unittest.TestCase):
         self.assertEqual(blocks(section(self.text, "networks"), 2)["inside"], ["    internal: true"])
 
     def test_the_caddyfile_replaces_the_real_one_at_the_same_target(self):
+        copier = "\n".join(self.services["edge-config"])
+        self.assertIn("- ${CI_EDGE_CADDYFILE:?set by scripts/ci-compose.sh}:/source/Caddyfile:ro", copier)
+        caddy = read(os.path.join(ROOT, "compose.caddy.yaml"))
+        self.assertIn("- ./config/edge.Caddyfile:/source/Caddyfile:ro", caddy)
+        self.assertIn("- edge-config:/etc/caddy-edge:ro", caddy)
+        # edge-config keeps its image, command, capabilities and network; the edge its image, environment and
+        # volumes: the override names none of them.
+        for key in ("image:", "command:", "cap_", "network_mode", "edge-config:/"):
+            self.assertNotIn(key, copier)
         edge = "\n".join(self.services["edge"])
-        self.assertIn("- ${CI_EDGE_CADDYFILE:?set by scripts/ci-compose.sh}:/etc/caddy/Caddyfile:ro", edge)
-        self.assertIn("./config/edge.Caddyfile:/etc/caddy/Caddyfile:ro", read(os.path.join(ROOT, "compose.caddy.yaml")))
-        # The edge keeps compose.caddy.yaml's image, environment and volume: the override names none of them.
-        for key in ("image:", "environment:", "env_file:", "edge-certs"):
+        for key in ("image:", "environment:", "env_file:", "volumes:", "edge-certs", "Caddyfile"):
             self.assertNotIn(key, edge)
+
+    def test_leg_4_proves_a_restrictive_umask(self):
+        # R-1: the test Caddyfile is mode 600 and the test user's, as umask 077 leaves a clone's; the edge comes up
+        # only through edge-config's 0444 copy, which leg 4 checks with edge-config's settings.
+        text = read(SCRIPT)
+        self.assertLess(text.index('chmod 600 "$WORK/edge.Caddyfile"'), text.index("dd up -d --no-build"))
+        for line in ("""want='exited 0|["ALL"]|["DAC_OVERRIDE"]|none|true|["no-new-privileges:true"]'""",
+                     'check domain/edge-config-copy "$(yes_if test "$src|$copy" = "600|444 0")"',
+                     'want="volume:${CP}_edge-certs:/data:true volume:${CP}_edge-config:/etc/caddy-edge:false"'):
+            self.assertIn(line, text)
 
 
 class HistoryLeg(unittest.TestCase):

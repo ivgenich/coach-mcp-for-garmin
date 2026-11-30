@@ -640,7 +640,7 @@ check_edge_state() {
 	local h=$1 s c
 	s="$(service_state edge)"
 	if [[ $s != running* ]]; then
-		problem "edge: ${s:-no container}." "docker compose logs edge; then docker compose up -d (port 80 or 443 may be taken by another program: sudo ss -ltnp)."
+		problem "edge: ${s:-no container}." "docker compose logs edge edge-config; then docker compose up -d (port 80 or 443 may be taken by another program: sudo ss -ltnp)."
 	else
 		c="$(edge_cert)"
 		if [[ -n $h ]] && local_https "$h"; then

@@ -881,7 +881,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 - The Docker HTTPS edge container drops every Linux capability but `NET_BIND_SERVICE` (`cap_drop: [ALL]`,
   `cap_add: [NET_BIND_SERVICE]`): the official Caddy image runs as root, and this internet-facing container
   had Docker's default set. It still binds 80 and 443 and writes its certificate volume.
-  `scripts/ci-checks.py compose` and `scripts/ci-compose.sh` check it.
+  `scripts/ci-checks.py compose` and `scripts/ci-compose.sh` check it. Without `CAP_DAC_OVERRIDE` the edge
+  could not read a bind-mounted `config/edge.Caddyfile` that a restrictive umask (027 from CIS hardening,
+  or 077) had left mode 640 or 600 and owned by the user who cloned the repository, and restarted in a
+  loop with `permission denied`. A one-shot `edge-config` container (the same image, no network, a
+  read-only file system, no-new-privileges, every capability dropped but `DAC_OVERRIDE`) now copies it
+  into the `edge-config` volume with mode 444 on each `docker compose up`, and the edge reads that copy;
+  `scripts/ci-compose.sh` runs the edge with a mode-600 Caddyfile of the test user's.
 - The upstream garmin_mcp archive is pinned by its SHA-256 too (`ARG GARMIN_MCP_SHA256`, a `#sha256=` fragment
   pip checks), not only by the commit in its URL: it was the one unhashed download of the build, and the code
   with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the

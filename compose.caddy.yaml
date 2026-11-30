@@ -13,13 +13,42 @@ services:
     profiles: [cloudflare-tunnel]
     env_file: !reset []
 
+  edge-config:
+    # A one-shot copy of config/edge.Caddyfile into the edge-config volume,
+    # readable by everyone (0444), on every "docker compose up". The edge is
+    # root without CAP_DAC_OVERRIDE (below), so it cannot read a bind-mounted
+    # file that a restrictive umask (027 from CIS hardening, or 077) left
+    # 0640 or 0600 and owned by the user who cloned the repository. This
+    # container reads it with that one capability, has no network, and
+    # exits. The same image as the edge.
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    command:
+      - sh
+      - -euc
+      - cp /source/Caddyfile /edge-config/Caddyfile.new && chmod 0444 /edge-config/Caddyfile.new && mv -f /edge-config/Caddyfile.new /edge-config/Caddyfile
+    restart: "no"
+    network_mode: none
+    volumes:
+      - ./config/edge.Caddyfile:/source/Caddyfile:ro
+      - edge-config:/edge-config
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "1"
+
   edge:
     # The official Caddy image, pinned by the same tag and digest as the
     # Dockerfile's "FROM caddy:... AS caddy" line (scripts/ci-checks.py
     # pin-drift keeps them equal). It gets and renews the certificate for
     # DOMAIN by itself and ends HTTPS here, on this machine.
     image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
-    command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+    command: [caddy, run, --config, /etc/caddy-edge/Caddyfile, --adapter, caddyfile]
     restart: unless-stopped
     # Only these two values, never .env: the edge holds no secret of the app.
     environment:
@@ -32,7 +61,8 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./config/edge.Caddyfile:/etc/caddy/Caddyfile:ro
+      # config/edge.Caddyfile as edge-config copied it, mode 0444.
+      - edge-config:/etc/caddy-edge:ro
       # The certificates and the ACME account. Never delete this volume:
       # Let's Encrypt limits how often it issues a certificate for a name.
       - edge-certs:/data
@@ -43,11 +73,13 @@ services:
     depends_on:
       app:
         condition: service_healthy
+      edge-config:
+        condition: service_completed_successfully
     security_opt:
       - no-new-privileges:true
     # The official image runs Caddy as root. Root here keeps only the one
     # capability it needs, binding 80 and 443; it still writes its own
-    # root-owned edge-certs volume.
+    # root-owned edge-certs volume and reads its config from edge-config.
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     logging:
@@ -58,3 +90,4 @@ services:
 
 volumes:
   edge-certs:
+  edge-config:

@@ -110,7 +110,10 @@ Details a report may depend on:
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
   ([How it works](docs/how-it-works.md#what-runs-where)). The Docker HTTPS edge
   (`compose.caddy.yaml`) runs the official Caddy image as root with every capability dropped
-  but `NET_BIND_SERVICE`, a read-only file system and no-new-privileges.
+  but `NET_BIND_SERVICE`, a read-only file system and no-new-privileges. It reads its config
+  from a 0444 copy that the one-shot `edge-config` container (same image, no network, every
+  capability dropped but `DAC_OVERRIDE`, read-only, no-new-privileges) makes on each start, so a
+  restrictive host umask never leaves it a file it cannot read.
 
 ## How plan writes behave
 

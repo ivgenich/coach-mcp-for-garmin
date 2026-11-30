@@ -397,14 +397,23 @@ def resolved_services(mode):
         return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}}}
     edge = {"image": CADDY, "restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
             "cap_drop": ["ALL"], "cap_add": ["NET_BIND_SERVICE"],
+            "command": ["caddy", "run", "--config", "/etc/caddy-edge/Caddyfile", "--adapter", "caddyfile"],
+            "depends_on": {"app": {"condition": "service_healthy", "required": True},
+                           "edge-config": {"condition": "service_completed_successfully", "required": True}},
             "environment": {"DOMAIN": "coach.example.com", "ACME_EMAIL": "ci@example.com"},
             "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}},
-            "volumes": [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/etc/caddy/Caddyfile"},
+            "volumes": [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
                         {"type": "volume", "source": "edge-certs", "target": "/data"}],
             "ports": [{"mode": "ingress", "target": 80, "published": "80", "protocol": "tcp"},
                       {"mode": "ingress", "target": 443, "published": "443", "protocol": "tcp"},
                       {"mode": "ingress", "target": 443, "published": "443", "protocol": "udp"}]}
-    return {"app": app, "edge": edge}
+    copier = {"image": CADDY, "restart": "no", "network_mode": "none", "read_only": True,
+              "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"], "cap_add": ["DAC_OVERRIDE"],
+              "logging": {"driver": "json-file", "options": {"max-size": "1m", "max-file": "1"}},
+              "volumes": [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile",
+                           "read_only": True},
+                          {"type": "volume", "source": "edge-config", "target": "/edge-config"}]}
+    return {"app": app, "edge": edge, "edge-config": copier}
 
 
 class ComposeRules(unittest.TestCase):
@@ -467,14 +476,52 @@ class ComposeRules(unittest.TestCase):
             ("cap_drop", ["NET_RAW"], "capabilities"),
             ("cap_add", ["NET_BIND_SERVICE", "NET_RAW"], "capabilities"),
             ("logging", {"driver": "local"}, "logs are not rotated"),
-            ("volumes", [{"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
-            ("volumes", [{"type": "bind", "source": "/srv/certs", "target": "/data"}], "volume of its own"),
+            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
+                         {"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
+            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True},
+                         {"type": "volume", "source": "certs", "target": "/srv"}], "volume of its own"),
             ("network_mode", "host", "network_mode"),
+            # R-1: the config comes from edge-config, never a host file the edge (no DAC_OVERRIDE) may not read
+            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/etc/caddy/Caddyfile"},
+                         {"type": "volume", "source": "edge-certs", "target": "/data"},
+                         {"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge", "read_only": True}],
+             "bind-mounts a host file"),
+            ("volumes", [{"type": "volume", "source": "edge-config", "target": "/etc/caddy-edge"},
+                         {"type": "volume", "source": "edge-certs", "target": "/data"}], "not mounted read-only"),
+            ("command", ["caddy", "run", "--config", "/etc/caddy/Caddyfile"], "/etc/caddy-edge/Caddyfile"),
+            ("depends_on", {"app": {"condition": "service_healthy"}}, "wait for edge-config"),
         )
         for key, value, want in cases:
             with self.subTest(key=key, value=value):
                 services = resolved_services("domain")
                 services["edge"][key] = value
+                problems = self.problems(services, "domain")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(want, problems[0])
+
+    def test_the_edge_config_copy_settings(self):
+        cases = (
+            ("image", "caddy:2.11.8@sha256:" + "c" * 64, "edge-config: image"),
+            ("restart", "unless-stopped", "runs once per up"),
+            ("network_mode", None, "network_mode is None"),
+            ("read_only", False, "not read-only"),
+            ("security_opt", [], "no-new-privileges"),
+            ("cap_add", ["DAC_OVERRIDE", "DAC_READ_SEARCH"], "DAC_OVERRIDE only"),
+            ("cap_drop", [], "DAC_OVERRIDE only"),
+            ("environment", {"DOMAIN": "x"}, "gets DOMAIN"),
+            ("logging", {}, "logs are not rotated"),
+            ("ports", [{"target": 80, "published": "80"}], "publishes a port"),
+            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile"},
+                         {"type": "volume", "source": "edge-config", "target": "/edge-config"}], "mounts"),
+            ("volumes", [{"type": "bind", "source": "/x/config/edge.Caddyfile", "target": "/source/Caddyfile",
+                          "read_only": True},
+                         {"type": "volume", "source": "edge-config", "target": "/edge-config"},
+                         {"type": "bind", "source": "/", "target": "/host"}], "mounts"),
+        )
+        for key, value, want in cases:
+            with self.subTest(key=key, value=value):
+                services = resolved_services("domain")
+                services["edge-config"][key] = value
                 problems = self.problems(services, "domain")
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(want, problems[0])
@@ -485,7 +532,7 @@ class ComposeRules(unittest.TestCase):
             with self.subTest(mode=mode):
                 problems = self.problems(both, mode)
                 self.assertEqual(len(problems), 1, problems)
-                self.assertIn("the services are app, edge, tunnel", problems[0])
+                self.assertIn("the services are app, edge, edge-config, tunnel", problems[0])
 
     def test_fixed_values_and_tokens_stay_checked(self):
         for mode in ("tunnel", "domain"):
@@ -498,13 +545,19 @@ class ComposeRules(unittest.TestCase):
 
     def test_caddy_pins_must_be_equal(self):
         dockerfile = f"FROM {CADDY} AS caddy\nFROM python:3.12.12-slim\n"
-        self.assertEqual(self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {CADDY}\n"), [])
-        for edge in (CADDY.replace("b" * 64, "d" * 64), "caddy:2.11.8@sha256:" + "b" * 64, "caddy:2.11.9"):
-            with self.subTest(edge=edge):
-                problems = self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {edge}\n")
-                self.assertEqual(len(problems), 1, problems)
-                self.assertIn("change both together", problems[0])
-        self.assertIn("cannot read one caddy image", self.cc.caddy_pin_problems(dockerfile, "services: {}\n")[0])
+        def compose(copier, edge):
+            return f"  edge-config:\n    image: {copier}\n  edge:\n    image: {edge}\n"
+
+        self.assertEqual(self.cc.caddy_pin_problems(dockerfile, compose(CADDY, CADDY)), [])
+        for other in (CADDY.replace("b" * 64, "d" * 64), "caddy:2.11.8@sha256:" + "b" * 64, "caddy:2.11.9"):
+            for pair in ((CADDY, other), (other, CADDY), (other, other)):
+                with self.subTest(pair=pair):
+                    problems = self.cc.caddy_pin_problems(dockerfile, compose(*pair))
+                    self.assertEqual(len(problems), 1, problems)
+                    self.assertIn("change them together", problems[0])
+        self.assertIn("cannot read the two caddy images", self.cc.caddy_pin_problems(dockerfile, "services: {}\n")[0])
+        self.assertIn("cannot read the two caddy images",
+                      self.cc.caddy_pin_problems(dockerfile, f"  edge:\n    image: {CADDY}\n")[0])
 
     def test_the_repository_pins_are_equal(self):
         self.assertEqual(self.cc.caddy_pin_problems(self.cc.read(self.cc.DOCKERFILE), self.cc.read(self.cc.COMPOSE_CADDY)),
