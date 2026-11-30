@@ -420,14 +420,14 @@ class RuleOneKeepsTheQualitySwims(unittest.TestCase):
 
 class RuleOneHoldsWeeksWithoutALongSwim(unittest.TestCase):
     """Verifier of final6 (F1): rule 1 capped every swim of a week with a long swim at that long swim, but a week
-    with none (week 0, a deload) kept its swims' uncapped sizes. A fictional swimmer of 8000 m a week with three
-    swim days and a 1500 m race swam 3 x 1600 m in the build weeks and 3 x 2000 m in the deload after them, 25%
-    more than the build weeks, and 2 x 2600 m in week 0. Such a week now stops at the last long swim, at its
+    with none (week 0, a deload) kept its swims' uncapped sizes. A fictional swimmer of 7000 m a week with three
+    swim days and a 1500 m race swam 3 x 1600 m in the build weeks and 3 x 1800 m in the deload after them, 12%
+    more than the build weeks, and 2 x 2300 m in week 0. Such a week now stops at the last long swim, at its
     share of that week's target (week 0: at the plan's first long swim), so a deload is never heavier than the
     normal week before it."""
 
     def test_a_deload_swims_less_than_the_build_week_before_it(self):
-        snap = pm.sample_snapshot(D(2026, 11, 25), [40] * 8, [4] * 8, [8000] * 8, swim_pace_s=110.0)
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40] * 8, [4] * 8, [7000] * 8, swim_pace_s=110.0)
         race = pe.monday(D(2026, 11, 25)) + dt.timedelta(days=7 * 16 + 5)
         plan = _plan(_swim(race, 1500.0, swim_days=(1, 3, 6), long_swim_day=6), snap)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])

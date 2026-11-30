@@ -373,8 +373,8 @@ byte for byte the same).
   plan's first long swim (0.40 x the start volume, at most the long-swim cap), with `volume_capped` ("week 4:
   no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is
   its longest swim), ..."); before, such a week kept its swims' sizes, so a deload swam more than the build
-  weeks around it (a fictional 8000 m swimmer with a 1500 m race: 3 x 2000 m in the deload beside build weeks
-  of 3 x 1600 m, 2 x 2600 m in week 0). A plan with no long swim at all (a sprint) keeps its swims' sizes. The load cap never cuts the long swim under the
+  weeks around it (a fictional 7000 m swimmer with a 1500 m race: 3 x 1800 m in the deload beside build weeks
+  of 3 x 1600 m, 2 x 2300 m in week 0). A plan with no long swim at all (a sprint) keeps its swims' sizes. The load cap never cuts the long swim under the
   week's other swims nor under 1500 m, in a swim plan and in the combined cap of a plan of several sports (which
   cut a reduced week's 1500 m long swim to 900 m beside 1200-1500 m swims). With few swim days (a plan of several sports, a blocked day) the
   rest is not placed, and the week ends below its target (warning `volume_capped`; its quality swims' dose caps

@@ -917,8 +917,8 @@ def last_long_m(w: pe.Week, ctx: pe.Context) -> Optional[float]:
     swim before it (the latest earlier week of ctx.all_weeks, placed already) scaled by this week's share of
     that week's target (never above 1), or None when no earlier week has a long swim (a sprint's weeks, a plan
     whose first weeks are too small for one). Verifier of final6 (F1): such a week kept its swims' uncapped
-    sizes, so a deload swam more than the build weeks around it, its swims longer than their long swims (3 x
-    2000 m beside build weeks of 3 x 1600 m)."""
+    sizes, so a deload swam more than the build weeks around it, its swims longer than their long swims (a fictional
+    swimmer: 3 x 1800 m beside build weeks of 3 x 1600 m)."""
     target = float(w.volumes[SPORT].target)
     for x in reversed(ctx.all_weeks):
         if x.start >= w.start:
@@ -1050,7 +1050,7 @@ def week0(ctx: pe.Context, v0: float) -> Optional[pe.Week]:
     easy_max: with one open swim day the whole week's metres went into one easy swim the day after today, and
     its load broke the cap (rule 12) where no cut could reach it. Rule 1 of the swims too, in a plan with long
     swims: none longer than week_cap_m of the plan's first long swim may be (long_share of the start volume, at
-    most long_cap_m; verifier of final6 F1: week 0 swam 2 x 2600 m before week 1's 1600 m long swim)."""
+    most long_cap_m; verifier of final6 F1: week 0 swam 2 x 2300 m before week 1's 1600 m long swim)."""
     today = ctx.snapshot.today
     if today.weekday() == 6 or pe.week1_start(today) == today:
         return None

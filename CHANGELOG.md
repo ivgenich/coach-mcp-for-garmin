@@ -183,8 +183,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   so every quality swim of such a week became a technique swim (`swim_quality_downgraded`), a triathlon
   block's included. A week with no long swim of its own (a deload, a taper week) stops at the last long swim,
   at its share of that week's target (at least 1500 m), and week 0 at the plan's first long swim: before, such
-  a week kept its swims' sizes, so a deload swam more than the build weeks around it (a fictional 8000 m
-  swimmer with a 1500 m race: 3 x 2000 m in the deload beside build weeks of 3 x 1600 m). A plan with no long
+  a week kept its swims' sizes, so a deload swam more than the build weeks around it (a fictional 7000 m
+  swimmer with a 1500 m race: 3 x 1800 m in the deload beside build weeks of 3 x 1600 m). A plan with no long
   swim at all (a sprint) keeps its swims' sizes. The load cap no longer cuts a long
   swim under the week's other swims or under 1500 m (the combined cap of a plan of several sports cut a reduced
   week's 1500 m long swim to 900 m). G12 (week 1: technique and easy swims of 1554 m, for 1646 m, beside the
