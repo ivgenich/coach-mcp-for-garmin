@@ -749,7 +749,12 @@ rest_days` (a list not given says the default it fell back to).
   technique swim only (a base week's): the swim planner places it on a free swim day with or without the
   layout's slot, so a slot stepped down there takes nothing away; it says in how many of its weeks the swims
   are too small for a threshold or interval set. The warnings name the weeks (their `dates` hold every week or day they count, as does every warning of the plans; before the 1.2.0 live test a warning listed only the first 5): `quality_reduced` for the swim, `brick_run_quality` for a
-  brick week's run, each saying in how many of them the other sport took its turn. Before the owner decision a
+  brick week's run, each saying in how many of them the other sport took its turn and, when a `bike_quality` of
+  2 was given, in how many the week holds both quality rides, each on a hard day of its own, naming the what-if
+  variant with one ("; 11 of them hold the 2 quality rides bike_quality gives, each on a hard day of its own (the
+  what_if variant bike_quality_1 plans one)"). Before the re-review of the owner's second live test a 70.3 with
+  `bike_quality` 2 and a Wednesday brick had no run quality and no quality swim in its build and peak weeks (its
+  deloads, with one quality ride, kept a run quality session), and nothing tied that to the count given. Before the owner decision a
   brick week kept its quality run in every week and the quality swim stepped down in all of them (a real 70.3
   and sprint had no threshold or interval swim in the whole plan); before the 1.2.0 app test it was the other way
   round (no quality run in a brick week). The rest days stay the plans' usual Monday and Friday: it was the spacing,

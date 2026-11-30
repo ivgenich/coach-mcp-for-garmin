@@ -2551,6 +2551,24 @@ class MultiLayout:
             day[s.sport] = day.get(s.sport, 0) + 1
 
 
+def _given_rides_text(layout: MultiLayout, days: Sequence[str]) -> str:
+    """The clause quality_reduced and brick_run_quality add when a bike_quality the athlete gave (2, over the
+    default) holds two quality rides in some of the weeks of `days`: each takes a hard day of its own, which the
+    run's or the swim's quality session could have had. Re-review of the owner's second live test (N1): a 70.3
+    with bike_quality 2 and a Wednesday brick had no run quality and no quality swim in its build and peak weeks,
+    and nothing tied that to the count given."""
+    i = layout.inputs
+    n_rides = int(layout.quality.get("bike", 0))
+    if "bike" not in i.quality_given or n_rides < 2:
+        return ""
+    starts = {pe.monday(dt.date.fromisoformat(d)) for d in days}
+    n = sum(1 for s in starts if int(layout.week_quality.get(s, {}).get("bike", 0)) >= n_rides)
+    if not n:
+        return ""
+    return (f"; {n} of them hold the {n_rides} quality rides bike_quality gives, each on a hard day of its own (the "
+            f"what_if variant bike_quality_{n_rides - 1} plans one)")
+
+
 def _turns_text(layout: MultiLayout, sport: str, days: Sequence[str]) -> str:
     """The clause quality_reduced and brick_run_quality add for the weeks of `days` in which `sport` stepped
     down for another sport's turn (MultiLayout.turn_order); empty when none did."""
@@ -3544,6 +3562,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
             f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days)
+            + (_given_rides_text(layout, days) if sport != "bike" else "")
             + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
                f"be a technique swim), so the swim yields first" if small else ""))})
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
@@ -3552,7 +3571,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             f"{len(bricks)} brick week(s) plan no run quality session: no week layout fit one beside the brick and "
             f"the week's other quality sessions (one hard session a day, nothing hard the day before or after the "
             f"brick, the hard-day spacing), so the brick run off the long ride stands for it"
-            + _turns_text(layout, "run", bricks))})
+            + _turns_text(layout, "run", bricks) + _given_rides_text(layout, bricks))})
     mp = MultiPlan(inputs, snap, rules, planners, layout, preset_name)
     mp.warnings, mp.assumptions = warnings, assumptions
     mp.windows, mp.grid = list(windows), list(grid)

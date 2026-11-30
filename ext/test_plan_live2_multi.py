@@ -159,6 +159,23 @@ class RideSlotTooSmallGoesBackToTheRun(unittest.TestCase):
         kept = next(x for x in warnings if x["id"] == "quality_not_kept")
         self.assertTrue(set(self.WEEKS) <= set(kept["dates"]), kept)
 
+    def test_the_quality_left_out_names_the_rides_given(self):
+        # re-review of N1: with the brick on Wednesday the build and peak weeks hold the two quality rides given
+        # and no run quality (brick_run_quality) or quality swim (quality_reduced), and nothing tied that to the
+        # bike_quality given; they now say so and name the what-if that shows one quality ride
+        plan = self._plan()
+        weeks = {w.start.isoformat(): q for w, q in ((w, plan["_check"]["multi"].layout.week_quality.get(w.start, {}))
+                                                     for w in plan["_check"]["multi"].grid)}
+        for wid, sport in (("brick_run_quality", "run"), ("quality_reduced", "swim")):
+            x = next(x for x in plan["warnings"] if x["id"] == wid and f" {sport} " in f" {x['detail']} ")
+            n = sum(1 for d in x["dates"] if weeks.get(d, {}).get("bike", 0) >= 2)
+            self.assertGreater(n, 0, wid)
+            self.assertIn(f"; {n} of them hold the 2 quality rides bike_quality gives, each on a hard day of its own "
+                          f"(the what_if variant bike_quality_1 plans one)", x["detail"])
+        variants = [v["variant"] for v in pe.build_plan(
+            dataclasses.replace(self._plan()["_check"]["multi"].inputs), self.SNAP)["what_if"]]
+        self.assertIn("bike_quality_1", variants)
+
 
 
 class RideCapKeepsALayoutThatHeld(unittest.TestCase):
