@@ -181,6 +181,13 @@
    },
    {
     "dates": [
+     "2028-01-17"
+    ],
+    "detail": "week 8: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 4389 of 4600 m (3 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
      "2028-02-04"
     ],
     "detail": "week 10: the week is too small for the smallest intervals set (its dose cap 10% of 2300 m, or the swim's 1150 m): a technique swim instead",

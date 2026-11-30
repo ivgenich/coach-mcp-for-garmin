@@ -297,7 +297,7 @@ class LongSwimIsTheWeeksLongest(unittest.TestCase):
     technique and quality swims beside it. Every other swim of a week with a long swim now stops at the long
     swim; the metres that holds back go to a free swim day when one can take a swim (the split already gives
     every free day one), else they are not placed and volume_capped says so with their numbers. Weeks without
-    a long swim (week 0, deloads here) are unchanged."""
+    a long swim (week 0, deloads) stop at the last long swim too (RuleOneHoldsWeeksWithoutALongSwim)."""
 
     SNAP = swim_snapshot(TODAY, [(2400, 2000, 2000)] * 8)
 
@@ -323,8 +323,8 @@ class LongSwimIsTheWeeksLongest(unittest.TestCase):
         self.assertEqual(text, "week 1: no swim is longer than 1600 m (the week's long swim is its longest swim), so "
                                "the week ends at 4800 of 6400 m (3 swims); the other 1600 m are not placed: no free "
                                "swim day for another easy swim")
-        # week 0 has no long swim: its easy swims keep their size
-        self.assertEqual([s["m"] for s in plan["weeks"][0]["sessions"]], [2100, 2100])
+        # week 0 has no long swim: its easy swims stop at the plan's first long swim (verifier of final6 F1)
+        self.assertEqual([s["m"] for s in plan["weeks"][0]["sessions"]], [1600, 1600])
 
     def test_a_free_swim_day_takes_the_metres_it_can(self):
         # a fourth swim day: the split gives it a swim, so the week reaches its target under the long swim's size
@@ -380,6 +380,47 @@ class RuleOneKeepsTheQualitySwims(unittest.TestCase):
             roles = sorted(s["role"] for s in w["sessions"] if s.get("sport") == "swim")
             self.assertEqual(roles, ["intervals", "long", "threshold"], w["week"])
 
+
+class RuleOneHoldsWeeksWithoutALongSwim(unittest.TestCase):
+    """Verifier of final6 (F1): rule 1 capped every swim of a week with a long swim at that long swim, but a week
+    with none (week 0, a deload) kept its swims' uncapped sizes. A fictional swimmer of 8000 m a week with three
+    swim days and a 1500 m race swam 3 x 1600 m in the build weeks and 3 x 2000 m in the deload after them, 25%
+    more than the build weeks, and 2 x 2600 m in week 0. Such a week now stops at the last long swim, at its
+    share of that week's target (week 0: at the plan's first long swim), so a deload is never heavier than the
+    normal week before it."""
+
+    def test_a_deload_swims_less_than_the_build_week_before_it(self):
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40] * 8, [4] * 8, [8000] * 8, swim_pace_s=110.0)
+        race = pe.monday(D(2026, 11, 25)) + dt.timedelta(days=7 * 16 + 5)
+        plan = _plan(_swim(race, 1500.0, swim_days=(1, 3, 6), long_swim_day=6), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = plan["weeks"]
+        deloads = 0
+        last_long = None
+        for before, w in zip(weeks, weeks[1:]):
+            swims = [s["m"] for s in w["sessions"] if s.get("sport") == "swim" and s["role"] not in ("race", "b_race")]
+            if before["sports"]["swim"]["long"]:
+                last_long = before["sports"]["swim"]["long"]
+            if w["kind"] == "deload" and before["kind"] == "normal":
+                deloads += 1
+                self.assertLessEqual(w["sports"]["swim"]["planned"], before["sports"]["swim"]["planned"], w["week"])
+                self.assertLessEqual(max(swims), last_long, w["week"])
+        self.assertGreaterEqual(deloads, 2)
+        week0, week1 = weeks[0], weeks[1]
+        self.assertEqual(week0["kind"], "week0")
+        self.assertLessEqual(max(s["m"] for s in week0["sessions"]), week1["sports"]["swim"]["long"])
+        self.assertLessEqual(week0["sports"]["swim"]["planned"], week1["sports"]["swim"]["planned"])
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                    and x["dates"] == [weeks[4]["start"]])
+        self.assertIn("(the week has no long swim: the last one, at this week's share of its week, is its longest "
+                      "swim)", text)
+
+    def test_a_plan_with_no_long_swims_keeps_its_sizes(self):
+        # a sprint (750 m): no long swim in any week, so week 0 and the deloads keep their swims' sizes
+        plan = _plan(_swim(D(2028, 3, 5), 750.0, swim_days=(1, 3, 6)), swim_snapshot(TODAY, [(2400, 2000, 2000)] * 8))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertFalse(any(w["sports"]["swim"]["long"] for w in plan["weeks"]))
+        self.assertFalse(any("the week has no long swim" in x["detail"] for x in plan["warnings"]))
 
 def _plan_ctx(inputs):
     snap = swim_snapshot(TODAY, G11_WEEKS)

@@ -99,7 +99,7 @@
     ]
    }
   ],
-  "content_hash": "336949ec4280958a86989175040dea288f1a65bc18ea4a224d384506d0dc9791",
+  "content_hash": "ca361a9a370436d53049d106824da6ebb8c6ece4a796048013cdd08b2fc61357",
   "feasibility": {
    "checks": [
     {
@@ -429,6 +429,13 @@
    },
    {
     "dates": [
+     "2028-02-14"
+    ],
+    "detail": "week 12: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 3000 of 3100 m (2 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
      "2028-02-21"
     ],
     "detail": "week 13: no swim is longer than 1800 m (the week's long swim is its longest swim), so the week ends at 3600 of 4000 m (2 swims); the other 400 m are not placed: under the shortest swim (1200 m)",
@@ -439,6 +446,27 @@
      "2028-02-28"
     ],
     "detail": "week 14: no swim is longer than 1800 m (the week's long swim is its longest swim), so the week ends at 3600 of 4100 m (2 swims); the other 500 m are not placed: under the shortest swim (1200 m)",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-03-13"
+    ],
+    "detail": "week 16: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 3000 of 3200 m (2 swims); the other 200 m are not placed: under the shortest swim (1200 m)",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-04-24"
+    ],
+    "detail": "week 22: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 3000 of 3100 m (2 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
+    "id": "volume_capped"
+   },
+   {
+    "dates": [
+     "2028-05-22"
+    ],
+    "detail": "week 26: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 3000 of 3200 m (2 swims); the other 200 m are not placed: under the shortest swim (1200 m)",
     "id": "volume_capped"
    },
    {
@@ -5559,9 +5587,9 @@
       "date": "2028-03-14",
       "hard_or_long": false,
       "key": "20280314-swim",
-      "km": 1.6,
-      "m": 1600,
-      "minutes": 38,
+      "km": 1.5,
+      "m": 1500,
+      "minutes": 35,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -5573,7 +5601,7 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 300,
         "type": "warmup"
        },
        {
@@ -5587,7 +5615,7 @@
           "type": "rest"
          }
         ],
-        "times": 6,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -5595,7 +5623,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 6 x (200 m easy, 15 s rest), 200 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "tue"
      },
      {
@@ -5675,9 +5703,9 @@
       "date": "2028-03-16",
       "hard_or_long": false,
       "key": "20280316-swim",
-      "km": 1.6,
-      "m": 1600,
-      "minutes": 38,
+      "km": 1.5,
+      "m": 1500,
+      "minutes": 35,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -5689,7 +5717,7 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 300,
         "type": "warmup"
        },
        {
@@ -5703,7 +5731,7 @@
           "type": "rest"
          }
         ],
-        "times": 6,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -5711,7 +5739,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 6 x (200 m easy, 15 s rest), 200 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "thu"
      },
      {
@@ -5792,7 +5820,7 @@
      },
      "swim": {
       "long": null,
-      "planned": 3200,
+      "planned": 3000,
       "target": 3200,
       "unit": "m"
      }
@@ -9124,9 +9152,9 @@
       "date": "2028-05-23",
       "hard_or_long": false,
       "key": "20280523-swim",
-      "km": 1.6,
-      "m": 1600,
-      "minutes": 38,
+      "km": 1.5,
+      "m": 1500,
+      "minutes": 35,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -9138,7 +9166,7 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 300,
         "type": "warmup"
        },
        {
@@ -9152,7 +9180,7 @@
           "type": "rest"
          }
         ],
-        "times": 6,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -9160,7 +9188,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 6 x (200 m easy, 15 s rest), 200 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "tue"
      },
      {
@@ -9226,9 +9254,9 @@
       "date": "2028-05-25",
       "hard_or_long": false,
       "key": "20280525-swim",
-      "km": 1.6,
-      "m": 1600,
-      "minutes": 38,
+      "km": 1.5,
+      "m": 1500,
+      "minutes": 35,
       "pace": null,
       "pace_100m": null,
       "pool": {
@@ -9240,7 +9268,7 @@
       "sport": "swim",
       "steps": [
        {
-        "distance_m": 200,
+        "distance_m": 300,
         "type": "warmup"
        },
        {
@@ -9254,7 +9282,7 @@
           "type": "rest"
          }
         ],
-        "times": 6,
+        "times": 5,
         "type": "repeat"
        },
        {
@@ -9262,7 +9290,7 @@
         "type": "cooldown"
        }
       ],
-      "structure": "200 m warm-up, 6 x (200 m easy, 15 s rest), 200 m cool-down",
+      "structure": "300 m warm-up, 5 x (200 m easy, 15 s rest), 200 m cool-down",
       "weekday": "thu"
      },
      {
@@ -9343,7 +9371,7 @@
      },
      "swim": {
       "long": null,
-      "planned": 3200,
+      "planned": 3000,
       "target": 3200,
       "unit": "m"
      }

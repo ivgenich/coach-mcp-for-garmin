@@ -794,8 +794,12 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     # swim holds back (`withheld`) counts as placed for the chain, as a blocked day's share does: the long swim's
     # step limits the other swims, not the weeks after (else a week of two swim days shrank every week after it).
     wide = easy_cap_m(ctx, longest)
+    # rule 1 in a week with no long swim (a deload, a taper week, a week whose long swim found no day; not the race
+    # week's openers): the last long swim, at this week's share of that week's target
+    last = None if long_day is not None or done_long is not None or race_week else last_long_m(w, ctx)
     top = (week_cap_m(ctx, long_m, longest) if long_day is not None
-           else week_cap_m(ctx, done_long, longest) if done_long is not None else wide)
+           else week_cap_m(ctx, done_long, longest) if done_long is not None
+           else week_cap_m(ctx, last, longest) if last is not None else wide)
     dose_of = float(sw.target)
     capped = each > top + EPS
     withheld = 0.0
@@ -860,12 +864,13 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     w.sessions.sort(key=lambda s: (s.date, s.key))
     got = math.fsum(float(s.distance) for s in w.sessions if s.counts and s.sport == SPORT) + lost
     n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
-    held_by_long = long_day is not None or done_long is not None
+    held_by_long = long_day is not None or done_long is not None or last is not None
     # short of the target beyond the rounding, or (rule 1) metres the week's long swim holds back that no free
     # swim day took, a 100 m step or more: said with their numbers even within the rounding slack
     if capped and (got < float(sw.target) - 100.0 * max(1, n_got) or (held_by_long and spill >= 100.0 - EPS)):
-        why = ("the week's long swim is its longest swim" if held_by_long else
-               "the long-swim cap or the longest recent swim")
+        why = ("the week's long swim is its longest swim" if long_day is not None or done_long is not None else
+               "the week has no long swim: the last one, at this week's share of its week, is its longest swim"
+               if last is not None else "the long-swim cap or the longest recent swim")
         rest_why = ""
         if held_by_long and spill > EPS:   # rule 1: the metres no free swim day took, with their numbers
             rest_why = (f"; the other {int(round(spill))} m are not placed: " +
@@ -891,6 +896,25 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if w.kind == "normal" and got - lost < float(sw.target) - 100.0 * max(1, n_got):
         _say_short_week(w, ctx, lost, slack, len(days), len(plan), got - lost)
     return got + withheld + sw.credit, n_got, placed_long
+
+
+def last_long_m(w: pe.Week, ctx: pe.Context) -> Optional[float]:
+    """Rule 1 of the swims in a week with no long swim of its own: the long swim its swims stop at, the last long
+    swim before it (the latest earlier week of ctx.all_weeks, placed already) scaled by this week's share of
+    that week's target (never above 1), or None when no earlier week has a long swim (a sprint's weeks, a plan
+    whose first weeks are too small for one). Verifier of final6 (F1): such a week kept its swims' uncapped
+    sizes, so a deload swam more than the build weeks around it, its swims longer than their long swims (3 x
+    2000 m beside build weeks of 3 x 1600 m)."""
+    target = float(w.volumes[SPORT].target)
+    for x in reversed(ctx.all_weeks):
+        if x.start >= w.start:
+            continue
+        longs = [float(s.distance) for s in x.sessions if s.sport == SPORT and s.role == "long" and s.counts]
+        if longs:
+            own = x.volumes.get(SPORT)
+            ref = float(own.target) if own is not None else 0.0
+            return max(longs) * (min(1.0, target / ref) if ref > 0.0 else 1.0)
+    return None
 
 
 def window_shares(plan: Mapping[dt.date, str], ctx: pe.Context) -> Dict[dt.date, float]:
@@ -1010,7 +1034,9 @@ def week0(ctx: pe.Context, v0: float) -> Optional[pe.Week]:
     each the start volume's share of one swim day (at least session_min_m), and never longer than a week's long
     swim (long_share of the start volume, at least session_min_m), as the run's week 0 keeps its easy runs under
     easy_max: with one open swim day the whole week's metres went into one easy swim the day after today, and
-    its load broke the cap (rule 12) where no cut could reach it."""
+    its load broke the cap (rule 12) where no cut could reach it. Rule 1 of the swims too, in a plan with long
+    swims: none longer than week_cap_m of the plan's first long swim may be (long_share of the start volume, at
+    most long_cap_m; verifier of final6 F1: week 0 swam 2 x 2600 m before week 1's 1600 m long swim)."""
     today = ctx.snapshot.today
     if today.weekday() == 6 or pe.week1_start(today) == today:
         return None
@@ -1020,6 +1046,8 @@ def week0(ctx: pe.Context, v0: float) -> Optional[pe.Week]:
     sr = swim_rules(ctx.rules)
     per = v0 / max(1, len(set(ctx.inputs.swim_days) - set(ctx.inputs.rest_days)))
     per = min(per, max(float(sr["long_share"]) * v0, float(sr["session_min_m"])))
+    if long_cap_m(ctx) >= float(sr["long_min_m"]):   # rule 1: none longer than the plan's first long swim may be
+        per = min(per, week_cap_m(ctx, min(float(sr["long_share"]) * v0, long_cap_m(ctx))))
     if days and per >= float(sr["session_min_m"]):
         w.sessions = [s for s in (build_session(d, "easy", per, ctx) for d in days) if s is not None]
     w.volumes[SPORT].target = math.fsum(float(s.distance) for s in w.sessions)

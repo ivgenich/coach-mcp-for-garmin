@@ -355,8 +355,14 @@ byte for byte the same).
   are shares of the week's metres before the hold, never so large that the week's quality work at its caps
   leaves under 70% of what it swims easy (as shares of the held metres alone, a week of two swims of at most a
   1600 m long swim, 3200 m, had room for neither 6 x 100 threshold nor 8 x 50 intervals, and every quality swim
-  of such a week became a technique swim). Weeks with no long swim (week 0,
-  most deloads, a sprint's weeks) keep their swims' sizes. The load cap never cuts the long swim under the
+  of such a week became a technique swim). A week with no long swim of its own (a
+  deload, a taper week, a week whose long swim found no day; not the race week's openers) stops at the last long
+  swim, at the week's share of that week's target (never above it, never under 1500 m), and week 0 at the
+  plan's first long swim (0.40 x the start volume, at most the long-swim cap), with `volume_capped` ("week 4:
+  no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is
+  its longest swim), ..."); before, such a week kept its swims' sizes, so a deload swam more than the build
+  weeks around it (a fictional 8000 m swimmer with a 1500 m race: 3 x 2000 m in the deload beside build weeks
+  of 3 x 1600 m, 2 x 2600 m in week 0). A plan with no long swim at all (a sprint) keeps its swims' sizes. The load cap never cuts the long swim under the
   week's other swims nor under 1500 m, in a swim plan and in the combined cap of a plan of several sports (which
   cut a reduced week's 1500 m long swim to 900 m beside 1200-1500 m swims). With few swim days (a plan of several sports, a blocked day) the
   rest is not placed, and the week ends below its target (warning `volume_capped`; its quality swims' dose caps
@@ -414,7 +420,8 @@ byte for byte the same).
   (`race_pace_100yd`) beside `pace_100m`; the m/s targets Garmin takes are the same. Before the owner's second
   live test a yard pool's sets read "10 x (100 yd threshold at .../100 m)". The rest of this week (week 0) has easy swims only, on its open swim days: each the
   start volume shared over the open swim days of a week, but never longer than a week's long swim (0.40 x the
-  start volume, at least 1200 m), as week 0's easy runs stay under the easy run's limits; with one open swim day
+  start volume, at least 1200 m, and in a plan with long swims at most the long-swim cap, rule 1), as week 0's
+  easy runs stay under the easy run's limits; with one open swim day
   the whole week's metres used to go into one easy swim the day after today, and its load broke the cap.
 - **Race week.** The race week's swims are short openers on the days nearest the race: they go on its open swim
   days latest first (its interval set too, at least 2 days before the race), each at least 800 m (an easy swim of

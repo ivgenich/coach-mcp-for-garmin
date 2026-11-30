@@ -174,14 +174,20 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   what it swims easy: as shares of the held metres alone, a week of two swims of at most a 1600 m long swim
   (3200 m) had room for neither the smallest threshold set (6 x 100) nor the smallest interval set (8 x 50),
   so every quality swim of such a week became a technique swim (`swim_quality_downgraded`), a triathlon
-  block's included. Weeks without a long swim keep their swims. The load cap no longer cuts a long
+  block's included. A week with no long swim of its own (a deload, a taper week) stops at the last long swim,
+  at its share of that week's target (at least 1500 m), and week 0 at the plan's first long swim: before, such
+  a week kept its swims' sizes, so a deload swam more than the build weeks around it (a fictional 8000 m
+  swimmer with a 1500 m race: 3 x 2000 m in the deload beside build weeks of 3 x 1600 m). A plan with no long
+  swim at all (a sprint) keeps its swims' sizes. The load cap no longer cuts a long
   swim under the week's other swims or under 1500 m (the combined cap of a plan of several sports cut a reduced
   week's 1500 m long swim to 900 m). G12 (week 1: technique and easy swims of 1554 m, for 1646 m, beside the
   1600 m long swim; `volume_capped` with 200 m not placed), G15 (weeks 8 and 12: the technique swim 2100 m, for
   2200 and 2300 m, with `volume_capped`) and G16 (`volume_capped` names the metres not placed in weeks 10, 11,
   13 and 14, and now warns in weeks 5, 6, 7 and 9, where 100-200 m were left within the rounding slack; the
   threshold swims of weeks 11 and 14 are 7 x 100, for 6 x 100, as their dose cap is a share of the metres
-  before the hold) change.
+  before the hold; deload week 16 and taper week 26 swim 2 x 1500 m, for 2 x 1600 m, and weeks 12, 16, 22 and
+  26 say `volume_capped` with the 100-200 m not placed) change; G12 says `volume_capped` in deload week 8
+  (100 m not placed; its swims do not change).
 
 ### Fixed
 
