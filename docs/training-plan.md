@@ -447,7 +447,12 @@ plan kept is undone and refused with that rule.
   `race_day`, `race_session` (the edit names the A race or a B race, by its key or its day: "the A race and the B
   races cannot be edited"), `past_day`, `not_a_ride_day` or `not_a_swim_day` (a rest day, a blocked date, a B race
   day, the race day or a day with a fixed session of the sport), `move_within_week`,
-  `one_session_per_sport_per_day`, and any invariant the edit would newly break.
+  `one_session_per_sport_per_day` (the day already holds one of the plan's sessions of the sport: `swap` exchanges
+  two days' sessions), `max_sessions_per_day` (the calendar holds two sessions that day), and any invariant the
+  edit would newly break. In a plan of several sports a day that holds another sport's session is refused by the
+  plan-wide rule it breaks (`one_hard_per_day`, `max_sessions_per_day`, `no_adjacent_hard`), never as
+  `not_a_ride_day` or `not_a_swim_day` (before the 1.2.0 live test a long swim moved to a swim day with a
+  threshold run said `not_a_swim_day`).
 - **As built.** The rules that compare a week with the weeks before it (`growth_cap`, `no_makeup`,
   `deload_depth`, `deload_cadence`, `a_taper`, `long_cap`, `long_step`, `easy_share`, `peak_ceiling`,
   `peak_long_timing`, `b_windows` and `acwr_cap`) count a session a reduce-only edit changed or dropped as it was

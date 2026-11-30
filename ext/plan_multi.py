@@ -1442,12 +1442,18 @@ def bike_ops(bp: BikePlan) -> pso.SportOps:
             return ("move_within_week", day.isoformat(), f"{w.start.isoformat()}..{w.end.isoformat()}")
         if day <= bp.today:
             return ("past_day", day.isoformat(), bp.today.isoformat())
-        if not bp.rideable(day):
+        i = bp.inputs
+        # live test B10: the ride's own day rules only; the other sports' sessions that day (a plan of several
+        # sports) are the plan-wide rules', which name them (one_hard_per_day, max_sessions_per_day)
+        if (day.weekday() not in ride_days(i) or day in i.blocked_dates or bp.ctx.b_race_on(day) is not None
+                or any(f.sport == pb.SPORT and not f.own for f in bp.ctx.fixed.get(day, ()))
+                or not (bp.ctx.opens_after or bp.today) < day < i.race_date):
             return ("not_a_ride_day", day.isoformat(),
                     "a ride day that is not a rest day, a blocked date, a race day or a day with a fixed ride")
         if any(x is not s and all(x is not y for y in ignore) and x.date == day and pso.mine(x, ops)
                for x in w.sessions):
-            return ("one_session_per_sport_per_day", day.isoformat(), "one ride a day")
+            return ("one_session_per_sport_per_day", day.isoformat(),
+                    "one ride a day (swap {date, date_b} exchanges two days' rides)")
         return None
 
     def reenforce(weeks: List[pe.Week]) -> None:

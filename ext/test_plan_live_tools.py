@@ -117,5 +117,26 @@ class WarningsNameEveryDate(unittest.TestCase):
         self.assertGreater(held["days"], 5)
 
 
+class SportMovesNameTheirRule(unittest.TestCase):
+    """A triathlon (G16), week 3: Tue 14 Dec long swim and easy ride, Wed 15 strides run and sweet-spot ride, Thu 16
+    easy run and easy swim, Sat 18 long ride and technique swim, Sun 19 long run; swim days Tue, Thu, Sat, Sun."""
+
+    def refused(self, *overrides):
+        plan = _with(MULTI["G16"], *overrides)
+        return [(r["rule"], r["value"]) for r in plan["overrides"]["refused"]]
+
+    def test_a_swim_day_holding_the_plans_own_swim_is_one_swim_a_day(self):
+        self.assertEqual(self.refused(pe.Override(kind="move", key="20271214-swim", date=D(2027, 12, 16))),
+                         [("one_session_per_sport_per_day", "2027-12-16")])
+
+    def test_a_ride_day_with_two_sessions_says_so(self):
+        self.assertEqual(self.refused(pe.Override(kind="move", key="20271215-bike", date=D(2027, 12, 16))),
+                         [("max_sessions_per_day", "2027-12-16: 3 sessions")])
+
+    def test_a_day_that_is_no_swim_day_stays_not_a_swim_day(self):
+        self.assertEqual(self.refused(pe.Override(kind="move", key="20271214-swim", date=D(2027, 12, 15))),
+                         [("not_a_swim_day", "2027-12-15")])
+
+
 if __name__ == "__main__":
     unittest.main()

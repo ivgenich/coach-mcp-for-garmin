@@ -522,6 +522,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     `long_dropped`, `long_day_moved`, `long_run_before_ride`, `brick_run_quality`, `acwr_high` "on N days", the
     load cap's `acwr_floor` and `long_run_acwr_cut`): every warning now lists every week or day it counts. G5
     (its `acwr_floor` text named 7 days, its dates 5), G13, G14, G15 and G16 change only in those dates.
+  - A 70.3's long swim moved to Thursday, a default swim day holding the plan's easy swim and a threshold run,
+    was refused as `not_a_swim_day` ("a swim day that is not a rest day, a blocked date, ..."): the swim's day
+    check folded in the other sports' sessions and the layout's free days. A ride or swim move now says
+    `not_a_ride_day` or `not_a_swim_day` only for the sport's own day rules; a day with the plan's own swim (ride)
+    is `one_session_per_sport_per_day` (with a hint to `swap`), and another sport's session that day is refused by
+    the plan-wide rule it breaks (`one_hard_per_day`, `max_sessions_per_day`). No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

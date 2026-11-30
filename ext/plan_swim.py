@@ -501,6 +501,23 @@ def swimmable(ctx: pe.Context, day: dt.date) -> bool:
     return open_day(ctx, day) and day not in ctx.inputs.blocked_dates
 
 
+def swim_day_refusal(ctx: pe.Context, day: dt.date) -> Optional[Tuple[str, Any, Any]]:
+    """Why an override may not put a swim on `day` by the swim's own day rules, or None (the edits'
+    plan_sport_overrides day check). Live test B10: open_day also folds in the other sports' sessions of a plan of
+    several sports (fixed own sessions and the layout's free days), and a move refused for those read as
+    not_a_swim_day on a swim day; they are left to the plan-wide rules (one_hard_per_day, max_sessions_per_day),
+    which name them. The calendar's own sessions still count: at most two sessions a day."""
+    i = ctx.inputs
+    if (day.weekday() not in i.swim_days or day.weekday() in i.rest_days or day in i.blocked_dates
+            or _fixed_swim(ctx, day) or day == i.race_date or ctx.b_race_on(day) is not None
+            or not (ctx.opens_after or ctx.snapshot.today) < day < i.race_date):
+        return ("not_a_swim_day", day.isoformat(),
+                "a swim day that is not a rest day, a blocked date, a race day or a day with a fixed swim")
+    if sum(1 for f in ctx.fixed.get(day, ()) if not f.own) >= 2:
+        return ("max_sessions_per_day", day.isoformat(), "at most two sessions a day: the calendar holds two")
+    return None
+
+
 def fixed_hard_swim(ctx: pe.Context, day: dt.date) -> bool:
     return any(f.sport == SPORT and (f.hard or f.long) for f in ctx.fixed.get(day, ()))
 
@@ -1876,12 +1893,13 @@ def swim_ops(ctx: pe.Context, start: _Start) -> pso.SportOps:
             return ("move_within_week", day.isoformat(), f"{w.start.isoformat()}..{w.end.isoformat()}")
         if day <= ctx.snapshot.today:
             return ("past_day", day.isoformat(), ctx.snapshot.today.isoformat())
-        if not swimmable(ctx, day):
-            return ("not_a_swim_day", day.isoformat(),
-                    "a swim day that is not a rest day, a blocked date, a race day or a day with a fixed swim")
+        why = swim_day_refusal(ctx, day)
+        if why is not None:
+            return why
         if any(x is not s and all(x is not y for y in ignore) and x.date == day and pso.mine(x, ops)
                for x in w.sessions):
-            return ("one_session_per_sport_per_day", day.isoformat(), "one swim a day")
+            return ("one_session_per_sport_per_day", day.isoformat(),
+                    "one swim a day (swap {date, date_b} exchanges two days' swims)")
         return None
 
     def problems(weeks: List[pe.Week]) -> List[Dict[str, Any]]:
