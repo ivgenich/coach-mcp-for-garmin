@@ -886,6 +886,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   pip checks), not only by the commit in its URL: it was the one unhashed download of the build, and the code
   with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the
   same checked bytes. If GitHub ever serves other bytes for that archive, the build stops instead.
+- Repository: Claude Code's folder `.claude/` was ignored nowhere. Its agent worktrees are whole copies
+  of the repository (about 1.5 GB on a maintainer's machine) and `settings.local.json` is one person's
+  settings, so all of it could be committed, sent to the Docker build context and uploaded by `railway up`.
+  `.gitignore` now leaves out `.claude/settings.local.json` and `.claude/worktrees/` (a shared
+  `.claude/settings.json` or `.claude/agents/` stays committable), and `.dockerignore` and `.railwayignore`
+  the whole folder.
 
 - Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
   25 s on the server's event loop and stalled every other request meanwhile: the health check, the

@@ -42,6 +42,7 @@ EXT_README = os.path.join(HERE, "README.md")
 COMPOSE = os.path.join(ROOT, "compose.yaml")
 DOCKERIGNORE = os.path.join(ROOT, ".dockerignore")
 GITIGNORE = os.path.join(ROOT, ".gitignore")
+RAILWAYIGNORE = os.path.join(ROOT, ".railwayignore")
 DOCS_DIR = os.path.join(ROOT, "docs")
 SECURITY_MD = os.path.join(ROOT, "SECURITY.md")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
@@ -1694,6 +1695,10 @@ class ComposeFile(unittest.TestCase):
         self.assertNotIn("--loglevel", text)
 
 
+# Claude Code's local files: one person's settings and the agent worktrees (whole copies of the repository).
+CLAUDE_LOCAL = (".claude/settings.local.json", ".claude/worktrees/agent-x/ext/launch.py")
+
+
 def ignore_lines(path):
     return [line.strip() for line in read(path).splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
@@ -1747,12 +1752,53 @@ class IgnoreFiles(unittest.TestCase):
         for shipped in ("ext/key_mode.py", "ext/version.py"):
             with self.subTest(shipped=shipped):
                 self.assertFalse(dockerignore_hides(lines, shipped))
+        # Claude Code's folder: the agent worktrees are whole copies of the repository (about 1.5 GB on a
+        # maintainer's machine), and settings.local.json is one person's.
+        for hidden in CLAUDE_LOCAL:
+            with self.subTest(hidden=hidden):
+                self.assertTrue(dockerignore_hides(lines, hidden))
 
     def test_gitignore(self):
         lines = ignore_lines(GITIGNORE)
-        for needed in ("tunnel.env", "*garmin_tokens.base64*", "garmin-key/"):
+        for needed in ("tunnel.env", "*garmin_tokens.base64*", "garmin-key/", ".claude/settings.local.json",
+                       ".claude/worktrees/"):
             with self.subTest(needed=needed):
                 self.assertIn(needed, lines)
+        # Not the whole folder: a shared .claude/settings.json or .claude/agents/ stays committable.
+        for whole in (".claude", ".claude/", "/.claude", "/.claude/", ".claude/*", ".claude/**"):
+            with self.subTest(whole=whole):
+                self.assertNotIn(whole, lines)
+
+    def test_railwayignore(self):
+        """`railway up` leaves Claude Code's folder out of the upload (gitignore syntax, any depth)."""
+        lines = ignore_lines(RAILWAYIGNORE)
+        self.assertIn(".claude/", lines)
+        for hidden in CLAUDE_LOCAL:
+            with self.subTest(hidden=hidden):
+                self.assertTrue(dockerignore_hides(lines, hidden))
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_gitignore_as_git_reads_it(self):
+        """git itself, in a throwaway repository holding only this .gitignore (no global excludes file,
+        no system or user config): the local files are ignored, the shared ones are not."""
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(GITIGNORE, os.path.join(tmp, ".gitignore"))
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
+                   "GIT_CONFIG_GLOBAL": os.devnull}
+            subprocess.run(["git", "init", "-q", tmp], env=env, check=True, capture_output=True, timeout=60)
+
+            def ignored(path):
+                proc = subprocess.run(["git", "-C", tmp, "-c", "core.excludesFile=" + os.devnull, "check-ignore",
+                                       "--no-index", "-q", path], env=env, capture_output=True, timeout=60)
+                self.assertIn(proc.returncode, (0, 1), proc.stderr)
+                return proc.returncode == 0
+
+            for path in CLAUDE_LOCAL + ("CLAUDE.local.md",):
+                with self.subTest(ignored=path):
+                    self.assertTrue(ignored(path))
+            for path in (".claude/settings.json", ".claude/agents/reviewer.md", ".claude/commands/x.md"):
+                with self.subTest(kept=path):
+                    self.assertFalse(ignored(path))
 
 
 if __name__ == "__main__":

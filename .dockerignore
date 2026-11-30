@@ -9,6 +9,8 @@ recipes/
 evals/
 dashboards/
 .ruff_cache/
+# Claude Code's folder: settings and agent worktrees (whole copies of the repository).
+.claude/
 # Hypothesis's example cache from local test runs.
 **/.hypothesis/
 README.md

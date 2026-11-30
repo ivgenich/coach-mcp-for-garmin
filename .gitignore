@@ -27,6 +27,11 @@ evals/runs/
 # Local notes
 *.local.md
 
+# Claude Code: each person's own settings and the agent worktrees (a whole copy of the
+# repository each). A shared .claude/settings.json or .claude/agents/ stays committable.
+.claude/settings.local.json
+.claude/worktrees/
+
 # OS noise
 .DS_Store
 # scripts/setup.sh --backup: copies of the coach-data volume (the Garmin login and sign-ins)
