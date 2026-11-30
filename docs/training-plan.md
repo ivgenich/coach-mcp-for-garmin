@@ -401,10 +401,10 @@ byte for byte the same).
   fuzz set of 4000 synthetic plans swim metres are 13% lower in all, a strong swimmer's week of two swim days
   ends at about a fifth of its target (3109 of 17200 m), and 116 of 2494 plans with swims lose more than half of
   their metres (the worst 71%). A plan with no swim race (a run or bike race with `plan_sports` holding `swim`)
-  sizes its swims for a 1500 m race (`MULTI_RULES` `support_swim_m`), so its long swim is at most 1650 m (1600 m
-  in whole 100 m), every other swim is held there too, and a week swims at most its swim days x 1600 m while its
-  target keeps growing (a 10K with swims on three days plans 3 x 1600 m a week, and `volume_capped` names the
-  metres not placed). The weeks after still grow from the week's target (what the long swim holds back counts as placed for them), and the quality swims' dose caps
+  sizes its weekly ceiling for a 1500 m race (`MULTI_RULES` `support_swim_m`) and takes its long-swim cap from
+  the athlete's history (L2): 1.1 x the longest swim of the last 8 weeks, at most 4200 m and `max_long_swim_m`,
+  never under the 1500 m long-swim minimum. Every other swim is held at that cap too, so a week swims at most its
+  swim days x the cap while its target keeps growing (`volume_capped` names the metres not placed). The weeks after still grow from the week's target (what the long swim holds back counts as placed for them), and the quality swims' dose caps
   are shares of the week's metres before the hold, never so large that the week's quality work at its caps
   leaves under 70% of what it swims easy (as shares of the held metres alone, a week of two swims of at most a
   1600 m long swim, 3200 m, had room for neither 6 x 100 threshold nor 8 x 50 intervals, and every quality swim
@@ -645,8 +645,12 @@ by the coordinator in `ext/plan_multi.py` (`build_combined`; the rules in `MULTI
 `plan_sports` without the race's own sport is refused; a sport left out of `plan_sports` is not planned, and its
 sessions on the Garmin calendar stay fixed sessions the plan works around. A supporting sport (planned, but not
 the race's) is sized for a race of its own (`MULTI_RULES`): a 10K for the runs, 60 km for the rides and 1500 m for
-the swims, so a supporting swim's long swim is at most 1650 m (1600 m in whole 100 m) and, by rule 1 of the
-swims, so is every other swim of its weeks: a strong swimmer's weeks are held at their swim days x 1600 m. A plan of one sport never goes
+the swims (its weekly ceiling: at most 4.0 x 1500 m). A supporting swim's long swim is capped from the athlete's
+history instead (L2, best practice: a run or bike race gives the swims no race to size them for): 1.1 x the
+longest swim of the last 8 weeks, at most 4200 m and `max_long_swim_m`, and never under the 1500 m long-swim
+minimum (a swimmer whose longest recent swim is 1800 m gets long swims of up to 1980 m, 1900 m in whole 100 m;
+one with no long swim recently 1500 m). By rule 1 of the swims every other swim of its weeks is held at that cap
+too. `long_held` names the cap with its terms. A plan of one sport never goes
 through the coordinator: G1-G12 are byte for byte the same.
 
 **Inputs.** A triathlon takes `tri_preset` (`sprint`, `olympic`, `70.3`, `full`) or `legs` (`swim,bike,run` in km,

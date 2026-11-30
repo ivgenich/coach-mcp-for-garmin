@@ -3661,8 +3661,10 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     if "swim" in inputs.sports:
         sub = sub_inputs(inputs, "swim", quality)
         sr = plan_swim.swim_rules(rules)
-        if min(float(sub.race_m) * float(sr["long_of_race"]), float(sr["long_max_m"]),
-               float(sub.max_long_swim_m)) < float(sr["long_min_m"]):
+        # L2: a supporting swim's cap is never under long_min_m (support_long_cap_m); a leg or swim race's is
+        if (inputs.sport in ("swim", "tri")
+                and min(float(sub.race_m) * float(sr["long_of_race"]), float(sr["long_max_m"]),
+                        float(sub.max_long_swim_m)) < float(sr["long_min_m"])):
             no_long.append("swim")
     hard_counts: Dict[str, Dict[dt.date, int]] = {}
     if len(inputs.sports) > 1 or inputs.sport == "tri":   # 5.1: the slots each sport's own kinds fill

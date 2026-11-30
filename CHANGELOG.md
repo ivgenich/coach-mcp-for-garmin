@@ -202,6 +202,11 @@ with a long run on the calendar has no long run of the plan and smaller easy run
 
 ### Fixed
 
+- A run or bike race's swims (`plan_sports` with `swim`) capped their long swim at 1650 m, 1.1 x a fixed 1500 m
+  "race", so a swimmer whose recent swims were 2000 m long was planned 1600 m long swims. Decision L2 (best
+  practice): a supporting swim's long-swim cap is 1.1 x the longest swim of the last 8 weeks, at most 4200 m and
+  `max_long_swim_m`, never under the 1500 m long-swim minimum; `long_held` names it. The weekly ceiling still
+  uses the 1500 m.
 - `long_said` took any `acwr_cut` dated in a week as the reason any sport's long session was missing there: a
   ride's cut excused a missing long run, and the other way round. An `acwr_cut` now counts only when it names
   that sport's long session ("bike long ...", "long run ...").

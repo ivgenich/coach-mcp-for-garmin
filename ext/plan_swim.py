@@ -10,8 +10,8 @@ rules in words. SWIM_RULES holds every number.
   starts at start_v0_m and grows by new_step_m a week (warning sport_new). Peak ceiling: the larger of 1.3 x the
   biggest week of the last 8 and the start + 6 km, at most 4 x the race distance (never under the start).
 - The long swim (one continuous swim): in a normal week at most the larger of 0.40 x the week and the longest
-  swim of the last 8 weeks, the last normal week's long swim + 400 m, the race distance x 1.1 and 4200 m (and
-  max_long_swim_m); none under 1500 m. Reduced weeks scale the peak long swim; within 14 days of the race no long
+  swim of the last 8 weeks, the last normal week's long swim + 400 m, the race distance x 1.1 (a supporting
+  swim: the longest recent swim x 1.1, at least 1500 m) and 4200 m (and max_long_swim_m); none under 1500 m. Reduced weeks scale the peak long swim; within 14 days of the race no long
   swim above 0.80 x the peak one.
 - Sessions (in the pool's unit: a 25 yd pool's sets are in yards, their steps in metres, as Garmin takes them,
   status_common.step_distance_m): easy 4-8 x 200 (x 400 in a big week); technique: drills (50s) and 100s;
@@ -1515,8 +1515,7 @@ def corrected_goal_s(inputs: pe.PlanInputs, threshold_mps: Optional[float], rule
 
 def long_limit(ctx: pe.Context, start: _Start) -> Callable[[pe.Week, float, float], float]:
     sr = swim_rules(ctx.rules)
-    cap = min(float(ctx.inputs.race_m) * float(sr["long_of_race"]), float(sr["long_max_m"]),
-              float(ctx.inputs.max_long_swim_m))
+    cap = long_cap_m(ctx)
 
     def limit(w: pe.Week, target: float, step_ref: float) -> float:
         ref = max(step_ref, float(sr["long_min_m"]) - float(sr["long_step_m"]))
@@ -1527,8 +1526,7 @@ def long_limit(ctx: pe.Context, start: _Start) -> Callable[[pe.Week, float, floa
 def long_held(ctx: pe.Context, start: _Start, weeks: Sequence[pe.Week]) -> Optional[Dict[str, Any]]:
     """The swims' long_held (pe.long_held, D-long): the long swim's cap and the longest recent swim."""
     cap = long_cap_m(ctx)
-    limits: List[Tuple[Optional[float], str]] = [
-        (cap, f"the long swim's cap ({int(round(cap))} m: 1.1 x the race, at most 4200 m and max_long_swim_m)"),
+    limits: List[Tuple[Optional[float], str]] = [(cap, f"the long swim's cap ({int(round(cap))} m: {long_cap_terms(ctx)})"),
         (float(start.longest), f"your longest swim of the last 8 weeks ({int(round(start.longest))} m): a long "
                                f"swim is never shorter than it while the week allows it")]
     return pe.long_held([w for w in weeks if not w.history], SPORT, "swim metres", lambda v: f"{int(round(v))} m",
@@ -1536,10 +1534,37 @@ def long_held(ctx: pe.Context, start: _Start, weeks: Sequence[pe.Week]) -> Optio
                         int(pe.RULES["long_held_weeks"]), 100.0)
 
 
+def supporting(ctx: pe.Context) -> bool:
+    """The swims of a run or bike race's plan (plan_sports holds swim): no swim race of their own."""
+    main = getattr(ctx.layout, "inputs", None)
+    return main is not None and main.sport not in (SPORT, "tri")
+
+
+def support_long_cap_m(rules: Mapping[str, Any], longest: float, max_long_swim_m: float) -> float:
+    """L2 (1.2.0 decision, best practice): a supporting swim's long-swim cap comes from the athlete's history, not
+    a fixed race: 1.1 x the longest swim of the last 8 weeks, at most 4200 m, never under the 1500 m long-swim
+    minimum (a swimmer with no long swim recently still gets one of 1500 m), then at most max_long_swim_m. It
+    replaces the 1500 m "race" (MULTI_RULES support_swim_m) that capped every supporting long swim at 1650 m, so
+    a swimmer of 2000 m swims planned 1600 m long swims; the weekly ceiling still uses that 1500 m."""
+    sr = swim_rules(rules)
+    cap = max(float(sr["long_min_m"]), min(float(sr["long_of_race"]) * float(longest), float(sr["long_max_m"])))
+    return min(cap, float(max_long_swim_m))
+
+
 def long_cap_m(ctx: pe.Context) -> float:
     sr = swim_rules(ctx.rules)
+    if supporting(ctx):
+        return support_long_cap_m(ctx.rules, float(ctx.longest), float(ctx.inputs.max_long_swim_m))
     return min(float(ctx.inputs.race_m) * float(sr["long_of_race"]), float(sr["long_max_m"]),
                float(ctx.inputs.max_long_swim_m))
+
+
+def long_cap_terms(ctx: pe.Context) -> str:
+    """The terms of long_cap_m, for the warnings that name the cap."""
+    if supporting(ctx):
+        return (f"1.1 x your longest swim of the last 8 weeks ({int(round(float(ctx.longest)))} m), at least 1500 m, "
+                f"at most 4200 m and max_long_swim_m")
+    return "1.1 x the race, at most 4200 m and max_long_swim_m"
 
 
 def easy_cap_m(ctx: pe.Context, longest: float = 0.0) -> float:

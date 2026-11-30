@@ -38,8 +38,8 @@ def failed(plan):
 
 
 def ten_k_with_swims(swim_m):
-    """A 10K with swims Monday, Wednesday and Friday and runs on the other days (no rest day): the swims are
-    planned as for 1500 m, so the normal weeks' long swim is 1600 m and the deload factor takes it to 1200 m."""
+    """A 10K with swims Monday, Wednesday and Friday and runs on the other days (no rest day). L2: the supporting
+    swims' long-swim cap is 1.1 x the longest recent swim (at least 1500 m, at most 4200 m)."""
     snap = pm.sample_snapshot(TODAY, [30] * 8, [0] * 8, swim_m)
     inputs = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="10k", plan_sports=("run", "swim"),
                            run_days=(1, 3, 5, 6), swim_days=(0, 2, 4), rest_days=())
@@ -51,7 +51,9 @@ class DeloadLongSession(unittest.TestCase):
     (a 10K with swims: weeks 4, 8 and 12 without a long swim, while a 70.3 kept one)."""
 
     def test_a_deload_with_room_swims_a_1500_m_long_swim(self):
-        plan = ten_k_with_swims(SWIM_M)
+        # long swims of 1800-1900 m (L2: 1.1 x the longest recent swim, 1800 m), which the deload factor takes
+        # under 1500 m
+        plan = ten_k_with_swims([3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         deloads = weeks_of(plan, "deload")
         self.assertEqual(len(deloads), 3)
@@ -61,7 +63,7 @@ class DeloadLongSession(unittest.TestCase):
                 self.assertEqual([s["m"] for s in longs], [1500])
 
     def test_a_deload_without_room_says_why(self):
-        plan = ten_k_with_swims([3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600])
+        plan = ten_k_with_swims([3000] * 8)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         for w in weeks_of(plan, "deload"):
             with self.subTest(week=w["week"]):
@@ -69,6 +71,22 @@ class DeloadLongSession(unittest.TestCase):
                 text = next(x["detail"] for x in plan["warnings"] if x["id"] == "long_swim_dropped"
                             and w["start"] in x["dates"])
                 self.assertIn("under the 1500 m long-swim minimum", text)
+
+    def test_a_supporting_swims_long_swim_cap_comes_from_the_longest_recent_swim(self):
+        """L2 (1.2.0 decision): a run race's swims took their long-swim cap from a fixed 1500 m "race" (1650 m:
+        1600 m long swims for a swimmer of 1800 m swims). Now it is 1.1 x the longest recent swim (1980 m), at
+        least 1500 m and at most 4200 m, and long_held names it so."""
+        plan = ten_k_with_swims([3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600])
+        longs = [s["m"] for w in plan["weeks"] for s in w["sessions"] if s.get("sport") == "swim"
+                 and s["role"] == "long"]
+        self.assertEqual(max(longs), 1900)
+        held = next(x["detail"] for x in plan["warnings"] if x["id"] == "long_held" and "swim" in x["detail"])
+        self.assertIn("the long swim's cap (1980 m: 1.1 x your longest swim of the last 8 weeks (1800 m), at least "
+                      "1500 m", held)
+        import plan_swim
+        self.assertEqual(plan_swim.support_long_cap_m(pe.RULES, 0.0, 4200.0), 1500.0)   # no long swim recently
+        self.assertEqual(plan_swim.support_long_cap_m(pe.RULES, 5000.0, 4200.0), 4200.0)
+        self.assertEqual(plan_swim.support_long_cap_m(pe.RULES, 2000.0, 1800.0), 1800.0)   # max_long_swim_m
 
     def test_a_small_riders_deloads_say_why_they_have_no_long_ride(self):
         snap = pm.sample_snapshot(D(2026, 11, 25), [0] * 8, [1.0] * 8, [0] * 8)
