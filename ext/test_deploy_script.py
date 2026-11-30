@@ -8,6 +8,10 @@ Garmin key run the script in a pseudo-terminal and type 0.3 s after the
 prompt, as a person would (text typed before `read -s` turns echo off is
 echoed by the terminal itself).
 
+The temporary folder is a git repository with deploy.sh and config/ committed,
+because deploy.sh uploads a `git archive` of HEAD (`railway up --path-as-root`);
+the fake logs what that upload folder holds.
+
 Every key, secret and token here is built at run time.
 """
 
@@ -32,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, os.pardir))
 DEPLOY = os.path.join(ROOT, "scripts", "deploy.sh")
 BASH = shutil.which("bash")
+GIT = shutil.which("git")
 HAVE_PTY = pty is not None and os.name == "posix" and BASH is not None
 
 # The fake CLI, a python3 script. It keeps the project in a state file and the
@@ -45,7 +50,12 @@ HAVE_PTY = pty is not None and os.name == "posix" and BASH is not None
 # FAKE_OTHER_VOLUME=1 (only another service has a /data volume), FAKE_HC=1
 # (the service checks /healthz), FAKE_HC_OTHER=1 (only another service does).
 # FAKE_EDIT_NOOP=1: the health check edit applies nothing and exits 0;
-# FAKE_SSH_FAIL=1: railway ssh exits 1.
+# FAKE_SSH_FAIL=1: railway ssh exits 1; FAKE_UP_FAIL=1: railway up exits 1;
+# FAKE_OLD_CLI=1: `railway up --help` has no --path-as-root; FAKE_LONG_HELP=1:
+# after the --path-as-root line it waits, then writes many more lines one at a
+# time, as a real CLI's long help can still be writing when a reader stops. `railway up`
+# logs its arguments, then "tree-of-upload <path> <files>" with the files of the
+# folder it uploads (relative, sorted, at most 50).
 FAKE_RAILWAY = r"""#!/usr/bin/env python3
 import hashlib, json, os, sys
 
@@ -139,8 +149,24 @@ elif head == "environment edit":
     else:
         state["hc"].append(flag("--service-config"))
         print('{"committed":true,"staged":true}')
+elif args[:2] == ["up", "--help"]:
+    print("Usage: railway up [OPTIONS] [PATH]")
+    if not os.environ.get("FAKE_OLD_CLI"):
+        print("      --path-as-root  Use the path argument as the prefix for the archive")
+    if os.environ.get("FAKE_LONG_HELP"):
+        import time
+        sys.stdout.flush()
+        time.sleep(0.5)
+        for i in range(2000):
+            print("      --option-%d  More help text that keeps the CLI writing" % i, flush=True)
 elif args[0] in ("up", "ssh"):
     log(" ".join(args))
+    if args[0] == "up" and "--path-as-root" in args:
+        root = args[args.index("--path-as-root") + 1]
+        files = sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+        log("tree-of-upload %s %s" % (root, " ".join(files[:50])))
+    if args[0] == "up" and os.environ.get("FAKE_UP_FAIL"):
+        sys.exit(1)
     if args[0] == "ssh" and os.environ.get("FAKE_SSH_FAIL"):
         sys.exit(1)
 else:
@@ -174,16 +200,28 @@ def fake_key():
     return "k" + secrets.token_urlsafe(18) + "Z"
 
 
-class _Sandbox:
-    """A temporary copy of deploy.sh with the fake CLI on PATH."""
+def sandbox_git(root, *args):
+    """git in the sandbox, with no user or system config (the sandbox's HOME is its own)."""
+    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": root, "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": os.devnull, "LC_ALL": "C"}
+    subprocess.run([GIT, "-C", root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "-c", "commit.gpgsign=false", *args], env=env, check=True, capture_output=True, timeout=60)
 
-    def __init__(self, vars_text, extra):
+
+class _Sandbox:
+    """A temporary git repository with deploy.sh and config/ committed, and the fake CLI on PATH."""
+
+    def __init__(self, vars_text, extra, git=True):
         self.root = tempfile.mkdtemp(prefix="deploy-test-")
         os.makedirs(os.path.join(self.root, "scripts"))
         self.script = os.path.join(self.root, "scripts", "deploy.sh")
         shutil.copy(DEPLOY, self.script)
         # The tool lists deploy.sh reads (key mode checks GARMIN_ENABLED_TOOLS against them).
         shutil.copytree(os.path.join(ROOT, "config"), os.path.join(self.root, "config"))
+        if git:
+            sandbox_git(self.root, "init", "-q")
+            sandbox_git(self.root, "add", "scripts", "config")
+            sandbox_git(self.root, "commit", "-q", "-m", "sandbox")
         bindir = os.path.join(self.root, "bin")
         os.makedirs(bindir)
         fake = os.path.join(bindir, "railway")
@@ -250,12 +288,28 @@ class _Sandbox:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
-def run(vars_text, extra, args=()):
-    box = _Sandbox(vars_text, extra)
+def case_variant(path):
+    """The path with its last name in upper case, when the disk finds the same
+    folder under it (case-insensitive, as macOS's default); else None."""
+    head, name = os.path.split(path)
+    variant = os.path.join(head, name.upper())
+    if variant != path and os.path.exists(variant) and os.path.samefile(variant, path):
+        return variant
+    return None
+
+
+def run(vars_text, extra, args=(), prepare=None, git=True, script=None, stdout_only=False):
+    """Run deploy.sh without a terminal; prepare(root), when given, changes the
+    sandbox first; script(root), when given, is the path deploy.sh is run by.
+    The output is stdout and stderr, or stdout alone with stdout_only."""
+    box = _Sandbox(vars_text, extra, git=git)
     try:
-        p = subprocess.run([BASH, box.script, *args], env=box.env, stdin=subprocess.DEVNULL,
+        if prepare is not None:
+            prepare(box.root)
+        path = box.script if script is None else script(box.root)
+        p = subprocess.run([BASH, path, *args], env=box.env, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60)
-        return p.returncode, p.stdout + p.stderr, box.log()
+        return p.returncode, p.stdout if stdout_only else p.stdout + p.stderr, box.log()
     finally:
         box.close()
 
@@ -307,7 +361,7 @@ def run_pty(vars_text, extra, typed=None, args=(), answers=()):
         box.close()
 
 
-@unittest.skipUnless(BASH, "needs bash on PATH")
+@unittest.skipUnless(BASH and GIT, "needs bash and git on PATH")
 class DeployScriptFakeRailway(unittest.TestCase):
     maxDiff = None
 
@@ -561,6 +615,18 @@ class DeployScriptFakeRailway(unittest.TestCase):
                    and "it narrows config/enabled-tools.txt (every name must be in that file)" in out, out, log)
 
 
+    def test_22l_upstream_pin_variables_on_railway_stop_before_any_change(self):
+        # Railway passes service variables to the build: these would replace the Dockerfile's pins, and an
+        # empty GARMIN_MCP_SHA256 used to turn pip's hash check off.
+        for name, value in (("GARMIN_MCP_SHA256", ""), ("GARMIN_MCP_SHA256", secrets.token_hex(32)),
+                            ("GARMIN_MCP_REF", secrets.token_hex(20))):
+            with self.subTest(name=name, empty=not value):
+                rc, out, log = run(self.existing_full + name + "=" + value + "\n", {"FAKE_HC": "1"})
+                self.check(rc == 1 and name + " is set on Railway" in out
+                           and "railway variable delete " + name in out and "Nothing was deployed" in out
+                           and (not value or value not in out)
+                           and "variable set" not in log and "up --ci" not in log and "volume" not in log, out, log)
+
     # The linked project and service: printed first, checked before anything changes.
     def test_25_prints_the_linked_project_and_service(self):
         rc, out, log = run(self.existing_full, {"FAKE_HC": "1"})
@@ -572,6 +638,10 @@ class DeployScriptFakeRailway(unittest.TestCase):
         rc, out, log = run(self.existing_full, {"FAKE_LINK_PARENT": "1"})
         self.check(rc == 1 and "has no Railway link of its own" in out and "Nothing was changed" in out
                    and "railway init --name coach-mcp-for-garmin" in out and log == "", out, log)
+        # The reason: the parent's link names where the deploy goes. Since
+        # `railway up` uploads only the staged archive, never "that whole folder".
+        self.check("deploy to that folder's project and service" in out and "upload that whole" not in out,
+                   out, log)
 
     def test_27_another_linked_service_is_refused(self):
         rc, out, log = run(self.existing_full, {"FAKE_LINKED_NAME": "my-coach"})
@@ -670,6 +740,121 @@ class DeployScriptFakeRailway(unittest.TestCase):
                 self.check(rc == 1 and name + " is set" in out and log == "", out, log)
 
 
+@unittest.skipUnless(BASH and GIT, "needs bash and git on PATH")
+class DeployScriptUploadsTheCommit(unittest.TestCase):
+    """`railway up` uploads a git archive of HEAD from a temporary folder, never the working folder."""
+
+    def setUp(self):
+        self.vars_text = "GARMIN_AUTH=full\nREPORT_TZ=Europe/London\nOWNER_SECRET=" + fake_secret() + "\n"
+
+    def check(self, cond, out, log):
+        self.assertTrue(cond, "output:\n" + out[-1500:] + "\nlog:\n" + log[-1500:])
+
+    @staticmethod
+    def up_tree(log):
+        (line,) = [x for x in log.splitlines() if x.startswith("tree-of-upload ")]
+        _, root, *files = line.split(" ")
+        return root, files
+
+    def test_only_the_committed_files_are_uploaded(self):
+        def clutter(root):
+            for rel in (".claude/worktrees/agent-x/ext/launch.py", ".claude/settings.local.json", "notes.txt",
+                        "scripts/untracked.sh"):
+                os.makedirs(os.path.dirname(os.path.join(root, rel)) or root, exist_ok=True)
+                with open(os.path.join(root, rel), "w", encoding="utf-8") as f:
+                    f.write("local only\n")
+
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=clutter)
+        self.check(rc == 0 and "up --ci --service coach-mcp-for-garmin --path-as-root " in log, out, log)
+        root, files = self.up_tree(log)
+        self.check("scripts/deploy.sh" in files and "config/enabled-tools.txt" in files, out, log)
+        for local in (".claude", "notes.txt", "untracked.sh", "vars", "log", ".railway", ".git"):
+            with self.subTest(local=local):
+                self.check(not any(local in f.split("/") for f in files), out, log)
+        # The upload folder is a new temporary folder, not the sandbox, and it is gone afterwards.
+        self.check(os.path.basename(root).startswith("coach-deploy.") and not os.path.exists(root), out, log)
+        self.assertRegex(out, r"Commit [0-9a-f]{12} \(the committed files only")
+
+    def test_the_folder_is_removed_when_the_deploy_fails(self):
+        for extra, args in (({"FAKE_UP_FAIL": "1"}, ()), ({"FAKE_UP_FAIL": "1"}, ("--rotate-token",))):
+            with self.subTest(args=args):
+                rc, out, log = run(self.vars_text, {"FAKE_HC": "1", **extra}, args=args)
+                root, _files = self.up_tree(log)
+                self.check(rc != 0 and not os.path.exists(root) and "Deployed:" not in out, out, log)
+                if args:  # the rotated token's notice still comes
+                    self.check("Stopped early. The new MCP_BEARER_TOKEN" in out, out, log)
+
+    def test_uncommitted_changes_to_tracked_files_stop_before_anything_changes(self):
+        def edit(root):
+            with open(os.path.join(root, "config", "enabled-tools.txt"), "a", encoding="utf-8") as f:
+                f.write("# a local edit\n")
+
+        def stage_only(root):
+            edit(root)
+            sandbox_git(root, "add", "config/enabled-tools.txt")
+
+        for prepare in (edit, stage_only):
+            with self.subTest(prepare=prepare.__name__):
+                # stdout alone: the file names go where the warnings around them go.
+                rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=prepare, stdout_only=True)
+                self.check(rc == 1 and "have changes that are not committed" in out
+                           and "config/enabled-tools.txt" in out and "Nothing was changed" in out
+                           and log == "", out, log)
+
+    def test_an_untracked_file_alone_does_not_stop_it(self):
+        def untracked(root):
+            with open(os.path.join(root, "scratch.txt"), "w", encoding="utf-8") as f:
+                f.write("x\n")
+
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=untracked)
+        self.check(rc == 0 and "scratch.txt" not in self.up_tree(log)[1], out, log)
+
+    def test_not_a_git_clone_stops(self):
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, git=False)
+        self.check(rc == 1 and "not a git clone with a commit" in out and "Nothing was changed" in out
+                   and log == "", out, log)
+
+    def test_a_folder_reached_by_another_case_of_its_name_deploys(self):
+        # bash's `pwd -P` keeps the typed case (cd ~/dev/...), git and the CLI
+        # the real one: neither the top-level check nor the link may compare them.
+        probe = tempfile.mkdtemp(prefix="case-probe-")
+        try:
+            insensitive = case_variant(probe) is not None
+        finally:
+            shutil.rmtree(probe, ignore_errors=True)
+        if not insensitive:
+            self.skipTest("needs a case-insensitive disk for the temporary folder")
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"},
+                           script=lambda root: os.path.join(case_variant(root), "scripts", "deploy.sh"))
+        self.check(rc == 0 and "not a git clone" not in out and "no Railway link of its own" not in out
+                   and "up --ci --service coach-mcp-for-garmin --path-as-root " in log, out, log)
+
+    def test_a_subfolder_of_a_clone_is_not_its_top_level(self):
+        # deploy.sh cds to the folder above scripts/: a copy of it one level
+        # deeper inside the clone must stop, not deploy the whole clone.
+        def nest(root):
+            os.makedirs(os.path.join(root, "sub", "scripts"))
+            shutil.copy(os.path.join(root, "scripts", "deploy.sh"), os.path.join(root, "sub", "scripts"))
+            sandbox_git(root, "add", "sub")
+            sandbox_git(root, "commit", "-q", "-m", "nested")
+
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1"}, prepare=nest,
+                           script=lambda root: os.path.join(root, "sub", "scripts", "deploy.sh"))
+        self.check(rc == 1 and "not a git clone with a commit" in out and log == "", out, log)
+
+    def test_a_long_cli_help_is_read_whole(self):
+        # `railway up --help | grep -q` under pipefail: grep stops at the match,
+        # the CLI dies writing to the closed pipe, and the check failed.
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1", "FAKE_LONG_HELP": "1"})
+        self.check(rc == 0 and "no 'railway up --path-as-root'" not in out
+                   and "up --ci --service coach-mcp-for-garmin --path-as-root " in log, out, log)
+
+    def test_a_cli_without_path_as_root_stops(self):
+        rc, out, log = run(self.vars_text, {"FAKE_HC": "1", "FAKE_OLD_CLI": "1"})
+        self.check(rc == 1 and "no 'railway up --path-as-root'" in out and "Nothing was changed" in out
+                   and log == "", out, log)
+
+
 class DeployScriptStatic(unittest.TestCase):
     def test_23_no_here_string_on_secret_text(self):
         # bash 3.2 (macOS) writes here-string text to a temporary file.
@@ -678,6 +863,21 @@ class DeployScriptStatic(unittest.TestCase):
         bad = [line for line in code
                if re.search(r'<<<\s*"?\$\{?(EXISTING|CLI_OUT|ENV_CONFIG|ENABLED_TOOLS|ENTRY|REST)\b', line)]
         self.assertEqual(bad, [])
+
+    def test_23c_no_stale_whole_folder_upload_reason(self):
+        # `railway up --path-as-root "$STAGE"` uploads only the staged archive:
+        # no text may still say a parent's link uploads that whole folder.
+        for path in (DEPLOY, os.path.join(ROOT, "docs", "deploy-railway.md"), os.path.join(ROOT, ".railwayignore")):
+            with self.subTest(path=os.path.basename(path)), open(path, encoding="utf-8") as f:
+                text = " ".join(f.read().replace("#", " ").split())
+                self.assertNotRegex(text, r"upload that whole|whole parent folder|which it also honours")
+
+    def test_23b_no_cli_output_piped_into_grep_q(self):
+        # Under pipefail, `cli | grep -q` fails when grep stops early and the
+        # CLI dies writing to the closed pipe (railway up --help did, 6 runs in 40).
+        with open(DEPLOY, encoding="utf-8") as f:
+            code = [line for line in f.read().splitlines() if not line.lstrip().startswith("#")]
+        self.assertEqual([line for line in code if re.search(r"\brailway\b[^<]*\|\s*grep\s+-q", line)], [])
 
     def test_24_variables_set_and_key_only_on_stdin(self):
         # The variable names the fake CLI may see set, and never a GARMIN_KEY on a command line.

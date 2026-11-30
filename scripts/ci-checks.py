@@ -139,6 +139,12 @@ CI_SMOKE = os.path.join(ROOT, "scripts", "ci-smoke.sh")
 UPSTREAM = "garmin-mcp"
 UPSTREAM_URL = "https://github.com/Taxuspt/garmin_mcp/archive/{ref}.tar.gz"
 CONSTRAINTS_IN_IMAGE = "/tmp/constraints.txt"  # where the Dockerfile copies constraints.txt
+# The first command of the RUN that installs upstream (whitespace collapsed): an empty GARMIN_MCP_SHA256
+# (`--build-arg GARMIN_MCP_SHA256=`, an empty Railway variable) leaves `#sha256=` in the URL and pip then
+# installs any bytes, so the build stops unless the value is exactly 64 lowercase hex characters.
+SHA256_GUARD = re.compile(
+    re.escape('if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-f]*}" ]; then echo "')
+    + r'[^"`$\\]*' + re.escape('" >&2; exit 1; fi'))
 # Packages that come with Python or pip, at any version.
 BOOTSTRAP = {"pip", "setuptools", "wheel"}
 # `pip check` lines that are deliberate (constraints.txt explains each one).
@@ -282,8 +288,9 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
     environment): `pip install` and `pip uninstall`, files mapped back to the repository file the Dockerfile
     copies there, the upstream URL with GARMIN_MCP_REF and its #sha256=GARMIN_MCP_SHA256 fragment filled
     in, and PIP_NO_INDEX=1 after `export PIP_NO_INDEX=1` in the same RUN. Lines with other shell words (the HISTORY=1 `if`) are not steps.
-    Raises ValueError for a pip command CI does not know, or when the upstream install, the hashed
-    installs and the offline `-c constraints.txt` re-check are missing or out of order."""
+    Raises ValueError for a pip command CI does not know, when the upstream install, the hashed
+    installs and the offline `-c constraints.txt` re-check are missing or out of order, or when the RUN that
+    installs upstream does not start with SHA256_GUARD."""
     ref = dockerfile_ref(text)
     digest = dockerfile_sha256(text)
     copies = dockerfile_copies(text)
@@ -303,7 +310,9 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
         if not line.startswith("RUN "):
             continue
         env: dict[str, str] = {}
-        for command in line[4:].split("&&"):
+        commands = line[4:].split("&&")
+        guarded = SHA256_GUARD.fullmatch(" ".join(commands[0].split())) is not None
+        for command in commands:
             words = shlex.split(command)
             if words == ["export", "PIP_NO_INDEX=1"]:
                 env = {"PIP_NO_INDEX": "1"}
@@ -318,6 +327,11 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
                 if words[2:] not in (["--no-deps", want], ["--no-deps", "--no-build-isolation", want]):
                     raise ValueError(f"the Dockerfile must run `pip install --no-deps [--no-build-isolation] "
                                      f"\"{want}\"`, nothing else in that step")
+                if not guarded:
+                    raise ValueError("the RUN that installs upstream must start by stopping the build unless "
+                                     "GARMIN_MCP_SHA256 is 64 hex characters (an empty value turns pip's hash check "
+                                     "off): `if [ \"${#GARMIN_MCP_SHA256}\" -ne 64 ] || [ -z "
+                                     "\"${GARMIN_MCP_SHA256##*[!0-9a-f]*}\" ]; then echo \"...\" >&2; exit 1; fi`")
                 upstream_at = len(steps)
                 filled = want.replace("${GARMIN_MCP_REF}", ref).replace("${GARMIN_MCP_SHA256}", digest)
                 steps.append((words[1:-1] + [filled], dict(env)))

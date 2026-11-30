@@ -11,9 +11,9 @@ ext/version.py (read with ast, never imported), the CHANGELOG heading with the
 UTC date of HEAD's commit, a clean tree on main, the tag state, GitHub noreply
 emails in every commit, +0000 offsets in the commits since the previous release
 tag (before the first tag: since BASELINE, or --since COMMIT) and on the
-tag itself, tracked-file hygiene, gitleaks on
-the HEAD tree and the history, a private denylist (kept outside the
-repository; its entries are never printed) and script modes.
+tag itself, tracked-file hygiene (no secrets, caches, settings.local.json or
+gitlinks), gitleaks on the HEAD tree and the history, a private denylist (kept
+outside the repository; its entries are never printed) and script modes.
 Exit 0 only on RESULT: PASS. Standard library plus the git and gitleaks
 executables; any python3 3.10 or newer runs it.
 """
@@ -35,7 +35,7 @@ NOREPLY = "@users.noreply.github.com"
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 REQUIRED_FILES = (".gitignore", "LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md")
 FORBIDDEN_NAMES = ("*.sqlite*", "*.token", "*.secret", "garmin_tokens.json", "*garmin_tokens.base64*",
-                   "*garminconnect_base64*", "*.pyc", ".DS_Store")
+                   "*garminconnect_base64*", "*.pyc", ".DS_Store", "settings.local.json")
 FORBIDDEN_DIRS = ("tokens", "garmin-key", "__pycache__")
 # The commits up to this one were made before the +0000 rule and keep their
 # local offsets (rewriting published history is not worth it). Before the first
@@ -340,18 +340,32 @@ def main(argv=None):
                 f"committer email in {len(rows)} commits is one too; every date offset in the {len(offsets)} commits "
                 f"{scope} is +0000{extra}")
 
-        # R7 tracked files
-        tracked = [x for x in repo.out("ls-files", "-z").split("\0") if x]
+        # R7 tracked files. `ls-files -s` also gives each entry's mode: 160000 is a gitlink (a submodule,
+        # or a nested repository such as an agent worktree added by `git add`), which the tree records as
+        # a bare commit id that nobody can fetch.
+        staged_all = [x for x in repo.out("ls-files", "-s", "-z").split("\0") if x]
+        tracked, gitlinks = [], []
+        for entry in staged_all:
+            meta_part, _, path = entry.partition("\t")
+            tracked.append(path)
+            if meta_part.split(" ")[0] == "160000":
+                gitlinks.append(path)
         missing = [f for f in REQUIRED_FILES if f not in tracked]
-        bad = sorted(f for f in tracked if forbidden(f))
-        if missing or bad:
+        bad = sorted(f for f in tracked if forbidden(f) and f not in gitlinks)
+
+        def shown(paths):
+            return ", ".join([f if re.match(r"^[A-Za-z0-9_./ -]{1,200}$", f) else "(a path with unusual characters)"
+                              for f in sorted(paths)][:20])
+
+        if missing or bad or gitlinks:
             parts = []
             if missing:
                 parts.append("missing " + ", ".join(missing))
             if bad:
-                shown = [f if re.match(r"^[A-Za-z0-9_./ -]{1,200}$", f) else "(a path with unusual characters)"
-                         for f in bad]
-                parts.append(f"{len(bad)} of the forbidden kinds: " + ", ".join(shown[:20]))
+                parts.append(f"{len(bad)} of the forbidden kinds: " + shown(bad))
+            if gitlinks:
+                parts.append(f"{len(gitlinks)} gitlinks (a submodule or a nested repository, mode 160000): "
+                             + shown(gitlinks))
             add("FAIL", "R7 tracked files:", "; ".join(parts))
         else:
             add("PASS", "R7 tracked files:", ", ".join(REQUIRED_FILES) + " present; nothing of the forbidden kinds")

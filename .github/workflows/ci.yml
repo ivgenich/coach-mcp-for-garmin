@@ -54,8 +54,10 @@ jobs:
     name: tests (full)
     runs-on: ubuntu-24.04
     # The full leg runs under coverage with the Hypothesis suites: ~21 minutes on a fast runner at 1.2.0 and
-    # about 1.55x that (~34 minutes) on a slow one (the same commit 08fc58f took 17.4 and 26.5 minutes).
-    timeout-minutes: 45
+    # about 1.55x that on a slow one (the same commit 08fc58f took 17.4 and 26.5 minutes). The last 1.2.0 run
+    # took 34.0 minutes and the tree has grown about 2.5% since; 60 keeps a margin of over 1.5x that run, and
+    # runners cost nothing for this public repository. scripts/tests/test_ci_compose.py checks the margin.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

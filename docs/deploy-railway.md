@@ -73,6 +73,13 @@ deploys (a few minutes; it waits until Railway reports the deployment live), and
 terminal, it then offers to run the [Garmin login](garmin-login.md#full-mode-the-one-time-login)
 on the server for you.
 
+It deploys the committed files only: `railway up` uploads a `git archive` of the checked-out
+commit from a temporary folder, never your working folder, so untracked files (notes, editor or
+agent folders) never reach Railway. Before it changes anything it stops when a tracked file has
+changes that are not committed, since they would not be deployed: commit them, or put them aside
+with `git stash push`, and run it again. It needs git and a Railway CLI that has
+`railway up --path-as-root` (5.x).
+
 The project and service are named `coach-mcp-for-garmin`; for another service name, put
 `DEPLOY_SERVICE=<name>` in front of every run, not only the first.
 
@@ -82,9 +89,9 @@ linked to, and it stops (nothing changed) when:
 - the folder is linked to a service with another name than `DEPLOY_SERVICE` (or
   `coach-mcp-for-garmin`). If that service is your server, run again with
   `DEPLOY_SERVICE=<its name>`; otherwise link the right one with `railway service link <name>`.
-- the folder has no link of its own and the Railway CLI would use a parent folder's link. Then
-  `railway up` would upload that whole parent folder. Give this folder its own link with
-  `railway link` (an existing project) and run again.
+- the folder has no link of its own and the Railway CLI would use a parent folder's link, which
+  can name another project or service: the deploy would go there. Give this folder its own link
+  with `railway link` (an existing project) and run again.
 - `RAILWAY_TOKEN`, `RAILWAY_PROJECT_ID`, `RAILWAY_ENVIRONMENT_ID` or `RAILWAY_SERVICE_ID` is set
   in your shell: the CLI then ignores the folder's link. Unset it and run again.
 
@@ -115,7 +122,9 @@ shell history and the process list):
     read -rs VALUE && printf '%s' "$VALUE" | railway variable set NAME --stdin; unset VALUE
 
 Never add a variable named `GARMIN_MCP_REF` (or `GARMIN_MCP_SHA256`): Railway passes it to the
-build and it would change the upstream code built, or stop the build. Don't set `EDGE_CLIENT_IP_HEADER` on Railway either: only Docker Compose
+build and it would change the upstream code built, or stop the build (an empty `GARMIN_MCP_SHA256`
+stops it at the Dockerfile's check). `./scripts/deploy.sh` stops before it deploys while either is
+set. Don't set `EDGE_CLIENT_IP_HEADER` on Railway either: only Docker Compose
 uses it, and sets it itself.
 
 | Variable | Needed | What it does |
@@ -164,9 +173,10 @@ Both are off by default, and nothing changes until you set their variables (tabl
 - **History search** needs three more services in the same Railway project: a Postgres with the
   `vector` extension (private network only), a worker (this repository again, with `ROLE=worker`)
   and a cron service (`ROLE=enqueue`, once a day). Set `HISTORY=1` and `HISTORY_SEARCH=on` on all
-  three, and deploy them from your clone, the same commit as the app:
-  `railway up --ci --service <worker>` and `railway up --detach --service <scheduler>`. [History worker](history-worker.md) has the steps; [History search](history-search.md)
-  says what is stored and how to delete it.
+  three, and deploy them from your clone, the same commit as the app, with the committed files
+  only, as deploy.sh does for the app ([History worker](history-worker.md#set-it-up-on-railway)
+  has the steps and the command); [History search](history-search.md) says what is stored and how
+  to delete it.
 
 The worker and the cron service run no web server: give them no domain, no volume and no health
 check path. The worker needs the same `GARMIN_AUTH` and `REPORT_TZ` as the app, and in `key` mode

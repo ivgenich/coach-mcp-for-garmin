@@ -152,6 +152,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   `PLAN_TOOLS=on` behind the test edge, and `scripts/ci-checks.py compose` checks its rules in both
   HTTPS modes; `pin-drift` keeps its pgvector tag equal to CI's Postgres tests. The Compose job's
   time limit is 40 minutes.
+- CI: the full test leg's time limit is 60 minutes (it was 45). Its last 1.2.0 run took 34.0 minutes on a
+  slow runner and the tree has grown since; a limit hit midway fails CI with no test result at all.
 - The bike, swim and run planners share one weekly-volume chain (`plan_engine.assign_targets_for`) and a
   per-sport planner interface in `plan_multi`; plans of one sport are unchanged (G1-G12 byte for byte).
 - Rule 7 (owner decision): the hold on a long run 5-13 days before a B race (at most 0.70 x the peak long run
@@ -963,6 +965,39 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   pip checks), not only by the commit in its URL: it was the one unhashed download of the build, and the code
   with the most access. `scripts/ci-checks.py` requires that form, so CI's full leg and the image install the
   same checked bytes. If GitHub ever serves other bytes for that archive, the build stops instead.
+- Repository: Claude Code's folder `.claude/` was ignored nowhere. Its agent worktrees are whole copies
+  of the repository (about 1.5 GB on a maintainer's machine) and `settings.local.json` is one person's
+  settings, so all of it could be committed, sent to the Docker build context and uploaded by `railway up`.
+  `.gitignore` now leaves out `.claude/settings.local.json` and `.claude/worktrees/` (a shared
+  `.claude/settings.json` or `.claude/agents/` stays committable), and `.dockerignore` and `.railwayignore`
+  the whole folder.
+- Release gate: `scripts/release-check.py` R7 (tracked files) passed a tracked `settings.local.json` (Claude
+  Code's per-person settings) and a gitlink (mode 160000: a submodule, or a nested repository such as an
+  agent worktree that `git add` recorded as a bare commit id). It now fails on both and names the paths.
+- Build: an empty `GARMIN_MCP_SHA256` (`docker build --build-arg GARMIN_MCP_SHA256=`, or an empty Railway
+  variable of that name, which Railway passes to the build) left `#sha256=` in the upstream URL, and pip then
+  checked nothing and installed any bytes (pip 24, 25 and 26). The RUN that installs upstream now first stops
+  the build unless the value is exactly 64 lowercase hex characters; `scripts/ci-checks.py` refuses a
+  Dockerfile without that check, CI's container smoke test builds with the empty value and expects the stop,
+  and `scripts/deploy.sh` stops before it deploys while a Railway variable named `GARMIN_MCP_REF` or
+  `GARMIN_MCP_SHA256` is set (the value is not shown).
+- Deploy: `scripts/deploy.sh` ran `railway up` in the working folder, so it uploaded whatever lay there and
+  was not ignored: about 540 MB of Claude Code agent worktrees on a maintainer's machine, notes, and any other
+  local file. It now uploads a `git archive` of the checked-out commit, unpacked in a temporary folder
+  (`railway up --path-as-root`, removed afterwards), and before it changes anything it stops when a tracked
+  file has changes that are not committed (they would not be deployed; the script names them, on stdout with
+  its warnings), when the folder is not a git clone, or when the Railway CLI has no `--path-as-root` (it reads
+  the CLI's whole `railway up --help` before it looks: a `| grep -q` there, under `pipefail`, sometimes
+  refused a CLI that has it, when grep stopped early and the CLI died writing to the closed pipe). Every other
+  step and flag is unchanged. It asks git whether it runs at the clone's top level, and takes the folder's
+  path for the Railway link from git, never from bash's `pwd -P`: on macOS's case-insensitive disk that keeps
+  the case the folder was typed in (`cd ~/dev/...`), so a clone reached that way was refused as "not a git
+  clone". The stop for a folder that has only a parent folder's Railway link now gives its real reason, that
+  the deploy would go to the project and service that link names (it said `railway up` would upload that whole
+  folder, no longer true), as do the comment and the docs; the `.railwayignore` header no longer claims the
+  staged upload also honours `.gitignore`. [Deploy on Railway](docs/deploy-railway.md#deploy-with-deploysh)
+  and [History worker](docs/history-worker.md#set-it-up-on-railway) give the same staged command for the
+  worker and the scheduler.
 
 - Plan tools: one legal `plan_preview` (20 edits of a three-sport plan 400 days out) computed for about
   25 s on the server's event loop and stalled every other request meanwhile: the health check, the
