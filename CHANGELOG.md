@@ -206,8 +206,9 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   week with no long run is rule 3's gap, so the next long run got no step, and a B race week's long run, its
   share of that lower peak, could fall under the easy minimum. With no long run, rule 7 cut nothing and the
   easy runs took the whole week (8.0 km against 7.6 km without the block, a fictional case). A reduced week
-  now scales the peak long run without the gap for rule 7's cut (`long_full`), so the block moves no km to the
-  easy runs. No golden changes.
+  now scales the peak long run without the gap for rule 7's cut (`long_full`), and so does rule 3's late limit
+  (0.80 x the peak long run) on the long run rule 7 cuts from, so the block moves no km to the easy runs (a late
+  week placed 11.0 km against 10.8 km before). No golden changes.
 - A calendar workout is hard or long by the same rules in the plans as in `get_daily_status` (1.2.0 app test,
   item 1). The plans judged every calendar workout by its name alone, so a structured workout another coach
   wrote could be easy in the plan and hard in the status (a ride with power intervals), or the other way round.

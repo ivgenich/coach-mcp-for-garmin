@@ -287,6 +287,23 @@ class LongRunYields(unittest.TestCase):
         b_week = next(w for w in blocked["weeks"] if w["start"] == "2026-12-14")
         self.assertLessEqual(b_week["planned_km"], 7.6)
 
+    def test_a_gap_week_never_frees_the_late_limit_of_a_later_week(self):
+        # CI 1.2.0 r5-ci (the Hypothesis property's case, fictional numbers): the gap lowered the peak long run
+        # (5.0 km, not 5.5), and rule 3's late limit, 0.80 x it, lowered the long run 7 days before the race to
+        # 4.0 km (4.4 without the block). Rule 7 cut from that lower long run, so the week placed 11.0 km against
+        # 10.8 km without the block
+        inputs = pe.PlanInputs(race_date=D(2027, 1, 11), race_distance="marathon", run_days=(0, 1, 2),
+                               rest_days=(3, 4, 5, 6), long_run_day=0, quality_per_week=0, max_long_km=24.0,
+                               long_share=0.5, b_races=(pe.BRace(D(2026, 12, 21), "tri_full"),))
+        snap = pe.Snapshot(today=D(2026, 11, 30), week_m=(8000.0,) * 7 + (14104.0,), week_runs=(4,) * 8,
+                           longest_run_8w_m=5000.0, prediction_s=(("marathon", 13200), ("half", 6300)),
+                           fixed=(pe.FixedSession(D(2026, 11, 30), "bike", False, True, None),))
+        base = build(inputs, snap)
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2026, 12, 1),)), snap)
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+        for wa, wb in zip(base["weeks"], blocked["weeks"]):
+            self.assertLessEqual(wb["planned_km"], wa["planned_km"] + 0.05, wb["start"])
+
 
 def counterfactual_slots(plan):
     """Each long or quality slot a multisport plan's week layout dropped (a sport's long session missing from the

@@ -1223,6 +1223,8 @@ class Context:
     warnings: List[Dict[str, Any]]
     missing: List[str]
     peak_long: Meters = Meters(0.0)   # the longest long run placed >= 21 days out (before any override)
+    # peak_long as it would be without rule 3's gap (no step after a gap week): rule 7's cut counts from it
+    peak_full: Meters = Meters(0.0)
     load: Optional["LoadModel"] = None   # the planned-load model (item 12)
     all_weeks: List["Week"] = dataclasses.field(default_factory=list)   # week 0 and weeks 1.., as placed
     # rule 7's reference, frozen once the plan is built (before any override): (key, date, metres, peak-able)
@@ -1370,6 +1372,16 @@ def late_long_limit(ctx: Context, day: dt.date, weeks: Optional[Sequence[Week]] 
     if ref <= 0:
         return None
     return Meters(ref * float(r["late_long_of_peak"]))
+
+
+def late_full_limit(ctx: Context, day: dt.date) -> Optional[Meters]:
+    """late_long_limit for the long run without rule 3's gap (Week.long_full): 0.80 x the peak long run as it
+    would be without the gap (ctx.peak_full), so a blocked date that lowers the peak moves no km to the easy
+    runs of a late week; late_long_limit itself otherwise."""
+    cap = late_long_limit(ctx, day)
+    if cap is None or ctx.peak_long <= 0 or ctx.peak_full <= ctx.peak_long + EPS_M:
+        return cap
+    return Meters(float(ctx.peak_full) * float(ctx.rules["late_long_of_peak"]))
 
 
 def _longs(weeks: Sequence[Week], ctx: Context) -> Tuple[Tuple[str, dt.date, float, bool], ...]:
@@ -1789,6 +1801,7 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
         long_day = w.start + dt.timedelta(days=long_run_weekday(ctx.inputs))
         late = (ctx.inputs.race_date - long_day).days < int(r["late_long_days"])
         late_cap = late_long_limit(ctx, long_day)
+        late_full = late_full_limit(ctx, long_day)
         if w.kind == "normal":
             w.target = Meters(last_normal * (1 + float(r["growth_max"])))
             over = w.target > ceiling
@@ -1823,7 +1836,8 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             full_m = long_cap(ctx, w.target, step_ref) if gap else long_m
             if late_cap is not None:
                 long_m = Meters(min(long_m, late_cap))
-                full_m = Meters(min(full_m, late_cap))
+            if late_full is not None:
+                full_m = Meters(min(full_m, late_full))
             w.long_target = _floor_m(long_m)
             w.long_full = _floor_m(min(full_m, w.target))
         elif w.kind == "deload":
@@ -1862,8 +1876,8 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
                 # a gap week lowered the peak long run this week scales: rule 7 cuts from the long run it would
                 # scale without the gap (a reduced week left with no long run under the easy minimum included)
                 full = Meters(min(peak_full * w.factor, w.target))
-                if late_cap is not None:
-                    full = Meters(min(full, late_cap))
+                if late_full is not None:
+                    full = Meters(min(full, late_full))
                 full = _floor_m(full)
                 if full >= float(r["easy_min_km"]) * 1000.0:
                     w.long_full = Meters(max(w.long_target, full))
@@ -1935,6 +1949,7 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             peak_long = Meters(max(peak_long, placed))
             ctx.peak_long = peak_long
             peak_full = Meters(max(peak_full, placed + max(0.0, float(w.long_full) - float(w.long_target))))
+            ctx.peak_full = peak_full
     if held is not None:
         _held_under(held, weeks, ceiling)
 
@@ -2238,7 +2253,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         # rule 7 around a B race: the km it takes off stay off (b_cut), the easy runs do not fill them; the cut
         # counts from the long run the week would have without rule 3's gap (long_full), so a blocked date
         # that lowers this long run moves no km to the easy runs
-        full_m = Meters(max(long_m, _floor_m(min(w.long_full, late_cap)) if late_cap is not None else w.long_full))
+        late_full = late_full_limit(ctx, long_day)
+        full_m = Meters(max(long_m, _floor_m(min(w.long_full, late_full)) if late_full is not None else w.long_full))
         b_cap, soon = b_long_limit(ctx, long_day)
         role, new_m, rule7_m = "long", long_m, full_m
         if soon is not None:

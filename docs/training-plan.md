@@ -1595,7 +1595,8 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    without rule 3's gap: a blocked date that leaves a week without its long run lowers the next long run, and
    when rule 7 holds or drops that long run anyway, the week's easy runs do not take what the gap took. A
    reduced week (deload, B race, taper) scales the peak long run as it would be without the gap, so when its
-   long run falls under the easy minimum only because of the gap, rule 7 still cuts what it would have cut. A
+   long run falls under the easy minimum only because of the gap, rule 7 still cuts what it would have cut; within
+   the last 21 days rule 3's limit on that long run is 0.80 x the peak long run without the gap, too. A
    session labelled long is never shorter than its week's easy runs: when a limit holds the long run under them,
    it is an easy run of the held km and the easy runs keep theirs (warning `b_race_capped`, "the long run is an
    easy run of ... km, 13 days before the run B race on ... (no longer than the week's easy runs)"), and the
