@@ -177,6 +177,22 @@ class RelaxedOnTheFinalPlan(unittest.TestCase):
         for m in re.finditer(r"([0-9.]+) (min|m|km) > ([0-9.]+) \2", detail):
             self.assertNotEqual(m.group(1), m.group(3), detail)
 
+    def test_the_next_long_run_after_a_blocked_week_is_still_named(self):
+        # found by the Hypothesis properties: the long run of 9 Dec made easy, then a blocked week (14-20 Dec)
+        # with no long run: the next long run (28 Dec) steps from the edited week, after the gap, and is named
+        snap = pe.Snapshot(today=D(2026, 11, 25), week_m=(pe.Meters(8000.0),) * 7 + (pe.Meters(46371.0),),
+                           week_runs=(4,) * 8, longest_run_8w_m=pe.Meters(5000.0),
+                           prediction_s=(("marathon", 13200), ("half", 6300)))
+        inputs = pe.PlanInputs(race_date=D(2027, 1, 4), run_days=(0, 1, 2, 3), rest_days=(4, 5, 6), long_run_day=2,
+                               quality_per_week=0, max_long_km=24.0,
+                               blocked_dates=tuple(D(2026, 12, 14) + dt.timedelta(days=i) for i in range(7)),
+                               overrides=(pe.Override("easy", date=D(2026, 12, 9)),))
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertEqual(len(plan["overrides"]["applied"]), 1)
+        relaxed = _relaxed(plan)
+        self.assertEqual([d for d, _t in relaxed], [["2026-12-07", "2026-12-13"]])
+        self.assertIn("long_step: week ", relaxed[0][1])
+
     def test_a_value_over_its_limit_never_reads_as_the_limit(self):
         self.assertEqual(pe.over_text(385.4, 385.0, "min"), "385.4 min > 385.0 min")
         self.assertEqual(pe.over_text(385.04, 385.0, "min"), "385.04 min > 385.00 min")

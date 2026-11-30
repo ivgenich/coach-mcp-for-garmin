@@ -3945,8 +3945,9 @@ def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], week
                      ) -> List[Dict[str, Any]]:
     """The warnings override_relaxed of the reduce-only edits that applied (each with its day, edit_day), from the
     plan as it is once every edit applied (`now`; `before`: before the first edit): one per edited week, naming
-    the problems the edits added in the weeks they touch, the edited week up to the next normal week (the long
-    run's step and the weekly growth count from the edited week there). A problem of a later week only follows
+    the problems the edits added in the weeks they touch, the edited week up to the next normal week and the next
+    normal week with a long session (the weekly growth and the long session's step count from the edited week
+    there). A problem of a later week only follows
     from the chain counted from the reduced week as it is, which the plan does not do (it counts the session as
     built), so it is not named. Live test A12: the warning was computed after each edit, so a later edit could
     make it untrue ("no easy run" in a week a later edit had given one); B13: weeks the edit does not touch."""
@@ -3965,7 +3966,12 @@ def relaxed_warnings(reduced: Sequence[Tuple[Override, Optional[dt.date]]], week
             edited.setdefault(n, []).append(o)
     if not edited:
         return []
-    span = {t: next((n for n in range(t + 1, len(weeks)) if weeks[n].kind == "normal"), t) for t in edited}
+    def nxt(t: int, need_long: bool) -> int:
+        return next((n for n in range(t + 1, len(weeks)) if weeks[n].kind == "normal"
+                     and (not need_long or any(s.role == "long" for s in weeks[n].sessions))), t)
+
+    # the next normal week (growth) and the next normal week with a long session (its step: after a gap too)
+    span = {t: max(nxt(t, False), nxt(t, True)) for t in edited}
     found: Dict[int, List[str]] = {}
     pct = int(round(100 * easy_share_min))
     for rule, p in new:

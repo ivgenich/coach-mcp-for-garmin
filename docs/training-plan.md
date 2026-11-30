@@ -1106,8 +1106,8 @@ When the plan as it now is breaks one of them (the next long run more than 2 km 
 under 80% easy), the warning `override_relaxed` on the edited week says so. It is worked out once, on the plan
 after every edit (in a plan of several sports: after every sport's edits), so a later edit that gives the week an
 easy run back leaves no "no easy run" behind; `dates` are the edited week's Monday and Sunday, and it names only
-what the edits added from the edited week up to the next normal week (where the long run's step and the weekly
-growth count from it), each problem with its value against its limit ("growth_cap: week 13: 385.4 min > 385.0
+what the edits added from the edited week up to the next normal week and the next normal week with a long run
+(where the weekly growth and the long run's step count from it, after a gap too), each problem with its value against its limit ("growth_cap: week 13: 385.4 min > 385.0
 min (the week's growth over its cap)"); a later week's problem only follows from counting the reduced week as it
 is, which the plan does not do. Before the 1.2.0 live test it was worked out after each edit, a bike or swim
 plan's had no dates and named weeks the edit did not touch, and `deload_depth` and `b_windows` gave no limit. They are still refused for what

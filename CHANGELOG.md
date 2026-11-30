@@ -531,7 +531,8 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   - `override_relaxed` was worked out after each edit, not on the final plan: with `rest` on a week's only easy
     run and then `easy` on its quality run, it said "week 6: no easy run" although the final week had one. It is
     now worked out once after every edit (in a plan of several sports after every sport's edits), names only what
-    the edits added from the edited week to the next normal week, and its `dates` are the edited week (a bike or
+    the edits added from the edited week to the next normal week (and the next one with a long session), and its
+    `dates` are the edited week (a bike or
     swim plan's had none and named deloads ten weeks later). The rule texts give their value against their limit
     with enough digits to differ ("385 min > 385 min" read as no excess; `deload_depth` and `b_windows` gave no
     limit), each with a plain label. G16 changes only in its `override_relaxed` warning.
