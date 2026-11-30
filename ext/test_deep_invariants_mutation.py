@@ -132,8 +132,8 @@ class EveryInvariantIsCovered(unittest.TestCase):
             self.assertTrue(any(rule in n for n in names), f"no mutation test names {rule}")
 
 
-ENGINE_INVARIANTS = ("growth_cap", "no_makeup", "deload_cadence", "deload_depth", "long_cap", "long_step",
-                     "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
+ENGINE_INVARIANTS = ("growth_cap", "no_makeup", "deload_cadence", "deload_depth", "deload_lower", "long_cap",
+                     "long_step", "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
                      "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day", "acwr_cap",
                      "calendar_counted", "long_said")
 
@@ -178,6 +178,11 @@ class Volume(Mutation):
         plan = self.start("G4", "deload_depth")
         remake(plan, "20280119-run", add_km=12)
         self.caught(plan, "deload_depth")
+
+    def test_deload_lower_g1_deload_week_above_the_week_before(self):
+        plan = self.start("G1", "deload_lower")
+        remake(plan, "20271222-run", add_km=30)   # deload week 4 over normal week 3
+        self.caught(plan, "deload_lower")
 
     def test_peak_ceiling_g4_peak_week_over_the_ceiling(self):
         plan = self.start("G4", "peak_ceiling")

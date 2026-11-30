@@ -3895,13 +3895,13 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"this week has no long {sport} session: the days left after today hold no day for it with one hard "
             f"session a day and the hard-day spacing")})
-    for sport, days in sorted(layout.partial_out_long.items()):
-        mine = planners.get(sport)
-        kept = {w.start.isoformat() for w in (mine.weeks if mine is not None else ())
+    for sport, out_days in sorted(layout.partial_out_long.items()):
+        out_p = planners.get(sport)
+        has_long = {w.start.isoformat() for w in (out_p.weeks if out_p is not None else ())
                 if any(s.role == "long" and s.sport == sport for s in w.sessions)}
-        days = [d for d in days if d not in kept]
-        if days:
-            warnings.append({"id": "long_dropped", "dates": days, "detail": (
+        left = [d for d in out_days if d not in has_long]
+        if left:
+            warnings.append({"id": "long_dropped", "dates": left, "detail": (
                 f"this week has no long {sport} session: no {sport} day of the week is left after today")})
     for sport, days in sorted(layout.partial_reduced.items()):
         warnings.append({"id": "quality_reduced", "dates": days, "detail": (

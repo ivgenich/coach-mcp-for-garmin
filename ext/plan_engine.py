@@ -1907,10 +1907,10 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             w.target = Meters(last_placed * w.factor)
             if prev_week is not None and prev_week.kind == "normal" and not w.history \
                     and not any(d in ctx.inputs.blocked_dates for d in prev_week.days()):
-                # L1 (1.2.0 decision): never above the normal week before it as placed (its load-cap cut
-                # included), with what its calendar and rule 7 count
-                w.target = Meters(min(float(w.target), max(0.0, _planned(prev_week) + prev_week.cal_credit
-                                                               + prev_week.b_cut - 100.0)))
+                # L1 (1.2.0 decision): under the normal week before it as placed before the load cap's cut
+                # (the cap cuts the deload on its own), with what its calendar and rule 7 count
+                w.target = Meters(min(float(w.target), max(0.0, _planned(prev_week) + acwr_taken(prev_week)
+                                                               + prev_week.cal_credit + prev_week.b_cut - 100.0)))
             w.long_target = _floor_m(ref_long * w.factor)
         elif w.kind == "b_race":
             factors = [ctx.window_factor(d) for d in w.days()]

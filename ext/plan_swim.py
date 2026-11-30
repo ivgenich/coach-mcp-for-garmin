@@ -756,9 +756,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     cal_vol, cal_counted = pe.calendar_credit(ctx.fixed, SPORT, w, bound, i.race_date, float(sw.long_target),
                                               float(sw.target) / max(1, len(swim_days_now)))
     if cal_vol > cal_credit:
-        extra = min(max(0.0, target), cal_vol - cal_credit)
-        target -= extra
-        cal_credit += extra
+        cal_extra = min(max(0.0, target), cal_vol - cal_credit)
+        target -= cal_extra
+        cal_credit += cal_extra
     sw.cal_credit = cal_credit
     if not nominal and target > 0 and w.kind == "normal" and ctx.layout is not None and any(
             d.weekday() in ctx.inputs.swim_days and d.weekday() not in ctx.inputs.rest_days
