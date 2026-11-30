@@ -982,8 +982,11 @@ planner of its sport (its own checks and unit: `km` for runs, `minutes` for ride
   hard session a day, so there is one); `cap_km {date}` the day's only session;
 - `rest {date}` without a sport rests **every** sport that day, the brick's run with its ride (`rest` with
   `sport` run on a brick day drops the brick run only; `sport` bike drops the ride and its brick run);
-  `swap {date, date_b}` without a sport swaps every sport's sessions of the two days; `long_run_day` without a
-  sport moves the long run;
+  `swap {date, date_b}` without a sport swaps every sport's sessions of the two days (the plan-wide
+  `no_adjacent_hard` judges it, with D5's groups and the long pair, as it judges a swap of one sport: before the
+  owner's Claude-app test (3b) the run planner's own check counted every sport's hard days with no groups and the
+  pairs already there, so two easy runs beside a long swim and a quality swim could not swap while the swims
+  alone could); `long_run_day` without a sport moves the long run;
 - anything else on a day with several sports (`cap_km {date}` on a day with a run and a ride, `cap_week_km` with
   neither a sport nor a unit) is refused: `sport_required`. A sport the plan does not schedule: `not_for_sport`.
 
@@ -1492,6 +1495,10 @@ triathlon or a run plan with swims refused an edit naming the race only by its d
 | `cap_long` | `date` (or `key`), `km` | lowers that day's long run to at most `km`; the rest of its week keeps its km, and the next long run steps from this one as built. Refused: `not_long_run` (no long run that day), `raises_load` (above the planned km), `easy_min_km` (under 4 km), `unknown_session`, `b_windows` (the last long run before a half-distance triathlon cut while the first one after it would be over 0.75 x it, rule 7). Never refused for `long_step`, `long_cap` or `easy_share` (warning `override_relaxed`) |
 | `cap_week_km` | `week_start`, `km` | lowers a week's km (never raises it) |
 | `long_run_day` | `week_start`, `weekday` | moves that week's long run to another day |
+
+A `swap` is refused `no_adjacent_hard` only for a pair of hard-or-long days in a row it makes: pairs the week
+already had (a hard calendar session beside a planned one, a B race) do not count (before the owner's Claude-app
+test, 3b, every pair of the week did, so a swap of two easy runs could fail).
 
 A move onto a day that already holds a run is refused `one_run_per_day`: "a run is already on the calendar" for
 a Garmin calendar run, "the plan already has a run that day" for one of the plan's own, and in a plan of several

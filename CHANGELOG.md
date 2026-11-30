@@ -187,6 +187,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
 
 ### Fixed
 
+- A `swap` with no sport in a plan of several sports was refused `no_adjacent_hard` where the same swap of one
+  sport was applied (owner's Claude-app test, 3b): the run planner's own check counted every pair of hard days
+  in the week, those already there included, and every sport's hard day with no D5 groups, so two easy runs
+  beside a long swim and a quality swim could not swap. A swap now fails only a pair of hard days it makes, and
+  in a plan of several sports the plan-wide `no_adjacent_hard` (D5's groups, the long pair) judges it. A test
+  checks that such a swap gives the swim swap's days. No golden plan changes.
 - A triathlon's run had two bases for its longest run (owner's Claude-app test, 5d): the feasibility's
   `long_run_km` reads the leg distance's smallest long run (16 km for a 70.3's half, 28 km for a full's
   marathon) and `long_short_of_race` 0.8 x the leg at most the run planner's longest run (16.9 km, 25.6 km), so

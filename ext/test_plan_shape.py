@@ -351,5 +351,59 @@ class SlotUnused(unittest.TestCase):
                 self.assertEqual(counterfactual_slots(plan), [])
 
 
+def day_sessions(plan, *days):
+    """{date: sorted (sport, role, km or m)} of the plan's sessions on `days`."""
+    out = {}
+    for w in plan["weeks"]:
+        for s in w["sessions"]:
+            if s["date"] in days:
+                out.setdefault(s["date"], []).append((s.get("sport", "run"), s["role"], s.get("km") or s.get("m")))
+    return {d: sorted(v) for d, v in out.items()}
+
+
+class SwapCountsOnlyItsOwnPairs(unittest.TestCase):
+    """3b: a swap with no sport (every sport's sessions on both days) was refused by the run planner's adjacency
+    check, which counted every pair of hard days in the week, those already there included, and every sport's hard
+    day (the swims too) with no D5 groups: two easy runs beside a long swim and a quality swim could not swap,
+    while the swims alone could."""
+
+    def test_a_no_sport_swap_is_the_swim_swap_when_the_runs_are_alike(self):
+        import test_plan_multi as tm
+        g = tm.GOLDEN["G16"]
+        a, b = D(2028, 2, 8), D(2028, 2, 10)   # each an easy run and a swim (long; threshold)
+        plans = {}
+        for sport in (None, "swim"):
+            plans[sport] = pe.build_plan(dataclasses.replace(g["inputs"], overrides=(
+                pe.Override(kind="swap", date=a, date_b=b, sport=sport),)), g["snapshot"], what_if_runs=False)
+            with self.subTest(sport=sport):
+                self.assertEqual(plans[sport]["overrides"]["refused"], [])
+                self.assertTrue(plans[sport]["invariants"]["ok"], plans[sport]["invariants"]["failed"])
+        days = (a.isoformat(), b.isoformat())
+        self.assertEqual(day_sessions(plans[None], *days), day_sessions(plans["swim"], *days))
+        self.assertEqual(day_sessions(plans[None], *days)[days[0]][1][1], "threshold")   # the swims swapped
+
+    def test_a_run_plan_swap_fails_only_a_pair_it_makes(self):
+        snap = pm.sample_snapshot(TODAY, [40, 42, 38, 44, 41, 43, 40, 45], [0] * 8, [0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half")
+        plan = build(inputs, snap)
+        weeks, ctx = plan["_check"]["weeks"], plan["_check"]["ctx"]
+        def beside_hard(w, s):
+            return any(x.hard_or_long and abs((x.date - s.date).days) == 1 for x in w.sessions)
+
+        week = next(w for w in weeks if w.kind == "normal" and sum(s.role == "easy" for s in w.sessions) >= 3
+                    and any(s.role == "easy" and beside_hard(w, s) for s in w.sessions))
+        # a pair already there: an easy run beside a hard day made a threshold run
+        first = next(s for s in week.sessions if s.role == "easy" and beside_hard(week, s))
+        easy = [first] + [s for s in week.sessions if s.role == "easy" and s is not first]
+        week.sessions[week.sessions.index(first)] = pe.make_session(
+            first.key, first.date, "threshold", pe.Meters(0.0), ctx.paces, ctx.rules,
+            pe.quality_work("threshold", week.target, ctx.rules))
+        other = [s for s in easy[1:] if s.date not in {first.date + dt.timedelta(days=k) for k in (-1, 1)}]
+        swap = pe.Override(kind="swap", date=other[0].date, date_b=other[1].date)
+        ctx.inputs = dataclasses.replace(ctx.inputs, overrides=(swap,))
+        applied, refused = pe.apply_overrides(weeks, ctx)
+        self.assertEqual([r["rule"] for r in refused if r["rule"] == "no_adjacent_hard"], [])
+
+
 if __name__ == "__main__":   # pragma: no cover
     unittest.main()

@@ -4418,12 +4418,18 @@ def _apply_one(weeks: List[Week], ctx: Context, edit: Override) -> Tuple[List[Di
             for wk, s in b:
                 problem = problem or _day_ok_for(s, o.date, wk, weeks, ctx, ignore=moving)
             if problem is None:
-                # adjacency once both moved
+                # adjacency once both moved: only a pair the swap creates (owner's Claude-app test, 3b: every pair
+                # of the week was counted, so a swap of two easy runs failed for the hard days already beside each
+                # other). A plan of several sports (ctx.layout) leaves it to the plan-wide no_adjacent_hard, with
+                # D5's groups and the long pair: this planner's calendar holds the other sports' sessions with no
+                # groups (a swap of two easy runs between a long swim and a quality swim was refused, while the
+                # same swap of the swims alone was applied)
+                pairs_before = set(_adjacent_hard_pairs(weeks, ctx))
                 for _, s in a:
                     s.date = o.date_b
                 for _, s in b:
                     s.date = o.date
-                if _adjacent_hard_pairs(weeks, ctx):
+                if ctx.layout is None and set(_adjacent_hard_pairs(weeks, ctx)) - pairs_before:
                     for _, s in a:
                         s.date = o.date
                     for _, s in b:
