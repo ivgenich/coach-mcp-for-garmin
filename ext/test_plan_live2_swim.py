@@ -8,6 +8,7 @@ import unittest
 
 import plan_engine as pe
 import plan_multi as pm
+from test_plan_swim import swim_snapshot
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -60,6 +61,26 @@ class SwimGoalOutOfReachRacesAtTheCorrectedGoal(unittest.TestCase):
         plan = _plan(_swim(D(2028, 3, 5), 1500.0, goal_time_s=29 * 60 + 30, swim_threshold_s=120.0), self.SNAP)
         self.assertNotIn("goal_beyond_feasible", [w["id"] for w in plan["warnings"]])   # 1.017 x: within 1.03
         self.assertIsNone(plan["feasibility"]["corrected_goal"])
+
+
+class CappedWeekSaysTheMetresItSwims(unittest.TestCase):
+    """F3: a swim week held at the longest swim (volume_capped) with a blocked date printed the metres placed
+    plus the blocked date's share as what "the week ends at" (5433 of 5800 m of a week that swims 3500 m). It now
+    prints the metres placed (sports.swim.planned) and names the blocked share on its own."""
+
+    def test_the_blocked_share_is_said_apart(self):
+        blocked = D(2028, 1, 11)   # week 7's Tuesday
+        snap = swim_snapshot(TODAY, [(1900, 1900, 1900)] * 8)
+        plan = _plan(_swim(D(2028, 3, 5), 1500.0, swim_days=(1, 3, 5), long_swim_day=5, blocked_dates=(blocked,)),
+                     snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week = next(w for w in plan["weeks"] if w["start"] <= blocked.isoformat() <= w["end"])
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                    and x["dates"] == [week["start"]])
+        planned, target = week["sports"]["swim"]["planned"], week["sports"]["swim"]["target"]
+        self.assertLess(planned, target - 1900)
+        self.assertIn(f"so the week ends at {planned} of {target} m (2 swims); the blocked date(s) "
+                      f"{blocked.isoformat()} take their share (1933 m)", text)
 
 
 if __name__ == "__main__":

@@ -772,10 +772,16 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if capped and got < float(sw.target) - 100.0 * max(1, n_got):   # short of the target beyond the rounding
         why = ("the week's long swim, the long-swim cap or the longest recent swim" if withheld > 0 else
                "the long-swim cap or the longest recent swim")
+        # owner's second live test F3: the metres the week swims, not with the blocked dates' share (`got`, which
+        # the volume chain counts as placed, so a week said it ended at more metres than it swims); that share is
+        # said on its own
+        blocked = sorted(d.isoformat() for d in w.days() if d in ctx.inputs.blocked_dates and d in nominal)
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
                              "detail": f"week {w.number}: no swim is longer than {int(top)} m ({why}), so the "
-                                       f"week ends at {int(round(got))} of {int(round(float(sw.target)))} m "
-                                       f"({n_got} swim{'' if n_got == 1 else 's'})"})
+                                       f"week ends at {int(round(got - lost))} of {int(round(float(sw.target)))} m "
+                                       f"({n_got} swim{'' if n_got == 1 else 's'})"
+                                       + (f"; the blocked date(s) {', '.join(blocked)} take their share "
+                                          f"({int(round(lost))} m)" if lost > EPS and blocked else "")})
     sw.credit = float(max(0.0, min(float(sw.target) - got - withheld, target * calendar_share(w, ctx) + slack)))
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):

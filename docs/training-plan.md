@@ -337,7 +337,10 @@ byte for byte the same).
   (1000 m); the 1000 m left is under the shortest swim (1200 m), ..."). Before the 1.2.0 release review such
   weeks said nothing, and the swim `growth_cap` check failed a plan whose weeks never reached the start (no
   commit token). The `volume_capped` text gives the week's metres against its target and how many swims it holds
-  ("week 14: no swim is longer than 1800 m (...), so the week ends at 1800 of 2300 m (1 swim)"). The sets:
+  ("week 14: no swim is longer than 1800 m (...), so the week ends at 1800 of 2300 m (1 swim)"): the metres
+  placed (`sports.swim.planned`), with a blocked date's share named apart ("...; the blocked date(s) 2028-01-11
+  take their share (1933 m)"). Before the owner's second live test that number counted the blocked share as
+  placed (a fictional week "ended at 5433" of a week that swims 3500 m). The sets:
 
   | Role | Set | Pace target | RPE |
   |---|---|---|---|

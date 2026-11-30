@@ -737,6 +737,10 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     threshold raced at 1:35-1:37/100 m, 25% faster than the threshold, with no warning. The race step now uses
     the corrected goal (here 0:30:00, 1:58-2:02/100 m), and `goal_beyond_feasible` names both paces, as a run
     goal out of reach does. No golden plan changes.
+  - A swim week held at the longest swim (`volume_capped`, "no swim is longer than ...") with a blocked date
+    said "the week ends at" the metres placed plus the blocked date's share (a fictional week: 5433 of 5800 m,
+    while it swims 3500 m). It now gives the metres placed and names the blocked share apart ("3500 of 5800 m
+    (2 swims); the blocked date(s) 2028-01-11 take their share (1933 m)"). No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
