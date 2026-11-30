@@ -1864,8 +1864,13 @@ class MultiLayout:
                  b_races: Sequence[pe.BRace] = (), soft_weeks: Optional[Mapping[str, Iterable[dt.date]]] = None,
                  soft_quality: Optional[Mapping[str, Iterable[dt.date]]] = None, past: Sequence[pe.Week] = (),
                  first_opens: Optional[dt.date] = None,
-                 technique_weeks: Optional[Mapping[str, Iterable[dt.date]]] = None) -> None:
+                 technique_weeks: Optional[Mapping[str, Iterable[dt.date]]] = None,
+                 quality_cap: Optional[Mapping[str, Mapping[dt.date, int]]] = None) -> None:
         self.inputs = inputs
+        # owner's second live test (N1): the most quality sessions of a sport a week holds, where its planner
+        # placed fewer on the slots an earlier layout gave it (a ride too small beside the long ride): the slot
+        # it could not fill is no hard day of the layout, so another sport's quality session may take it
+        self.quality_cap: Dict[str, Dict[dt.date, int]] = {s: dict(d) for s, d in (quality_cap or {}).items()}
         # an anchored rebuild: the day the plan was first built opened after (first_opens); its weeks over by today
         # (past) and its current week are laid out again as then, only for the turns' state (_turn_state), so the
         # quality run and swim keep their turns where the stored plan had them
@@ -1894,6 +1899,8 @@ class MultiLayout:
         self.layouts: Dict[dt.date, plan_tri.WeekLayout] = {}
         self.brick_min: Dict[dt.date, int] = {}
         self.week_quality: Dict[dt.date, Dict[str, int]] = {}
+        # the slots a week's sport had before quality_cap held it (quality_not_kept counts them)
+        self.size_capped: Dict[str, Dict[dt.date, int]] = {}
         self.reduced: Dict[str, List[str]] = {}
         self.long_dropped: Dict[str, List[str]] = {}
         self.b_long_dropped: Dict[str, List[str]] = {}   # 1.2: the same in a B race's weeks
@@ -2041,6 +2048,8 @@ class MultiLayout:
                 n = min(1, n)   # the race's own sport (not a triathlon) keeps its count in the taper, as alone
             if brick and s == "run" and _defaulted(self.inputs)["run"]:
                 n = min(n, int(MULTI_RULES["brick_week_run_quality"]))
+            if w.start in self.quality_cap.get(s, {}):
+                n = min(n, self.quality_cap[s][w.start])
             q[s] = min(n, int(plan_tri.RULES["triathlon"]["layout"]["max_quality_per_sport"]))
         return q
 
@@ -3121,6 +3130,26 @@ def _flat_swim_weeks(layout: MultiLayout, swims: "SportPlanner") -> Set[dt.date]
     return out
 
 
+def _small_ride_weeks(layout: MultiLayout, rides: "SportPlanner") -> Dict[dt.date, int]:
+    """The normal weeks (the rides' own grid too) whose layout gave the rides more quality slots than the bike
+    planner placed quality rides, a ride of the week being too small (quality_too_small: its long ride and the
+    quality ride past the week's time, or the week under the ride's set): {week start: the quality rides it
+    placed}. Owner's second live test (N1): a 70.3 with bike_quality 2 kept a Thursday hard slot the rides made
+    an easy 45-minute ride, and the run lost its quality session to that slot. Not a rebuild's current week."""
+    out: Dict[dt.date, int] = {}
+    said = rides.ctx.warnings if rides.ctx is not None else []
+    small = {d for x in said if x.get("id") == "quality_too_small" for d in x.get("dates") or []}
+    for w in rides.weeks:
+        if w.start <= layout.opens_after or w.start not in layout.grid or w.kind != "normal" \
+                or layout.grid[w.start].kind != "normal":
+            continue
+        slots = int(layout.week_quality.get(w.start, {}).get("bike", 0))
+        got = sum(1 for s in w.sessions if s.sport == "bike" and s.role in pb.QUALITY_ROLES)
+        if got < slots and any(d.isoformat() in small for d in w.days()):
+            out[w.start] = got
+    return out
+
+
 def _stored_soft_swims(history: Mapping[str, Any], today: dt.date) -> Set[dt.date]:
     """A rebuild's stored weeks up to today (over, or today's) whose swims hold no threshold or interval set: the
     turns' replay (MultiLayout._turn_state) takes their quality swim as no hard session, as the plan did once
@@ -3219,7 +3248,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         out = MultiLayout(inputs, snap, grid, quality, preset_name, opens_after, no_long, sport_weeks=sport_weeks,
                           windows={s: pe.windows_for(windows, s) for s in inputs.sports},
                           b_races=[bw.race for bw in windows], soft_weeks=soft, soft_quality=soft_q,
-                          technique_weeks=technique,
+                          technique_weeks=technique, quality_cap={"bike": ride_cap} if ride_cap else None,
                           past=past_grid, first_opens=max(min(born, today), first - dt.timedelta(days=1))
                           if born is not None and first is not None and anchored else None)
         if split is not None and preset_name is not None:
@@ -3258,23 +3287,74 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     # nothing. The swims go first (PLACE_ORDER), so they are placed on the layout right away; a normal week whose
     # swim slot placed no hard swim is soft from then on and the weeks are laid out again (each round only adds
     # weeks, so it ends)
+    # owner's second live test (N1): the same for a quality ride the bike planner finds too small for its slot
+    # (an easy ride on a hard day of the layout): once the swims hold, the rides are placed on the layout as the
+    # loop below places them, and a normal week whose rides placed fewer quality rides than its slots has the
+    # slots it filled from then on (ride_cap), so the day it could not fill goes back to the run's or the
+    # swim's quality session. A week where no other sport's quality session takes that day keeps its slot (the
+    # day stays the rides', for an easy ride, as before). Each week is capped at most once per placed count and
+    # given back at most once, so it ends
     planners = new_planners()
     swims_placed = False
+    ride_cap: Dict[dt.date, int] = {}
+    ride_slots: Dict[dt.date, int] = {}   # the slots the first layout gave the weeks ride_cap holds
+    ride_kept: Set[dt.date] = set()        # weeks whose cap gave no other sport a quality session
+    pending: Dict[dt.date, int] = {}       # weeks capped last round: the other sports' quality slots before
+
+    def others(lay: MultiLayout, start: dt.date) -> int:
+        return sum(int(n) for sp, n in lay.week_quality.get(start, {}).items() if sp != "bike")
+
     while True:
         layout = lay_out()
         if "run" in planners and len(planners) > 1:
             _run_room(layout, grid, planners["run"].inputs, snap, rules)
+        useless = [d for d, before in pending.items() if others(layout, d) <= before]
+        pending = {}
+        if useless:
+            for d in useless:
+                ride_cap.pop(d, None)
+                ride_slots.pop(d, None)
+                ride_kept.add(d)
+            planners = new_planners()
+            swims_placed = False
+            continue
         swim_p = planners.get("swim")
-        if swim_p is None or "swim" not in soft_q:
+        if swim_p is not None and "swim" in soft_q:
+            swim_p.plan(layout, snap, born)
+            swims_placed = True
+            flat = _flat_swim_weeks(layout, swim_p) - soft_q["swim"]
+            if flat:
+                soft_q["swim"] |= flat
+                planners = new_planners()
+                swims_placed = False
+                continue
+        bike_p = planners.get("bike")
+        if bike_p is None or len(planners) < 2 or not any(q.get("bike") for q in layout.week_quality.values()):
             break
-        swim_p.plan(layout, snap, born)
-        swims_placed = True
-        flat = _flat_swim_weeks(layout, swim_p) - soft_q["swim"]
-        if not flat:
+        taken, done = copy.deepcopy(layout.taken), set(layout.done)
+        probe: List[pe.FixedSession] = []
+        if swims_placed and swim_p is not None:
+            mine_swims = [s for s in swim_p.sessions() if s.role not in ("race", "b_race")]
+            layout.record("swim", mine_swims)
+            probe = _own_fixed(mine_swims, swim_p.minutes)
+        bike_p.plan(layout, dataclasses.replace(snap, fixed=tuple(snap.fixed) + tuple(probe)), born)
+        layout.taken, layout.done = taken, done
+        too_small = {d: n for d, n in _small_ride_weeks(layout, bike_p).items()
+                     if d not in ride_kept and n < ride_cap.get(d, 99)}
+        if not too_small:
             break
-        soft_q["swim"] |= flat
+        for d, n in too_small.items():
+            pending[d] = others(layout, d)
+            ride_slots.setdefault(d, int(layout.week_quality[d]["bike"]))
+            ride_cap[d] = n
         planners = new_planners()
         swims_placed = False
+    layout.size_capped["bike"] = dict(ride_slots)
+    if ride_slots:
+        warnings.append({"id": "quality_too_small", "dates": sorted(d.isoformat() for d in ride_slots), "detail": (
+            f"{len(ride_slots)} week(s) plan fewer quality rides than their week layout first gave them: the "
+            f"week's ride time is too small for its long ride and another quality ride (it would be an easy ride), "
+            f"so that day is no hard day and the other sports' quality sessions may take it")})
     for sport, days in sorted(layout.long_dropped.items()):
         warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: with the calendar's sessions no week layout fit "
@@ -3915,12 +3995,13 @@ def quality_not_kept(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequenc
         for w in merged:
             if w.history or mp.layout.week_of(sport, w).kind != "normal":
                 continue
-            slots = int(mp.layout.week_quality.get(w.start, {}).get(sport, 0))
+            capped = mp.layout.size_capped.get(sport, {}).get(w.start)
+            slots = max(int(mp.layout.week_quality.get(w.start, {}).get(sport, 0)), int(capped or 0))
             if not slots:
                 continue
             normal += 1
             got = sum(1 for s in w.sessions if s.sport == sport and s.role in roles)
-            if got < slots and any(d.isoformat() in sized for d in w.days()):
+            if got < slots and (capped is not None or any(d.isoformat() in sized for d in w.days())):
                 weeks.append(w.start.isoformat())
         if not weeks:
             continue

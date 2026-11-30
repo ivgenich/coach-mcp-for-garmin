@@ -2,6 +2,7 @@
 texts). Every athlete here is fictional: synthetic numbers only."""
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import unittest
 
@@ -117,6 +118,43 @@ class LongRideCheckAndWarningAgree(unittest.TestCase):
         self.assertEqual((check["ok"], check["value"], check["limit"]), (False, 275, 288))
         self.assertIn("0.8 x what the race's bike leg needs (360 min", check["detail"])
         self.assertEqual(plan["feasibility"]["verdict"], "ambitious")
+
+
+
+class RideSlotTooSmallGoesBackToTheRun(unittest.TestCase):
+    """N1: a 70.3 with bike_quality 2 (brick on Wednesday, rides Tue/Wed/Thu/Sat/Sun): in the late base weeks the
+    layout kept two quality-ride slots, the bike planner made the second one an easy ride (too small beside the
+    long ride), and that reserved hard day still cost the run its threshold session (quality_reduced "no week
+    layout fit") and cut the long ride for a quality ride that was not there."""
+
+    SNAP = dataclasses.replace(pm.sample_snapshot(TODAY, RUN_KM, [4.0] * 8, [4000] * 8),
+                               longest_ride_8w_s=pe.Seconds(3.5 * 3600))
+    WEEKS = ["2028-01-03", "2028-01-10", "2028-01-24", "2028-01-31"]
+
+    def _plan(self):
+        return _tri("70.3", D(2028, 6, 4), self.SNAP, brick_day=2, bike_days=(1, 2, 3, 5, 6), bike_quality=2,
+                    quality_given=("bike",))
+
+    def test_the_run_gets_its_quality_session_on_the_freed_day(self):
+        plan = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        for start in self.WEEKS:
+            sessions = weeks[start]["sessions"]
+            run_q = [s for s in sessions if (s.get("sport") or "run") == "run" and s["role"] in pe.QUALITY_ROLES]
+            ride_q = [s for s in sessions if s.get("sport") == "bike" and s["role"] in ("sweetspot", "threshold",
+                                                                                        "intervals")]
+            self.assertEqual((len(run_q), len(ride_q)), (1, 1), start)
+            self.assertGreaterEqual(weeks[start]["sports"]["bike"]["long"], 195, start)   # 155 before
+        reduced = [x for x in plan["warnings"] if x["id"] == "quality_reduced" and " run " in x["detail"]]
+        self.assertFalse(set(self.WEEKS) & {d for x in reduced for d in x["dates"]})
+
+    def test_the_warnings_say_the_ride_count_given_is_not_kept(self):
+        warnings = self._plan()["warnings"]
+        held = next(x for x in warnings if x["id"] == "quality_too_small" and "layout first gave" in x["detail"])
+        self.assertEqual(held["dates"], self.WEEKS)
+        kept = next(x for x in warnings if x["id"] == "quality_not_kept")
+        self.assertTrue(set(self.WEEKS) <= set(kept["dates"]), kept)
 
 
 if __name__ == "__main__":

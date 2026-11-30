@@ -685,6 +685,16 @@ rest_days` (a list not given says the default it fell back to).
   set is then soft too and the weeks are laid out again (`_flat_swim_weeks`; a few swim days can hold far less
   than the swim's peak: an olympic on the default days swimming 3300 m a week places 3200 m though its targets
   reach 3600 m, and before this its build weeks gave the run's threshold session to a technique swim). A
+  quality ride the bike planner finds too small for its slot is treated the same way: once the swims hold, the
+  rides are placed on the week layouts, and a normal week whose rides placed fewer quality rides than its slots
+  (`quality_too_small`: the long ride and that quality ride past the week's ride time) keeps only the slots
+  they filled, so the day goes back to the run's or the swim's quality session and the long ride keeps the
+  time the quality ride would have taken; a week where no other sport's quality session takes that day keeps
+  its slot (and the easy ride on it). Those weeks are said once (`quality_too_small` "N week(s) plan fewer
+  quality rides than their week layout first gave them: ...") and a given `bike_quality` counts them in
+  `quality_not_kept`. Before the owner's second live test a 70.3 with `bike_quality` 2 kept a Thursday hard
+  slot the rides made a 45-minute easy ride, and the run lost its threshold session in those base weeks
+  ("no week layout fit") while the long ride was cut for a quality ride that was not there. A
   rebuild's stored weeks up to today with no threshold or interval swim count as soft in its replay; a rebuild
   plans its swims again from today's numbers, so a week the rebuilt swims are too small for the set gives the
   run its turn, and the turns go on from there. `quality_reduced` does not count a week whose quality swim is a

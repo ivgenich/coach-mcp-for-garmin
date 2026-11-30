@@ -1410,7 +1410,9 @@ class QualityTurns(unittest.TestCase):
         # a fictional olympic with a swim B race: the swim's own grid moves its deload, so the layout's grid
         # (2027-02-15 normal) and the run's own grid (a deload there) differ; the turn rule ran on the layout's
         # week kind and gave a week the run's grid calls a deload to the swim's turn
-        snap = pm.sample_snapshot(D(2026, 11, 25), [50.0] * 8, [2.0] * 8, [8000.0] * 8, lt_pace_s=None, ftp_w=None,
+        # (3 h of riding a week: the quality ride fits its slot, so the run and the swim take turns beside it;
+        # on 2 h it no longer does, and since the owner's second live test its day goes to them: no turn left)
+        snap = pm.sample_snapshot(D(2026, 11, 25), [50.0] * 8, [3.0] * 8, [8000.0] * 8, lt_pace_s=None, ftp_w=None,
                                   swim_pace_s=140)
         plan = pe.build_plan(pe.PlanInputs(race_date=D(2027, 3, 22), sport="tri", race_distance="olympic",
                                            tri_preset="olympic", b_races=(pe.BRace(D(2027, 1, 30), "swim"),)),

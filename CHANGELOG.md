@@ -756,6 +756,15 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     x 400) and was "under 0.8 x 360 min". The check now reads the warning's need when that is the higher, so the two agree,
     and its `detail` names the basis. G13, G14 and G16 change only in that check's `limit` and `detail` (each
     still passes; no verdict changes).
+  - In a plan with rides, a quality-ride slot the bike planner could not fill (the long ride and the quality
+    ride past the week's ride time: an easy ride instead) still held a hard day of the week layout: a 70.3 with
+    `bike_quality` 2 and a Wednesday brick lost its run threshold session in four base weeks ("no week layout
+    fit") to a Thursday that held only an easy ride, and the long ride was cut for the missing quality ride. The
+    rides are now placed on the layout once the swims hold, as the swims already are, and such a week keeps
+    only the slots its rides filled, so the day goes to the run's or the swim's quality session (a week where
+    nothing else takes it keeps the slot). `quality_too_small` names those weeks once and `quality_not_kept`
+    still counts them. G14 changes only in its `bike_quality_2` what-if variant, which no longer adds
+    `quality_reduced`.
 
 ## [1.1.3] - 2026-11-29
 

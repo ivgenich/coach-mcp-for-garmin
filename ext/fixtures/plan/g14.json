@@ -6787,8 +6787,7 @@
     "verdict": "feasible",
     "warnings_added": [
      "brick_run_quality",
-     "quality_not_kept",
-     "quality_reduced"
+     "quality_not_kept"
     ],
     "warnings_removed": []
    }
