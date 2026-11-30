@@ -8,7 +8,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
-1.2.0 in progress: training plans for any sport and any distance. Plan rules version 4 (old: 3), once
+## [1.2.0] - 2026-11-30
+
+Training plans for any sport and any distance. Plan rules version 4 (old: 3), once
 for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a
 marathon or half plan built again has the same weeks as under rules 3 (only `rules_version` and
 `content_hash` change), with three exceptions: a long run that went over its 3-hour cap at the band's slow
@@ -16,6 +18,10 @@ edge is shorter (G1), a half's marathon-pace sessions say `race pace` and are th
 pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on its next commit, and a week
 with a long run on the calendar has no long run of the plan and smaller easy runs (G5's week 3). Every plan's
 `invariants.checked` lists the new `calendar_counted`.
+
+A draft built on a 1.2.0 test server before this release also says rules version 4 but may follow
+earlier test rules (for example brick runs in seconds); preview it again. Plans built by 1.1.x show
+`rules_changed` as above.
 
 ### Added
 
