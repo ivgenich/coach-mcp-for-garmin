@@ -821,7 +821,12 @@ rest_days` (a list not given says the default it fell back to).
   week's target shorter. Each cut keeps its sport's floors (a long run: the distance's smallest long run, as in a
   plan of runs only), its week at least 0.6 x its target and its easy share; the cuts are in `acwr.cuts`. The
   days of week 0 (the rest of this week, before week 1) are capped too, before week 1: their sessions are cut the
-  same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`).
+  same way, and a day nothing can cut there (a long session of the calendar) is held (`acwr_floor`). The
+  combined cap never cuts a strides run, a quality swim or a normal week's long session, and `acwr_floor` says
+  so. A day over 1.3 with no planned session of any sport in the 7 days ending on it is not held: it is
+  `acwr_unplanned`, as in a plan of one sport, and the `acwr_cap` invariant does not count it (before the
+  owner's second live test such a day, four days before a 5K-with-swims plan's first session, was held as
+  `acwr_floor`, "nothing left to cut").
 - **Feasibility.** A triathlon: the weeks to the race against the preset's minimum (fail), then each leg as its
   sport's planner checks a race of that length, at warn level (the three sports share each week): the swim's
   start, peak week and longest swim (`base_m`, `peak_m`, `long_swim_m`: the leg, 2.5 x and 0.8 x it), the
@@ -1055,7 +1060,8 @@ a ratio cut of a normal week's long run could take it below the last normal week
     reduce-only edit changed or removed as it was built, and a smaller session lowers the chronic load of the
     days after it, so their ratio rises) is not cut for: the warning `acwr_edited` names each such day with
     both ratios ("2028-01-13 (1.35; 1.28 as built)"). So every day `days_over` counts is in `acwr.held`
-    (warning `acwr_floor`), `acwr_unplanned` or `acwr_edited`, in run, ride and swim plans (before the 1.2.0
+    (warning `acwr_floor`), `acwr_unplanned` or `acwr_edited`, in run, ride and swim plans (a plan of several
+    sports: `acwr.held` or `acwr_unplanned`; before the 1.2.0
     live test a swim plan gave `days_over` 2 with neither; before the owner's second live test a run plan with
     edits counted days in `days_over` that were in neither, and no warning said why). Each of
     `acwr.checks` gives the model's and Garmin's ratio, the gap and `signed_gap` (model minus Garmin); when

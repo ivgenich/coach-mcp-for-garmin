@@ -483,5 +483,35 @@ class LongRideMovedSaysWhy(unittest.TestCase):
                                                    "keep hard days apart")])
 
 
+class UnplannedDaysAreNoFloor(unittest.TestCase):
+    """F8: the combined load cap of a plan of several sports held every day over the limit it could not cut,
+    also a day with no planned session in its 7-day window (a 5K with swims whose first session was 4 days
+    after the held day), and said acwr_floor "nothing left to cut (easy sessions at their floors ...)", while a
+    plan of one sport says acwr_unplanned for such a day; nor did the text say that the cap never cuts a strides
+    run. Such a day is acwr_unplanned now (not held, not checked by acwr_cap, as in a plan of one sport), and the
+    floor text names what the combined cap never cuts."""
+
+    def test_a_calendar_ride_before_the_first_planned_session(self):
+        snap = pm.sample_snapshot(D(2027, 11, 24), [20] * 8, [0] * 8, [3000] * 8,
+                                  fixed=(pe.FixedSession(D(2027, 11, 25), "bike", hard=True, minutes=240.0),))
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="5k", plan_sports=("run", "swim"),
+                               run_days=(5, 6), swim_days=(5, 6), rest_days=(0, 1, 2, 3, 4), long_run_day=6,
+                               long_swim_day=5)
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        first = min(s["date"] for w in plan["weeks"] for s in w["sessions"])
+        self.assertEqual(first, "2027-11-27")
+        warn = {w["id"]: w for w in plan["warnings"]}
+        self.assertEqual(warn["acwr_unplanned"]["dates"], ["2027-11-25", "2027-11-26"])
+        self.assertIn("with no planned session in the 7 days ending on them", warn["acwr_unplanned"]["detail"])
+        held = [h["date"] for h in plan["acwr"]["held"]]
+        self.assertTrue(held)
+        self.assertFalse({"2027-11-25", "2027-11-26"} & set(held + warn["acwr_floor"]["dates"]))
+        self.assertIn("never cuts a strides run, a quality swim or a normal week's long session",
+                      warn["acwr_floor"]["detail"])
+        # every day over the limit is held or unplanned
+        self.assertEqual(plan["acwr"]["days_over"], len(held) + len(warn["acwr_unplanned"]["dates"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2994,6 +2994,18 @@ class MultiPlan:
                                                                                        self.rules) * rate
         return loads
 
+    def planned_near(self, day: dt.date) -> bool:
+        """True when a planned session after today (any sport, a brick run, or one an edit removed, which the cap
+        still counts as built) is in the acute window ending on `day`: a day the cap can act on. A day over the
+        limit with none is the recorded load's, the calendar's or a B race's (acwr_unplanned), not a floor."""
+        lo = day - dt.timedelta(days=int(self.rules["acwr"]["acute_days"]) - 1)
+        today = self.snap.today
+        dates = [s.date for _sp, _w, s in self.all_sessions() if s.counts and not s.history]
+        dates += [s.date for s in self.bricks + self.brick_ghosts]
+        dates += [g.date for p in self.planners.values() if p.ctx is not None
+                  for _gw, g in p.ctx.cap_ghosts.values() if g.sport == p.sport]
+        return any(today < d and lo <= d <= day for d in dates)
+
     # cuts --------------------------------------------------------------------------------------------------
     def _week_of(self, sport: str, start: dt.date) -> Optional[pe.Week]:
         return next((w for w in self.planners[sport].weeks if w.start == start), None)
@@ -3099,7 +3111,9 @@ class MultiPlan:
                         self.apply(cut, d, r)
                         break
                 else:
-                    self.held += over
+                    # owner's second live test F8: a day with no planned session in its window was held as a
+                    # floor ("nothing left to cut"); it is acwr_unplanned now (multi_acwr), as in a plan of one sport
+                    self.held += [x for x in over if self.planned_near(x[0])]
                     break
 
     def ratios(self) -> List[Tuple[dt.date, float]]:
@@ -3965,11 +3979,20 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
                 f"week {w.number}: {', '.join(parts)}: the planned acute:chronic ratio reached "
                 f"{round(w.acwr_first[1], 2)} on {w.acwr_first[0].isoformat()} (limit {a['max']})")})
     model.cuts = cuts
+    if model.enforced:
+        unplanned = pe.acwr_unplanned_warning([(d, r) for d, r in ratios if r > float(a["max"]) + 1e-9],
+                                              [d for d in over if mp.planned_near(d)], a["max"], "session")
+        if unplanned is not None:
+            mp.warnings.append(unplanned)
     if model.enforced and mp.held:
+        # F8: the text names what the combined cap never cuts (a strides run, a quality swim, a normal week's long
+        # session), so "nothing left to cut" beside an uncut strides run is not read as a cut forgotten
         mp.warnings.append({"id": "acwr_floor", "dates": [d.isoformat() for d, _r in mp.held], "detail": (
             f"the planned acute:chronic ratio stays above {a['max']} (up to {round(max(r for _d, r in mp.held), 2)}) "
-            f"with nothing left to cut (easy sessions at their floors, quality at its fewest reps, long sessions at "
-            f"their floors, every sport's week not under {a['min_keep_of_target']} x its target)")})
+            f"with nothing left to cut (easy sessions at their floors, run and ride quality at its fewest reps, a "
+            f"reduced week's long sessions at their floors, every sport's week not under "
+            f"{a['min_keep_of_target']} x its target; the cap of a plan of several sports never cuts a strides run, "
+            f"a quality swim or a normal week's long session)")})
     elif not model.enforced:
         mp.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
         if over:
@@ -4327,7 +4350,7 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
         limit = float(mp.rules["acwr"]["max"])
         held = {d for d, _r in mp.held}
         bad = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r in mp.ratios()
-               if r > limit + 1e-9 and d not in held]
+               if r > limit + 1e-9 and d not in held and mp.planned_near(d)]   # F8: the others acwr_unplanned
         add("acwr_cap", bad)
         if mp.held:
             out[-1]["held"] = [f"{d.isoformat()}: ratio {round(r, 2)}" for d, r in mp.held]

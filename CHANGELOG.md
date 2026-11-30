@@ -673,7 +673,7 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     were neither held nor warned about: they are the days the cap does not act on (no planned session in the 7
     days ending on them: the recorded load, the calendar's sessions or a B race over 1.3), and `acwr_floor` names only the days it acts on. A
     new warning `acwr_unplanned` names each such day with its ratio, in run, ride and swim plans (a plan of
-    several sports already held every such day). A swim or bike plan's `inputs` answered the run inputs it
+    several sports held every such day; since the owner's second live test it says `acwr_unplanned` too). A swim or bike plan's `inputs` answered the run inputs it
     never uses (`run_days`, `long_run_day`, `quality_per_week`, `max_long_km`, `long_share`): the answers of
     `plan_preview` and `plan_get` leave them out of a plan without runs (the stored version and
     `content_hash` keep them). `plan_assess` answered `vo2max` null without listing it in `missing`; it does
@@ -874,6 +874,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     run's had the same wording until the second live test). It now names the day it went to and the real
     reason ("the long ride moved off its day to 2028-01-09: 2028-01-08 is blocked"; not open for a ride, in a B
     race's window, too near the race, else the hard-day spacing). No golden plan changes.
+  - The combined load cap of a plan of several sports held every day over 1.3 it could not cut, also a day with
+    no planned session in its 7-day window (a 5K with swims whose first session came four days later), and said
+    `acwr_floor` "nothing left to cut (easy sessions at their floors, ...)", where a plan of one sport says
+    `acwr_unplanned`; nor did that text say that the combined cap never cuts a strides run (a run plan's cap
+    shortens one). Such a day is now `acwr_unplanned` (not in `acwr.held`, not counted by the `acwr_cap`
+    invariant), and `acwr_floor` names what the combined cap never cuts: a strides run, a quality swim and a
+    normal week's long session. No golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 
