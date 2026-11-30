@@ -12,9 +12,16 @@ import time
 import unittest
 import unittest.mock
 
+import garmin_paths
+import plan_activate as pa
 import plan_engine as pe
+import plan_review_tools as prt
+import plan_store as ps
 import plan_tools as pt
+import plan_writes as pw
+import test_plan_review_tools as tprt
 import test_plan_tools as tpt
+import test_plan_writes as tpw
 
 
 class Spy:
@@ -186,6 +193,151 @@ class CancelledCallKeepsTheQueue(unittest.TestCase):
             return await pt.off_loop(lambda: "next")
 
         self.assertEqual(asyncio.run(main()), "next")
+
+
+def ticking(coro_fn, tick=0.01):
+    """Run coro_fn() on a new event loop beside a ticker: (its answer, the loop's thread, the longest gap between
+    two ticks beyond the tick itself, in seconds)."""
+    box = {"gaps": [0.0]}
+
+    async def main():
+        box["thread"] = threading.current_thread()
+        stop = []
+
+        async def ticker():
+            last = time.perf_counter()
+            while not stop:
+                await asyncio.sleep(tick)
+                now = time.perf_counter()
+                box["gaps"].append(now - last - tick)
+                last = now
+        task = asyncio.create_task(ticker())
+        await asyncio.sleep(3 * tick)
+        try:
+            return await coro_fn()
+        finally:
+            stop.append(True)
+            await task
+    out = asyncio.run(main())
+    return out, box["thread"], max(box["gaps"])
+
+
+class ThreadStore:
+    """MemoryPlanStore with every public method timed: while `slow` is set, each call records its name and thread
+    and sleeps `slow` seconds first (a stand-in for PgPlanStore's connect and query)."""
+
+    def __init__(self, real):
+        self._real = real
+        self.slow = 0.0
+        self.calls: list = []
+
+    def __getattr__(self, name):
+        attr = getattr(self._real, name)
+        if name.startswith("_") or not callable(attr):
+            return attr
+
+        def call(*args, **kwargs):
+            if self.slow:
+                self.calls.append((name, threading.current_thread()))
+                time.sleep(self.slow)
+            return attr(*args, **kwargs)
+        return call
+
+
+class ReviewedPlan(unittest.TestCase):
+    """An active run plan reviewed after its first week (test_plan_review_tools' fake Garmin), its change ids in
+    self.ids; the store is a ThreadStore, and the store getter records its thread too."""
+
+    def setUp(self):
+        garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
+        self.addCleanup(garmin_paths.allow_plan_writes, ())
+        self.garmin = tprt.Garmin()
+        self.addCleanup(self._release)
+        self.today = tprt.BUILT
+        clock = tpw.Clock(tprt.T0)
+        real = ps.MemoryPlanStore(clock=clock)
+        real.meta[ps.META_ACCOUNT] = real.account_fp("123456")
+        self.store = ThreadStore(real)
+        self.plans = pt.PlanService(lambda: self.garmin, self._get_store, lambda: self.today)
+        out = json.loads(asyncio.run(self.plans.preview(**tpt.ARGS)))
+        self.pid = out["stored"]["plan_id"]
+        started = json.loads(pa.ActivateService(lambda: real, lambda: self.today).activate(self.pid, 1))
+        self.assertEqual(started["status"], "active")
+        self.today = tprt.REVIEW
+        clock.advance(days=12)
+        week0, week1 = ([s["key"] for s in w["sessions"] if s["role"] in ("easy", "strides")] for w in out["weeks"][:2])
+        real.save_feedback(self.pid, week0[0], 6, 0, "none", False)
+        real.save_feedback(self.pid, week1[0], 6, 5, "calf", False)
+        self.review_svc = prt.ReviewService(lambda: self.garmin, self._get_store, lambda: self.today,
+                                            daily_level=self._level)
+        review = json.loads(asyncio.run(self.review_svc.review(plan_id=self.pid, week_start=tprt.WEEK.isoformat())))
+        self.ids = [c["change_id"] for c in review["changes"]]
+        self.assertTrue(self.ids, review)
+
+    def _get_store(self):
+        if self.store.slow:
+            self.store.calls.append(("store getter", threading.current_thread()))
+        return self.store
+
+    async def _level(self, client, day):
+        return None
+
+    def _release(self):
+        self.garmin.blocked.set()
+        self.assertTrue(pw.join_write_threads(10))
+
+
+class AcceptOffTheLoop(ReviewedPlan):
+    """Review 4 L1: plan_preview(accept_changes) read the plan, its changes and links and the account's
+    fingerprint on the event loop; PgPlanStore opens a connection for each call (1.2 s of loop gap with
+    0.3 s stand-ins). Every store call now runs in a worker thread."""
+
+    def test_no_store_call_runs_on_the_loop(self):
+        self.store.slow = 0.05
+        out, loop_thread, gap = ticking(lambda: self.plans.preview(plan_id=self.pid,
+                                                                   accept_changes=",".join(self.ids)))
+        self.store.slow = 0.0
+        acc = json.loads(out)
+        self.assertEqual(sorted(acc["changes"]["accepted"]), sorted(self.ids))
+        self.assertEqual(acc["stored"]["version"], 2)
+        names = {name for name, _thread in self.store.calls}
+        self.assertTrue({"store getter", "history_account", "get_plan", "changes_of", "links",
+                         "account_fp", "save_preview"} <= names, names)
+        self.assertEqual([name for name, thread in self.store.calls if thread is loop_thread], [])
+        self.assertLess(gap, 0.2)
+
+    def test_a_store_that_fails_answers_its_text_off_the_loop(self):
+        def down(*args, **kwargs):
+            raise ps.StoreError("synthetic")
+
+        self.store.slow = 0.05
+        with unittest.mock.patch.object(self.store._real, "account_fp", down), \
+                unittest.mock.patch.object(self.store._real, "ready", lambda: True):
+            out, loop_thread, _gap = ticking(lambda: self.plans.preview(plan_id=self.pid,
+                                                                        accept_changes=",".join(self.ids)))
+        self.store.slow = 0.0
+        self.assertEqual(out, pt.TEXT_DB)
+        self.assertIn("ready", {name for name, _thread in self.store.calls})
+        self.assertEqual([name for name, thread in self.store.calls if thread is loop_thread], [])
+
+
+class ReviewStoreErrorOffTheLoop(ReviewedPlan):
+    """Review 4 L1: plan_review_week's store-error text asks the store whether its tables exist (a database
+    call); it ran on the event loop."""
+
+    def test_the_error_text_is_read_off_the_loop(self):
+        def down(*args, **kwargs):
+            raise ps.StoreError("synthetic")
+
+        self.store.slow = 0.05
+        with unittest.mock.patch.object(self.store._real, "save_changes", down), \
+                unittest.mock.patch.object(self.store._real, "ready", lambda: False):
+            out, loop_thread, _gap = ticking(lambda: self.review_svc.review(plan_id=self.pid,
+                                                                            week_start=tprt.WEEK.isoformat()))
+        self.store.slow = 0.0
+        self.assertEqual(out, pt.TEXT_STARTING)
+        self.assertIn("ready", {name for name, _thread in self.store.calls})
+        self.assertEqual([name for name, thread in self.store.calls if thread is loop_thread], [])
 
 
 class WhatIfWithEdits(tpt.Base):

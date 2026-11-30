@@ -1322,7 +1322,10 @@ several sports and twice when an edit was refused: the security review measured 
 of a three-sport plan 400 days out) at about 25 s, now about 4 s. `plan_assess` and `plan_preview` build the
 plan in a worker thread, one build at a time, so a build never holds the server's other requests (the health
 check, the sign-in pages, the other tools). The next build waits until the previous worker thread has ended,
-also when its caller was cancelled or dropped mid-build, so builds never run side by side.
+also when its caller was cancelled or dropped mid-build, so builds never run side by side. The plan database
+is read and written from worker threads too, also by `plan_preview` with `accept_changes` and by
+`plan_review_week`: before 1.2.0 accepting read the plan, its changes, its links and the account check on the
+event loop, a database connection each.
 
 A new preview of a stored plan (`plan_id`) with no `overrides` argument keeps the stored version's edits: those
 that still name a day after today are applied to the rebuilt plan, each by its rule as above. One that no longer

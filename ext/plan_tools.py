@@ -1359,6 +1359,21 @@ def _store_error_text(store: Any) -> str:
         return TEXT_DB
 
 
+def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[str]:
+    """None when Garmin account `profile` owns the plan stored under `account_fp`, else the text to answer. A
+    store call (the fingerprint's salt): run it in a worker thread, never on the event loop (review 4 L1)."""
+    if profile is None:
+        return TEXT_NO_ACCOUNT
+    try:
+        mine = store.account_fp(profile)
+    except ps.StoreError as exc:
+        log.warning("plans: the account could not be checked (%s)", type(exc).__name__)
+        return _store_error_text(store)
+    except ValueError:
+        return TEXT_NO_ACCOUNT
+    return None if mine == account_fp else TEXT_NO_ACCOUNT
+
+
 class PlanService:
     """The three tools' work, Garmin client and store passed in (tests use fakes)."""
 
@@ -1505,18 +1520,10 @@ class PlanService:
             return bad_input_text(str(exc).replace("change_ids", "accept_changes"))
         except BadInput as exc:
             return bad_input_text(str(exc))
-        store = None
-        try:
-            store = self._store()
-            fp = store.history_account()
-            row = store.get_plan(fp, pid) if fp is not None else None
-            if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
-                return TEXT_NOT_FOUND if fp is not None else TEXT_NO_ACCOUNT
-            found = store.changes_of(pid, ids)
-            links = {str(r["workout_key"]): r.get("link_status") for r in store.links(pid)}
-        except (ps.StoreError, ValueError) as exc:
-            log.warning("plans: plan_preview could not read the changes (%s)", type(exc).__name__)
-            return _store_error_text(store) if store is not None else TEXT_DB
+        rows = await asyncio.to_thread(self._accept_rows, pid, ids)
+        if isinstance(rows, str):
+            return rows
+        store, row, found, links = rows
         try:
             inputs = pr.inputs_from_echo(row["version_row"]["inputs"])
         except (KeyError, ValueError, TypeError):
@@ -1529,8 +1536,9 @@ class PlanService:
                                                          inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
-        if profile is None or store.account_fp(profile) != row["account_fp"]:
-            return TEXT_NO_ACCOUNT
+        other = await asyncio.to_thread(_not_owner, store, profile, row["account_fp"])
+        if other is not None:
+            return other
         stored = {**row["version_row"]["body"],
                   "inputs": row["version_row"]["body"].get("inputs") or row["version_row"]["inputs"]}
         open_ids = [r for r in found if r["status"] in ("proposed", "approved")]
@@ -1571,6 +1579,27 @@ class PlanService:
         if saved.get("proposed"):
             answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
         return sc.compact_json(answer)
+
+    def _accept_rows(self, pid: str, ids: Sequence[str]
+                     ) -> str | Tuple[Any, Dict[str, Any], List[Dict[str, Any]], Dict[str, Any]]:
+        """accept_changes' store reads, run in a worker thread: (store, the plan's row, its rows of `ids`, the
+        link status of each workout key), or the text to answer (no account recorded, no such open plan, a
+        store that does not answer). Review 4 L1 (1.2.0): these ran on the server's event loop, and
+        PgPlanStore opens a connection for each call, so every other request waited for four round trips
+        (1.2 s with 0.3 s stand-ins)."""
+        store = None
+        try:
+            store = self._store()
+            fp = store.history_account()
+            row = store.get_plan(fp, pid) if fp is not None else None
+            if row is None or not row.get("version_row") or row.get("status") not in ps.OPEN_STATUSES:
+                return TEXT_NOT_FOUND if fp is not None else TEXT_NO_ACCOUNT
+            found = store.changes_of(pid, list(ids))
+            links = {str(r["workout_key"]): r.get("link_status") for r in store.links(pid)}
+        except (ps.StoreError, ValueError) as exc:
+            log.warning("plans: plan_preview could not read the changes (%s)", type(exc).__name__)
+            return _store_error_text(store) if store is not None else TEXT_DB
+        return store, row, found, links
 
     def _commit(self, answer: Dict[str, Any], snap: pe.Snapshot, saved: Dict[str, Any], today: dt.date,
                 days: Any, profile: Optional[str]) -> Dict[str, Any]:

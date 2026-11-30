@@ -906,6 +906,12 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
   what-if variants (`what_if` is `[]` with the warning `what_if_skipped`; each variant rebuilt the whole
   plan with every edit). The same preview now takes about 4 s and holds the loop for none of it. The
   limit of 20 edits a call stays.
+- Plan tools: `plan_preview` with `accept_changes` read the plan, its changes, its workouts' links and the
+  account check from the plan database on the server's event loop, and PostgreSQL opens a connection for
+  each, so every other request waited for four round trips (1.2 s with 0.3 s stand-ins); a database that
+  failed the account check answered an internal error. `plan_review_week` asked the database whether its
+  tables exist on the loop too, when a read failed. Every plan-database call of both now runs in a worker
+  thread, and the failed account check answers the plan database's text.
 - Plan tools: `plan_preview` with `accept_changes` made the reviewed version the active plan's current
   version at once, although `plan_preview` is hinted read-only: a client that runs read-only tools
   without asking let a model steered by text from Garmin switch the plan the server follows, with the

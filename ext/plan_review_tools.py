@@ -284,7 +284,7 @@ class ReviewService:
             return pt.bad_input_text(str(exc))
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_review_week could not read the store (%s)", type(exc).__name__)
-            return pt._store_error_text(self._store_or_none())
+            return await asyncio.to_thread(self._store_error)
         if isinstance(loaded, str):
             return loaded
         plan, links, linked, feedback = loaded
@@ -300,7 +300,7 @@ class ReviewService:
             stored = await asyncio.to_thread(self._save, plan["plan_id"], week, review)
         except (ps.StoreError, ValueError, ps.PlanNotFound) as exc:
             log.warning("plans: plan_review_week could not store the proposals (%s)", type(exc).__name__)
-            return pt._store_error_text(self._store_or_none())
+            return await asyncio.to_thread(self._store_error)
         answer: Dict[str, Any] = {
             "kind": "plan_review", "rules_version": pr.REVIEW_RULES_VERSION, "plan_id": plan["plan_id"],
             "version": plan["current_version"], "week_start": week.isoformat(), "metrics": review["metrics"],
@@ -323,6 +323,11 @@ class ReviewService:
             return self._store()
         except Exception:  # noqa: BLE001
             return None
+
+    def _store_error(self) -> str:
+        """The text for a store that did not answer. It asks the store whether its tables exist (a database
+        call), so it runs in a worker thread, never on the event loop (review 4 L1)."""
+        return pt._store_error_text(self._store_or_none())
 
     def _precheck(self, pid: Optional[str], week: dt.date) -> Optional[str]:
         """Before any Garmin call (security review B-3 and N-5, 1.2.0): the plan of the account the history index
