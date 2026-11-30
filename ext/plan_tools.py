@@ -29,7 +29,7 @@ import logging
 import math
 import re
 import threading
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 import course_profile
 import daily_status as ds
@@ -508,10 +508,14 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
     rest = parse_days(rest_days, "rest_days")
     run = parse_days(run_days, "run_days")
     bikes = parse_days(bike_days, "bike_days") or ()
+    swim_given = parse_days(swim.get("swim_days", ""), "swim_days") if swims_planned else None
     rest_t = rest if rest is not None else (tuple(d for d in range(7) if d not in run) if run else defaults.rest_days)
     run_t = run if run is not None else tuple(d for d in range(7) if d not in rest_t)
-    if rest is None:   # v4: rest days not given are never a ride day given in bike_days
-        rest_t = tuple(d for d in rest_t if d not in bikes)
+    if rest is None:
+        # v4: rest days not given are never a ride day given in bike_days; 1.2 (live test A2): nor a swim day
+        # (swim_days, else the swims' default days), so they are the days in none of the plan's day lists
+        swims = (swim_given if swim_given is not None else defaults.swim_days) if swims_planned else ()
+        rest_t = tuple(d for d in rest_t if d not in bikes and d not in swims)
     b = parse_b_races(b_races)
     if any(not today < x.date < race for x in b):
         raise BadInput("every B race must be after today and before race_date")
@@ -534,11 +538,46 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
         given = (("run",) if run_given and "run" in inputs.sports else ()) + (
             ("swim",) if swims_planned and str(swim.get("swim_quality") or "").strip() else ())
         inputs = dataclasses.replace(inputs, quality_given=given)
+    check_days_left(inputs, rest is not None, {"run": run is not None, "bike": bool(bikes),
+                                               "swim": swim_given is not None})
     try:
         pe.check_inputs(inputs)
     except pe.PlanError as exc:
         raise BadInput(str(exc)) from None
     return inputs
+
+
+def _days_text(days: Iterable[int]) -> str:
+    return ", ".join(pe.WEEKDAYS[d] for d in sorted(set(days))) or "none"
+
+
+DAY_NOUNS = {"run": "run", "bike": "ride", "swim": "swim"}
+
+
+def check_days_left(inputs: pe.PlanInputs, rest_given: bool, given: Mapping[str, bool],
+                    shown: Optional[Mapping[str, Tuple[int, ...]]] = None) -> None:
+    """BadInput when a planned sport has no day left once the rest days are taken out, naming the arguments
+    (1.2, live test A2: "no swim day is left once the rest days are taken out" came back for rest days the athlete
+    never gave): the sport's day list as given (or the default it fell back to: `shown`, else the plan's) and
+    rest_days as given (or, not given, the days it came to)."""
+    rest = set(inputs.rest_days)
+    for sport in inputs.sports:
+        name = f"{sport}_days"
+        days = (inputs.run_days if sport == "run" else inputs.bike_days or inputs.run_days if sport == "bike"
+                else inputs.swim_days)
+        if set(days) - rest:
+            continue
+        days = tuple((shown or {}).get(sport, days))
+        if given.get(sport):
+            own = f"{name} ({_days_text(days)})"
+        elif sport == "bike":
+            own = f"bike_days (not given, so run_days: {_days_text(days)})"
+        else:
+            own = f"{name} (not given, so {_days_text(days)})"
+        how = (f"rest_days ({_days_text(rest)})" if rest_given else
+               f"the rest days (rest_days not given, so {_days_text(rest)}: the days in none of the plan's day lists)")
+        raise BadInput(f"no {DAY_NOUNS[sport]} day is left once the rest days are taken out: every day of {own} is "
+                       f"in {how}; give other {name} or rest_days")
 
 
 # --- triathlon and multisport inputs (v4, step D) ------------------------------------------------------------
@@ -683,6 +722,8 @@ def swim_inputs(today: dt.date, race_date: Any, race_distance: Any, goal_time: A
         overrides=parse_overrides(overrides), sport="swim", distance_m=distance_m, swim_days=days_t,
         long_swim_day=long_day, swim_quality=quality, max_long_swim_m=long_max,
         swim_threshold_s=parse_swim_threshold(swim_threshold), pool_length_m=parse_pool_length(pool_length))
+    check_days_left(inputs, rest is not None, {"swim": days is not None},
+                    None if days is not None else {"swim": defaults.swim_days})
     try:
         pe.check_inputs(inputs)
     except pe.PlanError as exc:

@@ -244,7 +244,8 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   watch's cycling heart-rate zones (heart-rate zone target, id 4: zone 2 easy and long, 3 sweet spot, 4
   threshold, 5 intervals; warning `bike_targets_hr`); else no target (warning `bike_no_targets`, `ftp` in
   `missing`). Absolute watts are never written (see [Garmin facts](#garmin-facts)).
-- **Days.** `bike_days` (empty: `run_days`) minus `rest_days`; a rest day not given is never a ride day given.
+- **Days.** `bike_days` (empty: `run_days`) minus `rest_days`; a rest day not given is never a ride day given
+  (nor, in a plan that swims, a swim day: 1.2).
   One ride a day, no hard ride the day before or after another hard session (a fixed one included), the long
   ride counted as hard.
 - **Load.** The planned-load cap is the run rules', with the rides' own load per minute (`load_per_min.bike`),
@@ -468,7 +469,15 @@ one of the two); `race_distance` echoes the preset, or `custom` for legs. `plan_
 `brick_day` (default: the long-ride day), `long_ride_day`, `bike_days`, `bike_quality`, `swim_days`,
 `long_swim_day`, `swim_quality`, `quality_per_week` (the runs), `run_days`, `rest_days` and `blocked_dates` all
 apply, and so do `b_races` and `overrides` (1.2, below). Refused in a plan of several sports: `course_id` and
-`easy_band_slowdown`; `tri_preset`, `legs` and `brick_day` are refused outside a triathlon.
+`easy_band_slowdown`; `tri_preset`, `legs` and `brick_day` are refused outside a triathlon. When `rest_days` is
+not given, the rest days are the days in none of the plan's day lists: the days that are not `run_days` (Monday
+and Friday when neither is given), less `bike_days` and the swim days (`swim_days`, else the swims' default
+Tuesday, Thursday, Saturday and Sunday). So `run_days` `tue,thu,sat,sun` with `swim_days` `mon,wed,fri` plans
+every day (before the owner's live test of 1.2.0 the swim days stayed rest days and the plan failed with "no swim
+day is left once the rest days are taken out", about rest days the athlete never gave). A sport with no day left
+once the rest days are taken out is refused with the arguments named: `no swim day is left once the rest days are
+taken out: every day of swim_days (mon, wed, fri) is in rest_days (mon, wed, fri); give other swim_days or
+rest_days` (a list not given says the default it fell back to).
 
 | Preset | Legs (swim / bike / run) | Time share (swim / bike / run) | Peak hours a week | Longest ride | Weeks at least |
 |---|---|---|---|---|---|

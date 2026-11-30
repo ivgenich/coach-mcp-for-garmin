@@ -510,6 +510,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     day), like the base weeks it did not count. Such weeks are no longer counted, and the warning says in how
     many of its weeks the swims are too small for a threshold or interval set. G13 (12 -> 10 weeks, all 10 too
     small) and G16 (13 -> 8) change only in that warning.
+- From the owner's live test of the 1.2.0 release candidate (feasibility and inputs):
+  - A plan of several sports with `run_days` given and no `rest_days` made every day that is not a run day a
+    rest day, the swim days too: `run_days` `tue,thu,sat,sun` with `swim_days` `mon,wed,fri` failed with "no swim
+    day is left once the rest days are taken out", about rest days the athlete never gave. Rest days not given
+    are now the days in none of the plan's day lists (`bike_days` were already left out; now the swim days too,
+    `swim_days` or the swims' default days), and a sport left with no day names the arguments: `every day of
+    swim_days (mon, wed, fri) is in rest_days (mon, wed, fri); give other swim_days or rest_days`. G1-G16 are
+    unchanged.
 
 ## [1.1.3] - 2026-11-29
 
