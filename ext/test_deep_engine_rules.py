@@ -252,6 +252,9 @@ class OverridesRefused(OverrideBase):
         self.inputs = dataclasses.replace(self.inputs, blocked_dates=())
         self.snap = snapshot(TODAY, PROFILES["club40"], fixed=(pe.FixedSession(free, "run", False, False, 40.0),))
         self.base = pe.plan_answer(build(self.inputs, self.snap))
+        # C1 (1.2.0): the calendar run counts toward the week, which can plan one run fewer: a run of that week
+        w = next(x for x in self.base["weeks"] if x["start"] == w["start"])
+        e = next(x["key"] for x in w["sessions"] if x["date"] != free.isoformat() and x["role"] != "long")
         self.refused(pe.Override("move", key=e, date=free), "one_run_per_day")
         # week 0: today and before are past
         self.snap = snapshot(TODAY, PROFILES["club40"])

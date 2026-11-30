@@ -222,6 +222,41 @@ with a long run on the calendar has no long run of the plan and smaller easy run
   now scales the peak long run without the gap for rule 7's cut (`long_full`), and so does rule 3's late limit
   (0.80 x the peak long run) on the long run rule 7 cuts from, so the block moves no km to the easy runs (a late
   week placed 11.0 km against 10.8 km before). No golden changes.
+- plan_preview's description now says what the calendar's own workouts do (they count toward each sport's volume,
+  long session and quality, and in the load cap, which never cuts them) and that at most 2 days in a row hold a
+  hard or long session of any sport.
+- A plan of several sports gave a run's load-cap cut in metres ("run easy ... 5000 -> 4000 m"); it is in km now, as
+  the sessions and a plan of runs only say. Golden G14 changes only in that text.
+- A short 70.3's or full's brick run jumped from 20 to 35 minutes in its first peak week (the peak grew from at
+  least 30, whatever the build reached), against `brick_held`'s "+5 ... each peak week". The peak now steps 5
+  minutes from the build's last brick (15 without one). Goldens unchanged (their builds reach 30 or more).
+- A brick run's structure was given in seconds ("2700 s easy at ..."); a time step of whole minutes, 10 or more,
+  now reads in minutes ("45 min easy at ..."). Goldens G13-G16 change only in that text.
+- A deload week could place more than the normal week before it (L1): a swim deload with more free swim days than
+  its capped week swam more (418 of 4000 fuzz plans), and a ride or run deload scaled a target the week before
+  never reached. Every sport's deload target is now held one rounding step under the week before as placed (its
+  calendar's share counted), and the new check `deload_lower` (each sport, `run.deload_lower` ... in a plan of
+  several sports) fails a deload that places more. Every golden lists the new check.
+- A calendar session's volume did not count toward its week (coach review of D-cal, C1): only a long calendar
+  session's share stayed off the plan's sessions, so a 10K week of 43 km beside 65 km of calendar runs got 17 km
+  more of the plan's, and a calendar run's lost day moved its km onto the other runs. Every calendar session of
+  a sport now counts toward the week (its km, minutes or metres; a run with only minutes at the easy pace; none
+  given: one day's share), the plan's own sessions take what is left (new warning `calendar_volume`), and
+  `acwr_floor` names the calendar sessions in the load it holds. G5's week 3 (two calendar runs) places 22.2 km
+  before its load-cap cut instead of 25.5 km, and 13.4 km after it.
+- A run or bike race's swims (`plan_sports` with `swim`) capped their long swim at 1650 m, 1.1 x a fixed 1500 m
+  "race", so a swimmer whose recent swims were 2000 m long was planned 1600 m long swims. Decision L2 (best
+  practice): a supporting swim's long-swim cap is 1.1 x the longest swim of the last 8 weeks, at most 4200 m and
+  `max_long_swim_m`, never under the 1500 m long-swim minimum; `long_held` names it. The weekly ceiling still
+  uses the 1500 m.
+- `long_said` took any `acwr_cut` dated in a week as the reason any sport's long session was missing there: a
+  ride's cut excused a missing long run, and the other way round. An `acwr_cut` now counts only when it names
+  that sport's long session ("bike long ...", "long run ...").
+- A rebuild of a plan of several sports on the last of a sport's days of the week (a swim on Wednesday and
+  Thursday, rebuilt on Thursday) planned no long session of that sport that week and no warning said why, so
+  `long_said` failed and `plan_preview` gave no commit token. `long_dropped` now says "this week has no long swim
+  session: no swim day of the week is left after today", and the swims' `volume_capped` says "no swim this week
+  after today" instead of "the week's 0 open swim day(s) each hold a swim already".
 - A calendar workout is hard or long by the same rules in the plans as in `get_daily_status` (1.2.0 app test,
   item 1). The plans judged every calendar workout by its name alone, so a structured workout another coach
   wrote could be easy in the plan and hard in the status (a ride with power intervals), or the other way round.

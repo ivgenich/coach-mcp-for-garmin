@@ -339,7 +339,7 @@ def brick_run(phase: str, preset_name: str, week_index: int, build_weeks: int = 
 
     Build: 15 min, +5 a week, up to 30; a 70.3 and a full then +5 every other build week (build_long_every), up
     to 45 (owner's Claude-app test, 2d: a 70.3's build held its brick run at 30 min for 10 weeks). Peak: a 70.3
-    and a full the build's last (at least 30) + 5 x (index + 1), at most 45; sprint and olympic 30. Other
+    and a full the build's last (15 min without one: 10 + 5) + 5 x (index + 1), at most 45; sprint and olympic 30. Other
     phases (base, taper, race, a B week): 0, no brick."""
     b = _TRI["brick"]
     cap = brick_cap(phase, preset_name)
@@ -354,8 +354,11 @@ def brick_run(phase: str, preset_name: str, week_index: int, build_weeks: int = 
         reach = (first - int(b["build_min"])) // int(b["step_min"])   # the index that reaches 30
         return min(cap, first + int(b["step_min"]) * ((i - reach) // int(b["build_long_every"])))
     if cap > first:
+        # verifier of final7 (V2-F5): from the build's last brick (15 min without one), +5 a peak week; it was
+        # max(built, 30) + 5, so a short plan's build that ended at 20 min jumped to 35 in its peak week
         built = brick_run("build", preset_name, build_weeks - 1) if build_weeks > 0 else 0
-        return min(cap, max(built, first) + int(b["step_min"]) * (i + 1))
+        start = built if built > 0 else int(b["build_min"]) - int(b["step_min"])
+        return min(cap, start + int(b["step_min"]) * (i + 1))
     return cap
 
 

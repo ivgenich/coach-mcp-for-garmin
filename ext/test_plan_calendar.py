@@ -358,5 +358,36 @@ class MultiCalendar(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
 
 
+class CalendarVolumeCounts(unittest.TestCase):
+    """C1 (coach review of D-cal, "a calendar session counts toward the week"): only a long calendar run's share
+    of the week stayed off the plan's runs, so a fictional 10K week of 43 km beside 65 km of calendar runs got
+    17 km more of the plan's. Every calendar session's km (or minutes, or metres) now counts toward the week;
+    the plan's own sessions take what is left (calendar_volume), and acwr_floor names the calendar sessions."""
+
+    def build(self, sports=None):
+        import plan_multi as pm
+        F = pe.FixedSession
+        fixed = (F(D(2026, 11, 30), "run", False, True, 120.0, km=22.0),
+                 F(D(2026, 12, 2), "run", True, False, 110.0, km=20.0),
+                 F(D(2026, 12, 4), "run", False, True, 120.0, km=23.0))
+        snap = pm.sample_snapshot(D(2026, 11, 25), [40.0] * 8, [3.0] * 8, [4000.0] * 8, fixed=fixed)
+        kw = dict(race_date=D(2027, 2, 28), race_distance="10k")
+        if sports:
+            kw["plan_sports"] = sports
+        return pe.build_plan(pe.PlanInputs(**kw), snap, what_if_runs=False)
+
+    def test_a_week_the_calendar_fills_places_no_run_of_the_plan(self):
+        for sports in (None, ("run", "swim")):
+            with self.subTest(sports=sports):
+                plan = self.build(sports)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                week1 = next(w for w in plan["weeks"] if w["week"] == 1)
+                runs = [s for s in week1["sessions"] if (s.get("sport") or "run") == "run" and s["role"] != "race"]
+                self.assertEqual(runs, [])
+                said = next(x["detail"] for x in plan["warnings"] if x["id"] == "calendar_volume")
+                self.assertIn("count toward this week's", said)
+                self.assertIn("(65.0 km)", said)
+
+
 if __name__ == "__main__":
     unittest.main()

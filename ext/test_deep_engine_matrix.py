@@ -465,7 +465,7 @@ class Oracle(unittest.TestCase):
         # acwr_cap is checked while the planned ratio is enforced, else listed as not enforced (never "ok")
         enforced = plan["acwr"]["enforced"]
         self.assertEqual(plan["invariants"]["checked"], [
-            "growth_cap", "no_makeup", "deload_cadence", "deload_depth", "long_cap", "long_step",
+            "growth_cap", "no_makeup", "deload_cadence", "deload_depth", "deload_lower", "long_cap", "long_step",
             "peak_long_timing", "easy_share", "peak_ceiling", "no_adjacent_hard", "bands_match_roles",
             "b_windows", "a_taper", "last_quality", "rest_days", "one_run_per_day"] + (["acwr_cap"] if enforced else [])
             + ["calendar_counted", "long_said"])

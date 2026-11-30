@@ -997,6 +997,18 @@ def _w1_calendar(*items):
     return tuple(pe.FixedSession(w1 + dt.timedelta(days=d), sp, hard, long, mins) for d, sp, mins, hard, long in items)
 
 
+class AcwrCutRunKm(unittest.TestCase):
+    """C12: a plan of several sports' acwr_cut gave a run's cut in metres ("5000 -> 4000 m"); km, as the sessions
+    and a runs-only plan say."""
+
+    def test_a_run_cut_reads_in_km(self):
+        plan = build("G14", what_if_runs=False)
+        runs = [w["detail"] for w in plan["warnings"] if w["id"] == "acwr_cut" and ": run " in w["detail"]]
+        self.assertTrue(runs)
+        for d in runs:
+            self.assertRegex(d, r"run \w+ \d{4}-\d\d-\d\d \d+\.\d -> \d+\.\d km")
+
+
 class AppTest120(unittest.TestCase):
     """Fictional athletes with the shapes the 1.2.0 app test found on a real account: a week 1 the calendar fills
     (four runs, a ride and two swims), a longest ride already past 0.45 of the week, swims of about 5 km a week."""
@@ -1063,7 +1075,9 @@ class AppTest120(unittest.TestCase):
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         self.assertIn("quality_said", plan["invariants"]["checked"])
         v0 = plan["start"]["swim_m0"]
-        normal = [w for w in plan["weeks"] if w["kind"] == "normal"][1:]
+        # (C1: the calendar's swims count toward week 1, and their load has the cap cut week 2's swims: acwr_cut)
+        cut = {d for x in plan["warnings"] if x["id"] == "acwr_cut" and "swim" in x["detail"] for d in x["dates"]}
+        normal = [w for w in plan["weeks"] if w["kind"] == "normal" and w["start"] not in cut][1:]
         self.assertGreaterEqual(min(w["sports"]["swim"]["planned"] for w in normal), 0.78 * v0)
         # the default swim days hold no day for a quality swim beside the long swim, a quality ride and run and the
         # brick (one hard session a day): it steps down first (the ladder), said by quality_reduced

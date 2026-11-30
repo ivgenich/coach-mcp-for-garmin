@@ -34,9 +34,9 @@
    "cuts": [
     {
      "date": "2027-12-18",
-     "from_km": 25.5,
-     "ratio": 1.97,
-     "to_km": 15.5,
+     "from_km": 22.2,
+     "ratio": 1.95,
+     "to_km": 13.4,
      "week": 3
     }
    ],
@@ -65,11 +65,11 @@
     },
     {
      "date": "2027-12-19",
-     "ratio": 1.61
+     "ratio": 1.58
     },
     {
      "date": "2027-12-20",
-     "ratio": 1.61
+     "ratio": 1.58
     }
    ],
    "load_per_min": {
@@ -105,7 +105,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "00da28e2647ba88cf28930f22c25e47440c215d68bea2ef7027e798b69720e0a",
+  "content_hash": "44317c9befb6229c2954dc02482ff4cf2bed69587c263c684cf411a93156fc6d",
   "feasibility": {
    "checks": [
     {
@@ -180,6 +180,7 @@
     "no_makeup",
     "deload_cadence",
     "deload_depth",
+    "deload_lower",
     "long_cap",
     "long_step",
     "peak_long_timing",
@@ -245,6 +246,14 @@
    },
    {
     "dates": [
+     "2027-12-15",
+     "2027-12-18"
+    ],
+    "detail": "the runs on the calendar on 2027-12-15 and 2027-12-18 count toward this week's 51.3 km (29.1 km): they leave 22.2 km of it to the plan's own runs",
+    "id": "calendar_volume"
+   },
+   {
+    "dates": [
      "2028-01-24"
     ],
     "detail": "weekly km held at 65.8 km, the larger of 1.3 x the biggest week of the last 8 (44.0 km) and the start 40.8 km + 25 km; deloads still apply",
@@ -254,7 +263,7 @@
     "dates": [
      "2027-12-13"
     ],
-    "detail": "run km cut from 25.5 to 15.5 km (strides run 2027-12-14 8.5 -> 4.0 km, easy run 2027-12-16 8.5 -> 4.0 km, easy run 2027-12-19 8.5 -> 7.5 km): the planned acute:chronic ratio reached 1.97 on 2027-12-18 (limit 1.3)",
+    "detail": "run km cut from 22.2 to 13.4 km (strides run 2027-12-14 7.4 -> 4.0 km, easy run 2027-12-16 7.4 -> 4.0 km, easy run 2027-12-19 7.4 -> 5.4 km): the planned acute:chronic ratio reached 1.95 on 2027-12-18 (limit 1.3)",
     "id": "acwr_cut"
    },
    {
@@ -267,7 +276,7 @@
      "2027-12-19",
      "2027-12-20"
     ],
-    "detail": "the planned acute:chronic ratio stays above 1.3 (up to 1.87) with nothing of week 3 left to cut for it (quality at its fewest reps, easy runs at the minimum, a long run not under the last normal week's, one easy run and the week's first run kept, 80% of the time easy, the week not under 0.6 x its target): 2027-12-14 (1.58): 57% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-08 5.9 km, easy run 2027-12-09 5.9 km, easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km) | 2027-12-15 (1.63): 46% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-09 5.9 km, easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km) | 2027-12-16 (1.68), 2027-12-17 (1.71): 37% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km) | 2027-12-18 (1.87): 25% of its 7-day load is runs already planned in an earlier week, not cut for a later day (long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km) | 2027-12-19 (1.61), 2027-12-20 (1.61): week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km, easy run 2027-12-19 7.5 km)",
+    "detail": "the planned acute:chronic ratio stays above 1.3 (up to 1.87) with nothing of week 3 left to cut for it (quality at its fewest reps, easy runs at the minimum, a long run not under the last normal week's, one easy run and the week's first run kept, 80% of the time easy, the week not under 0.6 x its target): 2027-12-14 (1.58): 57% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-08 5.9 km, easy run 2027-12-09 5.9 km, easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km) | 2027-12-15 (1.63): 46% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-09 5.9 km, easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km) | 2027-12-16 (1.68), 2027-12-17 (1.71): 37% of its 7-day load is runs already planned in an earlier week, not cut for a later day (easy run 2027-12-11 5.9 km, long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km) | 2027-12-18 (1.87): 25% of its 7-day load is runs already planned in an earlier week, not cut for a later day (long run 2027-12-12 23.7 km); week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km) | 2027-12-19 (1.58), 2027-12-20 (1.58): week 3's runs in it have no cut left (strides run 2027-12-14 4.0 km, easy run 2027-12-16 4.0 km, easy run 2027-12-19 5.4 km); the Garmin calendar's sessions on 2027-12-14, 2027-12-15, 2027-12-16 and 2027-12-18 count in that load and the plan never cuts them",
     "id": "acwr_floor"
    }
   ],
@@ -637,7 +646,7 @@
     "kind": "normal",
     "long_km": null,
     "phase": "base",
-    "planned_km": 15.5,
+    "planned_km": 13.4,
     "sessions": [
      {
       "date": "2027-12-14",
@@ -706,13 +715,13 @@
       "date": "2027-12-19",
       "hard_or_long": false,
       "key": "20271219-run",
-      "km": 7.5,
-      "minutes": 46,
+      "km": 5.4,
+      "minutes": 33,
       "pace": "5:48-6:38",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 7500,
+        "distance_m": 5400,
         "pace": "5:48-6:38",
         "speed_mps": [
          2.515,
@@ -721,7 +730,7 @@
         "type": "interval"
        }
       ],
-      "structure": "7.5 km easy at 5:48-6:38/km",
+      "structure": "5.4 km easy at 5:48-6:38/km",
       "weekday": "sun"
      }
     ],

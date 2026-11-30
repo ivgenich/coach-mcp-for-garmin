@@ -923,6 +923,9 @@ class SportWeek:
     # D-cal (1.2.0 app test 1.5): the long target a long calendar session of the sport stands in for (part of
     # credit for a ride; the load cap's floor is min_keep_of_target x the target less it)
     cal_credit: float = 0.0
+    # L1: what the week counts as placed for the chain but did not place or credit (the swims' metres the long swim
+    # holds back): not what a deload after it stays under
+    withheld: float = 0.0
 
 
 def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rules: Mapping[str, Any], *,
@@ -965,6 +968,9 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
     growth = 1 + float(rules["growth_max"])
     last, peak, last_long, peak_long = float(start), 0.0, float(longest), 0.0
     capped: Optional[dt.date] = None
+    # L1 (1.2.0 decision): what the week before placed and counts (place's `got`: the sessions and their credit,
+    # the calendar's and the blocked days' share) when it was a normal week, else None; a deload stays under it
+    prev_got: Optional[float] = None
 
     def rounded(value: float) -> float:
         return float(_floor_m(value, rounding)) if spec.unit == "m" else float(round(value))
@@ -999,6 +1005,8 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
         elif w.kind == "deload":
             w.factor = float(rules["deload_factor"])
             target, long_t = last * w.factor, ref_long * w.factor
+            if prev_got is not None and not w.history:   # L1: lower than the normal week before it as placed
+                target = min(target, max(0.0, prev_got - float(rounding)))
         elif w.kind == "b_race":
             factors = [window_factor(d) for d in w.days()]
             w.factor = sum(1.0 if f is None else f for f in factors) / 7.0
@@ -1014,6 +1022,7 @@ def assign_targets_for(spec: plan_sports.SportSpec, weeks: Sequence["Week"], rul
             long_t = min(long_t, cap_late)
         sw.target, sw.long_target = r_target(target), r_long(long_t)
         got, n_got, placed_long = place(w)
+        prev_got = float(got) - float(sw.withheld) if w.kind == "normal" else None
         if w.kind == "normal":
             if not (w.history and sw.base > 0):
                 sw.base = sw.target if got >= sw.target - rounding * max(1, n_got) else min(sw.target, got)
@@ -1549,6 +1558,72 @@ def calendar_volume(f: FixedSession, sport: str) -> Optional[float]:
     return f.km * 1000.0 if f.km else None
 
 
+def calendar_credit(fixed: Mapping[dt.date, Sequence[FixedSession]], sport: str, w: "Week", after: dt.date,
+                    before: dt.date, long_target: float, day_share: float,
+                    estimate: Optional[Callable[[FixedSession], Optional[float]]] = None
+                    ) -> Tuple[float, List[FixedSession]]:
+    """C1 (1.2.0 coach review of D-cal, "a calendar session counts toward the week"): the volume week w's calendar
+    sessions of `sport` (days after `after`, before `before`) count toward its target, in the sport's unit, and
+    those sessions. Each one's own volume (calendar_volume), else estimate(f) (a run's minutes at the easy
+    pace), else the week's long target for a long one, else one day's share of the week (day_share). The planner
+    sizes its own sessions of the week from the target less this (never under 0), so the calendar's km, minutes
+    or metres are no longer added on top of a full week (a 10K's week of 42.9 km held 65 km of calendar runs and
+    16.8 km of the plan's)."""
+    total = 0.0
+    used: List[FixedSession] = []
+    for d in w.days():
+        if not after < d < before:
+            continue
+        for f in fixed.get(d, ()):
+            if f.own or f.sport != sport:
+                continue
+            v = calendar_volume(f, sport)
+            if v is None and estimate is not None:
+                v = estimate(f)
+            if v is None:
+                v = long_target if calendar_long(f, sport, long_target) else day_share
+            total += max(0.0, float(v))
+            used.append(f)
+    return total, used
+
+
+def acwr_calendar_clause(fixed: Iterable[FixedSession], days: Iterable[dt.date], acute_days: int) -> str:
+    """C1: acwr_floor's clause naming the Garmin calendar's sessions in the acute days ending on the held `days`
+    (they count in the planned load and the plan never cuts them); "" when there are none."""
+    held = sorted(set(days))
+    if not held:
+        return ""
+    lo, hi = held[0] - dt.timedelta(days=acute_days - 1), held[-1]
+    cal = sorted({f.date for f in fixed if not f.own and lo <= f.date <= hi
+                  and any(d - dt.timedelta(days=acute_days - 1) <= f.date <= d for d in held)})
+    if not cal:
+        return ""
+    on = [d.isoformat() for d in cal]
+    named = on[0] if len(on) == 1 else ", ".join(on[:-1]) + f" and {on[-1]}"
+    return (f"; the Garmin calendar's session{'' if len(on) == 1 else 's'} on {named} count"
+            f"{'s' if len(on) == 1 else ''} in that load and the plan never cuts "
+            f"{'it' if len(on) == 1 else 'them'}")
+
+
+def calendar_volume_warning(sport: str, used: Sequence[FixedSession], counted: float, target: float,
+                            long_gone: bool) -> Dict[str, Any]:
+    """calendar_volume (C1): the calendar sessions of `sport` that count toward the week, what they count
+    (`counted`, in the sport's unit), the week's target and what they leave of it to the plan's own sessions (a
+    target, so a later cut of those sessions, said in its own warning, leaves the text true)."""
+    noun = CALENDAR_NOUN.get(sport, sport)
+    left = target - counted
+    days = [f.date.isoformat() for f in used]
+    on = days[0] if len(days) == 1 else ", ".join(days[:-1]) + f" and {days[-1]}"
+    text = (f"the {noun}{'' if len(days) == 1 else 's'} on the calendar on {on} count"
+            f"{'s' if len(days) == 1 else ''} toward this week's {calendar_volume_text(sport, target)} "
+            f"({calendar_volume_text(sport, counted)}): "
+            + (f"they leave {calendar_volume_text(sport, left)} of it to the plan's own {noun}s" if left > 0 else
+               f"they leave nothing of it, so the plan places no {noun} of its own this week"))
+    if long_gone:
+        text += f"; no long {noun} of the plan this week, the {noun}s left are too small for one"
+    return {"id": "calendar_volume", "dates": days, "detail": text}
+
+
 def calendar_long(f: FixedSession, sport: str, long_target: float) -> bool:
     """f is a long calendar session of `sport`: classified long (get_daily_status's rule), or at least
     CALENDAR_LONG_OF_TARGET x the week's long target (long_target, in the sport's unit). Never the plan's own."""
@@ -1712,7 +1787,7 @@ def base_floor(ctx: Context) -> float:
 # cap, a dropped long session, blocked days, a calendar long session standing in for the plan's (D-cal)
 HOLD_WARNINGS = frozenset({"volume_capped", "acwr_cut", "acwr_floor", "acwr_cap", "long_dropped",
                            "long_swim_dropped", "no_runs_blocked", "no_rides_blocked", "no_swims_blocked",
-                           "calendar_long"})
+                           "calendar_long", "calendar_volume"})
 
 
 def stalled_weeks(normals: Sequence[Tuple["Week", float, bool]], v0: float, ceiling: float,
@@ -1796,7 +1871,10 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
     gap = False   # a gap week (long_gap) since the last normal week's long run: the next one gets no step
     peak_long = Meters(0.0)
     peak_full = Meters(0.0)   # peak_long as it would be without rule 3's gap: what a reduced week's long_full scales
+    prev_week: Optional[Week] = None   # L1: the week before (a deload stays under it, if it was normal)
     for w in weeks:
+        if w.kind != "week0" and prev_week is not None and prev_week.kind == "week0":
+            prev_week = None
         step_ref = last_long
         w.long_ref = step_ref
         # Reduced weeks scale the longest long run placed so far (before one is placed: what a normal week
@@ -1849,6 +1927,12 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
         elif w.kind == "deload":
             w.factor = float(r["deload_factor"])
             w.target = Meters(last_placed * w.factor)
+            if prev_week is not None and prev_week.kind == "normal" and not w.history \
+                    and not any(d in ctx.inputs.blocked_dates for d in prev_week.days()):
+                # L1 (1.2.0 decision): under the normal week before it as placed before the load cap's cut
+                # (the cap cuts the deload on its own), with what its calendar and rule 7 count
+                w.target = Meters(min(float(w.target), max(0.0, _planned(prev_week) + acwr_taken(prev_week)
+                                                               + prev_week.cal_credit + prev_week.b_cut - 100.0)))
             w.long_target = _floor_m(ref_long * w.factor)
         elif w.kind == "b_race":
             factors = [ctx.window_factor(d) for d in w.days()]
@@ -1943,6 +2027,7 @@ def assign_targets(weeks: List[Week], ctx: Context, place: Callable[[Week], None
             last_placed = w.base if w.base_placed is None else Meters(min(w.base_placed, w.base))
             last_normal = w.base
             peak_placed = Meters(max(peak_placed, last_placed))
+        prev_week = w
         if longs and w.kind == "normal":
             gap = False   # the return week is placed: the +2 km step resumes from it
         elif not longs and long_gap(w, ctx):
@@ -2224,11 +2309,23 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # quality runs; the long run's share of the week stays off the easy runs (cal_credit)
     cal = calendar_stand_ins(ctx.fixed, "run", w, float(w.long_target))
     cal_credit = 0.0
+    long_credit = 0.0
     if cal.long is not None and w.long_target > 0:
         # the long run without rule 3's gap (long_full): a blocked date that lowers it moves no km to the easy runs
-        cal_credit = float(max(w.long_target, w.long_full))
+        cal_credit = long_credit = float(max(w.long_target, w.long_full))
         w.long_target = Meters(0.0)
         ctx.warnings.append(calendar_long_warning("run", cal.longs, cal_credit))
+    # C1: every calendar run of the week counts toward its km (calendar_credit), not only a long one's share
+    bound = ctx.opens_after or ctx.snapshot.today
+    nominal = [d for d in w.days() if d.weekday() in ctx.inputs.run_days and d.weekday() not in ctx.inputs.rest_days
+               and bound < d < ctx.inputs.race_date]
+    easy_speed = paces.mid("easy") if paces.lt is not None else None
+    cal_vol, cal_counted = calendar_credit(
+        ctx.fixed, "run", w, bound, ctx.inputs.race_date, float(long_target),
+        float(w.target) / max(1, len(nominal)),
+        lambda f: f.minutes * 60.0 * easy_speed if f.minutes and easy_speed else None)
+    if cal_vol > cal_credit:
+        cal_credit = min(float(w.target), cal_vol)
     if cal.hard:
         w.quality, cal_used = calendar_quality_left(w.quality, cal.hard, hard_quality)
         if cal_used:
@@ -2250,10 +2347,18 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     b_rest = 0.0   # a long run rule 7 holds under the easy minimum: the km it keeps, for the easy runs
     held_long: Optional[float] = None   # a long run rule 7 holds: no easy run that week is longer (live test A5)
     easy_max = Meters(_floor_m(easy_cap(paces, r)))
+    cal_room = float(w.target) - past_m - cal_credit   # C1: the km the calendar leaves the plan's own runs
+    long_gone = False
+    if long_day is not None and cal_credit > long_credit and w.long_target > _floor_m(max(0.0, cal_room)):
+        # C1: the long run fits in what the calendar leaves, or there is none (calendar_volume says so)
+        if _floor_m(max(0.0, cal_room)) < float(r["easy_min_km"]) * 1000.0:
+            long_day, long_gone = None, True
     if long_day is not None:
         # rule 3 on the day the long run landed (it may have moved into the last 21 days): capped before the
         # 80% easy check and the easy runs, which then fill the week's km
         long_m = w.long_target
+        if cal_credit > long_credit:
+            long_m = Meters(min(long_m, _floor_m(max(0.0, cal_room))))
         late_cap = late_long_limit(ctx, long_day)
         if late_cap is not None:
             long_m = _floor_m(min(long_m, late_cap))
@@ -2382,9 +2487,14 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     sessions = fixed + sessions
     sessions.sort(key=lambda s: (s.date, s.key))
     w.sessions = sessions
-    if sum(s.distance for s in sessions if s.counts) > w.target + EPS_M:
-        # a small week: the fixed parts of the sessions add up past its target (never a carried day)
-        _cap_week(w, w.target, ctx, frozen=fixed, keep_long=True)
+    if sum(s.distance for s in sessions if s.counts) > w.target - (cal_credit - long_credit) + EPS_M:
+        # a small week: the fixed parts of the sessions add up past its target (never a carried day); C1: past
+        # what the calendar's runs leave of it
+        _cap_week(w, Meters(max(0.0, float(w.target) - (cal_credit - long_credit))), ctx, frozen=fixed,
+                  keep_long=True)
+    if cal_credit > long_credit:
+        ctx.warnings.append(calendar_volume_warning(
+            "run", cal_counted, cal_vol, float(w.target), long_gone))
     _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed, held_long=held_long)
     _easy_run_on_spare_day(w, ctx, Meters(min(easy_max, held_long)) if held_long is not None else easy_max)
     if ceiling is not None:
@@ -2582,8 +2692,8 @@ def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_r
         hard = sum(hard_seconds(s, paces)[0] for s in pool if s.role in QUALITY_ROLES)
         total_q = sum(hard_seconds(s, paces)[1] for s in pool)
         # the easy runs are not placed yet: estimate them from the rest of the week's target
-        rest = max(0.0, w.target - w.b_cut - past_m - sum(s.distance for s in sessions if id(s) not in frozen)
-                   ) if estimate_rest else 0.0
+        rest = max(0.0, w.target - w.b_cut - past_m - w.cal_credit
+                   - sum(s.distance for s in sessions if id(s) not in frozen)) if estimate_rest else 0.0
         speed = paces.mid("easy")
         total = total_q + (rest / speed if speed and paces.lt is not None else rest)
         if total <= 0 or hard / total <= limit:
@@ -4344,7 +4454,9 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
                                                f"{w.number} left to cut for it (quality at its fewest reps, easy "
                                                f"runs at the minimum, a long run not under the last normal week's, "
                                                f"one easy run and the week's first run kept, 80% of the time easy, "
-                                               f"the week not under {a['min_keep_of_target']} x its target): {text}"})
+                                               f"the week not under {a['min_keep_of_target']} x its target): {text}"
+                                               + acwr_calendar_clause((f for fs in ctx.fixed.values() for f in fs),
+                                                                      (d for d, _r in days), int(a["acute_days"]))})
     else:
         ctx.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
     gap = model.deciding_gap
@@ -5271,6 +5383,10 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)
     add("deload_depth", probs["deload_depth"])
+    add("deload_lower", deload_lower_problems(
+        weeks, ctx, "run", lambda x: float(planned(x)),
+        lambda x: x.cal_credit + x.b_cut + acwr_taken(x),
+        lambda x: 100.0 * max(1, sum(1 for s in x.sessions if s.counts)), lambda v: f"{km(v)} km"))
     add("long_cap", probs["long_cap"])
     add("long_step", probs["long_step"])
     # peak long run >= 21 days before the A race and outside the B windows
@@ -5383,9 +5499,9 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
 # the warnings that say why a normal or deload week of a sport has no long session (says_long_gone)
 LONG_GONE_WARNINGS: Dict[str, FrozenSet[str]] = {
     "run": frozenset({"long_dropped", "long_run_dropped", "b_race_capped", "b_race_long_recovery", "long_run_acwr_cut",
-                      "calendar_long"}),
-    "bike": frozenset({"long_dropped", "long_ride_dropped", "b_race_capped", "calendar_long"}),
-    "swim": frozenset({"long_dropped", "long_swim_dropped", "volume_capped", "calendar_long"}),
+                      "calendar_long", "calendar_volume"}),
+    "bike": frozenset({"long_dropped", "long_ride_dropped", "b_race_capped", "calendar_long", "calendar_volume"}),
+    "swim": frozenset({"long_dropped", "long_swim_dropped", "volume_capped", "calendar_long", "calendar_volume"}),
 }
 LONG_NOUN = {"run": "long run", "bike": "long ride", "swim": "long swim"}
 
@@ -5399,16 +5515,34 @@ def says_long_gone(x: Mapping[str, Any], sport: str) -> bool:
     within 2 days of another week's long calendar session)."""
     wid, detail = str(x.get("id")), str(x.get("detail"))
     if wid == "acwr_cut":
-        return True
+        return acwr_cut_names_long(detail, sport)
     if wid not in LONG_GONE_WARNINGS[sport]:
         return False
     if wid == "calendar_long":
         return f"long {CALENDAR_NOUN[sport]}" in detail
+    if wid == "calendar_volume":   # C1: the calendar's sessions leave the week too small for a long session
+        return f"no long {CALENDAR_NOUN[sport]} of the plan" in detail
     if wid == "long_dropped":
         return f"long {sport} " in detail or LONG_NOUN[sport] in detail
     if wid == "volume_capped":
         return "no swim this week" in detail
     return True
+
+
+# the start of each one-sport planner's acwr_cut detail ("run km cut from ...", "ride time cut ...", "swim metres ...")
+_ACWR_CUT_HEAD = {"run": "run km cut", "bike": "ride time cut", "swim": "swim metres cut"}
+
+
+def acwr_cut_names_long(detail: str, sport: str) -> bool:
+    """An acwr_cut detail cuts `sport`'s long session (verifier of final7, V2-F7: any acwr_cut excused any sport's
+    missing long session in long_said): a plan of several sports names "<sport> long <date>"; a one-sport
+    planner's own cut ("run km cut ...", "ride time cut ...", "swim metres cut ...") names "long run", "long
+    ride" or a swim's "long <date>"."""
+    if f"{sport} long " in detail:
+        return True
+    if not detail.startswith(_ACWR_CUT_HEAD[sport]):
+        return False
+    return LONG_NOUN[sport] in detail or re.search(r"[(,] ?long \d{4}-", detail) is not None
 
 
 def _long_exempt(w: Week, ctx: Context, sport: str) -> bool:
@@ -5482,6 +5616,43 @@ def long_said(weeks: Sequence[Week], warnings: Sequence[Mapping[str, Any]], spor
             continue
         problems.append(f"week {w.number} ({kind}): no {LONG_NOUN[sport]} and no warning says why")
     return {"id": rule, "ok": not problems, "detail": "; ".join(problems[:5]), "problems": problems}
+
+
+def deload_lower_problems(weeks: Sequence[Week], ctx: Context, sport: str, amount: Callable[[Week], float],
+                          credit: Callable[[Week], float], slack: Callable[[Week], float],
+                          unit: Callable[[float], str]) -> List[str]:
+    """The invariant deload_lower (L1, 1.2.0 decision): a deload week of `sport` places no more than the normal
+    week right before it as placed (amount) with what that week counts besides (credit: its calendar's share,
+    rule 7's cut; the load cap's cut, which can come after the deload was placed: a later pass, or a plan of
+    several sports' combined cap),
+    within slack(deload) of rounding. Not for a week kept as stored, nor a pair the athlete's edits, a blocked date
+    or a B race touches (they say why themselves)."""
+    out: List[str] = []
+    real = [w for w in weeks if w.kind != "week0"]
+    for prev, w in zip(real, real[1:]):
+        if prev.kind != "normal" or w.kind != "deload" or w.history or prev.history:
+            continue
+        days = prev.days() + w.days()
+        if any(d in ctx.inputs.blocked_dates or ctx.b_race_on(d) is not None for d in days) \
+                or edited_week(prev, ctx.inputs.overrides, sport) or edited_week(w, ctx.inputs.overrides, sport):
+            continue
+        # a plan of several sports routes the edits to the planners, whose own inputs hold none: the applied ones
+        # and the sessions an edit changed or removed
+        edits = list(ctx.applied_overrides)
+        edited = set(ctx.cap_as) | set(ctx.cap_ghosts)
+        if edited_week(prev, edits, sport) or edited_week(w, edits, sport) \
+                or any(s.key in edited for s in prev.sessions + w.sessions):
+            continue
+        have, ref = amount(w), amount(prev) + credit(prev)
+        if have > ref + slack(w) + 1e-6:
+            out.append(f"week {w.number}: the deload places {unit(have)}, more than the normal week before it "
+                       f"({unit(ref)})")
+    return out
+
+
+def acwr_taken(w: Week) -> float:
+    """What the load cap's cuts took off week w (its unit)."""
+    return math.fsum(float(op[1]) - float(op[2]) for op in w.acwr_ops.values())
 
 
 def _leaves(steps: Iterable[Step]) -> Iterable[Step]:
@@ -5594,8 +5765,10 @@ def structure_text(s: Session, paces: Paces) -> str:
     def one(st: Step) -> str:
         if st.kind == "repeat":
             return f"{st.times} x (" + ", ".join(one(c) for c in st.children) + ")"
+        # C13: a time step of whole minutes, 10 min or more (a brick run's 45 min), in minutes, not seconds
         size = f"{km(st.value)} km" if st.end == "distance" and st.value >= 1000 else (
-            f"{int(st.value)} m" if st.end == "distance" else f"{int(st.value)} s")
+            f"{int(st.value)} m" if st.end == "distance" else
+            f"{int(st.value) // 60} min" if st.value >= 600 and int(st.value) % 60 == 0 else f"{int(st.value)} s")
         band = paces.mp_label if st.band == "mp" else st.band
         what = {"warmup": "warm-up", "cooldown": "cool-down", "recovery": "jog"}.get(st.kind, band or "run")
         pace = band_text(paces.band(st.band))

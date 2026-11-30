@@ -38,8 +38,8 @@ def failed(plan):
 
 
 def ten_k_with_swims(swim_m):
-    """A 10K with swims Monday, Wednesday and Friday and runs on the other days (no rest day): the swims are
-    planned as for 1500 m, so the normal weeks' long swim is 1600 m and the deload factor takes it to 1200 m."""
+    """A 10K with swims Monday, Wednesday and Friday and runs on the other days (no rest day). L2: the supporting
+    swims' long-swim cap is 1.1 x the longest recent swim (at least 1500 m, at most 4200 m)."""
     snap = pm.sample_snapshot(TODAY, [30] * 8, [0] * 8, swim_m)
     inputs = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="10k", plan_sports=("run", "swim"),
                            run_days=(1, 3, 5, 6), swim_days=(0, 2, 4), rest_days=())
@@ -51,7 +51,9 @@ class DeloadLongSession(unittest.TestCase):
     (a 10K with swims: weeks 4, 8 and 12 without a long swim, while a 70.3 kept one)."""
 
     def test_a_deload_with_room_swims_a_1500_m_long_swim(self):
-        plan = ten_k_with_swims(SWIM_M)
+        # long swims of 1800-1900 m (L2: 1.1 x the longest recent swim, 1800 m), which the deload factor takes
+        # under 1500 m
+        plan = ten_k_with_swims([3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600])
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         deloads = weeks_of(plan, "deload")
         self.assertEqual(len(deloads), 3)
@@ -61,7 +63,7 @@ class DeloadLongSession(unittest.TestCase):
                 self.assertEqual([s["m"] for s in longs], [1500])
 
     def test_a_deload_without_room_says_why(self):
-        plan = ten_k_with_swims([3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600])
+        plan = ten_k_with_swims([3000] * 8)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         for w in weeks_of(plan, "deload"):
             with self.subTest(week=w["week"]):
@@ -69,6 +71,22 @@ class DeloadLongSession(unittest.TestCase):
                 text = next(x["detail"] for x in plan["warnings"] if x["id"] == "long_swim_dropped"
                             and w["start"] in x["dates"])
                 self.assertIn("under the 1500 m long-swim minimum", text)
+
+    def test_a_supporting_swims_long_swim_cap_comes_from_the_longest_recent_swim(self):
+        """L2 (1.2.0 decision): a run race's swims took their long-swim cap from a fixed 1500 m "race" (1650 m:
+        1600 m long swims for a swimmer of 1800 m swims). Now it is 1.1 x the longest recent swim (1980 m), at
+        least 1500 m and at most 4200 m, and long_held names it so."""
+        plan = ten_k_with_swims([3000, 3500, 3000, 3500, 3200, 3600, 3400, 3600])
+        longs = [s["m"] for w in plan["weeks"] for s in w["sessions"] if s.get("sport") == "swim"
+                 and s["role"] == "long"]
+        self.assertEqual(max(longs), 1900)
+        held = next(x["detail"] for x in plan["warnings"] if x["id"] == "long_held" and "swim" in x["detail"])
+        self.assertIn("the long swim's cap (1980 m: 1.1 x your longest swim of the last 8 weeks (1800 m), at least "
+                      "1500 m", held)
+        import plan_swim
+        self.assertEqual(plan_swim.support_long_cap_m(pe.RULES, 0.0, 4200.0), 1500.0)   # no long swim recently
+        self.assertEqual(plan_swim.support_long_cap_m(pe.RULES, 5000.0, 4200.0), 4200.0)
+        self.assertEqual(plan_swim.support_long_cap_m(pe.RULES, 2000.0, 1800.0), 1800.0)   # max_long_swim_m
 
     def test_a_small_riders_deloads_say_why_they_have_no_long_ride(self):
         snap = pm.sample_snapshot(D(2026, 11, 25), [0] * 8, [1.0] * 8, [0] * 8)
@@ -92,6 +110,64 @@ class DeloadLongSession(unittest.TestCase):
             with self.subTest(week=w["week"]):
                 self.assertTrue(any(s["role"] == "long" for s in w["sessions"])
                                 or warned(plan, "long_run_dropped", w))
+
+
+class DeloadLower(unittest.TestCase):
+    """L1 (1.2.0 decision): a deload week places less than the normal week before it, in every sport. A swim's
+    deload had more free swim days than the capped week before it and swam more (418 fuzz plans of final6); the
+    chain now holds each sport's deload target under the week before as placed, and the check deload_lower fails a
+    deload that places more."""
+
+    def test_every_deload_is_lower_and_a_bigger_one_fails(self):
+        plan = ten_k_with_swims(SWIM_M)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertIn("swim.deload_lower", plan["invariants"]["checked"])
+        weeks = [w for w in plan["weeks"] if w["kind"] != "week0"]
+        for prev, w in zip(weeks, weeks[1:]):
+            if prev["kind"] == "normal" and w["kind"] == "deload":
+                for sport in ("run", "swim"):
+                    with self.subTest(week=w["week"], sport=sport):
+                        self.assertLess(sum(pr_amount(s, sport) for s in w["sessions"]),
+                                        sum(pr_amount(s, sport) for s in prev["sessions"]))
+        merged = plan["_check"]["weeks"]
+        dl = next(w for w in merged if w.kind == "deload")
+        swim = next(s for s in dl.sessions if s.sport == "swim")
+        dl.sessions.append(dataclasses.replace(swim, key=swim.key + "x", distance=pe.Meters(9000.0)))
+        ctx = plan["_check"]["multi"].planners["swim"].ctx
+        problems = pe.deload_lower_problems(merged, ctx, "swim",
+                                            lambda x: sum(float(s.distance) for s in x.sessions if s.sport == "swim"),
+                                            lambda x: 0.0, lambda x: 100.0, lambda v: f"{int(v)} m")
+        self.assertTrue(any(f"week {dl.number}: the deload places" in p for p in problems), problems)
+
+
+def pr_amount(s, sport):
+    if (s.get("sport") or "run") != sport or s["role"] in ("race", "b_race"):
+        return 0.0
+    return float((s.get("km") if sport == "run" else s.get("m")) or 0.0)
+
+
+class BrickStructureText(unittest.TestCase):
+    """C13: a brick run's structure read "2700 s easy at ..."; whole minutes of 10 or more are said in minutes."""
+
+    def test_time_steps_read_in_minutes(self):
+        paces = pe.Paces(None, None, pe.RULES)
+        brick = pe.Session("20271211-brick", D(2027, 12, 11), "easy", pe.Meters(0.0),
+                           (pe.Step("interval", "time", 2700.0, "easy"),), sport="run")
+        self.assertEqual(pe.structure_text(brick, paces), "45 min easy")
+        strides = pe.Session("x", D(2027, 12, 11), "strides", pe.Meters(0.0),
+                             (pe.Step("interval", "time", 20.0, "strides"),), sport="run")
+        self.assertEqual(pe.structure_text(strides, paces), "20 s strides")
+
+
+class BrickPeakStep(unittest.TestCase):
+    """V2-F5: a short 70.3's build bricks of 15 and 20 min jumped to 35 in its peak week (the peak started from
+    at least 30); brick_held says "+5 ... each peak week". The peak now steps 5 from the build's last brick."""
+
+    def test_the_peak_steps_from_the_builds_last_brick(self):
+        import plan_tri
+        self.assertEqual([plan_tri.brick_run("peak", "70.3", k, build_weeks=2) for k in range(3)], [25, 30, 35])
+        self.assertEqual(plan_tri.brick_run("peak", "full", 0, build_weeks=0), 15)
+        self.assertEqual(plan_tri.brick_run("peak", "70.3", 0, build_weeks=12), 45)
 
 
 class LongSaid(unittest.TestCase):
@@ -118,6 +194,26 @@ class LongSaid(unittest.TestCase):
                                           "swim"))
         self.assertTrue(pe.says_long_gone({"id": "long_dropped", "detail": pe._FALLBACK_TEXT["long_dropped"]},
                                           "run"))
+
+    def test_an_acwr_cut_says_only_its_own_sports_long_session_is_gone(self):
+        """Verifier of final7 (V2-F7): any acwr_cut excused any sport's missing long session, a ride's cut a
+        missing long run and the other way round. It now counts only when it names the sport's long session."""
+        ride_cut = {"id": "acwr_cut", "detail": "week 3: bike easy 2026-12-15 60 -> 30 min: the planned acute:chronic "
+                                                "ratio reached 1.6 on 2026-12-15 (limit 1.5)"}
+        self.assertFalse(pe.says_long_gone(ride_cut, "run"))
+        self.assertFalse(pe.says_long_gone(ride_cut, "bike"))
+        long_ride = dict(ride_cut, detail="week 3: bike long 2026-12-19 180 -> 120 min: the planned ratio ...")
+        self.assertTrue(pe.says_long_gone(long_ride, "bike"))
+        self.assertFalse(pe.says_long_gone(long_ride, "swim"))
+        run = {"id": "acwr_cut", "detail": "run km cut from 40.0 to 30.0 km (long run 2026-12-20 dropped): ..."}
+        self.assertTrue(pe.says_long_gone(run, "run"))
+        self.assertFalse(pe.says_long_gone(run, "bike"))
+        ride = {"id": "acwr_cut", "detail": "ride time cut from 300 to 200 min (long ride 2026-12-19 dropped): ..."}
+        self.assertTrue(pe.says_long_gone(ride, "bike"))
+        self.assertFalse(pe.says_long_gone(ride, "run"))
+        swim = {"id": "acwr_cut", "detail": "swim metres cut from 6000 to 4000 m (long 2026-12-20 dropped): ..."}
+        self.assertTrue(pe.says_long_gone(swim, "swim"))
+        self.assertFalse(pe.says_long_gone(swim, "run"))
 
     def test_the_check_is_listed_in_every_kind_of_plan(self):
         swim = pe.build_plan(pe.PlanInputs(race_date=D(2028, 3, 12), sport="swim", race_distance="custom",

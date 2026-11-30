@@ -858,5 +858,15 @@ class LoadsAndPacing(Base):
         self.assertEqual(fixed[0].minutes, 120.0)
 
 
+class DescriptionsNameTheCalendarRules(unittest.TestCase):
+    """Verifier of final7 (V2-F9): the preview's description said nothing of D-cal (the calendar's workouts count
+    toward volume, the long session and quality) or D-hard (at most 2 hard or long days in a row)."""
+
+    def test_the_preview_description_says_both(self):
+        for said in ("at most 2 days in a row hold a hard or long session", "calendar_volume", "calendar_long",
+                     "calendar_quality", "never cuts them"):
+            self.assertIn(said, pt.PREVIEW_DESCRIPTION)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -133,7 +133,11 @@ _ARGS = (
     "run,bike). A plan of several sports keeps one hard session a day and at most two sessions a day (a brick, a "
     "ride then a run, is one hard day); b_races apply (each sport plans around those it shares hard-day spacing "
     "with), overrides go to their sport's sessions (name sport, or a key, a unit or a day with one sport's "
-    "session; rest {date} without a sport rests every sport that day), course_id does not apply.")
+    "session; rest {date} without a sport rests every sport that day), course_id does not apply; at most 2 days "
+    "in a row hold a hard or long session of any sport. Workouts already on the Garmin calendar (not the plan's "
+    "own) stay as they are and count: each toward its sport's weekly volume (calendar_volume), a long one as the "
+    "week's long session (calendar_long), a hard one as a quality session (calendar_quality), and all of them in "
+    "the load cap, which never cuts them.")
 
 ASSESS_DESCRIPTION = (
     "Assess a race goal before planning: the last 8 weeks of running (km and runs per week), the 4-week "

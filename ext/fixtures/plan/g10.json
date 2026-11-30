@@ -119,6 +119,7 @@
     "growth_cap",
     "deload_cadence",
     "deload_depth",
+    "deload_lower",
     "long_cap",
     "long_step",
     "peak_long_timing",

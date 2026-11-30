@@ -723,8 +723,9 @@ class Acwr(unittest.TestCase):
         w3 = next(w for w in plan["weeks"] if w["week"] == 3)
         # D-cal: the calendar's long run (18 Dec) is week 3's long run, so the cut's floor is 0.6 x the target less
         # the long-run target it stands in for (25.6 km)
-        self.assertEqual(next(w for w in plan["_check"]["weeks"] if w.number == 3).cal_credit, 25600.0)
-        self.assertGreaterEqual(w3["planned_km"], round(0.6 * (w3["target_km"] - 25.6), 1))
+        # C1: the long calendar run's 25.6 km and the week's other calendar run (its minutes at the easy pace)
+        self.assertAlmostEqual(next(w for w in plan["_check"]["weeks"] if w.number == 3).cal_credit, 29100.6, places=0)
+        self.assertGreaterEqual(w3["planned_km"], round(0.6 * (w3["target_km"] - 29.1), 1))
         self.assertIsNone(w3["long_km"])
         w4 = next(w for w in plan["weeks"] if w["week"] == 4)
         self.assertEqual(w4["planned_km"], 39.8)

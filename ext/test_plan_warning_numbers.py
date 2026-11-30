@@ -34,6 +34,7 @@ _BLOCKED_SHARE = re.compile(r"; the blocked date\(s\) [^;]* take their share \((
 _NOT_PLACED = re.compile(r"; the other (\d+) m are not placed")
 _CALENDAR_SHARE = re.compile(r"; the long swim on the calendar on [\d-]+ stands in for the week's long swim "
                              r"\((\d+) m\)")
+_CALENDAR_OTHER = re.compile(r"; the other swims on the calendar take (\d+) m")   # C1: they count toward the week
 _THEN = re.compile(r"; then .*? left the week at ([\d.]+) of ([\d.]+) (m|km|min)\b")
 
 
@@ -124,7 +125,9 @@ def _swim_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     if other is not None:
         lost = _BLOCKED_SHARE.search(rest)
         cal = _CALENDAR_SHARE.search(rest)   # D-cal: the calendar's long swim stands in for its share of the week
-        left = of - ends - (int(lost[1]) if lost else 0) - (int(cal[1]) if cal else 0)
+        more = _CALENDAR_OTHER.search(rest)
+        left = (of - ends - (int(lost[1]) if lost else 0) - (int(cal[1]) if cal else 0)
+                - (int(more[1]) if more else 0))
         if abs(int(other[1]) - left) > slack:
             out.append(f"volume_capped week {number}: 'the other {other[1]} m are not placed', "
                        f"{of} - {ends}{' - ' + lost[1] if lost else ''}{' - ' + cal[1] if cal else ''} = {left} m")
@@ -405,8 +408,10 @@ def fictional_plans() -> List[Dict[str, Any]]:
 # a half with swims whose recent weeks ramp up: the combined load cap cuts week 3's swims after the swim planner
 # said that week's volume_capped (app test 6b). (A 10K's ramp did until the combined cap could cut a strides
 # run's easy body, owner's Claude-app test 4: it then cut the runs and left the swims.)
+# (max_long_swim_m 1600: since L2 a supporting swim's long-swim cap comes from the longest recent swim, and the
+# 1600 m cap of the 1500 m "race" before it is what held this week's swims)
 RAMP_HALF_SWIMS = pe.PlanInputs(race_date=D(2028, 3, 5), race_distance="half", plan_sports=("run", "swim"),
-                                run_days=(1, 3, 5, 6), rest_days=(0, 2, 4), long_run_day=6)
+                                run_days=(1, 3, 5, 6), rest_days=(0, 2, 4), long_run_day=6, max_long_swim_m=1600.0)
 RAMP_10K_SWIMS = dataclasses.replace(RAMP_HALF_SWIMS, race_distance="10k")
 # a half with a run B race: its mini-taper caps race-week runs at 8 km (rule 7)
 B_RACE_HALF = pe.PlanInputs(race_date=D(2028, 4, 30), race_distance="half", b_races=(pe.BRace(D(2028, 3, 26), "run"),))

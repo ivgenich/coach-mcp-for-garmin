@@ -201,5 +201,31 @@ class MidWeekBikeCredit(SportRebuildCase):
                                  [w["sports"] for w in prior["weeks"] if w["week"] >= 2])
 
 
+class NoDayLeftAfterToday(SportRebuildCase):
+    """A plan of several sports rebuilt on the last of a sport's days of the week (verifier of final7, V2-F1): the
+    week's layout had no day for that sport's long session after today and booked no drop, so the week held no long
+    swim (or ride) and no warning said why; long_said failed and plan_preview gave no commit token. The swim
+    planner said "the week's 0 open swim day(s) each hold a swim already". Now long_dropped says "this week has no
+    long swim session: no swim day of the week is left after today" and volume_capped "no swim this week after
+    today". A fictional 3 h/week rider who swims 3000 m a week (swim days Wednesday and Thursday), a 90 km ride on
+    12 April 2027, rebuilt on Thursday 10 December 2026."""
+
+    def test_a_rebuild_on_the_last_swim_day_says_the_long_swim_is_gone(self):
+        import plan_multi as pm
+        today = D(2026, 11, 25)
+        snap = pm.sample_snapshot(today, [0] * 8, [3.0] * 8, [3000.0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 4, 12), sport="bike", race_distance="custom", distance_m=90000.0,
+                               plan_sports=("bike", "swim"), swim_days=(2, 3), long_swim_day=2,
+                               bike_days=(0, 2, 4, 6), long_ride_day=6, rest_days=(1, 5))
+        built = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(built["invariants"]["ok"], built["invariants"]["failed"])
+        plan = pt.build_rebuilt(inputs, dataclasses.replace(snap, today=D(2026, 12, 10)), stored(built))
+        answer = self.assert_ok(plan)
+        said = [x for x in answer["warnings"] if x["id"] == "long_dropped" and "2026-12-07" in x["dates"]]
+        self.assertTrue(any("no swim day of the week is left after today" in x["detail"] for x in said), said)
+        capped = [x["detail"] for x in answer["warnings"] if x["id"] == "volume_capped" and "2026-12-07" in x["dates"]]
+        self.assertFalse(any("0 open swim day" in d for d in capped), capped)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -354,7 +354,9 @@ class HeldLongSessionsAfterTheWeeksPasses(unittest.TestCase):
                          fixed, dict(lt_pace_s=270, ftp_w=320, swim_pace_s=120, loads=True, garmin_gap=0.0),
                          race_date=D(2027, 2, 7), rest_days=(3, 5), run_days=(0, 1, 2, 4, 6), long_run_day=6,
                          race_distance="marathon", blocked_dates=tuple(D(2026, 12, d) for d in range(6, 13)))
-        week = next(w for w in plan["weeks"] if w["start"] == "2026-12-14")
+        # C1 (1.2.0): the calendar's hard run counts toward its week (2026-12-14), whose easy runs then fit under
+        # the cap; the then-clause is checked on a later capped week the load cap cut
+        week = next(w for w in plan["weeks"] if w["start"] == "2026-12-28")
         self.held(plan, f"left the week at {week['planned_km']} of ")
 
 
