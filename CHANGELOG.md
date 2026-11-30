@@ -731,6 +731,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     min, under one 45-minute easy ride, so the week has no easy ride"). It applies to every plan with rides (a
     gran fondo whose long ride `max_long_ride_min` holds says it too). The plan's sessions do not change. No
     golden plan changes.
+- From the owner's second live test of the 1.2.0 release candidate:
+  - A quality run the 80%-easy rule removed left its day empty: a 10K build week whose long-run Sunday was
+    blocked (the long run moved to Saturday, so the easy runs had no day) lost its Thursday intervals too and
+    planned about half its target, and `volume_capped` blamed the easy cap (the blocked Sunday's dropped share
+    was over it). The removed session now becomes an easy run of its km on its own day (at most the easy cap
+    and the week's long run; a strides run in the race week, as before), and a blocked date's share no longer
+    warns `volume_capped`. G1-G16 are unchanged.
 
 ## [1.1.3] - 2026-11-29
 

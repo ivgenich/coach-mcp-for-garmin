@@ -1079,9 +1079,13 @@ v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); ev
    marathon pace 20% of the week's km) and at least 80% of the week's time easy. A week with a quality session
    or a long run has an easy run (or strides run) when a run day is free and its target leaves the easy
    minimum beside them (not in a week with a blocked date or a fixed session): when rule 4 drops a quality
-   session after the easy runs were sized, an easy run takes its km. The races are not counted in the 80%; in
-   the race week the quality session rule 4 would drop becomes a strides run of its km instead, and one that
-   is the week's only run an easy run of its km (dropped, it would leave the week empty). Strides stay at
+   session after the easy runs were sized, an easy run takes its km. The races are not counted in the 80%. The
+   quality session rule 4 drops becomes an easy run of its km on its own day (at most the easy cap, the week's
+   long run and a B mini-taper day's 8 km; under the easy minimum it goes), in the race week a strides run of
+   its km. Before the owner's second live test of 1.2.0 it was removed unless it was the week's only run or in
+   the race week, so a week whose other days could not take its km (a blocked long-run day) planned about half
+   its target with that day empty. A blocked date's share is never called capped (`volume_capped` "easy runs
+   stop at the easy cap" read the dropped share of a blocked day). Strides stay at
    6 x 100 m, which
    `get_daily_status` classifies as easy.
 5. Pace bands are fractions of the lactate-threshold speed: easy and long 0.70-0.80, threshold 0.97-1.03,
