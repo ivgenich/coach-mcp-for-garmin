@@ -587,11 +587,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     a longest swim about half the leg was `feasible`, and `plan_assess` gave per sport only the plan's peaks. Each leg's start,
     peak week and longest session are now checked as its sport's planner checks a race of that length (warn
     level, with `sport`; a sprint's swim, which has no long swim, has no long check; a ride peak held at its
-    ceiling counts each ride's 5-minute rounding as reached), and `per_sport` carries
+    ceiling counts each ride's 5-minute rounding as reached, and a swim or run peak held by the preset's own
+    share is checked against that share, below), and `per_sport` carries
     each sport's recorded weeks, average, longest session and threshold, ride speed or FTP. G13 and G14 gain
-    the checks and stay `feasible`; G15 (a full: swim peak 6200 of 9500 m, longest swim 2800 of 3040 m, run peak
-    41.5 of 50 km, longest run 21.9 of 28 km; with no recorded ride speed its ride checks are `missing`) and G16
-    (a 70.3: swim peak 4600 of 4750 m) become `ambitious`, as do their what-if verdicts. No session changes.
+    the checks and stay `feasible`; G15 (a full: longest swim 2800 of 3040 m, run peak 41.5 of the 43.8 km
+    its run share holds, longest run 21.9 of 28 km; with no recorded ride speed its ride checks are `missing`)
+    and G16 (a 70.3: swim peak 4600 of 4750 m, a ceiling its swim history holds) become `ambitious`, as do
+    their what-if verdicts. No session changes.
   - A swim goal faster than the threshold check accepts was `unrealistic` with `corrected_goal` null (the run's
     gives one). It now gets the fastest goal the check accepts, the race at 1.03 x the threshold speed at
     1500 m (1.00 x at 10 km), up to the whole minute: a fictional 3.8 km goal of 0:50:00 on a 1:52/100 m
@@ -678,6 +680,14 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     (a fictional full's run "held at 43.8 km" in a 40.9 km week). It is now dated at the first normal week whose
     target is the ceiling, and a ceiling no week reaches says nothing. G14, G15 and G16 change only in those
     dates.
+  - A triathlon leg's swim and run peak checks asked for the leg's own peak (2.5 x the swim leg, the run
+    planner's peak km for the run's distance) with no cap, while the plan holds each sport at most at the
+    preset's share of its peak week: a 70.3 whose swim that share held at the start (4000 m) failed a 4750 m
+    check no week could reach, and was `ambitious` only for its own cap (the ride's check was already held to
+    its ceiling). Such a check is now held to that ceiling (`held_peak_check`), each session's 100 m rounding
+    counting as reached, and says so in its `detail`; a ceiling the sport's history holds keeps the leg's
+    limit. G15 changes: its swim peak check passes at 6200 m and its run peak check is 41.5 of 43.8 km (still
+    `ambitious` for its run peak and long sessions).
 
 ## [1.1.3] - 2026-11-29
 

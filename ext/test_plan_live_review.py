@@ -44,5 +44,31 @@ class PeakCappedDatedWhereTheCeilingHolds(unittest.TestCase):
                                         for v in earlier))
 
 
+class LegPeakCheckHeldByThePresetShare(unittest.TestCase):
+    """V1: a 70.3 whose swim the preset's share holds at the start (4000 m) was "ambitious" only because its swim
+    peak check asked 2.5 x the 1.9 km leg (4750 m), which its own cap never lets a week reach."""
+
+    RUN_KM = [40, 42, 38, 44, 40, 43, 41, 42]
+    BIKE_H = [4, 4.5, 4, 5, 4, 4.5, 4, 4.5]
+
+    def _peak_m(self, plan):
+        return next(c for c in plan["feasibility"]["checks"] if c["id"] == "peak_m" and c.get("sport") == "swim")
+
+    def test_a_share_held_swim_is_checked_against_its_ceiling(self):
+        snap = pm.sample_snapshot(TODAY, self.RUN_KM, self.BIKE_H, [4030] * 8, swim_pace_s=200.0)
+        plan = _tri("70.3", D(2028, 6, 4), snap)
+        c = self._peak_m(plan)
+        self.assertEqual((c["ok"], c["value"], c["limit"]), (True, 4000, 4000), c)
+        self.assertIn("by the 70.3 preset's swim share of its peak week", c["detail"])
+        self.assertIn("under the leg's 4750 m", c["detail"])
+        self.assertTrue(any(x["id"] == "peak_capped" and "swim" in x["detail"] for x in plan["warnings"]))
+
+    def test_a_history_held_swim_keeps_the_legs_limit(self):
+        snap = pm.sample_snapshot(TODAY, self.RUN_KM, self.BIKE_H, [3000] * 8, swim_pace_s=100.0)
+        c = self._peak_m(_tri("70.3", D(2028, 6, 4), snap))
+        self.assertEqual((c["ok"], c["limit"]), (False, 4750), c)
+        self.assertNotIn("detail", c)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -68,10 +68,11 @@
      "value": 5450
     },
     {
+     "detail": "the planned peak is held at 6200 m by the full preset's swim share of its peak week (2.1 h of 14.0 h), under the leg's 9500 m",
      "id": "peak_m",
      "level": "warn",
-     "limit": 9500,
-     "ok": false,
+     "limit": 6200,
+     "ok": true,
      "sport": "swim",
      "value": 6200
     },
@@ -100,9 +101,10 @@
      "value": 38.5
     },
     {
+     "detail": "the planned peak is held at 43.8 km by the full preset's run share of its peak week (4.2 h of 14.0 h), under the leg's 50.0 km",
      "id": "peak_km",
      "level": "warn",
-     "limit": 50.0,
+     "limit": 43.8,
      "ok": false,
      "sport": "run",
      "value": 41.5

@@ -1905,6 +1905,9 @@ class MultiLayout:
         self.turn_to: Dict[str, Set[str]] = {}
         # the triathlon preset's peak split per sport (build_combined): what a capped ceiling's warning says
         self.ceiling_notes: Dict[str, str] = {}
+        # the sports whose triathlon ceiling is the preset's share of its peak week (split_peak limited_by
+        # "share", not the sport's history): their leg's peak check is held to that ceiling (multi_feasibility)
+        self.share_held: Set[str] = set()
         self.b_cal: Dict[dt.date, int] = {}   # the B races' share of cal (without_calendar keeps it)
         for b in self.b_races:   # a B race takes a session of its day (the sports it shapes plan none there)
             self.b_cal[b.date] = self.b_cal.get(b.date, 0) + 1
@@ -3199,6 +3202,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             recent = _recent_hours(snap, rules, tuple(split.hours))
             over = (f", a peak week no bigger than your recent weeks, about {round(recent, 1)} h of the planned "
                     f"sports" if recent >= split.total_hours - 0.05 else "")
+            out.share_held = {sport for sport in split.hours if split.limited_by.get(sport) == "share"}
             for sport, hours in split.hours.items():
                 out.ceiling_notes[sport] = (
                     f"the {preset_name} preset's {sport} share of its peak week ({round(hours, 1)} h of "
@@ -3521,6 +3525,36 @@ def sport_feasibility(mp: MultiPlan, sport: str, n_weeks: int, by_sport: Mapping
 LONG_CHECKS = ("long_run_km", "long_ride_min", "long_swim_m")
 
 
+def held_peak_check(mp: MultiPlan, sport: str, c: Dict[str, Any]) -> Dict[str, Any]:
+    """1.2.0 final review V1: a triathlon leg's swim or run peak check whose limit (2.5 x the swim leg, the run
+    planner's peak for the run's distance) is above the ceiling the preset's own share of its peak week holds
+    the sport at: the limit is that ceiling, a peak at it less each session's 100 m rounding counting as
+    reached, as the ride's peak check is held to its ceiling (feasibility above). Before, a 70.3 whose swim the
+    preset held at 4000 m failed a 4750 m check it could never pass, and was "ambitious" for its own cap. The
+    check's detail says what holds it. A ceiling the sport's history holds (1.3 x its biggest week) keeps the
+    leg's limit: that is the athlete's volume, not the preset's design."""
+    if c["id"] not in ("peak_m", "peak_km") or sport not in mp.layout.share_held or c.get("value") is None:
+        return c
+    p = mp.planners[sport]
+    if isinstance(p, SwimPlanner):
+        ceiling, n_days = float(p.parts.start.ceiling), len(set(p.inputs.swim_days) - set(p.inputs.rest_days))
+        limit: float = int(round(ceiling))
+        unit = "m"
+    elif isinstance(p, RunPlanner):
+        ceiling, n_days = float(pe.plan_ceiling(p.run_ctx)[0]), len(set(p.inputs.run_days) - set(p.inputs.rest_days))
+        limit = pe.km(ceiling)
+        unit = "km"
+    else:   # pragma: no cover - the ride's peak check holds itself to its ceiling
+        return c
+    if limit >= float(c["limit"]):
+        return c
+    slack = 100.0 * max(1, n_days)
+    reached = float(c["value"]) * (1.0 if unit == "m" else 1000.0) >= ceiling - slack - 1e-6
+    note = mp.layout.ceiling_notes.get(sport, f"the {mp.preset} preset's {sport} share of its peak week")
+    return {**c, "ok": reached, "limit": limit,
+            "detail": f"the planned peak is held at {limit} {unit} by {note}, under the leg's {c['limit']} {unit}"}
+
+
 def multi_feasibility(mp: MultiPlan, n_weeks: int, by_sport: Mapping[str, Any]) -> Dict[str, Any]:
     """A multisport plan's feasibility. A race of one sport with other sports planned (1.2.0 live test A1): that
     sport's own planner feasibility, its checks (each with "sport"), verdict and corrected goal, as a plan of that
@@ -3541,7 +3575,8 @@ def multi_feasibility(mp: MultiPlan, n_weeks: int, by_sport: Mapping[str, Any]) 
             own = sport_feasibility(mp, sport, n_weeks, by_sport)
             # a leg whose planner never plans a long session (a sprint's swim: no_long) has no long check
             skip = {"weeks"} | (set(LONG_CHECKS) if sport in mp.layout.no_long else set())
-            checks += [{**c, "level": "warn", "sport": sport} for c in own["checks"] if c["id"] not in skip]
+            checks += [{**held_peak_check(mp, sport, c), "level": "warn", "sport": sport} for c in own["checks"]
+                       if c["id"] not in skip]
             missing += list(own["missing"])
     elif mp.inputs.sport in mp.planners:
         sport = mp.inputs.sport

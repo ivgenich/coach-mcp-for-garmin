@@ -735,7 +735,13 @@ rest_days` (a list not given says the default it fell back to).
   leg's duration at the recorded ride speed, at most the long-ride cap and the ceiling; a peak held at the
   ceiling counts each ride's 5-minute rounding as reached) and the run's start,
   peak week and longest long run (`base_km`, `peak_km`, `long_run_km`: the leg's distance's minimums), each
-  check with `sport`; a leg with no long session by design (a sprint's swim) has no long check. Before the
+  check with `sport`; a leg with no long session by design (a sprint's swim) has no long check. A swim or run
+  peak check whose limit is above the ceiling the preset's own share of its peak week holds the sport at (the
+  same ceiling `peak_capped` names) is held to that ceiling, each session's 100 m rounding counting as reached,
+  and its `detail` says so ("the planned peak is held at 4000 m by the 70.3 preset's swim share of its peak
+  week (...), under the leg's 4750 m"); a ceiling the sport's history holds (1.3 x its biggest week) keeps the
+  leg's limit. Before the verifiers' review of 1.2.0 a 70.3 whose swim the preset held at the start was
+  `ambitious` for a 2.5 x leg check its own cap never let a week reach. Before the
   owner's live test of 1.2.0 the weeks were all a triathlon checked: a full on a few hours of riding a week and a
   longest swim about half the leg was `feasible`. `plan_assess` answers `per_sport` for every planned sport: the plan's
   sessions and peaks, and the sport's recorded weeks (`history`), its 4-week average and longest session as its
