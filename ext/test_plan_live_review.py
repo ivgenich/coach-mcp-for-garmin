@@ -3,6 +3,7 @@ live-test fixes. Standard library only; the athletes are fictional (sample_snaps
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import re
 import unittest
@@ -169,6 +170,31 @@ class TextNits(unittest.TestCase):
                       said(carried[:2]))
         self.assertIn("1 of the 3 edits of the stored version no longer fits the rebuilt plan and is not",
                       said(carried[:1]))
+
+
+class RampedRideWeekShortOfItsTargetSaysSo(unittest.TestCase):
+    """V1: in a 70.3's ramped build weeks the long ride (at the preset's longest) and the quality ride left a
+    leftover under one 45-minute easy ride, so the rides ended up to 14% under target week after week; rule 2
+    counts such a leftover as ridden, and no warning said so."""
+
+    SNAP = dataclasses.replace(pm.sample_snapshot(TODAY, [40] * 8, [4.5] * 8, [4300] * 8, swim_pace_s=120.0),
+                               longest_ride_8w_s=pe.Seconds(3.5 * 3600))
+
+    def test_every_ride_week_over_ten_percent_short_is_said(self):
+        plan = _tri("70.3", D(2028, 6, 4), self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = {d for x in plan["warnings"] if x["id"] == "volume_capped" for d in x["dates"]}
+        short = [w for w in plan["weeks"] if w["kind"] == "normal"
+                 and w["sports"]["bike"]["planned"] < 0.9 * w["sports"]["bike"]["target"]]
+        self.assertTrue(short)
+        self.assertEqual([w["start"] for w in short if w["start"] not in said], [])
+        w = short[0]
+        text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and x["dates"] == [w["start"]]
+                    and "the rides stop" in x["detail"])
+        b = w["sports"]["bike"]
+        self.assertTrue(text.startswith(f"week {w['week']}: the rides stop at {b['planned']} of {b['target']} min: "
+                                        f"the long ride ({b['long']} min) and 1 quality ride ("), text)
+        self.assertTrue(text.endswith("under one 45-minute easy ride, so the week has no easy ride"), text)
 
 
 if __name__ == "__main__":

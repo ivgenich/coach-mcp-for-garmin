@@ -239,6 +239,11 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   weeks planned 30-45% under their target, with deloads bigger than the weeks around them. A long ride whose
   history floor was cut (a short triathlon's leg, the week's quality ride: below) yields the same way, down to
   0.45 of the week, when the leftover is over 10% of the week (`cut_long_yield_share`; 1.2.0 live test).
+  A normal week whose long and quality rides still leave a leftover under one easy ride that is over 10% of
+  the week (a long ride at its cap) counts it as ridden (rule 2) and says so: `volume_capped` "week 14: the
+  rides stop at 265 of 305 min: the long ride (210 min) and 1 quality ride (55 min) leave 40 min, under one
+  45-minute easy ride, so the week has no easy ride" (before the verifiers' review of 1.2.0 a 70.3's ramped
+  build weeks rode more than 10% under target with no word).
 - **Rides.** Easy rides 45 to 90 min (5-min steps); quality rides from a fixed library, a 15 min warm-up and
   a 10 min cool-down around: sweet spot (3 or 2 x 20/16/12 min at 88-94% FTP, 5 min easy between), threshold
   (2 x 20/15 min at 95-105%), intervals (5, 4 or 3 x 4 min at 106-120%, 4 min easy between). The work is capped

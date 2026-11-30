@@ -718,6 +718,13 @@ pace" (G2, G3), so a half plan already on Garmin has those workouts replaced on 
     corrected goal's only ("goal pace 3:24/km is out of reach (a goal check fails): 5K race-pace steps use the
     corrected goal 0:21:00 (4:12/km)"). `overrides_not_carried` said "2 of the 3 edits ... no longer fits ...
     and are not"; it now agrees in number. No golden plan changes.
+  - A triathlon's ramped build weeks could ride more than 10% under their target week after week with no
+    warning: the long ride (at the preset's longest ride) and the quality ride left a leftover under one
+    45-minute easy ride, which rule 2 counts as ridden, so only the quality and long rides were placed. Such a
+    week, its leftover over 10% of the week, now warns `volume_capped` with its numbers (a fictional 70.3:
+    "week 14: the rides stop at 265 of 305 min: the long ride (210 min) and 1 quality ride (55 min) leave 40
+    min, under one 45-minute easy ride, so the week has no easy ride"). The plan's sessions do not change. No
+    golden plan changes.
 
 ## [1.1.3] - 2026-11-29
 

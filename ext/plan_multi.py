@@ -624,6 +624,7 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
     easy = _event_long_yields(bp, w, rides, carried, target, easy)
     rides += easy
     v.credit = week_credit(bp, w, target, rides, carried)
+    _say_small_leftover(bp, w, target, rides, easy)
     for d in w.days():
         b = bp.ctx.b_race_on(d)   # v4 (step E): the B race on its day
         if b is not None and d > bp.today and not any(s.role == "b_race" and s.date == d for s in carried):
@@ -635,6 +636,31 @@ def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
+
+
+def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence[pe.Session],
+                        easy: Sequence[pe.Session]) -> None:
+    """volume_capped for a normal week whose long and quality rides leave a leftover under one easy ride
+    (easy_min_s) that is over cut_long_yield_share of the week (1.2.0 final review V1): rule 2 counts such a
+    leftover as ridden, so the week said nothing, while a triathlon's ramped build weeks rode up to 14% under
+    their target week after week (only the quality and long rides fit, the long ride at the preset's longest
+    ride). A week a few minutes short says nothing, as before."""
+    if w.kind != "normal" or w.history or easy:
+        return
+    br = pb.RULES
+    planned = sum(pb.ride_seconds(s) for s in rides if s.counts)
+    left = target - planned - target * calendar_share(bp, w)
+    if not (float(MULTI_RULES["cut_long_yield_share"]) * target < left < float(br["easy_min_s"]) - EPS_S):
+        return
+    longs = [pb.ride_seconds(s) for s in rides if s.role == "long"]
+    quality = [pb.ride_seconds(s) for s in rides if s.role in pb.QUALITY_ROLES]
+    held = (f"the long ride ({pb.minutes(max(longs))} min)" if longs else "no long ride") + (
+        f" and {len(quality)} quality ride{'s' if len(quality) > 1 else ''} ({pb.minutes(sum(quality))} min)"
+        if quality else "")
+    bp.ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
+        f"week {w.number}: the rides stop at {pb.minutes(planned)} of {pb.minutes(target)} min: {held} leave "
+        f"{pb.minutes(left)} min, under one {pb.minutes(float(br['easy_min_s']))}-minute easy ride, so the week "
+        f"has no easy ride")})
 
 
 def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carried: Sequence[pe.Session],
