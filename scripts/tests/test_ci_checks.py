@@ -955,6 +955,17 @@ class ImageTags(unittest.TestCase):
         self.assertEqual(self.cc.image_tags("1.2.2", ["v1.3.0-rc.1", "v2.0.0-beta", "release-9", "v9", "1.2.9"]),
                          ["1.2.2", "1.2", "latest"])
 
+    def test_a_tag_with_a_leading_zero_is_no_release(self):
+        # v01.03.00 is not the release 1.3.0: it neither withholds latest nor may publish.
+        self.assertEqual(self.cc.image_tags("1.2.2", ["v01.03.00", "v1.02.9", "v1.2.09", "v2.00.0"]),
+                         ["1.2.2", "1.2", "latest"])
+        self.assertEqual(self.cc.image_tags("1.2.2", ["v1.2.10", "v0.0.0", "v10.0.0"]), ["1.2.2"])
+        for tag in ("v01.2.2", "v1.02.2", "v1.2.02", "v00.0.1"):
+            with self.subTest(tag=tag):
+                self.assertIn("is not vX.Y.Z", self.problems(tag, version=tag[1:], pinned=tag[1:])[0])
+        self.assertEqual(self.problems("v0.0.1", version="0.0.1", pinned="0.0.1",
+                                       changelog="## [0.0.1] - 2026-12-20\n"), [])
+
     def problems(self, tag, version="1.2.2", pinned="1.2.2", pins=(), changelog="## [1.2.2] - 2026-12-20\n"):
         return self.cc.release_problems(tag, version, pinned, list(pins), changelog)
 

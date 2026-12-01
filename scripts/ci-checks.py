@@ -155,7 +155,8 @@ HISTORY_IMAGE = IMAGE + "-history"
 COMPOSE_BUILD = os.path.join(ROOT, "compose.build.yaml")
 COMPOSE_HISTORY_BUILD = os.path.join(ROOT, "compose.history-build.yaml")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
-STABLE_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+# A release tag: vX.Y.Z, each number without a leading zero (v01.02.03 is not the release v1.2.3).
+STABLE_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 # Settings of .env that only the app may get.
 APP_ONLY_ENV = ("OWNER_SECRET", "MCP_BEARER_TOKEN", "PUBLIC_URL", "TUNNEL_TOKEN", "PLAN_TOOLS", "PLAN_WRITES",
                 "PLAN_TRACKING", "COMPOSE_FILE", "DOMAIN")
@@ -822,7 +823,10 @@ def cmd_version(args) -> int:
 
 def image_tags(version: str, existing: list[str]) -> list[str]:
     """The image tags release VERSION gets, given the repository's tags: X.Y.Z; X.Y unless a newer X.Y.* release
-    exists; latest unless a newer release exists at all. Only vX.Y.Z tags count: a pre-release is no release."""
+    exists; latest unless a newer release exists at all. Only vX.Y.Z tags count: a pre-release is no release,
+    and neither is a tag with a leading zero (v01.02.03). A tag counts whether or not its images were ever
+    published: a higher vX.Y.Z tag withholds latest (and its line's X.Y) from this release even if that tag's
+    own run failed or was never approved (docs/maintenance.md, "Releasing the images")."""
     mine = tuple(int(x) for x in version.split("."))
     released = {tuple(int(x) for x in m.groups()) for m in map(STABLE_TAG.fullmatch, existing) if m} | {mine}
     tags = [version]
@@ -838,7 +842,7 @@ def release_problems(tag: str, version: str, pinned: str, pin_problems: list[str
     compose files name another version, or CHANGELOG.md has no dated heading for it."""
     if not STABLE_TAG.fullmatch(tag):
         return [f"the tag {tag!r} is not vX.Y.Z; only a release tag publishes images (a pre-release tag such as "
-                "v1.2.3-rc.1 publishes nothing)"]
+                "v1.2.3-rc.1 publishes nothing, and neither does a number with a leading zero)"]
     problems = list(pin_problems)
     if tag != f"v{version}":
         problems.append(f"the tag {tag} is not v{version}; move the tag or fix ext/version.py")
