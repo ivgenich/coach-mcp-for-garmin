@@ -3783,11 +3783,46 @@ def _layout_warnings(layout: "MultiLayout", inputs: pe.PlanInputs) -> List[Dict[
     return out
 
 
+TRI_EASY_PASSES = 3   # build_combined: rebuilds that give weeks their shorter easy runs back, then all of them
+
+
+def _fewer_weeks_the_cap_cut(plan: Mapping[str, Any]) -> Set[dt.date]:
+    """The run weeks of fewer, longer easy runs (Week.easy_runs_fewer) that are the week, or the week before the
+    week, in which the load cap (rule 12) cut a session of any sport or was held with nothing left to cut: their
+    longer runs put more load in one 7-day window than the shorter runs did."""
+    mp: MultiPlan = plan["_check"]["multi"]
+    run_p = mp.planners.get("run")
+    if run_p is None:
+        return set()
+    cut = {w.start for p in mp.planners.values() for w in p.weeks if (w.acwr_ops or w.acwr_held) and not w.history}
+    near = cut | {d - dt.timedelta(days=7) for d in cut}
+    return {w.start for w in run_p.weeks if w.easy_runs_fewer and not w.history and w.start in near}
+
+
 def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
                    born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
                    ride_caps: bool = True) -> Dict[str, Any]:
     """A multisport plan (combined(inputs)) as a JSON-ready dict, plan_engine.build_plan's keys; "_check" holds
-    the MultiPlan the checks read. history (a rebuild's stored version): only which of its weeks up to today
+    the MultiPlan the checks read (_build_combined builds it). Rules v5 (owner's decision 4): a triathlon whose
+    weeks of fewer, longer easy runs (plan_engine._easy_run_count) the load cap cuts, or the week after them, is
+    built again with those weeks' shorter runs (rules "tri_easy_keep": their week starts), so the longer runs
+    never cost a week km the shorter ones kept; after TRI_EASY_PASSES such passes, with every week's."""
+    plan = _build_combined(inputs, snap, rules, born=born, history=history, ride_caps=ride_caps)
+    kept: Set[Any] = set(rules.get("tri_easy_keep") or ())
+    for n in range(TRI_EASY_PASSES + 1):
+        again = _fewer_weeks_the_cap_cut(plan) if inputs.sport == "tri" else set()
+        if not again:
+            break
+        kept = kept | again if n < TRI_EASY_PASSES else {"all"}
+        plan = _build_combined(inputs, snap, {**rules, "tri_easy_keep": frozenset(kept)}, born=born,
+                               history=history, ride_caps=ride_caps)
+    return plan
+
+
+def _build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
+                    born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
+                    ride_caps: bool = True) -> Dict[str, Any]:
+    """build_combined's one build. history (a rebuild's stored version): only which of its weeks up to today
     swam no hard swim (_stored_soft_swims), for the turns' replay; the plan keeps its week grid only.
     ride_caps False: no quality-ride slot is capped (the N1 loop below); the plan with caps is checked against
     that one and gives way to it when the caps cost a sport its planned volume (_caps_cost_volume)."""
@@ -4145,7 +4180,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         # the new layout (a run whose long run moved left the week's easy run under its minimum, and each week
         # grows from what was planned: a bike race's runs fell from 310 to 115 km). The caps stay only when they
         # cost no sport its volume (_caps_cost_volume)
-        plain = build_combined(inputs, snap, rules, born=born, history=history, ride_caps=False)
+        plain = _build_combined(inputs, snap, rules, born=born, history=history, ride_caps=False)
         if _caps_cost_volume(answer, plain):
             return plain
     return answer
@@ -5121,6 +5156,37 @@ def support_ramp(mp: MultiPlan) -> List[Dict[str, Any]]:
     return out
 
 
+def week_numbers_text(numbers: Sequence[int]) -> str:
+    """Week numbers as a warning says them: "week 4", "weeks 1-3, 5 and 7"."""
+    spans: List[List[int]] = []
+    for n in sorted(set(numbers)):
+        if spans and n == spans[-1][1] + 1:
+            spans[-1][1] = n
+        else:
+            spans.append([n, n])
+    parts = [str(a) if a == b else f"{a}-{b}" for a, b in spans]
+    said = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+    return f"week{'s' if len(spans) > 1 or spans[0][0] != spans[0][1] else ''} {said}"
+
+
+def fewer_run_days(mp: MultiPlan) -> List[Dict[str, Any]]:
+    """Rules v5 (owner's decision 4): fewer_run_days for a triathlon's normal and deload weeks whose easy runs,
+    split over every free run day, would be under tri_easy_min_km and are fewer, longer runs of the same km
+    (plan_engine._easy_run_count). One warning names the weeks. The long run, the quality run and a brick run are
+    not its to change, and a week whose km fit no smaller number of runs under the easy cap keeps its runs and
+    is not named."""
+    p = mp.planners.get("run")
+    weeks = [w for w in p.weeks if w.easy_runs_fewer and not w.history] if isinstance(p, RunPlanner) else []
+    if not weeks:
+        return []
+    least = float(mp.rules["tri_easy_min_km"])
+    return [{"id": "fewer_run_days", "dates": [w.start.isoformat() for w in weeks], "detail": (
+        f"{len(weeks)} week(s) plan fewer, longer easy runs than their free run days would hold "
+        f"({week_numbers_text([w.number for w in weeks])}): split over every free run day the easy runs would be "
+        f"under {least:g} km each, so the same km are on fewer run days; the long run, a quality run and a brick "
+        f"run stay as they are")}]
+
+
 def default_long_day_moved(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """App test A (1.2.2): long_day_moved for a triathlon's long ride not on Saturday or long run not on Sunday
     when the athlete gave no day for it (those are the plan's own days: the long ride Saturday, the long run
@@ -5271,7 +5337,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
                        + long_held_warnings(mp) + brick_held(mp, merged) + support_ramp(mp)
-                       + default_long_day_moved(mp, merged)
+                       + default_long_day_moved(mp, merged) + fewer_run_days(mp)
                        + pe.calendar_warnings(snap.fixed, merged, inputs, mp.windows, snap.today))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)

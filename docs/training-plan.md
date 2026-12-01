@@ -259,6 +259,34 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   week 8 is a normal week (6000 m target, 5943 m planned in four swims with an interval set and its 1554 m
   long swim; before: a deload of 4389 m in three swims), so its `long_held` counts 7 weeks and the deload's
   `volume_capped` is gone. No other golden had a deload there.
+- **A triathlon's weeks plan no very short easy runs (owner's decision 4).** Rule 4 splits a week's easy km
+  evenly over every free run day, down to the 4 km easy minimum (`easy_min_km`), so a triathlon's weeks, whose
+  run km sit beside the rides and swims, ran four or five runs of 4 to 5 km (G15's week 1: five of 4.1 km). In a
+  triathlon's normal and deload weeks (`tri_easy_weeks`), when that split gives easy runs under 6 km
+  (`tri_easy_min_km`), the week now plans the fewest easy runs of 6 km or more that hold the same km
+  (`plan_engine._easy_run_count`), at least one. The runs go on days the shorter runs would have had, spread
+  over them (2 of 3: the first and the last; 1 of 2: the second; `_spread_days`), the strides run's day among
+  them, and the whole 100 m steps of the week's easy km are all placed (`_spread_rest`: 8.3 and 8.2 km for
+  3 x 5.5 km), so the week's run km never drop: they are the same or up to 0.3 km more (less rounding). The
+  long run, the quality runs, the brick run, the week's target, and every ride and swim stay as they were. A
+  week keeps its shorter runs, and is not named, when no smaller number of runs fits: each run within the easy
+  cap (rule 4) and no longer than the week's long run (G14's week 4: 11.7 km is over one run's 11.1 km cap, so
+  two of 5.8 km stay); and when the load cap (rule 12) cuts a session, or is held, in that week or the week
+  after it with the longer runs: the plan is then built again with those weeks' shorter runs
+  (`plan_multi.build_combined`, at most 3 such passes, then every week's), so the longer runs cost no week km
+  that the shorter ones kept (G14's week 1, whose cut is the one it had). The warning `fewer_run_days` names
+  the weeks: "16 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20,
+  24 and 28): split over every free run day the easy runs would be under 6 km each, so the same km are on fewer
+  run days; the long run, a quality run and a brick run stay as they are". Taper, race and B weeks and week 0
+  keep their split (their short runs are those weeks' own), and so does every plan that is not a triathlon (a
+  plan of runs, a race with a supporting sport, a fitness plan): the 4 km minimum above. A blocked date still
+  drops the run it would have had (rule 11), now a longer one when it is one of the fewer runs. Goldens: G13
+  weeks 2, 3 and 5 (3 x 5.5 km to 8.3 and 8.2 km; 2 x 4.7 km to 9.5 km); G14 18 weeks (weeks 2-3, 5, 7, 9-11,
+  13-15, 17-19 and 21-25: three runs of about 5 km to two of 7.4 to 7.8 km, two of 4.0 to 5.5 km to one of 8.1
+  to 11.0 km; its peak week 38.3 km for 38.1); G15 16 weeks (weeks 1-12 and the deloads 16, 20, 24 and 28:
+  three to five runs of 4.0 to 5.3 km to two or three of 6.5 to 8.5 km); G16 14 weeks (weeks 1-3, 5, 7, 9-11,
+  13-15, 17, 18 and 20). No ride, swim, long run, quality run or brick run of G13-G16 changed, and no week's
+  run km is lower.
 - **`acwr_marginal` in a swim plan (review R2).** A swim plan says `acwr_marginal`, as a run or bike plan does,
   when the gap that decides whether the load cap is enforced is within 0.02 of the 0.15 tolerance. It never did.
   Report only (G11's gap is 0.03, so it says nothing). A plan of several sports does not say it yet.

@@ -199,6 +199,9 @@ RULES: Dict[str, Any] = {
     "mp_min_km": 3,
     "taper_mp_km": 5,
     "easy_min_km": 4.0,
+    # rules v5 (1.2.2, owner's decision 4): a triathlon's normal and deload weeks plan no easy run under this
+    # when fewer, longer easy runs hold the same km (_easy_run_count); every other plan and week: easy_min_km
+    "tri_easy_min_km": 6.0, "tri_easy_weeks": ("normal", "deload"),
     "easy_max_km": 14.0,
     "easy_max_min": 74,
     "long_min_by_classifier": 75,
@@ -1089,6 +1092,9 @@ class Week:
     # week at its cut size
     review_cap: Optional[Meters] = None
     review_from: Optional[dt.date] = None
+    # rules v5 (owner's decision 4): the easy runs a triathlon's week plans fewer than its free run days and km
+    # would hold at the easy minimum (_easy_run_count; 0: none), for the warning fewer_run_days
+    easy_runs_fewer: int = 0
     review_cut: float = 0.0
     # v4: the other sports' volumes (plan_multi), sport -> SportWeek; written as "sports" only when not empty
     volumes: Dict[str, "SportWeek"] = dataclasses.field(default_factory=dict)
@@ -2415,6 +2421,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     their hard days count for the spacing, a long run or quality kind among them is not planned again, and the
     days after today get the week's target less past_m (the km of the days up to today)."""
     r, paces = ctx.rules, ctx.paces
+    w.easy_runs_fewer = 0
     # rule 11: a blocked date drops its share and no other day runs more than it would without the block (a
     # blocked day can take the long run's spot, and an even split of the whole week then tops the split of
     # what the long run left); the same week filled with no blocked dates gives each day's ceiling (0 on a day
@@ -2576,10 +2583,12 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         w.b_cut -= easy_min - left
         left = Meters(easy_min)
     if easy_days and left >= easy_min:
-        k = min(len(easy_days), int(left // easy_min))
+        k = _easy_run_count(w, ctx, len(easy_days), float(left),
+                            min([easy_max] + [float(s.distance) for s in sessions if s.role == "long"]))
         # Spread the runs: skip days next to hard days first.
         hard = {s.date for s in sessions + fixed if s.hard_or_long} | {d for d in w.days() if ctx.event_hard(d)}
-        ranked = sorted(easy_days, key=lambda d: (not _adjacent_ok(d, hard), d))[:k]
+        ranked = _spread_days(sorted(easy_days, key=lambda d: (not _adjacent_ok(d, hard), d))[:k + w.easy_runs_fewer],
+                              k, strides_day)
         # Rule 7 per day: a B window day (mini-taper 0.6, recovery 0.5) gets that share of a full day's easy
         # km in the same week; a window day that would fall under the easy minimum is left out (the latest of
         # the lowest share first) and the others share its km. Without window days: an even split.
@@ -2589,6 +2598,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
             ranked.remove(max(ranked, key=lambda d: (-weight[d], d)))
         total_w = sum(weight[d] for d in ranked)
         per_day = {d: _floor_m(left * weight[d] / total_w) for d in ranked}
+        _spread_rest(w, per_day, float(left))
         # a blocked date's share is dropped whatever its size, so it is never "capped" (owner's second live test:
         # a blocked long-run day took the leftover and the week warned that the easy cap stopped it)
         if any(p > easy_max for d, p in per_day.items() if d not in ctx.inputs.blocked_dates):
@@ -2682,6 +2692,61 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
+
+
+def _easy_run_count(w: Week, ctx: Context, days: int, left: float, most: float) -> int:
+    """How many easy runs share the `left` metres of week w over its `days` free run days: as many as reach the
+    easy minimum (rule 4, easy_min_km). Rules v5 (owner's decision 4), a triathlon's run (ctx.long_share_max) in
+    a normal or deload week: when that split gives runs under tri_easy_min_km, the fewest runs of that length or
+    more whose even split stays within `most` (the easy cap, and the week's long run: no easy run is longer
+    than it), at least one, so the week's km do not drop (base weeks of four or five 4 km runs beside the rides
+    and swims; now two or three longer ones, on fewer run days). When no smaller count fits, the week keeps its
+    runs; so does a week the coordinator found the load cap cutting (rules "tri_easy_keep",
+    plan_multi.build_combined). w.easy_runs_fewer: the runs fewer."""
+    k = min(days, int(left // (float(ctx.rules["easy_min_km"]) * 1000.0)))
+    want = float(ctx.rules["tri_easy_min_km"]) * 1000.0
+    kept = ctx.rules.get("tri_easy_keep") or ()   # the weeks the coordinator found the load cap cutting
+    if ctx.long_share_max is None or w.kind not in ctx.rules["tri_easy_weeks"] or w.start in kept or "all" in kept \
+            or _floor_m(left / max(1, k)) >= want:
+        return k
+    for n in range(max(1, int(left // want)), k):
+        each = _floor_m(left / n)
+        if each + (EASY_STEP_M if each * n < _floor_m(left) else 0.0) <= most:   # with _spread_rest's 100 m
+            w.easy_runs_fewer = k - n
+            return n
+    return k
+
+
+def _spread_days(days: List[dt.date], n: int, strides_day: Optional[dt.date]) -> List[dt.date]:
+    """The n days of `days` (the days the shorter runs would take) a week's fewer, longer easy runs go on
+    (_easy_run_count): spread over them in date order (2 of 3: the first and the last; 1 of 2: the second), the
+    same way every week, so a 7-day window holds no more of them than it held shorter runs; the strides run's
+    day is one of them (it takes the place of the nearest). Every day when n is their number."""
+    if n >= len(days):
+        return days
+    by_date = sorted(days)
+    picked = [by_date[(2 * j + 1) * len(by_date) // (2 * n)] for j in range(n)]
+    if strides_day in by_date and strides_day not in picked:
+        picked.remove(min(picked, key=lambda d: (abs((d - strides_day).days), d)))
+        picked.append(strides_day)
+    return picked
+
+
+EASY_STEP_M = 100.0   # an easy run's km step (_floor_m)
+
+
+def _spread_rest(w: Week, per_day: Dict[dt.date, Meters], left: float) -> None:
+    """A week of fewer, longer easy runs (_easy_run_count): the 100 m steps an even split of `left` rounds away
+    go to its first runs, one each, so the week places every whole 100 m of `left` and never less than the
+    shorter runs did (3 x 5.5 km became 2 x 8.2 km, 100 m less; now 8.3 and 8.2 km)."""
+    if not w.easy_runs_fewer:
+        return
+    rest = float(_floor_m(left)) - sum(float(m) for m in per_day.values())
+    for d in sorted(per_day):
+        if rest < EASY_STEP_M - EPS_M:
+            break
+        per_day[d] = Meters(float(per_day[d]) + EASY_STEP_M)
+        rest -= EASY_STEP_M
 
 
 def _easy_run_on_spare_day(w: Week, ctx: Context, easy_max: float) -> None:

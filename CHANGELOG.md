@@ -175,6 +175,11 @@ are as in v2; only the pain cap is new.
 - No deload in the week before the taper: a deload the cadence put there is a normal week now (old: a deload,
   then the taper, two or three reduced weeks in a row before the race). `deload_cadence` allows the 4th normal
   week there, as before a B week. Fitness plans are unchanged.
+- A triathlon's normal and deload weeks no longer split their easy running into runs under 6 km when fewer,
+  longer easy runs hold the same km (a full's base weeks ran five runs of 4.1 km; now three of 6.9 km). The
+  week's run km do not drop, the long run, quality runs, brick run, rides and swims stay, and the new warning
+  `fewer_run_days` names the weeks. A week the easy cap or the load cap would hold keeps its shorter runs.
+  Other plans keep the 4 km minimum.
 - A bike race on three ride days or fewer plans one quality ride a week when `bike_quality` is not given
   (old: two, which with the long ride left no easy ride and every week short of its target). A count given is
   kept.

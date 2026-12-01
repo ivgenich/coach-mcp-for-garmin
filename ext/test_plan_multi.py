@@ -574,10 +574,12 @@ class MultisportOverrides(unittest.TestCase):
             (O("easy", date=D(2027, 12, 14)), "applied", None),   # the day's hard session: the sweet-spot ride
             (O("cap_week_km", week_start=D(2027, 12, 13), m=2500), "applied", None),   # m: the swims
             (O("cap_long", date=D(2027, 12, 19), km=6.0), "applied", None),   # Sunday's long run
-            (O("cap_km", date=D(2027, 12, 18)), "sport_required", None),   # a run and a ride that day
+            # a run and a ride that day (Wednesday; until rules v5's fewer, longer easy runs in a triathlon's week,
+            # decision 4, Saturday the 18th had an easy run beside the long ride too)
+            (O("cap_km", date=D(2027, 12, 15)), "sport_required", None),
             (O("cap_week_km", week_start=D(2027, 12, 13)), "sport_required", None),
             (O("rest", date=D(2027, 12, 18), sport="swim"), "no_session_that_day", None),
-            (O("move", key="20271219-run", date=D(2027, 12, 18)), "one_run_per_day", None),
+            (O("move", key="20271219-run", date=D(2027, 12, 15)), "one_run_per_day", None),
             (O("cap_km", key="20271215-bike", km=3.0), "unit", None),
             (O("rest", date=D(2027, 12, 16), sport="row"), None, None),
         ]
