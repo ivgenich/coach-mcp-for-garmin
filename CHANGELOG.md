@@ -218,6 +218,9 @@ are as in v2; only the pain cap is new.
   day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
   The week is the one without blocked dates, less the runs on them: a blocked date that holds no run changes
   nothing, and one that holds an easy or strides run removes that run alone.
+- New warning `blocked_run_dropped`: one warning names every week that loses an easy or strides run to a
+  blocked date, with the run's km (a blocked strides day dropped the week's strides with no word). No session
+  changes.
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
 - New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on

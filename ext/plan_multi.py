@@ -5209,6 +5209,12 @@ def fewer_run_days(mp: MultiPlan) -> List[Dict[str, Any]]:
         f"run stay as they are")}]
 
 
+def blocked_runs(mp: MultiPlan) -> List[Dict[str, Any]]:
+    """blocked_run_dropped (plan_engine.blocked_run_warning) for the runs of a plan of several sports."""
+    p = mp.planners.get("run")
+    return pe.blocked_run_warning(p.weeks) if isinstance(p, RunPlanner) else []
+
+
 def default_long_day_moved(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """App test A (1.2.2): long_day_moved for a triathlon's long ride not on Saturday or long run not on Sunday
     when the athlete gave no day for it (those are the plan's own days: the long ride Saturday, the long run
@@ -5359,7 +5365,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
                        + long_held_warnings(mp) + brick_held(mp, merged) + support_ramp(mp)
-                       + default_long_day_moved(mp, merged) + fewer_run_days(mp)
+                       + default_long_day_moved(mp, merged) + fewer_run_days(mp) + blocked_runs(mp)
                        + pe.calendar_warnings(snap.fixed, merged, inputs, mp.windows, snap.today))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)

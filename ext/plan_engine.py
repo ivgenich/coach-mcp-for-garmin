@@ -2721,6 +2721,28 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
             hard_before.add(s.date)
 
 
+BLOCKED_RUNS_NAMED = 6   # blocked_run_dropped names up to this many weeks, then counts the rest
+
+
+def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
+    """Rule 11 said (1.2.2 review): blocked_run_dropped, one warning for the plan, names each week a blocked
+    date took an easy or strides run off, with the run's km as the same week without blocked dates has it
+    (Week.blocked_lost). No other day makes the km up, so such a week ends under its target; before, only a
+    lower planned_km showed it, and a blocked strides day lost the week's strides with no word ("strides run"
+    when the week has no strides run left)."""
+    hit = [w for w in weeks if w.blocked_lost and not w.history]
+    if not hit:
+        return []
+    said = [f"week {w.number}: the {km(m)} km "
+            f"{'strides ' if role == 'strides' and not any(s.role == 'strides' for s in w.sessions) else ''}"
+            f"run on {d.isoformat()}" for w in hit[:BLOCKED_RUNS_NAMED] for d, role, m in w.blocked_lost]
+    more = len(hit) - BLOCKED_RUNS_NAMED
+    return [{"id": "blocked_run_dropped", "dates": [d.isoformat() for w in hit for d, _r, _m in w.blocked_lost],
+             "detail": (f"{len(hit)} week(s) lose a run to a blocked date ({'; '.join(said)}"
+                        + (f"; and {more} more week(s)" if more > 0 else "")
+                        + "): a blocked date drops the run of its day and no other day makes up its km")}]
+
+
 def _easy_run_count(w: Week, ctx: Context, days: int, left: float, most: float) -> int:
     """How many easy runs share the `left` metres of week w over its `days` free run days: as many as reach the
     easy minimum (rule 4, easy_min_km). Rules v5 (owner's decision 4), a triathlon's run (ctx.long_share_max) in
@@ -6156,6 +6178,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
                      int(rules["long_held_weeks"]), 100.0)
     if held is not None:
         ctx.warnings.append(held)
+    ctx.warnings.extend(blocked_run_warning(weeks))
     ctx.warnings.extend(calendar_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
     drop_unused_band_warnings(weeks, ctx.warnings)
     if ctx.load is not None and not ctx.load.lpm:

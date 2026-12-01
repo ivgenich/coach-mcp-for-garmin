@@ -463,6 +463,55 @@ class BlockedDateTakesOnlyItsOwnRun(unittest.TestCase):
         self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
 
 
+
+class BlockedRunIsSaid(unittest.TestCase):
+    """1.2.2 review: rule 11 drops the run of a blocked date, a strides run too (1.2.1 moved it), and said
+    nothing. blocked_run_dropped, one warning for the plan, names each such week with the run's km."""
+
+    def test_one_warning_names_each_week_and_its_km(self):
+        snap = block_10k_snapshot()
+        free = build(BLOCK_10K, snap)
+        self.assertEqual(warnings_of(free, "blocked_run_dropped"), [])
+        self.assertIn(("tue", "strides", 5.2), run_sessions(free, 1))
+        blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 11, 30), D(2027, 12, 23))), snap)
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual(len(said), 1, said)
+        self.assertEqual(said[0]["dates"], ["2027-11-30", "2027-12-23"])
+        self.assertEqual(said[0]["detail"], (
+            "2 week(s) lose a run to a blocked date (week 1: the 5.2 km strides run on 2027-11-30; week 4: the "
+            "4.0 km run on 2027-12-23): a blocked date drops the run of its day and no other day makes up its km"))
+        weeks = {w["week"]: w for w in pe.plan_answer(blocked)["weeks"]}
+        was = {w["week"]: w for w in pe.plan_answer(free)["weeks"]}
+        self.assertAlmostEqual(was[1]["planned_km"] - weeks[1]["planned_km"], 5.2, places=1)
+        self.assertAlmostEqual(was[4]["planned_km"] - weeks[4]["planned_km"], 4.0, places=1)
+        self.assertNotIn("strides", [r for _d, r, _k in run_sessions(blocked, 1)])
+
+    def test_a_blocked_day_without_a_run_says_nothing(self):
+        blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 12, 25),)), block_10k_snapshot())
+        self.assertEqual(warnings_of(blocked, "blocked_run_dropped"), [])
+
+    def test_a_triathlons_fewer_longer_run(self):
+        """Decision 4's fewer, longer easy runs: a blocked date on one of them drops a longer run, and says so."""
+        g = tm.GOLDEN["G13"]
+        free = build(g["inputs"], g["snapshot"])
+        self.assertIn(("wed", "strides", 8.0), [s for s in run_sessions(free, 3)])
+        blocked = build(dataclasses.replace(g["inputs"], blocked_dates=(D(2027, 12, 15),)), g["snapshot"])
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual([x["detail"] for x in said], [
+            "1 week(s) lose a run to a blocked date (week 3: the 8.0 km strides run on 2027-12-15): a blocked date "
+            "drops the run of its day and no other day makes up its km"])
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+
+    def test_many_weeks_are_counted(self):
+        weeks = [pe.Week(n, D(2027, 11, 29) + dt.timedelta(days=7 * n), "base", "normal",
+                         blocked_lost=[(D(2027, 11, 30) + dt.timedelta(days=7 * n), "easy", 4000.0)])
+                 for n in range(1, 9)]
+        said = pe.blocked_run_warning(weeks)[0]
+        self.assertTrue(said["detail"].startswith("8 week(s) lose a run to a blocked date (week 1: the 4.0 km run"))
+        self.assertIn("; and 2 more week(s)): a blocked date", said["detail"])
+        self.assertEqual(len(said["dates"]), 8)
+
+
 if __name__ == "__main__":
     unittest.main()
 
