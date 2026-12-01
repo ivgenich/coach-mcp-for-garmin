@@ -315,7 +315,7 @@ Upgrade to a release by its tag (the **Releases** page and [CHANGELOG.md](../CHA
 them):
 
 ```
-./scripts/setup.sh --upgrade v1.2.0
+./scripts/setup.sh --upgrade v1.2.1
 ```
 
 It refuses to run if the checkout has local changes. It makes a backup first, then runs

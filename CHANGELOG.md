@@ -8,7 +8,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
-1.2.1 in progress: logged pain reaches the daily advice, and a model-training lab. Daily status rules
+## [1.2.1] - 2026-12-01
+
+Logged pain reaches the daily advice, and a model-training lab. Daily status rules
 version 3 (old: 2): flags, levels, thresholds, the recommendation table and the plan's off-calendar sessions
 are as in v2; only the pain cap is new.
 
