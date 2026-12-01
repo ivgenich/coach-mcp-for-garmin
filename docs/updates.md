@@ -107,7 +107,10 @@ newest first, in [CHANGELOG.md](../CHANGELOG.md). For a version MAJOR.MINOR.PATC
   says what to change.
 
 The server reports its version to clients as `serverInfo.version`. Each release has a
-`vX.Y.Z` tag and an entry on the repository's **Releases** page.
+`vX.Y.Z` tag and an entry on the repository's **Releases** page, and from 1.2.2 on two container
+images tagged with that version, `X.Y.Z` ([The image](deploy-docker.md#the-image)). The Compose
+files always name the exact version. The images' other tags, `X.Y` and `latest`, move with new
+releases: they are there for tools that follow a line, not for this setup.
 
 ## The public API
 
@@ -159,8 +162,17 @@ Your Garmin login or key and your Claude sign-ins stay, so you don't reconnect C
   you want), then `./scripts/deploy.sh`. With history search on, also redeploy the worker and the
   scheduler from the same checkout ([History worker](history-worker.md#stopping-redeploying-forgetting)).
 - Docker: in the project folder, `./scripts/setup.sh --upgrade vX.Y.Z` (the release you want).
-  It backs up the volume first, then fetches the tags, checks out the release and rebuilds. Your
-  settings and the volume stay ([Upgrade and roll back](deploy-docker.md#upgrade-and-roll-back)).
+  It backs up the volume first, then fetches the tags, checks out the release and starts that
+  release's published image (it rebuilds instead when you build from source). Your settings and
+  the volume stay ([Upgrade and roll back](deploy-docker.md#upgrade-and-roll-back)). By hand it is
+  the same three things: the new tag (`git checkout vX.Y.Z` changes the image version in
+  `compose.yaml`), `docker compose pull`, `docker compose up -d`. The server updates its own data
+  when it starts; there is no separate migration step.
+- Docker, from 1.2.1 or older to 1.2.2 or newer: run the same `--upgrade` command. The server
+  then runs the published image where it used to build one; nothing in `.env` changes. To keep
+  building from the checkout, run `SETUP_SOURCE=build ./scripts/setup.sh` after the upgrade
+  ([Build from source](deploy-docker.md#build-from-source)). The image of the old build stays on
+  the disk until you remove it (`docker image prune`).
 
 Updating a copy from before 1.0.0: set `GARMIN_AUTH=full` first
 ([Moving from the token-in-URL version](maintenance.md#moving-from-the-token-in-url-version)).
@@ -175,7 +187,9 @@ Railway: dashboard → the service → **Deployments** → the last deployment f
 change → **Redeploy**. The `/data` volume (Garmin login) is untouched.
 
 With Docker: `./scripts/setup.sh --upgrade <previous tag>`; the upgrade printed this command
-with the tag you came from. If a release changes the sign-in database, its CHANGELOG entry says
+with the tag you came from. It starts the previous release's image again: an exact version stays
+in the registry and is never replaced, so going back needs no build (a release before 1.2.2 is
+built from the checkout, as it always was). If a release changes the sign-in database, its CHANGELOG entry says
 whether rolling back is safe; if not, also put back the backup the upgrade made:
 `./scripts/setup.sh --restore backups/coach-data-<date>-<time>.tar.gz`
 ([Backup and restore](deploy-docker.md#backup-and-restore)).
