@@ -1891,6 +1891,9 @@ MULTI_RULES: Dict[str, Any] = {
     # the race distance a sport's planner follows when it is not the race's sport (its long-session caps):
     # runs as for a 10K, rides as for a 60 km ride, swims as for 1500 m
     "support_run_distance": "10k", "support_bike_m": 60000.0, "support_swim_m": 1500.0,
+    # rules v5 (C7): a supporting sport whose biggest planned week is this many times its start or more says so
+    # (warning support_ramp): it builds beside the race's own sport, on the ceiling of a race of its own
+    "support_ramp_warn": 1.25,
     # a new runner in a multisport plan (no run in the last 4 weeks): starts at 15 km a week (warning sport_new)
     "run_start_m": 15000.0,
     # rule 12, combined: cut steps (easy run 1 km, easy ride 5 min, easy swim 200 m; a long session 5% of its
@@ -5037,6 +5040,40 @@ def long_held_warnings(mp: MultiPlan) -> List[Dict[str, Any]]:
     return out
 
 
+def support_ramp(mp: MultiPlan) -> List[Dict[str, Any]]:
+    """Rules v5 (C7): support_ramp for each supporting sport (planned beside another sport's race; a triathlon has
+    none) whose biggest normal week's target is support_ramp_warn x its start or more: the sport builds to the
+    ceiling of a race of its own while the race's sport builds too, and nothing said so (a half marathon with
+    rides took the rides to about 1.6 x the rider's weekly time, an easy ride on every run day). Report only: the
+    weeks do not change."""
+    i = mp.inputs
+    if i.sport == "tri":
+        return []
+    out: List[Dict[str, Any]] = []
+    race_noun = {"run": "runs", "bike": "rides", "swim": "swims"}[i.sport]
+    for sport in SPORT_ORDER:
+        p = mp.planners.get(sport)
+        if p is None or sport == i.sport:
+            continue
+        basis = p.basis()
+        start = float(basis.get("km0_m" if sport == "run" else "v0_s" if sport == "bike" else "v0_m") or 0.0)
+        weeks = [w for w in p.weeks if w.kind == "normal" and not w.history]
+        if start <= 0 or not weeks:
+            continue
+        top = max(weeks, key=lambda w: (p.target(w), -w.number))
+        if p.target(top) < float(MULTI_RULES["support_ramp_warn"]) * start:
+            continue
+        noun = pe.CALENDAR_NOUN[sport]
+        block = p.week_block(top)
+        out.append({"id": "support_ramp", "dates": [top.start.isoformat()], "detail": (
+            f"the {noun}s grow from {pe.calendar_volume_text(sport, start)} a week to {block['target']} "
+            f"{block['unit']} (week {top.number}), {round(p.target(top) / start, 1)} x your recent weeks, while the "
+            f"{race_noun} build to their own peak: a sport planned beside the race's own follows the rules of a "
+            f"race of its own. To keep your {noun}s as they are, leave {sport} out of plan_sports: the plan then "
+            f"works around the {noun}s on your calendar")})
+    return out
+
+
 def brick_held(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """D-brick (owner's Claude-app test, 2d): a triathlon whose brick run never reaches its peak (45 min for a
     70.3 and a full, else 30: plan_tri.brick_cap) has the warning brick_held, with the brick weeks it had and how
@@ -5150,7 +5187,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
                                                                    + plan_said(mp, merged, _plan["warnings"]))},
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
-                       + long_held_warnings(mp) + brick_held(mp, merged))
+                       + long_held_warnings(mp) + brick_held(mp, merged) + support_ramp(mp))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}

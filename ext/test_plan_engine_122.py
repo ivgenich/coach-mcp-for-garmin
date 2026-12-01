@@ -122,5 +122,32 @@ class DeloadHoldsNoQualityItsBlockHadNone(unittest.TestCase):
                     self.assertEqual(quality_only_in_deloads(plan, sport), [])
 
 
+class SupportingSportRampIsSaid(unittest.TestCase):
+    """C7: a sport planned beside another sport's race builds to the peak ceiling of a race of its own while the
+    race's sport builds too: a half marathon with rides took the rides from 4-5 h a week to max(1.3 x the biggest
+    week, the start + 3 h), and nothing said so."""
+
+    def test_a_half_with_rides_says_how_far_the_rides_grow(self):
+        inputs, snap = shape.half_with_rides()
+        plan = build(inputs, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = warnings_of(plan, "support_ramp")
+        self.assertEqual(len(said), 1, plan["warnings"])
+        top = max(weeks_of(plan, "normal"), key=lambda w: w["sports"]["bike"]["target"])
+        start = plan["start"]["bike_min0"]
+        self.assertIn(f"the rides grow from {start} min a week to {top['sports']['bike']['target']} min", said[0]["detail"])
+        self.assertIn("leave bike out of plan_sports", said[0]["detail"])
+        self.assertGreaterEqual(top["sports"]["bike"]["target"], 1.25 * start)
+        self.assertEqual(said[0]["dates"], [min(w["start"] for w in weeks_of(plan, "normal")
+                                                if w["sports"]["bike"]["target"] == top["sports"]["bike"]["target"])])
+
+    def test_a_supporting_sport_that_holds_and_the_races_own_sport_say_nothing(self):
+        # swims already at their supporting ceiling (4.0 x 1500 m): no ramp; the runs are the race's own
+        plan = shape.ten_k_with_swims([6000] * 8)
+        self.assertEqual(warnings_of(plan, "support_ramp"), [])
+        for name in ("G13", "G14", "G15", "G16"):   # a triathlon's legs are no supporting sports
+            self.assertEqual(warnings_of(tm.build(name, what_if_runs=False), "support_ramp"), [], name)
+
+
 if __name__ == "__main__":
     unittest.main()

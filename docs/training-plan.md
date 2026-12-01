@@ -157,6 +157,15 @@ G9-G16 is said with each item.
   only threshold swims in its deloads (one quality run fewer left the swim a hard day), so a deload held as
   many hard and long days as a build week. G15: no session changes; six deloads that already had no run or swim
   quality session say it this way.
+- **A supporting sport's ramp is said (C7).** A sport planned beside another sport's race (the rides of a half
+  marathon with `plan_sports` `run,bike`; not a triathlon's leg) follows the rules of a race of its own, its
+  peak ceiling included (rides: max(1.3 x the biggest week of 8, the start + 3 h)). When its biggest normal
+  week's target is 1.25 x its start or more (`MULTI_RULES` `support_ramp_warn`) the new warning `support_ramp`,
+  dated at that week, says so: "the rides grow from 278 min a week to 458 min (week 9), 1.6 x your recent weeks,
+  while the runs build to their own peak: a sport planned beside the race's own follows the rules of a race of
+  its own. To keep your rides as they are, leave bike out of plan_sports: the plan then works around the rides
+  on your calendar". Report only: no week changes (no golden has a supporting sport). Before, a half marathon
+  with rides took the rides to about 1.6 x the rider's weekly time with no word.
 
 ## Plan rules v4
 
