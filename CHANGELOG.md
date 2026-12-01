@@ -38,6 +38,11 @@ are as in v2; only the pain cap is new.
   `swim_week_max_m`), not the 6000 m of a swim planned beside a race: 3 hours of swimming a week no longer
   stop at 6000 m with `target_capped`, which stays for a share over 12,000 m. The long swim's cap (1.1 x the
   longest recent swim, 1500 to 4200 m) and the weekly growth cap are as before.
+- **Fitness plan (1.2.2).** A fitness plan with runs and rides may place the long ride the day before the
+  long run, as a triathlon does, so the default long ride is on Saturday before Sunday's long run (it was
+  midweek). Every other hard-day rule holds, a `long_ride_day` given is kept, and Saturday is taken only when
+  it costs no session. Golden plans G18 and G19 change: the long rides move to Saturday, and the build weeks
+  have a day for the quality ride.
 - Image and Docker (1.2.2): each release tag `vX.Y.Z` publishes two container images for amd64 and arm64,
   `ghcr.io/ivgenich/coach-mcp-for-garmin` (the server) and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`
   (with the history packages), tagged `X.Y.Z`, `X.Y` and, for the newest release, `latest`

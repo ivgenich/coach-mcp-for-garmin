@@ -2123,6 +2123,14 @@ def lay_out_weeks(make: Callable[[Set[dt.date]], "MultiLayout"]) -> "MultiLayout
         except FreeWeek as e:
             free.update(e.weeks)
 
+def long_pair_allowed(i: pe.PlanInputs) -> bool:
+    """The plans whose long ride and long run may be on adjacent days, the long ride first (plan_tri's long_pair,
+    the one exception to the hard-day spacing): a triathlon, and (1.2.2, owner's decision 6) a fitness plan that
+    schedules runs and rides, so its default long ride is on Saturday before Sunday's long run and not midweek.
+    A race plan with a supporting sport keeps its long sessions a day apart."""
+    return i.sport == "tri" or (i.goal != "race" and {"run", "bike"} <= set(i.sports))
+
+
 def run_first_given(i: pe.PlanInputs, brick: bool) -> bool:
     """A triathlon whose athlete chose a long_run_day the day before the long ride's day they gave (long_ride_day,
     or brick_day in a brick week): the long pair may then be the long run, then the long ride (with its brick),
@@ -2485,7 +2493,7 @@ class MultiLayout:
             week_start=w.start, sports=self.sports, quality={s: n for s, n in q.items() if n and allowed[s]},
             long_sports=longs, long_day=long_day, brick=brick and "bike" in longs and "run" in longs,
             rest_days=tuple(i.rest_days), allowed_days={s: allowed[s] for s in self.sports}, fixed=tuple(fixed),
-            long_pair=tri, first=None if tri else i.sport,
+            long_pair=long_pair_allowed(i), first=None if tri else i.sport,
             run_ride_pair=tri and run_first_given(i, brick) and long_day.get("run") == i.long_run_day
             and long_day.get("bike") == i.long_run_day + 1,
             max_hard_run=int(MULTI_RULES["max_hard_days_in_a_row"]) if hard_run is None else hard_run)
@@ -2506,6 +2514,17 @@ class MultiLayout:
         if i.long_swim_day != 6 and "swim" in self.sports:
             out["swim"] = i.long_swim_day
         return out
+
+    def _pin_options(self, pin: Dict[str, int], dropped: Tuple[str, ...]) -> List[Dict[str, int]]:
+        """An attempt's long-day pins as _search tries them: `pin`; in a fitness plan of runs and rides whose
+        athlete gave no long_ride_day (owner's decision 6), first `pin` with the long ride on its default day,
+        Saturday, where it may sit the day before Sunday's long run (long_pair_allowed). The same quality
+        counts and long sessions are tried with and without it, so Saturday never costs a session."""
+        i = self.inputs
+        if i.goal == "race" or not long_pair_allowed(i) or i.long_ride_day is not None or "bike" in pin \
+                or "bike" in dropped:
+            return [pin]
+        return [{**pin, "bike": DEFAULT_LONG_RIDE_DAY}, pin]
 
     def _next_long_guard(self, w: pe.Week) -> Optional[plan_tri.FixedSession]:
         """Another plan of several sports whose race sport keeps its long session on Monday: next Monday's long
@@ -2616,8 +2635,9 @@ class MultiLayout:
                         for gone in yields:
                             both = tuple(s for s in MULTI_RULES["ladder"] if s in drop or s in gone)
                             extra = tuple(s for s in gone if s not in drop)
-                            attempts += [(both, pin, cut, extra, guard) for cut in cuts
-                                         if race_at is None or cut[race_at] == race_cut]
+                            attempts += [(both, option, cut, extra, guard) for cut in cuts
+                                         if race_at is None or cut[race_at] == race_cut
+                                         for option in self._pin_options(pin, both)]
         # D-hard (owner's Claude-app test): every attempt keeps a third hard day in a row out first; only when
         # none fits, the attempts again with one day more in a row, then without the limit (warning
         # hard_days_relaxed names the days), never no_week_layout for it. A free week (lay_out_weeks) is laid out
@@ -4559,7 +4579,7 @@ def _long_pairs(i: pe.PlanInputs, planned: Sequence[pe.Session], cal: Mapping[dt
     """A triathlon's (day, next day) pairs that hold the long ride (its brick run with it) and the long run, each
     day's only hard sessions, with no hard calendar session or race there: plan_tri's long_pair, the one
     exception to D5 and the brick rule."""
-    if i.sport != "tri":
+    if not long_pair_allowed(i):
         return set()
     hard: Dict[dt.date, List[pe.Session]] = {}
     for s in planned:
@@ -4575,8 +4595,10 @@ def _long_pairs(i: pe.PlanInputs, planned: Sequence[pe.Session], cal: Mapping[dt
 
     one = dt.timedelta(days=1)
     out: Set[Tuple[dt.date, dt.date]] = set()
-    # the long run the day before the long ride only when the athlete chose those days (run_first_given)
-    run_first = {x for x in (i.long_ride_day, i.brick_day) if x is not None} & {i.long_run_day + 1}
+    # the long run the day before the long ride only when the athlete chose those days (run_first_given: a
+    # triathlon's; never a fitness plan's)
+    run_first = ({x for x in (i.long_ride_day, i.brick_day) if x is not None} & {i.long_run_day + 1}
+                 if i.sport == "tri" else set())
     for d in sorted(hard):   # the long ride, then the long run the day after: never the other way round
         if only(d, "bike") and only(d + one, "run"):
             out.add((d, d + one))

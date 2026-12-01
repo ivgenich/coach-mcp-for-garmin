@@ -298,8 +298,8 @@ its own version is `FITNESS_RULES_VERSION = 1` in `ext/plan_fitness.py`. Of the 
 fitness plan:
 
 - *C6.* A sport's deload after normal weeks that had room for none of its quality sessions plans none either,
-  and `quality_reduced` says so in the deloads' own text (G18: the rides' deloads of weeks 8 and 12; G19: week
-  8's). No session of G17-G19 changed with v5: those deloads had no quality ride before either.
+  and `quality_reduced` says so in the deloads' own text (G18: the swims' deloads of weeks 8 and 12, whose
+  build weeks have no day for a quality swim).
 - *V2-F4.* A fitness plan never refuses a runner for a low volume, of runs alone too, and never starts one at
   the 15 km a new runner starts at beside a race: a runner under 8 km a week (`run_start_km`), under the 4 km
   easy minimum too, starts at 8 km (below, "The start"), before the coordinator's own check reads the weeks.
@@ -402,9 +402,29 @@ sports. It gives the coordinator:
   a week that has no room for it (`quality_reduced`); a count you give is kept or the plan fails with
   `no_week_layout`, as in any plan of several sports.
 - *The lead sport.* The week layout needs one sport to lay out first: the first planned of run, bike, swim. Its
-  long session takes its day first and its quality session steps down last. Hard or long run and ride days are
-  never adjacent, so with the long run on Sunday the long ride is not on Saturday unless you move one
-  (`long_run_day`, `long_ride_day`).
+  long session takes its day first and its quality session steps down last.
+- *The long ride and the long run (owner's decision 6).* A fitness plan that schedules runs and rides may hold
+  the triathlon's pair, the long ride the day before the long run (`plan_tri`'s `long_pair`, exactly as in a
+  triathlon: each of the two days holds its long session as its only hard session, with no hard calendar
+  session there; `plan_multi.long_pair_allowed`), so the default long ride is on Saturday before Sunday's long
+  run. Every other hard-day rule stands: hard or long run and ride days are otherwise never adjacent, at most
+  2 days in a row hold a hard or long session (the pair is those two, so Friday and Monday hold none), one hard
+  session a day, and the pair is never the other way round (a long run the day before the long ride).
+  At each step of the layout search Saturday is tried first, with the same quality counts and long sessions
+  as any other day (`MultiLayout._pin_options`), so the weekend itself is never bought with a session; a
+  `long_ride_day` you give is kept, and when your days do not allow Saturday (no ride that day, or the long
+  run there) the long ride takes another day: the day before the long run where that pair fits, else a day
+  apart from it, as before. A race plan with a supporting sport is unchanged: its long sessions stay a day
+  apart. Before this decision the long rides of G18 and G19 were on Tuesday or Thursday; with the weekend
+  holding both long sessions the midweek has a hard day for the quality ride, which no longer steps down in the
+  build weeks (in G18 the swims' quality session does instead, first in the ladder). The pair lets more
+  layouts fit, and which session steps down or which long session yields in a full week is still the ladder's
+  order (swim, run, bike), so a plan can now keep its quality ride or long ride where it kept a quality swim or
+  the long swim before. G18: every long ride on Saturday, a sweet spot or threshold ride on Thursday in the build weeks (week 5's long ride 120 min for 125
+  beside it, and its rides reach their 224 min), easy swims for the technique swims there, and three easy runs
+  of 4.1 and 4.3 km for two of 6.2 and 6.5 km in weeks 2 and 3 (Saturday's run moved midweek). G19: every long
+  ride on Saturday; weeks 5 and 7 plan a quality ride again (55 min, the short set) where a 75-minute easy ride
+  was, so they ride 165 of 186 min as its base weeks do (`volume_capped`).
 - *The horizon.* Inside the engine a plan needs a race date. A fitness plan's is its last day + 14 days
   (`horizon_days`), past every rule that counts days to a race (the late long session's 14 days, the last
   quality session's 2 or 3), so none of them touches a week of the block; the load ratios are read to the
@@ -442,7 +462,8 @@ after its race; a block that is over cannot be started (`plan_activate`).
 **Invariants.** A fitness plan is checked by the coordinator's invariants, each sport's own included, unchanged:
 `<sport>.growth_cap`, `deload_depth`, `deload_lower`, `long_cap`, `long_step`, `easy_share`, `peak_ceiling` and
 `bands_match_roles`, then `one_session_per_sport_per_day`, `max_sessions_per_day`, `one_hard_per_day`,
-`brick_shape` (no brick is planned), `one_run_per_day`, `slot_matches_sport`, `no_adjacent_hard`,
+`brick_shape` (no brick is planned), `one_run_per_day`, `slot_matches_sport`, `no_adjacent_hard` (with the
+triathlon's exemption for the long ride the day before the long run, in a plan of runs and rides),
 `hard_days_in_a_row`, `rest_days`, `acwr_cap`, `calendar_counted`, `quality_said`, `long_said` and `slot_unused`.
 The race-only ones are not listed: `a_taper`,
 `peak_long_timing`, `last_quality` and `b_windows` (`plan_fitness.RACE_ONLY_INVARIANTS`). Three are its own:
@@ -471,18 +492,21 @@ last day.
 | 2 | base | normal | 24.8 | 12.3 | 192 | 90 | 2500 | strides, sweet spot, technique | 6.9 |
 | 3 | base | normal | 26.0 | 13.0 | 208 | 105 | 2700 | strides, sweet spot, technique | 7.4 |
 | 4 | base | deload | 20.3 | 10.1 | 162 | 80 | 2100 | strides, technique | 5.5 |
-| 5 | build | normal | 26.0 | 13.0 | 224 | 125 | 2900 | threshold run, technique | 7.6 |
-| 6 | build | normal | 26.0 | 13.0 | 234 | 130 | 3100 | interval run, technique | 7.9 |
-| 7 | build | normal | 26.0 | 13.0 | 234 | 130 | 3300 | threshold run, technique | 7.9 |
-| 8 | build | deload | 20.3 | 10.1 | 183 | 100 | 2300 | threshold run, technique | 5.5 |
-| 9-11 | build | normal | 26.0 | 13.0 | 234 | 130 | 3200-3400 | threshold or interval run, technique | 7.9 |
-| 12 | build | deload | 20.3 | 10.1 | 183 | 100 | 2400 | threshold run, technique | 5.8 |
+| 5 | build | normal | 26.0 | 13.0 | 224 | 120 | 2900 | threshold run, sweet spot | 7.6 |
+| 6 | build | normal | 26.0 | 13.0 | 234 | 130 | 3100 | interval run, threshold ride | 7.8 |
+| 7 | build | normal | 26.0 | 13.0 | 234 | 130 | 3300 | threshold run, sweet spot | 7.9 |
+| 8 | build | deload | 20.3 | 10.1 | 183 | 100 | 2300 | threshold run | 5.4 |
+| 9-11 | build | normal | 26.0 | 13.0 | 234 | 130 | 3200-3400 | interval or threshold run, sweet spot or threshold ride | 7.8-7.9 |
+| 12 | build | deload | 20.3 | 10.1 | 183 | 100 | 2400 | threshold run | 5.7 |
 
 The runs reach their 26.0 km in week 3 and the rides their 234 minutes in week 6, and both hold. The swims end
 at 3400 m of their 3600 m (their own ceiling, 1.3 x the biggest recent week), so the verdict is `ambitious` and
-`target_beyond_block` says at least 1 more week. The quality ride steps down in the build weeks (the default
-days leave no day for it beside the quality run and the two long sessions), and the weeks are too small for a
-threshold swim set, so the swims stay technique swims; both are said in warnings.
+`target_beyond_block` says at least 1 more week. Every week has its long ride on Saturday and its long run on
+Sunday (the pair below, "The long ride and the long run"), which leaves Tuesday for the quality run and
+Thursday for the quality ride. The build weeks have no day left for a quality swim (the swim days hold those
+four sessions, one hard session a day), so the swims are easy swims there, and two quality rides are the short
+set in weeks too small for the full one; all of it is said in warnings (`quality_reduced`,
+`quality_shortened`, `quality_too_small`).
 
 **Golden plans** (`ext/test_plan_fitness.py`, fictional athletes; rewrite with
 `PLAN_FITNESS_GOLDEN_WRITE=1 python -m unittest test_plan_fitness`): G17 (runs alone, 4 hours from about 13 km a

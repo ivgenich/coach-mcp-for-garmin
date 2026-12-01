@@ -15,6 +15,7 @@ import json
 import os
 import re
 import unittest
+import unittest.mock
 
 import plan_bike as pb
 import plan_engine as pe
@@ -743,6 +744,101 @@ class Rules(unittest.TestCase):
             pe.RULES_VERSION, {**a["inputs"], "fitness_rules": pf.FITNESS_RULES_VERSION}, a["weeks"]))
         self.assertEqual(a["fitness"]["rules"], pf.FITNESS_RULES_VERSION)
         self.assertNotEqual(a["content_hash"], plan_for(fit(hours=4.5), self.SNAP)["content_hash"])
+
+
+class LongRideBeforeTheLongRun(unittest.TestCase):
+    """Owner's decision 6: a fitness plan of runs and rides may hold the triathlon's pair, the long ride the day
+    before the long run (plan_tri's long_pair, and nothing wider), so the default long ride is on Saturday
+    before Sunday's long run. Until then the long ride of G18 and G19 was on Tuesday or Thursday."""
+    SNAP = pm.sample_snapshot(TODAY, RUN_KM, BIKE_H, SWIM_M)
+
+    @staticmethod
+    def longs(plan, sport):
+        """{week start: the weekday of the week's long session of `sport`}"""
+        return {w["start"]: D.fromisoformat(s["date"]).weekday() for w in plan["weeks"] for s in w["sessions"]
+                if sport_of(s) == sport and s["role"] == "long"}
+
+    @staticmethod
+    def adjacent_hard_land(plan):
+        """Every (day, next day) pair that holds a hard or long run or ride on both days."""
+        hard = {}
+        for s in sessions(plan):
+            if s["hard_or_long"] and sport_of(s) in ("run", "bike"):
+                hard.setdefault(D.fromisoformat(s["date"]), []).append((sport_of(s), s["role"]))
+        one = dt.timedelta(days=1)
+        return {(d, d + one): (hard[d], hard[d + one]) for d in sorted(hard) if d + one in hard}
+
+    def assert_only_the_pair(self, plan):
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        for name in ("no_adjacent_hard", "hard_days_in_a_row", "one_hard_per_day"):
+            self.assertIn(name, plan["invariants"]["checked"])
+        for (day, _next), (first, second) in self.adjacent_hard_land(plan).items():
+            # the long ride, then the long run, each its day's only hard land session: never the other way round
+            self.assertEqual((first, second), ([("bike", "long")], [("run", "long")]), day)
+
+    def test_the_goldens_long_rides_are_on_saturday(self):
+        for name in ("G18", "G19"):
+            plan = answer(name)
+            rides, runs = self.longs(plan, "bike"), self.longs(plan, "run")
+            self.assertEqual(set(rides.values()), {5}, name)
+            self.assertEqual(set(runs.values()), {6}, name)
+            self.assertEqual(len(rides), len(plan["weeks"]), name)   # every week has its long ride
+            self.assert_only_the_pair(plan)
+            self.assertEqual(len(self.adjacent_hard_land(plan)), len(plan["weeks"]), name)
+
+    def test_a_long_ride_day_the_athlete_gives_is_kept(self):
+        for day in (1, 2, 3):
+            plan = plan_for(dataclasses.replace(fit(("run", "bike"), 6.0), long_ride_day=day), self.SNAP)
+            self.assertEqual(set(self.longs(plan, "bike").values()), {day})
+            self.assert_only_the_pair(plan)
+        # Saturday given, as the default: the same plan
+        given = plan_for(dataclasses.replace(fit(("run", "bike"), 6.0), long_ride_day=5), self.SNAP)
+        self.assertEqual(given["weeks"], plan_for(fit(("run", "bike"), 6.0), self.SNAP)["weeks"])
+
+    def test_days_that_do_not_allow_it_leave_the_ride_elsewhere(self):
+        # no ride on Saturday: the long ride takes one of the ride days, a day apart from the long run
+        plan = plan_for(dataclasses.replace(fit(("run", "bike"), 6.0), bike_days=(1, 2, 3)), self.SNAP)
+        self.assertLessEqual(set(self.longs(plan, "bike").values()), {1, 2, 3})
+        self.assertEqual(self.adjacent_hard_land(plan), {})
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        # the long run on Saturday: the ride's default day is taken, and the pair never turns round (no long run
+        # the day before the long ride)
+        sat = plan_for(dataclasses.replace(fit(("run", "bike"), 6.0), long_run_day=5), self.SNAP)
+        self.assertEqual(set(self.longs(sat, "run").values()), {5})
+        rides = self.longs(sat, "bike")
+        self.assertTrue(rides)
+        self.assertNotIn(6, set(rides.values()))
+        self.assert_only_the_pair(sat)
+
+    def test_only_a_fitness_plan_of_runs_and_rides(self):
+        self.assertTrue(pm.long_pair_allowed(fit(("run", "bike"), 6.0)))
+        self.assertTrue(pm.long_pair_allowed(fit(("run", "bike", "swim"), 8.0)))
+        self.assertFalse(pm.long_pair_allowed(fit(("run", "swim"), 5.0)))
+        self.assertFalse(pm.long_pair_allowed(fit(("bike",), 4.0)))
+        # a race with a supporting ride keeps its long sessions a day apart
+        half = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("run", "bike"))
+        self.assertFalse(pm.long_pair_allowed(half))
+        plan = plan_for(half, self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(self.adjacent_hard_land(plan), {})
+        self.assertTrue(pm.long_pair_allowed(pe.PlanInputs(race_date=D(2028, 3, 12), sport="tri",
+                                                           race_distance="sprint", tri_preset="sprint")))
+
+    def test_the_pair_costs_no_session(self):
+        # Saturday is tried with the same quality counts and long sessions as any other day: with the ride's
+        # long day searched as before (Saturday closed to it), the plan has no more sessions of any role
+        for sports, hours in ((("run", "bike"), 6.0), (("run", "bike", "swim"), 8.0)):
+            now = plan_for(fit(sports, hours), self.SNAP)
+            with unittest.mock.patch.object(pm, "long_pair_allowed", lambda i: i.sport == "tri"):
+                before = plan_for(fit(sports, hours), self.SNAP)
+            self.assertNotEqual(self.longs(before, "bike"), self.longs(now, "bike"))
+            self.assertNotIn(5, set(self.longs(before, "bike").values()))
+
+            def count(plan):
+                return (sum(1 for s in sessions(plan) if s["role"] == "long"),
+                        sum(1 for s in sessions(plan) if s["hard_or_long"] and s["role"] != "long"))
+            self.assertGreaterEqual(count(now)[0], count(before)[0], sports)
+            self.assertGreaterEqual(count(now)[1], count(before)[1], sports)
 
 
 class Invariants(unittest.TestCase):
