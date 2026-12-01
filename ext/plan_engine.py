@@ -4026,7 +4026,13 @@ def volume_after_passes(warnings: Sequence[Dict[str, Any]], weeks: Sequence[Week
         now = placed(w)
         if abs(now - before.get(w.start, now)) > tol:
             causes.append("your edits (overrides.applied)")
-        if causes:
+        if causes and now <= tol and w.start in before and "your edits (overrides.applied)" in causes:
+            # C15 (1.2.2): a week the edits emptied keeps no reason of the week as built, which no longer holds
+            # (a gran fondo week with every ride rested opened "every ride day holds a long or quality ride, so
+            # the week ends below its target"): what it was planned at, then the edits
+            x["detail"] = (f"week {w.number} was planned at {calendar_volume_text(slot, before[w.start])}; then "
+                           f"{' and '.join(causes)} left the week at {say(w)}")
+        elif causes:
             x["detail"] = f"{x['detail']}; then {' and '.join(causes)} left the week at {say(w)}"
 
 

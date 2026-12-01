@@ -174,6 +174,11 @@ G9-G16 is said with each item.
   `volume_capped` "... (the week has no long swim of its own, so its swims stop at the last long swim before
   it, scaled to this week's metres) ..." (before: "the week has no long swim: the last one, at this week's
   share of its week, is its longest swim"; G16, two weeks, text only).
+- **A week the edits emptied (C15).** Its `volume_capped` keeps no reason of the week as built, which no session
+  bears out any more: "week 1 was planned at 365 min; then your edits (overrides.applied) left the week at 0 of
+  389 min" (before: "easy rides stop at 90 min, so the week ends below its target; then
+  your edits (overrides.applied) left the week at 0 of 389 min"). A week an edit only shortens keeps its text
+  and goes on with the final numbers, as before.
 
 ## Plan rules v4
 
@@ -1253,7 +1258,9 @@ round 5):
   (`overrides.applied`), the text goes on with what the week holds in the end, in every sport: "week 3: no swim is
   longer than 1600 m (...), so the week ends at 3200 of 3800 m (2 swims); ...; then the load cap's cut
   (acwr_cut) left the week at 3100 of 3800 m", "easy rides stop at 90 min, so the week ends below its target; then your edits
-  (overrides.applied) left the week at 0 of 389 min" (`plan_engine.volume_after_passes`). Before the app test the
+  (overrides.applied) left the week at 300 of 389 min" (`plan_engine.volume_after_passes`); a week the edits
+  emptied keeps no reason of the week as built (rules v5): "week 1 was planned at 365 min; then your edits
+  (overrides.applied) left the week at 0 of 389 min". Before the app test the
   text stayed as written: a 10K with swims said "the week ends at 3200 of 3800 m" beside 3100 m of swims the cap
   had cut, and a gran fondo week whose rides were all rested still said its easy rides stopped at 90 min. G5
   changes in that text (one week, after the load cap's cut). A run week's total there is its `planned_km`, the

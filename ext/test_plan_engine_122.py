@@ -4,6 +4,7 @@ numbers)."""
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import unittest
 
@@ -171,6 +172,31 @@ class MiniTaperCapNamesItsDays(unittest.TestCase):
         for day in said[0]["dates"]:
             self.assertLessEqual(runs[day], 8.0)
         self.assertGreater(runs["2028-02-01"], 8.0)   # the Tuesday before the three days keeps its km
+
+
+class EmptiedWeekDropsTheBuildReason(unittest.TestCase):
+    """C15: a week the athlete's edits emptied still opened with the reason of the week as built ("easy rides stop
+    at 90 min, so the week ends below its target; then your edits left the week at 0 of 389 min"), which no ride of the week bears out any more."""
+
+    def test_a_gran_fondo_week_with_every_ride_rested(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 5, 7), sport="bike", race_distance="custom", distance_m=120000.0,
+                               bike_days=(1, 3, 5), long_ride_day=5)
+        snap = pm.sample_snapshot(TODAY, [20] * 8, [6] * 8, [2000] * 8)
+        base = build(inputs, snap)
+        said = next(x for x in base["warnings"] if x["id"] == "volume_capped")
+        week = next(w for w in base["weeks"] if w["start"] == said["dates"][0])
+        rests = tuple(pe.Override("rest", date=D.fromisoformat(s["date"])) for s in week["sessions"])
+        edited = pe.plan_answer(build(dataclasses.replace(inputs, overrides=rests), snap))
+        now = [x for x in edited["warnings"] if x["id"] == "volume_capped" and x["dates"] == said["dates"]]
+        self.assertEqual(len(now), 1, now)
+        block = week["sports"]["bike"]
+        self.assertEqual(now[0]["detail"], (
+            f"week {week['week']} was planned at {block['planned_min']} min; then your edits (overrides.applied) left the "
+            f"week at 0 of {block['target_min']} min"))
+        # a week an edit only shortens keeps its reason and goes on with the final minutes
+        one = pe.plan_answer(build(dataclasses.replace(inputs, overrides=rests[:1]), snap))
+        kept = [x for x in one["warnings"] if x["id"] == "volume_capped" and x["dates"] == said["dates"]]
+        self.assertTrue(kept and all(x["detail"].startswith(said["detail"]) for x in kept), kept)
 
 
 if __name__ == "__main__":

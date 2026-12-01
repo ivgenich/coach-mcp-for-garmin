@@ -49,6 +49,8 @@ are as in v2; only the pain cap is new.
 - Warning texts: `b_race_capped` for a B race's mini-taper runs names the race and the days it holds (it said
   "race-week runs", beside a longer run earlier that week), and a swim week's `volume_capped` without a long
   swim of its own reads plainly.
+- A week the athlete's edits emptied no longer opens its `volume_capped` with the reason of the week as built
+  ("every ride day holds a long or quality ride ..."): it says what the week was planned at, then the edits.
 
 ## [1.2.0] - 2026-11-30
 
