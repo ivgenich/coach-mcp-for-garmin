@@ -31,6 +31,14 @@ are as in v2; only the pain cap is new.
   morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
   except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
 
+### Fixed
+
+1.2.2 in progress: fixes from a code review of 1.2.0.
+
+- An accepted ride change (`plan_review_week` with `accept`) on a triathlon or multisport plan now updates the
+  week's `sports.bike.planned` and `long`. Before, they kept the old minutes and the week gained stray
+  `planned_min` and `long_min` keys (the bike-only shape). Bike-only and swim plans were right already.
+
 ## [1.2.0] - 2026-11-30
 
 Training plans for any sport and any distance. Plan rules version 4 (old: 3), once
