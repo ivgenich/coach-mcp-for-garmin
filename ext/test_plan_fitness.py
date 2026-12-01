@@ -188,7 +188,8 @@ class GoldenFitnessPlans(unittest.TestCase):
         self.assertGreaterEqual(run["weeks_more"], 1)
         self.assertEqual(plan["feasibility"]["verdict"], "ambitious")
         beyond = next(w for w in plan["warnings"] if w["id"] == "target_beyond_block")
-        self.assertIn(f"{run['block_peak']:g} km", beyond["detail"])
+        self.assertIn(f"its biggest week plans {run['block_planned']:g} km", beyond["detail"])
+        self.assertEqual(run["block_planned"], max(w["planned_km"] for w in plan["weeks"]))
         self.assertIn(f"at least {run['weeks_more']} more week(s)", beyond["detail"])
         self.assertEqual([w["kind"] for w in plan["weeks"]], (["normal"] * 3 + ["deload"]) * 3)
         last = run["start"]
@@ -215,9 +216,14 @@ class GoldenFitnessPlans(unittest.TestCase):
             deloads = [week_volume(w, sport)[0] for w in plan["weeks"] if w["kind"] == "deload" and w["week"] > reached]
             self.assertTrue(deloads and all(v < by[sport]["target"] for v in deloads))
         capped = [w["detail"] for w in plan["warnings"] if w["id"] == "peak_capped"]
-        self.assertEqual(len(capped), 2)
+        # the swims reach theirs too (1.2.2 review: they stopped at two 1500 m swims, 3000 of 3600 m, since each
+        # week grew from the two swims the longest-swim cap had cut, not from its target)
+        self.assertEqual(len(capped), 3)
+        self.assertEqual((by["swim"]["reached_week"], by["swim"]["block_peak"]), (9, 3600.0))
+        self.assertEqual([week_volume(w, "swim") for w in plan["weeks"] if w["week"] in (9, 10, 11)],
+                         [(3500, 3000), (3600, 3600), (3600, 3600)])
         self.assertTrue(all("your fitness target for the" in d and "deloads still apply" in d for d in capped))
-        # the hours the weeks plan end near the target (the swims stop short of theirs)
+        # the hours the weeks plan end at the target
         hours = plan["fitness"]["planned_hours"]
         self.assertEqual(len(hours), 12)
         self.assertTrue(7.0 <= max(hours) <= 8.3, hours)
@@ -939,7 +945,7 @@ class FeasibilityAndWhatIf(unittest.TestCase):
         self.assertEqual(out["fitness"], answer("G18")["fitness"])
         self.assertEqual(set(out["per_sport"]), {"run", "bike", "swim"})
         self.assertIn("history", out["per_sport"]["run"])
-        self.assertEqual(out["feasibility"]["verdict"], "ambitious")
+        self.assertEqual(out["feasibility"]["verdict"], "feasible")
 
     def test_assess_of_a_plan_that_cannot_be_built_lists_why(self):
         over = dataclasses.replace(GOLDEN["G18"]["snapshot"], today=block() + dt.timedelta(days=3))

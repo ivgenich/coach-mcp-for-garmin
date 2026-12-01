@@ -449,8 +449,10 @@ sports. It gives the coordinator:
   block's last day, a Sunday), `weeks`, `planned_hours` (the hours each week's sessions take, week 1 first) and
   `by_sport`: per sport `target_hours`, `unit`, `target` (its share in km, min or m), `recent_hours`, `start`,
   `block_peak` (the biggest normal week's target), `reached_week` (the first week at the target; 0: at it or
-  over it before the block; null: not in this block) and then `weeks_more` (the fewest weeks more the growth
-  cap and the deloads need) or `capped_at` (the swims' weekly limit).
+  over it before the block; null: not in this block) and then `block_planned` (the most a week of the block
+  plans, what its sessions add up to) and one of `weeks_more` (the fewest weeks more the growth cap and the
+  deloads need), `held` (true: the sport's days hold no more, so its last normal week planned less than its
+  target and more weeks alone do not reach it) or `capped_at` (the swims' weekly limit).
 - `inputs` has `goal`, `end_date`, `target_hours` and `sport_hours` (when given) and no `race_date`,
   `race_distance`, `goal_time_s`, `b_races`, `sport` or `distance_m`. `acwr` has no `b_races`.
 - `feasibility`: `feasible` when every sport reaches its target in the block or is at it, `ambitious` when one
@@ -460,7 +462,9 @@ sports. It gives the coordinator:
   with it), each with `target_hours`, `verdict`, per sport `target`, `block_peak` and `reached_week`, and
   `invariants_ok`; a variant outside the inputs' limits is left out.
 - Warnings of its own: `target_beyond_block` (a sport ends the block short of its target: what the biggest week
-  plans, at least how many weeks more, and "preview the plan again when the block ends"), `target_capped`,
+  plans, at least how many weeks more, and "preview the plan again when the block ends"; for a `held` sport
+  instead "the swim days of the last weeks hold no more than they plan (volume_capped names the weeks and what
+  holds them), so more weeks alone do not reach the target: another swim day a week leaves room"), `target_capped`,
   `target_at_start` and the run's `sport_new`. Every other warning is the coordinator's.
 - `plan_assess` answers `fitness`, `weeks`, `per_sport` (the recorded weeks beside the plan's peaks),
   `assumptions`, `acwr` and `feasibility`, and no `race` or `weeks_to_race`.
@@ -508,13 +512,13 @@ last day.
 | 5 | build | normal | 26.0 | 13.0 | 224 | 120 | 2900 | threshold run, sweet spot | 7.6 |
 | 6 | build | normal | 26.0 | 13.0 | 234 | 130 | 3100 | interval run, threshold ride | 7.8 |
 | 7 | build | normal | 26.0 | 13.0 | 234 | 130 | 3300 | threshold run, sweet spot | 7.9 |
-| 8 | build | deload | 20.3 | 10.1 | 183 | 100 | 2300 | threshold run | 5.4 |
-| 9-11 | build | normal | 26.0 | 13.0 | 234 | 130 | 3200-3400 | interval or threshold run, sweet spot or threshold ride | 7.8-7.9 |
-| 12 | build | deload | 20.3 | 10.1 | 183 | 100 | 2400 | threshold run | 5.7 |
+| 8 | build | deload | 20.3 | 10.1 | 183 | 100 | 2500 | threshold run | 5.7 |
+| 9-11 | build | normal | 26.0 | 13.0 | 234 | 130 | 3500-3600 | interval or threshold run, sweet spot or threshold ride | 7.9-8.1 |
+| 12 | build | deload | 20.3 | 10.1 | 183 | 100 | 2800 | threshold run | 5.9 |
 
-The runs reach their 26.0 km in week 3 and the rides their 234 minutes in week 6, and both hold. The swims end
-at 3400 m of their 3600 m (their own ceiling, 1.3 x the biggest recent week), so the verdict is `ambitious` and
-`target_beyond_block` says at least 1 more week. Every week has its long ride on Saturday and its long run on
+The runs reach their 26.0 km in week 3, the rides their 234 minutes in week 6 and the swims their 3600 m in
+week 9 (two swims of at most 1500 m until week 9, three of 1200 m in weeks 10 and 11), and all three hold, so
+the verdict is `feasible`. Every week has its long ride on Saturday and its long run on
 Sunday (the pair below, "The long ride and the long run"), which leaves Tuesday for the quality run and
 Thursday for the quality ride. The build weeks have no day left for a quality swim (the swim days hold those
 four sessions, one hard session a day), so the swims are easy swims there, and two quality rides are the short
@@ -826,7 +830,15 @@ byte for byte the same).
   rest is not placed, and the week ends below its target (warning `volume_capped`; its quality swims' dose caps
   are then shares of the metres it holds), instead of one easy swim of up to three times the long swim; what
   only the week's long swim holds back still counts as placed for the weeks after (as a blocked day's share
-  does), so a week of two swim days does not shrink every week after it. In a plan of several sports, a normal
+  does), so a week of two swim days does not shrink every week after it. Rules v5 (1.2.2 review): so does what
+  the longest-swim cap itself holds back in a week that leaves a swim day free, since that leftover is under
+  the shortest swim (1200 m) and so no shortfall (rule 2); the next week grows from the week's target, and the
+  swims reach the next swim. Before, a swimmer of 2000 to 2299 m a week, under two swims of 1200 m, was planned
+  one swim cut at 1500 m, each week grew from that cut swim, and the whole plan stayed at 1 x 1500 m (2 x 1500 m
+  for one of 3000 m), in a fitness plan and beside a race (now 2300, 2400, 2500 m: one swim, then two of
+  1200 m). The swims as planned still step by a whole swim when the target reaches one more (3000 m in two
+  swims, then 3600 or 4000 m in three), with the load cap (rule 12) over it as over every week. A week whose
+  swim days each hold a swim already still counts as placed only what it swims. In a plan of several sports, a normal
   week whose other sessions take some of its swim days (at most two sessions a day, one of each sport) and that
   ends below its swim target says so too: `volume_capped` names the swim days taken ("swims on 1 of the week's 2
   swim days"). Any other normal week that swims under its target with no warning that says why gets

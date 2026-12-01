@@ -1526,11 +1526,18 @@ class QualityTurns(unittest.TestCase):
             self.assertTrue(any(s.role in plan_swim.QUALITY_SWIMS for s in swims[D.fromisoformat(d)].sessions), d)
         build = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")]
         self.assertGreaterEqual(len(build), 6)
-        for w in build:
-            self.assertTrue(_quality(w, "run"), w["start"])
+        # (1.2.2 review: the swims grow past two swims now, 3200 to 4200 m, so in the last build weeks, with a
+        # third swim, the set fits and the swim takes its turn and swims it; they stayed at 3200 m)
+        lost = [w for w in build if not _quality(w, "run")]
+        self.assertLessEqual(len(lost), 2)
+        for w in lost:   # a week the run gives its turn away, the swim swims hard
+            self.assertTrue(_quality(w, "swim"), w["start"])
+            self.assertGreaterEqual(len([s for s in w["sessions"] if s.get("sport") == "swim"]), 3)
+        self.assertGreaterEqual(len(build) - len(lost), 6)
         self.assertFalse(any(w["id"] == "swim_quality_downgraded" for w in plan["warnings"]))
-        self.assertNotIn("gave it to the swim", " ".join(w["detail"] for w in plan["warnings"]))
-        # a rebuild ten weeks in keeps it (its stored weeks with no hard swim are soft in the turns' replay)
+        self.assertEqual("gave it to the swim" in " ".join(w["detail"] for w in plan["warnings"]), bool(lost))
+        # a rebuild ten weeks in keeps it (its stored weeks with no hard swim are soft in the turns' replay): the
+        # rebuilt swims start again from that day's weeks (3300 m), stay at two swims, and take no turn at all
         prior = json.loads(json.dumps(pe.plan_answer(plan), default=str))
         today = self.SNAP.today + dt.timedelta(days=70)
         again = pt.build_rebuilt(inputs, pm.sample_snapshot(today, *hist), prior)
@@ -1538,7 +1545,10 @@ class QualityTurns(unittest.TestCase):
         was, now = mp.layout.week_quality, again["_check"]["multi"].layout.week_quality
         later = [d for d in now if d > today]
         self.assertGreaterEqual(len(later), 8)
-        self.assertEqual({d: now[d] for d in later}, {d: was[d] for d in later})
+        kept = [d for d in later if not was[d].get("swim")]
+        self.assertGreaterEqual(len(kept), 6)
+        self.assertEqual({d: now[d] for d in kept}, {d: was[d] for d in kept})
+        self.assertFalse([d for d in later if now[d].get("swim")])
 
     def test_a_week_that_keeps_its_technique_swim_is_not_said_as_fewer(self):
         # V1-3: a base week's quality swim is a technique swim, which the swim planner places on a free swim day

@@ -699,6 +699,16 @@ def deload_long_m(w: pe.Week, ctx: pe.Context, long_m: float, done: bool, no_day
     return long_m
 
 
+def _race_sessions(w: pe.Week, ctx: pe.Context, carried: Sequence[pe.Session]) -> None:
+    """The week's race sessions, for fill_week: the A race in the race week and each B race on its day."""
+    if w.kind == "race":
+        w.sessions.append(race_session(ctx.inputs))
+    for d in w.days():
+        b = ctx.b_race_on(d)
+        if b is not None and not any(s.role == "b_race" and s.date == d for s in carried):   # a rebuild after it
+            w.sessions.append(pe.Session(pe.session_key(d, "b"), d, "b_race", pe.Meters(0.0), (), b.kind))
+
+
 def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence[pe.Session] = (),
               longest: float = 0.0) -> Tuple[float, int, float]:
     """Places week w's swims (its SportWeek's target and long target): the long swim on the first of its days that
@@ -716,12 +726,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     w.sessions = sorted(list(carried), key=lambda s: (s.date, s.key))
     used = {s.date for s in w.sessions}
     taken = math.fsum(float(s.distance) for s in w.sessions if s.counts)
-    if w.kind == "race":
-        w.sessions.append(race_session(ctx.inputs))
-    for d in w.days():
-        b = ctx.b_race_on(d)
-        if b is not None and not any(s.role == "b_race" and s.date == d for s in carried):   # a rebuild after it
-            w.sessions.append(pe.Session(pe.session_key(d, "b"), d, "b_race", pe.Meters(0.0), (), b.kind))
+    _race_sessions(w, ctx, carried)
     nominal = [d for d in w.days() if open_day(ctx, d) and d not in used]
     days = [d for d in nominal if d not in ctx.inputs.blocked_dates]
     target = float(sw.target) - taken
@@ -906,6 +911,13 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         # are not placed, and volume_capped says so with their numbers, as when no swim day is free
         spill = math.fsum(m - held[d] for d, m in size.items())
         free_left = any(x not in plan for x in days)
+        if free_left:
+            # 1.2.2 review: those metres are a leftover under the shortest swim with a swim day still free, so
+            # no shortfall for the chain either (rule 2, as `slack` above when no swim fits beside the long
+            # one). They were: a swimmer of 2000-2299 m a week (under two swims of session_min) was planned
+            # one swim cut at the cap (1500 m), the next week grew from that cut swim, never reached two
+            # swims, and the whole block stayed at one 1500 m swim a week
+            slack += max(0.0, spill - withheld)
         # the dose caps are shares of the metres the week's swims hold under the few-swim-days cap (easy_cap_m),
         # before rule 1's hold (what the long swim holds back still counts as placed for the chain), but never so
         # large that the week's quality work at its caps leaves under easy_share_min of the metres it swims easy

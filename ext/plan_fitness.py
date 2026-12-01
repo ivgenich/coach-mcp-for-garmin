@@ -541,9 +541,13 @@ def fitness_block(plan: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split, mp:
         fixed = fixed_cap(sport, mp.rules)
         if reached is None and fixed is not None and target > fixed + 1e-9:
             entry["capped_at"] = fixed   # no later block reaches it either
+        elif reached is None and peak > 0 and _short_at_end(sport, mp):
+            entry["held"] = True   # its days hold no more: no number of further weeks reaches the target
         elif reached is None and peak > 0:
             normals = max(1, int(math.ceil(math.log(max(level / peak, 1.0)) / math.log(1.0 + g) - 1e-9)))
             entry["weeks_more"] = normals + (normals - 1) // cadence
+        if reached is None:   # target_beyond_block's "its biggest week plans": what the sessions add up to
+            entry["block_planned"] = max((float(v.get("planned") or 0.0) for _w, v in rows), default=0.0)
         by[sport] = entry
     end = block_end(inputs)
     weeks = [w for w in plan["weeks"] if w.get("kind") != "week0"]
@@ -551,6 +555,21 @@ def fitness_block(plan: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split, mp:
              for w in weeks]
     return {"rules": FITNESS_RULES_VERSION, "target_hours": inputs.target_hours, "split": sp.basis,
             "end_date": end.isoformat(), "weeks": len(weeks), "planned_hours": hours, "by_sport": by}
+
+
+def _short_at_end(sport: str, mp: Any) -> bool:
+    """The block's last normal week of `sport` placed less than its target and counts as that (its base, what
+    the next normal week grows from, is under its target): the sport's days hold no more (one swim day and the
+    longest swim the plan allows), so the growth cap is not what holds it and more weeks do not help. A week
+    short only by a leftover under the sport's shortest session with a day still free counts at its target."""
+    p = mp.planners.get(sport)
+    last = next((w for w in reversed(getattr(p, "weeks", ())) if w.kind == "normal" and not w.history), None)
+    if last is None:
+        return False
+    if sport == "run":
+        return float(last.base) < float(last.target) - 100.0
+    v = last.volumes.get(sport)   # a week that places its target has exactly that base (assign_targets_for)
+    return v is not None and float(v.base) < float(v.target) - 1e-6
 
 
 def fixed_cap(sport: str, rules: Mapping[str, Any]) -> Optional[float]:
@@ -593,11 +612,15 @@ def fitness_warnings(block: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split)
         elif e["reached_week"] is None:
             out.append({"id": "target_beyond_block", "dates": [block["end_date"]], "detail": (
                 f"the {noun}s do not reach their target of {e['target']:g} {unit} a week "
-                f"({round(sp.hours[sport], 1):g} h) in this block: its biggest week plans {e['block_peak']:g} {unit}; "
-                f"each sport grows by its weekly growth cap and never past its own ceiling from your recent weeks, "
-                f"with a deload every {int(pe.RULES['normal_weeks_before_deload']) + 1}th week"
-                + (f"; at least {e['weeks_more']} more week(s) after it" if e.get("weeks_more") else "")
-                + ". Preview the plan again when the block ends: the next block starts from the weeks you did")})
+                f"({round(sp.hours[sport], 1):g} h) in this block: its biggest week plans "
+                f"{e.get('block_planned', e['block_peak']):g} {unit}; "
+                + (f"the {noun} days of the last weeks hold no more than they plan (volume_capped names the "
+                   f"weeks and what holds them), so more weeks alone do not reach the target: another {noun} day "
+                   f"a week leaves room" if e.get("held") else
+                   f"each sport grows by its weekly growth cap and never past its own ceiling from your recent "
+                   f"weeks, with a deload every {int(pe.RULES['normal_weeks_before_deload']) + 1}th week"
+                   + (f"; at least {e['weeks_more']} more week(s) after it" if e.get("weeks_more") else "")
+                   + ". Preview the plan again when the block ends: the next block starts from the weeks you did"))})
         elif e["reached_week"] == 0 and e["start"] is not None and e["start"] > e["target"]:
             out.append({"id": "target_at_start", "dates": [], "detail": (
                 f"your recent {noun}s ({e['start']:g} {unit} a week) are already over the target's {noun} share "

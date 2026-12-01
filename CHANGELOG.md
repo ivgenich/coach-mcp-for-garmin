@@ -218,6 +218,13 @@ are as in v2; only the pain cap is new.
   day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
   The week is the one without blocked dates, less the runs on them: a blocked date that holds no run changes
   nothing, and one that holds an easy or strides run removes that run alone.
+- Swims no longer stay at one swim of 1500 m (or two) for a whole plan: a swimmer of 2000 to 2299 m a week was
+  planned 1 x 1500 m every week, in a fitness plan and beside a race, while the answer said how many more weeks
+  the target needed. A week short only by a leftover under the shortest swim, with a swim day free, now counts
+  at its target for the weeks after, so the swims reach the next swim (1500, 2400, 2400, ... 3600 m). A fitness
+  plan's `target_beyond_block` names what the biggest week plans (`block_planned`), and a sport its days hold
+  (`held`) is told so instead of a number of weeks. Golden G18: the swims reach their 3600 m in week 9 (old:
+  3000 of 3400 m at the end), so its verdict is `feasible`.
 - New warning `blocked_run_dropped`: one warning names every week that loses an easy or strides run to a
   blocked date, with the run's km (a blocked strides day dropped the week's strides with no word). No session
   changes.

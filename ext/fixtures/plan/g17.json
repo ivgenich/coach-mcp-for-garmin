@@ -80,6 +80,7 @@
    "by_sport": {
     "run": {
      "block_peak": 26.5,
+     "block_planned": 26.4,
      "reached_week": null,
      "recent_hours": 1.27,
      "start": 13.2,
@@ -201,7 +202,7 @@
     "dates": [
      "2028-02-20"
     ],
-    "detail": "the runs do not reach their target of 36 km a week (4 h) in this block: its biggest week plans 26.5 km; each sport grows by its weekly growth cap and never past its own ceiling from your recent weeks, with a deload every 4th week; at least 5 more week(s) after it. Preview the plan again when the block ends: the next block starts from the weeks you did",
+    "detail": "the runs do not reach their target of 36 km a week (4 h) in this block: its biggest week plans 26.4 km; each sport grows by its weekly growth cap and never past its own ceiling from your recent weeks, with a deload every 4th week; at least 5 more week(s) after it. Preview the plan again when the block ends: the next block starts from the weeks you did",
     "id": "target_beyond_block"
    }
   ],

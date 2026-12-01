@@ -65,12 +65,20 @@ class DeloadLongSession(unittest.TestCase):
     def test_a_deload_without_room_says_why(self):
         plan = ten_k_with_swims([3000] * 8)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-        for w in weeks_of(plan, "deload"):
+        deloads = weeks_of(plan, "deload")
+        # (1.2.2 review: the swims grow past two 1500 m swims now, so the later deloads have room for the long
+        # swim; they stayed at 2400 m, each week growing from the two swims the long swim's cap had cut)
+        self.assertEqual([w["sports"]["swim"]["target"] for w in deloads], [2800, 3400, 3800])
+        for w in deloads[:1]:
             with self.subTest(week=w["week"]):
                 self.assertFalse(any(s.get("sport") == "swim" and s["role"] == "long" for s in w["sessions"]))
                 text = next(x["detail"] for x in plan["warnings"] if x["id"] == "long_swim_dropped"
                             and w["start"] in x["dates"])
                 self.assertIn("under the 1500 m long-swim minimum", text)
+        for w in deloads[1:]:
+            with self.subTest(week=w["week"]):
+                self.assertEqual([s["m"] for s in w["sessions"] if s.get("sport") == "swim" and s["role"] == "long"],
+                                 [1500])
 
     def test_a_supporting_swims_long_swim_cap_comes_from_the_longest_recent_swim(self):
         """L2 (1.2.0 decision): a run race's swims took their long-swim cap from a fixed 1500 m "race" (1650 m:

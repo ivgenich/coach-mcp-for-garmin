@@ -32,7 +32,7 @@
  },
  "ext/plan_swim.py": {
   "C901": 55,
-  "PLR0915": 189
+  "PLR0915": 187
  },
  "ext/plan_tri.py": {
   "C901": 33

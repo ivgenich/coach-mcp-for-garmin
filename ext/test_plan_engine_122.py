@@ -512,6 +512,76 @@ class BlockedRunIsSaid(unittest.TestCase):
         self.assertEqual(len(said["dates"]), 8)
 
 
+
+SWIM_TODAY = D(2027, 11, 29)
+
+
+def swim_weeks(plan):
+    """(target, planned) metres of the swims of every week but week 0."""
+    return [(w["sports"]["swim"]["target"], w["sports"]["swim"]["planned"])
+            for w in pe.plan_answer(plan)["weeks"] if w["kind"] != "week0"]
+
+
+class SwimsGrowPastOneCappedSwim(unittest.TestCase):
+    """1.2.2 review: a swimmer of 2000 to 2299 m a week (under two swims of the 1200 m minimum) was planned one
+    swim cut at the longest-swim cap (1500 m), each next week grew from that cut swim, and the whole block
+    stayed at 1 x 1500 m while target_beyond_block said how many weeks more it needed. A leftover under the
+    shortest swim with a swim day still free is no shortfall for the weeks after (plan_swim.fill_week), in a
+    fitness plan and beside a race."""
+
+    def test_a_fitness_plan_reaches_two_swims(self):
+        for sports, hours in ((("swim",), 3.0), (("run", "swim"), 5.0), (("run", "bike", "swim"), 8.0)):
+            for meters in (2000, 2200):
+                with self.subTest(sports=sports, meters=meters):
+                    snap = pm.sample_snapshot(SWIM_TODAY, [21] * 8 if "run" in sports else [],
+                                              [2.75] * 8 if "bike" in sports else [], [meters] * 8)
+                    plan = build(pf.make_inputs(pf.end_for(SWIM_TODAY, 12), sports, hours), snap)
+                    self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                    weeks = swim_weeks(plan)
+                    self.assertEqual(weeks[0][1], 1500)   # week 1: one swim, the cap
+                    self.assertGreaterEqual(max(p for _t, p in weeks), 3000, weeks)
+                    normal = [t for (t, _p), w in zip(weeks, weeks_of(plan)) if w["kind"] == "normal"]
+                    self.assertEqual(normal, sorted(normal))   # the targets only grow
+                    self.assertGreater(len(set(normal)), 6)
+
+    def test_the_warning_numbers_are_the_plans(self):
+        snap = pm.sample_snapshot(SWIM_TODAY, [], [], [2200] * 8)
+        plan = build(pf.make_inputs(pf.end_for(SWIM_TODAY, 12), ("swim",), 3.0), snap)
+        swim = plan["fitness"]["by_sport"]["swim"]
+        weeks = swim_weeks(plan)
+        self.assertEqual(swim["block_planned"], max(p for _t, p in weeks))
+        self.assertEqual(swim["block_peak"], max(t for t, _p in weeks))
+        said = warnings_of(plan, "target_beyond_block")[0]["detail"]
+        self.assertIn(f"its biggest week plans {swim['block_planned']:g} m; each sport grows", said)
+        self.assertIn(f"at least {swim['weeks_more']} more week(s)", said)
+
+    def test_one_swim_day_holds_no_more_and_says_so(self):
+        """One swim day a week holds one swim of the cap: no number of weeks reaches the target, so the answer
+        gives no weeks_more and the warning names the days, not the growth cap."""
+        snap = pm.sample_snapshot(SWIM_TODAY, [], [], [2200] * 8)
+        inputs = pf.make_inputs(pf.end_for(SWIM_TODAY, 12), ("swim",), 3.0, swim_days=(1,), run_days=(1,),
+                                rest_days=(0, 2, 3, 4, 5, 6))
+        plan = build(inputs, snap)
+        swim = plan["fitness"]["by_sport"]["swim"]
+        self.assertEqual({p for _t, p in swim_weeks(plan)}, {1500, 1300})
+        self.assertNotIn("weeks_more", swim)
+        self.assertEqual((swim["held"], swim["block_planned"]), (True, 1500))
+        said = warnings_of(plan, "target_beyond_block")[0]["detail"]
+        self.assertIn("its biggest week plans 1500 m; the swim days of the last weeks hold no more than they plan",
+                      said)
+        self.assertNotIn("more week(s)", said)
+        self.assertNotIn("Preview the plan again", said)
+
+    def test_a_supporting_swim_beside_a_race_grows_too(self):
+        snap = pm.sample_snapshot(SWIM_TODAY, [21] * 8, [], [2200] * 8)
+        plan = build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("swim", "run")),
+                     snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = swim_weeks(plan)
+        self.assertEqual(weeks[:3], [(2300, 1500), (2400, 2400), (2500, 2400)])
+        self.assertGreaterEqual(max(p for _t, p in weeks), 3600)
+
+
 if __name__ == "__main__":
     unittest.main()
 
