@@ -75,6 +75,37 @@ are as in v2; only the pain cap is new.
   `scripts/setup.sh`. It made 30 characters in 6 groups (also far beyond guessing). A secret already set is
   not changed.
 
+#### Engine (1.2.2)
+
+- Plan rules version 5 (old: 4): a plan stored by 1.2.0 or 1.2.1 says `rules_changed` until it is previewed
+  again. What changed is listed below and in [Plan rules v5](docs/training-plan.md#plan-rules-v5).
+- A full triathlon's `long_short_of_race` names the cap that holds the long run (0.55 of its week), not
+  `long_share` "or your longest recent run".
+- The long rides after a B race step from the long ride before the race's hold, not from the held one (a
+  70.3 with an olympic B race rebuilt them 20 minutes a week with no warning).
+- A plan of several sports: a deload plans no quality session of a sport whose normal weeks before it had
+  room for none (a 10K with swims swam its only threshold swims in its deloads); `quality_reduced` names them.
+- New warning `support_ramp`: a sport planned beside another sport's race that grows to 1.25 x its start or
+  more says how far (a half marathon with rides grew the rides to about 1.6 x the rider's weekly time with no
+  word). The weeks do not change.
+- Warning texts: `b_race_capped` for a B race's mini-taper runs names the race and the days it holds (it said
+  "race-week runs", beside a longer run earlier that week), and a swim week's `volume_capped` without a long
+  swim of its own reads plainly.
+- A week the athlete's edits emptied no longer opens its `volume_capped` with the reason of the week as built
+  ("every ride day holds a long or quality ride ..."): it says what the week was planned at, then the edits.
+- A weekly run history under 4 km no longer builds a plan of 0 km run weeks that fails `growth_cap`: a plan of
+  several sports starts the runs at 15 km a week (`sport_new`), a plan of runs is refused in plain words.
+- A triathlon's long ride off Saturday or long run off Sunday says `long_day_moved` also when the athlete gave
+  no day (week 1's long ride went to Sunday with no warning).
+- `volume_capped` "easy runs stop at the easy cap" names the cap's km.
+- A blocked date that takes only an easy run no longer lays the week out again (the long run could move to a
+  day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
+- New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
+  race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
+- A plan of runs: a long run that moves onto the day of a hard or long calendar session says so (it said "to
+  keep hard days apart"), and a day without one is tried first.
+- A swim plan says `acwr_marginal`, as run and bike plans do.
+
 ## [1.2.0] - 2026-11-30
 
 In short (the full list follows):

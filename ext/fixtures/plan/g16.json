@@ -99,7 +99,7 @@
     ]
    }
   ],
-  "content_hash": "62919cecf3f4fdf1c71f8402d274d1f4fced72572610b9bc357f39f80199dce1",
+  "content_hash": "6be71923811e8255bcb6868d19eb269ec318d797f8d9b41d99fa8620e274f77a",
   "feasibility": {
    "checks": [
     {
@@ -148,7 +148,7 @@
      "limit": 160,
      "ok": true,
      "sport": "bike",
-     "value": 180
+     "value": 185
     },
     {
      "id": "peak_min",
@@ -319,7 +319,7 @@
    "preset": "70.3",
    "sport": "tri"
   },
-  "rules_version": 4,
+  "rules_version": 5,
   "start": {
    "bike_min0": 225,
    "ftp_w": 220,
@@ -331,8 +331,8 @@
     "bike": {
      "hard_or_long": 44,
      "peak": 310,
-     "peak_long": 180,
-     "sessions": 82,
+     "peak_long": 185,
+     "sessions": 80,
      "unit": "min"
     },
     "brick": {
@@ -487,14 +487,14 @@
     "dates": [
      "2028-04-24"
     ],
-    "detail": "week 22: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 3000 of 3100 m (2 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
+    "detail": "week 22: no swim is longer than 1500 m (the week has no long swim of its own, so its swims stop at the last long swim before it, scaled to this week's metres), so the week ends at 3000 of 3100 m (2 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
     "id": "volume_capped"
    },
    {
     "dates": [
      "2028-05-22"
     ],
-    "detail": "week 26: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 3000 of 3200 m (2 swims); the other 200 m are not placed: under the shortest swim (1200 m)",
+    "detail": "week 26: no swim is longer than 1500 m (the week has no long swim of its own, so its swims stop at the last long swim before it, scaled to this week's metres), so the week ends at 3000 of 3200 m (2 swims); the other 200 m are not placed: under the shortest swim (1200 m)",
     "id": "volume_capped"
    },
    {
@@ -8005,7 +8005,7 @@
       "hard_or_long": false,
       "key": "20280503-bike",
       "km": null,
-      "minutes": 50,
+      "minutes": 60,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -8015,11 +8015,11 @@
          56,
          75
         ],
-        "time_s": 3000,
+        "time_s": 3600,
         "type": "interval"
        }
       ],
-      "structure": "50 min easy at 56-75% FTP",
+      "structure": "60 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "wed"
      },
@@ -8120,34 +8120,11 @@
       "weekday": "fri"
      },
      {
-      "date": "2028-05-05",
-      "hard_or_long": false,
-      "key": "20280505-bike",
-      "km": null,
-      "minutes": 50,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 3000,
-        "type": "interval"
-       }
-      ],
-      "structure": "50 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "fri"
-     },
-     {
       "date": "2028-05-06",
       "hard_or_long": true,
       "key": "20280506-bike",
       "km": null,
-      "minutes": 140,
+      "minutes": 180,
       "pace": null,
       "role": "long",
       "sport": "bike",
@@ -8157,11 +8134,11 @@
          56,
          75
         ],
-        "time_s": 8400,
+        "time_s": 10800,
         "type": "interval"
        }
       ],
-      "structure": "140 min long at 56-75% FTP",
+      "structure": "180 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      },
@@ -8256,7 +8233,7 @@
     ],
     "sports": {
      "bike": {
-      "long": 140,
+      "long": 180,
       "planned": 307,
       "target": 307,
       "unit": "min"
@@ -8390,7 +8367,7 @@
       "hard_or_long": false,
       "key": "20280510-bike",
       "km": null,
-      "minutes": 45,
+      "minutes": 70,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -8400,11 +8377,11 @@
          56,
          75
         ],
-        "time_s": 2700,
+        "time_s": 4200,
         "type": "interval"
        }
       ],
-      "structure": "45 min easy at 56-75% FTP",
+      "structure": "70 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "wed"
      },
@@ -8524,34 +8501,11 @@
       "weekday": "fri"
      },
      {
-      "date": "2028-05-12",
-      "hard_or_long": false,
-      "key": "20280512-bike",
-      "km": null,
-      "minutes": 45,
-      "pace": null,
-      "role": "easy",
-      "sport": "bike",
-      "steps": [
-       {
-        "power_pct": [
-         56,
-         75
-        ],
-        "time_s": 2700,
-        "type": "interval"
-       }
-      ],
-      "structure": "45 min easy at 56-75% FTP",
-      "target": "56-75% FTP",
-      "weekday": "fri"
-     },
-     {
       "date": "2028-05-13",
       "hard_or_long": true,
       "key": "20280513-bike",
       "km": null,
-      "minutes": 160,
+      "minutes": 185,
       "pace": null,
       "role": "long",
       "sport": "bike",
@@ -8561,11 +8515,11 @@
          56,
          75
         ],
-        "time_s": 9600,
+        "time_s": 11100,
         "type": "interval"
        }
       ],
-      "structure": "160 min long at 56-75% FTP",
+      "structure": "185 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      },
@@ -8660,8 +8614,8 @@
     ],
     "sports": {
      "bike": {
-      "long": 160,
-      "planned": 305,
+      "long": 185,
+      "planned": 310,
       "target": 312,
       "unit": "min"
      },
@@ -8794,7 +8748,7 @@
       "hard_or_long": false,
       "key": "20280517-bike",
       "km": null,
-      "minutes": 75,
+      "minutes": 70,
       "pace": null,
       "role": "easy",
       "sport": "bike",
@@ -8804,11 +8758,11 @@
          56,
          75
         ],
-        "time_s": 4500,
+        "time_s": 4200,
         "type": "interval"
        }
       ],
-      "structure": "75 min easy at 56-75% FTP",
+      "structure": "70 min easy at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "wed"
      },
@@ -8913,7 +8867,7 @@
       "hard_or_long": true,
       "key": "20280520-bike",
       "km": null,
-      "minutes": 180,
+      "minutes": 185,
       "pace": null,
       "role": "long",
       "sport": "bike",
@@ -8923,11 +8877,11 @@
          56,
          75
         ],
-        "time_s": 10800,
+        "time_s": 11100,
         "type": "interval"
        }
       ],
-      "structure": "180 min long at 56-75% FTP",
+      "structure": "185 min long at 56-75% FTP",
       "target": "56-75% FTP",
       "weekday": "sat"
      },
@@ -9022,7 +8976,7 @@
     ],
     "sports": {
      "bike": {
-      "long": 180,
+      "long": 185,
       "planned": 310,
       "target": 312,
       "unit": "min"
@@ -9563,7 +9517,7 @@
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
       "peak": 310,
-      "peak_long": 180,
+      "peak_long": 185,
       "unit": "min"
      },
      "run": {
@@ -9601,10 +9555,10 @@
    {
     "by_sport": {
      "bike": {
-      "delta_peak": 0.0,
+      "delta_peak": -5.0,
       "delta_peak_long": 0.0,
-      "peak": 310,
-      "peak_long": 180,
+      "peak": 305,
+      "peak_long": 185,
       "unit": "min"
      },
      "run": {
@@ -9644,10 +9598,10 @@
    {
     "by_sport": {
      "bike": {
-      "delta_peak": 0.0,
+      "delta_peak": -5.0,
       "delta_peak_long": 0.0,
-      "peak": 310,
-      "peak_long": 180,
+      "peak": 305,
+      "peak_long": 185,
       "unit": "min"
      },
      "run": {
@@ -9692,7 +9646,7 @@
     "by_sport": {
      "bike": {
       "delta_peak": 2.0,
-      "delta_peak_long": -15.0,
+      "delta_peak_long": -20.0,
       "peak": 312,
       "peak_long": 165,
       "unit": "min"
@@ -9734,7 +9688,7 @@
       "delta_peak": 0.0,
       "delta_peak_long": 0.0,
       "peak": 310,
-      "peak_long": 180,
+      "peak_long": 185,
       "unit": "min"
      },
      "run": {

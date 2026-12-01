@@ -139,9 +139,9 @@ class GoldenBikePlans(unittest.TestCase):
                              "one_session_per_sport_per_day", "slot_matches_sport"):
                     self.assertIn(rule, ids)
 
-    def test_rules_version_stays_4(self):
-        self.assertEqual(pe.RULES_VERSION, 4)
-        self.assertEqual(build("G9")["rules_version"], 4)
+    def test_rules_version_is_the_engines(self):
+        self.assertEqual(pe.RULES_VERSION, 5)
+        self.assertEqual(build("G9")["rules_version"], 5)
 
     def test_every_session_is_a_timed_ride(self):
         for name in GOLDEN:

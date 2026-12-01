@@ -458,8 +458,8 @@ class RuleOneHoldsWeeksWithoutALongSwim(unittest.TestCase):
         self.assertLessEqual(max(s["m"] for s in taper["sessions"] if s.get("sport") == "swim"), last_long)
         text = next(x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
                     and x["dates"] == [taper["start"]])
-        self.assertIn("(the week has no long swim: the last one, at this week's share of its week, is its longest "
-                      "swim)", text)
+        self.assertIn("(the week has no long swim of its own, so its swims stop at the last long swim before it, "
+                      "scaled to this week's metres)", text)
 
     def test_a_plan_with_no_long_swims_keeps_its_sizes(self):
         # a sprint (750 m): no long swim in any week, so week 0 and the deloads keep their swims' sizes

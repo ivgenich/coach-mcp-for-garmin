@@ -1,0 +1,412 @@
+"""Plan rules v5 (1.2.2): the plan-engine items the 1.2.0 review left open, each with a check that fails on the
+rules v4 engine. Standard library only; every athlete here is fictional (the goldens' and plan_multi's sample
+numbers)."""
+
+from __future__ import annotations
+
+import dataclasses
+import datetime as dt
+import unittest
+
+import plan_engine as pe
+import plan_multi as pm
+import test_plan_engine as te
+import test_plan_multi as tm
+import test_plan_shape as shape
+import test_plan_swim as tsw
+
+D = dt.date
+TODAY = D(2027, 11, 24)
+
+
+def build(inputs, snap):
+    return pe.build_plan(inputs, snap, what_if_runs=False)
+
+
+def warnings_of(plan, wid):
+    return [x for x in plan["warnings"] if x["id"] == wid]
+
+
+def weeks_of(plan, kind=None):
+    return [w for w in plan["weeks"] if w["kind"] != "week0" and (kind is None or w["kind"] == kind)]
+
+
+def long_of(week, sport):
+    """The week's long session of `sport` in the answer's unit (km, min or m), or None."""
+    unit = {"run": "km", "bike": "minutes", "swim": "m"}[sport]
+    return next((s[unit] for s in week["sessions"] if (s.get("sport") or "run") == sport and s["role"] == "long"
+                 and not str(s.get("key", "")).endswith("-brick")), None)
+
+
+class LongShortOfRaceNamesTheCap(unittest.TestCase):
+    """C4: a full triathlon's long_short_of_race named long_share (0.5) "or your longest recent run" for the long
+    run, a cap that does not hold it: a triathlon's long run is at most max(long_share, 0.55) x its week."""
+
+    def test_g15_names_the_share_that_holds_the_long_run(self):
+        plan = tm.build("G15", what_if_runs=False)
+        said = [x["detail"] for x in warnings_of(plan, "long_short_of_race") if "longest run session" in x["detail"]]
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("a long run is at most 0.55 of its week,", said[0])
+        self.assertNotIn("longest recent run", said[0])
+        # and the plan's long runs sit at that share: none is over 0.55 of its week's target
+        for w in weeks_of(plan, "normal"):
+            lg = long_of(w, "run")
+            if lg is not None:
+                self.assertLessEqual(lg, 0.55 * w["target_km"] + 0.1, w["start"])
+
+    def test_a_run_race_keeps_the_runs_own_text(self):
+        # no triathlon, no long_short_of_race at all (the warning is the triathlon legs')
+        snap = pm.sample_snapshot(TODAY, [30] * 8, [3.0] * 8, [0] * 8)
+        plan = build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("run", "bike")), snap)
+        self.assertEqual(warnings_of(plan, "long_short_of_race"), [])
+
+
+class LongRideStepsFromBeforeTheBRace(unittest.TestCase):
+    """C5: the long ride rule 7 held before a B race was the next step's reference, so the long rides after the B
+    race rebuilt from it 20 minutes a week, under the long rides before it, and no warning said why (G16: 175
+    min, the hold's 120, then 140, 160, 180). The run's step never counted a rule-7 long run."""
+
+    def test_g16_returns_to_the_long_ride_before_the_hold(self):
+        plan = tm.build("G16", what_if_runs=False)
+        b_day = D(2028, 4, 23)
+        normal = [(D.fromisoformat(w["start"]), long_of(w, "bike")) for w in weeks_of(plan, "normal")]
+        held = [x for x in warnings_of(plan, "b_race_capped") if "the long ride is held at" in x["detail"]]
+        self.assertEqual(len(held), 1, held)
+        hold_day = D.fromisoformat(held[0]["dates"][0])
+        before = [v for start, v in normal if v is not None and start + dt.timedelta(days=6) < hold_day]
+        after = [v for start, v in normal if v is not None and start > b_day]
+        self.assertTrue(before and after)
+        self.assertGreaterEqual(after[0], before[-1])
+        self.assertLessEqual(after[0], before[-1] + 20)   # one 20-minute step at most
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+
+HARD_QUALITY = {"run": ("threshold", "intervals", "mp"), "bike": ("sweetspot", "threshold", "intervals"),
+                "swim": ("threshold", "intervals")}
+
+
+def quality_only_in_deloads(plan, sport):
+    """The deload weeks that hold a hard quality session of `sport` while none of the normal weeks since the
+    deload before them does (C6), as week numbers."""
+    out, block = [], []
+    for w in weeks_of(plan):
+        n = sum(1 for s in w["sessions"] if (s.get("sport") or "run") == sport and s["role"] in HARD_QUALITY[sport])
+        if w["kind"] == "normal":
+            block.append(n)
+        elif w["kind"] == "deload":
+            if block and not any(block) and n:
+                out.append(w["week"])
+            block = []
+    return out
+
+
+class DeloadHoldsNoQualityItsBlockHadNone(unittest.TestCase):
+    """C6: a 10K with swims swam its only threshold swims in its deloads: the build weeks' two quality runs and
+    two long sessions left the swim no hard day, and the deload, with one quality run fewer, had one."""
+
+    def test_a_10k_with_swims_has_no_quality_swim_in_a_deload_alone(self):
+        plan = shape.ten_k_with_swims(shape.SWIM_M)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(quality_only_in_deloads(plan, "swim"), [])
+        said = [x for x in warnings_of(plan, "quality_reduced") if "deload week(s) plan no swim quality" in x["detail"]]
+        self.assertEqual(len(said), 1, plan["warnings"])
+        deloads = {w["start"] for w in weeks_of(plan, "deload")}
+        self.assertTrue(set(said[0]["dates"]) <= deloads and said[0]["dates"])
+        # the run, the race's own sport, keeps its deload threshold run: its normal weeks have quality runs (the
+        # first deload's too, after base weeks of strides: they asked for no hard slot)
+        for w in weeks_of(plan, "deload"):
+            self.assertTrue(any(s["role"] == "threshold" and not s.get("sport") for s in w["sessions"]), w["start"])
+
+    def test_the_goldens_keep_a_deload_quality_session_their_normal_weeks_have(self):
+        for name in ("G13", "G14", "G15", "G16"):
+            plan = tm.build(name, what_if_runs=False)
+            for sport in ("bike", "swim"):   # the run's base weeks of strides ask for no hard slot
+                with self.subTest(plan=name, sport=sport):
+                    self.assertEqual(quality_only_in_deloads(plan, sport), [])
+
+
+class SupportingSportRampIsSaid(unittest.TestCase):
+    """C7: a sport planned beside another sport's race builds to the peak ceiling of a race of its own while the
+    race's sport builds too: a half marathon with rides took the rides from 4-5 h a week to max(1.3 x the biggest
+    week, the start + 3 h), and nothing said so."""
+
+    def test_a_half_with_rides_says_how_far_the_rides_grow(self):
+        inputs, snap = shape.half_with_rides()
+        plan = build(inputs, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = warnings_of(plan, "support_ramp")
+        self.assertEqual(len(said), 1, plan["warnings"])
+        top = max(weeks_of(plan, "normal"), key=lambda w: w["sports"]["bike"]["target"])
+        start = plan["start"]["bike_min0"]
+        self.assertIn(f"the rides grow from {start} min a week to {top['sports']['bike']['target']} min", said[0]["detail"])
+        self.assertIn("leave bike out of plan_sports", said[0]["detail"])
+        self.assertGreaterEqual(top["sports"]["bike"]["target"], 1.25 * start)
+        self.assertEqual(said[0]["dates"], [min(w["start"] for w in weeks_of(plan, "normal")
+                                                if w["sports"]["bike"]["target"] == top["sports"]["bike"]["target"])])
+
+    def test_a_supporting_sport_that_holds_and_the_races_own_sport_say_nothing(self):
+        # swims already at their supporting ceiling (4.0 x 1500 m): no ramp; the runs are the race's own
+        plan = shape.ten_k_with_swims([6000] * 8)
+        self.assertEqual(warnings_of(plan, "support_ramp"), [])
+        for name in ("G13", "G14", "G15", "G16"):   # a triathlon's legs are no supporting sports
+            self.assertEqual(warnings_of(tm.build(name, what_if_runs=False), "support_ramp"), [], name)
+
+
+class MiniTaperCapNamesItsDays(unittest.TestCase):
+    """C14: b_race_capped said "race-week runs before a B race are held to at most 8.0 km" in a week whose
+    Tuesday run, four days before a bike B race (3 mini-taper days), was longer."""
+
+    def test_a_bike_b_race_names_its_three_days(self):
+        snap = pm.sample_snapshot(TODAY, [75, 80, 78, 82, 80, 84, 82, 86], [0] * 8, [0] * 8)
+        b_day = D(2028, 2, 5)   # a Saturday
+        plan = build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", run_days=(1, 3, 4, 5, 6),
+                                   rest_days=(0, 2), b_races=(pe.BRace(b_day, "bike"),)), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = [x for x in warnings_of(plan, "b_race_capped") if "mini-taper days" in x["detail"]]
+        self.assertEqual(len(said), 1, warnings_of(plan, "b_race_capped"))
+        self.assertTrue(said[0]["detail"].startswith(
+            "runs on the 3 mini-taper days of the bike B race on 2028-02-05 (2028-02-02 to 2028-02-04) are held "
+            "to at most 8.0 km"), said[0]["detail"])
+        self.assertFalse([x for x in plan["warnings"] if "race-week runs" in x["detail"]])
+        week = next(w for w in plan["weeks"] if w["start"] == "2028-01-31")
+        runs = {s["date"]: s["km"] for s in week["sessions"] if s["role"] not in ("b_race",)}
+        self.assertTrue(set(said[0]["dates"]) <= {"2028-02-02", "2028-02-03", "2028-02-04"})
+        for day in said[0]["dates"]:
+            self.assertLessEqual(runs[day], 8.0)
+        self.assertGreater(runs["2028-02-01"], 8.0)   # the Tuesday before the three days keeps its km
+
+
+class EmptiedWeekDropsTheBuildReason(unittest.TestCase):
+    """C15: a week the athlete's edits emptied still opened with the reason of the week as built ("easy rides stop
+    at 90 min, so the week ends below its target; then your edits left the week at 0 of 389 min"), which no ride of the week bears out any more."""
+
+    def test_a_gran_fondo_week_with_every_ride_rested(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 5, 7), sport="bike", race_distance="custom", distance_m=120000.0,
+                               bike_days=(1, 3, 5), long_ride_day=5)
+        snap = pm.sample_snapshot(TODAY, [20] * 8, [6] * 8, [2000] * 8)
+        base = build(inputs, snap)
+        said = next(x for x in base["warnings"] if x["id"] == "volume_capped")
+        week = next(w for w in base["weeks"] if w["start"] == said["dates"][0])
+        rests = tuple(pe.Override("rest", date=D.fromisoformat(s["date"])) for s in week["sessions"])
+        edited = pe.plan_answer(build(dataclasses.replace(inputs, overrides=rests), snap))
+        now = [x for x in edited["warnings"] if x["id"] == "volume_capped" and x["dates"] == said["dates"]]
+        self.assertEqual(len(now), 1, now)
+        block = week["sports"]["bike"]
+        self.assertEqual(now[0]["detail"], (
+            f"week {week['week']} was planned at {block['planned_min']} min; then your edits (overrides.applied) left the "
+            f"week at 0 of {block['target_min']} min"))
+        # a week an edit only shortens keeps its reason and goes on with the final minutes
+        one = pe.plan_answer(build(dataclasses.replace(inputs, overrides=rests[:1]), snap))
+        kept = [x for x in one["warnings"] if x["id"] == "volume_capped" and x["dates"] == said["dates"]]
+        self.assertTrue(kept and all(x["detail"].startswith(said["detail"]) for x in kept), kept)
+
+
+class TinyRunHistory(unittest.TestCase):
+    """V2-F4: with a weekly run history under the easy minimum (3 km a week) every run week planned 0 km and
+    growth_cap failed, so the preview had no commit token; no run at all planned normally (a plan of several
+    sports) or was refused in plain words (a plan of runs)."""
+
+    def test_a_plan_of_runs_is_refused_in_plain_words(self):
+        snap = pm.sample_snapshot(TODAY, [3] * 8, [0] * 8, [0] * 8)
+        with self.assertRaises(pe.PlanError) as cm:
+            build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half"), snap)
+        self.assertIn("under 4 km of running a week in the last 4 weeks (3.0 km)", str(cm.exception))
+        # the assessment still answers, with the refusal among what is missing
+        a = pe.assess(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half"), snap)
+        self.assertTrue(any("no starting volume" in m for m in a["missing"]), a["missing"])
+        # 6 km a week plans, as before
+        ok = build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half"),
+                   pm.sample_snapshot(TODAY, [6] * 8, [0] * 8, [0] * 8))
+        self.assertTrue(ok["invariants"]["ok"], ok["invariants"]["failed"])
+
+    def test_a_plan_of_several_sports_starts_such_a_runner_as_a_new_one(self):
+        cases = (pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3"),
+                 pe.PlanInputs(race_date=D(2028, 3, 12), sport="tri", race_distance="olympic", tri_preset="olympic"),
+                 pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="10k", plan_sports=("run", "swim"),
+                               run_days=(1, 3, 5, 6), swim_days=(0, 2, 4), rest_days=()))
+        for inputs in cases:
+            for run_km in (3, 0):
+                snap = pm.sample_snapshot(TODAY, [run_km] * 8, [4.0] * 8, [4000] * 8)
+                with self.subTest(race=inputs.race_distance, run_km=run_km):
+                    plan = build(inputs, snap)
+                    self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                    new = [x["detail"] for x in warnings_of(plan, "sport_new") if "runs start at" in x["detail"]]
+                    self.assertEqual(len(new), 1, plan["warnings"])
+                    self.assertIn("under 4 km of running a week in the last 4 weeks (3.0 km)" if run_km else
+                                  "no runs recorded in the last 4 weeks", new[0])
+                    self.assertTrue(all(w["planned_km"] > 0 for w in weeks_of(plan, "normal")))
+
+
+class DefaultLongDayMoved(unittest.TestCase):
+    """App test A: a triathlon's week-1 long ride on another day than its Saturday (the calendar held that day)
+    had no word: long_day_moved spoke only for a day the athlete gave."""
+
+    def _plan(self, **kw):
+        # a hard calendar run on week 1's Saturday
+        snap = pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M,
+                                  fixed=(pe.FixedSession(D(2027, 12, 4), "run", True, False, 60.0),))
+        return build(pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3",
+                                   run_days=(1, 2, 3, 4, 5, 6), rest_days=(0,), **kw), snap)
+
+    def test_a_default_day_that_moved_is_said(self):
+        plan = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week1 = next(w for w in plan["weeks"] if w["week"] == 1)
+        ride = next(s for s in week1["sessions"] if s.get("sport") == "bike" and s["role"] == "long")
+        self.assertNotEqual(D.fromisoformat(ride["date"]).weekday(), 5)
+        said = [x for x in warnings_of(plan, "long_day_moved") if "long bike session" in x["detail"]]
+        self.assertEqual(len(said), 1, plan["warnings"])
+        self.assertIn(week1["start"], said[0]["dates"])
+        self.assertIn("than its usual one (sat)", said[0]["detail"])
+        # every week it names has its long ride off Saturday, and no other week does
+        off = [w["start"] for w in weeks_of(plan) for s in w["sessions"] if s.get("sport") == "bike"
+               and s["role"] == "long" and D.fromisoformat(s["date"]).weekday() != 5]
+        self.assertEqual(said[0]["dates"], off)
+
+    def test_a_day_the_athlete_gave_keeps_its_own_text_once(self):
+        plan = self._plan(long_ride_day=5)
+        said = [x["detail"] for x in warnings_of(plan, "long_day_moved") if "long bike session" in x["detail"]]
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("than the one asked", said[0])
+
+    def test_the_goldens_long_days_are_where_they_say(self):
+        for name in ("G13", "G14", "G15", "G16"):
+            plan = tm.build(name, what_if_runs=False)
+            named = {d for x in warnings_of(plan, "long_day_moved") for d in x["dates"]}
+            for w in weeks_of(plan):
+                for s in w["sessions"]:
+                    if s["role"] == "long" and (s.get("sport") or "run") in ("bike", "run"):
+                        usual = 5 if s.get("sport") == "bike" else 6
+                        with self.subTest(plan=name, day=s["date"]):
+                            self.assertTrue(D.fromisoformat(s["date"]).weekday() == usual or w["start"] in named)
+
+
+class EasyCapIsNamed(unittest.TestCase):
+    """App test B: volume_capped said "easy runs stop at the easy cap" without the cap's km (the rides' text
+    names its 90 min)."""
+
+    def test_g2_names_the_km(self):
+        plan = te.build("G2")
+        ctx = plan["_check"]["ctx"]
+        cap = pe.km(pe._floor_m(pe.easy_cap(ctx.paces, ctx.rules)))
+        said = [x for x in warnings_of(plan, "volume_capped") if "easy cap" in x["detail"]]
+        self.assertTrue(said)
+        for x in said:
+            self.assertEqual(x["detail"], f"easy runs stop at the easy cap ({cap} km), so the week ends below its "
+                                          f"target")
+            week = next(w for w in plan["weeks"] if w["start"] == x["dates"][0])
+            easy = [s["km"] for s in week["sessions"] if s["role"] in ("easy", "strides")]
+            self.assertTrue(easy and max(easy) <= cap + 0.05, (easy, cap))
+            self.assertLess(week["planned_km"], week["target_km"])
+
+
+class CalendarSessionsNearARace(unittest.TestCase):
+    """V2-F6: a long calendar session in the race week, or on a B race's recovery days, got no warning: the plan
+    tapers and holds its own sessions there and keeps the calendar's as they are."""
+
+    RACE = D(2028, 3, 12)
+
+    def test_a_long_calendar_run_in_race_week_is_said(self):
+        fixed = (pe.FixedSession(D(2028, 3, 8), "run", False, True, 110.0, km=18.0),)
+        cases = (pe.PlanInputs(race_date=self.RACE, race_distance="half"),
+                 pe.PlanInputs(race_date=self.RACE, sport="tri", race_distance="70.3", tri_preset="70.3",
+                               run_days=(1, 2, 3, 4, 5, 6), rest_days=(0,)),
+                 pe.PlanInputs(race_date=self.RACE, sport="bike", race_distance="custom", distance_m=120000.0),
+                 pe.PlanInputs(race_date=self.RACE, sport="swim", race_distance="custom", distance_m=3800.0,
+                               swim_days=(0, 2, 4)))
+        for inputs in cases:
+            snap = pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=fixed)
+            with self.subTest(sport=inputs.sport):
+                plan = build(inputs, snap)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                said = warnings_of(plan, "calendar_in_taper")
+                self.assertEqual(len(said), 1, [x["id"] for x in plan["warnings"]])
+                self.assertEqual(said[0]["dates"], ["2028-03-08"])
+                self.assertTrue(said[0]["detail"].startswith(
+                    "on the calendar, the long run on 2028-03-08 is in the taper before the race (from 4 days before "
+                    "it)"), said[0]["detail"])
+
+    def test_a_calendar_session_outside_the_taper_says_nothing(self):
+        fixed = (pe.FixedSession(D(2028, 1, 12), "run", False, True, 110.0, km=18.0),
+                 pe.FixedSession(D(2028, 3, 8), "run", False, False, 40.0, km=7.0))   # an easy run in race week
+        plan = build(pe.PlanInputs(race_date=self.RACE, race_distance="half"),
+                     pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=fixed))
+        self.assertEqual(warnings_of(plan, "calendar_in_taper") + warnings_of(plan, "calendar_in_b_window"), [])
+
+    def test_a_long_calendar_run_after_a_b_race_is_said(self):
+        b_day = D(2028, 1, 23)
+        fixed = (pe.FixedSession(b_day + dt.timedelta(days=2), "run", False, True, 110.0, km=18.0),
+                 pe.FixedSession(b_day + dt.timedelta(days=3), "swim", True, False, 60.0))   # a run race: no swims
+        plan = build(pe.PlanInputs(race_date=self.RACE, race_distance="half", b_races=(pe.BRace(b_day, "run"),)),
+                     pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=fixed))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = warnings_of(plan, "calendar_in_b_window")
+        self.assertEqual(len(said), 1, plan["warnings"])
+        self.assertEqual(said[0]["dates"], ["2028-01-25"])
+        self.assertTrue(said[0]["detail"].startswith(
+            "on the calendar, the long run on 2028-01-25 is on the recovery days after the run B race on "
+            "2028-01-23"), said[0]["detail"])
+
+
+class LongRunOnACalendarSessionsDay(unittest.TestCase):
+    """V2-F10: a plan of runs beside long calendar rides on Saturdays moved the long run from Sunday onto the
+    ride's Saturday and said "the long run moved one day to keep hard days apart"."""
+
+    def _plan(self, **kw):
+        rides = tuple(pe.FixedSession(D(2027, 12, 4) + dt.timedelta(days=7 * k), "bike", False, True, 300.0)
+                      for k in range(14))
+        snap = pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=rides)
+        return build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", **kw), snap), {f.date for f in rides}
+
+    def test_a_long_run_that_shares_the_rides_day_says_so(self):
+        plan, ride_days = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        moved = warnings_of(plan, "long_moved")
+        self.assertTrue(moved)
+        shared = 0
+        for w in weeks_of(plan):
+            lg = next((s for s in w["sessions"] if s["role"] == "long"), None)
+            if lg is None or D.fromisoformat(lg["date"]) not in ride_days:
+                continue
+            shared += 1
+            text = next(x["detail"] for x in moved if x["dates"][0] == w["start"])
+            self.assertIn(f"to {lg['date']}, the day of the long ride on the calendar", text)
+            self.assertNotIn("to keep hard days apart", text)
+        self.assertGreater(shared, 5)
+
+    def test_a_free_day_is_taken_before_the_rides_day(self):
+        # the long-run day (Sunday) is no run day: every run day is an option, the nearest first (Saturday, the
+        # ride's day); Thursday holds no calendar session and keeps the hard days apart
+        plan, ride_days = self._plan(run_days=(1, 3, 5), rest_days=(0, 2, 4, 6))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        longs = [D.fromisoformat(s["date"]) for w in weeks_of(plan) for s in w["sessions"] if s["role"] == "long"]
+        self.assertGreater(len(longs), 8)
+        self.assertFalse([d for d in longs if d in ride_days])
+
+
+class SwimAcwrMarginal(unittest.TestCase):
+    """Review R2: a swim plan never said acwr_marginal, the documented warning a run or bike plan gives when the
+    check that decides whether the load cap is enforced is within 0.02 of the 0.15 tolerance."""
+
+    def _plan(self, gap):
+        return build(tsw.GOLDEN["G11"]["inputs"], tsw.swim_snapshot(tsw.TODAY, tsw.G11_WEEKS, gap=gap))
+
+    def test_a_gap_near_the_tolerance_says_so_either_side(self):
+        for gap, enforced in ((0.14, True), (0.16, False)):
+            with self.subTest(gap=gap):
+                plan = self._plan(gap)
+                self.assertEqual(plan["acwr"]["enforced"], enforced)
+                said = warnings_of(plan, "acwr_marginal")
+                self.assertEqual(len(said), 1, [x["id"] for x in plan["warnings"]])
+                self.assertIn(f"the cap is {'enforced' if enforced else 'not enforced'} by a small margin",
+                              said[0]["detail"])
+                self.assertIn("against the 0.15 tolerance", said[0]["detail"])
+
+    def test_a_gap_far_from_it_says_nothing(self):
+        for gap in (0.03, 0.3):
+            self.assertEqual(warnings_of(self._plan(gap), "acwr_marginal"), [], gap)
+        self.assertEqual(warnings_of(tsw.build("G11"), "acwr_marginal"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

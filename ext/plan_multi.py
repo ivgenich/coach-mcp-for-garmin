@@ -352,6 +352,18 @@ def late_long_limit(bp: BikePlan, day: dt.date, weeks: Sequence[pe.Week]) -> Opt
     return ref * float(br["late_long_of_peak"]) if ref > 0 else None
 
 
+def step_counts(bp: BikePlan, s: pe.Session, weeks: Sequence[pe.Week]) -> bool:
+    """Rule 3: a normal week's long ride the next 20-minute step counts from, unless rule 7 limits it (5-13 days
+    before a B race, or the first after one), as the run's plan_engine.step_counts. Rules v5 (C5): before, the
+    long ride rule 7 held before a B race was the step's reference, so the long rides after the B race rebuilt
+    from it 20 minutes a week, under the long rides before it, with no warning (a 70.3 with an olympic B race:
+    175 min, the hold's 120, then 140, 160, 180; the long runs returned to their km at once)."""
+    if not bp.ctx.windows:
+        return True
+    return pb.b_long_limit_s(bp.ctx, s.date, weeks, pb.b_ref_s(weeks, s.date, bp.inputs.race_date, bp.longest),
+                             skip=s)[0] is None
+
+
 def growth_limit(bp: BikePlan, last_normal: float) -> float:
     if bp.new:
         return last_normal + float(pb.RULES["new_step_s"])
@@ -414,7 +426,8 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
         if not w.history:   # rule 2: the calendar's share and a leftover under one easy ride are no shortfall
             got += sw(w).credit
         counted = w.kind == "normal" and bool(longs) and \
-            (bp.inputs.race_date - longs[0].date).days >= int(br["late_long_days"])
+            (bp.inputs.race_date - longs[0].date).days >= int(br["late_long_days"]) and \
+            step_counts(bp, longs[0], bp.ctx.all_weeks)
         if counted:
             bp.peak_long = max(bp.peak_long, placed_long)
         return got, n, placed_long if counted else 0.0
@@ -1186,7 +1199,8 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             if w.kind == "normal" and v.base > 0:
                 last_normal = v.base
                 peak = max(peak, last_normal)
-            if w.kind == "normal" and longs and (i.race_date - longs[0].date).days >= late_days:
+            if w.kind == "normal" and longs and (i.race_date - longs[0].date).days >= late_days \
+                    and step_counts(bp, longs[0], weeks):
                 last_long = lmax
                 peak_long = max(peak_long, lmax)
             continue
@@ -1223,7 +1237,7 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             base = max(week_base(v.target, got[0] + credit, got[1]), min(v.target, base_floor(bp)))
             last_normal = min(allowed, base)
             peak = max(peak, last_normal)
-            if longs and (i.race_date - longs[0].date).days >= late_days:
+            if longs and (i.race_date - longs[0].date).days >= late_days and step_counts(bp, longs[0], weeks):
                 last_long = lmax
                 peak_long = max(peak_long, lmax)
         else:
@@ -1606,6 +1620,7 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     held = bike_long_held(bp, all_weeks)
     if held is not None:
         ctx.warnings.append(held)
+    ctx.warnings.extend(pe.calendar_race_warnings(snap.fixed, all_weeks, inputs, ctx.windows, today))
     week_list = [week_json(bp, w) for w in all_weeks]
     pe.race_sessions_json(week_list, all_weeks, inputs, ctx.load, ctx.rules)
     echo = inputs.echo()
@@ -1877,6 +1892,9 @@ MULTI_RULES: Dict[str, Any] = {
     # the race distance a sport's planner follows when it is not the race's sport (its long-session caps):
     # runs as for a 10K, rides as for a 60 km ride, swims as for 1500 m
     "support_run_distance": "10k", "support_bike_m": 60000.0, "support_swim_m": 1500.0,
+    # rules v5 (C7): a supporting sport whose biggest planned week is this many times its start or more says so
+    # (warning support_ramp): it builds beside the race's own sport, on the ceiling of a race of its own
+    "support_ramp_warn": 1.25,
     # a new runner in a multisport plan (no run in the last 4 weeks): starts at 15 km a week (warning sport_new)
     "run_start_m": 15000.0,
     # rule 12, combined: cut steps (easy run 1 km, easy ride 5 min, easy swim 200 m; a long session 5% of its
@@ -2204,6 +2222,13 @@ class MultiLayout:
         # a sport stepped down for another's turn, and turn_to the sports that took it (said in quality_reduced
         # and brick_run_quality)
         self.last_quality: Dict[str, int] = {}
+        # rules v5 (C6): each sport's (hard quality slots its normal weeks asked of the layout, slots they got)
+        # since its last deload; a deload after normal weeks that asked and got none holds none either
+        # (deload_hold: the deloads held so, read by _counts; warning quality_reduced names them)
+        self.block_quality: Dict[str, Tuple[int, int]] = {}
+        self.deload_hold: Dict[str, Set[dt.date]] = {}
+        self._asked: Dict[str, int] = {}   # the counts the last search started from (_counts)
+        self._brick_stood = False   # the last search's brick run stands for the run's quality session
         self.turns: Dict[str, List[str]] = {}
         self.turn_to: Dict[str, Set[str]] = {}
         # the triathlon preset's peak split per sport (build_combined): what a capped ceiling's warning says
@@ -2230,6 +2255,7 @@ class MultiLayout:
                 continue
             brick = self._brick_of(w, phase_index)
             self.searched[w.start] = (brick > 0, prev_hard)   # the counterfactual check re-runs the search
+            self._hold_deload(w)
             try:
                 layout, q = self._search(w, brick > 0, prev_hard)
             except pe.PlanError as e:
@@ -2276,7 +2302,18 @@ class MultiLayout:
         return brick
 
     def _note_turn(self, w: pe.Week, q: Mapping[str, int]) -> None:
-        """last_quality after normal week w laid out with the quality counts q (turn_order)."""
+        """last_quality after normal week w laid out with the quality counts q (turn_order), and each sport's
+        block_quality (C6): a normal week of the sport adds what it asked and got, its deload starts a new block."""
+        for s in self.sports:
+            kind = self.week_of(s, w).kind
+            if kind == "deload":
+                self.block_quality.pop(s, None)
+            elif kind == "normal" and w.start not in self.soft_quality.get(s, ()) \
+                    and w.start not in self.soft_weeks.get(s, ()):
+                asked, got = self.block_quality.get(s, (0, 0))
+                # a brick week's brick run stands for the run quality session it has no room for
+                stood = 1 if s == "run" and self._brick_stood else 0
+                self.block_quality[s] = (asked + int(self._asked.get(s, 0)), got + int(q.get(s, 0)) + stood)
         if w.kind != "normal":
             return
         for s in self.sports:   # a sport's own B week says nothing about its turn
@@ -2295,6 +2332,7 @@ class MultiLayout:
         warning); a week that has no layout now leaves the state as it was. Returns w's last-day hard sessions."""
         books = {k: copy.deepcopy(getattr(self, k)) for k in self._TURN_BOOKS}
         opens, self.opens_after = self.opens_after, self.first_opens
+        self._hold_deload(w)
         try:
             layout, q = self._search(w, brick > 0, prev_hard)
         except pe.PlanError:
@@ -2305,6 +2343,17 @@ class MultiLayout:
                 setattr(self, k, v)
         self._note_turn(w, q)
         return self._last_hard(w, layout)
+
+    def _hold_deload(self, w: pe.Week) -> None:
+        """Rules v5 (C6): book in deload_hold each sport whose own week w is a deload after normal weeks (since
+        its last deload) that asked the layout for a hard quality slot and got none in any of them: the deload
+        holds none either. Before, the deload, with one run quality session fewer, had room for the swim's
+        threshold set the build weeks never had: a 10K with swims swam its only quality swims in its deloads,
+        which then held as many hard and long days as a build week."""
+        for s in self.sports:
+            asked, got = self.block_quality.get(s, (0, 0))
+            if self.week_of(s, w).kind == "deload" and asked > 0 and got == 0:
+                self.deload_hold.setdefault(s, set()).add(w.start)
 
     def _last_hard(self, w: pe.Week, layout: plan_tri.WeekLayout) -> Tuple[plan_tri.FixedSession, ...]:
         """The hard sessions of the layout's Saturday and Sunday, the next week's days -2 and -1 (D5 reads Sunday,
@@ -2357,6 +2406,8 @@ class MultiLayout:
                 n = min(n, self.quality_cap[s][w.start])
             if w.start in self.hard_counts.get(s, {}):
                 n = min(n, self.hard_counts[s][w.start])
+            if w.start in self.deload_hold.get(s, ()):   # C6: no quality the normal weeks before it had none of
+                n = 0
             q[s] = min(n, int(plan_tri.RULES["triathlon"]["layout"]["max_quality_per_sport"]))
         cal_hard = self.calendar_takes(w)[0]   # D-cal: a hard calendar session is one of the sport's quality sessions
         return {s: max(0, n - cal_hard.get(s, 0)) for s, n in q.items()}
@@ -2477,6 +2528,7 @@ class MultiLayout:
         i = self.inputs
         defaulted = _defaulted(i)
         base = self._counts(w, brick)
+        self._asked, self._brick_stood = dict(base), False
         tri = i.sport == "tri"
         plain = [s for s in MULTI_RULES["ladder"] if tri or s != i.sport]
         order = self.turn_order(plain, w) + ([] if tri else [i.sport])
@@ -2584,6 +2636,7 @@ class MultiLayout:
                         self.turn_to.setdefault(sport, set()).update(took)
                     if n and sport == "run" and brick_run and not partial and res.layout.brick_day is not None:
                         self.brick_weeks.append(w.start.isoformat())   # said in the answer (brick_run_quality)
+                        self._brick_stood = True
                     elif n and not partial and not blocked and w.start in self.technique_weeks.get(sport, ()):
                         pass   # V1-3: the technique swim needs no slot and is placed anyway: nothing fewer
                     elif n:
@@ -3455,13 +3508,18 @@ def _recent_hours(snap: pe.Snapshot, rules: Mapping[str, Any], sports: Sequence[
 
 
 def _run_snapshot(snap: pe.Snapshot, rules: Mapping[str, Any], warnings: List[Dict[str, Any]]) -> pe.Snapshot:
-    """A new runner in a multisport plan starts at MULTI_RULES run_start_m a week (warning sport_new)."""
+    """A new runner in a multisport plan starts at MULTI_RULES run_start_m a week (warning sport_new): no run in
+    the last km0_weeks weeks, or (V2-F4, 1.2.2) under the shortest run the plan plans a week on average (3 km a
+    week: every run week planned 0 km and run.growth_cap failed, where no run at all planned a normal block)."""
     recent = list(snap.week_m)[-int(rules["km0_weeks"]):]
-    if recent and sum(recent) > 0:
+    mean = sum(recent) / len(recent) if recent else 0.0
+    if mean >= float(rules["easy_min_km"]) * 1000.0:
         return snap
     start = float(MULTI_RULES["run_start_m"])
     warnings.append({"id": "sport_new", "dates": [], "detail": (
-        f"no runs recorded in the last {rules['km0_weeks']} weeks: the runs start at {pe.km(start)} km a week")})
+        (f"no runs recorded in the last {rules['km0_weeks']} weeks" if mean <= 0 else
+         f"under {rules['easy_min_km']:g} km of running a week in the last {rules['km0_weeks']} weeks "
+         f"({pe.km(mean)} km)") + f": the runs start at {pe.km(start)} km a week")})
     n = int(rules["history_weeks"])
     return dataclasses.replace(snap, week_m=tuple([pe.Meters(start)] * n))
 
@@ -3958,6 +4016,13 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             + (_given_rides_text(layout, days) if sport != "bike" else "")
             + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
                f"be a technique swim), so the swim yields first" if small else ""))})
+    for sport, held_at in sorted(layout.deload_hold.items()):
+        days = sorted(d.isoformat() for d in held_at if d in layout.layouts)
+        if days:
+            warnings.append({"id": "quality_reduced", "dates": days, "detail": (
+                f"{len(days)} deload week(s) plan no {sport} quality session: no week layout fit one in the normal "
+                f"weeks before them (one hard session a day and the hard-day spacing), and a deload holds no "
+                f"quality session those weeks had none of")})
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
     if bricks:
         warnings.append({"id": "brick_run_quality", "dates": bricks, "detail": (
@@ -4695,9 +4760,14 @@ def long_short_of_race(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[st
         have = peak_long("run")
         ceiling, _biggest = pe.plan_ceiling(ctx)
         if lim is not None and have < lim[0] - 1.0:
+            # C4 (1.2.2): the cap that holds a triathlon's long run is max(long_share, tri_long_share_max) x the
+            # week (pe.long_room), over the history floor too; the text named long_share "or your longest recent
+            # run", a run the plan's long runs never get near
+            share = (f"{max(ctx.inputs.long_share, ctx.long_share_max):g} of its week" if ctx.long_share_max
+                     is not None else f"{ctx.inputs.long_share:g} of its week or your longest recent run "
+                                      f"({pe.km(ctx.longest)} km)")
             say("run", f"{pe.km(have)} km" if have else "none", lim[1], (
-                f"a long run is at most {ctx.inputs.long_share:g} of its week or your longest recent run "
-                f"({pe.km(ctx.longest)} km), and the weekly km at most {pe.km(ceiling)} km"
+                f"a long run is at most {share}, and the weekly km at most {pe.km(ceiling)} km"
                 + (f" ({mp.layout.ceiling_notes['run']})" if "run" in mp.layout.ceiling_notes else "")))
     return out
 
@@ -4976,6 +5046,76 @@ def long_held_warnings(mp: MultiPlan) -> List[Dict[str, Any]]:
     return out
 
 
+def support_ramp(mp: MultiPlan) -> List[Dict[str, Any]]:
+    """Rules v5 (C7): support_ramp for each supporting sport (planned beside another sport's race; a triathlon has
+    none) whose biggest normal week's target is support_ramp_warn x its start or more: the sport builds to the
+    ceiling of a race of its own while the race's sport builds too, and nothing said so (a half marathon with
+    rides took the rides to about 1.6 x the rider's weekly time, an easy ride on every run day). Report only: the
+    weeks do not change."""
+    i = mp.inputs
+    if i.sport == "tri":
+        return []
+    out: List[Dict[str, Any]] = []
+    race_noun = {"run": "runs", "bike": "rides", "swim": "swims"}[i.sport]
+    for sport in SPORT_ORDER:
+        p = mp.planners.get(sport)
+        if p is None or sport == i.sport:
+            continue
+        basis = p.basis()
+        start = float(basis.get("km0_m" if sport == "run" else "v0_s" if sport == "bike" else "v0_m") or 0.0)
+        weeks = [w for w in p.weeks if w.kind == "normal" and not w.history]
+        if start <= 0 or not weeks:
+            continue
+        top = max(weeks, key=lambda w: (p.target(w), -w.number))
+        if p.target(top) < float(MULTI_RULES["support_ramp_warn"]) * start:
+            continue
+        noun = pe.CALENDAR_NOUN[sport]
+        block = p.week_block(top)
+        out.append({"id": "support_ramp", "dates": [top.start.isoformat()], "detail": (
+            f"the {noun}s grow from {pe.calendar_volume_text(sport, start)} a week to {block['target']} "
+            f"{block['unit']} (week {top.number}), {round(p.target(top) / start, 1)} x your recent weeks, while the "
+            f"{race_noun} build to their own peak: a sport planned beside the race's own follows the rules of a "
+            f"race of its own. To keep your {noun}s as they are, leave {sport} out of plan_sports: the plan then "
+            f"works around the {noun}s on your calendar")})
+    return out
+
+
+def default_long_day_moved(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
+    """App test A (1.2.2): long_day_moved for a triathlon's long ride not on Saturday or long run not on Sunday
+    when the athlete gave no day for it (those are the plan's own days: the long ride Saturday, the long run
+    Sunday). A day the athlete gave is said from the week layout (build_combined, "the one asked"); a default was
+    not, so week 1's long ride on a Sunday, its Saturday taken by the calendar, had no word. Read from the
+    sessions as placed: a week without that long session says nothing here."""
+    i = mp.inputs
+    if i.sport != "tri":
+        return []
+    usual: Dict[str, int] = {}
+    if "bike" in mp.planners and i.long_ride_day is None:
+        usual["bike"] = DEFAULT_LONG_RIDE_DAY
+    if "run" in mp.planners and i.long_run_day == 6:
+        usual["run"] = 6
+    out: List[Dict[str, Any]] = []
+    for sport in SPORT_ORDER:
+        if sport not in usual:
+            continue
+        days: List[str] = []
+        for w in merged:
+            if w.history or w.kind == "week0":
+                continue
+            if sport == "bike" and i.brick_day is not None and w.start in mp.layout.brick_min:
+                continue   # a brick week's long ride goes on brick_day, a day the athlete gave
+            longs = [s for s in w.sessions if s.sport == sport and s.role == "long" and not s.history
+                     and not s.key.endswith("-brick")]
+            if longs and longs[0].date.weekday() != usual[sport]:
+                days.append(w.start.isoformat())
+        if days:
+            out.append({"id": "long_day_moved", "dates": days, "detail": (
+                f"{len(days)} week(s) have the long {sport} session on another day than its usual one "
+                f"({pe.WEEKDAYS[usual[sport]]}): no week layout fit it there with one hard session a day and the "
+                f"hard-day spacing, or the day is not open that week")})
+    return out
+
+
 def brick_held(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """D-brick (owner's Claude-app test, 2d): a triathlon whose brick run never reaches its peak (45 min for a
     70.3 and a full, else 30: plan_tri.brick_cap) has the warning brick_held, with the brick weeks it had and how
@@ -5089,7 +5229,9 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
                                                                    + plan_said(mp, merged, _plan["warnings"]))},
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
-                       + long_held_warnings(mp) + brick_held(mp, merged))
+                       + long_held_warnings(mp) + brick_held(mp, merged) + support_ramp(mp)
+                       + default_long_day_moved(mp, merged)
+                       + pe.calendar_race_warnings(snap.fixed, merged, inputs, mp.windows, snap.today))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}

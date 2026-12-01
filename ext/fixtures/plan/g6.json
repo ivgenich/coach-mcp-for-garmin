@@ -68,7 +68,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "ef5b79e94a2f8a60deba2bdf9192a70370a0e014020d5ca5d6553cd05ca7848e",
+  "content_hash": "a3a5f24257477864c66468ae3a26d0c0f8eaae9e38eb00eaa4bd28363e05d5c9",
   "feasibility": {
    "checks": [
     {
@@ -189,7 +189,7 @@
    "goal_time": "0:21:30",
    "race_pace": "4:18"
   },
-  "rules_version": 4,
+  "rules_version": 5,
   "start": {
    "km0": 29.8,
    "longest_run_8w_km": 12.0,

@@ -49,7 +49,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "e4ac00314294390863dc6e97efac63c0d61f38fa2f86db64cc08fbe9bf78bde1",
+  "content_hash": "9e56cbfeee80e072a4269223c50622266268e2ee16248b7973918bb54456a680",
   "feasibility": {
    "checks": [
     {
@@ -249,7 +249,7 @@
    "preset": "full",
    "sport": "tri"
   },
-  "rules_version": 4,
+  "rules_version": 5,
   "start": {
    "bike_min0": 345,
    "ftp_w": 220,
@@ -291,18 +291,16 @@
    {
     "dates": [
      "2028-01-10",
-     "2028-01-17",
      "2028-01-24",
      "2028-01-31",
      "2028-02-07",
-     "2028-02-14",
      "2028-03-13",
      "2028-04-10",
      "2028-05-08",
      "2028-06-05",
      "2028-06-26"
     ],
-    "detail": "11 week(s) plan one run quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "detail": "9 week(s) plan one run quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
     "id": "quality_reduced"
    },
    {
@@ -310,24 +308,38 @@
      "2028-02-21",
      "2028-02-28",
      "2028-03-06",
-     "2028-03-13",
      "2028-03-20",
      "2028-03-27",
      "2028-04-03",
-     "2028-04-10",
      "2028-04-17",
      "2028-04-24",
      "2028-05-01",
-     "2028-05-08",
      "2028-05-15",
      "2028-05-22",
      "2028-05-29",
-     "2028-06-05",
      "2028-06-12",
      "2028-06-19",
      "2028-06-26"
     ],
-    "detail": "19 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "detail": "15 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "id": "quality_reduced"
+   },
+   {
+    "dates": [
+     "2028-01-17",
+     "2028-02-14"
+    ],
+    "detail": "2 deload week(s) plan no run quality session: no week layout fit one in the normal weeks before them (one hard session a day and the hard-day spacing), and a deload holds no quality session those weeks had none of",
+    "id": "quality_reduced"
+   },
+   {
+    "dates": [
+     "2028-03-13",
+     "2028-04-10",
+     "2028-05-08",
+     "2028-06-05"
+    ],
+    "detail": "4 deload week(s) plan no swim quality session: no week layout fit one in the normal weeks before them (one hard session a day and the hard-day spacing), and a deload holds no quality session those weeks had none of",
     "id": "quality_reduced"
    },
    {
@@ -418,7 +430,7 @@
    },
    {
     "dates": [],
-    "detail": "the plan's longest run session (21.9 km) is under 28.0 km, the smallest long run of a marathon (the run leg, 42.2 km): a long run is at most 0.5 of its week or your longest recent run (16.0 km), and the weekly km at most 43.8 km (the full preset's run share of its peak week (4.2 h of 14.0 h))",
+    "detail": "the plan's longest run session (21.9 km) is under 28.0 km, the smallest long run of a marathon (the run leg, 42.2 km): a long run is at most 0.55 of its week, and the weekly km at most 43.8 km (the full preset's run share of its peak week (4.2 h of 14.0 h))",
     "id": "long_short_of_race"
    },
    {
@@ -12789,7 +12801,9 @@
     },
     "variant": "quality_per_week_2",
     "verdict": "ambitious",
-    "warnings_added": [],
+    "warnings_added": [
+     "long_day_moved"
+    ],
     "warnings_removed": [
      "brick_run_quality",
      "quality_shortened"
@@ -12871,7 +12885,9 @@
     },
     "variant": "bike_quality_2",
     "verdict": "ambitious",
-    "warnings_added": [],
+    "warnings_added": [
+     "long_day_moved"
+    ],
     "warnings_removed": []
    },
    {

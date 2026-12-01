@@ -74,7 +74,7 @@ Meters = NewType("Meters", float)
 Seconds = NewType("Seconds", float)
 MetersPerSecond = NewType("MetersPerSecond", float)
 
-RULES_VERSION = 4
+RULES_VERSION = 5
 
 # The preset race distances (v4 adds 5k and 10k); race_distance "custom" takes distance_m (custom_distance).
 DISTANCES: Dict[str, Meters] = {"marathon": Meters(42195.0), "half": Meters(21097.5), "10k": Meters(10000.0),
@@ -1721,6 +1721,55 @@ def calendar_quality_warning(sport: str, used: Sequence[FixedSession]) -> Dict[s
                        f"the plan places {n} fewer")}
 
 
+def calendar_race_warnings(fixed: Iterable[FixedSession], weeks: Sequence["Week"], inputs: PlanInputs,
+                           windows: Sequence["BWindow"], today: dt.date) -> List[Dict[str, Any]]:
+    """Rules v5 (V2-F6): the long and hard calendar sessions (not the plan's own) in the A race's taper and race
+    weeks (calendar_in_taper) and on a B race's mini-taper or recovery days, of a sport that race shapes
+    (calendar_in_b_window). The plan keeps calendar sessions as they are and shapes only its own sessions there,
+    so an 18 km calendar run on the Wednesday of race week, or a long calendar run two days after a B race,
+    stood in a tapered week with no word."""
+    kind_of = {w.start: w.kind for w in weeks}
+    late: List[FixedSession] = []
+    near: Dict[dt.date, List[FixedSession]] = {}
+    for f in sorted(fixed, key=lambda x: (x.date, x.sport)):
+        if f.own or not (f.long or f.hard) or not today < f.date < inputs.race_date:
+            continue
+        if kind_of.get(monday(f.date)) in ("taper", "race"):
+            late.append(f)
+            continue
+        bw = next((x for x in windows if (f.date in x.mini or f.date in x.recovery)
+                   and b_race_blocks(x.race.kind, f.sport)), None)
+        if bw is not None:
+            near.setdefault(bw.race.date, []).append(f)
+
+    def items(fs: Sequence[FixedSession]) -> str:
+        parts = [f"the {'long' if f.long else 'hard'} {CALENDAR_NOUN.get(f.sport, 'session')} on "
+                 f"{f.date.isoformat()}" for f in fs]
+        return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+    out: List[Dict[str, Any]] = []
+    if late:
+        first = min(late, key=lambda f: f.date)
+        out.append({"id": "calendar_in_taper", "dates": [f.date.isoformat() for f in late], "detail": (
+            f"on the calendar, {items(late)} {'is' if len(late) == 1 else 'are'} in the taper before the race (from "
+            f"{(inputs.race_date - first.date).days} days before it): the plan tapers its own sessions and keeps "
+            f"the calendar's as they are, so shorten or move {'it' if len(late) == 1 else 'them'} yourself to "
+            f"reach the race rested")})
+    for bw in windows:
+        fs = near.get(bw.race.date)
+        if not fs:
+            continue
+        before = [f for f in fs if f.date < bw.race.date]
+        where = ("mini-taper days before" if len(before) == len(fs) else "recovery days after" if not before
+                 else "mini-taper and recovery days around")
+        out.append({"id": "calendar_in_b_window", "dates": [f.date.isoformat() for f in fs], "detail": (
+            f"on the calendar, {items(fs)} {'is' if len(fs) == 1 else 'are'} on the {where} the "
+            f"{B_KIND_TEXT.get(bw.race.kind, bw.race.kind)} B race on {bw.race.date.isoformat()}: the plan keeps "
+            f"its own sessions easy on those days (rule 7) and the calendar's as they are, so shorten or move "
+            f"{'it' if len(fs) == 1 else 'them'} yourself")})
+    return out
+
+
 def calendar_counted_problems(weeks: Sequence["Week"], fixed: Iterable[FixedSession],
                               long_target: Optional[Callable[["Week", str], float]] = None) -> List[str]:
     """The invariant calendar_counted: no long session of the plan in a week whose calendar holds a long session of
@@ -2176,6 +2225,9 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
         if want_long else {}
     long_opts: List[Optional[dt.date]] = [d for d in options if d in free and w.start <= d <= w.end
                                           and near.get(d) is None] if want_long else [None]
+    # rules v5 (V2-F10): a day with no hard or long calendar session first (the order is otherwise rule 6's): the
+    # long run shares a calendar session's day only when no other day fits
+    long_opts.sort(key=lambda d: d is not None and ctx.fixed_hard(d))
     if want_long and not long_opts:
         hit = next((f for d in options if d in free and w.start <= d <= w.end
                     for f in [near.get(d)] if f is not None), None)
@@ -2228,8 +2280,8 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
         if why:
             for part in _why_parts(why):
                 ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
-                                     "detail": _long_moved_text(pref, ctx, near.get(pref)) if part == "long_moved"
-                                     else _FALLBACK_TEXT[part]})
+                                     "detail": _long_moved_text(pref, ctx, near.get(pref), long_day)
+                                     if part == "long_moved" else _FALLBACK_TEXT[part]})
         if "q1_to_strides" in why or (len(qs) < len(hard_q) and not qs):
             soft_q = ["strides"] + soft_q
         # strides: on any free run day left
@@ -2248,10 +2300,20 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
     return None, []
 
 
-def _long_moved_text(pref: dt.date, ctx: Context, near: Optional[FixedSession] = None) -> str:
+def _long_moved_text(pref: dt.date, ctx: Context, near: Optional[FixedSession] = None,
+                     day: Optional[dt.date] = None) -> str:
     """long_moved's reason: the long-run day blocked, closed to a run (a rest day, the calendar's run, a B race)
     or in a B race's window, or (D-cal) near another week's long calendar run; else the hard-day spacing (re-review
-    of the owner's second live test: a long run that left its blocked Sunday said "to keep hard days apart")."""
+    of the owner's second live test: a long run that left its blocked Sunday said "to keep hard days apart").
+    Rules v5 (V2-F10): a long run that moved onto the day of a hard or long calendar session (`day`) says that it
+    shares the day: a runs-only plan beside long calendar rides on Saturdays moved the long run from Sunday to
+    the ride's Saturday "to keep hard days apart"."""
+    shared = [f for f in ctx.fixed.get(day, ()) if f.hard or f.long] if day is not None else []
+    if shared:
+        f = shared[0]
+        return (f"the long run moved off its day ({pref.isoformat()}) to {day.isoformat() if day else ''}, the day "
+                f"of the {'long' if f.long else 'hard'} {CALENDAR_NOUN.get(f.sport, 'session')} on the calendar: no "
+                f"other day of the week keeps it a day apart from the hard and long sessions around it")
     if near is not None:
         return (f"the long run moved off its day: {pref.isoformat()} is within {CALENDAR_LONG_GAP_DAYS} days of the "
                 f"long run on the calendar on {near.date.isoformat()}")
@@ -2282,8 +2344,12 @@ def _why_parts(why: str) -> List[str]:
     return out
 
 
+_Laid = Tuple[Optional[dt.date], List[Tuple[str, dt.date]], List[Dict[str, Any]]]
+
+
 def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str, int],
-              carried: Optional[Sequence[Session]] = None, past_m: float = 0.0) -> None:
+              carried: Optional[Sequence[Session]] = None, past_m: float = 0.0,
+              laid: Optional[List[_Laid]] = None) -> None:
     """Week w's sessions. carried (a rebuilt plan's current week, rule 1): the stored sessions of its days up to
     today, kept as they are; only the days after today are planned (ctx.opens_after is today then), around them:
     their hard days count for the spacing, a long run or quality kind among them is not planned again, and the
@@ -2294,11 +2360,22 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # what the long run left); the same week filled with no blocked dates gives each day's ceiling (0 on a day
     # it leaves without a run: a blocked date that keeps the long run off its day moves no km to a free one)
     ceiling: Optional[Dict[dt.date, float]] = None
+    keep: Optional[_Laid] = None
     if any(d in ctx.inputs.blocked_dates for d in w.days()):
         dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), warnings=[])
         dry = dataclasses.replace(w, sessions=[])
-        fill_week(dry, dry_ctx, set(hard_before), dict(index), carried, past_m)
+        dry_laid: List[_Laid] = []
+        fill_week(dry, dry_ctx, set(hard_before), dict(index), carried, past_m, dry_laid)
         ceiling = {s.date: float(s.distance) for s in dry.sessions if s.counts}
+        # rules v5 (item 5 of the edge cases): a blocked date that takes only an easy or strides run of the week
+        # without it (or no run) keeps that week's layout: the long run and the quality sessions stay on their
+        # days. Before, the days were laid out again without the blocked one, so blocking the day of a quality
+        # slot too small for its session (an easy run there) moved the long run to a day the week without the
+        # block leaves free
+        blocked = {d for d in w.days() if d in ctx.inputs.blocked_dates}
+        moved_roles = {s.role for s in dry.sessions if s.date in blocked and s not in (carried or ())}
+        if ctx.layout is None and dry_laid and moved_roles <= {"easy", "strides"} and dry_laid[0][0] not in blocked:
+            keep = (dry_laid[0][0], [(q, d) for q, d in dry_laid[0][1] if d not in blocked], dry_laid[0][2])
     fixed = list(carried or [])
     quality, long_target = w.quality, w.long_target
     if carried is not None:
@@ -2334,7 +2411,13 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     w.sessions = list(fixed)
     n_warn = len(ctx.warnings)
     try:
-        long_day, placed = place_week(w, ctx, hard_before)
+        if keep is not None:
+            long_day, placed = keep[0], list(keep[1])
+            ctx.warnings.extend(copy.deepcopy(keep[2]))
+        else:
+            long_day, placed = place_week(w, ctx, hard_before)
+        if laid is not None:   # the layout and what place_week said of it, for the week with blocked dates
+            laid.append((long_day, list(placed), copy.deepcopy(ctx.warnings[n_warn:])))
         near = near_calendar_long(ctx.fixed, "run", long_day, w, float(w.long_target)) \
             if long_day is not None else None
         if near is not None:   # a week layout's long-run day next to another week's calendar long run
@@ -2451,7 +2534,9 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         if any(p > easy_max for d, p in per_day.items() if d not in ctx.inputs.blocked_dates):
             per_day = {d: Meters(min(p, _floor_m(easy_max))) for d, p in per_day.items()}
             ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
-                                 "detail": "easy runs stop at the easy cap, so the week ends below its target"})
+                                 # app test B (1.2.2): with the cap's km, as the rides' text names its 90 min
+                                 "detail": f"easy runs stop at the easy cap ({km(easy_max)} km), so the week ends "
+                                           f"below its target"})
         _cap_mini_days(per_day, ctx)
         if ceiling is not None:
             per_day = {d: Meters(min(p, ceiling.get(d, 0.0))) for d, p in per_day.items()}
@@ -2508,7 +2593,9 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
             cut = False
             for s in w.sessions:
                 top = ceiling.get(s.date, 0.0)
-                if id(s) not in kept_ids and s.role in ("easy", "strides") and s.distance > top + EPS_M:
+                # (a kept layout's long run too: with the blocked day's session gone it is not cut as it was)
+                if id(s) not in kept_ids and (s.role in ("easy", "strides") or (keep is not None and s.role == "long")) \
+                        and s.distance > top + EPS_M:
                     cut = True
                     if _floor_m(top) < easy_min:
                         continue
@@ -2661,12 +2748,17 @@ def _cap_mini_days(per_day: Dict[dt.date, Meters], ctx: Context) -> None:
     capped = sorted(d for d, m in per_day.items() if d in mini and m > cap)
     for d in capped:
         per_day[d] = cap
-    if capped:
-        # app test 6d: "at most" -- a strides run on such a day (its easy part on the 100 m step, the strides and
-        # their jogs on top) lands under the cap, and the text said the runs were held at it
-        ctx.warnings.append({"id": "b_race_capped", "dates": [d.isoformat() for d in capped],
-                             "detail": f"race-week runs before a B race are held to at most {km(cap)} km; "
-                                       "the km are not made up"})
+    for bw in ctx.windows:
+        days = [d for d in capped if d in bw.mini]
+        if days:
+            # app test 6d: "at most" -- a strides run on such a day (its easy part on the 100 m step, the strides
+            # and their jogs on top) lands under the cap, and the text said the runs were held at it
+            # C14 (1.2.2): the days it holds, by their race: "race-week runs before a B race" read as every run
+            # of the week, beside a longer run four days before a bike B race (3 mini-taper days)
+            ctx.warnings.append({"id": "b_race_capped", "dates": [d.isoformat() for d in days], "detail": (
+                f"runs on the {len(bw.mini)} mini-taper days of the {B_KIND_TEXT.get(bw.race.kind, bw.race.kind)} "
+                f"B race on {bw.race.date.isoformat()} ({bw.mini[0].isoformat()} to {bw.mini[-1].isoformat()}) are "
+                f"held to at most {km(cap)} km; the km are not made up")})
 
 
 def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_rest: bool = True,
@@ -3644,6 +3736,14 @@ def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
                 history: Optional[Mapping[str, Any]] = None, layout: Optional[Any] = None
                 ) -> Tuple[List[Week], Context]:
     ctx = context(inputs, snap, rules)
+    if layout is None and history is None and float(ctx.km0) < float(ctx.rules["easy_min_km"]) * 1000.0:
+        # V2-F4 (1.2.2): the weekly targets grow from km0, and a week under the shortest run the plan plans
+        # holds no run at all: every week planned 0 km and growth_cap failed (a preview with no commit token).
+        # Refused in plain words, as a history of no runs is (a plan of several sports starts such a runner as a
+        # new one: plan_multi._run_snapshot)
+        raise PlanError(f"under {ctx.rules['easy_min_km']:g} km of running a week in the last "
+                        f"{ctx.rules['km0_weeks']} weeks ({km(ctx.km0)} km), so the plan has no starting volume: "
+                        f"its shortest run is {ctx.rules['easy_min_km']:g} km")
     if layout is not None:   # v4 multisport: plan_multi's week layout, ceiling and combined load cap
         ctx.layout = layout
         if getattr(layout, "preset", None) is not None:   # D-long: a triathlon's run leg
@@ -4021,7 +4121,13 @@ def volume_after_passes(warnings: Sequence[Dict[str, Any]], weeks: Sequence[Week
         now = placed(w)
         if abs(now - before.get(w.start, now)) > tol:
             causes.append("your edits (overrides.applied)")
-        if causes:
+        if causes and now <= tol and w.start in before and "your edits (overrides.applied)" in causes:
+            # C15 (1.2.2): a week the edits emptied keeps no reason of the week as built, which no longer holds
+            # (a gran fondo week with every ride rested opened "every ride day holds a long or quality ride, so
+            # the week ends below its target"): what it was planned at, then the edits
+            x["detail"] = (f"week {w.number} was planned at {calendar_volume_text(slot, before[w.start])}; then "
+                           f"{' and '.join(causes)} left the week at {say(w)}")
+        elif causes:
             x["detail"] = f"{x['detail']}; then {' and '.join(causes)} left the week at {say(w)}"
 
 
@@ -5900,6 +6006,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
                      int(rules["long_held_weeks"]), 100.0)
     if held is not None:
         ctx.warnings.append(held)
+    ctx.warnings.extend(calendar_race_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
     drop_unused_band_warnings(weeks, ctx.warnings)
     if ctx.load is not None and not ctx.load.lpm:
         ctx.missing.append("training_load")
