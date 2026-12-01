@@ -1343,11 +1343,16 @@ class SetupScript(unittest.TestCase):
         subprocess.run([GIT, "-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
                         *args], cwd=cwd, env=env, check=True, capture_output=True, timeout=30)
 
-    def make_clone(self, changelog_new):
-        """An origin repository with tags v1.0.0 and v1.1.0, and the project folder cloned from it at v1.0.0."""
+    def make_clone(self, changelog_new, files=None):
+        """An origin repository with tags v1.0.0 and v1.1.0, and the project folder cloned from it at v1.0.0.
+        FILES: {name: (its text at v1.0.0, its text at v1.1.0)}, None for a file the tag does not have."""
         origin = os.path.join(self.box.root, "origin")
         os.makedirs(os.path.join(origin, "scripts"))
         shutil.copy(SETUP, os.path.join(origin, "scripts", "setup.sh"))
+        for name, (first, _) in (files or {}).items():
+            if first is not None:
+                with open(os.path.join(origin, name), "w", encoding="utf-8") as f:
+                    f.write(first)
         with open(os.path.join(origin, ".gitignore"), "w", encoding="utf-8") as f:
             f.write(".env\ntunnel.env\nbackups/\n")
         with open(os.path.join(origin, "CHANGELOG.md"), "w", encoding="utf-8") as f:
@@ -1358,6 +1363,13 @@ class SetupScript(unittest.TestCase):
         self.git(origin, "tag", "v1.0.0")
         with open(os.path.join(origin, "CHANGELOG.md"), "w", encoding="utf-8") as f:
             f.write("# Changelog\n\n## [1.1.0] - 2026-02-01\n\n" + changelog_new + "\n\n## [1.0.0] - 2026-01-01\n\nFirst.\n")
+        for name, (_, second) in (files or {}).items():
+            if second is None:
+                os.remove(os.path.join(origin, name))
+            else:
+                with open(os.path.join(origin, name), "w", encoding="utf-8") as f:
+                    f.write(second)
+        self.git(origin, "add", "-A")
         self.git(origin, "commit", "-q", "-am", "two")
         self.git(origin, "tag", "v1.1.0")
         shutil.rmtree(self.box.project)

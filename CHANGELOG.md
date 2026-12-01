@@ -51,6 +51,13 @@ are as in v2; only the pain cap is new.
   2.24 or newer.
 - Image and Docker (1.2.2): two optional `.env` settings for Docker, `COACH_IMAGE` and `COACH_HISTORY_IMAGE`,
   name the image in place of the compose files' default, to pin the version by digest as well.
+  Only one is in effect (`COACH_HISTORY_IMAGE` with history search, else `COACH_IMAGE`), and `setup.sh`
+  reports that one: `--upgrade` ends with "Not upgraded" and a non-zero exit status while the line in effect
+  names another image than the new release's; a `COACH_IMAGE` line that history search leaves without effect
+  and a `COACH_HISTORY_IMAGE` that names the image without the history packages get a warning. `setup.sh`
+  refuses a `COMPOSE_FILE` line of your own that has a build file before `compose.yaml` or
+  `compose.history.yaml` (the build would be tagged with the published image's name). A roll back to a release
+  without published images says that it builds from the checkout.
 - Image and Docker (1.2.2), for maintainers: `scripts/release-check.py` check R11 and
   `scripts/ci-checks.py version` on a tag refuse a release whose compose files name another image version;
   [Releasing the images](docs/maintenance.md#releasing-the-images) lists the one-time GitHub settings (the

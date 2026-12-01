@@ -242,11 +242,18 @@ Nothing in `.env` is needed for this. Two optional lines name another image:
 - `COACH_HISTORY_IMAGE`: the history image (the app, the worker and the scheduler), in place of
   `compose.history.yaml`'s default.
 
+Only one of them is in effect: with history search every service runs the history image, so
+`COACH_HISTORY_IMAGE` counts and `COACH_IMAGE` is not read; without history search it is the other
+way round. `setup.sh` and `setup.sh --check` report the one in effect, and warn about a
+`COACH_IMAGE` line that history search leaves without effect and about a `COACH_HISTORY_IMAGE` that
+names the image without the history packages.
+
 Their use is to pin the version by its digest as well, so the registry cannot hand you other bytes
 under the same tag: `COACH_IMAGE=ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2@sha256:<digest>`.
 [Verify the image](#verify-the-image) shows how to find the digest and check who built it. A line
-like this does not move with an upgrade: change it yourself each time (`setup.sh --upgrade` and
-`--check` remind you).
+like this does not move with an upgrade: change it yourself each time. `setup.sh --upgrade` ends
+with "Not upgraded" and a non-zero exit status while the line in effect names another image than the
+new release's, and says which line to change; `--check` reminds you.
 
 Neither your settings nor your data is in the image. `.env` and `tunnel.env` stay on your computer,
 and the Garmin login, the sign-ins and the stored history live in Docker volumes. The image holds
@@ -275,7 +282,10 @@ this computer, as every release before 1.2.2 did (the first build takes a few mi
 
 `compose.build.yaml` builds the app. `compose.history-build.yaml` builds the app, the worker and
 the scheduler with the history packages (the build argument `HISTORY=1`), so it replaces
-`compose.build.yaml` and goes after `compose.history.yaml`. By hand, put the line in `.env` and run
+`compose.build.yaml` and goes after `compose.history.yaml`. In a `COMPOSE_FILE` line of your own, a
+build file must likewise come after `compose.yaml` and `compose.history.yaml`: before them, the
+later file puts the published image's name back and your build is tagged with it. `setup.sh`
+refuses such a line and `--check` reports it. By hand, put the line in `.env` and run
 `docker compose up -d --build`. In this mode `COACH_IMAGE` and `COACH_HISTORY_IMAGE` are not read.
 
 A build is yours: it carries no signature of this project, and CI did not test those exact bytes.
@@ -419,8 +429,10 @@ changed the data:
 Three cases need one more step:
 
 - `.env` has a `COACH_IMAGE` or `COACH_HISTORY_IMAGE` line ([The image](#the-image)): an upgrade
-  and a roll back do not change it, and say so. Set it to the new version (and digest), or remove
-  the line, then run `docker compose up -d`.
+  and a roll back do not change it. `setup.sh --upgrade` then ends with "Not upgraded" and names
+  the line. Set it to the new version (and digest), or remove the line, then run
+  `docker compose up -d`. (A roll back to 1.2.1 or older builds from the checkout, as those
+  releases did, and does not read these lines.)
 - You build from source and go back to 1.2.1 or older: those releases have no build files. Remove
   `compose.build.yaml` or `compose.history-build.yaml` from the `COMPOSE_FILE` line first (the
   roll back names the file), then `docker compose up -d --build`.

@@ -878,20 +878,167 @@ class SetupSource(unittest.TestCase):
         rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
         self.check(rc == 1 and "history search needs compose.history-build.yaml instead" in out, out, log)
 
+    def append_env(self, text_):
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write(text_)
+
+    def replace_env(self, old, new):
+        with open(self.box.path(".env"), encoding="utf-8") as f:
+            env = f.read()
+        self.assertIn(old, env)
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env.replace(old, new))
+
+    def test_with_history_the_history_image_setting_is_the_one_in_effect(self):
+        self.check(self.history()[0] == 0, "")
+        self.append_env("COACH_IMAGE=" + IMAGE + ":1.2.1\n")
+        for run in (lambda: self.box.run(dict(self.HISTORY_UP), args=("--check",)), self.history):
+            rc, out, log = run()
+            with self.subTest(out=out[:40]):
+                self.assertIn("COACH_IMAGE in .env has no effect with history search on", out)
+                self.assertNotIn("COACH_IMAGE: set in .env", out)
+                self.assertNotIn("COACH_IMAGE in .env names the image instead", out)
+        # With COACH_HISTORY_IMAGE set, that one is reported and COACH_IMAGE is only named as unused.
+        self.append_env("COACH_HISTORY_IMAGE=" + IMAGE + "-history:latest\n")
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
+        self.assertIn("COACH_HISTORY_IMAGE in .env (" + IMAGE + "-history:latest) names no exact version", out)
+        self.assertIn("COACH_IMAGE in .env has no effect with history search on.", out)
+        self.assertNotIn("Set COACH_HISTORY_IMAGE instead", out)
+        self.assertNotIn("without the history packages", out)
+        # The history setting must name the history image.
+        for wrong in (IMAGE + ":1.2.2", IMAGE + "@sha256:" + "a" * 64, IMAGE):
+            self.replace_env("COACH_HISTORY_IMAGE=", "COACH_HISTORY_IMAGE=" + wrong + "\n# was ")
+            rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
+            with self.subTest(wrong=wrong):
+                self.assertIn("COACH_HISTORY_IMAGE in .env names the image without the history packages (" + wrong + ")",
+                              out)
+            self.replace_env("COACH_HISTORY_IMAGE=" + wrong + "\n# was ", "COACH_HISTORY_IMAGE=")
+        rc, out, log = self.history()
+        self.assertIn("COACH_HISTORY_IMAGE in .env names the image instead: " + IMAGE + "-history:latest", out)
+
+    def test_without_history_the_history_image_setting_is_named_as_unused(self):
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COACH_HISTORY_IMAGE=" + IMAGE + "-history:latest\n")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.assertIn("COACH_HISTORY_IMAGE in .env has no effect without history search.", out)
+        self.assertNotIn("names no exact version", out)
+
+    def test_a_build_file_before_the_file_it_overrides_is_refused(self):
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COMPOSE_FILE=compose.build.yaml:compose.yaml\n")
+        before = self.values()
+        self.box.clear_log()
+        rc, out, log = self.install()
+        self.check(rc == 1 and "has compose.build.yaml before compose.yaml: the build file must come after the file "
+                   "it overrides" in out and "Nothing was changed." in out, out, log)
+        self.assertEqual(self.values(), before)
+        self.assertNotIn("compose up", log)
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check(rc == 1 and "COMPOSE_FILE has compose.build.yaml before compose.yaml" in out, out, log)
+        # With history: the history build file before compose.history.yaml (the reviewer's line).
+        self.replace_env("COMPOSE_FILE=compose.build.yaml:compose.yaml",
+                         "COMPOSE_FILE=compose.yaml:compose.history-build.yaml:compose.history.yaml")
+        rc, out, log = self.history()
+        self.check(rc == 1 and "has compose.history-build.yaml before compose.history.yaml" in out, out, log)
+        self.assertNotIn("compose up", log)
+        # The same files in the right order, among files of your own, are accepted as before.
+        self.replace_env("COMPOSE_FILE=compose.yaml:compose.history-build.yaml:compose.history.yaml",
+                         "COMPOSE_FILE=compose.yaml:compose.local.yaml:compose.history.yaml:compose.history-build.yaml")
+        rc, out, log = self.history()
+        self.check(rc == 0 and "Built from this checkout" in out, out, log)
+
+    COMPOSE = "services:\n  app:\n    image: ${COACH_IMAGE:-" + IMAGE + ":%s}\n"
+    COMPOSE_HISTORY = ("x-history-image: &history-image ${COACH_HISTORY_IMAGE:-" + IMAGE + "-history:%s}\n"
+                       "services:\n  app:\n    image: *history-image\n")
+    PUBLISHED = {"compose.yaml": (COMPOSE % "1.0.0", COMPOSE % "1.1.0"),
+                 "compose.history.yaml": (COMPOSE_HISTORY % "1.0.0", COMPOSE_HISTORY % "1.1.0")}
+
     @unittest.skipUnless(setup.GIT, "needs git on PATH")
     def test_upgrade_keeps_the_source_and_names_a_pinned_image(self):
-        self.make_clone("- A new tool.")
+        self.make_clone("- A new tool.", self.PUBLISHED)
         self.check(self.install()[0] == 0, "")
         rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
         self.check(rc == 0 and "Pull the image of v1.1.0 and start" in out and "does not change it" not in out, out, log)
+        self.assertIn("Done: now at v1.1.0.", out)
         self.assertIn("docker compose up -d --build", log)
         self.assertIn("scripts/setup.sh --upgrade v1.0.0", out)  # the way back: the old tag names the old image
-        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
-            f.write("COACH_IMAGE=" + IMAGE + ":1.0.0\nCOMPOSE_FILE=compose.yaml:compose.gone.yaml\n")
+        self.append_env("COMPOSE_FILE=compose.yaml:compose.gone.yaml\n")
         rc, out, log = self.box.run({}, args=("--upgrade", "v1.0.0"))
         self.check(rc == 0, out, log)
-        self.assertIn("COACH_IMAGE in .env names the image (" + IMAGE + ":1.0.0), so this upgrade does not change it", out)
         self.assertIn("COMPOSE_FILE in .env names compose.gone.yaml, which v1.0.0 does not have", out)
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_upgrade_with_an_image_line_for_another_version_ends_not_upgraded(self):
+        self.make_clone("- A new tool.", self.PUBLISHED)
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COACH_IMAGE=" + IMAGE + ":1.0.0\n")
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+        self.check(rc == 1, out, log)
+        self.assertIn("COACH_IMAGE in .env names the image (" + IMAGE + ":1.0.0), so this upgrade does not change it", out)
+        self.assertIn("==> Not upgraded: the checkout is at v1.1.0, but the server still runs the old image.", out)
+        self.assertIn("COACH_IMAGE in .env still names " + IMAGE + ":1.0.0, not the image of v1.1.0 (" + IMAGE
+                      + ":1.1.0). Change the COACH_IMAGE line in .env", out)
+        self.assertNotIn("Done: now at", out)
+        self.assertIn("scripts/setup.sh --upgrade v1.0.0", out)  # the way back is still shown
+        # A digest pin of the old image, or a bare digest: the same answer.
+        for old in (IMAGE + ":1.0.0@sha256:" + "a" * 64, IMAGE + "@sha256:" + "a" * 64):
+            self.replace_env("COACH_IMAGE=", "COACH_IMAGE=" + old + "\n# was ")
+            self.git(self.box.project, "checkout", "-q", "v1.0.0")
+            rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+            with self.subTest(old=old):
+                self.check(rc == 1 and "Not upgraded" in out and "COACH_IMAGE in .env still names " + old in out
+                           and "Done: now at" not in out, out, log)
+            self.replace_env("COACH_IMAGE=" + old + "\n# was ", "COACH_IMAGE=")
+        # The line names the new release's image, with or without a digest: upgraded.
+        for new in (IMAGE + ":1.1.0", IMAGE + ":1.1.0@sha256:" + "b" * 64):
+            self.replace_env("COACH_IMAGE=", "COACH_IMAGE=" + new + "\n# was ")
+            self.git(self.box.project, "checkout", "-q", "v1.0.0")
+            rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+            with self.subTest(new=new):
+                self.check(rc == 0 and "Done: now at v1.1.0." in out and "Not upgraded" not in out, out, log)
+            self.replace_env("COACH_IMAGE=" + new + "\n# was ", "COACH_IMAGE=")
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_upgrade_with_history_judges_the_history_image_line(self):
+        self.make_clone("- A new tool.", self.PUBLISHED)
+        self.check(self.history()[0] == 0, "")
+        # COACH_IMAGE is not in effect with history search: it cannot hold the upgrade back.
+        self.append_env("COACH_IMAGE=" + IMAGE + ":1.0.0\n")
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--upgrade", "v1.1.0"))
+        self.check(rc == 0 and "Done: now at v1.1.0." in out, out, log)
+        self.assertIn("COACH_IMAGE in .env has no effect with history search on", out)
+        self.assertNotIn("so this upgrade does not change it", out)
+        self.git(self.box.project, "checkout", "-q", "v1.0.0")
+        self.append_env("COACH_HISTORY_IMAGE=" + IMAGE + "-history:1.0.0\n")
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--upgrade", "v1.1.0"))
+        self.check(rc == 1 and "Not upgraded" in out, out, log)
+        self.assertIn("COACH_HISTORY_IMAGE in .env still names " + IMAGE + "-history:1.0.0, not the image of v1.1.0 ("
+                      + IMAGE + "-history:1.1.0)", out)
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_a_roll_back_to_a_release_without_published_images_says_it_builds(self):
+        # v1.0.0 builds from source (as 1.2.1 and older do); v1.1.0 names the published image.
+        self.make_clone("- A new tool.", {"compose.yaml": ("services:\n  app:\n    build: .\n", self.COMPOSE % "1.1.0")})
+        self.git(self.box.project, "checkout", "-q", "v1.1.0")
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COACH_IMAGE=" + IMAGE + ":1.1.0\n")
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.0.0"))
+        self.check(rc == 0, out, log)
+        self.assertIn("==> Build v1.0.0 from this checkout and start (it has no published image)", out)
+        self.assertNotIn("Pull the image", out)
+        self.assertNotIn("Not upgraded", out)  # the old release does not read COACH_IMAGE
+        self.assertIn("Done: now at v1.0.0.", out)
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_upgrade_refuses_a_build_file_before_the_file_it_overrides(self):
+        self.make_clone("- A new tool.", self.PUBLISHED)
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COMPOSE_FILE=compose.build.yaml:compose.yaml\n")
+        self.box.clear_log()
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+        self.check(rc == 1 and "has compose.build.yaml before compose.yaml" in out and "Nothing was changed." in out,
+                   out, log)
+        self.assertNotIn("compose stop", log)
 
     @unittest.skipUnless(setup.GIT, "needs git on PATH")
     def test_upgrade_rebuilds_a_build_install(self):
