@@ -56,6 +56,9 @@ are as in v2; only the pain cap is new.
   at once, drop another request's still-running Garmin call from the list of running writes, so that write's
   `unknown` row could be settled while the call was still under way. The list is now kept by thread, not by
   the thread id the system reuses.
+- `scripts/deploy.sh` now makes a new `OWNER_SECRET` of 40 characters in 8 groups of 5, the same as
+  `scripts/setup.sh`. It made 30 characters in 6 groups (also far beyond guessing). A secret already set is
+  not changed.
 
 ## [1.2.0] - 2026-11-30
 

@@ -59,7 +59,7 @@ DOC_PAGES = ("deploy-railway", "deploy-docker", "garmin-login", "connect-claude"
 BASH = shutil.which("bash") or "/bin/bash"
 # The OWNER_SECRET alphabet: no 0, 1, i, l or o.
 ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz"
-SECRET_SHAPE = re.compile(r"[2-9a-hjkmnp-z]{5}(?:-[2-9a-hjkmnp-z]{5}){5}")
+SECRET_SHAPE = re.compile(r"[2-9a-hjkmnp-z]{5}(?:-[2-9a-hjkmnp-z]{5}){7}")
 # The one line of deploy.sh that may expand the new owner secret.
 SECRET_PIPE = """printf '%s' "$SECRET" | railway variable set OWNER_SECRET --stdin --skip-deploys --service "$SERVICE" >/dev/null"""
 REAL_ROUTES = (
@@ -587,17 +587,31 @@ class NewOwnerSecret(unittest.TestCase):
             self.assertEqual((result.returncode, result.stderr), (0, ""))
             value = result.stdout.rstrip("\n")
             # Never show the value itself, only its length.
-            self.assertTrue(SECRET_SHAPE.fullmatch(value), "not 6 groups of 5 from the alphabet (length %d)" % len(value))
-            self.assertEqual(len(value), 35)
+            self.assertTrue(SECRET_SHAPE.fullmatch(value), "not 8 groups of 5 from the alphabet (length %d)" % len(value))
+            self.assertEqual(len(value), 47)
             self.assertGreaterEqual(len(set(value.replace("-", ""))), 12)
             outputs.append(value)
         self.assertNotEqual(outputs[0], outputs[1], "two runs gave the same secret")
+
+    def test_setup_sh_makes_a_secret_of_the_same_length_and_shape(self):
+        """setup.sh (Docker) and deploy.sh (Railway) each keep their own new_owner_secret; an OWNER_SECRET is
+        as strong from either (review R8: deploy.sh made 30 characters, setup.sh 40)."""
+        setup = shell_function(read(os.path.join(ROOT, "scripts", "setup.sh")), "new_owner_secret")
+        for text in (self.function, setup):
+            self.assertEqual(re.findall(r'raw="\$\{raw:0:(\d+)\}"', text), ["40"])
+            self.assertEqual(re.findall(r"\$\{#raw\} -eq (\d+)", text), ["40"])
+            self.assertEqual(len(re.findall(r'"\$\{raw:\d+:5\}"', text)), 8)
+            self.assertEqual(text.count("%s"), 8)
+            self.assertIn("-ge 12", text)
+        result = run_bash("set -euo pipefail\nALPHABET='%s'\n%snew_owner_secret\n" % (ALPHABET, setup))
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        self.assertTrue(SECRET_SHAPE.fullmatch(result.stdout.rstrip("\n")), "setup.sh: not 8 groups of 5")
 
     def test_keeps_only_the_alphabet_in_order(self):
         noise = "0O1lIioL \n" + "".join(chr(c) for c in range(33, 127) if chr(c) not in ALPHABET)
         result, calls = self.run_function(noise + ALPHABET * 3)
         self.assertEqual((result.returncode, calls), (0, 1))
-        self.assertEqual(result.stdout, "23456-789ab-cdefg-hjkmn-pqrst-uvwxy\n")
+        self.assertEqual(result.stdout, "23456-789ab-cdefg-hjkmn-pqrst-uvwxy-z2345-6789a\n")
 
     def test_twelve_different_characters_are_enough(self):
         result, calls = self.run_function(ALPHABET[:12] * 400)
@@ -605,7 +619,7 @@ class NewOwnerSecret(unittest.TestCase):
         self.assertEqual(len(set(result.stdout.strip().replace("-", ""))), 12)
 
     def test_retries_five_times_then_fails(self):
-        for name, output in (("eleven different characters", ALPHABET[:11] * 400), ("too short", ALPHABET[:29]),
+        for name, output in (("eleven different characters", ALPHABET[:11] * 400), ("too short", (ALPHABET * 2)[:39]),
                              ("nothing", "")):
             with self.subTest(name):
                 result, calls = self.run_function(output)
