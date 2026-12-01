@@ -22,28 +22,7 @@ import plan_tools as pt
 from test_plan_bike import GOLDEN as BIKE
 from test_plan_swim import GOLDEN as SWIM
 
-try:
-    from hypothesis import HealthCheck, given, settings
-    from hypothesis import strategies as st
-    HAVE_HYPOTHESIS = True
-except ImportError:  # the property class is skipped; the shim only lets the module load
-    HAVE_HYPOTHESIS = False
-
-    class _Absent:
-        def __getattr__(self, name):
-            return self
-
-        def __call__(self, *args, **kwargs):
-            return self
-
-    st = HealthCheck = _Absent()
-
-    def given(*args, **kwargs):
-        def keep(fn):
-            return fn
-        return keep
-
-    settings = given
+from test_hyp_support import given, HAVE_HYPOTHESIS, HealthCheck, settings, st
 
 D = dt.date
 O = pe.Override
