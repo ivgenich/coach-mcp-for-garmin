@@ -1511,7 +1511,7 @@ def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[
     try:
         mine = store.account_fp(profile)
     except ps.StoreError as exc:
-        log.warning("plans: the account could not be checked (%s)", type(exc).__name__)
+        log.warning("plans: the account could not be checked (%s)", exc.label())
         return _store_error_text(store)
     except ValueError:
         return TEXT_NO_ACCOUNT

@@ -3,7 +3,7 @@
 PlanStore is the interface; MemoryPlanStore backs the unit tests and the evals, PgPlanStore(dsn) is the real
 one (psycopg 3, imported only when it is created). Like history_store: one short connection per call, or the
 caller's `conn`; every psycopg error becomes StoreError with a fixed text, raised `from None`, so no row value
-ever reaches an app log. Every value is checked in Python before any SQL runs (Postgres writes a failing
+ever reaches an app log (the error keeps, and one log line says, only the SQLSTATE and the driver's class name). Every value is checked in Python before any SQL runs (Postgres writes a failing
 row's values to its own server log), and the statuses and enums are checked here, not by CHECK constraints.
 
 Stage 1 stores previews: a plan (draft) and its versions (rules version, inputs, the engine's answer and its
@@ -75,7 +75,34 @@ TOKEN_DAYS = 7
 
 
 class StoreError(RuntimeError):
-    """A database failure, with a fixed text (never the SQL, the values or the URL)."""
+    """A database failure, with a fixed text (never the SQL, the values or the URL). `sqlstate` and `cause`
+    keep the safe part of the driver's error, the five-character SQLSTATE and the exception class name
+    (jobqueue.db_cause), so a log can tell a timeout from a missing table; both are None when the failure did
+    not come from the driver."""
+
+    def __init__(self, text: str, cause: Optional[BaseException] = None) -> None:
+        super().__init__(text)
+        if cause is None:
+            self.sqlstate: Optional[str] = None
+            self.cause: Optional[str] = None
+        else:
+            import jobqueue
+
+            self.sqlstate, self.cause = jobqueue.db_cause(cause)
+
+    def label(self) -> str:
+        """For a log line: "StoreError 57014 QueryCanceled", or the class name alone without a cause."""
+        import jobqueue
+
+        return " ".join(x for x in (type(self).__name__, jobqueue.db_cause_label(self.sqlstate, self.cause)) if x)
+
+
+def _db_error(text: str, exc: BaseException) -> StoreError:
+    """The StoreError for a driver error: the fixed `text` for the caller, and one log line with the SQLSTATE
+    and the class name (no message, no SQL, no values). Raise it `from None`."""
+    error = StoreError(text, exc)
+    LOG.warning("%s (%s)", text, error.label())
+    return error
 
 
 class NotReady(StoreError):
@@ -1052,13 +1079,13 @@ class PgPlanStore:
         try:
             conn = self._psycopg.connect(self._dsn, connect_timeout=self._timeout,
                                          options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS))
-        except self._psycopg.Error:
-            raise StoreError("plans: cannot connect to the database") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("plans: cannot connect to the database", exc) from None
         try:
             with conn:
                 yield conn
-        except self._psycopg.Error:
-            raise StoreError("plans: database error") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("plans: database error", exc) from None
         finally:
             conn.close()
 
@@ -1075,8 +1102,8 @@ class PgPlanStore:
             with conn.cursor() as cur:
                 cur.execute(sql, params)
                 return cur.fetchall() if cur.description else []
-        except self._psycopg.Error:
-            raise StoreError("plans: database error") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("plans: database error", exc) from None
 
     def ready(self) -> bool:
         with self.transaction() as c:

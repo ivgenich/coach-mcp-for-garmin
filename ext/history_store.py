@@ -80,7 +80,34 @@ ACCOUNT_OK, ACCOUNT_NEW, ACCOUNT_MISMATCH = "ok", "new", "mismatch"
 
 
 class StoreError(RuntimeError):
-    """A database failure, with a fixed text (never the SQL, the values or the URL)."""
+    """A database failure, with a fixed text (never the SQL, the values or the URL). `sqlstate` and `cause`
+    keep the safe part of the driver's error, the five-character SQLSTATE and the exception class name
+    (jobqueue.db_cause), so a log can tell a timeout from a missing table; both are None when the failure did
+    not come from the driver."""
+
+    def __init__(self, text: str, cause: Optional[BaseException] = None) -> None:
+        super().__init__(text)
+        if cause is None:
+            self.sqlstate: Optional[str] = None
+            self.cause: Optional[str] = None
+        else:
+            import jobqueue
+
+            self.sqlstate, self.cause = jobqueue.db_cause(cause)
+
+    def label(self) -> str:
+        """For a log line: "StoreError 57014 QueryCanceled", or the class name alone without a cause."""
+        import jobqueue
+
+        return " ".join(x for x in (type(self).__name__, jobqueue.db_cause_label(self.sqlstate, self.cause)) if x)
+
+
+def _db_error(text: str, exc: BaseException) -> StoreError:
+    """The StoreError for a driver error: the fixed `text` for the caller, and one log line with the SQLSTATE
+    and the class name (no message, no SQL, no values). Raise it `from None`."""
+    error = StoreError(text, exc)
+    LOG.warning("%s (%s)", text, error.label())
+    return error
 
 
 class HistoryStore(Protocol):
@@ -391,8 +418,8 @@ class PgHistoryStore:
         try:
             return self._psycopg.connect(self._dsn, autocommit=autocommit, connect_timeout=self._timeout,
                                          options=jobqueue.pg_options(statement_timeout_ms))
-        except self._psycopg.Error:
-            raise StoreError("history: cannot connect to the database") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("history: cannot connect to the database", exc) from None
 
     @contextlib.contextmanager
     def transaction(self) -> Iterator[Any]:
@@ -400,8 +427,8 @@ class PgHistoryStore:
         try:
             with conn:
                 yield conn
-        except self._psycopg.Error:
-            raise StoreError("history: database error") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("history: database error", exc) from None
         finally:
             conn.close()
 
@@ -419,8 +446,8 @@ class PgHistoryStore:
             with conn.cursor() as cur:
                 cur.execute(sql, params)
                 return cur.fetchall() if cur.description else []
-        except self._psycopg.Error:
-            raise StoreError("history: database error") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("history: database error", exc) from None
 
     # -- schema
 

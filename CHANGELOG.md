@@ -38,6 +38,9 @@ are as in v2; only the pain cap is new.
 - An accepted ride change (`plan_review_week` with `accept`) on a triathlon or multisport plan now updates the
   week's `sports.bike.planned` and `long`. Before, they kept the old minutes and the week gained stray
   `planned_min` and `long_min` keys (the bike-only shape). Bike-only and swim plans were right already.
+- A database error's log line now says which error it was: the five-character SQLSTATE and the driver's
+  error class, for example `plans: database error (StoreError 57014 QueryCanceled)`. Before, every failure
+  logged only `StoreError`. The message, the SQL and the values still never reach a log or a tool answer.
 
 ## [1.2.0] - 2026-11-30
 
