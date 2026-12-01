@@ -10,6 +10,7 @@ import unittest
 import plan_engine as pe
 import plan_multi as pm
 import test_plan_multi as tm
+import test_plan_shape as shape
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -75,6 +76,50 @@ class LongRideStepsFromBeforeTheBRace(unittest.TestCase):
         self.assertGreaterEqual(after[0], before[-1])
         self.assertLessEqual(after[0], before[-1] + 20)   # one 20-minute step at most
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+
+HARD_QUALITY = {"run": ("threshold", "intervals", "mp"), "bike": ("sweetspot", "threshold", "intervals"),
+                "swim": ("threshold", "intervals")}
+
+
+def quality_only_in_deloads(plan, sport):
+    """The deload weeks that hold a hard quality session of `sport` while none of the normal weeks since the
+    deload before them does (C6), as week numbers."""
+    out, block = [], []
+    for w in weeks_of(plan):
+        n = sum(1 for s in w["sessions"] if (s.get("sport") or "run") == sport and s["role"] in HARD_QUALITY[sport])
+        if w["kind"] == "normal":
+            block.append(n)
+        elif w["kind"] == "deload":
+            if block and not any(block) and n:
+                out.append(w["week"])
+            block = []
+    return out
+
+
+class DeloadHoldsNoQualityItsBlockHadNone(unittest.TestCase):
+    """C6: a 10K with swims swam its only threshold swims in its deloads: the build weeks' two quality runs and
+    two long sessions left the swim no hard day, and the deload, with one quality run fewer, had one."""
+
+    def test_a_10k_with_swims_has_no_quality_swim_in_a_deload_alone(self):
+        plan = shape.ten_k_with_swims(shape.SWIM_M)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(quality_only_in_deloads(plan, "swim"), [])
+        said = [x for x in warnings_of(plan, "quality_reduced") if "deload week(s) plan no swim quality" in x["detail"]]
+        self.assertEqual(len(said), 1, plan["warnings"])
+        deloads = {w["start"] for w in weeks_of(plan, "deload")}
+        self.assertTrue(set(said[0]["dates"]) <= deloads and said[0]["dates"])
+        # the run, the race's own sport, keeps its deload threshold run: its normal weeks have quality runs (the
+        # first deload's too, after base weeks of strides: they asked for no hard slot)
+        for w in weeks_of(plan, "deload"):
+            self.assertTrue(any(s["role"] == "threshold" and not s.get("sport") for s in w["sessions"]), w["start"])
+
+    def test_the_goldens_keep_a_deload_quality_session_their_normal_weeks_have(self):
+        for name in ("G13", "G14", "G15", "G16"):
+            plan = tm.build(name, what_if_runs=False)
+            for sport in ("bike", "swim"):   # the run's base weeks of strides ask for no hard slot
+                with self.subTest(plan=name, sport=sport):
+                    self.assertEqual(quality_only_in_deloads(plan, sport), [])
 
 
 if __name__ == "__main__":

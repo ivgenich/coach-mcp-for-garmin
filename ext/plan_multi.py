@@ -2218,6 +2218,13 @@ class MultiLayout:
         # a sport stepped down for another's turn, and turn_to the sports that took it (said in quality_reduced
         # and brick_run_quality)
         self.last_quality: Dict[str, int] = {}
+        # rules v5 (C6): each sport's (hard quality slots its normal weeks asked of the layout, slots they got)
+        # since its last deload; a deload after normal weeks that asked and got none holds none either
+        # (deload_hold: the deloads held so, read by _counts; warning quality_reduced names them)
+        self.block_quality: Dict[str, Tuple[int, int]] = {}
+        self.deload_hold: Dict[str, Set[dt.date]] = {}
+        self._asked: Dict[str, int] = {}   # the counts the last search started from (_counts)
+        self._brick_stood = False   # the last search's brick run stands for the run's quality session
         self.turns: Dict[str, List[str]] = {}
         self.turn_to: Dict[str, Set[str]] = {}
         # the triathlon preset's peak split per sport (build_combined): what a capped ceiling's warning says
@@ -2244,6 +2251,7 @@ class MultiLayout:
                 continue
             brick = self._brick_of(w, phase_index)
             self.searched[w.start] = (brick > 0, prev_hard)   # the counterfactual check re-runs the search
+            self._hold_deload(w)
             try:
                 layout, q = self._search(w, brick > 0, prev_hard)
             except pe.PlanError as e:
@@ -2290,7 +2298,18 @@ class MultiLayout:
         return brick
 
     def _note_turn(self, w: pe.Week, q: Mapping[str, int]) -> None:
-        """last_quality after normal week w laid out with the quality counts q (turn_order)."""
+        """last_quality after normal week w laid out with the quality counts q (turn_order), and each sport's
+        block_quality (C6): a normal week of the sport adds what it asked and got, its deload starts a new block."""
+        for s in self.sports:
+            kind = self.week_of(s, w).kind
+            if kind == "deload":
+                self.block_quality.pop(s, None)
+            elif kind == "normal" and w.start not in self.soft_quality.get(s, ()) \
+                    and w.start not in self.soft_weeks.get(s, ()):
+                asked, got = self.block_quality.get(s, (0, 0))
+                # a brick week's brick run stands for the run quality session it has no room for
+                stood = 1 if s == "run" and self._brick_stood else 0
+                self.block_quality[s] = (asked + int(self._asked.get(s, 0)), got + int(q.get(s, 0)) + stood)
         if w.kind != "normal":
             return
         for s in self.sports:   # a sport's own B week says nothing about its turn
@@ -2309,6 +2328,7 @@ class MultiLayout:
         warning); a week that has no layout now leaves the state as it was. Returns w's last-day hard sessions."""
         books = {k: copy.deepcopy(getattr(self, k)) for k in self._TURN_BOOKS}
         opens, self.opens_after = self.opens_after, self.first_opens
+        self._hold_deload(w)
         try:
             layout, q = self._search(w, brick > 0, prev_hard)
         except pe.PlanError:
@@ -2319,6 +2339,17 @@ class MultiLayout:
                 setattr(self, k, v)
         self._note_turn(w, q)
         return self._last_hard(w, layout)
+
+    def _hold_deload(self, w: pe.Week) -> None:
+        """Rules v5 (C6): book in deload_hold each sport whose own week w is a deload after normal weeks (since
+        its last deload) that asked the layout for a hard quality slot and got none in any of them: the deload
+        holds none either. Before, the deload, with one run quality session fewer, had room for the swim's
+        threshold set the build weeks never had: a 10K with swims swam its only quality swims in its deloads,
+        which then held as many hard and long days as a build week."""
+        for s in self.sports:
+            asked, got = self.block_quality.get(s, (0, 0))
+            if self.week_of(s, w).kind == "deload" and asked > 0 and got == 0:
+                self.deload_hold.setdefault(s, set()).add(w.start)
 
     def _last_hard(self, w: pe.Week, layout: plan_tri.WeekLayout) -> Tuple[plan_tri.FixedSession, ...]:
         """The hard sessions of the layout's Saturday and Sunday, the next week's days -2 and -1 (D5 reads Sunday,
@@ -2371,6 +2402,8 @@ class MultiLayout:
                 n = min(n, self.quality_cap[s][w.start])
             if w.start in self.hard_counts.get(s, {}):
                 n = min(n, self.hard_counts[s][w.start])
+            if w.start in self.deload_hold.get(s, ()):   # C6: no quality the normal weeks before it had none of
+                n = 0
             q[s] = min(n, int(plan_tri.RULES["triathlon"]["layout"]["max_quality_per_sport"]))
         cal_hard = self.calendar_takes(w)[0]   # D-cal: a hard calendar session is one of the sport's quality sessions
         return {s: max(0, n - cal_hard.get(s, 0)) for s, n in q.items()}
@@ -2491,6 +2524,7 @@ class MultiLayout:
         i = self.inputs
         defaulted = _defaulted(i)
         base = self._counts(w, brick)
+        self._asked, self._brick_stood = dict(base), False
         tri = i.sport == "tri"
         plain = [s for s in MULTI_RULES["ladder"] if tri or s != i.sport]
         order = self.turn_order(plain, w) + ([] if tri else [i.sport])
@@ -2598,6 +2632,7 @@ class MultiLayout:
                         self.turn_to.setdefault(sport, set()).update(took)
                     if n and sport == "run" and brick_run and not partial and res.layout.brick_day is not None:
                         self.brick_weeks.append(w.start.isoformat())   # said in the answer (brick_run_quality)
+                        self._brick_stood = True
                     elif n and not partial and not blocked and w.start in self.technique_weeks.get(sport, ()):
                         pass   # V1-3: the technique swim needs no slot and is placed anyway: nothing fewer
                     elif n:
@@ -3972,6 +4007,13 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             + (_given_rides_text(layout, days) if sport != "bike" else "")
             + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
                f"be a technique swim), so the swim yields first" if small else ""))})
+    for sport, held_at in sorted(layout.deload_hold.items()):
+        days = sorted(d.isoformat() for d in held_at if d in layout.layouts)
+        if days:
+            warnings.append({"id": "quality_reduced", "dates": days, "detail": (
+                f"{len(days)} deload week(s) plan no {sport} quality session: no week layout fit one in the normal "
+                f"weeks before them (one hard session a day and the hard-day spacing), and a deload holds no "
+                f"quality session those weeks had none of")})
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
     if bricks:
         warnings.append({"id": "brick_run_quality", "dates": bricks, "detail": (

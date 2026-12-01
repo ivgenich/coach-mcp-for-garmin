@@ -147,6 +147,16 @@ G9-G16 is said with each item.
   step, so the long rides after the race rebuilt from it 20 minutes a week, under the long rides before it,
   and no warning said why. G16: 175 min, the hold's 120 min, the first one after the race 125 min, then 180,
   185 and 185 min (before: 140, 160 and 180); the easy rides of those weeks give the minutes.
+- **A deload holds no quality session its normal weeks had none of (C6).** In a plan of several sports, a
+  sport's deload after normal weeks (since its last deload) that each asked the week layout for a hard quality
+  slot and got none plans no quality session of that sport either (`MultiLayout.deload_hold`); a run's base
+  weeks of strides ask for none, and a brick week's brick run counts as the run's. `quality_reduced` names those
+  deloads: "2 deload week(s) plan no swim quality session: no week layout fit one in the normal weeks before
+  them (one hard session a day and the hard-day spacing), and a deload holds no quality session those weeks had
+  none of". Before, a 10K with swims, whose build weeks hold two quality runs and two long sessions, swam its
+  only threshold swims in its deloads (one quality run fewer left the swim a hard day), so a deload held as
+  many hard and long days as a build week. G15: no session changes; six deloads that already had no run or swim
+  quality session say it this way.
 
 ## Plan rules v4
 

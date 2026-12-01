@@ -291,18 +291,16 @@
    {
     "dates": [
      "2028-01-10",
-     "2028-01-17",
      "2028-01-24",
      "2028-01-31",
      "2028-02-07",
-     "2028-02-14",
      "2028-03-13",
      "2028-04-10",
      "2028-05-08",
      "2028-06-05",
      "2028-06-26"
     ],
-    "detail": "11 week(s) plan one run quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "detail": "9 week(s) plan one run quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
     "id": "quality_reduced"
    },
    {
@@ -310,24 +308,38 @@
      "2028-02-21",
      "2028-02-28",
      "2028-03-06",
-     "2028-03-13",
      "2028-03-20",
      "2028-03-27",
      "2028-04-03",
-     "2028-04-10",
      "2028-04-17",
      "2028-04-24",
      "2028-05-01",
-     "2028-05-08",
      "2028-05-15",
      "2028-05-22",
      "2028-05-29",
-     "2028-06-05",
      "2028-06-12",
      "2028-06-19",
      "2028-06-26"
     ],
-    "detail": "19 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "detail": "15 week(s) plan one swim quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "id": "quality_reduced"
+   },
+   {
+    "dates": [
+     "2028-01-17",
+     "2028-02-14"
+    ],
+    "detail": "2 deload week(s) plan no run quality session: no week layout fit one in the normal weeks before them (one hard session a day and the hard-day spacing), and a deload holds no quality session those weeks had none of",
+    "id": "quality_reduced"
+   },
+   {
+    "dates": [
+     "2028-03-13",
+     "2028-04-10",
+     "2028-05-08",
+     "2028-06-05"
+    ],
+    "detail": "4 deload week(s) plan no swim quality session: no week layout fit one in the normal weeks before them (one hard session a day and the hard-day spacing), and a deload holds no quality session those weeks had none of",
     "id": "quality_reduced"
    },
    {

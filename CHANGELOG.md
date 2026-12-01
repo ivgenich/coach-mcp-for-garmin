@@ -41,6 +41,8 @@ are as in v2; only the pain cap is new.
   `long_share` "or your longest recent run".
 - The long rides after a B race step from the long ride before the race's hold, not from the held one (a
   70.3 with an olympic B race rebuilt them 20 minutes a week with no warning).
+- A plan of several sports: a deload plans no quality session of a sport whose normal weeks before it had
+  room for none (a 10K with swims swam its only threshold swims in its deloads); `quality_reduced` names them.
 
 ## [1.2.0] - 2026-11-30
 
