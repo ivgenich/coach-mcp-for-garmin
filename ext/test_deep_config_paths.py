@@ -56,9 +56,11 @@ class PathGuardFuzz(unittest.TestCase):
         "personalrecord-service/personalrecord/prs/\u0430dmin",   # Cyrillic a: a letter, cannot change structure
         "activity-service/activity/123/",                         # a trailing slash
         "activity-service/activity/.hidden",                      # a dot that is not a segment
-        "biometric-service/biometric/latestLactateThreshold?sport=RUNNING",
-        "wellness-service/wellness/dailyEvents?calendarDate=2026-11-01",
-        "gear-service/gear/filterGear?userProfilePk=1&start=0&limit=10",
+        # garminconnect 0.3.10 and later percent-encode the display name: an escape counts as its character.
+        "usersummary-service/usersummary/daily/My%20Name",
+        "personalrecord-service/personalrecord/prs/%C3%8Dvar",
+        "personalrecord-service/personalrecord/prs/E%CC%81va",
+        "usersummary-service/usersummary/daily/a%40b%2Ec",
         "Activity-Service/Activity/1",                            # case is Garmin's business, not structure
         "a" * 20000,                                              # very long, still plain
     )
@@ -67,6 +69,12 @@ class PathGuardFuzz(unittest.TestCase):
         "workout-service/fbt-adaptive/x-/../../../userprofile-service/userprofile",
         "a/..b", "a/b..", "a/...",                     # ".." anywhere is refused, segment or not
         "a/%2e%2e/b", "a/%2E%2E/b", "a%2Fb", "a%2fb", "a/%252e%252e", "%", "a/%00",
+        "a/%2e/b", "a%23b", "a%3Fb", "a%5Cb", "a%0Ab", "a%25", "a%ff", "a%c3", "a%zz", "a%2", "a%E2%80%8Bb",
+        "a%EF%BC%8E%EF%BC%8E/b", "a%20/../b",
+        # A query in the path, the ones garminconnect 0.3.2 wrote itself included (0.3.10+ pass params=).
+        "biometric-service/biometric/latestLactateThreshold?sport=RUNNING",
+        "wellness-service/wellness/dailyEvents?calendarDate=2026-11-01",
+        "gear-service/gear/filterGear?userProfilePk=1&start=0&limit=10", "a?", "?",
         "a//b", "//a", "a/b//", "///",
         "a#frag", "a/#", "#",
         "a\\b", "a\\..\\b",

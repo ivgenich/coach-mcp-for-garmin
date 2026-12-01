@@ -479,9 +479,8 @@ class RealServerCase(UpstreamCase):
         def refuse(*args, **kwargs):
             raise AssertionError("a test tried to reach the network")
 
-        for patcher in (mock.patch.object(GarminClient, "_fresh_api_session", lambda client: Session()),
-                        mock.patch.object(GarminClient, "_refresh_session", lambda client: None),
-                        mock.patch.object(socket.socket, "connect", refuse),
+        fake_garmin_session(self, GarminClient, Session)
+        for patcher in (mock.patch.object(socket.socket, "connect", refuse),
                         mock.patch.object(socket.socket, "connect_ex", refuse),
                         mock.patch.object(socket, "getaddrinfo", refuse)):
             patcher.start()
@@ -647,9 +646,65 @@ def keep_tracing_hooks(test):
         if holder is None:
             saved.append((module, "threading", getattr(module, "threading", None)))
         elif getattr(module, holder, None) is not None:
-            cls = getattr(module, holder)
-            saved.append((cls, "_run_request", cls.__dict__.get("_run_request")))
+            keep_own_attr(test, getattr(module, holder), "_run_request")
     test.addCleanup(lambda: [setattr(obj, attr, value) for obj, attr, value in saved if value is not None])
+
+
+def keep_own_attr(test, cls, name):
+    """Put `cls`'s own attribute `name` back when the test ends: its value, or its absence. garminconnect 0.3.19
+    and later define Client's request methods on mixins, so Client's own dict has none until a hook is set on
+    Client (which then shadows the mixin's): removing it again is what restores the library."""
+    missing = object()
+    saved = vars(cls).get(name, missing)
+
+    def restore():
+        if saved is not missing:
+            setattr(cls, name, saved)
+        elif name in vars(cls):
+            delattr(cls, name)
+
+    test.addCleanup(restore)
+
+
+def without_wrappers(test, cls, name):
+    """Take this repo's wrappers off `cls`.`name` until the test ends, when whatever was there comes back: the
+    library's own method is what the test starts from, whatever an earlier test left installed (the hooks are
+    set on the class, for the whole process). Works on either layout: garminconnect 0.3.2 defines Client's
+    methods on Client, 0.3.19 and later on mixins Client inherits them from."""
+    keep_own_attr(test, cls, name)
+    if name not in vars(cls):
+        return
+    original = vars(cls)[name]
+    while getattr(original, "__wrapped__", None) is not None:
+        original = original.__wrapped__
+    if any(vars(base).get(name) is original for base in cls.__mro__[1:]):
+        delattr(cls, name)
+    else:
+        setattr(cls, name, original)
+
+
+def without_request_hooks(test, cls):
+    """without_wrappers() for Client._run_request (the path guard, tracing)."""
+    without_wrappers(test, cls, "_run_request")
+
+
+def fake_garmin_session(test, cls, new_session):
+    """Every `cls` (garminconnect's Client) the test builds sends its API requests through new_session()'s
+    object instead of the network, and never refreshes its token. garminconnect 0.3.2 makes a session for
+    each call (Client._fresh_api_session); 0.3.3 and later keep one per client (client._api_session)."""
+    init = cls.__init__
+
+    def __init__(client, *args, **kwargs):
+        init(client, *args, **kwargs)
+        client._api_session = new_session()
+
+    patchers = [mock.patch.object(cls, "__init__", __init__),
+                mock.patch.object(cls, "_refresh_session", lambda client: None)]
+    if hasattr(cls, "_fresh_api_session"):
+        patchers.append(mock.patch.object(cls, "_fresh_api_session", lambda client: new_session()))
+    for patcher in patchers:
+        patcher.start()
+        test.addCleanup(patcher.stop)
 
 
 def fake_modules(test, **modules):

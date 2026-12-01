@@ -16,6 +16,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 import types
 import unittest
 from unittest import mock
@@ -508,6 +509,60 @@ class RefreshAppToken(unittest.TestCase):
         self.assertEqual(self.calls, [True])
         self.assertEqual(done, [[]])
         self.assertFalse(self.launch._GUARD.refresh_lock.locked())
+
+    def test_the_librarys_token_lock_is_taken_before_the_refresh_lock(self):
+        """garminconnect 0.3.10 and later refresh inside Client._token_lock: a tool call holds it and then
+        waits for the guard's refresh lock (the wrapped _refresh_session). The publisher's hook must take the
+        two in the same order. Taken the other way round (refresh lock first, as before 1.2.2), this test's
+        two threads each hold one lock and wait for the other for ever."""
+        inner = self.Client._refresh_session
+
+        def refresh_under_the_token_lock(client):   # as the library's own _refresh_session does
+            with client._token_lock:
+                return inner(client)
+
+        self.Client._refresh_session = refresh_under_the_token_lock
+        self.wrap_like_install_refresh_lock()
+        client = self.Client()
+        client._token_lock = threading.RLock()
+        refresh_lock = self.launch._GUARD.refresh_lock
+        holding = threading.Event()
+        order = []
+
+        def tool_call():
+            """As garminconnect's _run_request: `with self._token_lock: self._refresh_session()`."""
+            with client._token_lock:
+                holding.set()
+                deadline = time.monotonic() + 0.5
+                while not refresh_lock.locked() and time.monotonic() < deadline:
+                    time.sleep(0.005)       # give the hook time to take a lock in the wrong order
+                order.append(("tool", refresh_lock.locked()))
+                client._refresh_session()
+
+        def hook():
+            holding.wait(5)
+            self.run_hook(client)
+            order.append(("hook", None))
+
+        threads = [threading.Thread(target=tool_call, daemon=True), threading.Thread(target=hook, daemon=True)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual([t.is_alive() for t in threads], [False, False], "the two refresh paths deadlocked")
+        # The hook never held the refresh lock while the tool call held the token lock.
+        self.assertEqual(order, [("tool", False), ("hook", None)])
+        self.assertEqual(self.calls, [True, True])      # both refreshed, each under the refresh lock
+        self.assertFalse(refresh_lock.locked())
+        self.assertFalse(client._token_lock._is_owned())
+
+    def test_a_client_without_a_token_lock_refreshes_as_before(self):
+        """garminconnect 0.3.2 has no Client._token_lock."""
+        self.wrap_like_install_refresh_lock()
+        client = self.Client()
+        self.assertFalse(hasattr(client, "_token_lock"))
+        self.run_hook(client)
+        self.assertEqual(self.calls, [True])
 
     def test_a_fresh_token_is_left_alone(self):
         client = self.Client()

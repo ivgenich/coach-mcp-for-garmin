@@ -19,8 +19,9 @@ import garmin_paths  # noqa: E402
 import mcp2_compat  # noqa: E402
 import tool_errors  # noqa: E402
 
-from test_launch_support import (call_tools, captured_records, ERAS, fake_secret, HAVE_UPSTREAM, keep_tracing_hooks,
-    LINE_RE, load_launch, quiet, RealServerCase, Stubs, tool_error_records, UpstreamCase)
+from test_launch_support import (call_tools, captured_records, ERAS, fake_garmin_session, fake_secret, HAVE_UPSTREAM,
+    keep_own_attr, keep_tracing_hooks, LINE_RE, load_launch, quiet, RealServerCase, Stubs, tool_error_records,
+    UpstreamCase, without_request_hooks)
 
 # The property-based tests (PathGuardProperties) need Hypothesis; the full CI leg installs it.
 HAVE_HYPOTHESIS = importlib.util.find_spec("hypothesis") is not None
@@ -83,16 +84,26 @@ BAD_DATES = ("20261101/x", "20261101?x", "20261101#x", "2026-W01-1", "20260101",
              "٢٠٢٦-11-01", 20261101)
 BAD_PATHS = (TRAVERSAL_ID, "workout-service/fbt-adaptive/x-%2f..", "a/%2e%2e/b", "workout-service/x-?a=1",
              "workout-service/x-#f", "workout-service/123\n", "a//b", "a\\b", "a/./b", "./a", "a/.", "a\tb",
-             "a/\u00a0b", "a/\uff0e\uff0e/b", "a/\uff0fb", "a/\u2024\u2024/b", "a/\x7f", "", "metrics-service/metrics/maxmet/daily/20261101?x/2026-11-10")
+             "a/\u00a0b", "a/\uff0e\uff0e/b", "a/\uff0fb", "a/\u2024\u2024/b", "a/\x7f", "", "metrics-service/metrics/maxmet/daily/20261101?x/2026-11-10",
+             # A query in the path: garminconnect 0.3.2 wrote these itself; 0.3.10 and later pass params=.
+             "/biometric-service/stats/lactateThresholdSpeed/range/2026-01-01/2026-02-01"
+             "?sport=RUNNING&aggregation=daily&aggregationStrategy=LATEST",
+             "/wellness-service/wellness/dailyEvents?calendarDate=2026-11-01", "a/b?start=0&limit=20", "a/b?",
+             # A percent-escape is read as the character it stands for, and an escaped slash is never allowed.
+             "a%2Fb", "a%2fb", "a/%2E%2E/b", "a/%2e/b", "%2e%2e", "a%3Fb=1", "a%23b", "a%5Cb", "a%0Ab", "a%09b",
+             "a%00b", "a%7Fb", "a%25b", "a%252e%252e", "a%", "a%zz", "a%2", "a%FFb", "a%C3b", "a%C2%A0b",
+             "a%EF%BC%8Fb", "a%2F%2Fb", "a/%20/../b")
 GOOD_PATHS = ("/course-service/course/1", "workout-service/workout/123",
               f"workout-service/fbt-adaptive/{CANONICAL_UUID}",
-              "/biometric-service/stats/lactateThresholdSpeed/range/2026-01-01/2026-02-01"
-              "?sport=RUNNING&aggregation=daily&aggregationStrategy=LATEST",
-              "/wellness-service/wellness/dailyEvents?calendarDate=2026-11-01",
+              "/biometric-service/stats/lactateThresholdSpeed/range/2026-01-01/2026-02-01",
               # garminconnect puts the owner's display name in some paths: a space or a letter such as "Í"
               # must pass (requests percent-encodes them; neither changes the path's structure).
               "/usersummary-service/usersummary/daily/My Name", "/personalrecord-service/personalrecord/prs/Ívar",
-              "/personalrecord-service/personalrecord/prs/E\u0301va")
+              "/personalrecord-service/personalrecord/prs/E\u0301va",
+              # garminconnect 0.3.10 and later percent-encode the display name themselves.
+              "/usersummary-service/usersummary/daily/My%20Name", "/personalrecord-service/personalrecord/prs/%C3%8Dvar",
+              "/personalrecord-service/personalrecord/prs/E%CC%81va", "/usersummary-service/usersummary/daily/a%40b.c",
+              "/usersummary-service/usersummary/daily/first%2Elast")
 
 
 class RefusedPath:
@@ -125,12 +136,29 @@ class PathRules(RefusedPath, unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(self.launch.garmin_path_ok(path))
 
-    def test_only_garminconnects_own_query_names_may_follow_a_question_mark(self):
-        self.assertFalse(self.launch.garmin_path_ok("a/b?a=1"))
-        self.assertFalse(self.launch.garmin_path_ok("a/b?sport=RUNNING&x=1"))
-        self.assertFalse(self.launch.garmin_path_ok("a/b?sport="))
-        self.assertFalse(self.launch.garmin_path_ok("a/b?sport=a/b"))
-        self.assertTrue(self.launch.garmin_path_ok("a/b?start=0&limit=20"))
+    def test_a_query_in_the_path_is_refused(self):
+        """garminconnect 0.3.2 wrote a few queries into its paths and the guard let those names through;
+        0.3.10 and later pass every query as params= (and refuse a "?" in a path themselves)."""
+        for path in ("a/b?a=1", "a/b?sport=RUNNING", "a/b?start=0&limit=20", "a/b?", "?", "a%3Fb"):
+            with self.subTest(path=path):
+                self.assertFalse(self.launch.garmin_path_ok(path))
+
+    def test_an_escape_is_read_as_its_character(self):
+        ok = self.launch.garmin_path_ok
+        for raw, escaped in (("a/My Name", "a/My%20Name"), ("a/\u00cdvar", "a/%C3%8Dvar"), ("a/x@y", "a/x%40y"),
+                             ("a/b.c", "a/b%2Ec"), ("a/b", "a/%62")):
+            with self.subTest(escaped=escaped):
+                self.assertTrue(ok(raw))
+                self.assertTrue(ok(escaped))
+        for raw, escaped in (("a/../b", "a/%2e%2e/b"), ("a#b", "a%23b"), ("a\\b", "a%5cb"), ("a\nb", "a%0ab"),
+                             ("a/\uff0fb", "a/%EF%BC%8Fb"), ("a/./b", "a/%2E/b")):
+            with self.subTest(escaped=escaped):
+                self.assertFalse(ok(raw))
+                self.assertFalse(ok(escaped))
+        # Never decoded twice, never a hidden slash, never bytes that are not UTF-8.
+        for path in ("a%252e%252e%252fb", "a%2fb", "a%2Fb", "a%ff", "a%", "a%4", "a%g1"):
+            with self.subTest(path=path):
+                self.assertFalse(ok(path))
 
     def test_the_refusal_is_bad_input_raised_wrapped_or_answered(self):
         refused = self.launch.GarminPathRefused()
@@ -205,9 +233,9 @@ def fake_garmin(test):
         raise AssertionError("a test tried to reach the network")
 
     keep_tracing_hooks(test)  # restores Client._run_request
-    for patcher in (mock.patch.object(GarminClient, "_fresh_api_session", lambda client: Session()),
-                    mock.patch.object(GarminClient, "_refresh_session", lambda client: None),
-                    mock.patch.object(socket.socket, "connect", refuse),
+    keep_own_attr(test, garminconnect.Garmin, "__init__")  # patch() turns the library's retries off
+    fake_garmin_session(test, GarminClient, Session)
+    for patcher in (mock.patch.object(socket.socket, "connect", refuse),
                     mock.patch.object(socket, "getaddrinfo", refuse)):
         patcher.start()
         test.addCleanup(patcher.stop)
@@ -273,14 +301,20 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
     def test_patch_installs_it_in_full_mode_only(self):
         from garminconnect.client import Client as GarminClient
 
-        original = GarminClient.__dict__["_run_request"]
-        while getattr(original, "__wrapped__", None) is not None:
-            original = original.__wrapped__
-        GarminClient._run_request = original
+        import garminconnect
+
+        without_request_hooks(self, GarminClient)
+        keep_own_attr(self, garminconnect.Garmin, "__init__")
+        if getattr(garminconnect.Garmin.__init__, "_coach_no_retries", False):
+            garminconnect.Garmin.__init__ = garminconnect.Garmin.__init__.__wrapped__
         self.launch.patch(garmin_auth="key")
         self.assertFalse(self.launch._path_guard_installed(GarminClient._run_request))
+        self.assertFalse(getattr(garminconnect.Garmin.__init__, "_coach_no_retries", False))
         self.launch.patch()
         self.assertTrue(self.launch._path_guard_installed(GarminClient._run_request))
+        # Full mode also turns garminconnect's own retries off (the call guard decides about another try).
+        self.assertTrue(garminconnect.Garmin.__init__._coach_no_retries)
+        self.assertEqual(garminconnect.Garmin().retry_attempts, 0)
 
     def test_a_moved_hook_fails_the_build_check(self):
         from garminconnect.client import Client as GarminClient
@@ -290,16 +324,18 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
 
         # The installed garminconnect still has the hook (under the guard setUp installed): a bump that drops
         # or renames Client._run_request fails here, loudly, as well as in the build check below.
-        self.assertIn("_run_request", vars(GarminClient))
+        self.assertIn("_run_request", vars(GarminClient))      # the guard, set on Client itself
         self.assertTrue(self.launch._path_guard_installed(GarminClient._run_request))
         self.launch._check_path_guard_hook()
-        hook = GarminClient.__dict__["_run_request"]
+        # Every class that defines it: Client (0.3.2, and the guard on any version) and the mixin (0.3.19+).
+        owners = [(cls, vars(cls)["_run_request"]) for cls in GarminClient.__mro__ if "_run_request" in vars(cls)]
         for renamed in (None, "_send_request"):  # the method gone, or there under another name
             with self.subTest(renamed=renamed):
-                delattr(GarminClient, "_run_request")
+                for cls, _ in owners:
+                    delattr(cls, "_run_request")
                 try:
                     if renamed is not None:
-                        setattr(GarminClient, renamed, hook)
+                        setattr(GarminClient, renamed, owners[0][1])
                     with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
                         self.launch._check_path_guard_hook()
                     with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
@@ -307,13 +343,20 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
                 finally:
                     if renamed is not None:
                         delattr(GarminClient, renamed)
-                    GarminClient._run_request = hook
+                    for cls, hook in owners:
+                        cls._run_request = hook
         with mock.patch.object(GarminClient, "_run_request", _run_request):
             with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
                 self.launch._check_path_guard_hook()
         with mock.patch.object(GarminClient, "connectapi", lambda self, path, **kw: None):
             with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
                 self.launch._check_path_guard_hook()
+        with mock.patch.object(GarminClient, "post", lambda self, _domain, path, **kw: self._api_call("POST", path)), \
+                mock.patch.object(GarminClient, "_api_call", lambda self, method, path, **kw: None, create=True):
+            # A write method that goes through a helper which no longer reaches _run_request.
+            with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
+                self.launch._check_path_guard_hook()
+        self.launch._check_path_guard_hook()
 
     def test_an_upstream_tool_that_builds_a_bad_path_answers_bad_input(self):
         garmin = self.garmin
@@ -417,6 +460,205 @@ class ArgumentChecksThroughTheServer(RealServerCase):
         self.assertEqual(json.dumps(self.uvicorn_config, sort_keys=True, default=repr), self.uvicorn_before)
 
 
+class _FlatClient:
+    """garminconnect 0.3.2's layout: every request method on Client itself; _run_request builds the URL."""
+
+    connectapi_url = "https://connectapi.garmin.com"
+
+    def __init__(self):
+        self.sent = []
+
+    def connectapi(self, path, **kwargs):
+        return self._run_request("GET", path, **kwargs)
+
+    def request(self, method, _domain, path, **kwargs):
+        return self._run_request(method, path, **kwargs)
+
+    def post(self, _domain, path, **kwargs):
+        return self._run_request("POST", path, **kwargs)
+
+    def put(self, _domain, path, **kwargs):
+        return self._run_request("PUT", path, **kwargs)
+
+    def delete(self, _domain, path, **kwargs):
+        return self._run_request("DELETE", path, **kwargs)
+
+    def download(self, path, **kwargs):
+        return self._run_request("GET", path, **kwargs)
+
+    def _run_request(self, method, path, **kwargs):
+        url = f"{self.connectapi_url}/{path.lstrip('/')}"
+        self.sent.append((method, url))
+        return url
+
+
+class _TransportMixin:
+    """garminconnect 0.3.19's layout: the request methods on a mixin, writes through _api_call, the URL built
+    in _resolve_url."""
+
+    connectapi_url = "https://connectapi.garmin.com"
+
+    def connectapi(self, path, **kwargs):
+        return self._run_request("GET", path, **kwargs)
+
+    def request(self, method, _domain, path, **kwargs):
+        return self._run_request(method, path, **kwargs)
+
+    def _api_call(self, method, path, **kwargs):
+        return self._run_request(method, path, **kwargs)
+
+    def post(self, _domain, path, **kwargs):
+        return self._api_call("POST", path, **kwargs)
+
+    def put(self, _domain, path, **kwargs):
+        return self._api_call("PUT", path, **kwargs)
+
+    def delete(self, _domain, path, **kwargs):
+        return self._api_call("DELETE", path, **kwargs)
+
+    def download(self, path, **kwargs):
+        return self._run_request("GET", path, **kwargs)
+
+    def _resolve_url(self, path):
+        return f"{self.connectapi_url}/{path.lstrip('/')}"
+
+    def _run_request(self, method, path, **kwargs):
+        url = self._resolve_url(path)
+        self.sent.append((method, url))
+        return url
+
+
+class _OtherMixin:
+    pass
+
+
+class _MixinClient(_OtherMixin, _TransportMixin):
+    def __init__(self):
+        self.sent = []
+
+
+def _handled(func):
+    """As garminconnect 0.3.3 and later decorate Garmin.connectapi and download (functools.wraps)."""
+    import functools
+
+    @functools.wraps(func)
+    def wrapper(self, *args, **kwargs):
+        return func(self, *args, **kwargs)
+
+    return wrapper
+
+
+class _GarminBase:
+    def __init__(self, client_class):
+        self.client = client_class()
+
+    @_handled
+    def connectapi(self, path, **kwargs):
+        return self.client.connectapi(path, **kwargs)
+
+    @_handled
+    def download(self, path, **kwargs):
+        return self.client.download(path, **kwargs)
+
+
+class _MixedGarmin(_GarminBase):
+    """Garmin assembled from mixins: connectapi and download live on a base class."""
+
+
+class PathGuardHookLayouts(unittest.TestCase):
+    """check_path_guard_hook() and install_path_guard() on stand-ins for both class layouts of garminconnect
+    (no library needed): 0.3.2 defines the request methods on Client, 0.3.19 and later on mixins."""
+
+    LAYOUTS = (("flat", _FlatClient, _TransportMixin), ("mixins", _MixinClient, _TransportMixin))
+
+    def use(self, client_class):
+        import sys
+        import types
+
+        package = types.ModuleType("garminconnect")
+        module = types.ModuleType("garminconnect.client")
+        module.Client = client_class
+        package.client, package.Garmin = module, _MixedGarmin
+        patcher = mock.patch.dict(sys.modules, {"garminconnect": package, "garminconnect.client": module})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        keep_own_attr(self, client_class, "_run_request")
+
+    def test_the_hook_is_found_and_the_guard_set_on_client_on_both_layouts(self):
+        for label, client_class, mixin in self.LAYOUTS:
+            with self.subTest(layout=label):
+                self.use(client_class)
+                defined_on = client_class if label == "flat" else mixin
+                mixin_method = vars(mixin)["_run_request"]
+                original = vars(defined_on)["_run_request"]
+                self.assertIs(garmin_paths.client_attr(client_class, "_run_request"), original)
+                garmin_paths.check_path_guard_hook()
+                garmin_paths.install_path_guard()
+                guarded = vars(client_class)["_run_request"]       # on Client itself
+                self.assertTrue(garmin_paths.path_guard_installed(guarded))
+                self.assertIs(guarded.__wrapped__, original)
+                self.assertIs(vars(mixin)["_run_request"], mixin_method)    # the mixin class is left alone
+                garmin_paths.install_path_guard()
+                self.assertIs(vars(client_class)["_run_request"], guarded)   # once
+                garmin_paths.check_path_guard_hook()               # also with the guard on
+                client = client_class()
+                for call in (lambda p: client.connectapi(p), lambda p: client.download(p),
+                             lambda p: client.request("GET", "connectapi", p),
+                             lambda p: client.post("connectapi", p), lambda p: client.put("connectapi", p),
+                             lambda p: client.delete("connectapi", p)):
+                    with self.assertRaises(garmin_paths.GarminPathRefused):
+                        call("a/../b")
+                with self.assertRaises(garmin_paths.GarminMethodRefused):
+                    client.post("connectapi", "workout-service/workout")
+                self.assertEqual(client.sent, [])
+                client.connectapi("/course-service/course/1")
+                self.assertEqual(client.sent, [("GET", "https://connectapi.garmin.com/course-service/course/1")])
+
+    def test_guard_and_tracing_stack_once_in_either_order(self):
+        launch = load_launch(self, Stubs().modules)
+        for label, client_class, _ in self.LAYOUTS:
+            for order in ("guard first", "tracing first"):
+                with self.subTest(layout=label, order=order):
+                    self.use(client_class)
+                    steps = [launch._install_path_guard, launch._trace_garmin_requests]
+                    if order == "tracing first":
+                        steps.reverse()
+                    for step in steps * 3:
+                        step()
+                    kinds, fn = [], vars(client_class)["_run_request"]
+                    while getattr(fn, "__wrapped__", None) is not None:
+                        kinds.append("guard" if getattr(fn, "_coach_path_guard", False) else
+                                     "trace" if getattr(fn, "_coach_traced", False) else "other")
+                        fn = fn.__wrapped__
+                    self.assertEqual(sorted(kinds), ["guard", "trace"])
+                    launch._check_path_guard_hook()
+                    with self.assertRaises(garmin_paths.GarminPathRefused):
+                        client_class().connectapi("a/../b")
+                    without_request_hooks(self, client_class)
+                    self.assertFalse(garmin_paths.path_guard_installed(client_class._run_request))
+
+    def test_a_layout_that_moved_the_url_or_the_calls_fails_the_check(self):
+        self.use(_MixinClient)
+        garmin_paths.check_path_guard_hook()
+        broken = (
+            ("_resolve_url", lambda self, path: "https://connectapi.garmin.com/" + path),   # no lstrip of the path
+            ("_api_call", lambda self, method, path, **kwargs: self.session.request(method, path)),
+            ("download", lambda self, path, **kwargs: self.session.get(path)),
+            ("_run_request", lambda self, method, url, **kwargs: None),
+        )
+        for name, replacement in broken:
+            with self.subTest(name=name), mock.patch.object(_TransportMixin, name, replacement):
+                with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
+                    garmin_paths.check_path_guard_hook()
+                with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
+                    garmin_paths.install_path_guard()
+        self.assertNotIn("_run_request", vars(_MixinClient))    # a failed check installs nothing
+        with mock.patch.object(_GarminBase, "connectapi", lambda self, path, **kwargs: self.http.get(path)):
+            with self.assertRaisesRegex(RuntimeError, "path guard needs a new hook"):
+                garmin_paths.check_path_guard_hook()
+        garmin_paths.check_path_guard_hook()
+
+
 # Characters that make paths interesting to the guard: separators, dots, the refused parts, whitespace, a
 # letter (Í), a combining accent, and lookalikes of "." and "/".
 PATHISH = list("ab1Z/.-_?=&%#\\: \t\n") + ["\u00cd", "\u0301", "\uff0e", "\uff0f", "\u2024", "\x7f", "\u00a0", "\u200b"]
@@ -454,22 +696,58 @@ class PathGuardProperties(unittest.TestCase):
         st = self.strategies()
         return st.one_of(st.text(alphabet=st.sampled_from(PATHISH), max_size=40), self.plain_routes(), st.text())
 
-    def test_plain_routes_and_garminconnects_own_queries_pass(self):
+    def test_plain_routes_pass_and_a_query_never_does(self):
         st = self.strategies()
         value = st.from_regex(r"[A-Za-z0-9_.:-]{1,64}", fullmatch=True)
-        pair = st.builds(lambda n, v: f"{n}={v}", st.sampled_from(sorted(garmin_paths._PATH_QUERY_NAMES)), value)
-        query = st.one_of(st.just(""), st.lists(pair, min_size=1, max_size=4).map(lambda ps: "?" + "&".join(ps)))
+        name = st.sampled_from(("sport", "aggregation", "aggregationStrategy", "calendarDate", "userProfilePk",
+                                "start", "limit", "x"))
+        pair = st.builds(lambda n, v: f"{n}={v}", name, value)
+        query = st.one_of(st.just(""), st.lists(pair, min_size=0, max_size=4).map(lambda ps: "?" + "&".join(ps)))
 
         def prop(route, query):
-            # A query value may hold ".." or "//"? Not with this alphabet: ".." is refused anywhere in the path.
             path = route + query
-            if ".." in path:
-                self.assertFalse(garmin_paths.garmin_path_ok(path))
+            if query:   # even the names garminconnect 0.3.2 wrote into its own paths
+                self.assertFalse(garmin_paths.garmin_path_ok(path), path)
                 return
             self.assertTrue(garmin_paths.garmin_path_ok(path), path)
             garmin_paths.check_garmin_path(path)
 
         self.check(st.tuples(self.plain_routes(), query), lambda args: prop(*args))
+
+    def test_a_percent_encoded_route_is_judged_as_the_route_it_stands_for(self):
+        """garminconnect 0.3.10 and later quote() the display name before it enters a path: whatever the guard
+        says about a route, it says about the same route with any of its characters percent-encoded (a slash
+        excepted: an escaped slash is always refused)."""
+        import urllib.parse
+
+        st = self.strategies()
+
+        def encode(route, picks):
+            out = []
+            for i, ch in enumerate(route):
+                if ch != "/" and picks[i % len(picks)]:
+                    out.append("".join(f"%{byte:02X}" for byte in ch.encode("utf-8", "surrogatepass")))
+                else:
+                    out.append(ch)
+            return "".join(out)
+
+        def prop(args):
+            route, picks = args
+            if "%" in route:
+                return
+            try:
+                route.encode("utf-8")
+            except UnicodeEncodeError:   # a lone surrogate has no UTF-8 form
+                return
+            encoded = encode(route, picks)
+            self.assertEqual(urllib.parse.unquote(encoded, errors="strict"), route)
+            self.assertEqual(garmin_paths.garmin_path_ok(encoded), garmin_paths.garmin_path_ok(route),
+                             (route, encoded))
+            if "/" in route:
+                hidden = route.replace("/", "%2F", 1)
+                self.assertFalse(garmin_paths.garmin_path_ok(hidden), hidden)
+
+        self.check(st.tuples(self.pathish(), st.lists(st.booleans(), min_size=1, max_size=7)), prop, examples=600)
 
     def test_a_refused_part_anywhere_refuses_the_path(self):
         st = self.strategies()
@@ -511,8 +789,9 @@ class PathGuardProperties(unittest.TestCase):
 
     def test_an_accepted_path_keeps_the_url_garminconnect_builds(self):
         """The property the guard exists for: whatever path passes, the URL garminconnect builds from it
-        (f"{connectapi}/{path.lstrip('/')}") keeps Garmin's host, has no fragment and no dot segment, and
-        after requests prepares it (percent-encoding, urllib3's dot-segment removal) names the same route."""
+        (f"{connectapi}/{path.lstrip('/')}") keeps Garmin's host, has no query, no fragment and no dot segment,
+        and after requests prepares it (percent-encoding, urllib3's dot-segment removal) names the same route,
+        also when some of its characters arrive percent-encoded."""
         import urllib.parse
 
         try:
@@ -527,18 +806,27 @@ class PathGuardProperties(unittest.TestCase):
                 return
             url = f"https://{GARMIN_HOST}/{path.lstrip('/')}"
             parts = urllib.parse.urlsplit(url)
-            self.assertEqual((parts.scheme, parts.netloc, parts.fragment), ("https", GARMIN_HOST, ""), repr(path))
-            route = path.partition("?")[0].lstrip("/")
-            self.assertEqual(parts.path, "/" + route, repr(path))
+            self.assertEqual((parts.scheme, parts.netloc, parts.fragment, parts.query),
+                             ("https", GARMIN_HOST, "", ""), repr(path))
+            self.assertEqual(parts.path, "/" + path.lstrip("/"), repr(path))
+            # The route the path names once its escapes are read (a percent-encoded display name).
+            route = urllib.parse.unquote(path, errors="strict").lstrip("/")
             self.assertFalse({".", ".."} & set(route.split("/")), repr(path))
             self.assertNotIn("", route.split("/")[:-1], repr(path))
+            self.assertEqual(route.count("/"), path.lstrip("/").count("/"), repr(path))   # no hidden slash
             if PreparedRequest is not None:
                 prepared = PreparedRequest()
                 prepared.prepare_url(url, None)
                 sent = urllib.parse.urlsplit(prepared.url)
-                self.assertEqual(sent.netloc, GARMIN_HOST, repr(path))
+                self.assertEqual((sent.netloc, sent.query, sent.fragment), (GARMIN_HOST, "", ""), repr(path))
                 self.assertEqual(urllib.parse.unquote(sent.path), "/" + route, repr(path))
 
+        def escaped(path):
+            """Some characters of `path` percent-encoded, as garminconnect's quote() of a display name does."""
+            return "".join(f"%{ord(ch):02X}" if ch in " @.ab" and i % 3 == 0 else ch for i, ch in enumerate(path))
+
+        self.check(self.pathish(), prop, examples=600)
+        self.check(self.pathish().map(escaped), prop, examples=600)
         self.check(self.pathish(), prop, examples=600)
 
     def test_never_raises_and_check_agrees_for_any_value(self):

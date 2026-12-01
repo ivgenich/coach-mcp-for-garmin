@@ -307,13 +307,16 @@ def _no_refresh():
 def _garminconnect_factory():
     """A new garminconnect.Garmin, after the app's Garmin request path guard is on garminconnect's Client
     (garmin_paths.install_path_guard(), idempotent; RuntimeError when garminconnect moved the hook): a path
-    a job's value bent never leaves this process either. The worker never runs launch.patch(), which installs
-    it in the app."""
+    a job's value bent never leaves this process either, and with garminconnect's own retries off
+    (garmin_guard.install_no_retries()). The worker never runs launch.patch(), which installs both in the
+    app."""
     import garminconnect
 
+    import garmin_guard
     import garmin_paths
 
     garmin_paths.install_path_guard()
+    garmin_guard.install_no_retries()   # one job call is one Garmin call: the bucket counts them
     return garminconnect.Garmin()
 
 

@@ -19,9 +19,13 @@ it in code, and with history search on it also keeps the background worker
   day; at the cap the worker waits for the next 12:00 local) and a quiet
   window: workers call Garmin only from 12:00 to 22:00 local time;
 - refresh_lock, around full mode's token refresh in each process
-  (garminconnect refreshes without one; install_refresh_lock()), and an
-  atomic, owner-only write of the token file garminconnect saves after a
-  refresh (install_atomic_token_dump()).
+  (install_refresh_lock(); it also runs the hook that publishes the new
+  token), an atomic, owner-only and fsynced write of the token file
+  garminconnect saves after a refresh (install_atomic_token_dump()), and
+  garminconnect's own retries turned off (install_no_retries()).
+  Lock order: garminconnect 0.3.10 and later hold their own
+  Client._token_lock around a refresh, so that lock is always taken BEFORE
+  refresh_lock, never after (launch._refresh_app_token does the same).
 
 The state lives behind the SharedState protocol: MemoryState here (one
 process; the default, and the only one with history search off), and the
@@ -38,6 +42,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import functools
 import logging
 import os
 import tempfile
@@ -438,7 +443,9 @@ _INSTALLED_REFRESH = {}
 
 def install_refresh_lock(lock, on_refreshed: Optional[Callable[[object], None]] = None) -> bool:
     """Serialise garminconnect's token refresh (Client._refresh_session) in this process with `lock`, so two
-    tool threads never refresh at once. `on_refreshed(client)` runs after each refresh (inside the lock;
+    tool threads never refresh at once (garminconnect 0.3.10 and later also hold their own Client._token_lock
+    around it, taken before `lock`: every other holder of `lock` must take _token_lock first too).
+    `on_refreshed(client)` runs after each refresh (inside the lock;
     its errors are swallowed), for example to publish the new token for the worker. True when installed (or
     already installed), False when garminconnect or the method is missing. Idempotent."""
     try:
@@ -476,6 +483,7 @@ def install_refresh_lock(lock, on_refreshed: Optional[Callable[[object], None]] 
 
 TOKEN_FILE_NAME = "garmin_tokens.json"   # the name garminconnect gives the file inside a token folder
 TOKEN_FILE_MODE = 0o600
+TOKEN_FOLDER_MODE = 0o700
 
 
 def token_file(path):
@@ -520,11 +528,20 @@ def write_private_atomic(path, text: str) -> None:
 
 
 def install_atomic_token_dump() -> bool:
-    """Make garminconnect's Client.dump(path) write the token file with write_private_atomic(): garminconnect
-    writes it with Path.write_text() after each token refresh, so a kill in the middle of that write could
-    leave a cut file and force a new login (with MFA). The file and folder rules stay garminconnect's. True
-    when installed (or already installed), False when garminconnect, Client.dump or Client.dumps is missing.
-    Idempotent."""
+    """Make garminconnect's Client.dump(path) write the token file with write_private_atomic(), so a kill or a
+    power cut in the middle of the write garminconnect makes after each token refresh cannot leave a cut file
+    and force a new login (with MFA). What each garminconnect does by itself:
+    - 0.3.2 writes with Path.write_text(): not atomic, the process umask's mode, no fsync;
+    - 0.3.10 and later write a 0600 temporary file in a 0700 folder and rename it (atomic), take
+      Client._token_lock while they serialise the tokens and refuse a token path with a symlink in it
+      (client.token_file_path), but do not fsync.
+    This wrapper keeps every one of those and adds the fsync: the file is resolved with garminconnect's
+    token_file_path() when it has one (token_file() otherwise), the tokens are serialised under _token_lock
+    when the client has one (an RLock: garminconnect calls dump() from inside its refresh, which already holds
+    it), the folder is made 0700, and the file is written 0600 through a temporary file with an unpredictable
+    name, opened O_EXCL. A failed write is one WARNING line with the error's class name (garminconnect
+    swallows the error after a refresh), and the error still propagates. True when installed (or already
+    installed), False when garminconnect, Client.dump or Client.dumps is missing. Idempotent."""
     try:
         from garminconnect import client as gc_client
     except Exception:  # noqa: BLE001 - key mode images or the stdlib leg
@@ -535,14 +552,66 @@ def install_atomic_token_dump() -> bool:
         return False
     if getattr(original, "_coach_atomic_dump", False):
         return True
+    library_file = getattr(gc_client, "token_file_path", None)
+    resolve = library_file if callable(library_file) else token_file
 
     def dump(self, path):
-        target = token_file(path)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_private_atomic(target, self.dumps())
+        try:
+            target = resolve(path)   # garminconnect's: ValueError for a symlinked token path
+            lock = getattr(self, "_token_lock", None)
+            if lock is not None:
+                with lock:
+                    text = self.dumps()
+            else:
+                text = self.dumps()
+            target.parent.mkdir(mode=TOKEN_FOLDER_MODE, parents=True, exist_ok=True)
+            # mkdir's mode is cut by the umask and does nothing for a folder that exists.
+            with contextlib.suppress(OSError):
+                target.parent.chmod(TOKEN_FOLDER_MODE)
+            write_private_atomic(target, text)
+        except Exception as exc:
+            # garminconnect swallows a failed write after a refresh: without this line a token that is never
+            # saved (a symlinked token folder, a full disk) shows only as a new login after the next restart.
+            log.warning("call guard: the Garmin token file was not written (%s)", type(exc).__name__)
+            raise
 
     dump._coach_atomic_dump = True
     dump.__wrapped__ = original
     dump.__doc__ = original.__doc__
     cls.dump = dump
+    return True
+
+
+# --- full mode's library retries -------------------------------------------------------------------------
+
+def install_no_retries() -> bool:
+    """Turn off garminconnect's own retries on every Garmin built in this process from now on.
+
+    garminconnect 0.3.3 and later retry a 5xx answer or a network error up to `retry_attempts` times (3 by
+    default, with a backoff of up to 10 s each) inside Garmin.connectapi and Garmin.download. This server
+    decides about another try itself: the call guard counts one tool call as one Garmin call and holds the
+    back-off and the 429 pause, and a silent retry would send up to 4 requests for one call to an account
+    Garmin is already slowing down, and add up to about 30 s to a tool answer. `retry_attempts` is a
+    constructor argument read on every call, and upstream builds the client itself, so Garmin.__init__ is
+    wrapped to set it to 0 after the original ran (whatever the caller passed). On 0.3.2 nothing reads the
+    attribute. The login strategies have no retry loop of their own and are not touched. True when installed
+    (or already installed), False when garminconnect is missing. Idempotent."""
+    try:
+        import garminconnect
+    except Exception:  # noqa: BLE001 - key mode images or the stdlib leg
+        return False
+    cls = getattr(garminconnect, "Garmin", None)
+    original = getattr(cls, "__init__", None) if cls is not None else None
+    if original is None:
+        return False
+    if getattr(original, "_coach_no_retries", False):
+        return True
+
+    @functools.wraps(original)
+    def __init__(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        self.retry_attempts = 0
+
+    __init__._coach_no_retries = True
+    cls.__init__ = __init__
     return True

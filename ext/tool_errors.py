@@ -181,7 +181,8 @@ _TABLE = (
                 r"|day is out of range for month|month must be in 1\.\.12", _I), BAD_INPUT, DATE_DETAIL),
     (re.compile(r"text_format must be", _I), BAD_INPUT, TEXT_FORMAT_DETAIL),
     (re.compile(r"limit cannot exceed (\d{1,6})", _I), BAD_INPUT, LIMIT_DETAIL),
-    (re.compile(r"invalid literal for int\(\)|must be an integer|must be a positive integer|must be a number", _I),
+    (re.compile(r"invalid literal for int\(\)|must be an integer|must be a positive integer|must be a number"
+                r"|must be a whole number, got: ", _I),   # garminconnect 0.3.18+: an id such as 1.9
      BAD_INPUT, NUMBER_DETAIL),
     (re.compile(r"must be positive|must be non-negative|must be between|must be one of|must be an int in", _I),
      BAD_INPUT, RANGE_VALUE_DETAIL),

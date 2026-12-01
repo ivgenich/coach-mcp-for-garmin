@@ -2,7 +2,8 @@
 
 - The Garmin client libraries' own records (loggers "garminconnect" and "garth", with their children) never
   reach the output as written: garminconnect logs a failed call as "API call failed for path
-  '/usersummary-service/usersummary/daily/<display name>': ... {<Garmin's answer>}" with a traceback. Each such
+  '/usersummary-service/usersummary/daily/<display name>' (status=...)" with a traceback that quotes Garmin's
+  answer (0.3.2: "API call failed for path '...': ... {<Garmin's answer>}"). Each such
   record of WARNING or above becomes one fixed line on the logger "garmin_ext.garmin_library" (its level, the
   library's logger name and the exception class name only); records below WARNING are dropped.
 - LevelStreamHandler: one line per record, INFO and below on stdout and WARNING and above on stderr, so a log
@@ -23,6 +24,9 @@ import tool_errors
 
 LIBRARY_LOGGERS = ("garminconnect", "garth")
 OUT_LOGGER = "garmin_ext.garmin_library"
+# garminconnect 0.3.19 moved the Garmin class from garminconnect/__init__.py into the package garminconnect.api,
+# whose modules log a failed call on "garminconnect.api._common": the fixed line keeps naming "garminconnect".
+API_LOGGER_PREFIX = "garminconnect.api"
 HIDDEN_LINE = "garmin library: one %s line of %s was hidden (it may quote a Garmin path or answer)%s"
 
 
@@ -75,6 +79,8 @@ class _LibraryHandler(logging.Handler):
             return False
         try:
             name = record.name if isinstance(record.name, str) and record.name.isascii() else "a library"
+            if name.startswith(API_LOGGER_PREFIX):
+                name = "garminconnect"
             self._out.log(record.levelno, HIDDEN_LINE, record.levelname, name[:64], _exc_name(record))
         except Exception:  # noqa: BLE001 - logging must never fail the caller
             pass

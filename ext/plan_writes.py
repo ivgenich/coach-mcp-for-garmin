@@ -1818,10 +1818,12 @@ def cleanup_cli(environ: Mapping[str, str], args: Sequence[str], *, build_client
 
 def _login() -> Any:
     """A full-mode garminconnect client from the token folder (GARMINTOKENS, upstream's default)."""
+    import garmin_guard
     import garmin_paths
     import garminconnect
 
     garmin_paths.install_path_guard()
+    garmin_guard.install_no_retries()
     garmin = garminconnect.Garmin()
     garmin.login(os.environ.get("GARMINTOKENS") or os.path.expanduser("~/.garminconnect"))
     return garmin
