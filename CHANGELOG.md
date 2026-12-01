@@ -31,9 +31,9 @@ are as in v2; only the pain cap is new.
   grid from the weeks you did. It is training only: hours, km, minutes and metres. Tracking, the status
   reports, the weekly review and the Garmin writes follow a fitness plan as any plan of several sports
   ([Fitness plan](docs/training-plan.md#fitness-plan)).
-- **Fitness plan (1.2.2).** Golden plans G17-G19 (`ext/test_plan_fitness.py`). Plan rules stay version 4 and
-  G1-G16 are byte for byte the same: the fitness rules have their own version (`fitness.rules` 1, hashed into
-  a fitness plan's `content_hash`).
+- **Fitness plan (1.2.2).** Golden plans G17-G19 (`ext/test_plan_fitness.py`), built under plan rules version
+  5. The fitness plan itself changes no race plan and nothing in G1-G16: the fitness rules have their own
+  version (`fitness.rules` 1, hashed into a fitness plan's `content_hash`).
 - Image and Docker (1.2.2): each release tag `vX.Y.Z` publishes two container images for amd64 and arm64,
   `ghcr.io/ivgenich/coach-mcp-for-garmin` (the server) and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`
   (with the history packages), tagged `X.Y.Z`, `X.Y` and, for the newest release, `latest`

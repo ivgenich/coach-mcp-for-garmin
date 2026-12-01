@@ -62,7 +62,7 @@
     "id": "fitness_split"
    }
   ],
-  "content_hash": "b804bf7d5be6225fa9f2ea8a9afd4914a1e21eb95a755d9a1c02496ffc95adbc",
+  "content_hash": "8dbbd545aea3dbb31926e306e42c7b33fee2a6b1534a58e371493f293be5c08f",
   "feasibility": {
    "checks": [
     {
@@ -205,7 +205,7 @@
    "bike": 1,
    "run": 1
   },
-  "rules_version": 4,
+  "rules_version": 5,
   "start": {
    "bike_min0": 183,
    "ftp_w": 220,
@@ -237,10 +237,16 @@
     "dates": [
      "2027-12-27",
      "2028-01-03",
-     "2028-01-10",
+     "2028-01-10"
+    ],
+    "detail": "3 week(s) plan one bike quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "id": "quality_reduced"
+   },
+   {
+    "dates": [
      "2028-01-17"
     ],
-    "detail": "4 week(s) plan one bike quality session fewer than the default: no week layout fit with one hard session a day and the hard-day spacing",
+    "detail": "1 deload week(s) plan no bike quality session: no week layout fit one in the normal weeks before them (one hard session a day and the hard-day spacing), and a deload holds no quality session those weeks had none of",
     "id": "quality_reduced"
    },
    {

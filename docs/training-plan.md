@@ -230,11 +230,21 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   when the gap that decides whether the load cap is enforced is within 0.02 of the 0.15 tolerance. It never did.
   Report only (G11's gap is 0.03, so it says nothing). A plan of several sports does not say it yet.
 
-## Fitness plan
+### Fitness plan
 
-*Release 1.2.2, a draft kept apart on purpose: when the "Plan rules v5" section lands, this section moves under
-it as a sub-section. It adds no rule to a race plan and does not change `RULES_VERSION`; its own version is
-`FITNESS_RULES_VERSION = 1` in `ext/plan_fitness.py`.*
+Release 1.2.2, built by the rules v5 engine. It adds no rule to a race plan and does not change `RULES_VERSION`;
+its own version is `FITNESS_RULES_VERSION = 1` in `ext/plan_fitness.py`. Of the v5 items above, these reach a
+fitness plan:
+
+- *C6.* A sport's deload after normal weeks that had room for none of its quality sessions plans none either,
+  and `quality_reduced` says so in the deloads' own text (G18: the rides' deloads of weeks 8 and 12; G19: week
+  8's). No session of G17-G19 changed with v5: those deloads had no quality ride before either.
+- *V2-F4.* A fitness plan never refuses a runner for a low volume, of runs alone too, and never starts one at
+  the 15 km a new runner starts at beside a race: a runner under 8 km a week (`run_start_km`), under the 4 km
+  easy minimum too, starts at 8 km (below, "The start"), before the coordinator's own check reads the weeks.
+- *C7.* `support_ramp` is not said: a fitness plan has no race and no supporting sport, and each sport grows to
+  the hours asked for (`fitness_split`, `peak_capped`, `target_beyond_block` say how far).
+- *V2-F6.* `calendar_in_taper` and `calendar_in_b_window` are never said: there is no taper, race week or B race.
 
 A fitness plan is a training plan with no race, for someone who wants to get fitter or train more. You pick the
 sports (any of run, bike, swim) and the hours a week you want to reach. The plan is a block of weeks that grows
@@ -411,7 +421,7 @@ threshold swim set, so the swims stay technique swims; both are said in warnings
 `PLAN_FITNESS_GOLDEN_WRITE=1 python -m unittest test_plan_fitness`): G17 (runs alone, 4 hours from about 13 km a
 week: 14.3 to 26.5 km in 12 weeks, 36.0 km not reached, at least 5 more weeks), G18 (the example) and G19 (runs
 and rides already at their own split of 3.4 and 3.1 hours: an 8-week block that holds 30.6 km and 186 minutes,
-with its deloads). G1-G16 are byte for byte the same: a race plan never calls into `plan_fitness`
+with its deloads). The fitness plan changes nothing in G1-G16: a race plan never calls into `plan_fitness`
 (`test_properties_plan_fitness.RacePlansUnchanged`).
 
 ## Plan rules v4

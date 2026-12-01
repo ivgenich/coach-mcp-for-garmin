@@ -5079,7 +5079,9 @@ def support_ramp(mp: MultiPlan) -> List[Dict[str, Any]]:
     rides took the rides to about 1.6 x the rider's weekly time, an easy ride on every run day). Report only: the
     weeks do not change."""
     i = mp.inputs
-    if i.sport == "tri":
+    # a fitness plan (1.2.2) has no race and no supporting sport: each sport grows to the share of the hours the
+    # athlete asked for, and the plan's own texts say so (assumption fitness_split, peak_capped, target_beyond_block)
+    if i.sport == "tri" or i.goal != "race":
         return []
     out: List[Dict[str, Any]] = []
     race_noun = {"run": "runs", "bike": "rides", "swim": "swims"}[i.sport]
