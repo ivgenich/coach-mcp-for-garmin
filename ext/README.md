@@ -232,7 +232,13 @@ binary is found; each test sets its own time zone). A quick run of this folder's
 only: `cd ext && python3 -m unittest`
 
 CI runs `scripts/ci-unittest.py` on two legs: it runs these tests and `scripts/tests/`,
-and fails on any skip the leg does not allow. `scripts/ci-local.sh` runs every CI step but
+and fails on any skip the leg does not allow. It runs the test modules side by side in
+worker processes (`--jobs N`, default the CPU count; `--jobs 1` runs each suite whole in
+one process); a worker that crashes or whose module runs over `--module-timeout` fails the
+run. After adding or changing slow tests, refresh the recorded seconds the deal uses:
+`python3.10 -B scripts/ci-unittest.py --jobs 1 --write-timings scripts/ci-unittest-timings.json`
+(the stdlib table; the same with the full leg's Python and `REQUIRE_UPSTREAM=1` for the
+full table). A module the file does not know still runs: it counts as the median one. `scripts/ci-local.sh` runs every CI step but
 the container test on your computer (it needs `python3.10` and `python3.12`). It keeps its
 venvs and tools in `CI_CACHE`, by default `${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci`:
 

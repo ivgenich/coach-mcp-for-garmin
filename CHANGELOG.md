@@ -30,6 +30,14 @@ are as in v2; only the pain cap is new.
   only the weekly review (rule A6) reacted to pain, and the daily status still said "Train as planned" the
   morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
   except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
+- 1.2.2 in progress, tests and CI: `scripts/ci-unittest.py` runs the test modules side by side in worker
+  processes, one per CPU by default (`--jobs N`; `--jobs 1` is the old run, one process per suite). Each
+  module runs in exactly one worker, dealt by the seconds recorded in `scripts/ci-unittest-timings.json`; a
+  module recorded over 30 seconds is cut into parts. A worker has a temporary folder of its own; one that
+  crashes, or whose module runs over `--module-timeout` (10 minutes), fails the run and is named. The skip
+  rules of each leg are unchanged and count every worker's skips. On a 10-CPU computer the stdlib leg went
+  from about 8.5 minutes to a little over 1; the full leg under coverage with four workers from 29 minutes to 4
+  ([Run the tests](CONTRIBUTING.md#run-the-tests)).
 
 ## [1.2.0] - 2026-11-30
 
