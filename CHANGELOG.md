@@ -55,6 +55,15 @@ are as in v2; only the pain cap is new.
   `scripts/ci-checks.py version` on a tag refuse a release whose compose files name another image version;
   [Releasing the images](docs/maintenance.md#releasing-the-images) lists the one-time GitHub settings (the
   `release` environment, the tag ruleset, making the two packages public).
+- Image and Docker (1.2.2), for maintainers: the release workflow's registry checks are in
+  `scripts/release-image.py`. The never-overwrite check compares platform images, so running the `merge` job
+  again after a failed attestation or signature goes on (before, it was always refused), and it stops when the
+  registry gives no clear answer (before, a registry error let the run replace a published `X.Y.Z`). The first
+  job stops a tag run unless the `release` environment exists with a required reviewer. Each platform's pushed
+  image must have the layers of the image the smoke test ran. The index is published under `X.Y.Z` alone,
+  attested, signed and verified; only then `X.Y` and `latest` are set on the same digest, from tags worked out
+  again after the approval, and runs for tags never overlap. A tag with a leading zero (`v01.02.03`) is not a
+  release. The BuildKit image and the SBOM scanner are pinned by version and digest.
 
 ### Changed
 
