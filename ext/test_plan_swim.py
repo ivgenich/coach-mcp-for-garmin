@@ -104,6 +104,7 @@ def build(name):
 
 
 def _write_golden():
+    os.makedirs(GOLDEN_DIR, exist_ok=True)
     for name, case in GOLDEN.items():
         doc = {"name": name, "note": case["note"], "plan": pe.plan_answer(build(name))}
         with open(golden_path(name), "w", encoding="ascii") as fh:
@@ -111,8 +112,13 @@ def _write_golden():
             fh.write("\n")
 
 
-if os.environ.get("PLAN_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step
-    _write_golden()
+def setUpModule():  # noqa: N802 - unittest's name
+    """PLAN_GOLDEN_WRITE=1 rewrites this module's own goldens before its tests run. unittest calls this only
+    when this module's tests run: a module that only imports this one (for GOLDEN or a helper) writes nothing
+    here. Until 1.2.1 the goldens were written at import, so any test run that imported this module rewrote
+    them too."""
+    if os.environ.get("PLAN_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step
+        _write_golden()
 
 
 def swims(plan):
