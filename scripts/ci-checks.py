@@ -54,6 +54,17 @@
         X.Y.Z alone (for scripts/ci-smoke.sh). compose.yaml and
         compose.history.yaml name the published images by one exact version,
         never "latest"; on a tag push that version must be X.Y.Z too.
+    python -B scripts/ci-checks.py complexity [--ruff PATH] [--update]
+        The size ratchet for the files ruff.toml lets over its size limits
+        (C901 branches, PLR0915 statements): ruff-ratchet.json records each
+        such file's largest value per lifted rule, and the check fails when
+        a file's largest function is now larger than recorded, when the
+        table and ruff.toml's list differ, or when a listed file is gone. It
+        runs ruff (--ruff, $RUFF, or `ruff` on PATH) over the listed files
+        with both limits at 0 and reads the numbers from its JSON output.
+        --update rewrites the table from what it measures: use it after a
+        function shrank (the check says so), or after a merge changed a
+        listed file, and read the diff: a number goes down, never up.
     python -B scripts/ci-checks.py image-tags --tag vX.Y.Z [--output FILE]
         For .github/workflows/release-image.yml, before anything is built:
         the tag is vX.Y.Z with no suffix (a pre-release tag publishes
@@ -880,6 +891,120 @@ def cmd_image_tags(args) -> int:
     return finish("image-tags", [])
 
 
+RUFF_TOML = os.path.join(ROOT, "ruff.toml")
+RATCHET = os.path.join(ROOT, "ruff-ratchet.json")
+# The two size rules, and the setting of ruff.toml that holds each one's limit for every other file.
+SIZE_RULES = {"C901": "max-complexity", "PLR0915": "max-statements"}
+
+
+def size_exempt(ruff_toml: str) -> dict[str, list[str]]:
+    """{file: the size rules ruff.toml's per-file-ignores lift for it}, for the entries that name one file."""
+    body = ruff_toml.split("[lint.per-file-ignores]", 1)
+    found = {}
+    for line in (body[1] if len(body) == 2 else "").splitlines():
+        if line.startswith("["):
+            break
+        m = re.match(r'^"([^"*?\[]+)"\s*=\s*\[([^\]]*)\]', line)
+        rules = [r for r in re.findall(r'"(\w+)"', m.group(2)) if r in SIZE_RULES] if m else []
+        if rules:
+            found[m.group(1)] = sorted(rules)
+    return found
+
+
+def size_limits(ruff_toml: str) -> dict[str, int]:
+    """{rule: ruff.toml's limit for the files not on the list}."""
+    return {rule: int(m.group(1)) for rule, key in SIZE_RULES.items()
+            if (m := re.search(r"(?m)^" + re.escape(key) + r"\s*=\s*(\d+)\s*$", ruff_toml))}
+
+
+def size_measured(ruff_json: str, root: str) -> dict[str, dict[str, int]]:
+    """{file: {rule: the largest value of any function}} from ruff's JSON output of a run with both limits
+    at 0 (every function is then reported: "... (N > 0)")."""
+    worst: dict[str, dict[str, int]] = {}
+    for entry in json.loads(ruff_json):
+        m = re.search(r"\((\d+) > 0\)", entry.get("message") or "")
+        if entry.get("code") in SIZE_RULES and m:
+            rel = os.path.relpath(entry["filename"], root).replace(os.sep, "/")
+            rules = worst.setdefault(rel, {})
+            rules[entry["code"]] = max(rules.get(entry["code"], 0), int(m.group(1)))
+    return worst
+
+
+def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict) -> tuple[list[str], list[str]]:
+    """(problems, notes) of the size ratchet: EXEMPT from ruff.toml, RECORDED from ruff-ratchet.json,
+    MEASURED now. A problem: the two lists differ, or a file's largest value is above the recorded one.
+    A note: a value went down (record it), or a file now fits ruff.toml's limit (take it off the list)."""
+    problems, notes = [], []
+    how = "python -B scripts/ci-checks.py complexity --update"
+    for rel in sorted(set(exempt) | set(recorded)):
+        want, have = exempt.get(rel, []), recorded.get(rel)
+        if not isinstance(have, dict) or sorted(have) != want:
+            problems.append(f"{rel}: ruff.toml lifts {', '.join(want) or 'no size rule'} for it, but ruff-ratchet.json "
+                            f"records {', '.join(sorted(have)) if isinstance(have, dict) and have else 'nothing'}; "
+                            f"make them agree ({how})")
+            continue
+        for rule in want:
+            now, was = measured.get(rel, {}).get(rule), have[rule]
+            if now is None:
+                problems.append(f"{rel}: ruff measured no {rule} value (is the file gone? take it off ruff.toml's "
+                                "list and the table)")
+            elif not isinstance(was, int) or isinstance(was, bool) or now > was:
+                problems.append(f"{rel}: {rule} {now}, recorded {was}: its largest function grew. Split it; a listed "
+                                "file may shrink, never grow")
+            elif now <= limits.get(rule, -1):
+                notes.append(f"{rel}: {rule} {now} fits ruff.toml's limit ({limits[rule]}): take the rule off its "
+                             f"line in ruff.toml, then {how}")
+            elif now < was:
+                notes.append(f"{rel}: {rule} {now}, recorded {was}: lower the record ({how})")
+    return problems, notes
+
+
+def cmd_complexity(args) -> int:
+    try:
+        ruff_toml = read(RUFF_TOML)
+    except OSError as e:
+        return finish("complexity", [f"cannot read ruff.toml: {e}"])
+    exempt, limits = size_exempt(ruff_toml), size_limits(ruff_toml)
+    if not exempt or sorted(limits) != sorted(SIZE_RULES):
+        return finish("complexity", ["cannot read the size limits or the list of files over them from ruff.toml"])
+    ruff = args.ruff or os.environ.get("RUFF") or shutil.which("ruff")
+    if not ruff:
+        return finish("complexity", ["no ruff: install it (.github/ci-requirements.txt), or pass --ruff PATH"])
+    present = [rel for rel in sorted(exempt) if os.path.isfile(os.path.join(ROOT, rel))]
+    # --isolated: no ruff.toml, so no per-file ignore hides a function; both limits at 0 report every one.
+    try:
+        r = subprocess.run([ruff, "check", "--no-cache", "--isolated", "--output-format", "json", "--exit-zero",
+                            "--select", ",".join(SIZE_RULES), "--config", "lint.mccabe.max-complexity = 0",
+                            "--config", "lint.pylint.max-statements = 0", *present],
+                           cwd=ROOT, capture_output=True, text=True, check=False)
+    except OSError as e:
+        return finish("complexity", [f"cannot run {ruff}: {e.strerror or e}"])
+    try:
+        measured = size_measured(r.stdout, ROOT) if r.returncode == 0 else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        measured = None
+    if measured is None:
+        return finish("complexity", ["ruff did not answer as expected: " + " ".join(r.stderr.split())[:300]])
+    if args.update:
+        table = {rel: {rule: measured[rel][rule] for rule in rules} for rel, rules in sorted(exempt.items())
+                 if all(rule in measured.get(rel, {}) for rule in rules)}
+        with open(RATCHET, "w", encoding="utf-8") as f:
+            json.dump(table, f, indent=1)
+            f.write("\n")
+        say(f"complexity: wrote {len(table)} files to ruff-ratchet.json; read the diff (a number goes down, never up)")
+    try:
+        recorded = json.loads(read(RATCHET))
+    except (OSError, ValueError) as e:
+        return finish("complexity", [f"cannot read ruff-ratchet.json: {e}"])
+    if not isinstance(recorded, dict):
+        return finish("complexity", ["ruff-ratchet.json must be an object: {file: {rule: value}}"])
+    problems, notes = ratchet_problems(exempt, recorded, measured, limits)
+    for note in notes:
+        say(f"complexity: note: {note}")
+    say(f"complexity: {len(exempt)} files over ruff.toml's size limits, each checked against its recorded values")
+    return finish("complexity", problems)
+
+
 def caddy_images(dockerfile: str, compose_caddy: str) -> tuple[list[str], list[str]]:
     """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml
     (edge-config and edge: one per service)."""
@@ -1319,12 +1444,16 @@ def main() -> int:
     s.add_argument("--tag", help="the release tag, vX.Y.Z; without it: a dry run, the version only")
     s.add_argument("--output", help="append version= and tags= to this file ($GITHUB_OUTPUT)")
     sub.add_parser("compose")
+    s = sub.add_parser("complexity")
+    s.add_argument("--ruff", help="the ruff to run (default: $RUFF, then ruff on PATH)")
+    s.add_argument("--update", action="store_true", help="rewrite ruff-ratchet.json from what ruff measures")
     sub.add_parser("audit")
     sub.add_parser("licenses")
     args = p.parse_args()
     return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "text-scan": cmd_text_scan,
             "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
-            "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses}[args.cmd](args)
+            "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses,
+            "complexity": cmd_complexity}[args.cmd](args)
 
 
 if __name__ == "__main__":

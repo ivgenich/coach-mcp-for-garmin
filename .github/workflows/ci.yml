@@ -257,6 +257,8 @@ jobs:
         run: ruff check --no-cache --output-format github .
       - name: ruff, the size ceiling for the files ruff.toml lets over its limits
         run: ruff check --no-cache --output-format github --config ruff-ceiling.toml .
+      - name: ruff, each of those files against its own recorded size (ruff-ratchet.json)
+        run: python -B scripts/ci-checks.py complexity
       - name: mypy, strict, on the modules mypy.ini lists
         run: mypy
       - name: shellcheck

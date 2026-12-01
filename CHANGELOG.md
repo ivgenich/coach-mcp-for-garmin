@@ -112,6 +112,8 @@ are as in v2; only the pain cap is new.
 - 1.2.2 in progress, tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
   80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
   them at the largest values today (70 and 227), so no function can grow past those.
+  `scripts/ci-checks.py complexity` also holds each of the 19 files to its own largest values, recorded in
+  `ruff-ratchet.json` (`--update` rewrites the table after a function shrank).
 - 1.2.2 in progress, tests and CI: `scripts/ci-unittest.py` keeps, prints and counts what failed in a worker
   before it crashed or timed out; fails a run in which a loaded test never started, the parts of a module do
   not add up to it, a suite has no test module (with `--shard` too, where a part that holds no module of a

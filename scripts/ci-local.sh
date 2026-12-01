@@ -180,16 +180,20 @@ else
 	skip evals-offline "no evals venv (run --setup)"
 fi
 
-# ruff twice: the rules of ruff.toml, then the size ceiling for the files ruff.toml lets over its limits.
+# ruff three times: the rules of ruff.toml, the size ceiling for the files ruff.toml lets over its limits,
+# and each of those files against its own recorded size (ruff-ratchet.json).
 if [ -x "$TOOLS/bin/ruff" ]; then
 	step ruff "$TOOLS/bin/ruff" check --no-cache .
 	step ruff-ceiling "$TOOLS/bin/ruff" check --no-cache --config ruff-ceiling.toml .
+	step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity --ruff "$TOOLS/bin/ruff"
 elif have ruff; then
 	step ruff ruff check --no-cache .
 	step ruff-ceiling ruff check --no-cache --config ruff-ceiling.toml .
+	step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity
 else
 	skip ruff "no ruff (run --setup)"
 	skip ruff-ceiling "no ruff (run --setup)"
+	skip ruff-ratchet "no ruff (run --setup)"
 fi
 if [ -x "$TOOLS/bin/mypy" ]; then
 	step mypy "$TOOLS/bin/mypy"
