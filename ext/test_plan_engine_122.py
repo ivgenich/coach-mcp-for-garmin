@@ -199,5 +199,41 @@ class EmptiedWeekDropsTheBuildReason(unittest.TestCase):
         self.assertTrue(kept and all(x["detail"].startswith(said["detail"]) for x in kept), kept)
 
 
+class TinyRunHistory(unittest.TestCase):
+    """V2-F4: with a weekly run history under the easy minimum (3 km a week) every run week planned 0 km and
+    growth_cap failed, so the preview had no commit token; no run at all planned normally (a plan of several
+    sports) or was refused in plain words (a plan of runs)."""
+
+    def test_a_plan_of_runs_is_refused_in_plain_words(self):
+        snap = pm.sample_snapshot(TODAY, [3] * 8, [0] * 8, [0] * 8)
+        with self.assertRaises(pe.PlanError) as cm:
+            build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half"), snap)
+        self.assertIn("under 4 km of running a week in the last 4 weeks (3.0 km)", str(cm.exception))
+        # the assessment still answers, with the refusal among what is missing
+        a = pe.assess(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half"), snap)
+        self.assertTrue(any("no starting volume" in m for m in a["missing"]), a["missing"])
+        # 6 km a week plans, as before
+        ok = build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half"),
+                   pm.sample_snapshot(TODAY, [6] * 8, [0] * 8, [0] * 8))
+        self.assertTrue(ok["invariants"]["ok"], ok["invariants"]["failed"])
+
+    def test_a_plan_of_several_sports_starts_such_a_runner_as_a_new_one(self):
+        cases = (pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3"),
+                 pe.PlanInputs(race_date=D(2028, 3, 12), sport="tri", race_distance="olympic", tri_preset="olympic"),
+                 pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="10k", plan_sports=("run", "swim"),
+                               run_days=(1, 3, 5, 6), swim_days=(0, 2, 4), rest_days=()))
+        for inputs in cases:
+            for run_km in (3, 0):
+                snap = pm.sample_snapshot(TODAY, [run_km] * 8, [4.0] * 8, [4000] * 8)
+                with self.subTest(race=inputs.race_distance, run_km=run_km):
+                    plan = build(inputs, snap)
+                    self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                    new = [x["detail"] for x in warnings_of(plan, "sport_new") if "runs start at" in x["detail"]]
+                    self.assertEqual(len(new), 1, plan["warnings"])
+                    self.assertIn("under 4 km of running a week in the last 4 weeks (3.0 km)" if run_km else
+                                  "no runs recorded in the last 4 weeks", new[0])
+                    self.assertTrue(all(w["planned_km"] > 0 for w in weeks_of(plan, "normal")))
+
+
 if __name__ == "__main__":
     unittest.main()

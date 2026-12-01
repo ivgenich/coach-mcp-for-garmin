@@ -3507,13 +3507,18 @@ def _recent_hours(snap: pe.Snapshot, rules: Mapping[str, Any], sports: Sequence[
 
 
 def _run_snapshot(snap: pe.Snapshot, rules: Mapping[str, Any], warnings: List[Dict[str, Any]]) -> pe.Snapshot:
-    """A new runner in a multisport plan starts at MULTI_RULES run_start_m a week (warning sport_new)."""
+    """A new runner in a multisport plan starts at MULTI_RULES run_start_m a week (warning sport_new): no run in
+    the last km0_weeks weeks, or (V2-F4, 1.2.2) under the shortest run the plan plans a week on average (3 km a
+    week: every run week planned 0 km and run.growth_cap failed, where no run at all planned a normal block)."""
     recent = list(snap.week_m)[-int(rules["km0_weeks"]):]
-    if recent and sum(recent) > 0:
+    mean = sum(recent) / len(recent) if recent else 0.0
+    if mean >= float(rules["easy_min_km"]) * 1000.0:
         return snap
     start = float(MULTI_RULES["run_start_m"])
     warnings.append({"id": "sport_new", "dates": [], "detail": (
-        f"no runs recorded in the last {rules['km0_weeks']} weeks: the runs start at {pe.km(start)} km a week")})
+        (f"no runs recorded in the last {rules['km0_weeks']} weeks" if mean <= 0 else
+         f"under {rules['easy_min_km']:g} km of running a week in the last {rules['km0_weeks']} weeks "
+         f"({pe.km(mean)} km)") + f": the runs start at {pe.km(start)} km a week")})
     n = int(rules["history_weeks"])
     return dataclasses.replace(snap, week_m=tuple([pe.Meters(start)] * n))
 

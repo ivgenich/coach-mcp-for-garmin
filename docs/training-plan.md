@@ -179,6 +179,14 @@ G9-G16 is said with each item.
   389 min" (before: "easy rides stop at 90 min, so the week ends below its target; then
   your edits (overrides.applied) left the week at 0 of 389 min"). A week an edit only shortens keeps its text
   and goes on with the final numbers, as before.
+- **A run history under the easy minimum (V2-F4).** A runner whose last 4 weeks average under 4 km a week
+  (`easy_min_km`) has no week a run fits in: every run week planned 0 km and `growth_cap` failed, so the preview
+  had no commit token. A plan of several sports now starts such a runner as a new one, at 15 km a week, as it
+  does one with no runs at all (`sport_new`: "under 4 km of running a week in the last 4 weeks (3.0 km): the
+  runs start at 15.0 km a week"). A plan of runs is refused in plain words, as a history of no runs is ("under
+  4 km of running a week in the last 4 weeks (3.0 km), so the plan has no starting volume: its shortest run is
+  4 km"); `plan_assess` still answers, with that text in `missing`. A rebuilt plan keeps the start it was first
+  built with.
 
 ## Plan rules v4
 

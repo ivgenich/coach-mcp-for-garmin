@@ -3649,6 +3649,14 @@ def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
                 history: Optional[Mapping[str, Any]] = None, layout: Optional[Any] = None
                 ) -> Tuple[List[Week], Context]:
     ctx = context(inputs, snap, rules)
+    if layout is None and history is None and float(ctx.km0) < float(ctx.rules["easy_min_km"]) * 1000.0:
+        # V2-F4 (1.2.2): the weekly targets grow from km0, and a week under the shortest run the plan plans
+        # holds no run at all: every week planned 0 km and growth_cap failed (a preview with no commit token).
+        # Refused in plain words, as a history of no runs is (a plan of several sports starts such a runner as a
+        # new one: plan_multi._run_snapshot)
+        raise PlanError(f"under {ctx.rules['easy_min_km']:g} km of running a week in the last "
+                        f"{ctx.rules['km0_weeks']} weeks ({km(ctx.km0)} km), so the plan has no starting volume: "
+                        f"its shortest run is {ctx.rules['easy_min_km']:g} km")
     if layout is not None:   # v4 multisport: plan_multi's week layout, ceiling and combined load cap
         ctx.layout = layout
         if getattr(layout, "preset", None) is not None:   # D-long: a triathlon's run leg

@@ -51,6 +51,8 @@ are as in v2; only the pain cap is new.
   swim of its own reads plainly.
 - A week the athlete's edits emptied no longer opens its `volume_capped` with the reason of the week as built
   ("every ride day holds a long or quality ride ..."): it says what the week was planned at, then the edits.
+- A weekly run history under 4 km no longer builds a plan of 0 km run weeks that fails `growth_cap`: a plan of
+  several sports starts the runs at 15 km a week (`sport_new`), a plan of runs is refused in plain words.
 
 ## [1.2.0] - 2026-11-30
 
