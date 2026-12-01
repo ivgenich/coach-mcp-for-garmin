@@ -110,12 +110,57 @@ other bytes. To take a fix, set `GARMIN_MCP_REF` to a newer commit from
 [the repo](https://github.com/Taxuspt/garmin_mcp/commits/main) (one on its `main` branch, not a
 commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's digest
 (`curl -sSL https://github.com/Taxuspt/garmin_mcp/archive/<commit>.tar.gz | shasum -a 256`), regenerate
-`constraints.txt` from that commit's `uv.lock`, regenerate `config/requirements-core.txt` and `config/requirements-build.txt`
-(the same versions with their hashes; its header has the commands), and redeploy. The build fails,
-instead of the server, if the update breaks a hook or a helper `ext/` relies on.
+`constraints.txt` from that commit's `uv.lock`, regenerate the hashed files with `scripts/lock.sh`
+(it rewrites `config/requirements-core.txt`, `config/requirements-build.txt` and the others from
+`constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), and
+redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
+Keep the `garminconnect` pin as it is when you do: it is pinned apart from upstream (next section).
 Keep the `mcp==2.3.0` pin and its 2.x dependencies when you regenerate: upstream's
 `uv.lock` still pins mcp 1.x (see [MCP protocol](protocol.md)). Once upstream itself
 moves to mcp 2.x (its issue #344), `ext/mcp2_compat.py` can go.
+
+## garminconnect update (for maintainers)
+
+`garminconnect` is the library that logs in to Garmin and sends every request in full mode. Since
+1.2.2 it is pinned apart from upstream garmin_mcp (0.3.21; upstream's `pyproject.toml` still says
+`garminconnect==0.3.2`, so `pip check` reports that conflict and CI expects it). Dependabot never
+proposes it. To move it:
+
+1. Read the [release notes](https://github.com/cyberjunky/python-garminconnect/releases) between
+   the two versions: the login flow, the token file, renamed methods, new dependencies.
+2. Change the version in `constraints.txt` and in the Dockerfile's requirement list, then run
+   `scripts/lock.sh core`. A release younger than 14 days needs the owner's exception (the script
+   prints a NOTE for it).
+3. Run the full test leg (`REQUIRE_UPSTREAM=1 python -B scripts/ci-unittest.py` in a Python 3.12
+   environment built by `scripts/ci-checks.py install-full`). The hook tests fail when the
+   library moved something `ext/` wraps: the request path guard (`ext/garmin_paths.py`), the
+   token refresh lock, the token file write and the retry switch (`ext/garmin_guard.py`). The
+   image build runs the same checks.
+4. Do the live login test below on the release candidate, before the release.
+
+Live login test (the owner, on the real server; at most one forced login a day):
+
+1. Before the update: back up `/data` (`scripts/setup.sh --backup`; on Railway copy the folder
+   with `cp -a /data/tokens /data/tokens.bak` over `railway ssh`), and check that
+   `ls -ld /data /data/tokens` shows two folders and no symbolic link (garminconnect 0.3.10 and
+   later refuse a token path with a symbolic link in it, and the server would then ask for a new
+   login).
+2. Old tokens, new library: deploy the release candidate. `/readyz` answers 200 and one read
+   tool (`get_daily_status`) answers, with no new login.
+3. A token refresh: within about a day the token file's time changes
+   (`stat -c '%a %U %y' /data/tokens /data/tokens/garmin_tokens.json` shows `700` and `600`), the
+   tools still answer, and the log has no line that quotes a Garmin path.
+4. A full login with MFA, only after steps 2 and 3:
+   `garmin-mcp-auth --token-path /data/tokens --force-reauth`, then restart the server
+   (`kill "$(cat /tmp/garmin-mcp.pid)"`). The new token file must hold all three values (this
+   prints only true or false):
+   `python -c "import json;d=json.load(open('/data/tokens/garmin_tokens.json'));print({k: bool(d.get(k)) for k in ('di_token','di_refresh_token','di_client_id')})"`
+5. One read tool answers again.
+
+On a 429 during a login: stop and wait at least 48 hours; do not try again the same day. To go
+back, redeploy the previous image: the token file has the same format in every 0.3.x, so the old
+version reads the tokens the new one wrote, with no new login. Delete the backup copy of the
+tokens once a week has passed without a rollback.
 
 The two base images (`caddy` and `python` in the Dockerfile) are pinned by tag and by digest.
 Dependabot proposes new ones; to bump by hand, change the tag and put in the digest that

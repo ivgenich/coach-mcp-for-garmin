@@ -30,6 +30,26 @@ are as in v2; only the pain cap is new.
   only the weekly review (rule A6) reacted to pain, and the daily status still said "Train as planned" the
   morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
   except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
+- Dependencies (1.2.2): **garminconnect 0.3.2 to 0.3.21** (the library that logs in to Garmin and sends every
+  request in full mode; [its release notes](https://github.com/cyberjunky/python-garminconnect/releases)), now
+  pinned apart from upstream garmin_mcp, which still requires 0.3.2. No new Garmin login is needed: the token
+  file has the same format, also when going back to 1.2.1. The tools answer as before, with the same error
+  texts. The library's own retries are turned off (one Garmin request per call, as before); the token file is
+  still written atomically, owner-only and synced to disk, and a token write that fails is now one WARNING
+  line. The request path guard reads a percent-escape as its character (the library now percent-encodes the
+  display name in a path) and refuses any `?` in a path. Different, from the library: the lactate-threshold
+  lookups (`get_lactate_threshold`, `get_daily_status`, the plan tools) ask for "today" in the Garmin
+  profile's time zone and make one extra request for it after a login, and `get_weekly_status` reads a shoe
+  or bike whose statistics Garmin answers with 404 as no kilometres, not as a failed source. To go back,
+  redeploy 1.2.1 ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
+- Dependencies (1.2.2): `scripts/lock.sh` regenerates every hash-pinned requirements file, and
+  `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
+
+### Security
+
+- Dependencies (1.2.2): garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
+  by other users of the machine; fixed upstream in 0.3.5), which releases up to 1.2.1 contained with
+  owner-only folders. CI's audit skips no advisory any more.
 
 ## [1.2.0] - 2026-11-30
 

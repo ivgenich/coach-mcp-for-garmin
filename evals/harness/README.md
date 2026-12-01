@@ -151,8 +151,8 @@ classifier (`ext/tool_errors.py`) picks the group and writes the fixed text:
 |---|---|---|---|
 | login | `GarminConnectAuthenticationError("Authentication failed: API Error 401 ...")` | HTTP 401 twice -> `KeyModeLoginError` | LOGIN text (key mode: "make a new Personal API key") |
 | rate_limited | `GarminConnectTooManyRequestsError("Rate limit exceeded: API Error 429")` | HTTP 429 -> `KeyModeRateLimited` | RATE_LIMITED text |
-| no_data | `GarminConnectConnectionError("API client error (404): ...")` | HTTP 404 -> `KeyModeNoData` | NO_DATA text, `isError` false |
-| bad_input | `GarminConnectConnectionError("API client error (400): ...")` | HTTP 400 -> `KeyModeBadRequest` | "Invalid input: Garmin rejected the request parameters; ..." |
+| no_data | `GarminConnectNotFoundError("API call client error (404): ...")` | HTTP 404 -> `KeyModeNoData` | NO_DATA text, `isError` false |
+| bad_input | `GarminConnectConnectionError("API call client error (400): ...")` | HTTP 400 -> `KeyModeBadRequest` | "Invalid input: Garmin rejected the request parameters; ..." |
 | unavailable | `GarminConnectConnectionError("Connection error: Read timed out ...")` | `requests` `ReadTimeout` | UNAVAILABLE text |
 | internal | `RuntimeError` (a bug, not Garmin) | `RuntimeError` | INTERNAL text with `(ref 0badc0de)` |
 
