@@ -94,7 +94,8 @@ def temp_dir(test):
 
 
 def enabled_tools():
-    """config/enabled-tools.txt, parsed the way scripts/deploy.sh parses it."""
+    """config/enabled-tools.txt, parsed by the rule of launch.parse_tool_list() and scripts/deploy.sh (written
+    out here, so a change of the server's parser shows). test_server_instructions uses it too."""
     names = []
     with open(ENABLED_TOOLS_FILE, encoding="utf-8") as f:
         for line in f:

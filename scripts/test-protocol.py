@@ -87,6 +87,10 @@ import sys
 from typing import Any
 from urllib.parse import urlsplit
 
+# toolsfile.py sits beside this script: found also when the script is loaded by path (the tests do).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import toolsfile  # noqa: E402
+
 try:
     import httpx2
     from mcp.client import Client
@@ -140,13 +144,7 @@ def tool_names(path: str = ENABLED_TOOLS_FILE) -> set[str] | None:
     """Distinct names in a tools file such as config/enabled-tools.txt (text
     after '#', whitespace and blank lines ignored, as ext/launch.py reads it);
     None if the file is missing."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            names = {"".join(line.split("#", 1)[0].split()) for line in f}
-    except OSError:
-        return None
-    names.discard("")
-    return names
+    return toolsfile.names(path)
 
 
 def enabled_tool_count(path: str = ENABLED_TOOLS_FILE) -> int | None:

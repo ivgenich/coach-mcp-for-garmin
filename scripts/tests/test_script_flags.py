@@ -230,6 +230,31 @@ def write_tool(name, destructive, idempotent=True, read_only=False):
 
 
 @needs_mcp
+class ToolsFile(unittest.TestCase):
+    """scripts/toolsfile.py: the one reader of the tools file for the Python scripts."""
+
+    def setUp(self):
+        self.toolsfile = load(os.path.join(SCRIPTS, "toolsfile.py"), "toolsfile_under_test")
+
+    def test_the_rule(self):
+        text = "# head\nget_stats\n\n  get_ activities  # why\nget_stats\n#only a comment\n\tplan_get\n"
+        self.assertEqual(self.toolsfile.parse(text), ["get_stats", "get_activities", "get_stats", "plan_get"])
+        self.assertEqual(self.toolsfile.parse(""), [])
+
+    def test_the_file_and_a_missing_file(self):
+        names = self.toolsfile.names(ENABLED_TOOLS)
+        self.assertEqual(names, names_in(ENABLED_TOOLS))
+        self.assertIn("get_daily_status", names)
+        self.assertIsNone(self.toolsfile.names(os.path.join(HERE, "no-such-file.txt")))
+
+    def test_the_three_scripts_read_through_it(self):
+        for name in ("test-protocol.py", "test-signin.py", "live-check.py"):
+            code = read(os.path.join(SCRIPTS, name))
+            self.assertIn("import toolsfile", code, name)
+            self.assertIn("toolsfile.names(", code, name)
+            self.assertNotIn('split("#", 1)', code, name)
+
+
 class ProtocolFlags(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
