@@ -60,6 +60,8 @@ are as in v2; only the pain cap is new.
   day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
+- A plan of runs: a long run that moves onto the day of a hard or long calendar session says so (it said "to
+  keep hard days apart"), and a day without one is tried first.
 
 ## [1.2.0] - 2026-11-30
 

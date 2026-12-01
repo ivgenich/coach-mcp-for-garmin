@@ -214,6 +214,13 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   days (rule 7) and the calendar's as they are, so shorten or move it yourself"). Report only: no session
   changes, and no golden has such a session. Before, an 18 km calendar run on the Wednesday of race week had no
   word.
+- **The long run and a calendar session's day (V2-F10).** In a plan of runs, the long run's day options (rule
+  6) are tried with the days that hold no hard or long calendar session first, so it shares such a day only
+  when no other day fits; and a long run that moved onto one says so: `long_moved` "the long run moved off its
+  day (2027-12-05) to 2027-12-04, the day of the long ride on the calendar: no other day of the week keeps it a
+  day apart from the hard and long sessions around it". Before, a runner with long calendar rides on Saturdays
+  had the long run moved from Sunday onto the ride's Saturday with "the long run moved one day to keep hard
+  days apart". G1-G8 are unchanged (G5's calendar week holds no long run).
 
 ## Plan rules v4
 

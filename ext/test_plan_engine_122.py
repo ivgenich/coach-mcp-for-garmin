@@ -347,5 +347,41 @@ class CalendarSessionsNearARace(unittest.TestCase):
             "2028-01-23"), said[0]["detail"])
 
 
+class LongRunOnACalendarSessionsDay(unittest.TestCase):
+    """V2-F10: a plan of runs beside long calendar rides on Saturdays moved the long run from Sunday onto the
+    ride's Saturday and said "the long run moved one day to keep hard days apart"."""
+
+    def _plan(self, **kw):
+        rides = tuple(pe.FixedSession(D(2027, 12, 4) + dt.timedelta(days=7 * k), "bike", False, True, 300.0)
+                      for k in range(14))
+        snap = pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=rides)
+        return build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", **kw), snap), {f.date for f in rides}
+
+    def test_a_long_run_that_shares_the_rides_day_says_so(self):
+        plan, ride_days = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        moved = warnings_of(plan, "long_moved")
+        self.assertTrue(moved)
+        shared = 0
+        for w in weeks_of(plan):
+            lg = next((s for s in w["sessions"] if s["role"] == "long"), None)
+            if lg is None or D.fromisoformat(lg["date"]) not in ride_days:
+                continue
+            shared += 1
+            text = next(x["detail"] for x in moved if x["dates"][0] == w["start"])
+            self.assertIn(f"to {lg['date']}, the day of the long ride on the calendar", text)
+            self.assertNotIn("to keep hard days apart", text)
+        self.assertGreater(shared, 5)
+
+    def test_a_free_day_is_taken_before_the_rides_day(self):
+        # the long-run day (Sunday) is no run day: every run day is an option, the nearest first (Saturday, the
+        # ride's day); Thursday holds no calendar session and keeps the hard days apart
+        plan, ride_days = self._plan(run_days=(1, 3, 5), rest_days=(0, 2, 4, 6))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        longs = [D.fromisoformat(s["date"]) for w in weeks_of(plan) for s in w["sessions"] if s["role"] == "long"]
+        self.assertGreater(len(longs), 8)
+        self.assertFalse([d for d in longs if d in ride_days])
+
+
 if __name__ == "__main__":
     unittest.main()

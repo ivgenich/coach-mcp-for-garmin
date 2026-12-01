@@ -2225,6 +2225,9 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
         if want_long else {}
     long_opts: List[Optional[dt.date]] = [d for d in options if d in free and w.start <= d <= w.end
                                           and near.get(d) is None] if want_long else [None]
+    # rules v5 (V2-F10): a day with no hard or long calendar session first (the order is otherwise rule 6's): the
+    # long run shares a calendar session's day only when no other day fits
+    long_opts.sort(key=lambda d: d is not None and ctx.fixed_hard(d))
     if want_long and not long_opts:
         hit = next((f for d in options if d in free and w.start <= d <= w.end
                     for f in [near.get(d)] if f is not None), None)
@@ -2277,8 +2280,8 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
         if why:
             for part in _why_parts(why):
                 ctx.warnings.append({"id": part, "dates": [w.start.isoformat(), w.end.isoformat()],
-                                     "detail": _long_moved_text(pref, ctx, near.get(pref)) if part == "long_moved"
-                                     else _FALLBACK_TEXT[part]})
+                                     "detail": _long_moved_text(pref, ctx, near.get(pref), long_day)
+                                     if part == "long_moved" else _FALLBACK_TEXT[part]})
         if "q1_to_strides" in why or (len(qs) < len(hard_q) and not qs):
             soft_q = ["strides"] + soft_q
         # strides: on any free run day left
@@ -2297,10 +2300,20 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
     return None, []
 
 
-def _long_moved_text(pref: dt.date, ctx: Context, near: Optional[FixedSession] = None) -> str:
+def _long_moved_text(pref: dt.date, ctx: Context, near: Optional[FixedSession] = None,
+                     day: Optional[dt.date] = None) -> str:
     """long_moved's reason: the long-run day blocked, closed to a run (a rest day, the calendar's run, a B race)
     or in a B race's window, or (D-cal) near another week's long calendar run; else the hard-day spacing (re-review
-    of the owner's second live test: a long run that left its blocked Sunday said "to keep hard days apart")."""
+    of the owner's second live test: a long run that left its blocked Sunday said "to keep hard days apart").
+    Rules v5 (V2-F10): a long run that moved onto the day of a hard or long calendar session (`day`) says that it
+    shares the day: a runs-only plan beside long calendar rides on Saturdays moved the long run from Sunday to
+    the ride's Saturday "to keep hard days apart"."""
+    shared = [f for f in ctx.fixed.get(day, ()) if f.hard or f.long] if day is not None else []
+    if shared:
+        f = shared[0]
+        return (f"the long run moved off its day ({pref.isoformat()}) to {day.isoformat() if day else ''}, the day "
+                f"of the {'long' if f.long else 'hard'} {CALENDAR_NOUN.get(f.sport, 'session')} on the calendar: no "
+                f"other day of the week keeps it a day apart from the hard and long sessions around it")
     if near is not None:
         return (f"the long run moved off its day: {pref.isoformat()} is within {CALENDAR_LONG_GAP_DAYS} days of the "
                 f"long run on the calendar on {near.date.isoformat()}")
