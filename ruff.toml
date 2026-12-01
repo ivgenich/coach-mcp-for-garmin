@@ -23,3 +23,5 @@ ignore = ["B905"]
 "ext/test_*.py" = ["E402", "E741", "B023", "ASYNC"]
 "scripts/tests/*.py" = ["E402", "E741", "B023", "ASYNC"]
 "evals/tests/*.py" = ["B023", "ASYNC"]
+# The lab notebooks import in later cells, after a cell set sys.path or installed the packages.
+"lab/cloud/*.ipynb" = ["E402"]

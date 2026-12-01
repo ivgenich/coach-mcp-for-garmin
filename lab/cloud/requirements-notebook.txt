@@ -1,0 +1,17 @@
+# Installed INSIDE the cloud notebook runtime only (Kaggle / Colab / RunPod), never on the owner's Mac.
+# The Mac needs nothing beyond Python 3.10 (dataset building, agent evals and the bundle are standard library).
+#
+# Pinned to the versions whose docs were checked on 2026-11-30 (CHECKED AGAINST DOCS, NOT RUN). After the first
+# good run, compare with reports/run_info.json (the notebook records the installed versions) and update here.
+# TRL 1.19.0 needs Python >= 3.11, torch >= 2.6, transformers >= 4.56.2, accelerate >= 1.12, datasets >= 4.7,
+# peft >= 0.18 (its `peft` extra). transformers 5.24.1 and accelerate 1.16.0 also need Python >= 3.11.
+# torch is NOT pinned: use the runtime's own CUDA build (Kaggle, Colab, a RunPod PyTorch 2.6+ template).
+transformers==5.24.1   # 2026-11-24
+trl==1.19.0            # 2026-11-25
+peft==0.22.0           # 2026-11-19
+accelerate==1.16.0     # 2026-11-16
+datasets==5.2.0        # 2026-11-09
+bitsandbytes==0.50.2   # 2026-08-27; only for --four-bit (a 7-8B paraphraser on a 16 GB GPU)
+mlflow==3.18.0         # 2026-11-03; local file store (./mlruns), downloaded with the results; no server
+# Optional, not installed by default: vllm>=0.23,<0.35 (TRL's supported range) for train_grpo.py --vllm on a
+# 24 GB GPU; it pins its own torch build, so install it only on a RunPod image you can throw away.

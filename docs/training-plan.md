@@ -132,7 +132,7 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 
 ## Plan rules v4
 
-`RULES_VERSION = 4` in `ext/plan_engine.py` (release 1.2.0, in progress). Rules v4 are [v3](#plan-rules-v3)
+`RULES_VERSION = 4` in `ext/plan_engine.py` (since release 1.2.0). Rules v4 are [v3](#plan-rules-v3)
 for a run A race at any distance from 3 km to the marathon. A marathon or half plan has the same weeks as under
 v3 (G2-G5 keep their weeks, km and paces), with two exceptions: a long run that went over its time cap at the
 band's slow edge is shorter (below; G1's peak long run 26.8 -> 26.2 km), and a half's marathon-pace sessions

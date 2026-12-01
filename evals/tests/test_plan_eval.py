@@ -254,6 +254,11 @@ class LiveCaseFixtures(unittest.TestCase):
             tools = {t["name"]: t for t in srv.tools}
             self.assertIn("plan_review_week", tools)
             self.assertNotIn("plan_apply_changes", tools)
+            # L30: yesterday's pain 5 reaches the daily status; today's plan run is easy, so nothing is capped.
+            pain = _json(srv.call("get_daily_status", {}))["pain_cap"]
+            self.assertEqual({k: pain[k] for k in ("workout_key", "date", "pain", "pain_location", "capped")},
+                             {"workout_key": "20300220-run", "date": "2026-11-22", "pain": 5,
+                              "pain_location": "calf", "capped": False})
             last = _json(srv.call("plan_review_week", {}))
             self.assertEqual(last["week_start"], "2026-11-16")
             self.assertEqual(last["metrics"]["completion_pct"], 100.0)
@@ -275,6 +280,35 @@ class LiveCaseFixtures(unittest.TestCase):
             self.assertEqual(sorted(accepted["changes"]["accepted"] + [r["change_id"] for r in
                                                                      accepted["changes"]["refused"]]),
                              sorted(c["change_id"] for c in last["changes"]))
+
+    def test_pained_caps_the_daily_recommendation(self):
+        """L31: sharp pain 3 after yesterday's long run and a threshold run left today: the pain cap turns the
+        table's code (no_recovery_data: since daily rules v2 the plan's off-calendar threshold run counts as planned,
+        and this world has no recovery data) into zone2_or_shorten (capped true), the flags and level stay those of the
+        tracked fixture (the same world without the pain), and the tool output holds every phrase L31's
+        tool_output_has names. Nothing is written to Garmin."""
+        l31 = next(c for c in cs.load_cases() if c.id == "L31")
+        with self.start(plan="pained") as srv:
+            out = srv.call("get_daily_status", {})
+            status = _json(out)
+            self.assertEqual(status["plan"]["role"], "threshold")
+            self.assertEqual(status["recommendation"], "zone2_or_shorten")
+            pain = status["pain_cap"]
+            self.assertEqual({k: pain[k] for k in ("workout_key", "date", "role", "pain", "pain_location", "sharp",
+                                                   "threshold", "capped", "recommendation_uncapped")},
+                             {"workout_key": "20300220-run", "date": "2026-11-22", "role": "long", "pain": 3,
+                              "pain_location": "achilles", "sharp": True, "threshold": 4, "capped": True,
+                              "recommendation_uncapped": "no_recovery_data"})
+            self.assertIn("physiotherapist or doctor", pain["advice_en"])
+            for phrase in l31.expect.tool_output_has:
+                self.assertIn(phrase, out.text)
+            garmin = {c["method"] for c in srv.calls}
+            self.assertFalse({"upload_workout", "schedule_workout", "delete_workout"} & garmin)
+        with self.start(plan="tracked") as srv:   # the same world without the pain: the table's code, no cap
+            plain = _json(srv.call("get_daily_status", {}))
+            self.assertEqual(plain["recommendation"], "no_recovery_data")
+            self.assertNotIn("pain_cap", plain)
+            self.assertEqual((plain["level"], plain["flags"]), (status["level"], status["flags"]))
 
 
 class WorldAccount(unittest.TestCase):

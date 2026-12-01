@@ -1,0 +1,3 @@
+# lab/.gitignore ignores *.jsonl; this AI-written set holds no personal data and lab/test_testset.py needs it.
+# A real_requests.jsonl stays ignored unless the owner agrees to commit it.
+!persona_requests.jsonl

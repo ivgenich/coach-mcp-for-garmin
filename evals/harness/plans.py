@@ -28,6 +28,10 @@ plan_review_week is served (PLAN_TRACKING=on serves it); reviewing the week of 2
 and A6 (pain) changes for the week of 2026-11-23, and the week of 2026-11-09 none of those. Nothing is applied
 unless the model calls plan_preview with accept_changes; plan_apply_changes needs writes, which stay off here.
 
+A case with plan = "pained" runs as "tracked" over PAINED_PLAN instead (TRACKED_PLAN with today's session, 2026-11-23,
+a threshold run, not run yet) with sharp pain 3 (achilles) stored after yesterday's long run (2026-11-22): the pain
+cap of get_daily_status (daily status rules v3) applies, so its recommendation is capped (pain_cap.capped true).
+
 The per-case `writes` fixture (needs plan = "memory") serves Stage 2's real plan_commit and plan_cancel as
 PLAN_WRITES=on does: launch's features read plan_writes on, so launch itself registers the write tools (through
 plan_tools' writes=True registration), hints them, selects server_instructions.INSTRUCTIONS_PLAN and admits the
@@ -47,12 +51,13 @@ from __future__ import annotations
 import json
 from unittest import mock
 
-FIXTURES = ("memory", "tracked", "reviewed", "drafted", "off")
-# The tools plan = "tracked" (and "reviewed", "drafted") adds (launch.PLAN_TRACKING_TOOLS; test_cases checks it).
+FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "off")
+# The tools plan = "tracked" (and "reviewed", "drafted", "pained") adds (launch.PLAN_TRACKING_TOOLS; test_cases
+# checks it).
 TRACKING_TOOLS = ("log_feedback", "plan_activate")
 # The fixtures that turn PLAN_TRACKING on.
-TRACKED_FIXTURES = ("tracked", "reviewed", "drafted")
-# The tool PLAN_TRACKING=on adds as a read tool (launch.PLAN_REVIEW_TOOLS), with plan = "tracked" or "reviewed".
+TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained")
+# The tool PLAN_TRACKING=on adds as a read tool (launch.PLAN_REVIEW_TOOLS), with every TRACKED_FIXTURES plan.
 REVIEW_TOOLS = ("plan_review_week",)
 # plan = "tracked": the stored plan's weeks (plan_tracking.plan_sessions reads key, date, role, km, minutes).
 TRACKED_PLAN = {"content_hash": "eval-tracked", "weeks": [
@@ -80,6 +85,14 @@ REVIEWED_SINCE = "2026-11-09T06:00:00+00:00"
 # (workout_key, rpe, pain, pain_location, sharp)
 REVIEWED_FEEDBACK = (("20300102-run", 6, 0, "none", False), ("20261202-run", 6, 0, "none", False),
                      ("20300220-run", 6, 5, "calf", False))
+# plan = "pained": TRACKED_PLAN with today's easy run made a threshold run (hard: the pain cap has a hard session
+# left today), and sharp pain 3 after yesterday's long run (sharp alone reaches the cap, under PAIN_CAP's 4).
+PAINED_PLAN = {"content_hash": "eval-pained", "weeks": [TRACKED_PLAN["weeks"][0], {
+    **TRACKED_PLAN["weeks"][1], "sessions": [
+        {"key": "20300323-run", "date": "2026-11-23", "role": "threshold", "km": 10.0, "minutes": 55,
+         "structure": "10 km with 3 x 8 min threshold"}] + TRACKED_PLAN["weeks"][1]["sessions"][1:]}]}
+# (workout_key, rpe, pain, pain_location, sharp)
+PAINED_FEEDBACK = (("20300220-run", 6, 3, "achilles", True),)
 TRACKED_SINCE = "2026-11-16T08:00:00+00:00"   # created and activated (before the world's runs of that week)
 TRACKED_NOW = "2026-11-23T09:00:00+00:00"     # the plan world's anchor (Europe/London is UTC in November)
 # The `writes` fixture (evals/cases.py WRITES_FIXTURES is the same tuple; test_cases checks it).
@@ -94,14 +107,15 @@ SEED_PREVIEW = {"race_date": "2027-03-05", "goal_time": "3:52:00", "b_races": "2
 def install(stack, launch, writes="off", plan="memory") -> object:
     """Register the plan read tools over a fresh MemoryPlanStore in the next launch.main() (patches undone by
     `stack`), with `writes` other than "off" the real write tools too, and with plan "tracked" plan tracking and
-    log_feedback over TRACKED_PLAN. `launch` is ext/launch.py, already imported. Returns the store."""
+    log_feedback over TRACKED_PLAN ("reviewed", "drafted", "pained": see the module docstring). `launch` is
+    ext/launch.py, already imported. Returns the store."""
     import plan_store
     import plan_tools
 
     if writes not in WRITES_FIXTURES:
         raise ValueError(f"writes must be one of {WRITES_FIXTURES}, got {writes!r}")
     if plan not in FIXTURES or plan == "off":
-        raise ValueError(f"plan must be 'memory', 'tracked', 'reviewed' or 'drafted', got {plan!r}")
+        raise ValueError(f"plan must be 'memory', 'tracked', 'reviewed', 'drafted' or 'pained', got {plan!r}")
     tracked = plan in TRACKED_FIXTURES
     store = plan_store.MemoryPlanStore(clock=_Clock()) if tracked else plan_store.MemoryPlanStore()
     store.meta[plan_store.META_ACCOUNT] = store.account_fp(PROFILE_ID)
@@ -111,6 +125,8 @@ def install(stack, launch, writes="off", plan="memory") -> object:
         _seed_tracked(store, active=False)
     elif plan == "reviewed":
         _seed_reviewed(store)
+    elif plan == "pained":
+        _seed_tracked(store, plan=PAINED_PLAN, feedback=PAINED_FEEDBACK)
     real_allowed = launch.allowed_tools
     extra = (launch.PLAN_READ_TOOLS | (launch.PLAN_WRITE_TOOLS if writes != "off" else frozenset())
              | (launch.PLAN_TRACKING_TOOLS | launch.PLAN_REVIEW_TOOLS if tracked else frozenset()))
@@ -138,18 +154,21 @@ class _Clock:
         return self.now
 
 
-def _seed_tracked(store, active=True):
-    """TRACKED_PLAN as the account's active plan, created and activated at TRACKED_SINCE (active=False: stored as
-    a draft only, created then)."""
+def _seed_tracked(store, active=True, plan=TRACKED_PLAN, feedback=()):
+    """`plan` (TRACKED_PLAN) as the account's active plan, created and activated at TRACKED_SINCE (active=False:
+    stored as a draft only, created then), with `feedback` ((workout_key, rpe, pain, pain_location, sharp) rows)
+    stored then."""
     import datetime as dt
     import hashlib
 
     fp = store.account_fp(PROFILE_ID)
     race = dt.date(2027, 3, 5)
-    pid, _, _ = store.save_preview(fp, None, race, 1, {"race_date": race.isoformat()}, TRACKED_PLAN,
-                                   hashlib.sha256(b"eval-tracked").hexdigest())
+    pid, _, _ = store.save_preview(fp, None, race, 1, {"race_date": race.isoformat()}, plan,
+                                   hashlib.sha256(plan["content_hash"].encode()).hexdigest())
     if active:
         store.move_plan(pid, "active")
+    for key, rpe, pain, where, sharp in feedback:
+        store.save_feedback(pid, key, rpe, pain, where, sharp)
     store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
 
 

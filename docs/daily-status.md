@@ -23,6 +23,9 @@ The tool returns JSON with:
 - `plan`, only with plan tracking on (`PLAN_TRACKING=on`, see
   [Training plans](training-plan.md)): today's session of the stored training plan, or
   `null` without an active plan (a draft is never shown), outside its weeks, or when its database read failed. See "Training plan" below.
+- `pain_cap`, only with plan tracking on and only when you logged pain of 4 or more, or sharp
+  pain, for a plan session of yesterday or today: the pain behind the
+  [pain cap](#pain-cap), whether it changed the recommendation, and advice.
 
 ### Training plan
 
@@ -54,14 +57,15 @@ one as `missed` or `replaced`; the weekly status does. It then adds:
 The report text adds one "Plan" line (with `plans`, each session in turn; a swim's distance in metres). The plan is read from the server's database, never
 from Garmin, and it is best effort: when the database does not answer within 3 seconds, or
 the Garmin answers carry no account id, the status comes without `plan`, exactly as with
-plan tracking off. The plan feeds one rule, the recommendation (since rules version 2):
-the day's sessions of the plan that are not on the Garmin calendar (plan writes off, or not
-committed yet) count as today's planned workouts, hard or long when the plan marks them so
-(its long and quality sessions), done once tracking linked them, and
-`recommendation_plan` lists their `workout_key`s. A session whose Garmin workout is on the
-calendar counts once, as that calendar workout. Before 1.2.0's app test a plan without
-plan writes got `no_planned_workout` on its hard days. Flags and level stay the same.
-`plan` is never listed in `missing`. In key mode and in the probe there is no plan.
+plan tracking off. The plan feeds no flag and not the level. It changes the recommendation in
+two cases. Since rules version 2, the day's sessions of the plan that are not on the Garmin
+calendar (plan writes off, or not committed yet) count as today's planned workouts, hard or
+long when the plan marks them so (its long and quality sessions), done once tracking linked
+them, and `recommendation_plan` lists their `workout_key`s. A session whose Garmin workout is
+on the calendar counts once, as that calendar workout. Before 1.2.0's app test a plan without
+plan writes got `no_planned_workout` on its hard days. Since rules version 3, the
+[pain cap](#pain-cap): pain you logged with `log_feedback`. `plan` and `pain_cap` are never
+listed in `missing`. In key mode and in the probe there is no plan and no pain cap.
 
 Garmin writes several Training Readiness readings a day. `recovery.readiness` (and its
 level) is the morning one, taken at `readiness_at`; `recovery_hours` comes from the
@@ -107,7 +111,7 @@ tool answers with that error instead of a status. A rate limit on any later call
 starts the server's 15-minute call guard ([Troubleshooting](troubleshooting.md)). The calibration recipe then ends with
 "calibration failed: no thresholds": fix the Garmin login and run it again.
 
-## Daily status rules v2
+## Daily status rules v3
 
 Baselines are your own: Garmin's 7-day averages. The thresholds are starting values (see
 "Calibration"); each status carries them under `thresholds`, and the lactate threshold
@@ -142,6 +146,8 @@ otherwise, by the workouts still to do:
 | yellow | 1 | `as_planned_may_stop`: as planned, stop if it feels wrong | `as_planned` |
 | yellow | 2 | `zone2_or_shorten`: make it Zone 2 or shorten it | `as_planned` |
 | red | any | `short_zone2_or_rest`: short Zone 2, or rest | `shorten` |
+
+With plan tracking on, logged pain can then cap the code: see [Pain cap](#pain-cap).
 
 **Hard or long:** a workout is hard when its steps at intensity add up to at least 300 s
 or 1000 m of work (`hard_min_work_s`, `hard_min_work_m`), so a few strides never make a
@@ -184,6 +190,32 @@ recorded on the same local date; each activity completes one workout at most. Do
 workouts drop out of the hard-day rules: the table's hard column and
 `recovery_incomplete` look only at workouts still to do.
 
+### Pain cap
+
+New in rules v3 (1.2.1; v2 had the same flags, levels, thresholds and table, and no pain cap).
+With plan tracking on, when you logged pain of 4 or more (0-10), or sharp pain, with
+`log_feedback` for a session of the active plan that was planned or done yesterday or today (by
+the report's date; a session done a day early or late counts on the day it was done too), the
+recommendation must not be a hard session. When a hard or long session is still to do today, on
+Garmin's calendar (as in the table; an unreadable calendar counts as hard) or the plan's own
+session of today (role long, threshold, intervals, marathon pace or race, or one the plan marks
+hard or long, not yet done or partly done), any code that allows more than Zone 2
+(`as_planned`, `as_planned_may_stop`, `no_recovery_data`, `no_planned_workout`, `done_today`,
+`shorten`) becomes `zone2_or_shorten`, or `short_zone2_or_rest` on a red day.
+`zone2_or_shorten` and `short_zone2_or_rest` stay. With only easy sessions left the code stays:
+an easy session is no hard session. Flags and level are never changed by the cap.
+
+The 4 is the same number as `log_feedback`'s `progression_hold` and the weekly review's rule A6;
+those keep working as before. Only the plan's own sessions have feedback: a coach's workout gets
+the capped recommendation, and the server never changes a Garmin workout. `pain_cap` then says
+why: `workout_key`, `date`, `role` and `sport` of the session, its `pain`, `pain_location` and
+`sharp` (of several sessions in the window, the highest pain, then sharp, then the latest),
+`threshold` (4), `capped` (`true` when the cap changed the recommendation),
+`recommendation_uncapped` (the table's code) and `advice_en` ("if it persists or is sharp, see a
+physiotherapist or doctor"). The report text adds one "Pain" line. Without such feedback, with
+plan tracking off, without an active plan, or when the plan's database does not answer within 3
+seconds, there is no `pain_cap` and the recommendation is the table's.
+
 ## Calibration
 
 The thresholds are general starting values. After about four weeks of reports, compare
@@ -216,7 +248,7 @@ as a hard one, the cautious reading: on yellow and red days you get the advice f
 workout, and `no_planned_workout` and `done_today` never come. With `probe`, `readiness_ready`
 is `null` (not applicable): a routine of your own that waits for readiness must stop on `null`.
 Every answer carries a `key_mode_note` field, and its markdown text ends with that note. The
-rules and `RULES_VERSION` are the same in both modes.
+rules and `RULES_VERSION` are the same in both modes (key mode has no plan, so no pain cap).
 
 The morning report recipe stores these statuses on a private claude.ai page:
 [recipes/claude-ai-morning-report/README.md](../recipes/claude-ai-morning-report/README.md).

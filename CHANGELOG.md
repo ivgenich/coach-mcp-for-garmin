@@ -8,6 +8,31 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-01
+
+Logged pain reaches the daily advice, and a model-training lab. Daily status rules
+version 3 (old: 2): flags, levels, thresholds, the recommendation table and the plan's off-calendar sessions
+are as in v2; only the pain cap is new.
+
+### Added
+
+- `lab/`: a lab that trains a small open model (Qwen3-1.7B, LoRA) to turn a plan-change request into plan
+  edits, and an agent that previews, asks and saves only after a yes, scored by the plan engine itself
+  ([lab/README.md](lab/README.md)). It is not part of the server: nothing imports it, and it stays out of the
+  Docker image and the Railway upload.
+
+### Changed
+
+- `get_daily_status` caps the recommendation for logged pain (with `PLAN_TRACKING=on`): pain of 4 or more, or
+  sharp pain, logged with `log_feedback` for a plan session planned or done yesterday or today means no hard
+  session today. With a hard or long session still to do (on Garmin's calendar, or the plan's own session of
+  today), a code that allows more than Zone 2 becomes `zone2_or_shorten` (`short_zone2_or_rest` on a red day),
+  and the new `pain_cap` field says why: the session, its pain, location and sharpness, `capped`, the table's
+  `recommendation_uncapped` and the advice to see a physiotherapist or doctor if it persists or is sharp. Before,
+  only the weekly review (rule A6) reacted to pain, and the daily status still said "Train as planned" the
+  morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
+  except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
+
 ## [1.2.0] - 2026-11-30
 
 Training plans for any sport and any distance. Plan rules version 4 (old: 3), once

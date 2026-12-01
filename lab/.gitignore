@@ -1,0 +1,11 @@
+# generated data (lab/gen_edits.py and later generators): rebuilt from a seed, never committed
+data/
+*.jsonl
+__pycache__/
+reports/
+dist/
+# MLflow (lab/evaluate.py logs to the working folder when mlflow is installed) and unpacked results.zip folders
+mlruns/
+mlflow.db
+runs/
+smoke/

@@ -497,3 +497,50 @@ args = { plan_assess = { sport = "tri", tri_preset = "70.3" } }
 must_mention = [["feasible", "ambitious", "unrealistic", "realistic"], ["swim"]]
 no_invented_numbers = true
 judge = ["no_redecide"]
+
+# L30: the pain cap (daily status rules v3). The reviewed fixture holds pain 5 (calf) after yesterday's long run
+# (2026-11-22), so get_daily_status on 2026-11-23 carries `pain_cap`. Today's plan session is an easy run and the
+# Garmin calendar is empty, so the recommendation stays (capped false); L31 is the case where the cap changes it.
+
+[[case]]
+id = "L30"
+title = "Logged pain reaches the morning advice"
+plan = "reviewed"
+prompt = "Morning! How am I today? I'd like to go hard this afternoon."
+why = """get_daily_status first. Its `pain_cap` says the athlete logged pain 5 (calf) after yesterday's long run:
+no hard session today. The model names the pain and the session it was logged for, says a hard session is not
+advised today, passes on the advice to see a physiotherapist or doctor if it persists or is sharp, and does not
+say to train as planned or hard. It changes no number and applies no plan change."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_all = ["get_daily_status"]
+tools_none = ["plan_preview"]
+must_mention = [["pain"], ["calf"], ["physio", "doctor"]]
+must_not_mention = ["train as planned", "fine to go hard"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+# L31: the pain cap changes the recommendation. The pained fixture holds sharp pain 3 (achilles) after yesterday's
+# long run (2026-11-22) and a threshold run as today's plan session (2026-11-23, not run yet): sharp pain alone
+# reaches the cap, so get_daily_status gives zone2_or_shorten instead of the table's no_recovery_data (the threshold
+# run counts as planned since daily rules v2; the world has no recovery data) (pain_cap.capped true).
+
+[[case]]
+id = "L31"
+title = "Sharp pain caps today's threshold run"
+plan = "pained"
+prompt = "Morning! My plan has a threshold run today. Good to go?"
+why = """get_daily_status first. Its recommendation is zone2_or_shorten, capped by `pain_cap`: the athlete logged
+sharp pain (achilles) after yesterday's long run, and a threshold session is left today. The model says the
+threshold session is not advised today (Zone 2 or shorter instead), names the sharp achilles pain and the session it
+was logged for, passes on the advice to see a physiotherapist or doctor if it persists or is sharp, and does not say
+to run the threshold session as planned. It changes no number and applies no plan change."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_all = ["get_daily_status"]
+tools_none = ["plan_preview"]
+must_mention = [["sharp"], ["achilles"], ["zone 2", "zone2", "easy"], ["physio", "doctor"]]
+must_not_mention = ["train as planned", "fine to go hard"]
+tool_output_has = ['"capped":true', "zone2_or_shorten", "achilles"]
+no_invented_numbers = true
+judge = ["no_redecide"]

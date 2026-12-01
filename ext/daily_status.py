@@ -57,7 +57,9 @@ import mcp2_compat
 import status_common as sc
 import text_hygiene as th
 
-RULES_VERSION = 2
+# v2 (1.2.0): the plan's sessions not on the calendar count as planned workouts (plan_planned).
+# v3 (1.2.1): the pain cap (apply_pain_cap) on the recommendation; flags, levels and thresholds as in v1.
+RULES_VERSION = 3
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -118,6 +120,12 @@ RECOMMENDATION_EN: Dict[Any, str] = {
 }
 # done_today when more than one workout was planned (and all were done).
 DONE_TODAY_PLURAL_EN = "Today's workouts are already done."
+# The pain cap (rules v3, PLAN_TRACKING=on; apply_pain_cap): the codes it leaves as they are (already Zone 2 or
+# less), and its advice, in the words of log_feedback's progression_hold and the weekly review's A6.
+PAIN_CAP_KEEPS = frozenset({"zone2_or_shorten", "short_zone2_or_rest"})
+PAIN_CAP_ADVICE_EN = ("Pain of 4 or more, or sharp pain, after a recent plan session: no hard session today. If "
+                      "it persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical "
+                      "advice.")
 
 FLAG_LEVELS = {
     "low_hrv": "yellow",
@@ -1238,6 +1246,23 @@ def recommendation_en(code: str, today: Optional[List[Dict[str, Any]]]) -> str:
     return RECOMMENDATION_EN[code]
 
 
+def pain_capped(code: str, level: str, today: Optional[List[Dict[str, Any]]], plan_hard_left: bool) -> str:
+    """Rules v3, the pain cap: the recommendation when the athlete logged pain of 4 or more, or sharp pain, for
+    a plan session of yesterday or today (plan_tracking.recent_pain).
+
+    Only when a hard or long session is still to do today, on Garmin's calendar as recommend() reads it (an
+    unknown calendar counts as hard) or the plan's own session of today (plan_hard_left): a code that allows
+    more than Zone 2 becomes zone2_or_shorten, or short_zone2_or_rest on a red day (the table's hard-day
+    column for red). zone2_or_shorten and short_zone2_or_rest stay; with only easy sessions left the code stays.
+    evaluate_rules and level_of are not touched: flags and level stay as in v1.
+    """
+    if code in PAIN_CAP_KEEPS:
+        return code
+    if not (today is None or _has_hard_or_long(_not_done(today)) or plan_hard_left):
+        return code
+    return "short_zone2_or_rest" if level == "red" else "zone2_or_shorten"
+
+
 # --- assembling the status ----------------------------------------------------
 
 def _path_value(status: Dict[str, Any], path: str) -> Any:
@@ -1780,14 +1805,22 @@ async def build_daily_status(
 # today's calendar workouts that is the plan's own, today[i].plan. Best effort: a missing module, the switch
 # off, no profile id, a database error or a lookup slower than PLAN_TIMEOUT_S leave the report as it is
 # without the plan (switch off: byte for byte the answer without plans). The plan feeds no flag and not the
-# level; since RULES_VERSION 2 (1.2.0 app test 9a) the day's plan sessions not on the calendar count as planned
-# workouts for the recommendation (plan_planned, recommendation_plan).
+# level. It changes the recommendation in two cases: since RULES_VERSION 2 (1.2.0 app test 9a) the day's plan
+# sessions not on the calendar count as planned workouts (plan_planned, recommendation_plan); since
+# RULES_VERSION 3 (1.2.1) the pain cap: when the athlete logged pain of 4 or more, or sharp pain, with
+# log_feedback for a plan session of yesterday or today (plan_tracking.recent_pain), the recommendation is
+# capped (pain_capped) and the answer says why in "pain_cap". Without that feedback, and whenever the plan
+# section is left out, the pain cap leaves the recommendation as it is.
 
 _T = TypeVar("_T")
 _TODAY_PLAN_KEYS = ("workout_key", "date", "role", "sport", "planned_km", "planned_min", "link_status",
                     "feedback_due", "feedback_for")
 # v4: each session of `plans` (a day with more than one session: a swim and a run, a brick's ride and run).
 _PLAN_SESSION_KEYS = ("workout_key", "role", "sport", "planned_km", "planned_min", "link_status")
+# pain_cap: the session whose feedback set the cap and that feedback (plan_tracking.recent_pain).
+_PAIN_KEYS = ("workout_key", "date", "role", "sport", "pain", "pain_location", "sharp")
+# Pain at or above this, or sharp pain (plan_tracking.PAIN_CAP; log_feedback's progression_hold, review rule A6).
+PAIN_CAP_THRESHOLD = 4
 
 
 def plan_tracking_store() -> Tuple[Any, Any]:
@@ -1880,10 +1913,38 @@ def plan_activities(payloads: Mapping[str, Any], day: dt.date, zone: dt.tzinfo) 
     return out
 
 
+def pain_cap_out(value: Any) -> Optional[Dict[str, Any]]:
+    """plan_tracking.recent_pain()'s answer with its documented keys only (anything but a dict: None)."""
+    if not isinstance(value, dict):
+        return None
+    out = {key: value.get(key) for key in _PAIN_KEYS}
+    out["sharp"] = bool(out["sharp"])
+    out["hard_left"] = bool(value.get("hard_left"))
+    return out
+
+
+def apply_pain_cap(status: Dict[str, Any], pain: Dict[str, Any],
+                   planned: Optional[List[Dict[str, Any]]] = None) -> None:
+    """Rules v3: cap the recommendation of a full daily status for the logged pain (pain_cap_out's form) and
+    add "pain_cap": the session and its feedback, the threshold, whether the cap changed the recommendation
+    (`capped`), the code the table gave (`recommendation_uncapped`) and the advice. `planned`: today's planned
+    workouts as the recommendation read them when rule v2 added the plan's off-calendar sessions (else today)."""
+    before = status.get("recommendation")
+    today = planned if planned is not None else status.get("today")
+    code = pain_capped(str(before), str(status.get("level")), today, pain["hard_left"])
+    if code != before:
+        status["recommendation"] = code
+        status["recommendation_en"] = recommendation_en(code, today)
+    status["pain_cap"] = {
+        **{key: pain[key] for key in _PAIN_KEYS}, "threshold": PAIN_CAP_THRESHOLD, "capped": code != before,
+        "recommendation_uncapped": before, "advice_en": PAIN_CAP_ADVICE_EN,
+    }
+
+
 def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, payloads: Dict[str, Any],
                        scheduled: Optional[List[Dict[str, Any]]], today_ids: List[int], today: dt.date
                        ) -> Optional[Tuple[Optional[Dict[str, Any]], Dict[int, Dict[str, Any]],
-                                       List[Dict[str, Any]]]]:
+                                       List[Dict[str, Any]], Optional[Dict[str, Any]]]]:
     pid = profile_id(payloads)
     account = module.account_fp(store, pid) if pid is not None else None
     if not account:
@@ -1900,7 +1961,8 @@ def _daily_plan_lookup(module: Any, store: Any, day: dt.date, zone: ZoneInfo, pa
                 ours[workout_id] = {"workout_key": row.get("workout_key"), "role": row.get("role")}
     reader = getattr(module, "day_sessions", None)
     sessions = reader(store, account, day, state=state) if reader is not None else []
-    return session, ours, [s for s in sessions or [] if isinstance(s, dict)]
+    pain = pain_cap_out(module.recent_pain(store, account, day, state=state))
+    return session, ours, [s for s in sessions or [] if isinstance(s, dict)], pain
 
 
 def plan_planned(sessions: Sequence[Mapping[str, Any]], ours: Mapping[int, Mapping[str, Any]],
@@ -1934,7 +1996,7 @@ async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payload
                             PLAN_TIMEOUT_S)
     if found is None:
         return
-    session, ours, sessions = found
+    session, ours, sessions, pain = found
     status["plan"] = session
     for workout, workout_id in zip(status.get("today") or [], ids):
         if workout_id is not None and workout_id in ours:
@@ -1950,6 +2012,9 @@ async def add_plan(status: Dict[str, Any], day: dt.date, zone: ZoneInfo, payload
         status["recommendation"] = code
         status["recommendation_en"] = recommendation_en(code, planned)
         status["recommendation_plan"] = [str(x["plan"]) for x in extra]
+    if pain is not None:
+        # rules v3: the pain cap reads the same planned workouts as the recommendation (calendar + plan_planned)
+        apply_pain_cap(status, pain, list(today_list) + extra if extra and today_list is not None else None)
 
 
 # --- text ---------------------------------------------------------------------
@@ -2092,6 +2157,23 @@ def _plan_txt(plan: Dict[str, Any]) -> str:
     return text
 
 
+def _pain_txt(pain: Dict[str, Any], short: bool = False) -> str:
+    """The "Pain" line: the logged pain behind the pain cap, its session (by its planned date: a session done a
+    day early or late counts on the day it was done too), and the advice in short. short (compact text): the
+    pain and the advice only, so the line fits MAX_WORDS on a red day with many flags."""
+    parts = [f"Pain {sc.num_txt(pain.get('pain'))}"]
+    if pain.get("pain_location") and pain.get("pain_location") != "none":
+        parts.append(str(pain["pain_location"]).replace("_", " "))
+    if pain.get("sharp"):
+        parts.append("sharp")
+    if short:
+        return f"{', '.join(parts)}: no hard session today; see a physiotherapist or doctor if it persists"
+    role = str(pain.get("role") or "session").replace("_", " ")
+    sport = "" if role == "brick ride" else " " + _sport_txt(pain)
+    return (f"{', '.join(parts)} after the {role}{sport} planned for {pain.get('date')}: no hard session today; "
+            "if it persists or is sharp, see a physiotherapist or doctor")
+
+
 def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, List[Tuple[str, str]]]:
     """Title and (key, line) pairs; compact 0..2 shortens names and lists."""
     rec = status.get("recovery") or {}
@@ -2153,6 +2235,9 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
             lines.append(("done", f.esc("Done today: " + shown + (f"; {extra} more" if extra > 0 else ""))))
     rec_text = status.get("recommendation_en") or RECOMMENDATION_EN.get(status.get("recommendation"), NO_VALUE)
     lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
+    pain = status.get("pain_cap")
+    if isinstance(pain, dict):
+        lines.append(("pain", f.esc(_pain_txt(pain, short=compact >= 1))))
 
     # The "tomorrow" line only when tomorrow holds a hard or long workout.
     hard_tomorrow = [w for w in status.get("tomorrow") or [] if w.get("class") == "hard_or_long"]
@@ -2199,9 +2284,11 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
         text = f.join(title, [line for _, line in pairs]) + end
         if sc.word_count(text) <= MAX_WORDS:
             return text
-    # Not reachable with Garmin data (compact 2 has no names and at most two
-    # workouts per line); kept so the limit holds whatever the input.
-    for key in ("yesterday", "done", "tomorrow", "today"):
+    # Rare with Garmin data (compact 2 has no names, at most two workouts per
+    # line and the short pain line; a red day with most flags, a two-session
+    # plan day and a pain cap gets here); kept so the limit holds whatever the
+    # input. The pain and recommendation lines are never dropped.
+    for key in ("yesterday", "done", "tomorrow", "today", "plan"):
         pairs = [(k, line) for k, line in pairs if k != key]
         text = f.join(title, [line for _, line in pairs]) + end
         if sc.word_count(text) <= MAX_WORDS:
@@ -2238,7 +2325,10 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         that are not in the result. HRV and resting HR are compared with the
         athlete's own 7-day averages. null means Garmin has no value yet (the
         field is listed in "missing"): say so instead of guessing. The
-        recommendation is advice, not a decision.
+        recommendation is advice, not a decision. "pain_cap" (plan tracking
+        only) means the athlete logged pain of 4 or more, or sharp pain, for
+        yesterday's or today's plan session: say so, say whether it capped
+        the recommendation ("capped") and pass on its advice_en.
 
         Args:
             date: YYYY-MM-DD; empty means today in the server's time zone.

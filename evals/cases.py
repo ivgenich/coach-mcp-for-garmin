@@ -30,7 +30,9 @@ Optional fields beyond the shared contract (all default to "not used"):
   the plan in get_daily_status / get_weekly_status) over a stored plan whose session today is done and has no
   feedback yet; "drafted" is tracked too, but that plan is only a draft (plan_activate starts it, after the
   user's yes); "reviewed" is tracked too, over a three-week plan with RPE and pain feedback stored, for the
-  weekly review (plan_review_week); "off" (the default) leaves them out.
+  weekly review (plan_review_week); "pained" is tracked too, over a plan with a threshold run today and sharp
+  pain logged after yesterday's long run, so get_daily_status' pain cap applies; "off" (the default) leaves them
+  out.
 - Case.writes (needs plan = "memory"): the Garmin plan writes (PLAN_WRITES=on) add plan_commit and plan_cancel
   (PLAN_WRITE_TOOLS) and the PLAN_WRITES=on instructions, Stage 2's real tools (evals/harness/plans.py): "on"
   (the client has no confirmation form: the token confirms), "declined" (the user declines the confirmation
@@ -80,13 +82,13 @@ FIXTURE_FOLDERS = ("overlays", "variants")
 HISTORY_FIXTURES = ("athlete", "partial", "two_weeks", "mismatch", "off")
 HISTORY_TOOLS = ("find_similar_weeks", "search_history")
 # evals/harness/plans.FIXTURES and ext/launch.PLAN_READ_TOOLS (test_cases checks they are equal).
-PLAN_FIXTURES = ("memory", "tracked", "reviewed", "drafted", "off")
+PLAN_FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "off")
 # The plan fixtures that turn PLAN_TRACKING on (evals/harness/plans.TRACKED_FIXTURES).
-TRACKED_PLAN_FIXTURES = ("tracked", "reviewed", "drafted")
+TRACKED_PLAN_FIXTURES = ("tracked", "reviewed", "drafted", "pained")
 PLAN_TOOLS = ("plan_assess", "plan_get", "plan_preview")
 # ext/launch.PLAN_TRACKING_TOOLS (test_cases checks they are equal): served with TRACKED_PLAN_FIXTURES.
 PLAN_TRACKING_TOOLS = ("log_feedback", "plan_activate")
-# ext/launch.PLAN_REVIEW_TOOLS (test_cases checks they are equal): served with plan = "tracked" or "reviewed".
+# ext/launch.PLAN_REVIEW_TOOLS (test_cases checks they are equal): served with TRACKED_PLAN_FIXTURES.
 PLAN_REVIEW_TOOLS = ("plan_review_week",)
 # evals/harness/plans.WRITES_FIXTURES and WRITE_TOOLS, ext/launch.PLAN_WRITE_TOOLS (test_cases checks they are equal).
 WRITES_FIXTURES = ("off", "on", "declined", "committed")
