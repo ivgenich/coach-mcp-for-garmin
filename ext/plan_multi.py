@@ -2229,6 +2229,7 @@ class MultiLayout:
         self.blocked_out_long: Dict[str, List[str]] = {}
         # verifier of final7 (V2-F1): a rebuild's current week whose days after today hold no day of the sport
         self.partial_out_long: Dict[str, List[str]] = {}
+        self.partial_out_reduced: Dict[str, List[str]] = {}   # 1.2.2 review: the same for its quality sessions
         self.run_first: List[str] = []   # weeks whose long run is the day before the long ride (run_ride_pair)
         # D-hard: the days of each run of more than max_hard_days_in_a_row hard days a week's layout makes because
         # no layout fit without one (warning hard_days_relaxed)
@@ -2353,7 +2354,7 @@ class MultiLayout:
     _TURN_BOOKS = ("brick_weeks", "reduced", "long_dropped", "b_long_dropped", "support_long_dropped",
                    "partial_reduced", "partial_long_dropped", "tight_long_dropped", "blocked_reduced",
                    "blocked_long_dropped", "blocked_out_reduced", "blocked_out_long", "partial_out_long", "turns",
-                   "turn_to")
+                   "turn_to", "partial_out_reduced", "reduced_by", "given_reduced")
 
     def _turn_state(self, w: pe.Week, brick: int, prev_hard: Tuple[plan_tri.FixedSession, ...]
                     ) -> Tuple[plan_tri.FixedSession, ...]:
@@ -2718,7 +2719,7 @@ class MultiLayout:
                 if blocked:   # fuzz cluster A: a sport every day of which is blocked in the week has no slot
                     self._note_blocked_out(w, q, drop)   # in the spec at all, so no cut or drop said it
                 if partial:   # V2-F1: the same for a sport with no day left after today in a rebuild's week
-                    self._note_partial_out(w, drop)
+                    self._note_partial_out(w, q, drop)
                 return res.layout, q
             reason = reason or str(res.reason)
         raise pe.PlanError(f"{reason} (week {w.number}, starting {w.start.isoformat()})")
@@ -2747,7 +2748,7 @@ class MultiLayout:
             if not race_week and s not in self.no_long and s not in drop:
                 self.blocked_out_long.setdefault(s, []).append(stamp)
 
-    def _note_partial_out(self, w: pe.Week, drop: Tuple[str, ...]) -> None:
+    def _note_partial_out(self, w: pe.Week, q: Mapping[str, int], drop: Tuple[str, ...]) -> None:
         """Book in partial_out_long a sport with no day of its own left after today in a rebuild's current week
         (_allowed is empty: its days are up to today), so the spec had no long slot for it and no drop said so
         (verifier of final7, V2-F1: a rebuild on a Thursday of a plan whose swim days are Wednesday and Thursday
@@ -2755,10 +2756,14 @@ class MultiLayout:
         token). build_combined says it (long_dropped, "this week ...") unless a long session up to today, kept
         from the stored plan, already stands in the week."""
         race_week = w.start <= self.inputs.race_date <= w.end
-        if race_week:
-            return
         for s in self.sports:
-            if not self._allowed(s, w) and s not in self.no_long and s not in drop:
+            if self._allowed(s, w):
+                continue
+            # 1.2.2 review: the same for its quality sessions (a rebuild on the Saturday of a week whose run days
+            # are Tuesday and Saturday planned no quality run and no warning said why: quality_said failed)
+            if q.get(s, 0):
+                self.partial_out_reduced.setdefault(s, []).append(w.start.isoformat())
+            if not race_week and s not in self.no_long and s not in drop:
                 self.partial_out_long.setdefault(s, []).append(w.start.isoformat())
 
     def turn_order(self, ladder: Sequence[str], w: pe.Week) -> List[str]:
@@ -3906,6 +3911,26 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     return plan
 
 
+def _partial_out(layout: Any, planners: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """long_dropped and quality_reduced for a rebuild's current week in which a sport has no day left after today
+    (MultiLayout.partial_out_long, partial_out_reduced), unless a long or quality session up to today, kept from
+    the stored plan, already stands in the week; for build_combined."""
+    out: List[Dict[str, Any]] = []
+    for book, wid, roles, text in (
+            (layout.partial_out_long, "long_dropped", None, "this week has no long {s} session"),
+            (layout.partial_out_reduced, "quality_reduced", QUALITY_OF, "this week plans no {s} quality session")):
+        for sport, days in sorted(book.items()):
+            p = planners.get(sport)
+            kinds = roles[sport] if roles is not None else ("long",)
+            has = {w.start.isoformat() for w in (p.weeks if p is not None else ())
+                   if any(s.role in kinds and s.sport == sport for s in w.sessions)}
+            left = [d for d in days if d not in has]
+            if left:
+                out.append({"id": wid, "dates": left, "detail": (
+                    text.format(s=sport) + f": no {sport} day of the week is left after today")})
+    return out
+
+
 def _support_long_dropped(layout: Any) -> List[Dict[str, Any]]:
     """long_dropped for the weeks a sport's long session yielded to the sport laid out first (the race's own; a
     fitness plan's first of run, bike, swim), for build_combined."""
@@ -4167,14 +4192,7 @@ def _build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str
         warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"this week has no long {sport} session: the days left after today hold no day for it with one hard "
             f"session a day and the hard-day spacing")})
-    for sport, out_days in sorted(layout.partial_out_long.items()):
-        out_p = planners.get(sport)
-        has_long = {w.start.isoformat() for w in (out_p.weeks if out_p is not None else ())
-                if any(s.role == "long" and s.sport == sport for s in w.sessions)}
-        left = [d for d in out_days if d not in has_long]
-        if left:
-            warnings.append({"id": "long_dropped", "dates": left, "detail": (
-                f"this week has no long {sport} session: no {sport} day of the week is left after today")})
+    warnings.extend(_partial_out(layout, planners))
     for sport, days in sorted(layout.partial_reduced.items()):
         warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"this week plans fewer {sport} quality sessions: the days left after today hold no day for them "

@@ -21,8 +21,8 @@
   "PLR0915": 193
  },
  "ext/plan_multi.py": {
-  "C901": 69,
-  "PLR0915": 227
+  "C901": 67,
+  "PLR0915": 223
  },
  "ext/plan_review.py": {
   "PLR0915": 85

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import json
 import unittest
 from unittest import mock
 
@@ -682,6 +683,50 @@ class DeloadWarningNamesWeeksAsTheAnswerShowsThem(unittest.TestCase):
             "had none of"))
         swims = {w.start.isoformat(): w.kind for w in plan["_check"]["multi"].planners["swim"].weeks}
         self.assertEqual(swims[others[0]["dates"][0]], "deload")
+
+
+
+class RebuildLateInTheWeekSaysNoQualityDayIsLeft(unittest.TestCase):
+    """1.2.2 review: a plan of several sports rebuilt late in its current week, on or after the last day of a
+    sport, planned no quality session of it that week (a build week of the grid) and no warning said why:
+    quality_said failed and the preview had no commit token. long_dropped already said "no run day of the week is
+    left after today" for the long session; quality_reduced says it for the quality session."""
+
+    def rebuilt(self, inputs, snap, later_snap, later_inputs=None):
+        import plan_tools as pt
+
+        first = build(inputs, snap)
+        self.assertTrue(first["invariants"]["ok"], first["invariants"]["failed"])
+        stored = json.loads(json.dumps({**pe.plan_answer(first), "basis": pe.plan_basis(first)}, default=str))
+        return pt.build_rebuilt(later_inputs or inputs, later_snap, stored, what_if_runs=False)
+
+    def check(self, plan, week_start, sports):
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = {x["detail"] for x in warnings_of(plan, "quality_reduced") if x["dates"] == [week_start]}
+        for sport in sports:
+            self.assertIn(f"this week plans no {sport} quality session: no {sport} day of the week is left after "
+                          f"today", said)
+
+    def test_a_fitness_plan_rolled_on_the_saturday_of_week_5(self):
+        days = dict(run_days=(1, 5), rest_days=(0, 2, 3, 4, 6), bike_days=(1,), swim_days=(1,), long_run_day=5)
+        snap = pm.sample_snapshot(D(2027, 11, 28), [8.5] * 8, [3] * 8, [1500] * 8)
+        first = pf.make_inputs(pf.end_for(snap.today, 5), ("run", "bike", "swim"), 9.3, **days)
+        later = D(2028, 1, 1)   # the Saturday of week 5, the block's last week
+        again = pf.make_inputs(pf.end_for(later, 5), ("run", "bike", "swim"), 9.3, **days)
+        plan = self.rebuilt(first, snap, pm.sample_snapshot(later, [8.5] * 8, [3] * 8, [1500] * 8), again)
+        week = next(w for w in pe.plan_answer(plan)["weeks"] if w["start"] == "2027-12-27")
+        self.assertEqual((week["week"], week["phase"], week["kind"]), (5, "build", "normal"))
+        self.check(plan, "2027-12-27", ("run",))
+
+    def test_a_race_plan_rebuilt_on_its_last_run_day(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("bike", "run"),
+                               run_days=(1, 3, 5), bike_days=(2, 6), rest_days=(0, 4), long_run_day=5)
+        snap = pm.sample_snapshot(TODAY, [30] * 8, [3] * 8, [])
+        # the Saturday of week 7, a build week
+        plan = self.rebuilt(inputs, snap, pm.sample_snapshot(D(2028, 1, 15), [45] * 8, [3] * 8, []))
+        self.assertFalse([x for x in warnings_of(plan, "acwr_cut") + warnings_of(plan, "acwr_floor")
+                          if x["dates"] and x["dates"][0] <= "2028-01-16"])   # no load-cap word stands in for it
+        self.check(plan, "2028-01-10", ("run",))
 
 
 if __name__ == "__main__":

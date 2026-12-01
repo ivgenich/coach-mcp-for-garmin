@@ -244,6 +244,9 @@ are as in v2; only the pain cap is new.
   has none (old: weeks 5 to 13 of that half planned no threshold or interval run). `quality_reduced` says it
   with the count given, and counts the weeks that plan none of two asked apart from those one short (it said
   "one ... fewer" of all of them). A triathlon and a count given for the race's own sport are unchanged.
+- A plan of several sports (a fitness plan too) rebuilt on or after a sport's last day of the current week no
+  longer fails `quality_said` (no commit token): `quality_reduced` says "this week plans no run quality
+  session: no run day of the week is left after today", as `long_dropped` did for the long session.
 - New warning `blocked_run_dropped`: one warning names every week that loses an easy or strides run to a
   blocked date, with the run's km (a blocked strides day dropped the week's strides with no word). No session
   changes.

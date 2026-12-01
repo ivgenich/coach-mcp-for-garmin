@@ -284,6 +284,15 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   week(s) plan fewer run quality sessions (2 of them one fewer, 5 none of the 2 asked) than the default: ...";
   it said "one run quality session fewer" of all seven). No golden has a count given for a supporting sport,
   and none has a week two short, so G1-G19 are unchanged.
+- **A rebuilt week with no day left for a quality session says so (1.2.2 review).** A plan of several sports
+  rebuilt late in its current week, on or after the last day of a sport that week, had no slot left for that
+  sport's quality session, so none was planned, and no warning said why: `quality_said` failed and the preview
+  had no commit token (a fitness plan of three sports with runs on Tuesday and Saturday, rolled on the Saturday
+  of week 5; a half marathon with rides rebuilt on its last run day of the week). `long_dropped` already said
+  it for the long session ("this week has no long run session: no run day of the week is left after today");
+  `quality_reduced` now says "this week plans no run quality session: no run day of the week is left after
+  today" (`MultiLayout.partial_out_reduced`), unless a quality session kept from the stored plan stands in the
+  week. A plan of runs alone keeps its stored days up to today and was not affected.
 - **No deload directly before the taper (owner's decision 2).** A deload the cadence (rule 2: after every 3
   normal weeks) would place in the week before the first taper week is skipped: that week is a normal week
   (`plan_engine.skeleton`, `NO_DELOAD_BEFORE`), in a plan of runs, rides, swims, a triathlon and any plan of
