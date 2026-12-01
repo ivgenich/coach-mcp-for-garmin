@@ -385,6 +385,13 @@ class PlanInputs:
     # Sunday that is not a swim day warns long_swim_day_not_a_swim_day, the default only an assumption; the echo
     # then lists long_swim_day "sun"
     long_swim_day_given: bool = False
+    # 1.2.2 fitness plan (plan_fitness): goal "fitness" is a plan with no race, a block of weeks that grows toward
+    # target_hours a week over the planned sports (sport_hours: the athlete's own split, (sport, hours) pairs);
+    # race_date is then only the block's horizon (plan_fitness.horizon), never a race, and the echo has no race
+    # field. The default "race" leaves every race plan's echo unchanged
+    goal: str = "race"
+    target_hours: Optional[float] = None
+    sport_hours: Tuple[Tuple[str, float], ...] = ()
 
     def __post_init__(self) -> None:
         if self.long_swim_day != 6 and not self.long_swim_day_given:
@@ -455,6 +462,9 @@ class PlanInputs:
             out["brick_day"] = WEEKDAYS[self.brick_day]
         if self.quality_given:
             out["quality_given"] = sorted(set(self.quality_given))
+        if self.goal != "race":   # 1.2.2: a fitness plan's echo has its own fields and no race field
+            import plan_fitness
+            return plan_fitness.echo(self, out)
         return out
 
     def _swim_echo(self) -> Dict[str, Any]:
@@ -1175,6 +1185,9 @@ def windows_for(windows: Sequence[BWindow], sport: str) -> List[BWindow]:
 def skeleton(inputs: PlanInputs, today: dt.date, rules: Mapping[str, Any], first: Optional[dt.date] = None,
              ) -> Tuple[List[Week], List[BWindow], List[Dict[str, Any]]]:
     """The weeks from `first` (default: week 1 of a plan built today) to the race week."""
+    if rules.get("fitness") is not None:   # 1.2.2: a fitness plan's block (no taper, peak or race week)
+        import plan_fitness
+        return plan_fitness.skeleton(inputs, today, rules, first)
     first = first or week1_start(today)
     last = monday(inputs.race_date)
     if inputs.race_date <= today or last < first:
@@ -3131,10 +3144,14 @@ TEXT_QUALITY_GIVEN = ("quality_given is for a plan of several sports (run, bike 
 
 def multisport(i: PlanInputs) -> bool:
     """v4: a plan another planner builds (plan_multi): a race of another sport, or other sports scheduled."""
-    return i.sport != "run" or i.sports != ("run",)
+    return i.sport != "run" or i.sports != ("run",) or i.goal != "race"
 
 
 def check_inputs(i: PlanInputs) -> None:
+    if i.goal != "race":   # 1.2.2: a fitness plan (plan_fitness)
+        import plan_fitness
+        plan_fitness.check_inputs(i)
+        return
     if multisport(i):
         import plan_multi   # lazily: the run planner stays free of the multisport modules
         plan_multi.check_inputs(i)
@@ -5841,6 +5858,9 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     today and today's sessions up to today are kept as stored and the rest is planned around them (rule 1);
     its B races up to today still count (rule 7); the merged plan is checked whole, and a rule only the kept
     days break is a warning (history_rule), not a failed invariant."""
+    if inputs.goal != "race":   # 1.2.2: a fitness plan (plan_fitness: the coordinator under its own rules)
+        import plan_fitness
+        return plan_fitness.build(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
     if multisport(inputs):
         import plan_multi   # lazily, as check_inputs
         multi = plan_multi.build_multi(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
@@ -6257,6 +6277,9 @@ def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
 def assess(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RULES) -> Dict[str, Any]:
     """plan_assess' numbers: the history, the start values and the feasibility of the goal (with the peak
     and longest run the engine would plan), and what is missing."""
+    if inputs.goal != "race":   # 1.2.2: a fitness plan (plan_fitness)
+        import plan_fitness
+        return plan_fitness.assess(inputs, snap, rules)
     if multisport(inputs):
         import plan_multi   # lazily, as check_inputs
         return plan_multi.assess_multi(inputs, snap, rules)
