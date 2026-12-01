@@ -345,13 +345,30 @@ class TestLegTimeLimits(unittest.TestCase):
         start = self.text.index(f"\n  {leg}:\n")
         return self.text[start:self.text.index("timeout-minutes:", start)]
 
-    def test_each_limit_is_above_the_scripts_own_module_timeout(self):
+    def module_timeout(self, leg):
+        """The seconds after which the leg's run kills a hanging module: its --module-timeout, or the
+        script's default."""
         script = read(os.path.join(ROOT, "scripts", "ci-unittest.py"))
-        (seconds,) = re.findall(r"(?m)^MODULE_TIMEOUT = (\d+)\.0$", script)
+        (default,) = re.findall(r"(?m)^MODULE_TIMEOUT = (\d+)\.0$", script)
+        given = re.findall(r"--module-timeout (\d+)\b", "\n".join(self.jobs[leg]))
+        self.assertLessEqual(len(given), 1)
+        return int(given[0]) if given else int(default)
+
+    def test_each_limit_is_above_the_scripts_own_module_timeout(self):
         for leg in self.LEGS:
             with self.subTest(leg=leg):
-                self.assertGreaterEqual(self.limit(leg) * 60, int(seconds) + 240)
-                self.assertIn(f"over {int(seconds) // 60} minutes", self.comment(leg))
+                seconds = self.module_timeout(leg)
+                self.assertGreaterEqual(self.limit(leg) * 60, seconds + 240)
+                self.assertIn(f"over {seconds // 60} minutes", self.comment(leg))
+
+    def test_a_hang_in_the_last_module_still_ends_before_the_job_limit(self):
+        # The run kills a hanging module only after its timeout: a module that hangs at the end of the
+        # expected time (taken at 1.5x for a slow runner) must still be named a minute before the job is
+        # cancelled. With the default 10 minutes the 15-minute stdlib job was cancelled first.
+        for leg in self.LEGS:
+            with self.subTest(leg=leg):
+                (expected,) = re.findall(r"[Ee]xpected(?: now)?: about (\d+) minutes", self.comment(leg))
+                self.assertLessEqual(int(expected) * 90 + self.module_timeout(leg) + 60, self.limit(leg) * 60)
 
     def test_each_limit_is_at_least_twice_the_time_its_comment_expects(self):
         for leg in self.LEGS:
