@@ -49,6 +49,9 @@ are as in v2; only the pain cap is new.
   like) is now a real weekday name: three letters, the full English name, or `tues`, `weds`, `thur`, `thurs`,
   in any case. Before, only the first three letters were read, so `sunny` was taken as Sunday and `monthly` as
   Monday; such a word is now "Invalid input".
+- The history worker (`ROLE=worker`) no longer ends with a raw traceback when the database is not up yet or
+  a migration fails at start-up. It logs one line, `worker: start-up failed (...)`, with the error class
+  (and a database error's SQLSTATE), shuts tracing down and exits with status 1, as `enqueue` already did.
 
 ## [1.2.0] - 2026-11-30
 

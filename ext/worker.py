@@ -495,13 +495,21 @@ def main(argv=None, environ=None) -> int:
 
     # The store's migrations first (its versioned files), then the queue's, the guard's and the token's
     # tables; all take the one advisory lock (jobqueue.MIGRATE_LOCK_ID), all in schema history.
-    store = history_store.PgHistoryStore(dsn)
-    store.migrate()
-    queue = jobqueue.PgJobQueue(dsn)
-    queue.migrate()
-    shared = garmin_guard_pg.PgSharedState(dsn, tz)
-    shared.migrate()
-    guard = _build_guard(shared)
+    # A failure here (the database is not up yet, a migration fails) ends the worker with one fixed line and
+    # exit status 1, as enqueue does: never a raw traceback outside the redacting log handler, and telemetry
+    # is shut down. The platform restarts the worker.
+    try:
+        store = history_store.PgHistoryStore(dsn)
+        store.migrate()
+        queue = jobqueue.PgJobQueue(dsn)
+        queue.migrate()
+        shared = garmin_guard_pg.PgSharedState(dsn, tz)
+        shared.migrate()
+        guard = _build_guard(shared)
+    except Exception as exc:  # noqa: BLE001 - a fixed line and exit 1; the restart tries again
+        _startup_failed(exc)
+        _shutdown(tele)
+        return 1
     try:
         token_store = None
         if cfg.garmin_auth == "full":
@@ -513,6 +521,10 @@ def main(argv=None, environ=None) -> int:
         garmin = worker_garmin.build(environ, guard, dsn=dsn, token_store=token_store)
     except ValueError as exc:
         print(f"worker: config error: {exc}", file=sys.stderr)
+        _shutdown(tele)
+        return 1
+    except Exception as exc:  # noqa: BLE001 - the token table's migration or the Garmin client: as above
+        _startup_failed(exc)
         _shutdown(tele)
         return 1
     vectors = None
@@ -550,6 +562,15 @@ def main(argv=None, environ=None) -> int:
     _shutdown(tele)
     log.info("worker: stopped")
     return 0
+
+
+def _startup_failed(exc: BaseException) -> None:
+    """The one log line for a start-up that failed: the error class, and for a database error its SQLSTATE and
+    driver class (StoreError.label()). Never the message: it can hold the database host."""
+    label = getattr(exc, "label", None)
+    what = label() if callable(label) else type(exc).__name__
+    log.error("worker: start-up failed (%s): the database did not answer or a migration failed; "
+              "the worker exits with status 1", what)
 
 
 def _shutdown(tele) -> None:

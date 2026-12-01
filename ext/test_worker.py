@@ -271,7 +271,7 @@ class Startup(unittest.TestCase):
             pass
 
         def refuse(dsn):
-            raise Stop()
+            raise Stop(f"cannot reach {dsn}")
         stop.PgHistoryStore = refuse
         saved = sys.modules.get("history_store")
         sys.modules["history_store"] = stop
@@ -279,8 +279,14 @@ class Startup(unittest.TestCase):
             import os
             from unittest import mock
 
-            with mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), self.assertRaises(Stop):
-                worker.main(environ=environ)
+            # The store fails at start-up (review Q14): one fixed error line, exit status 1, no traceback.
+            with mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), self.assertLogs("garmin_ext.worker", "ERROR") as logs:
+                self.assertEqual(worker.main(environ=environ), 1)
+            self.assertEqual([r.getMessage() for r in logs.records],
+                             ["worker: start-up failed (Stop): the database did not answer or a migration failed; "
+                              "the worker exits with status 1"])
+            self.assertTrue(all(r.exc_info is None for r in logs.records))
+            self.assertNotIn(password, "".join(logs.output))
         finally:
             if saved is None:
                 sys.modules.pop("history_store", None)
@@ -291,6 +297,43 @@ class Startup(unittest.TestCase):
         line = tool_errors.redact(f"failed: password {password} key {key}")
         self.assertNotIn(password, line)
         self.assertNotIn(key, line)
+
+
+    def test_a_failed_migration_ends_the_worker_with_one_line_and_shuts_telemetry_down(self):
+        """A database error at start-up: its SQLSTATE and class in the line, telemetry shut down, status 1."""
+        import os
+        from unittest import mock
+
+        import history_store as real
+
+        class Tele:
+            down = 0
+
+            def shutdown(self):
+                Tele.down += 1
+
+        class Store:
+            def __init__(self, dsn):
+                pass
+
+            def migrate(self):
+                class LockNotAvailable(Exception):
+                    sqlstate = "55P03"
+                raise real.StoreError("history: database error", LockNotAvailable("row SECRET-VALUE"))
+
+        fake = types.ModuleType("history_store")
+        fake.PgHistoryStore = Store
+        environ = {"ROLE": "worker", "HISTORY_SEARCH": "on", "GARMIN_AUTH": "key", "REPORT_TZ": "UTC",
+                   "DATABASE_URL": "postgresql://u:TEST-ONLY-pw@db.internal:5432/x"}
+        with mock.patch.dict(sys.modules, {"history_store": fake}), mock.patch.dict(os.environ, {"REPORT_TZ": "UTC"}), \
+                mock.patch.object(worker, "_setup_telemetry", lambda cfg: Tele()), \
+                self.assertLogs("garmin_ext.worker", "ERROR") as logs:
+            self.assertEqual(worker.main(environ=environ), 1)
+        self.assertEqual(Tele.down, 1)
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("worker: start-up failed (StoreError 55P03 LockNotAvailable)", logs.records[0].getMessage())
+        self.assertNotIn("SECRET", "".join(logs.output))
+        self.assertNotIn("TEST-ONLY-pw", "".join(logs.output))
 
 
 class Dispatch(Base):
