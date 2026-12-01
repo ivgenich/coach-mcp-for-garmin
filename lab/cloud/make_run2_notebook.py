@@ -195,6 +195,27 @@ print("minutes per stage:", TIMES)
 # RunPod: download results2.zip now, then TERMINATE the pod (a stopped pod still bills its disk).'''
 
 
+JOIN = r'''# (a) Rejoin the bundle when it was uploaded in parts (a browser upload of ~10 MB at a time): lab_bundle.zip.part-*
+# plus lab_bundle.zip.sha256, written by `split -b 9500000 lab_bundle.zip lab_bundle.zip.part-`
+import glob, hashlib, os
+for d in ("/workspace", "/", "/content", os.getcwd()):
+    parts = sorted(glob.glob(os.path.join(d, "lab_bundle.zip.part-*")))
+    target = os.path.join(d, "lab_bundle.zip")
+    if parts and not os.path.exists(target):
+        h = hashlib.sha256()
+        with open(target + ".tmp", "wb") as out:
+            for p in parts:
+                with open(p, "rb") as fh:
+                    b = fh.read()
+                h.update(b)
+                out.write(b)
+        want = open(os.path.join(d, "lab_bundle.zip.sha256")).read().split()[0]
+        assert h.hexdigest() == want, f"bundle parts do not match lab_bundle.zip.sha256 ({len(parts)} parts)"
+        os.replace(target + ".tmp", target)
+        print(f"joined {len(parts)} parts into {target}")
+'''
+
+
 def setup_cells(src: dict) -> list:
     """lab_pipeline.ipynb's settings, install and unpack cells, with run 2's switches."""
     cells = src["cells"]
@@ -222,7 +243,7 @@ def build() -> dict:
     with open(SRC, encoding="utf-8") as fh:
         src = json.load(fh)
     settings, install, unpack = setup_cells(src)
-    parts = [("markdown", INTRO), ("code", settings), ("code", install), ("code", unpack), ("code", STAGES),
+    parts = [("markdown", INTRO), ("code", JOIN), ("code", settings), ("code", install), ("code", unpack), ("code", STAGES),
              ("markdown", "## Smoke run\n\nEvery stage on a tiny subset with the real models (about 15 minutes)."),
              ("code", SMOKE),
              ("markdown", "Run 1's model, rebuilt and scored again (agent eval with the edit kinds in the tool "

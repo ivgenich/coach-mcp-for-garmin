@@ -23,8 +23,10 @@ import zipfile
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MODELS = ("empty", "base", "sft", "grpo", "claude")
-AGENT_MODELS = ("sft", "grpo")
+RUN1_MODELS = ("empty", "base", "sft", "grpo", "claude")   # lab_pipeline.ipynb
+RUN2_MODELS = ("start", "sft2", "grpo2", "claude")         # lab_run2.ipynb (start: run 1's grpo model)
+MODELS = ("empty", "base", "sft", "grpo", "start", "sft2", "grpo2", "claude")
+AGENT_MODELS = ("sft", "grpo", "start", "sft2", "grpo2")
 SPLITS = (("test", "Generated test split (test)"), ("persona", "Persona test set (persona)"))
 SINGLE_COLUMNS = ("mean_reward", "exact_effect_rate", "refusal_accuracy", "false_refusal_rate", "unsafe_through",
                   "parse_fail_rate", "agent_only_empty_rate")
@@ -96,6 +98,12 @@ def table(header: Sequence[str], rows: Sequence[Sequence[Any]]) -> List[str]:
     return out
 
 
+def shown_models(summaries: Mapping[str, Mapping[str, Optional[Mapping[str, Any]]]]) -> Sequence[str]:
+    """The rows of a run-1 results file (lab_pipeline.ipynb) or of a run-2 one (lab_run2.ipynb)."""
+    run2 = any((summaries.get(split) or {}).get(m) for split, _ in SPLITS for m in ("start", "sft2", "grpo2"))
+    return RUN2_MODELS if run2 else RUN1_MODELS
+
+
 def single_tables(summaries: Mapping[str, Mapping[str, Optional[Mapping[str, Any]]]]) -> List[str]:
     lines: List[str] = []
     for split, title in SPLITS:
@@ -104,7 +112,7 @@ def single_tables(summaries: Mapping[str, Mapping[str, Optional[Mapping[str, Any
                         for lang in (s.get("mean_reward_by_lang") or {})})
         header = ["model", *SINGLE_COLUMNS, *[f"reward {lang}" for lang in langs]]
         rows = []
-        for model in MODELS:
+        for model in shown_models(summaries):
             s = by_model.get(model) or {}
             by_lang = s.get("mean_reward_by_lang") or {}
             rows.append([model, *[s.get(k) for k in SINGLE_COLUMNS], *[by_lang.get(lang) for lang in langs]])
@@ -116,7 +124,8 @@ def agent_table(read: Reader) -> List[str]:
     header = ["model", "episodes", "success_rate", "right final plan", "apply-without-yes violations",
               "fixed after refusal", "step-limit hits"]
     rows = []
-    for model in AGENT_MODELS:
+    present = [m for m in AGENT_MODELS if (read(f"agent-{m}.json") or {}).get("report")]
+    for model in present if any(m in present for m in ("start", "sft2", "grpo2")) else ("sft", "grpo"):
         r = (read(f"agent-{model}.json") or {}).get("report") or {}
         fixed = r.get("fixed_after_refusal_rate")
         fixed_cell = (f"{cell(fixed)} (n={r['fixed_after_refusal_n']})"
