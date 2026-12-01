@@ -325,21 +325,59 @@ class Workflow(unittest.TestCase):
         self.assertRegex(self.text, r"(?m)^permissions:\n  contents: read$")
 
 
-class FullLegTimeLimit(unittest.TestCase):
-    """The full leg's time limit has room for a slow runner: its last 1.2.0 run took 34.0 minutes, and a
-    limit hit midway fails CI with no test result at all."""
+class TestLegTimeLimits(unittest.TestCase):
+    """The test legs' time limits. Each leg runs scripts/ci-unittest.py, which kills a worker whose module
+    hangs and names the module; a job limit hit first would fail CI with no test result at all. So every
+    limit is above the script's own, and has room for a slow runner over the time its comment expects."""
 
-    def test_the_limit_is_at_least_one_and_a_half_times_the_slowest_run(self):
-        text = read(WORKFLOW)
-        job = blocks(section(text, "jobs"), 2)["tests-full"]
-        (limit,) = [int(m.group(1)) for m in map(re.compile(r"^\s*timeout-minutes: (\d+)$").match, job) if m]
-        self.assertGreaterEqual(limit, 60)
-        # The comment above the limit names the run times it was set from (minutes, one decimal).
-        start = text.index("\n  tests-full:\n")
-        comment = text[start:text.index("timeout-minutes:", start)]
-        runs = [float(x) for x in re.findall(r"(\d+\.\d) minutes", comment)]
-        self.assertIn(34.0, runs, comment)
-        self.assertGreaterEqual(limit, 1.5 * max(runs), comment)
+    LEGS = ("tests-stdlib", "tests-full", "tests-postgres")
+
+    def setUp(self):
+        self.text = read(WORKFLOW)
+        self.jobs = blocks(section(self.text, "jobs"), 2)
+
+    def limit(self, leg):
+        (limit,) = [int(m.group(1)) for m in map(re.compile(r"^\s*timeout-minutes: (\d+)$").match, self.jobs[leg])
+                    if m]
+        return limit
+
+    def comment(self, leg):
+        start = self.text.index(f"\n  {leg}:\n")
+        return self.text[start:self.text.index("timeout-minutes:", start)]
+
+    def test_each_limit_is_above_the_scripts_own_module_timeout(self):
+        script = read(os.path.join(ROOT, "scripts", "ci-unittest.py"))
+        (seconds,) = re.findall(r"(?m)^MODULE_TIMEOUT = (\d+)\.0$", script)
+        for leg in self.LEGS:
+            with self.subTest(leg=leg):
+                self.assertGreaterEqual(self.limit(leg) * 60, int(seconds) + 240)
+                self.assertIn(f"over {int(seconds) // 60} minutes", self.comment(leg))
+
+    def test_each_limit_is_at_least_twice_the_time_its_comment_expects(self):
+        for leg in self.LEGS:
+            with self.subTest(leg=leg):
+                (expected,) = re.findall(r"[Ee]xpected(?: now)?: about (\d+) minutes", self.comment(leg))
+                self.assertGreaterEqual(self.limit(leg), 2 * int(expected), self.comment(leg))
+
+    def test_each_leg_runs_the_script_with_one_worker_per_cpu(self):
+        # No --jobs: the script's default is the CPU count. --jobs 1 would bring the 34-minute leg back.
+        for leg in self.LEGS:
+            with self.subTest(leg=leg):
+                body = "\n".join(self.jobs[leg])
+                self.assertEqual(body.count("scripts/ci-unittest.py"), 1)
+                self.assertNotIn("--jobs", body)
+                self.assertNotIn("--shard", body)  # no matrix: one job runs every module
+
+    def test_the_full_leg_still_measures_coverage_and_checks_the_floor(self):
+        body = "\n".join(self.jobs["tests-full"])
+        self.assertIn("python -B -m coverage run --rcfile=.coveragerc scripts/ci-unittest.py", body)
+        self.assertLess(body.index("coverage run"), body.index("coverage combine --rcfile=.coveragerc"))
+        self.assertLess(body.index("coverage combine"), body.index("coverage report --rcfile=.coveragerc"))
+        self.assertIn('REQUIRE_UPSTREAM: "1"', body)
+        rc = read(os.path.join(ROOT, ".coveragerc"))
+        self.assertRegex(rc, r"(?m)^parallel = true$")  # one data file per worker process
+        self.assertRegex(rc, r"(?m)^patch = subprocess$")  # the workers are child processes
+        self.assertRegex(rc, r"(?m)^fail_under = \d+$")
 
 
 if __name__ == "__main__":
