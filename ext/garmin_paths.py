@@ -21,10 +21,14 @@ owner's token. Every Garmin API call of garminconnect (connectapi, download, req
 Garmin's wrappers around them) goes through Client._run_request, so install_path_guard() wraps it at class
 level: upstream re-creates clients on login, and each new instance gets the guard. The rules mirror
 key_mode.KeyModeClient.connectapi (_PATH_BAD): no control characters or whitespace but a plain space, no
-"..", "%", "#", "\\", "//", no "." segment. Unlike key mode, a space and non-ASCII LETTERS pass:
+"%", "#", "\\", "//", and no dot segment: a segment that is "." or "..", or only dots, also when ";" and
+more follows them ("..;x": some servers read a path parameter off before they resolve the segment) or
+spaces surround them. Unlike key mode, a space, non-ASCII LETTERS and ".." INSIDE a segment pass:
 garminconnect puts the owner's display name in some paths (usersummary/daily/<name>, prs/<name>), and a name
-such as "My Name" or "Ívar" must keep working; requests percent-encodes them, and neither can change the
-path's structure. Any other non-ASCII character (a full-width dot or slash, a lookalike) is refused. Query
+such as "My Name", "Ívar" or "first..last" must keep working; requests percent-encodes the first two, and
+none of them can change the path's structure (only a whole segment of dots is resolved, by urllib3 and by
+servers alike). A display name that does hold a refused character makes every such call bad input:
+display_name_problem() says which, for one warning at start-up. Any other non-ASCII character (a full-width dot or slash, a lookalike) is refused. Query
 parameters passed as params= are not part of the path and stay untouched; a "?" in the path itself is refused
 (garminconnect 0.3.10 and later pass every query as params= and refuse one in a path themselves).
 
@@ -164,7 +168,11 @@ _OVERRIDE_FIELDS = frozenset({"kind", "key", "date", "date_b", "week_start", "km
 _OVERRIDE_SIZES = (("km", 300), ("minutes", 1000), ("m", 20000))   # plan_tools.parse_overrides' limits
 _OVERRIDE_SPORTS = frozenset({"run", "bike", "swim"})
 _OVERRIDE_KEY_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}", re.ASCII)
-_WEEKDAY_NAMES = frozenset({"mon", "tue", "wed", "thu", "fri", "sat", "sun"})
+# plan_tools._WEEKDAY_NAMES (test_deep_config_paths checks they agree): three letters, the full English name
+# and the usual longer abbreviations, nothing else. Until 1.2.2 this check read the first three letters only,
+# so "sunny" passed here and was refused later, by plan_tools.
+WEEKDAY_NAMES = frozenset({"mon", "monday", "tue", "tues", "tuesday", "wed", "weds", "wednesday", "thu", "thur",
+                           "thurs", "thursday", "fri", "friday", "sat", "saturday", "sun", "sunday"})
 MAX_OVERRIDES = 20                 # plan_tools.MAX_OVERRIDES
 MAX_OVERRIDES_CHARS = 8000
 # The bad-input details: each names the argument and what is wrong (plan_tools.parse_overrides' own words).
@@ -202,8 +210,7 @@ def _override_problem(o):
         if o.get(name) is not None and not _number_ok(o[name], top):
             return f"an override {name} must be a number from 0 to {top}"
     weekday = o.get("weekday")
-    if weekday not in (None, "") and not (isinstance(weekday, str) and weekday.strip().lower()[:3] in _WEEKDAY_NAMES
-                                          and weekday.isascii()):
+    if weekday not in (None, "") and not (isinstance(weekday, str) and weekday.strip().lower() in WEEKDAY_NAMES):
         return OVERRIDE_WEEKDAY_DETAIL
     if o.get("sport") is not None and (not isinstance(o["sport"], str) or o["sport"] not in _OVERRIDE_SPORTS):
         return OVERRIDE_SPORT_DETAIL
@@ -314,7 +321,7 @@ def refused_argument(name, arguments):
 
 
 # --- Garmin request path guard ----------------------------------------------------------------------------------
-_PATH_REFUSED_PARTS = ("..", "%", "#", "\\", "//", "?")
+_PATH_REFUSED_PARTS = ("%", "#", "\\", "//", "?")
 _ESCAPED_SLASH_RE = re.compile(r"%2f", re.IGNORECASE)
 PATH_REFUSED_TEXT = "Invalid input: a Garmin request path was refused (it is not a plain API path)"
 
@@ -327,6 +334,15 @@ class GarminPathRefused(tool_errors.KnownFailure, ValueError):
 
     def __init__(self):
         super().__init__(PATH_REFUSED_TEXT)
+
+
+def _dot_segment(segment):
+    """True for a segment a client or a server may resolve instead of reading as a name: "." and "..", any
+    longer run of dots, and each of those with spaces around it or with ";" and anything after it ("..;",
+    "..;x=1": a path parameter, which some servers cut off before they resolve the segment). ".." inside a
+    name ("first..last", "..b", "a..") is no such segment."""
+    core = segment.split(";", 1)[0].strip(" ")
+    return bool(core) and set(core) == {"."}
 
 
 def _without_dot_segments(route):
@@ -369,7 +385,27 @@ def garmin_path_ok(path):
         return False
     if any(bad in path for bad in _PATH_REFUSED_PARTS):
         return False
+    if any(_dot_segment(segment) for segment in path.split("/")):
+        return False
     return _without_dot_segments(path) == path
+
+
+_NAME_PROBLEMS = (("%", "a percent sign"), ("#", "a hash sign"), ("?", "a question mark"), ("/", "a slash"),
+                  ("\\", "a backslash"))
+
+
+def display_name_problem(name):
+    """Why the guard refuses a path that holds the display name `name` (percent-encoded, as garminconnect 0.3.10
+    and later put it there), in words that never quote the name; None when such a path passes, or `name` is
+    no text."""
+    if not isinstance(name, str) or not name:
+        return None
+    if garmin_path_ok("x/" + urllib.parse.quote(name, safe="") + "/y"):
+        return None
+    found = [words for char, words in _NAME_PROBLEMS if char in name]
+    if not found and _dot_segment(name):
+        found = ["only dots"]
+    return " and ".join(found) or "a character that is no letter, digit or plain punctuation"
 
 
 def check_garmin_path(path):
@@ -491,6 +527,91 @@ def path_guard_installed(fn):
     return False
 
 
+# The functions of garminconnect that may touch the session API calls are sent on: the one that makes it and
+# the one hook the guard wraps. check_path_guard_hook() fails when any other function under
+# garminconnect.client or garminconnect.api does (a new transport path would leave the guard, the method
+# allowlist and the one-request accounting behind without a failing import).
+SESSION_USERS = frozenset({("garminconnect.client", "Client.__init__"),
+                           ("garminconnect.client.transport", "ApiTransportMixin._run_request"),
+                           ("garminconnect.client", "Client._run_request")})   # 0.3.2's layout
+# `<receiver>.request(...)` calls that are the library's own guarded API (Client.request, which goes through
+# _run_request), by the receiver's source text.
+_GUARDED_RECEIVERS = frozenset({"self", "self.client"})
+PATH_BYPASS_ERROR = ("launch: garminconnect has a function that sends a request outside Client._run_request "
+                     "({where}); the Garmin path guard does not see it and needs a look")
+
+
+def _session_uses(function):
+    """What `function`'s source does with a session: "_api_session" when it names that attribute, and
+    "<receiver>.request" for each call of a `request` method on anything but the guarded receivers. [] for a
+    function without Python source of its own (a builtin, a slot wrapper)."""
+    import ast
+    import textwrap
+
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
+    except TypeError:
+        return []
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr == "_api_session":
+            found.append("_api_session")
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "request"
+              and ast.unparse(node.func.value) not in _GUARDED_RECEIVERS):
+            found.append(ast.unparse(node.func.value) + ".request")
+    return found
+
+
+def _library_functions(garminconnect):
+    """Every function of the installed garminconnect that could send an API request: the module-level
+    functions and the methods (of each class and its bases) of garminconnect, garminconnect.client,
+    garminconnect.api and their submodules, each once, under this repository's own wrappers."""
+    import sys
+    import types
+
+    seen, out = set(), []
+    prefixes = (garminconnect.__name__ + ".client", garminconnect.__name__ + ".api")
+    modules = [garminconnect] + [module for name, module in sorted(sys.modules.items())
+                                 if module is not None and (name in prefixes or name.startswith(
+                                     tuple(prefix + "." for prefix in prefixes)))]
+
+    def add(function):
+        function = inspect.unwrap(function)
+        # The library's own code only: a function this repository (or a test) put on one of its classes is
+        # not what a library upgrade brings.
+        if (isinstance(function, types.FunctionType) and (function.__module__ or "").startswith(garminconnect.__name__)
+                and id(function) not in seen):
+            seen.add(id(function))
+            out.append(function)
+
+    for module in modules:
+        for value in list(vars(module).values()):
+            if isinstance(value, type) and (value.__module__ or "").startswith(garminconnect.__name__):
+                for klass in value.__mro__[:-1]:
+                    for member in list(vars(klass).values()):
+                        member = getattr(member, "__func__", member)       # staticmethod, classmethod
+                        member = getattr(member, "fget", member) or member  # property
+                        if callable(member):
+                            add(member)
+            elif isinstance(value, types.FunctionType):
+                add(value)
+    return out
+
+
+def check_no_other_transport():
+    """RuntimeError (PATH_BYPASS_ERROR, naming the function) when a function of the installed garminconnect
+    other than SESSION_USERS names `_api_session` or calls a session's `request` itself."""
+    import garminconnect
+
+    for function in _library_functions(garminconnect):
+        where = (function.__module__, function.__qualname__)
+        if where in SESSION_USERS:
+            continue
+        uses = _session_uses(function)
+        if uses:
+            raise RuntimeError(PATH_BYPASS_ERROR.format(where=f"{where[0]}:{where[1]} uses {uses[0]}"))
+
+
 PATH_HOOK_ERROR = ("launch: garminconnect no longer sends every API call through Client._run_request(method, "
                    "path, ...) building the URL from the path; the Garmin path guard needs a new hook")
 _CLIENT_CALLERS = ("connectapi", "download", "request", "post", "put", "delete")
@@ -520,7 +641,9 @@ def check_path_guard_hook():
     then calls: 0.3.19 and later), and its API methods (Client.connectapi, download, request, post, put,
     delete, directly or through Client._api_call; Garmin.connectapi and download through them) still call it.
     A garminconnect bump that moved this would leave the guard installed on a method nothing calls; launch's
-    patch() and worker_garmin.selfcheck() run this at build time (Dockerfile), so the build fails instead."""
+    patch() and worker_garmin.selfcheck() run this at build time (Dockerfile), so the build fails instead.
+    That is a positive match only, so check_no_other_transport() then reads every function of the library:
+    one that reaches the API session, or calls a session's request(), outside the hook fails the same way."""
     try:
         import garminconnect
         from garminconnect import client as gc_client
@@ -543,6 +666,10 @@ def check_path_guard_hook():
             or not all("self._run_request(" in text or (through and "self._api_call(" in text) for text in callers)
             or not all(f"self.client.{name}(" in text for name, text in wrappers.items())):
         raise RuntimeError(PATH_HOOK_ERROR)
+    try:
+        check_no_other_transport()
+    except (ImportError, KeyError, AttributeError, OSError, ValueError, SyntaxError) as exc:
+        raise RuntimeError(PATH_HOOK_ERROR) from exc
 
 
 def install_path_guard() -> None:

@@ -131,6 +131,24 @@ are as in v2; only the pain cap is new.
   profile's time zone and make one extra request for it after a login, and `get_weekly_status` reads a shoe
   or bike whose statistics Garmin answers with 404 as no kilometres, not as a failed source. To go back,
   redeploy 1.2.1 ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
+- Dependencies (1.2.2): "one Garmin request per call" now also holds where the library loops by itself. A
+  request Garmin answers with 401 is no longer sent a second time with the same token (the library re-sends
+  after a token refresh, also when the refresh failed); after a refresh that worked it still goes out once
+  more, with the new token. A profile load (at the login, and behind a missing display name) is one request
+  per address, not up to three with a second between them. The image build and the start-up check now also
+  fail when a function of the library sends a request outside the one hook the path guard wraps, or when one
+  of these loops moves.
+- Dependencies (1.2.2): a failed Garmin request is grouped by its HTTP status before any word of Garmin's
+  answer: 400 "Invalid input", 401 the login text, 403 and 5xx "did not answer", 404 "No data", 427 and 429 the
+  rate limit, any other 4xx "Internal server error". Before, an answer whose text said "Unauthorized" was a
+  login failure whatever its status, and one that said "rate limit" started the rate-limit pause (15 minutes
+  for the tools, 6 hours for the history worker). A broken or cut answer, a TLS failure and an answer that is
+  no JSON are "did not answer" on every path (before: "Internal server error" where the plan's writes and the
+  course read call Garmin).
+- Dependencies (1.2.2): a Garmin display name with `..` inside it (`first..last`) works again; since the
+  garminconnect update the path guard refused every request that held it. A path segment that is only dots
+  is still refused, also with `;` and more after it. A display name that does hold a refused character (`%`,
+  `#`, `?`, `/`, `\`) is one WARNING line at start-up that says which, never the name.
 - Dependencies (1.2.2): `scripts/lock.sh` regenerates every hash-pinned requirements file, and
   `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
 
@@ -151,7 +169,8 @@ are as in v2; only the pain cap is new.
 - A weekday argument of the plan tools (`run_days`, `rest_days`, `long_run_day`, an edit's `weekday` and the
   like) is now a real weekday name: three letters, the full English name, or `tues`, `weds`, `thur`, `thurs`,
   in any case. Before, only the first three letters were read, so `sunny` was taken as Sunday and `monthly` as
-  Monday; such a word is now "Invalid input".
+  Monday; such a word is now "Invalid input". The same holds for an edit's `weekday` in `plan_preview`'s
+  `overrides`, which is refused before the call guard counts a call.
 - The history worker (`ROLE=worker`) no longer ends with a raw traceback when the database is not up yet or
   a migration fails at start-up. It logs one line, `worker: start-up failed (...)`, with the error class
   (and a database error's SQLSTATE), shuts tracing down and exits with status 1, as `enqueue` already did.

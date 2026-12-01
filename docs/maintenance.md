@@ -135,7 +135,12 @@ proposes it. To move it:
    environment built by `scripts/ci-checks.py install-full`). The hook tests fail when the
    library moved something `ext/` wraps: the request path guard (`ext/garmin_paths.py`), the
    token refresh lock, the token file write and the retry switch (`ext/garmin_guard.py`). The
-   image build runs the same checks.
+   image build runs the same checks. Two of them read the library's source: a function of
+   `garminconnect.client` or `garminconnect.api` that reaches the API session outside
+   `Client._run_request` fails the build (`check_path_guard_hook`; if the new function is a
+   legitimate second transport, guard it and add it to `SESSION_USERS` in `ext/garmin_paths.py`),
+   and so does a retry loop that moved (`check_retry_hooks`: the `retry_attempts` switch, the
+   three tries of a profile load, the re-send after a 401).
 4. Do the live login test below on the release candidate, before the release.
 
 Live login test (the owner, on the real server; at most one forced login a day):

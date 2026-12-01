@@ -62,12 +62,18 @@ class PathGuardFuzz(unittest.TestCase):
         "personalrecord-service/personalrecord/prs/E%CC%81va",
         "usersummary-service/usersummary/daily/a%40b%2Ec",
         "Activity-Service/Activity/1",                            # case is Garmin's business, not structure
+        # ".." inside a name is no dot segment: a display name such as first..last keeps working (1.2.2)
+        "usersummary-service/usersummary/daily/first..last", "usersummary-service/usersummary/daily/first%2E%2Elast",
+        "a/..b", "a/b..", "a/b..c..d/e", "a/..b;x",
         "a" * 20000,                                              # very long, still plain
     )
     REFUSED = (
         "", ".", "..", "./a", "a/.", "a/./b", "a/..", "a/../b", "../userprofile-service/x",
         "workout-service/fbt-adaptive/x-/../../../userprofile-service/userprofile",
-        "a/..b", "a/b..", "a/...",                     # ".." anywhere is refused, segment or not
+        "a/...", "a/..../b",                           # a longer run of dots is no name either
+        # a dot segment with a path parameter or spaces: some servers cut ";..." off, or trim, before they resolve
+        "a/..;/b", "a/..;x=1/b", "a/.;/b", "a/%2e%2e;/b", "a/%2e%2e%3bx/b", "a/ ../b", "a/.. /b", "a/%20..%20/b",
+        "a/ . /b", "..;", "a/..;",
         "a/%2e%2e/b", "a/%2E%2E/b", "a%2Fb", "a%2fb", "a/%252e%252e", "%", "a/%00",
         "a/%2e/b", "a%23b", "a%3Fb", "a%5Cb", "a%0Ab", "a%25", "a%ff", "a%c3", "a%zz", "a%2", "a%E2%80%8Bb",
         "a%EF%BC%8E%EF%BC%8E/b", "a%20/../b",
@@ -470,6 +476,11 @@ CASES = {
                    '[{"kind": "cap_long", "date": "2027-01-15", "km": NaN}]',
                    '[{"kind": "easy", "key": "../x"}]', '[{"kind": "easy", "key": "W03-Q1"}]',
                    '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "funday"}]',
+                   # 1.2.2: a real weekday name, not any word that starts like one (plan_tools' parser)
+                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "sunny"}]',
+                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "monthly"}]',
+                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "tuesdays"}]',
+                   '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": "su"}]',
                    '[{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": 5}]',
                    json.dumps([{"kind": "rest", "date": "2026-12-01"}] * 21), "[" * 5000, 1, b"[]")),
 }
@@ -530,6 +541,12 @@ class ArgumentChecks(unittest.TestCase):
 
         self.assertEqual(garmin_paths.OVERRIDE_KINDS, frozenset(plan_engine.OVERRIDE_KINDS))
         self.assertEqual(garmin_paths.MAX_OVERRIDES, plan_tools.MAX_OVERRIDES)
+        # One weekday parser: what this check lets through is exactly what plan_tools.parse_weekday takes.
+        self.assertEqual(garmin_paths.WEEKDAY_NAMES, frozenset(plan_tools._WEEKDAY_NAMES))
+        for word in ("Sunday", " thurs ", "WEDS", "sat"):
+            self.assertIsNone(garmin_paths.overrides_problem(json.dumps(
+                [{"kind": "long_run_day", "week_start": "2026-12-07", "weekday": word}])), word)
+            plan_tools.parse_weekday(word, "weekday")
         self.assertEqual(garmin_paths._OVERRIDE_FIELDS, frozenset(plan_tools._OVERRIDE_FIELDS))   # 1.2 (app 6.1)
         check = garmin_paths.ARGUMENT_CHECKS["plan_preview"]["overrides"][0]
         good, bad = cases_for("overrides")
