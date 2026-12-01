@@ -3,11 +3,12 @@
 #
 #     ruff check --no-cache --config ruff-ceiling.toml .
 #
-# Only the two size rules, at the largest values in the repository when they
-# came in (1 Dec 2026, ruff 0.17.4): C901 73 and PLR0915 233, both
-# ext/plan_multi.py's build_combined. No function may pass them; lower them
-# when the largest function shrinks, never raise them. Every other file
-# already keeps ruff.toml's lower limits.
+# Only the two size rules, at the largest values in the repository (ruff
+# 0.17.4): C901 70 and PLR0915 227, both ext/plan_multi.py's build_combined
+# (73 and 233 when the limits came in, 1 Dec 2026; lowered when 1.2.2's pieces
+# were merged and its layout warnings moved to functions of their own). No
+# function may pass them; lower them when the largest function shrinks, never
+# raise them. Every other file already keeps ruff.toml's lower limits.
 target-version = "py310"
 line-length = 120
 
@@ -15,10 +16,10 @@ line-length = 120
 select = ["C901", "PLR0915"]
 
 [lint.mccabe]
-max-complexity = 73
+max-complexity = 70
 
 [lint.pylint]
-max-statements = 233
+max-statements = 227
 
 [lint.per-file-ignores]
 # check_plan, a test's one long list of plan checks: C901 81. It is a test, so

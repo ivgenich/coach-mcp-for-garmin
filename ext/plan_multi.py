@@ -3740,6 +3740,36 @@ def _quality_reduced_warnings(layout: "MultiLayout") -> List[Dict[str, Any]]:
     return out
 
 
+def _layout_warnings(layout: "MultiLayout", inputs: pe.PlanInputs) -> List[Dict[str, Any]]:
+    """The last of build_combined's warnings read from the week layout alone, in the order the answer lists them:
+    hard_days_relaxed, long_run_before_ride, quality_reduced (_quality_reduced_warnings) and brick_run_quality."""
+    out: List[Dict[str, Any]] = []
+    if layout.hard_relaxed:
+        limit = int(MULTI_RULES["max_hard_days_in_a_row"])
+        runs = sorted(set(layout.hard_relaxed))
+        out.append({"id": "hard_days_relaxed", "dates": sorted({d.isoformat() for r in runs for d in r}),
+                         "detail": (
+            f"{len(runs)} time(s) more than {limit} days in a row hold a hard or long session ("
+            + "; ".join(f"{r[0].isoformat()} to {r[-1].isoformat()}" for r in runs[:5])
+            + (f" and {len(runs) - 5} more" if len(runs) > 5 else "")
+            + f"): on the plan's days no week layout held its sessions with one hard session a day, the hard-day "
+            f"spacing and at most {limit} hard days in a row")})
+    if layout.run_first:
+        out.append({"id": "long_run_before_ride", "dates": layout.run_first, "detail": (
+            f"{len(layout.run_first)} week(s) have the long run the day before the long ride, as the days you chose "
+            f"put them (long_run_day {pe.WEEKDAYS[inputs.long_run_day]}): two days of running load in a row with "
+            f"the brick run; the usual order is the long ride, then the long run the day after")})
+    out.extend(_quality_reduced_warnings(layout))
+    bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
+    if bricks:
+        out.append({"id": "brick_run_quality", "dates": bricks, "detail": (
+            f"{len(bricks)} brick week(s) plan no run quality session: no week layout fit one beside the brick and "
+            f"the week's other quality sessions (one hard session a day, nothing hard the day before or after the "
+            f"brick, the hard-day spacing), so the brick run off the long ride stands for it"
+            + _turns_text(layout, "run", bricks) + _given_rides_text(layout, bricks))})
+    return out
+
+
 def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
                    born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
                    ride_caps: bool = True) -> Dict[str, Any]:
@@ -4025,29 +4055,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
         warnings.append({"id": "long_day_moved", "dates": days, "detail": (
             f"{len(days)} week(s) have the long {sport} session on another day than the one asked: no week layout "
             f"fit it there with one hard session a day and the hard-day spacing")})
-    if layout.hard_relaxed:
-        limit = int(MULTI_RULES["max_hard_days_in_a_row"])
-        runs = sorted(set(layout.hard_relaxed))
-        warnings.append({"id": "hard_days_relaxed", "dates": sorted({d.isoformat() for r in runs for d in r}),
-                         "detail": (
-            f"{len(runs)} time(s) more than {limit} days in a row hold a hard or long session ("
-            + "; ".join(f"{r[0].isoformat()} to {r[-1].isoformat()}" for r in runs[:5])
-            + (f" and {len(runs) - 5} more" if len(runs) > 5 else "")
-            + f"): on the plan's days no week layout held its sessions with one hard session a day, the hard-day "
-            f"spacing and at most {limit} hard days in a row")})
-    if layout.run_first:
-        warnings.append({"id": "long_run_before_ride", "dates": layout.run_first, "detail": (
-            f"{len(layout.run_first)} week(s) have the long run the day before the long ride, as the days you chose "
-            f"put them (long_run_day {pe.WEEKDAYS[inputs.long_run_day]}): two days of running load in a row with "
-            f"the brick run; the usual order is the long ride, then the long run the day after")})
-    warnings.extend(_quality_reduced_warnings(layout))
-    bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
-    if bricks:
-        warnings.append({"id": "brick_run_quality", "dates": bricks, "detail": (
-            f"{len(bricks)} brick week(s) plan no run quality session: no week layout fit one beside the brick and "
-            f"the week's other quality sessions (one hard session a day, nothing hard the day before or after the "
-            f"brick, the hard-day spacing), so the brick run off the long ride stands for it"
-            + _turns_text(layout, "run", bricks) + _given_rides_text(layout, bricks))})
+    warnings.extend(_layout_warnings(layout, inputs))
     mp = MultiPlan(inputs, snap, rules, planners, layout, preset_name)
     mp.warnings, mp.assumptions = warnings, assumptions
     mp.windows, mp.grid = list(windows), list(grid)

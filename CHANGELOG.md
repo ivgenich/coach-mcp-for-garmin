@@ -95,7 +95,7 @@ are as in v2; only the pain cap is new.
   (old: 20), full 30 (old: 60), Postgres 20 as before.
 - 1.2.2 in progress, tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
   80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
-  them at the largest values today (73 and 233), so no function can grow past those.
+  them at the largest values today (70 and 227), so no function can grow past those.
 - Dependencies (1.2.2): **garminconnect 0.3.2 to 0.3.21** (the library that logs in to Garmin and sends every
   request in full mode; [its release notes](https://github.com/cyberjunky/python-garminconnect/releases)), now
   pinned apart from upstream garmin_mcp, which still requires 0.3.2. No new Garmin login is needed: the token

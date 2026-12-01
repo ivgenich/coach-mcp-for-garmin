@@ -42,7 +42,7 @@ max-statements = 80
 # Over the size limits when they came in, measured 1 Dec 2026 with ruff 0.17.4
 # (the file's largest C901 / PLR0915). Only the rule a file is over is lifted;
 # ruff-ceiling.toml still caps it.
-"ext/plan_multi.py" = ["C901", "PLR0915"]            # 73 / 233 (build_combined)
+"ext/plan_multi.py" = ["C901", "PLR0915"]            # 70 / 227 (build_combined; 73 / 233 on 1 Dec)
 "ext/plan_engine.py" = ["C901", "PLR0915"]           # 67 / 193
 "ext/plan_swim.py" = ["C901", "PLR0915"]             # 55 / 189
 "ext/weekly_status.py" = ["C901", "PLR0915"]         # 41 / 147
