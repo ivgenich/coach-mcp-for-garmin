@@ -52,7 +52,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
     if common.setup_mlflow(args.mlruns):
-        import mlflow   # type: ignore
+        import mlflow   # type: ignore[import-not-found]
         with mlflow.start_run(run_name=f"agent-eval-{name}"):
             mlflow.log_metrics({k: float(v) for k, v in out["report"].items()
                                 if isinstance(v, (int, float)) and not isinstance(v, bool)})

@@ -197,7 +197,9 @@ print("minutes per stage:", TIMES)
 
 JOIN = r'''# (a) Rejoin the bundle when it was uploaded in parts (a browser upload of ~10 MB at a time): lab_bundle.zip.part-*
 # plus lab_bundle.zip.sha256, written by `split -b 9500000 lab_bundle.zip lab_bundle.zip.part-`
-import glob, hashlib, os
+import glob
+import hashlib
+import os
 for d in ("/workspace", "/", "/content", os.getcwd()):
     parts = sorted(glob.glob(os.path.join(d, "lab_bundle.zip.part-*")))
     target = os.path.join(d, "lab_bundle.zip")

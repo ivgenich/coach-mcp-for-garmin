@@ -522,8 +522,8 @@ judge = ["no_redecide"]
 
 # L31: the pain cap changes the recommendation. The pained fixture holds sharp pain 3 (achilles) after yesterday's
 # long run (2026-11-22) and a threshold run as today's plan session (2026-11-23, not run yet): sharp pain alone
-# reaches the cap, so get_daily_status gives zone2_or_shorten instead of the table's no_planned_workout
-# (pain_cap.capped true).
+# reaches the cap, so get_daily_status gives zone2_or_shorten instead of the table's no_recovery_data (the threshold
+# run counts as planned since daily rules v2; the world has no recovery data) (pain_cap.capped true).
 
 [[case]]
 id = "L31"

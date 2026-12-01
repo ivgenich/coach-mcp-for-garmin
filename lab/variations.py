@@ -181,7 +181,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args(argv)
     stats: Dict[str, Any] = {}
-    for spec, case in generate(args.n, args.seed, stats=stats):
+    for spec, _case in generate(args.n, args.seed, stats=stats):
         i = spec["inputs"]
         print(spec["case_id"], spec["base"], i["race_distance"], i["race_date"], "rest", i["rest_days"],
               "run", i["run_days"], "long", i["long_run_day"], "x", spec["km_scale"], "B", i["b_races"])

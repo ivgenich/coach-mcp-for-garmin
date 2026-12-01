@@ -113,7 +113,7 @@ class Cloud(unittest.TestCase):
         self.assertFalse(paraphrase.keeps_facts(orig, orig))
         self.assertTrue(paraphrase.keeps_facts(orig, 'תעביר את הריצה הקלה של 7 בדצמבר ל-9, ובשבוע הבא מתחת ל-40 ק"מ', "he"))
         self.assertFalse(paraphrase.keeps_facts(orig, "Move it to the 9th, under 40 km", "he"))
-        fake = lambda batch: ["Please " + m[0]["content"].split("Message: ", 1)[1].lower() for m in batch]   # noqa
+        fake = lambda batch: ["Please " + m[0]["content"].split("Message: ", 1)[1].lower() for m in batch]   # noqa: E731
         new = paraphrase.paraphrase_rows(self.rows, fake, 10, he_share=0.0)
         self.assertTrue(all(r["meta"]["source"] == "paraphrase" and r["id"].endswith("-p") for r in new))
 

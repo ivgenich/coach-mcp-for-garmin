@@ -170,7 +170,7 @@ class NameAndKm(unittest.TestCase):
         for name in ("Fartlek", "45' progression run", "Tempo"):
             self.assertTrue(ds.hard_from_name(name)[0], name)
         self.assertFalse(ds.hard_from_name("Easy run")[0])
-        self.assertEqual(ds.RULES_VERSION, 2)
+        self.assertGreaterEqual(ds.RULES_VERSION, 2)   # the name keywords came with rules v2
 
 
 if __name__ == "__main__":

@@ -84,7 +84,7 @@ def setup_mlflow(mlruns_dir: str, experiment: str = "plan-edit") -> bool:
     3.7+ defaults to sqlite; newer 3.x refuse a file: URI unless MLFLOW_ALLOW_FILE_STORE=true (set here)."""
     os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
     try:
-        import mlflow   # type: ignore
+        import mlflow   # type: ignore[import-not-found]
     except ImportError:
         return False
     uri = "file:" + os.path.abspath(mlruns_dir)
@@ -104,7 +104,7 @@ def mlflow_run(enabled: bool, run_name: str, params: Mapping[str, Any]) -> Itera
     if not enabled:
         yield
         return
-    import mlflow   # type: ignore
+    import mlflow   # type: ignore[import-not-found]
     with mlflow.start_run(run_name=run_name):
         mlflow.log_params({k: str(v) for k, v in params.items()})
         yield
@@ -114,7 +114,7 @@ def precision() -> Dict[str, Any]:
     """bf16 where the GPU has it (RTX 30xx/40xx, A5000, L4, A100), else fp16 weights with fp16 mixed precision
     (T4). The LoRA weights stay fp32 either way: PEFT's get_peft_model upcasts fp16/bf16 adapters
     (autocast_adapter_dtype=True, its default, which TRL keeps outside DeepSpeed ZeRO-3)."""
-    import torch   # type: ignore
+    import torch   # type: ignore[import-not-found]
     if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
         return {"dtype": torch.bfloat16, "bf16": True, "fp16": False}
     if torch.cuda.is_available():
@@ -128,7 +128,7 @@ def plain_generation_config(model: Any) -> None:
     that keeps only the special tokens. transformers (4.50+) fills the fields of a passed GenerationConfig that
     are left at the global defaults from the model's own config, so this also keeps those defaults out of TRL's
     GRPO sampling."""
-    from transformers import GenerationConfig   # type: ignore
+    from transformers import GenerationConfig   # type: ignore[import-not-found]
     old = model.generation_config
     model.generation_config = GenerationConfig(eos_token_id=old.eos_token_id, bos_token_id=old.bos_token_id,
                                                pad_token_id=old.pad_token_id)
@@ -136,7 +136,7 @@ def plain_generation_config(model: Any) -> None:
 
 def lora_config(r: int) -> Any:
     """LoRA on every linear layer (PEFT: "all-linear" leaves the output layer out)."""
-    from peft import LoraConfig   # type: ignore
+    from peft import LoraConfig   # type: ignore[import-not-found]
     return LoraConfig(r=r, lora_alpha=2 * r, lora_dropout=0.05, target_modules="all-linear", task_type="CAUSAL_LM")
 
 
@@ -154,7 +154,7 @@ def save_adapter_and_merged(trainer: Any, tok: Any, out: str) -> None:
 def load_model(path: str, adapter: Optional[str] = None, four_bit: bool = False):
     """(model, tokenizer) for generation: a model id or folder, an optional LoRA adapter on top, optionally 4-bit
     (bitsandbytes; only for a 7-8B paraphraser on a 16 GB GPU)."""
-    from transformers import AutoModelForCausalLM, AutoTokenizer   # type: ignore
+    from transformers import AutoModelForCausalLM, AutoTokenizer   # type: ignore[import-not-found]
     tok = AutoTokenizer.from_pretrained(path)
     tok.padding_side = "left"
     if tok.pad_token is None:
@@ -162,12 +162,12 @@ def load_model(path: str, adapter: Optional[str] = None, four_bit: bool = False)
     dtype = precision()["dtype"]
     kwargs: Dict[str, Any] = {"device_map": "auto", "dtype": dtype}
     if four_bit:
-        from transformers import BitsAndBytesConfig   # type: ignore
+        from transformers import BitsAndBytesConfig   # type: ignore[import-not-found]
         kwargs["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
                                                            bnb_4bit_compute_dtype=dtype)
     model = AutoModelForCausalLM.from_pretrained(path, **kwargs)
     if adapter:
-        from peft import PeftModel   # type: ignore
+        from peft import PeftModel   # type: ignore[import-not-found]
         model = PeftModel.from_pretrained(model, adapter)
     if model.generation_config.pad_token_id is None:
         model.generation_config.pad_token_id = tok.pad_token_id
@@ -180,8 +180,8 @@ def make_generate(model: Any, tok: Any, max_new_tokens: int = 192, temperature: 
                   top_k: int = 0) -> Callable[[Sequence[Sequence[Mapping[str, str]]]], List[str]]:
     """batch_generate(list of chat message lists) -> replies (greedy by default; sampling when temperature > 0).
     The chat template gets CHAT_TEMPLATE_KWARGS, as in SFT and GRPO, so the three see the same prompt text."""
-    import torch   # type: ignore
-    from transformers import GenerationConfig   # type: ignore
+    import torch   # type: ignore[import-not-found]
+    from transformers import GenerationConfig   # type: ignore[import-not-found]
     base = model.generation_config
     fields: Dict[str, Any] = {"max_new_tokens": max_new_tokens, "do_sample": temperature > 0,
                               "repetition_penalty": 1.0, "eos_token_id": base.eos_token_id,

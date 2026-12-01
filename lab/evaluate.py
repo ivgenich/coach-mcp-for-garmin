@@ -116,7 +116,7 @@ def policy(name: str) -> Predict:
 def log_mlflow(name: str, metrics: Mapping[str, Any], report_path: str) -> bool:
     """Log flat numeric metrics and the report file to MLflow when it is installed (the notebook); else skip."""
     try:
-        import mlflow   # type: ignore
+        import mlflow   # type: ignore[import-not-found]
     except ImportError:
         return False
     flat = {k: float(v) for k, v in metrics.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}

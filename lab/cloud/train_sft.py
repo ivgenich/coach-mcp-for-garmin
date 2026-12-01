@@ -89,9 +89,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(json.dumps(train[0], ensure_ascii=False)[:600])
         return 0
 
-    from datasets import Dataset   # type: ignore
-    from transformers import AutoModelForCausalLM, AutoTokenizer   # type: ignore
-    from trl import SFTConfig, SFTTrainer   # type: ignore
+    from datasets import Dataset   # type: ignore[import-not-found]
+    from transformers import AutoModelForCausalLM, AutoTokenizer   # type: ignore[import-not-found]
+    from trl import SFTConfig, SFTTrainer   # type: ignore[import-not-found]
 
     mlflow_on = common.setup_mlflow(args.mlruns)
     prec = common.precision()

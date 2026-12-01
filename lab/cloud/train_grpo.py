@@ -109,9 +109,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"reward of the expected answers on {len(probe)} rows: {scores}")
         return 0 if all(s == 1.0 for s in scores) else 1
 
-    from datasets import Dataset   # type: ignore
-    from transformers import AutoModelForCausalLM, AutoTokenizer   # type: ignore
-    from trl import GRPOConfig, GRPOTrainer   # type: ignore
+    from datasets import Dataset   # type: ignore[import-not-found]
+    from transformers import AutoModelForCausalLM, AutoTokenizer   # type: ignore[import-not-found]
+    from trl import GRPOConfig, GRPOTrainer   # type: ignore[import-not-found]
 
     mlflow_on = common.setup_mlflow(args.mlruns)
     prec = common.precision()

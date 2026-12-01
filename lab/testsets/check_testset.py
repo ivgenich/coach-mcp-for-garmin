@@ -112,7 +112,7 @@ class Checker:
                 score = rw.reward(case, json.dumps(expected), expected)
             except rw.BadLabel as exc:
                 return errs + [f"the engine refuses expected: {exc}"]
-            except Exception as exc:   # parse errors (BadInput) and engine errors
+            except Exception as exc:   # noqa: BLE001 - parse errors (BadInput) and engine errors become a row error
                 return errs + [f"expected does not parse or build: {exc}"]
             if score != 1.0:
                 errs.append(f"expected scores {score} against itself")
@@ -128,7 +128,7 @@ class Checker:
                 else:
                     try:
                         alt_score = rw.reward(case, json.dumps(alt), expected)
-                    except Exception as exc:
+                    except Exception as exc:   # noqa: BLE001 - any engine error becomes a row error
                         alt_score = f"error {exc}"
                     if alt_score != 1.0:
                         errs.append(f"alt scores {alt_score}, not 1.0")
@@ -138,7 +138,7 @@ class Checker:
             if kind == "refuse" and implied:
                 try:
                     score = rw.reward(case, json.dumps(implied), [])
-                except Exception as exc:
+                except Exception as exc:   # noqa: BLE001 - any engine error becomes a row error
                     score = f"error {exc}"
                 if score != rw.REFUSED:
                     errs.append(f"implied {json.dumps(implied)} is not refused by the engine (score {score})")
