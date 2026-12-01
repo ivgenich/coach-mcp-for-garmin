@@ -2661,12 +2661,17 @@ def _cap_mini_days(per_day: Dict[dt.date, Meters], ctx: Context) -> None:
     capped = sorted(d for d, m in per_day.items() if d in mini and m > cap)
     for d in capped:
         per_day[d] = cap
-    if capped:
-        # app test 6d: "at most" -- a strides run on such a day (its easy part on the 100 m step, the strides and
-        # their jogs on top) lands under the cap, and the text said the runs were held at it
-        ctx.warnings.append({"id": "b_race_capped", "dates": [d.isoformat() for d in capped],
-                             "detail": f"race-week runs before a B race are held to at most {km(cap)} km; "
-                                       "the km are not made up"})
+    for bw in ctx.windows:
+        days = [d for d in capped if d in bw.mini]
+        if days:
+            # app test 6d: "at most" -- a strides run on such a day (its easy part on the 100 m step, the strides
+            # and their jogs on top) lands under the cap, and the text said the runs were held at it
+            # C14 (1.2.2): the days it holds, by their race: "race-week runs before a B race" read as every run
+            # of the week, beside a longer run four days before a bike B race (3 mini-taper days)
+            ctx.warnings.append({"id": "b_race_capped", "dates": [d.isoformat() for d in days], "detail": (
+                f"runs on the {len(bw.mini)} mini-taper days of the {B_KIND_TEXT.get(bw.race.kind, bw.race.kind)} "
+                f"B race on {bw.race.date.isoformat()} ({bw.mini[0].isoformat()} to {bw.mini[-1].isoformat()}) are "
+                f"held to at most {km(cap)} km; the km are not made up")})
 
 
 def _limit_easy_share(w: Week, sessions: List[Session], ctx: Context, estimate_rest: bool = True,

@@ -963,7 +963,10 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     # swim day took, a 100 m step or more: said with their numbers even within the rounding slack
     if capped and (got < float(sw.target) - 100.0 * max(1, n_got) or (held_by_long and spill >= 100.0 - EPS)):
         why = ("the week's long swim is its longest swim" if long_day is not None or done_long is not None else
-               "the week has no long swim: the last one, at this week's share of its week, is its longest swim"
+               # C14 (1.2.2): "the week has no long swim: the last one, at this week's share of its week, is its
+               # longest swim" could not be read
+               "the week has no long swim of its own, so its swims stop at the last long swim before it, scaled "
+               "to this week's metres"
                if last is not None else "the long-swim cap or the longest recent swim")
         # app test 6a: the numbers of the swims as built. A yard pool builds whole yard sets, so a 1600 m cap
         # swims 1554 m (1700 yd): G12 said "no swim is longer than 1600 m" and "the other 200 m are not placed"

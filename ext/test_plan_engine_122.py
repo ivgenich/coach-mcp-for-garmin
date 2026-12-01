@@ -149,5 +149,29 @@ class SupportingSportRampIsSaid(unittest.TestCase):
             self.assertEqual(warnings_of(tm.build(name, what_if_runs=False), "support_ramp"), [], name)
 
 
+class MiniTaperCapNamesItsDays(unittest.TestCase):
+    """C14: b_race_capped said "race-week runs before a B race are held to at most 8.0 km" in a week whose
+    Tuesday run, four days before a bike B race (3 mini-taper days), was longer."""
+
+    def test_a_bike_b_race_names_its_three_days(self):
+        snap = pm.sample_snapshot(TODAY, [75, 80, 78, 82, 80, 84, 82, 86], [0] * 8, [0] * 8)
+        b_day = D(2028, 2, 5)   # a Saturday
+        plan = build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", run_days=(1, 3, 4, 5, 6),
+                                   rest_days=(0, 2), b_races=(pe.BRace(b_day, "bike"),)), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = [x for x in warnings_of(plan, "b_race_capped") if "mini-taper days" in x["detail"]]
+        self.assertEqual(len(said), 1, warnings_of(plan, "b_race_capped"))
+        self.assertTrue(said[0]["detail"].startswith(
+            "runs on the 3 mini-taper days of the bike B race on 2028-02-05 (2028-02-02 to 2028-02-04) are held "
+            "to at most 8.0 km"), said[0]["detail"])
+        self.assertFalse([x for x in plan["warnings"] if "race-week runs" in x["detail"]])
+        week = next(w for w in plan["weeks"] if w["start"] == "2028-01-31")
+        runs = {s["date"]: s["km"] for s in week["sessions"] if s["role"] not in ("b_race",)}
+        self.assertTrue(set(said[0]["dates"]) <= {"2028-02-02", "2028-02-03", "2028-02-04"})
+        for day in said[0]["dates"]:
+            self.assertLessEqual(runs[day], 8.0)
+        self.assertGreater(runs["2028-02-01"], 8.0)   # the Tuesday before the three days keeps its km
+
+
 if __name__ == "__main__":
     unittest.main()

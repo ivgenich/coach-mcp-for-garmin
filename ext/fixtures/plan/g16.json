@@ -487,14 +487,14 @@
     "dates": [
      "2028-04-24"
     ],
-    "detail": "week 22: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 3000 of 3100 m (2 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
+    "detail": "week 22: no swim is longer than 1500 m (the week has no long swim of its own, so its swims stop at the last long swim before it, scaled to this week's metres), so the week ends at 3000 of 3100 m (2 swims); the other 100 m are not placed: under the shortest swim (1200 m)",
     "id": "volume_capped"
    },
    {
     "dates": [
      "2028-05-22"
     ],
-    "detail": "week 26: no swim is longer than 1500 m (the week has no long swim: the last one, at this week's share of its week, is its longest swim), so the week ends at 3000 of 3200 m (2 swims); the other 200 m are not placed: under the shortest swim (1200 m)",
+    "detail": "week 26: no swim is longer than 1500 m (the week has no long swim of its own, so its swims stop at the last long swim before it, scaled to this week's metres), so the week ends at 3000 of 3200 m (2 swims); the other 200 m are not placed: under the shortest swim (1200 m)",
     "id": "volume_capped"
    },
    {

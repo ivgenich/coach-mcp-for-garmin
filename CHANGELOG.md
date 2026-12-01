@@ -46,6 +46,9 @@ are as in v2; only the pain cap is new.
 - New warning `support_ramp`: a sport planned beside another sport's race that grows to 1.25 x its start or
   more says how far (a half marathon with rides grew the rides to about 1.6 x the rider's weekly time with no
   word). The weeks do not change.
+- Warning texts: `b_race_capped` for a B race's mini-taper runs names the race and the days it holds (it said
+  "race-week runs", beside a longer run earlier that week), and a swim week's `volume_capped` without a long
+  swim of its own reads plainly.
 
 ## [1.2.0] - 2026-11-30
 

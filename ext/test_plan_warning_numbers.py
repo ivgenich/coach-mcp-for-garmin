@@ -193,7 +193,8 @@ def _peak_capped(plan: Mapping[str, Any], x: Mapping[str, Any]) -> List[str]:
     return out
 
 
-_B_RUNS_AT_MOST = re.compile(r"^race-week runs before a B race are held to at most ([\d.]+) km")
+_B_RUNS_AT_MOST = re.compile(r"^runs on the \d+ mini-taper days of the [\w .-]+ B race on [\d-]+ \([\d-]+ to "
+                             r"[\d-]+\) are held to at most ([\d.]+) km")
 _B_THEN = re.compile(r"; then .* left (?:it at ([\d.]+) (?:km|min)|no (?:long )?(?:run|ride) that day)$")
 _B_LONG_HELD = re.compile(r"^the long (run|ride) is (?:held at|an easy run of) ([\d.]+) (km|min)\b")
 
@@ -494,10 +495,12 @@ class WarningNumbers(unittest.TestCase):
         # a planned_km over the runs' km as shown (the metres were summed before rounding)
         snap = pm.sample_snapshot(TODAY, [55, 60, 58, 62, 60, 64, 62, 66], [3] * 8, [3000] * 8)
         plan = pe.plan_answer(pe.build_plan(B_RACE_HALF, snap, what_if_runs=False))
-        said = [x for x in plan["warnings"] if x["id"] == "b_race_capped" and x["detail"].startswith("race-week")]
+        said = [x for x in plan["warnings"] if x["id"] == "b_race_capped" and x["detail"].startswith("runs on")]
         self.assertTrue(said)
         for x in said:
-            self.assertTrue(x["detail"].startswith("race-week runs before a B race are held to at most 8.0 km"))
+            self.assertRegex(x["detail"], r"^runs on the 4 mini-taper days of the run B race on [\d-]+ \([\d-]+ "
+                                          r"to [\d-]+\) are held to at most 8\.0 km; the km are not made up$")
+            self.assertIsNotNone(_B_RUNS_AT_MOST.match(x["detail"]))
         self.assertEqual(problems(plan), [])
         self.assertEqual(week_totals(plan), [])
 

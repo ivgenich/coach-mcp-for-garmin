@@ -166,6 +166,14 @@ G9-G16 is said with each item.
   its own. To keep your rides as they are, leave bike out of plan_sports: the plan then works around the rides
   on your calendar". Report only: no week changes (no golden has a supporting sport). Before, a half marathon
   with rides took the rides to about 1.6 x the rider's weekly time with no word.
+- **Two warning texts (C14).** `b_race_capped` for the runs of a B race's mini-taper days names the race and
+  the days it holds ("runs on the 3 mini-taper days of the bike B race on 2028-02-05 (2028-02-02 to
+  2028-02-04) are held to at most 8.0 km; the km are not made up"), one warning per B race: "race-week runs
+  before a B race are held to at most 8.0 km" read as every run of the week, beside a longer run four days
+  before a bike B race, whose mini-taper is 3 days. A swim week without a long swim of its own says
+  `volume_capped` "... (the week has no long swim of its own, so its swims stop at the last long swim before
+  it, scaled to this week's metres) ..." (before: "the week has no long swim: the last one, at this week's
+  share of its week, is its longest swim"; G16, two weeks, text only).
 
 ## Plan rules v4
 
@@ -455,8 +463,8 @@ byte for byte the same).
   own (a deload without one, a taper week, a week whose long swim found no day; not the race week's openers)
   stops at the last long swim, at the week's share of that week's target (never above it, never under 1500 m),
   and week 0 at the plan's first long swim (0.40 x the start volume, at most the long-swim cap), with
-  `volume_capped` ("week 4: no swim is longer than 1500 m (the week has no long swim: the last one, at this
-  week's share of its week, is its longest swim), ..."); before, such a week kept its swims' sizes, so a deload
+  `volume_capped` ("week 4: no swim is longer than 1500 m (the week has no long swim of its own, so its swims
+  stop at the last long swim before it, scaled to this week's metres), ..."; reworded in rules v5); before, such a week kept its swims' sizes, so a deload
   swam more than the build weeks around it (a fictional 7000 m swimmer with a 1500 m race: 3 x 1800 m in the
   deload beside build weeks of 3 x 1600 m, 2 x 2300 m in week 0). A plan with no long swim at all (a sprint) keeps
   its swims' sizes. The load cap never cuts the long swim under the
@@ -1235,7 +1243,9 @@ round 5):
   to what its sessions say. Until the app test the metres were summed before rounding, so a week could say 0.1
   km more or less than its sessions add up to (G4, G8, G13, G14 and G15 change by 0.1 km in a few weeks, G5's
   `summary.peak_km` by 0.1 km, G12's swim weeks by 1 m; the what-if deltas follow).
-- `b_race_capped` for the race-week runs before a B race says "held to at most 8.0 km": a strides run on such a
+- `b_race_capped` for the runs on a B race's mini-taper days says "held to at most 8.0 km" (since rules v5 it
+  names the race and those days: "runs on the 3 mini-taper days of the bike B race on 2028-02-05 (2028-02-02
+  to 2028-02-04) are held to at most 8.0 km; the km are not made up"): a strides run on such a
   day (its easy part on the 100 m step, the strides and their jogs on top) lands under the cap, where "held at
   8.0 km" read as the runs' own km.
 - `volume_capped` describes a week as its planner built it. When the load cap later cuts a session of that sport
