@@ -229,6 +229,59 @@ def write_tool(name, destructive, idempotent=True, read_only=False):
         read_only_hint=read_only, destructive_hint=destructive, idempotent_hint=idempotent))
 
 
+class ToolsFile(unittest.TestCase):
+    """scripts/toolsfile.py: the one reader of the tools file for the Python scripts."""
+
+    def setUp(self):
+        self.toolsfile = load(os.path.join(SCRIPTS, "toolsfile.py"), "toolsfile_under_test")
+
+    def test_the_rule(self):
+        text = "# head\nget_stats\n\n  get_ activities  # why\nget_stats\n#only a comment\n\tplan_get\n"
+        self.assertEqual(self.toolsfile.parse(text), ["get_stats", "get_activities", "get_stats", "plan_get"])
+        self.assertEqual(self.toolsfile.parse(""), [])
+
+    def test_the_file_and_a_missing_file(self):
+        names = self.toolsfile.names(ENABLED_TOOLS)
+        self.assertEqual(names, names_in(ENABLED_TOOLS))
+        self.assertIn("get_daily_status", names)
+        self.assertIsNone(self.toolsfile.names(os.path.join(HERE, "no-such-file.txt")))
+
+    def test_the_three_scripts_read_through_it(self):
+        for name in ("test-protocol.py", "test-signin.py", "live-check.py"):
+            code = read(os.path.join(SCRIPTS, name))
+            self.assertIn("import toolsfile", code, name)
+            self.assertIn("toolsfile.names(", code, name)
+            self.assertNotIn('split("#", 1)', code, name)
+
+    def test_a_script_copied_out_of_the_folder_takes_toolsfile_along(self):
+        """ci-smoke.sh runs test-protocol.py from a folder of its own (mounted into a client container): every
+        `cp` of one of the three scripts copies toolsfile.py too, or the script fails on its import there."""
+        found = 0
+        for name in sorted(os.listdir(SCRIPTS)):
+            if not name.endswith((".sh", ".py")):
+                continue
+            for line in read(os.path.join(SCRIPTS, name)).splitlines():
+                if re.match(r"\s*cp\s", line) and re.search(r"scripts/(test-protocol|test-signin|live-check)\.py", line):
+                    found += 1
+                    self.assertIn("scripts/toolsfile.py", line, f"{name}: {line.strip()}")
+        self.assertGreaterEqual(found, 1)
+
+    def test_test_protocol_loads_from_a_folder_with_only_toolsfile_beside_it(self):
+        import shutil
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("test-protocol.py", "toolsfile.py"):
+                shutil.copy(os.path.join(SCRIPTS, name), tmp)
+            code = ("import ast, sys; sys.path.insert(0, %r); import toolsfile; "
+                    "src = open(%r, encoding='utf-8').read(); ast.parse(src); "
+                    "print(toolsfile.parse('a # b\\n\\n c d\\n'))" % (tmp, os.path.join(tmp, "test-protocol.py")))
+            out = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, timeout=60,
+                                 cwd=tmp)
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, "['a', 'cd']"), out.stderr)
+
+
 @needs_mcp
 class ProtocolFlags(unittest.TestCase):
     @classmethod

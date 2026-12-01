@@ -28,38 +28,8 @@ import plan_engine as pe
 import plan_review as pr
 from test_deep_engine_matrix import PROFILES, check_plan, snapshot
 
-try:
-    from hypothesis import HealthCheck, assume, example, given, settings
-    from hypothesis import strategies as st
-    HAVE_HYPOTHESIS = True
-except ImportError:  # the classes below are skipped; the shim only lets the module load
-    HAVE_HYPOTHESIS = False
+from test_hyp_support import assume, example, given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_HYPOTHESIS, settings, st
 
-    class _Absent:
-        """Stands in for hypothesis.strategies: every attribute, call and | is itself."""
-
-        def __getattr__(self, name: str) -> "_Absent":
-            return self
-
-        def __call__(self, *args: Any, **kwargs: Any) -> "_Absent":
-            return self
-
-        def __or__(self, other: Any) -> "_Absent":
-            return self
-
-    st = HealthCheck = _Absent()
-
-    def given(*args: Any, **kwargs: Any) -> Any:
-        def keep(fn: Any) -> Any:
-            return fn
-        return keep
-
-    settings = example = given
-
-    def assume(condition: Any) -> bool:
-        return True
-
-NEEDS_HYPOTHESIS = "needs hypothesis"
 EXAMPLES = int(os.environ.get("DEEP_EXAMPLES") or 0)
 PROPS = dict(deadline=None, derandomize=True, database=None,
              suppress_health_check=[HealthCheck.too_slow, HealthCheck.filter_too_much, HealthCheck.data_too_large])

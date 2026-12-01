@@ -1830,8 +1830,8 @@ def plan_tracking_store() -> Tuple[Any, Any]:
         module = importlib.import_module("plan_tracking")
         store = module.configured_store()
     except Exception as exc:  # noqa: BLE001 - no plan section, never a failed report
-        if not isinstance(exc, ImportError):
-            log.warning("plans: the plan store is not available (%s)", type(exc).__name__)
+        if not isinstance(exc, ImportError):   # configured_store() never raises: anything here is a bug
+            sc.log_soft_failure(log, "plans: the plan store is not available", exc)
         return None, None
     return (module, store) if store is not None else (None, None)
 
@@ -1865,7 +1865,8 @@ async def plan_call(work: Callable[[], _T], timeout_s: float) -> Optional[_T]:
         try:
             value = work()
         except Exception as exc:  # noqa: BLE001 - no plan section, never a failed report
-            log.warning("plans: the plan lookup failed (%s)", type(exc).__name__)
+            # plan_tracking's readers answer around a database failure themselves: what reaches here is a bug
+            sc.log_soft_failure(log, "plans: the plan lookup failed", exc)
         try:
             loop.call_soon_threadsafe(settle, value)
         except RuntimeError:  # the loop has closed: nobody waits any more

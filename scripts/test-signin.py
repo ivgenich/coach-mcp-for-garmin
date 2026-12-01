@@ -89,6 +89,10 @@ import time
 from collections import Counter
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+# toolsfile.py sits beside this script: found also when the script is loaded by path (the tests do).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import toolsfile  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENABLED_TOOLS_FILE = os.path.normpath(os.path.join(HERE, os.pardir, "config", "enabled-tools.txt"))
 PROTOCOL_SCRIPT = os.path.join(HERE, "test-protocol.py")
@@ -161,13 +165,7 @@ def page_text(body: str) -> str:
 def tool_names(path: str = ENABLED_TOOLS_FILE):
     """The names in config/enabled-tools.txt (text after '#', whitespace and
     blank lines ignored, as ext/launch.py reads it), or None if it is missing."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            names = {"".join(line.split("#", 1)[0].split()) for line in f}
-    except OSError:
-        return None
-    names.discard("")
-    return names
+    return toolsfile.names(path)
 
 
 class Resp:

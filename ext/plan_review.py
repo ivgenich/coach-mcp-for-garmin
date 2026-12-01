@@ -1489,19 +1489,19 @@ def _sport_sessions(week: Mapping[str, Any], sport: str) -> List[Dict[str, Any]]
 
 
 def _sport_totals(week: Dict[str, Any], sport: str) -> None:
-    """The week's sports.<sport> planned and long volume after a patch (the shape the planner wrote)."""
+    """The week's sports.<sport> planned and long volume after a patch, in the shape the planner wrote: a
+    bike-only plan's ride entry is {target_min, planned_min, long_min}; a triathlon or multisport plan's ride
+    entry, like every swim entry, is {unit, target, planned, long}. The keys the entry has are the ones
+    updated, and no key is added."""
     own = _sport_sessions(week, sport)
     total = sum(amount_of(s, sport) for s in own)
     longs = [amount_of(s, sport) for s in own if s.get("role") == "long"]
     sports = week.get("sports")
     entry = sports.get(sport) if isinstance(sports, dict) else None
     if isinstance(entry, dict):
-        if sport == "bike":
-            entry["planned_min"] = int(round(total))
-            entry["long_min"] = int(round(max(longs))) if longs else None
-        else:
-            entry["planned"] = int(round(total))
-            entry["long"] = int(round(max(longs))) if longs else None
+        planned_key, long_key = ("planned_min", "long_min") if "planned_min" in entry else ("planned", "long")
+        entry[planned_key] = int(round(total))
+        entry[long_key] = int(round(max(longs))) if longs else None
     week["sessions"] = sorted(week.get("sessions") or [], key=lambda s: (str(s.get("date")), str(s.get("key"))))
 
 

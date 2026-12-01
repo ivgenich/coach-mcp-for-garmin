@@ -37,6 +37,7 @@ import inspect
 import json
 import re
 import unicodedata
+from typing import Iterable
 
 import tool_errors
 
@@ -201,10 +202,6 @@ def _override_problem(o):
                                     or not (o.get("date") or key)):
         return CAP_LONG_DETAIL
     return None
-
-
-def _override_ok(o):
-    return _override_problem(o) is None
 
 
 def overrides_problem(value):
@@ -390,7 +387,7 @@ class GarminMethodRefused(RuntimeError):
         super().__init__(METHOD_REFUSED_TEXT)
 
 
-def allow_plan_writes(kinds):
+def allow_plan_writes(kinds: Iterable[str]) -> None:
     """Admit the WRITE_PATHS of `kinds` (a subset of create, schedule, unschedule, delete) from now on in this
     process; an empty set admits none again. ValueError for an unknown kind."""
     kinds = frozenset(kinds)
@@ -510,7 +507,7 @@ def check_path_guard_hook():
         raise RuntimeError(PATH_HOOK_ERROR)
 
 
-def install_path_guard():
+def install_path_guard() -> None:
     """Wrap garminconnect's Client._run_request with the path guard (idempotent, also under the tracing
     wrapper). Raises RuntimeError when the hook moved (check_path_guard_hook())."""
     check_path_guard_hook()

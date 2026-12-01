@@ -618,6 +618,25 @@ class Parsing(unittest.TestCase):
         self.assertEqual(j.run_days, (1, 2, 3, 4, 5, 6))
         self.assertEqual(pt.plan_inputs(TODAY, RACE).rest_days, pe.PlanInputs(race_date=TODAY).rest_days)
 
+    def test_a_weekday_is_a_real_name_or_abbreviation(self):
+        """Only the three letters, the full name or a usual abbreviation, in any case (review Q17: the first
+        three letters alone made "sunny" Sunday and "monthly" Monday)."""
+        names = (("mon", "Monday"), ("TUE", "tues", "Tuesday"), ("wed", "Weds", "WEDNESDAY"),
+                 ("thu", "thur", "Thurs", "thursday"), ("Fri", "friday"), ("sat", " Saturday "), ("sun", "Sunday"))
+        for day, forms in enumerate(names):
+            for form in forms:
+                self.assertEqual(pt.parse_weekday(form, "long_run_day"), day, form)
+        for bad in ("sunny", "monthly", "saturn", "friend", "wedding", "thunder", "tuesdays", "su", "s", "", None,
+                    "mon.", "mon tue", "0", 6):
+            with self.subTest(bad=bad):
+                with self.assertRaises(pt.BadInput) as raised:
+                    pt.parse_weekday(bad, "long_run_day")
+                self.assertEqual(str(raised.exception),
+                                 "long_run_day must be a weekday name: mon, tue, wed, thu, fri, sat or sun")
+        self.assertEqual(pt.parse_days("Sunday, mon; Thurs", "run_days"), (0, 3, 6))
+        with self.assertRaises(pt.BadInput):
+            pt.parse_days("mon, sunny", "run_days")
+
     def test_rest_days_not_given_are_in_no_sports_day_list(self):
         # 1.2.0 live test A2: run Tue/Thu/Sat/Sun and swim Mon/Wed/Fri with no rest_days failed with "no swim day
         # is left once the rest days are taken out" (every non-run day was made a rest day, the swim days too)

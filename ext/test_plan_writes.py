@@ -1106,6 +1106,34 @@ class Guards(Base):
         self.assertEqual(self.commit(pid, c2["token"])["status"], "done")
 
 
+class WriteThreadRegistry(unittest.TestCase):
+    def test_a_finished_request_never_removes_another_requests_running_thread(self):
+        """The OS gives an ended thread's ident to a new thread. A request that ends must remove only its own
+        thread from the registry (review Q6: keyed by ident, it could remove a running one of the same
+        ident, and reconcile() would then take that request's `unknown` row for finished)."""
+        from unittest import mock
+
+        class SameIdent(threading.Thread):
+            @property
+            def ident(self):   # every thread reports one ident, as after a reuse
+                return 7
+
+        release = threading.Event()
+        self.addCleanup(release.set)
+        self.assertTrue(pw.join_write_threads(5))
+        with mock.patch.object(pw.threading, "Thread", SameIdent):
+            self.assertEqual(pw.run_request(release.wait, "p1:slow", 0.01, 10), ("running", None))
+            self.assertEqual(pw.live_labels(), {"p1:slow"})
+            self.assertEqual(pw.run_request(lambda: "done", "p2:quick", 5), ("ok", "done"))
+            self.assertEqual(pw.live_labels(), {"p1:slow"})
+            status, error = pw.run_request(lambda: 1 // 0, "p3:fails", 5)
+            self.assertEqual((status, type(error)), ("error", ZeroDivisionError))
+            self.assertEqual(pw.live_labels(), {"p1:slow"})
+        release.set()
+        self.assertTrue(pw.join_write_threads(5))
+        self.assertEqual(pw.live_labels(), set())
+
+
 class Registration(unittest.TestCase):
     def test_two_tools_with_the_consent_rule(self):
         added = {}

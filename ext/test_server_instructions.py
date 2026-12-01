@@ -18,10 +18,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import server_instructions
 import tool_errors
+from test_launch_support import enabled_tools   # config/enabled-tools.txt as the server reads it
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, os.pardir)
-ENABLED_TOOLS_FILE = os.path.join(ROOT, "config", "enabled-tools.txt")
 TEST_PROTOCOL_FILE = os.path.join(ROOT, "scripts", "test-protocol.py")
 
 # The phrases scripts/test-protocol.py requires in the served instructions.
@@ -47,17 +47,6 @@ READ_ONLY_SENTENCE = "No tool changes any data."
 PLAN_READ_TOOLS = frozenset({"plan_assess", "plan_preview", "plan_get"})
 PLAN_WRITE_TOOLS = frozenset({"plan_commit", "plan_cancel"})
 TOOL_NAME_RE = r"\b(?:get|plan)_[a-z0-9_]+"
-
-
-def enabled_tools():
-    """config/enabled-tools.txt, parsed as launch.parse_tool_list() parses it."""
-    names = []
-    with open(ENABLED_TOOLS_FILE, encoding="utf-8") as f:
-        for line in f:
-            name = "".join(line.split("#", 1)[0].split())
-            if name:
-                names.append(name)
-    return names
 
 
 class Instructions(unittest.TestCase):

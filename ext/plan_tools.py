@@ -267,11 +267,22 @@ def _items(value: Any) -> List[str]:
     return [p.strip() for p in str(value or "").replace(";", ",").split(",") if p.strip()]
 
 
+# The weekday names taken: the three letters, the full English name, and the usual longer abbreviations. Any
+# case. Nothing else: until 1.2.1 only the first three letters were read, so "sunny" was Sunday.
+_WEEKDAY_NAMES: Dict[str, int] = {
+    name: day
+    for day, names in enumerate((("mon", "monday"), ("tue", "tues", "tuesday"), ("wed", "weds", "wednesday"),
+                                 ("thu", "thur", "thurs", "thursday"), ("fri", "friday"), ("sat", "saturday"),
+                                 ("sun", "sunday")))
+    for name in names
+}
+
+
 def parse_weekday(value: Any, name: str) -> int:
-    text = str(value or "").strip().lower()[:3]
-    if text not in pe.WEEKDAYS:
+    day = _WEEKDAY_NAMES.get(str(value or "").strip().lower())
+    if day is None:
         raise BadInput(f"{name} must be a weekday name: mon, tue, wed, thu, fri, sat or sun")
-    return pe.WEEKDAYS.index(text)
+    return day
 
 
 def parse_days(value: Any, name: str) -> Optional[Tuple[int, ...]]:
@@ -1082,7 +1093,7 @@ def _garmin_id(value: Any) -> Optional[int]:
     return n if 0 < n <= ps.MAX_GARMIN_ID else None
 
 
-def own_workout_ids(get_store: Callable[[], Any]) -> Optional[Set[int]]:
+def own_workout_ids(get_store: Callable[[], ps.PlanStore]) -> Optional[Set[int]]:
     """The Garmin workout ids this install wrote (plan_workouts, every plan), or None when the store cannot be
     read (fixed_sessions then falls back to the name)."""
     try:
@@ -1377,7 +1388,8 @@ def local_day(stamp: Any) -> str:
         zone: dt.tzinfo = sc.zone()
     except ValueError:
         zone = dt.timezone.utc
-    return stamp.astimezone(zone).date().isoformat()
+    day: str = stamp.astimezone(zone).date().isoformat()
+    return day
 
 
 def _all_sessions(body: Any) -> List[Dict[str, Any]]:
@@ -1496,14 +1508,16 @@ def _without_overrides(echo: Mapping[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in echo.items() if k not in ("overrides", "easy_band_slowdown")}
 
 
-def _store_error_text(store: Any) -> str:
+def _store_error_text(store: Optional[ps.PlanStore]) -> str:
+    if store is None:   # the store could not even be built
+        return TEXT_DB
     try:
         return TEXT_DB if store.ready() else TEXT_STARTING
     except Exception:  # noqa: BLE001 - the database is down: the generic text
         return TEXT_DB
 
 
-def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[str]:
+def _not_owner(store: ps.PlanStore, profile: Optional[str], account_fp: str) -> Optional[str]:
     """None when Garmin account `profile` owns the plan stored under `account_fp`, else the text to answer. A
     store call (the fingerprint's salt): run it in a worker thread, never on the event loop (review 4 L1)."""
     if profile is None:
@@ -1511,7 +1525,7 @@ def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[
     try:
         mine = store.account_fp(profile)
     except ps.StoreError as exc:
-        log.warning("plans: the account could not be checked (%s)", type(exc).__name__)
+        log.warning("plans: the account could not be checked (%s)", exc.label())
         return _store_error_text(store)
     except ValueError:
         return TEXT_NO_ACCOUNT
@@ -1521,7 +1535,7 @@ def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[
 class PlanService:
     """The three tools' work, Garmin client and store passed in (tests use fakes)."""
 
-    def __init__(self, get_client: Callable[[], Any], store: Callable[[], Any],
+    def __init__(self, get_client: Callable[[], Any], store: Callable[[], ps.PlanStore],
                  today: Callable[[], dt.date]) -> None:
         self._client = get_client
         self._store = store

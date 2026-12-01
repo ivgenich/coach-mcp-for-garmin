@@ -811,5 +811,32 @@ class Fetching(unittest.TestCase):
         self.assertEqual(set(sc.source_meta({"s": res})["s"]), {"ok", "fetched_at", "ms", "error"})
 
 
+class SoftFailure(unittest.TestCase):
+    def test_expected_is_a_warning_and_anything_else_an_error_with_its_place(self):
+        logger = logging.getLogger("garmin_ext.test_soft")
+
+        def boom(kind):
+            raise kind("SECRET-VALUE")
+
+        caught = []
+        for kind in (OSError, KeyError):
+            try:
+                boom(kind)
+            except Exception as exc:  # noqa: BLE001 - the failure under test
+                caught.append(exc)
+        with self.assertLogs(logger, "DEBUG") as logs:
+            sc.log_soft_failure(logger, "x: not read", caught[0], (OSError,))
+            sc.log_soft_failure(logger, "x: not read", caught[1], (OSError,))
+            sc.log_soft_failure(logger, "x: not read", RuntimeError("SECRET-VALUE"))   # never raised: no place
+        self.assertEqual([r.levelname for r in logs.records], ["WARNING", "ERROR", "ERROR"])
+        self.assertEqual(logs.records[0].getMessage(), "x: not read (OSError)")
+        self.assertRegex(logs.records[1].getMessage(),
+                         r"^x: not read \(KeyError at test_status_common\.py:\d+ boom\): not a database failure, "
+                         r"likely a bug$")
+        self.assertEqual(logs.records[2].getMessage(), "x: not read (RuntimeError): not a database failure, likely a bug")
+        self.assertFalse(any("SECRET" in line for line in logs.output))
+        self.assertEqual(sc.failure_place(ValueError("x")), "")
+
+
 if __name__ == "__main__":
     unittest.main()

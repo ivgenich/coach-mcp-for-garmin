@@ -882,5 +882,140 @@ class PostgresStore(WriteContract, unittest.TestCase):
         self.assertIsNone(self.store.get_plan(self.fp, pid))
 
 
+class ProtocolIsComplete(unittest.TestCase):
+    def test_both_stores_have_every_protocol_method_with_its_parameters(self):
+        """PlanStore lists every public method the two stores share, with the same parameters (names, order,
+        kinds, defaults): what a caller typed with the Protocol may call exists on both."""
+        import inspect
+
+        def public(cls):
+            return {n for n, v in vars(cls).items() if callable(v) and not n.startswith("_")}
+
+        def params(fn):
+            return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
+
+        proto = public(ps.PlanStore)
+        self.assertEqual(len(proto), 28)
+        stores = (ps.MemoryPlanStore, ps.PgPlanStore)
+        for cls in stores:
+            self.assertEqual(proto - public(cls), set(), cls.__name__)
+            for name in sorted(proto):
+                self.assertEqual(params(getattr(cls, name)), params(getattr(ps.PlanStore, name)),
+                                 f"{cls.__name__}.{name}")
+        # a method both stores have is in the Protocol; one store's own extras are these
+        self.assertEqual(public(stores[0]) & public(stores[1]) - proto, set())
+        self.assertEqual(public(ps.MemoryPlanStore) - proto, {"set_status", "upgrade_keys"})
+        self.assertEqual(public(ps.PgPlanStore) - proto, {"transaction"})
+
+
+class _FakeDriverError(Exception):
+    """Stands in for psycopg.Error: a message with a row value, and a SQLSTATE."""
+
+    sqlstate = None
+
+
+class QueryCanceled(_FakeDriverError):
+    sqlstate = "57014"
+
+
+class _FakeDriver:
+    Error = _FakeDriverError
+
+    def __init__(self, connect_error=None, run_error=None):
+        self.connect_error, self.run_error = connect_error, run_error
+
+    def connect(self, *_a, **_k):
+        if self.connect_error is not None:
+            raise self.connect_error
+        driver = self
+
+        class Cursor:
+            description = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+            def execute(self, _sql, _params=None):
+                raise driver.run_error
+
+        class Conn:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+            def cursor(self):
+                return Cursor()
+
+            def close(self):
+                pass
+
+        return Conn()
+
+
+class DatabaseCause(unittest.TestCase):
+    """A driver error becomes StoreError with the fixed text; only its SQLSTATE and class name are kept and
+    logged, never its message (which can hold row values), the SQL or the URL."""
+
+    SECRET = "SECRET-ROW-VALUE"
+
+    def store(self, **kw):
+        store = object.__new__(ps.PgPlanStore)
+        store._dsn, store._timeout, store._psycopg = "postgresql://u:SECRET-URL@h/db", 1, _FakeDriver(**kw)
+        return store
+
+    def check(self, call, text, label, sqlstate, cause):
+        with self.assertLogs("garmin_ext.plans", level="WARNING") as logs:
+            with self.assertRaises(ps.StoreError) as raised:
+                call()
+        err = raised.exception
+        self.assertEqual((str(err), err.sqlstate, err.cause, err.label()), (text, sqlstate, cause, label))
+        self.assertIsNone(err.__cause__)
+        self.assertTrue(err.__suppress_context__)
+        self.assertEqual([r.getMessage() for r in logs.records], [f"{text} ({label})"])
+        for line in logs.output:
+            self.assertNotIn("SECRET", line)
+
+    def test_a_statement_error_keeps_sqlstate_and_class_name_only(self):
+        store = self.store(run_error=QueryCanceled(f"canceling statement; row {self.SECRET}"))
+
+        def call():
+            with store.transaction() as conn:
+                store._rows(conn, "SELECT %s", (self.SECRET,))
+
+        self.check(call, "plans: database error", "StoreError 57014 QueryCanceled", "57014",
+                   "QueryCanceled")
+
+    def test_a_connection_error_has_no_sqlstate(self):
+        store = self.store(connect_error=_FakeDriverError(f"could not connect to {self.SECRET}"))
+
+        def call():
+            with store.transaction():
+                pass
+
+        self.check(call, "plans: cannot connect to the database", "StoreError _FakeDriverError", None,
+                   "_FakeDriverError")
+
+    def test_a_sqlstate_that_is_not_five_code_characters_is_dropped(self):
+        class Odd(_FakeDriverError):
+            sqlstate = "57014; " + "SECRET"
+
+        store = self.store(run_error=Odd("x"))
+
+        def call():
+            with store.transaction() as conn:
+                store._rows(conn, "SELECT 1")
+
+        self.check(call, "plans: database error", "StoreError Odd", None, "Odd")
+
+    def test_an_error_without_a_driver_cause_has_neither(self):
+        err = ps.StoreError("x: y")
+        self.assertEqual((err.sqlstate, err.cause, err.label()), (None, None, "StoreError"))
+
+
 if __name__ == "__main__":
     unittest.main()

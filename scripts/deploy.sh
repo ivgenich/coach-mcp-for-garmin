@@ -109,11 +109,13 @@ if [[ -n ${REPORT_TZ:-} ]] && ! valid_tz "$REPORT_TZ"; then
   exit 1
 fi
 
-# A new OWNER_SECRET: 30 characters from 23456789abcdefghjkmnpqrstuvwxyz (31
-# symbols, no 0, 1, i, l or o; about 148 bits), printed as 6 groups of 5 joined
-# by "-", so it can be typed on a phone. The pipe reads all 4096 bytes and
-# the first 30 are cut in bash: a pipe closed early (a head -c 30 at its end)
-# would make tr fail on the closed pipe, which pipefail turns into a failure.
+# A new OWNER_SECRET: 40 characters from 23456789abcdefghjkmnpqrstuvwxyz (31
+# symbols, no 0, 1, i, l or o; about 198 bits), printed as 8 groups of 5 joined
+# by "-", so it can be typed on a phone: the same length and shape as
+# scripts/setup.sh makes (ext/test_edge_files.py holds the two together). The
+# pipe reads all 4096 bytes and the first 40 are cut in bash: a pipe closed
+# early (a head -c 40 at its end) would make tr fail on the closed pipe, which
+# pipefail turns into a failure.
 # A short result, or one with fewer than 12 different characters (the server
 # refuses that), is drawn again; after 5 tries it fails. It prints the secret
 # on stdout, so call it only as SECRET="$(new_owner_secret)".
@@ -121,13 +123,14 @@ new_owner_secret() {
   local alphabet='23456789abcdefghjkmnpqrstuvwxyz' raw distinct i
   for _ in 1 2 3 4 5; do
     raw="$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc '23456789abcdefghjkmnpqrstuvwxyz')" || raw=""
-    raw="${raw:0:30}"
+    raw="${raw:0:40}"
     distinct=0
     for ((i = 0; i < ${#alphabet}; i++)); do
       case "$raw" in *"${alphabet:i:1}"*) distinct=$((distinct + 1)) ;; esac
     done
-    if [[ ${#raw} -eq 30 && $distinct -ge 12 ]]; then
-      printf '%s-%s-%s-%s-%s-%s\n' "${raw:0:5}" "${raw:5:5}" "${raw:10:5}" "${raw:15:5}" "${raw:20:5}" "${raw:25:5}"
+    if [[ ${#raw} -eq 40 && $distinct -ge 12 ]]; then
+      printf '%s-%s-%s-%s-%s-%s-%s-%s\n' "${raw:0:5}" "${raw:5:5}" "${raw:10:5}" "${raw:15:5}" \
+        "${raw:20:5}" "${raw:25:5}" "${raw:30:5}" "${raw:35:5}"
       return 0
     fi
   done

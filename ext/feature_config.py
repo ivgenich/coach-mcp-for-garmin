@@ -296,12 +296,6 @@ def weak_key(key: bytes) -> bool:
                for p in range(1, min(TOKEN_KEY_MAX_PERIOD, len(key) - 1) + 1))
 
 
-def _decode_key(raw: str) -> Optional[bytes]:
-    """The key when it is 32 random-looking bytes in base64, else None."""
-    key = _decode_key_bytes(raw)
-    return None if key is None or weak_key(key) else key
-
-
 def _refused_otel(env: Mapping[str, str]) -> List[str]:
     """The refused OTEL_* names set in `env`, sorted: REFUSED_OTEL, OTEL_PYTHON_* and OTEL_EXPORTER_OTLP_* except
     ALLOWED_OTEL_EXPORTER."""

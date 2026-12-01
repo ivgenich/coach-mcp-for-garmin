@@ -99,7 +99,7 @@ If you already deployed from another folder (an older clone, say), run `railway 
 new folder and pick the same project and service before you run the script: in an unlinked
 folder it creates a new project.
 
-The owner secret is what you type on your server's sign-in page when Claude connects ([Connect Claude](connect-claude.md)): six groups of five letters and digits, joined by dashes. The script never prints
+The owner secret is what you type on your server's sign-in page when Claude connects ([Connect Claude](connect-claude.md)): eight groups of five letters and digits, joined by dashes. The script never prints
 it. Read it from Railway and save it in your password manager:
 
 ```bash

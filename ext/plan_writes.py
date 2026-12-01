@@ -180,29 +180,33 @@ def _note_group(group: Optional[str]) -> None:
 
 def _group_of(exc: BaseException) -> Optional[str]:
     try:
-        return tool_errors.classify_exception(exc)[0]
-    except Exception:  # noqa: BLE001
+        group: Optional[str] = tool_errors.classify_exception(exc)[0]
+        return group
+    except Exception:  # noqa: BLE001 - a failure that cannot be classified has no group
         return None
 
 
 # --- the write helper ----------------------------------------------------------------------------------------
 
-_LIVE: Dict[int, Tuple[threading.Thread, str]] = {}
+# The running write threads and their rows, keyed by the Thread object itself. Not by thread.ident: the OS
+# gives an ended thread's ident to a new one, so a caller removing "its" ident after join could remove another
+# request's running thread, and reconcile() would then take that request's `unknown` row for finished.
+_LIVE: Dict[threading.Thread, str] = {}
 _LIVE_LOCK = threading.Lock()
 
 
 def live_labels() -> Set[str]:
     """The rows ("<plan_id>:<key>") whose write thread is still running in this process."""
     with _LIVE_LOCK:
-        for ident in [i for i, (t, _l) in _LIVE.items() if not t.is_alive()]:
-            del _LIVE[ident]
-        return {label for _t, label in _LIVE.values()}
+        for thread in [t for t in _LIVE if not t.is_alive()]:
+            del _LIVE[thread]
+        return set(_LIVE.values())
 
 
 def join_write_threads(timeout: float = 5.0) -> bool:
     """Wait for every registered write thread (tests, shutdown); True when none is left."""
     with _LIVE_LOCK:
-        threads = [t for t, _l in _LIVE.values()]
+        threads = list(_LIVE)
     end = time.monotonic() + timeout
     for t in threads:
         t.join(max(0.0, end - time.monotonic()))
@@ -224,12 +228,12 @@ def run_request(fn: Callable[..., Any], label: str, join_s: float, *args: Any, *
     thread = threading.Thread(target=target, name="plan-write", daemon=True)
     with _LIVE_LOCK:
         thread.start()
-        _LIVE[thread.ident or id(thread)] = (thread, label)
+        _LIVE[thread] = label
     thread.join(join_s)
     if thread.is_alive():
         return "running", None
     with _LIVE_LOCK:
-        _LIVE.pop(thread.ident or id(thread), None)
+        _LIVE.pop(thread, None)   # this request's own entry, whatever ident the thread had
     if "error" in box:
         return "error", box["error"]
     return "ok", box.get("value")
@@ -488,12 +492,12 @@ class Executor:
     """One plan_commit or plan_cancel call: sequential writes within the budget, every state change stored
     before and after its request."""
 
-    def __init__(self, client: Any, store: Any, plan: Mapping[str, Any], today: dt.date, *,
+    def __init__(self, client: Any, store: ps.PlanStore, plan: Mapping[str, Any], today: dt.date, *,
                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
                  join_s: float = REQUEST_JOIN_S, max_writes: int = MAX_WRITES,
                  write_start_s: float = WRITE_START_S) -> None:
         self.client = client
-        self.raw = getattr(client, "client", None)
+        self.raw: Any = getattr(client, "client", None)
         self.store = store
         self.plan = plan
         self.plan_id = str(plan["plan_id"])
@@ -1011,8 +1015,8 @@ class WriteService:
     """plan_commit and plan_cancel, with the Garmin client, the store, the clock, the scope check and the
     confirmation passed in (tests use fakes)."""
 
-    def __init__(self, get_client: Callable[[], Any], store: Callable[[], Any], today: Callable[[], dt.date], *,
-                 may_write: Callable[[], bool], confirm: Optional[Callable[..., Any]],
+    def __init__(self, get_client: Callable[[], Any], store: Callable[[], ps.PlanStore],
+                 today: Callable[[], dt.date], *, may_write: Callable[[], bool], confirm: Optional[Callable[..., Any]],
                  executor_options: Optional[Dict[str, Any]] = None) -> None:
         self._client = get_client
         self._store = store
@@ -1108,7 +1112,8 @@ class WriteService:
         today = self._today()
         ops = list(payload.get("ops") or [])
         shown = _runnable(ops, today, payload, "apply")
-        previous = row.get("result") if isinstance(row.get("result"), dict) else {}
+        stored_result = row.get("result")
+        previous: Mapping[str, Any] = stored_result if isinstance(stored_result, dict) else {}
         if row["status"] == "issued":
             answer = await self._confirmed(ctx, "apply", shown, _binding("apply", pid, token, sorted(ids)))
             if _is_input_required(answer):
@@ -1167,7 +1172,8 @@ class WriteService:
         today = self._today()
         ops = list(row["ops"].get("ops") or [])
         shown = _runnable(ops, today, row["ops"], action)
-        previous = row.get("result") if isinstance(row.get("result"), dict) else {}
+        stored_result = row.get("result")
+        previous: Mapping[str, Any] = stored_result if isinstance(stored_result, dict) else {}
         if row["status"] == "issued":
             answer = await self._confirmed(ctx, action, shown, _binding(action, pid, token))
             if _is_input_required(answer):
@@ -1208,7 +1214,7 @@ class WriteService:
                 # the user confirmed this token: the proposed version it was issued for becomes the current one
                 try:
                     store.adopt_version(pid, int(row["version"]))
-                    fresh = store.get_plan(fp, pid)
+                    fresh = store.get_plan(fp, pid) if fp is not None else None
                 except (ps.StoreError, ValueError, ps.PlanNotFound) as exc:
                     log.warning("plans: plan_%s could not adopt the version (%s)", action, type(exc).__name__)
                     return {"status": "refused", "plan_id": pid, "reason": "database", "note": TEXT_DB}
@@ -1336,7 +1342,8 @@ def _status_changed(action: str, plan: Mapping[str, Any], row: Mapping[str, Any]
     starts it; another commit or plan_activate start did that already), but once it ran (its first run started
     the plan) it needs the plan active. A payload without plan_status (issued before this check) counts as
     issued on the status a commit's first run leaves: active for a token that ran, unchecked otherwise."""
-    payload = row.get("ops") if isinstance(row.get("ops"), dict) else {}
+    ops = row.get("ops")
+    payload: Mapping[str, Any] = ops if isinstance(ops, dict) else {}
     expected = payload.get("plan_status")
     status = plan.get("status")
     if action == "commit":
@@ -1386,7 +1393,7 @@ def _proposal(action: str, plan: Mapping[str, Any], row: Mapping[str, Any]) -> b
             and version == int(plan.get("latest_version") or 0))
 
 
-def _apply_version(store: Any, plan: Mapping[str, Any], payload: Mapping[str, Any]) -> int:
+def _apply_version(store: ps.PlanStore, plan: Mapping[str, Any], payload: Mapping[str, Any]) -> int:
     """Store the plan version an apply token carries; its number (the current one when it is stored already)."""
     _pid, version, _changed = store.save_preview(
         str(plan["account_fp"]), str(plan["plan_id"]), dt.date.fromisoformat(str(payload["race_date"])),
@@ -1426,8 +1433,9 @@ def apply_ops(plan: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], *, tod
             "issued_on": today.isoformat()}
 
 
-def apply_section(store: Any, plan: Mapping[str, Any], answer: Mapping[str, Any], snap: Any, accepted: Sequence[str],
-                  proposed: Sequence[Mapping[str, Any]], today: dt.date, profile: Optional[str] = None
+def apply_section(store: ps.PlanStore, plan: Mapping[str, Any], answer: Mapping[str, Any], snap: Any,
+                  accepted: Sequence[str], proposed: Sequence[Mapping[str, Any]], today: dt.date,
+                  profile: Optional[str] = None
                   ) -> Dict[str, Any]:
     """plan_review_week's "apply" object: an apply token (at1.) bound to the plan, its current version, the
     accepted change ids, the new version (inputs, body, content hash) and the exact ops; or token null and why."""
@@ -1471,7 +1479,7 @@ def parse_commit_days(value: Any) -> int:
     return days
 
 
-def commit_section(store: Any, answer: Mapping[str, Any], snap: Any, saved: Mapping[str, Any], today: dt.date,
+def commit_section(store: ps.PlanStore, answer: Mapping[str, Any], snap: Any, saved: Mapping[str, Any], today: dt.date,
                    days: int, profile: Optional[str] = None) -> Dict[str, Any]:
     """The preview's "commit" object: a token and its ops, or token null and why. `profile` is the Garmin
     account the preview read (the plan was stored under its fingerprint)."""
@@ -1571,7 +1579,7 @@ async def default_confirm(ctx: Any, **summary: Any) -> Any:
     return answer if _is_input_required(answer) else str(answer)
 
 
-def register(adder: Callable[..., Any], get_client: Callable[[], Any], store: Callable[[], Any],
+def register(adder: Callable[..., Any], get_client: Callable[[], Any], store: Callable[[], ps.PlanStore],
              today: Callable[[], dt.date], *, may_write: Optional[Callable[[], bool]] = None,
              confirm: Optional[Callable[..., Any]] = None, apply: bool = False) -> WriteService:
     """Register plan_commit and plan_cancel through `adder` (plan_tools.register, with writes on). Their
@@ -1584,15 +1592,20 @@ def register(adder: Callable[..., Any], get_client: Callable[[], Any], store: Ca
     svc = WriteService(get_client, store, today, may_write=may_write or default_may_write,
                        confirm=confirm or default_confirm)
 
+    # Each returns what the service gives: the answer text, or step 1's InputRequiredResult, which the return
+    # annotation is widened to below where the SDK has that class (so `str` here, for the output schema).
     async def plan_commit(plan_id: str = "", commit_token: str = "", ctx: Any = None) -> str:
-        return await svc.commit(plan_id=plan_id, commit_token=commit_token, ctx=ctx)
+        answer: str = await svc.commit(plan_id=plan_id, commit_token=commit_token, ctx=ctx)
+        return answer
 
     async def plan_cancel(plan_id: str = "", cancel_token: str = "", ctx: Any = None) -> str:
-        return await svc.cancel(plan_id=plan_id, cancel_token=cancel_token, ctx=ctx)
+        answer: str = await svc.cancel(plan_id=plan_id, cancel_token=cancel_token, ctx=ctx)
+        return answer
 
     async def plan_apply_changes(plan_id: str = "", apply_token: str = "", change_ids: str = "",
                                  ctx: Any = None) -> str:
-        return await svc.apply(plan_id=plan_id, apply_token=apply_token, change_ids=change_ids, ctx=ctx)
+        answer: str = await svc.apply(plan_id=plan_id, apply_token=apply_token, change_ids=change_ids, ctx=ctx)
+        return answer
 
     context = _context_class()
     input_required = _input_required_class()
@@ -1672,7 +1685,7 @@ def _orphans(client: Any, tag: str, owned: Set[int], today: dt.date) -> List[Tup
     return out
 
 
-def cleanup(store: Any, client: Any, today: dt.date, *, dry_run: bool, orphans: bool = False,
+def cleanup(store: ps.PlanStore, client: Any, today: dt.date, *, dry_run: bool, orphans: bool = False,
             sleep: Callable[[float], None] = time.sleep, join_s: float = REQUEST_JOIN_S) -> Dict[str, int]:
     """Delete this install's own workouts from today on, of the plans of the Garmin account logged in (linked
     ones kept); with `orphans`, also library workouts with this install's marker that no row owns (see

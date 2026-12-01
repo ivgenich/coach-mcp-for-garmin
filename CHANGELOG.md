@@ -46,7 +46,49 @@ are as in v2; only the pain cap is new.
   80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
   them at the largest values today (73 and 233), so no function can grow past those.
 
+### Fixed
+
+1.2.2 in progress: fixes from a code review of 1.2.0.
+
+- An accepted ride change (`plan_review_week` with `accept`) on a triathlon or multisport plan now updates the
+  week's `sports.bike.planned` and `long`. Before, they kept the old minutes and the week gained stray
+  `planned_min` and `long_min` keys (the bike-only shape). Bike-only and swim plans were right already.
+- A database error's log line now says which error it was: the five-character SQLSTATE and the driver's
+  error class, for example `plans: database error (StoreError 57014 QueryCanceled)`. Before, every failure
+  logged only `StoreError`. The message, the SQL and the values still never reach a log or a tool answer.
+- When the plan section of a status report is left out because of a programming error (not a database that
+  did not answer), the log now has an ERROR line with the error class and the file, line and function, for
+  example `(KeyError at plan_tracking.py:602 day_sessions)`. Before, it was one warning like a database
+  outage's. The report itself answers as before, and no value reaches the line.
+- A weekday argument of the plan tools (`run_days`, `rest_days`, `long_run_day`, an edit's `weekday` and the
+  like) is now a real weekday name: three letters, the full English name, or `tues`, `weds`, `thur`, `thurs`,
+  in any case. Before, only the first three letters were read, so `sunny` was taken as Sunday and `monthly` as
+  Monday; such a word is now "Invalid input".
+- The history worker (`ROLE=worker`) no longer ends with a raw traceback when the database is not up yet or
+  a migration fails at start-up. It logs one line, `worker: start-up failed (...)`, with the error class
+  (and a database error's SQLSTATE), shuts tracing down and exits with status 1, as `enqueue` already did.
+- Plan writes (`PLAN_WRITES=on`): a write request that ended could, in a rare timing with two plans writing
+  at once, drop another request's still-running Garmin call from the list of running writes, so that write's
+  `unknown` row could be settled while the call was still under way. The list is now kept by thread, not by
+  the thread id the system reuses.
+- `scripts/deploy.sh` now makes a new `OWNER_SECRET` of 40 characters in 8 groups of 5, the same as
+  `scripts/setup.sh`. It made 30 characters in 6 groups (also far beyond guessing). A secret already set is
+  not changed.
+
 ## [1.2.0] - 2026-11-30
+
+In short (the full list follows):
+
+- Running plans at any distance from 3 km to the marathon (`5k`, `10k`, `custom`), not only the half and the
+  marathon.
+- Bike plans, swim plans and triathlon plans (sprint, Olympic, 70.3, full or your own distances), and any race
+  with other sports scheduled beside its own (`plan_sports`).
+- B races, overrides, what-if, tracking, the weekly review and Garmin writes work in every sport.
+- `get_daily_status` and `get_weekly_status` report a day with two plan sessions and a multisport plan's counts
+  per sport.
+- Docker: history search and training plans with one `scripts/setup.sh` question.
+- Plan rules version 4 (old: 3): a plan stored by 1.1.x says `rules_changed` until it is previewed again.
+- 47 fixes and 18 security changes, listed under Fixed and Security below.
 
 Training plans for any sport and any distance. Plan rules version 4 (old: 3), once
 for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a

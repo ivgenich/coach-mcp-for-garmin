@@ -560,6 +560,28 @@ IDLE_IN_TRANSACTION_MS = int(LEASE_S * 1000)    # a job's transaction never need
 CONNECT_TIMEOUT_S = 5
 
 
+_SQLSTATE_RE = re.compile(r"[0-9A-Z]{5}")
+_CLASS_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+
+
+def db_cause(exc: Optional[BaseException]) -> "tuple[Optional[str], Optional[str]]":
+    """The part of a database error that is safe to log: (SQLSTATE, exception class name), for example
+    ("57014", "QueryCanceled"). Never the message, the SQL, a parameter or the URL: the SQLSTATE is five
+    characters of the standard's code table and the class name is the driver's own. (None, None) for no cause;
+    a SQLSTATE that is not five such characters (psycopg gives None for a failed connection) is None."""
+    if exc is None:
+        return None, None
+    state = getattr(exc, "sqlstate", None)
+    name = type(exc).__name__
+    return (state if isinstance(state, str) and _SQLSTATE_RE.fullmatch(state) else None,
+            name if _CLASS_NAME_RE.fullmatch(name) else None)
+
+
+def db_cause_label(sqlstate: Optional[str], cause: Optional[str]) -> str:
+    """"57014 QueryCanceled", "OperationalError" (no SQLSTATE) or "" (no cause), for a log line."""
+    return " ".join(part for part in (sqlstate, cause) if part)
+
+
 def pg_options(statement_timeout_ms: int = STATEMENT_TIMEOUT_MS) -> str:
     """The libpq `options` value with the shared timeouts (statement_timeout_ms 0 = no statement limit)."""
     return (f"-c statement_timeout={int(statement_timeout_ms)} -c lock_timeout={LOCK_TIMEOUT_MS} "

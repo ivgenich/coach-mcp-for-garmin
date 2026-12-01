@@ -262,7 +262,7 @@ class ReviewService:
     # PLAN_WRITES=on (plan_writes.apply_section): the "apply" object of the answer.
     apply_hook: Optional[Callable[..., Dict[str, Any]]] = None
 
-    def __init__(self, get_client: Callable[[], Any], store: Callable[[], Any], today: Callable[[], dt.date],
+    def __init__(self, get_client: Callable[[], Any], store: Callable[[], ps.PlanStore], today: Callable[[], dt.date],
                  daily_level: Optional[Callable[[Any, dt.date], Any]] = None) -> None:
         self._client = get_client
         self._store = store
@@ -336,7 +336,7 @@ class ReviewService:
     def _store_or_none(self) -> Any:
         try:
             return self._store()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - the factory is the caller's; _store_error() then gives the text
             return None
 
     def _store_error(self) -> str:
@@ -445,15 +445,15 @@ class ReviewService:
         try:
             out: Dict[str, Any] = await asyncio.to_thread(self.apply_hook, self._store(), plan, answer, snap,
                                                           applied, proposed, today, profile)
-        except Exception as exc:  # noqa: BLE001 - the review answers without a token
-            log.warning("plans: no apply token (%s)", type(exc).__name__)
+        except Exception as exc:  # noqa: BLE001 - the review answers without a token; a bug is an error line
+            sc.log_soft_failure(log, "plans: no apply token", exc, (ps.StoreError,))
             out = {"token": None, "why": "the plan database did not answer"}
         if refused:
             out["refused"] = refused
         return out
 
 
-def register(adder: Callable[..., Any], get_client: Callable[[], Any], store: Callable[[], Any],
+def register(adder: Callable[..., Any], get_client: Callable[[], Any], store: Callable[[], ps.PlanStore],
              today: Callable[[], dt.date], *, writes: bool = False,
              daily_level: Optional[Callable[[Any, dt.date], Any]] = None) -> ReviewService:
     """Register plan_review_week through `adder` (plan_tools.register with PLAN_TRACKING=on); with `writes`
