@@ -187,6 +187,13 @@ G9-G16 is said with each item.
   4 km of running a week in the last 4 weeks (3.0 km), so the plan has no starting volume: its shortest run is
   4 km"); `plan_assess` still answers, with that text in `missing`. A rebuilt plan keeps the start it was first
   built with.
+- **A triathlon's default long day that moved is said (app test A).** `long_day_moved` spoke only for a long
+  day the athlete gave. A long ride off Saturday or a long run off Sunday, the plan's own days when none is
+  given, now says so too, read from the sessions as placed: "1 week(s) have the long bike session on another
+  day than its usual one (sat): no week layout fit it there with one hard session a day and the hard-day
+  spacing, or the day is not open that week". Before, a week 1 whose Saturday the calendar held put the long
+  ride on Sunday with no word. No session changes; G13-G16 have every long ride on Saturday and long run on
+  Sunday, so only two what-if variants of G15 gain the warning (`warnings_added`).
 
 ## Plan rules v4
 

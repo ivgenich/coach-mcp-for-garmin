@@ -235,5 +235,49 @@ class TinyRunHistory(unittest.TestCase):
                     self.assertTrue(all(w["planned_km"] > 0 for w in weeks_of(plan, "normal")))
 
 
+class DefaultLongDayMoved(unittest.TestCase):
+    """App test A: a triathlon's week-1 long ride on another day than its Saturday (the calendar held that day)
+    had no word: long_day_moved spoke only for a day the athlete gave."""
+
+    def _plan(self, **kw):
+        # a hard calendar run on week 1's Saturday
+        snap = pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M,
+                                  fixed=(pe.FixedSession(D(2027, 12, 4), "run", True, False, 60.0),))
+        return build(pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3",
+                                   run_days=(1, 2, 3, 4, 5, 6), rest_days=(0,), **kw), snap)
+
+    def test_a_default_day_that_moved_is_said(self):
+        plan = self._plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        week1 = next(w for w in plan["weeks"] if w["week"] == 1)
+        ride = next(s for s in week1["sessions"] if s.get("sport") == "bike" and s["role"] == "long")
+        self.assertNotEqual(D.fromisoformat(ride["date"]).weekday(), 5)
+        said = [x for x in warnings_of(plan, "long_day_moved") if "long bike session" in x["detail"]]
+        self.assertEqual(len(said), 1, plan["warnings"])
+        self.assertIn(week1["start"], said[0]["dates"])
+        self.assertIn("than its usual one (sat)", said[0]["detail"])
+        # every week it names has its long ride off Saturday, and no other week does
+        off = [w["start"] for w in weeks_of(plan) for s in w["sessions"] if s.get("sport") == "bike"
+               and s["role"] == "long" and D.fromisoformat(s["date"]).weekday() != 5]
+        self.assertEqual(said[0]["dates"], off)
+
+    def test_a_day_the_athlete_gave_keeps_its_own_text_once(self):
+        plan = self._plan(long_ride_day=5)
+        said = [x["detail"] for x in warnings_of(plan, "long_day_moved") if "long bike session" in x["detail"]]
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("than the one asked", said[0])
+
+    def test_the_goldens_long_days_are_where_they_say(self):
+        for name in ("G13", "G14", "G15", "G16"):
+            plan = tm.build(name, what_if_runs=False)
+            named = {d for x in warnings_of(plan, "long_day_moved") for d in x["dates"]}
+            for w in weeks_of(plan):
+                for s in w["sessions"]:
+                    if s["role"] == "long" and (s.get("sport") or "run") in ("bike", "run"):
+                        usual = 5 if s.get("sport") == "bike" else 6
+                        with self.subTest(plan=name, day=s["date"]):
+                            self.assertTrue(D.fromisoformat(s["date"]).weekday() == usual or w["start"] in named)
+
+
 if __name__ == "__main__":
     unittest.main()

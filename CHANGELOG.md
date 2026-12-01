@@ -53,6 +53,8 @@ are as in v2; only the pain cap is new.
   ("every ride day holds a long or quality ride ..."): it says what the week was planned at, then the edits.
 - A weekly run history under 4 km no longer builds a plan of 0 km run weeks that fails `growth_cap`: a plan of
   several sports starts the runs at 15 km a week (`sport_new`), a plan of runs is refused in plain words.
+- A triathlon's long ride off Saturday or long run off Sunday says `long_day_moved` also when the athlete gave
+  no day (week 1's long ride went to Sunday with no warning).
 
 ## [1.2.0] - 2026-11-30
 

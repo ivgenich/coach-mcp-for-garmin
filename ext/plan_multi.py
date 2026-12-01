@@ -5079,6 +5079,42 @@ def support_ramp(mp: MultiPlan) -> List[Dict[str, Any]]:
     return out
 
 
+def default_long_day_moved(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
+    """App test A (1.2.2): long_day_moved for a triathlon's long ride not on Saturday or long run not on Sunday
+    when the athlete gave no day for it (those are the plan's own days: the long ride Saturday, the long run
+    Sunday). A day the athlete gave is said from the week layout (build_combined, "the one asked"); a default was
+    not, so week 1's long ride on a Sunday, its Saturday taken by the calendar, had no word. Read from the
+    sessions as placed: a week without that long session says nothing here."""
+    i = mp.inputs
+    if i.sport != "tri":
+        return []
+    usual: Dict[str, int] = {}
+    if "bike" in mp.planners and i.long_ride_day is None:
+        usual["bike"] = DEFAULT_LONG_RIDE_DAY
+    if "run" in mp.planners and i.long_run_day == 6:
+        usual["run"] = 6
+    out: List[Dict[str, Any]] = []
+    for sport in SPORT_ORDER:
+        if sport not in usual:
+            continue
+        days: List[str] = []
+        for w in merged:
+            if w.history or w.kind == "week0":
+                continue
+            if sport == "bike" and i.brick_day is not None and w.start in mp.layout.brick_min:
+                continue   # a brick week's long ride goes on brick_day, a day the athlete gave
+            longs = [s for s in w.sessions if s.sport == sport and s.role == "long" and not s.history
+                     and not s.key.endswith("-brick")]
+            if longs and longs[0].date.weekday() != usual[sport]:
+                days.append(w.start.isoformat())
+        if days:
+            out.append({"id": "long_day_moved", "dates": days, "detail": (
+                f"{len(days)} week(s) have the long {sport} session on another day than its usual one "
+                f"({pe.WEEKDAYS[usual[sport]]}): no week layout fit it there with one hard session a day and the "
+                f"hard-day spacing, or the day is not open that week")})
+    return out
+
+
 def brick_held(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
     """D-brick (owner's Claude-app test, 2d): a triathlon whose brick run never reaches its peak (45 min for a
     70.3 and a full, else 30: plan_tri.brick_cap) has the warning brick_held, with the brick weeks it had and how
@@ -5192,7 +5228,8 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
                                                                    + plan_said(mp, merged, _plan["warnings"]))},
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
-                       + long_held_warnings(mp) + brick_held(mp, merged) + support_ramp(mp))
+                       + long_held_warnings(mp) + brick_held(mp, merged) + support_ramp(mp)
+                       + default_long_day_moved(mp, merged))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}

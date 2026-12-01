@@ -12801,7 +12801,9 @@
     },
     "variant": "quality_per_week_2",
     "verdict": "ambitious",
-    "warnings_added": [],
+    "warnings_added": [
+     "long_day_moved"
+    ],
     "warnings_removed": [
      "brick_run_quality",
      "quality_shortened"
@@ -12883,7 +12885,9 @@
     },
     "variant": "bike_quality_2",
     "verdict": "ambitious",
-    "warnings_added": [],
+    "warnings_added": [
+     "long_day_moved"
+    ],
     "warnings_removed": []
    },
    {
