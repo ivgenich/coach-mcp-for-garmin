@@ -61,7 +61,7 @@
     "id": "fitness_split"
    }
   ],
-  "content_hash": "ce4226944d4c90fba744cf46e5ea1c60a0ba5fadac63eb89853327e3cb48cea7",
+  "content_hash": "f66a45b29e20677838d6679bd98d7592037396d80d0f7663eea1116cf7a88ecf",
   "feasibility": {
    "checks": [
     {
@@ -116,12 +116,12 @@
    "goal": "fitness",
    "long_run_day": "sun",
    "long_share": 0.5,
-   "max_long_km": 32.0,
+   "max_long_km": 20.0,
    "overrides": [],
    "plan_sports": [
     "run"
    ],
-   "quality_per_week": 2,
+   "quality_per_week": 1,
    "rest_days": [
     "mon",
     "wed",
@@ -169,9 +169,7 @@
    "ok": true
   },
   "kind": "training_plan",
-  "missing": [
-   "marathon_pace"
-  ],
+  "missing": [],
   "overrides": {
    "applied": [],
    "refused": []

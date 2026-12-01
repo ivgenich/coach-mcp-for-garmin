@@ -454,7 +454,26 @@ sports. It gives the coordinator:
   deloads need), `held` (true: the sport's days hold no more, so its last normal week planned less than its
   target and more weeks alone do not reach it) or `capped_at` (the swims' weekly limit).
 - `inputs` has `goal`, `end_date`, `target_hours` and `sport_hours` (when given) and no `race_date`,
-  `race_distance`, `goal_time_s`, `b_races`, `sport` or `distance_m`. `acwr` has no `b_races`.
+  `race_distance`, `goal_time_s`, `b_races`, `sport` or `distance_m`. `acwr` has no `b_races`. With runs,
+  `quality_per_week` and `max_long_km` are the numbers the plan uses: 1 quality run a week unless you gave a
+  count, and `max_long_km` at most 20 (`plan_fitness.RUN_LONG_MAX_KM`, the cap of the 10K the runs are sized
+  for; a larger one given is echoed as 20). A plan without runs echoes neither. Before the 1.2.2 review the
+  echo showed a race plan's defaults (2 and 32.0) beside a plan of 1 quality run and 20 km long runs.
+- No text names a race. `missing` never lists `marathon_pace`, `event_duration`, `goal_vs_threshold` or
+  `goal_vs_prediction` (`plan_fitness.RACE_ONLY_MISSING`), and the coordinator's and the planners' warnings
+  have a fitness plan's own words where a race plan's name the race (`plan_engine.has_race`): `long_dropped`
+  "8 week(s) without a long bike session: the runs are laid out first (the plan's order: run, bike, swim) and
+  keep their long session and as many quality sessions as fit, so the long bike session yields (one hard
+  session a day and the hard-day spacing)" (a race plan: "a supporting sport's long session yields first, so
+  the race's own sport keeps its long session ..."); `swim_quality_dropped` "... (next to a hard swim or
+  blocked)" and `long_swim_dropped` "... (next to another hard swim or blocked)", without "in a B window or
+  too close to the race"; `long_held` "the longest long run a fitness plan and max_long_km allow (20.0 km)";
+  `long_ride_dropped` "... at its own share of the week (86 min) it is under one easy ride"; `volume_capped`
+  "... (the week's other sessions or a calendar swim take ...)"; `acwr_unplanned` "the recorded load or the
+  Garmin calendar's sessions take it there". `test_plan_fitness.NoRaceWordInAnyFitnessAnswer` builds 90 fuzzed
+  plans (every sport set, day sets, block lengths, blocked dates, calendar sessions) and fails on a race term
+  in any key or string of the answer, the assessment or a refusal. Before, about 4 in 10 fitness plans of
+  several sports said one.
 - `feasibility`: `feasible` when every sport reaches its target in the block or is at it, `ambitious` when one
   does not (check `target_reached`, with the block's peak and the target) or a sport is new (`base_min`); never
   `unrealistic`, since the plan only plans what the rules allow.

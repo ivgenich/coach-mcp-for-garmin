@@ -75,6 +75,9 @@ FITNESS_RULES: Dict[str, Any] = {
 # the invariants of a race plan that have no meaning without a race (never listed for a fitness plan)
 RACE_ONLY_INVARIANTS = ("a_taper", "peak_long_timing", "last_quality", "b_windows", "b_race_days")
 RACE_ONLY_ASSUMPTIONS = ("event_duration", "race_estimate", "tri_preset")
+# `missing` entries that name a race's number (the runs' marathon pace is not planned: no marathon-pace run; the
+# event's duration and the goal checks belong to a race)
+RACE_ONLY_MISSING = ("marathon_pace", "event_duration", "goal_vs_threshold", "goal_vs_prediction")
 # plan_assess' per-sport history without the lead sport's race numbers (Garmin's race prediction, the event's time)
 RACE_ONLY_HISTORY = ("prediction", "event_minutes")
 UNIT = {"run": "km", "bike": "min", "swim": "m"}
@@ -94,6 +97,13 @@ TEXT_SUM = "sport_hours must add up to target_hours (or leave target_hours out)"
 TEXT_QUALITY = ("a fitness plan plans at most {n} quality session a week per sport: quality_per_week, "
                 "bike_quality and swim_quality are 0 or {n}")
 TEXT_WEEKS = "weeks (the block's length) must be a whole number from {lo} to {hi}"
+
+
+# the longest long run of a fitness plan: the cap of the distance its runs are sized for (plan_multi MULTI_RULES
+# support_run_distance, a 10K: 20 km; test_plan_fitness holds the two together)
+RUN_LONG_MAX_KM = 20.0
+# the runs' inputs of a fitness plan without runs (never used, never echoed)
+NO_RUN_FIELDS: Dict[str, Any] = {"quality_per_week": 0, "max_long_km": RUN_LONG_MAX_KM}
 
 
 def horizon(end: dt.date) -> dt.date:
@@ -140,9 +150,21 @@ def make_inputs(end: dt.date, sports: Sequence[str], target_hours: Optional[floa
                                                                       if s not in ORDER)
     total = target_hours if target_hours is not None else (math.fsum(h for _s, h in hours) if hours else None)
     lead = lead_fields(ordered) if ordered and all(s in plan_sports.SPORTS for s in ordered) else {}
-    return pe.PlanInputs(race_date=horizon(end), goal=GOAL, plan_sports=ordered,
-                         target_hours=float(total) if total is not None else None, sport_hours=hours,
-                         **{**lead, **fields})
+    return run_numbers(pe.PlanInputs(race_date=horizon(end), goal=GOAL, plan_sports=ordered,
+                                     target_hours=float(total) if total is not None else None, sport_hours=hours,
+                                     **{**lead, **fields}))
+
+
+def run_numbers(i: pe.PlanInputs) -> pe.PlanInputs:
+    """A fitness plan's inputs with the runs' two numbers as the plan uses them, so the inputs echo shows those
+    (1.2.2 review: it showed the race plans' defaults, quality_per_week 2 and max_long_km 32, beside a plan with
+    1 quality run a week and long runs of at most 20 km): one quality run a week unless a count is given, and
+    max_long_km at most RUN_LONG_MAX_KM. A plan without runs has NO_RUN_FIELDS and echoes neither (echo)."""
+    if "run" not in i.plan_sports:
+        return dataclasses.replace(i, **NO_RUN_FIELDS)
+    default = "run" not in i.quality_given and i.quality_per_week == 2   # plan_multi._defaulted
+    return dataclasses.replace(i, quality_per_week=int(FITNESS_RULES["quality_max"]) if default
+                               else i.quality_per_week, max_long_km=min(float(i.max_long_km), RUN_LONG_MAX_KM))
 
 
 # --- the inputs: checks, echo ------------------------------------------------------------------------------------
@@ -201,6 +223,9 @@ def echo(i: pe.PlanInputs, race_echo: Mapping[str, Any]) -> Dict[str, Any]:
     if i.sport_hours:
         out["sport_hours"] = {s: h for s, h in i.sport_hours}
     out.update({k: v for k, v in race_echo.items() if k not in _RACE_ECHO})
+    if "run" not in i.plan_sports:   # the runs' numbers only in a plan with runs (make_inputs)
+        for k in ("quality_per_week", "max_long_km"):
+            out.pop(k, None)
     return out
 
 
@@ -472,6 +497,7 @@ def finish(plan: Dict[str, Any], inputs: pe.PlanInputs, sp: Split, fr: Mapping[s
     # no race: the lead sport's planner still names the event it is sized for (a 60 km ride's duration)
     out["assumptions"] = [a for a in out.get("assumptions") or [] if a.get("id") not in RACE_ONLY_ASSUMPTIONS] \
         + assumptions(inputs, sp)
+    out["missing"] = [m for m in out.get("missing") or [] if m not in RACE_ONLY_MISSING]
     out["feasibility"] = feasibility(block, out["warnings"])
     acwr = out.get("acwr")
     if isinstance(acwr, dict):   # the load cap's answer without its B race fields

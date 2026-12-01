@@ -801,7 +801,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
             long_day = None
         elif long_day is None and days:
             why = (layout_long_text(w, ctx) if laid_q is not None and laid_long is None else
-                   "no open swim day for the long swim (next to another hard swim, blocked or in a B window)")
+                   "no open swim day for the long swim (next to another hard swim, blocked or in a B window)"
+                   if pe.has_race(ctx.rules) else
+                   "no open swim day for the long swim (next to another hard swim or blocked)")
             ctx.warnings.append({"id": "long_swim_dropped", "dates": [w.start.isoformat()],
                                  "detail": f"week {w.number}: {why}" + calendar_swims_text(ctx, w)})
     plan: Dict[dt.date, str] = {}
@@ -850,7 +852,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         if day is None:
             ctx.warnings.append({"id": "swim_quality_dropped", "dates": [w.start.isoformat()],
                                  "detail": f"week {w.number}: no open swim day for the {role} swim (next to a hard "
-                                           f"swim, blocked, in a B window or too close to the race)"
+                                           + ("swim, blocked, in a B window or too close to the race)"
+                                              if pe.has_race(ctx.rules) else "swim or blocked)")
                                            + calendar_swims_text(ctx, w)})
             continue
         plan[day] = q
@@ -996,8 +999,9 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
                     and d not in days and d not in used]
             rest_why = (f"; the other {int(round(unplaced))} m are not placed: " +
                         (f"under the shortest swim ({int(session_min)} m)" if free_left else
-                         f"no other swim day is open for another easy swim (the week's other sessions, a calendar "
-                         f"swim or a B race take {', '.join(gone)})" if gone else
+                         "no other swim day is open for another easy swim (the week's other sessions"
+                         + (", a calendar swim or a B race take " if pe.has_race(ctx.rules) else
+                            " or a calendar swim take ") + f"{', '.join(gone)})" if gone else
                          "no free swim day for another easy swim"))
         # owner's second live test F3: the metres the week swims, not with the blocked dates' share (`got`, which
         # the volume chain counts as placed, so a week said it ended at more metres than it swims); that share is
@@ -1424,7 +1428,8 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
         for d, r, _o in cap_days:
             if cap_top is None or r > cap_top[0] + 1e-12:
                 cap_top = (r, d)
-        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "swim")
+        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "swim",
+                                              pe.has_race(ctx.rules))
         if unplanned is not None:
             ctx.warnings.append(unplanned)
         edited = pe.acwr_edited_warning(over_r, cap_days, a["max"], ctx, "swim")

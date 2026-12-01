@@ -4622,22 +4622,32 @@ def acwr_held(weeks: Sequence[Week], ctx: Context) -> Tuple[List[Tuple[dt.date, 
     return held, bad
 
 
+def has_race(rules: Mapping[str, Any]) -> bool:
+    """The plan built under `rules` has a race (False: a fitness plan, whose rules carry "fitness",
+    plan_fitness.fitness_rules; a race plan's never do). For the texts: a fitness plan's warnings name no race, B
+    race or B window."""
+    return "fitness" not in rules
+
+
 def acwr_unplanned_warning(over: Sequence[Tuple[dt.date, float]], acted: Iterable[dt.date], limit: Any,
-                           sessions: str) -> Optional[Dict[str, Any]]:
+                           sessions: str, race: bool = True) -> Optional[Dict[str, Any]]:
     """The warning acwr_unplanned for the days over the limit that the cap does not act on (no planned session
     in the 7 days ending on them: what is not the plan's own sessions takes the ratio there, the recorded load,
     the Garmin calendar's sessions or a B race's modelled load, and no cut of the plan lowers it), or None. Live
     test A17: a swim plan's acwr gave days_over 2 with no held day and no warning, as acwr_floor names only the
     days the cap acts on. 1.2.0 final review V2-1: the text said "the recorded load alone" of future days whose
-    load comes from calendar sessions or a B race."""
+    load comes from calendar sessions or a B race. race False (a fitness plan): no B race is named."""
     seen = set(acted)
     days = [(d, r) for d, r in over if d not in seen]
     if not days:
         return None
     return {"id": "acwr_unplanned", "dates": [d.isoformat() for d, _r in days],
             "detail": f"the planned acute:chronic ratio passes {limit} on {len(days)} day(s) with no planned "
-                      f"{sessions} in the 7 days ending on them: the recorded load, the Garmin calendar's sessions "
-                      f"or a B race's modelled load take it there and no cut of the plan lowers it: " + ", ".join(f"{d.isoformat()} ({round(r, 2)})" for d, r in days)}
+                      f"{sessions} in the 7 days ending on them: the recorded load"
+                      + (", the Garmin calendar's sessions or a B race's modelled load take" if race else
+                         " or the Garmin calendar's sessions take")
+                      + " it there and no cut of the plan lowers it: "
+                      + ", ".join(f"{d.isoformat()} ({round(r, 2)})" for d, r in days)}
 
 
 def acwr_edited_warning(over: Sequence[Tuple[dt.date, float]],
@@ -4703,7 +4713,8 @@ def acwr_answer(weeks: Sequence[Week], ctx: Context) -> Dict[str, Any]:
         for d, r, _o in cap_days:
             if cap_top is None or r > cap_top[0] + 1e-12:
                 cap_top = (r, d)
-        unplanned = acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "run")
+        unplanned = acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "run",
+                                           has_race(ctx.rules))
         if unplanned is not None:
             ctx.warnings.append(unplanned)
         edited = acwr_edited_warning(over_r, cap_days, a["max"], ctx, "run")
@@ -6281,8 +6292,9 @@ def run_long_limits(ctx: Context) -> List[Tuple[Optional[float], str]]:
     """The fixed limits of a long run, (metres or None, the words for it), in the order long_held names them."""
     t_cap = long_time_cap(ctx.paces, ctx.rules, ctx.inputs.easy_band_slowdown)
     floor = float(long_floor(ctx))
-    return [(float(max_long_m(ctx)), f"the longest long run the race distance and max_long_km allow "
-                                     f"({km(max_long_m(ctx))} km)"),
+    return [(float(max_long_m(ctx)), (f"the longest long run the race distance and max_long_km allow "
+                                      f"({km(max_long_m(ctx))} km)") if has_race(ctx.rules) else
+             f"the longest long run a fitness plan and max_long_km allow ({km(max_long_m(ctx))} km)"),
             (float(t_cap) if t_cap is not None else None,
              f"the long run's {hms(int(ctx.rules['long_max_s']))[:-3]} cap at the long-run pace "
              f"({km(t_cap) if t_cap is not None else 0} km)"),

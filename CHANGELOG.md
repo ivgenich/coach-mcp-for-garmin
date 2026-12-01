@@ -40,6 +40,12 @@ are as in v2; only the pain cap is new.
   active plan was finished the day after its last day and the preview answered "there is no open plan with
   this plan_id", though the plan's own warning says to preview it again when the block ends. After the 28 days
   the answer says to start a new plan; a finished race plan is unchanged.
+- **Fitness plan (1.2.2).** No text of a fitness plan names a race: `long_dropped`, `swim_quality_dropped`,
+  `long_swim_dropped`, `long_held`, `long_ride_dropped`, `volume_capped` and `acwr_unplanned` have a fitness
+  plan's own words ("the runs are laid out first ... so the long bike session yields" for "the race's own
+  sport keeps its long session"), `missing` no longer lists `marathon_pace`, and the `inputs` echo shows the
+  runs' numbers the plan uses (`quality_per_week` 1 unless given, `max_long_km` at most 20; it showed 2 and
+  32.0). A fuzzed set of 90 plans is tested for it. G17-G19: `inputs` and `missing` only.
 - **Fitness plan (1.2.2).** A fitness plan's swims may reach 12,000 m a week (`FITNESS_RULES`
   `swim_week_max_m`), not the 6000 m of a swim planned beside a race: 3 hours of swimming a week no longer
   stop at 6000 m with `target_capped`, which stays for a share over 12,000 m. The long swim's cap (1.1 x the

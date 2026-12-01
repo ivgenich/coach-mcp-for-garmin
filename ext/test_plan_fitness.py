@@ -9,10 +9,12 @@ other golden modules rewrite theirs on PLAN_GOLDEN_WRITE, each from its own setU
 
 from __future__ import annotations
 
+import collections
 import dataclasses
 import datetime as dt
 import json
 import os
+import random
 import re
 import unittest
 import unittest.mock
@@ -981,6 +983,147 @@ class Rebuild(unittest.TestCase):
         self.assertEqual(plan["fitness"]["end_date"], block(8, later).isoformat())
         # the current week is planned whole, as a plan of several sports rebuilds it; no week before it is
         self.assertFalse([s for s in sessions(plan) if s["date"] < pe.monday(later).isoformat()])
+
+
+
+RACE_TERM = re.compile(r"\brac(e|es|ing)\b|taper|marathon|\bB (race|window)|b_race|peak week", re.I)
+
+
+def fuzzed_case(seed):
+    """A fictional fitness plan's (inputs, snapshot) from `seed`: any of the sports, day sets, block lengths,
+    blocked dates, calendar sessions and histories (none, a few weeks, steady)."""
+    r = random.Random(seed)
+    top = pf.FITNESS_RULES["sport_hours_max"]
+
+    def history(high):
+        kind = r.randint(0, 5)
+        if kind == 0:
+            return []
+        if kind == 1:
+            return [0] * 4 + [high * r.uniform(0.05, 1)] * 4
+        if kind == 2:
+            return [high * r.uniform(0.05, 1)] * 4 + [0] * 4
+        level = r.uniform(0.02, 1.0) * high
+        return [level * r.uniform(0.5, 1.4) for _ in range(8)]
+
+    today = D(2027, 11, 22) + dt.timedelta(days=r.randint(0, 6))
+    sports = tuple(sorted(r.sample(["run", "bike", "swim"], r.randint(1, 3))))
+    hours = r.randint(len(sports) * 10, int(min(14.0, sum(float(top[s]) for s in sports)) * 10)) / 10
+    days = sorted(r.sample(range(7), r.randint(2, 7)))
+    fields = {"run_days": tuple(days), "rest_days": tuple(d for d in range(7) if d not in days)}
+    if "bike" in sports and r.random() < 0.5:
+        fields["bike_days"] = tuple(sorted(r.sample(days, r.randint(1, len(days)))))
+    if "swim" in sports:
+        fields["swim_days"] = tuple(sorted(r.sample(days, r.randint(1, len(days)))))
+    if "run" in sports and r.random() < 0.5:
+        fields["long_run_day"] = r.choice(days)
+    weeks = r.choice([4, 5, 8, 12, 12, 16, 24])
+    if r.random() < 0.3:
+        first = pe.week1_start(today)
+        fields["blocked_dates"] = tuple(sorted({first + dt.timedelta(days=r.randint(-3, weeks * 7 - 1))
+                                                for _ in range(r.randint(1, 6))}))
+    fixed = [pe.FixedSession(today + dt.timedelta(days=r.randint(0, 40)), r.choice(["run", "bike", "swim"]),
+                             hard=r.random() < 0.5, long=r.random() < 0.4, minutes=r.choice([None, 45, 120]))
+             for _ in range(r.randint(1, 5) if r.random() < 0.25 else 0)]
+    snap = pm.sample_snapshot(today, history(r.choice([20, 70, 110])), history(r.choice([4, 12, 18])),
+                              history(r.choice([3000, 9000, 14000])), lt_pace_s=r.choice([None, 240.0, 300.0, 380.0]),
+                              ftp_w=r.choice([None, 210]), swim_pace_s=r.choice([95.0, 120.0, 170.0]),
+                              loads=r.random() < 0.75, fixed=fixed)
+    return pf.make_inputs(pf.end_for(today, weeks), sports, hours, **fields), snap
+
+
+def every_string(value, path=""):
+    """(path, text) of every key and string in a JSON value."""
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield path + "/key", str(k)
+            yield from every_string(v, f"{path}/{k}")
+    elif isinstance(value, list):
+        for v in value:
+            yield from every_string(v, path + "/*")
+
+
+class NoRaceWordInAnyFitnessAnswer(unittest.TestCase):
+    """1.2.2 review: about 40% of the fitness plans of several sports said a race term somewhere ("the race's own
+    sport keeps its long session", "in a B window or too close to the race", "the race distance and
+    max_long_km", "a B race's modelled load", "without the race's part"), `missing` listed marathon_pace, and
+    the inputs echo showed a race plan's defaults. No key and no string of a fitness answer, an assessment, a
+    refusal or a rebuilt plan names a race, a B race or window, a taper or a marathon."""
+
+    SEEDS = range(90)
+
+    def test_no_text_of_a_fuzzed_plan_names_a_race(self):
+        built = 0
+        texts = collections.defaultdict(set)
+        for seed in self.SEEDS:
+            inputs, snap = fuzzed_case(seed)
+            try:
+                plan = pe.plan_answer(pe.build_plan(inputs, snap, what_if_runs=seed % 10 == 0))
+            except pe.PlanError as exc:
+                self.assertIsNone(RACE_TERM.search(str(exc)), (seed, str(exc)))
+                continue
+            built += 1
+            for answer_ in [plan] + ([pe.assess(inputs, snap)] if seed % 5 == 0 else []):
+                for path, text in every_string(answer_):
+                    self.assertIsNone(RACE_TERM.search(text), (seed, path, text))
+            for w in plan["warnings"]:
+                texts[w["id"]].add(re.sub(r"\d[\d.:-]*", "N", w["detail"]))
+        self.assertGreaterEqual(built, 80)
+        # the set reaches the warnings that had the race terms, in their new words
+        self.assertIn("N week(s) without a long bike session: the runs are laid out first (the plan's order: run, "
+                      "bike, swim) and keep their long session and as many quality sessions as fit, so the long "
+                      "bike session yields (one hard session a day and the hard-day spacing)", texts["long_dropped"])
+        self.assertTrue(any(t.endswith("no open swim day for the technique swim (next to a hard swim or blocked)")
+                            for t in texts["swim_quality_dropped"]), texts["swim_quality_dropped"])
+        self.assertTrue(any("the longest long run a fitness plan and max_long_km allow (N km)" in t
+                            for t in texts["long_held"]), texts["long_held"])
+        self.assertTrue(any("at its own share of the week (N min) it is under one easy ride" in t
+                            for t in texts["long_ride_dropped"]), texts["long_ride_dropped"])
+        self.assertTrue(texts["volume_capped"] and texts["long_swim_dropped"])
+
+    def test_the_load_caps_warning_names_no_b_race(self):
+        over = [(D(2027, 12, 20), 1.62)]
+        self.assertEqual(pe.acwr_unplanned_warning(over, [], 1.5, "session", False)["detail"], (
+            "the planned acute:chronic ratio passes 1.5 on 1 day(s) with no planned session in the 7 days ending "
+            "on them: the recorded load or the Garmin calendar's sessions take it there and no cut of the plan "
+            "lowers it: 2027-12-20 (1.62)"))
+        self.assertIn("the recorded load, the Garmin calendar's sessions or a B race's modelled load take it "
+                      "there and no cut", pe.acwr_unplanned_warning(over, [], 1.5, "session")["detail"])
+
+    def test_a_race_plan_keeps_its_words(self):
+        half = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("bike", "run"),
+                             run_days=(1, 3, 5), bike_days=(2, 6), rest_days=(0, 4))
+        plan = pe.build_plan(half, pm.sample_snapshot(TODAY, [25] * 8, [3] * 8, []), what_if_runs=False)
+        self.assertTrue(any("so the race's own sport keeps its long session" in w["detail"]
+                            for w in plan["warnings"] if w["id"] == "long_dropped"))
+        self.assertTrue(pe.has_race(pe.RULES))
+        self.assertFalse(pe.has_race(pf.fitness_rules(pe.RULES, fit(), pf.split(fit(), self.snap()))))
+
+    @staticmethod
+    def snap():
+        return pm.sample_snapshot(TODAY, RUN_KM, [], [])
+
+    def test_missing_and_the_echo_are_the_fitness_plans_own(self):
+        for name in GOLDEN:
+            with self.subTest(plan=name):
+                plan = answer(name)
+                self.assertEqual(plan["missing"], [])
+                self.assertEqual((plan["inputs"]["quality_per_week"], plan["inputs"]["max_long_km"]), (1, 20.0))
+                self.assertEqual(plan["quality_resolved"]["run"], plan["inputs"]["quality_per_week"])
+                longest = max(s["km"] for s in sessions(plan) if s["role"] == "long" and "sport" not in s)
+                self.assertLessEqual(longest, plan["inputs"]["max_long_km"])
+        self.assertEqual(pf.RUN_LONG_MAX_KM, pe.by_distance(pe.RULES, pm.MULTI_RULES["support_run_distance"],
+                                                           "max_long_km"))
+        # a count given is echoed as given, a long-run limit at most the plan's own; no runs: neither number
+        own = pf.make_inputs(block(), ("run",), 4.0, quality_per_week=0, quality_given=("run",), max_long_km=12.0)
+        self.assertEqual((own.echo()["quality_per_week"], own.echo()["max_long_km"]), (0, 12.0))
+        self.assertEqual(pf.make_inputs(block(), ("run",), 4.0, max_long_km=30.0).echo()["max_long_km"], 20.0)
+        rides = pf.make_inputs(block(), ("bike", "swim"), 5.0)
+        self.assertNotIn("quality_per_week", rides.echo())
+        self.assertNotIn("max_long_km", rides.echo())
+        self.assertEqual(pr.inputs_from_echo(json.loads(json.dumps(rides.echo()))), rides)
 
 
 if __name__ == "__main__":

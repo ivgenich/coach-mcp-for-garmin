@@ -859,7 +859,9 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
                 f"{pb.minutes(easy_min)}-minute easy ride, and "
                 + (f"shorter by that it would be no longer than an easy ride ({pb.minutes(float(br['easy_max_s']))} "
                    f"min)" if w.kind == "deload" else
-                   f"its share of the week without the race's part ({pb.minutes(own)} min) is under one easy ride")
+                   f"its share of the week without the race's part ({pb.minutes(own)} min) is under one easy ride"
+                   if pe.has_race(bp.ctx.rules) else
+                   f"at its own share of the week ({pb.minutes(own)} min) it is under one easy ride")
                 + ": easy rides instead")})
     else:
         return easy
@@ -1138,7 +1140,8 @@ def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
         for d, ratio, _o in cap_days:
             if cap_top is None or ratio > cap_top[0] + 1e-12:
                 cap_top = (ratio, d)
-        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "ride")
+        unplanned = pe.acwr_unplanned_warning(over_r, (d for d, _r, _o in cap_days), a["max"], "ride",
+                                              pe.has_race(ctx.rules))
         if unplanned is not None:
             ctx.warnings.append(unplanned)
         edited = pe.acwr_edited_warning(over_r, cap_days, a["max"], ctx, "ride")
@@ -3839,6 +3842,23 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     return plan
 
 
+def _support_long_dropped(layout: Any) -> List[Dict[str, Any]]:
+    """long_dropped for the weeks a sport's long session yielded to the sport laid out first (the race's own; a
+    fitness plan's first of run, bike, swim), for build_combined."""
+    out: List[Dict[str, Any]] = []
+    for sport, days in sorted(layout.support_long_dropped.items()):
+        lead = pe.CALENDAR_NOUN.get(layout.inputs.sport, layout.inputs.sport)
+        out.append({"id": "long_dropped", "dates": days, "detail": (
+            f"{len(days)} week(s) without a long {sport} session: a supporting sport's long session yields first, "
+            f"so the race's own sport keeps its long session and as many quality sessions as fit (one hard session "
+            f"a day and the hard-day spacing)" if layout.inputs.goal == "race" else
+            # 1.2.2 review: a fitness plan has no race and no supporting sport, only an order (run, bike, swim)
+            f"{len(days)} week(s) without a long {sport} session: the {lead}s are laid out first (the plan's order: "
+            f"run, bike, swim) and keep their long session and as many quality sessions as fit, so the long "
+            f"{sport} session yields (one hard session a day and the hard-day spacing)")})
+    return out
+
+
 def _build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
                     born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
                     ride_caps: bool = True) -> Dict[str, Any]:
@@ -4110,11 +4130,7 @@ def _build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str
         warnings.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{len(days)} week(s) without {pe.a_an(sport)} quality session: every {sport} day of the week is a blocked "
             f"date")})
-    for sport, days in sorted(layout.support_long_dropped.items()):
-        warnings.append({"id": "long_dropped", "dates": days, "detail": (
-            f"{len(days)} week(s) without a long {sport} session: a supporting sport's long session yields first, "
-            f"so the race's own sport keeps its long session and as many quality sessions as fit (one hard session "
-            f"a day and the hard-day spacing)")})
+    warnings.extend(_support_long_dropped(layout))
     for sport, days in sorted(layout.tight_long_dropped.items()):
         warnings.append({"id": "long_dropped", "dates": days, "detail": (
             f"{len(days)} week(s) without a long {sport} session: on the plan's days no week layout fit every long "
@@ -4547,7 +4563,8 @@ def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
     model.cuts = cuts
     if model.enforced:
         unplanned = pe.acwr_unplanned_warning([(d, r) for d, r in ratios if r > float(a["max"]) + 1e-9],
-                                              [d for d in over if mp.planned_near(d)], a["max"], "session")
+                                              [d for d in over if mp.planned_near(d)], a["max"], "session",
+                                              pe.has_race(mp.rules))
         if unplanned is not None:
             mp.warnings.append(unplanned)
     if model.enforced and mp.held:

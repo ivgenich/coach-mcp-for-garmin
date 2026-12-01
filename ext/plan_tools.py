@@ -687,6 +687,7 @@ def fitness_inputs(today: dt.date, target_hours: Any, sport_hours: Any, weeks: A
         target_hours=total if total is not None else round(math.fsum(h for _s, h in split), 2),
         sport_hours=tuple(sorted(split, key=lambda x: plan_fitness.ORDER.index(x[0]))),
         quality_given=tuple(s for s in given if s in names))
+    inputs = plan_fitness.run_numbers(inputs)   # the runs' numbers as the plan uses them (the echo shows them)
     try:
         pe.check_inputs(inputs)
     except pe.PlanError as exc:
