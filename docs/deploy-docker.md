@@ -10,8 +10,8 @@ HTTPS address that never changes. You have two ways to give your server one:
    A Caddy container on the server gets a free certificate from Let's Encrypt and renews it by
    itself. HTTPS ends on your own machine.
 
-This is the advanced path. CI builds `compose.yaml` from source on amd64 and arm64 and tests the
-server behind a stand-in for the tunnel, and behind the real Caddy edge of choice 2 with a test
+This is the advanced path. CI builds the server from source on amd64 and arm64 and tests it with
+`compose.yaml` behind a stand-in for the tunnel, and behind the real Caddy edge of choice 2 with a test
 certificate, sign-in included ([How this path is tested](#how-this-path-is-tested)). The real
 Cloudflare Tunnel and a real Let's Encrypt certificate are still untested: those steps follow
 Cloudflare's and Caddy's documentation and were not yet tested end to end. History search and
@@ -19,13 +19,15 @@ training plans (preview only) are one setup.sh question away:
 [History search and training plans](#history-search-and-training-plans).
 
 `scripts/setup.sh` does the setup for you: it asks a few questions, writes the two settings files,
-builds and starts the server, and prints the connector URL. If you'd rather type each step
+pulls the release's image, starts the server, and prints the connector URL. If you'd rather type each step
 yourself, follow [Manual setup](#manual-setup) instead.
 
 ## Requirements
 
-Each server builds the image itself from a release tag of this repository: there is no ready-made
-image to download.
+From 1.2.2 on, each release publishes its image and the server runs it: nothing is built on your
+computer ([The image](#the-image)). You still clone this repository at a release tag: it holds
+the Compose files, the setup script and the edge's settings. To build the image yourself from that
+checkout instead, see [Build from source](#build-from-source).
 
 - A computer that stays on, with Docker and Docker Compose 2.20 or newer. The image runs on 64-bit
   x86 (amd64) and 64-bit ARM (arm64), such as Apple silicon or a Raspberry Pi 4 or 5 with a 64-bit
@@ -172,8 +174,9 @@ server, it checks that the host name points at one of this machine's addresses, 
 (it asks no outside service for your public address, so behind a router or a cloud's NAT the
 warning can be wrong), and reminds you to open ports 80 and 443.
 
-Then it runs `docker compose up -d --build` (the first build takes a few minutes), waits until the
-server is healthy, and checks the tunnel (choice 1) or that Caddy obtained the certificate
+Then it runs `docker compose up -d --build`, which pulls the release's image (the
+`--build` only matters when you [build from source](#build-from-source), and then
+the first build takes a few minutes), waits until the server is healthy, and checks the tunnel (choice 1) or that Caddy obtained the certificate
 (choice 2). In `full` mode it offers to run the Garmin login
 ([More](garmin-login.md#with-docker)). At the end it prints:
 - the connector URL, `https://<your-host>/mcp`, and a link that opens claude.ai's **Add custom
@@ -189,7 +192,8 @@ keeps the owner secret and the volume. After a switch to choice 2 it stops the t
 `tunnel.env`, in case you go back; after a switch to choice 1 it removes the three lines. Without a
 terminal (a provisioning script, CI), set `SETUP_NONINTERACTIVE=1` and the answers as environment
 variables (`SETUP_HTTPS=tunnel` or `domain`, `SETUP_ACME_EMAIL`, and the others listed at the top of
-`scripts/setup.sh`). That mode never changes an existing `.env`, so it never switches choices.
+`scripts/setup.sh`). That mode never changes an existing `.env`, so it never switches choices
+(only `SETUP_HISTORY` and `SETUP_SOURCE`, when set, change their own lines).
 
 ## 4. Connect Claude
 
@@ -210,6 +214,72 @@ was obtained, or that getting one failed) and whether the host name points at th
 problem comes with a next step. Before the `full`-mode Garmin login, `/readyz` answers 503: that is
 expected until you log in.
 
+## The image
+
+Each release publishes two images to the GitHub Container Registry, for amd64 and arm64:
+
+| Image | What it is |
+|---|---|
+| `ghcr.io/ivgenich/coach-mcp-for-garmin` | the server |
+| `ghcr.io/ivgenich/coach-mcp-for-garmin-history` | the same server with the history packages, for [history search and training plans](#history-search-and-training-plans) |
+
+Both are public: no login is needed to pull them. Each has three kinds of tag:
+
+| Tag | Example | It moves? |
+|---|---|---|
+| the exact version | `1.2.2` | never: a published version is not replaced |
+| the minor line | `1.2` | to each new patch release of that line |
+| `latest` | `latest` | to the newest release |
+
+`compose.yaml` and `compose.history.yaml` name the exact version of the release you checked out, so
+the server changes only when you upgrade. Don't run `latest` or a minor line: a restart could then
+bring a new version before you made a backup or read its notes, and going back would no longer be
+one command.
+
+Nothing in `.env` is needed for this. Two optional lines name another image:
+
+- `COACH_IMAGE`: the server's image, in place of `compose.yaml`'s default.
+- `COACH_HISTORY_IMAGE`: the history image (the app, the worker and the scheduler), in place of
+  `compose.history.yaml`'s default.
+
+Their use is to pin the version by its digest as well, so the registry cannot hand you other bytes
+under the same tag: `COACH_IMAGE=ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2@sha256:<digest>`.
+[Verify the image](#verify-the-image) shows how to find the digest and check who built it. A line
+like this does not move with an upgrade: change it yourself each time (`setup.sh --upgrade` and
+`--check` remind you).
+
+Neither your settings nor your data is in the image. `.env` and `tunnel.env` stay on your computer,
+and the Garmin login, the sign-ins and the stored history live in Docker volumes. The image holds
+this project's server code, Caddy and the pinned Python packages; the model lab (`lab/`), the evals
+and the docs are not in it.
+
+### Build from source
+
+To run the code of your checkout instead of the published image (a change of your own, or a
+computer that may not pull from the registry):
+
+```
+SETUP_SOURCE=build ./scripts/setup.sh
+```
+
+It adds a build file to the `COMPOSE_FILE` line in `.env`, and Docker then builds the Dockerfile on
+this computer, as every release before 1.2.2 did (the first build takes a few minutes). A later `./scripts/setup.sh` and `--upgrade` keep building; go back with
+`SETUP_SOURCE=image ./scripts/setup.sh`. It needs Docker Compose 2.24 or newer. The lines it writes:
+
+| Your setup | `COMPOSE_FILE` |
+|---|---|
+| Tunnel | `compose.yaml:compose.build.yaml` |
+| Tunnel, history search | `compose.yaml:compose.history.yaml:compose.history-build.yaml` |
+| Domain | `compose.yaml:compose.caddy.yaml:compose.build.yaml` |
+| Domain, history search | `compose.yaml:compose.caddy.yaml:compose.history.yaml:compose.history-build.yaml` |
+
+`compose.build.yaml` builds the app. `compose.history-build.yaml` builds the app, the worker and
+the scheduler with the history packages (the build argument `HISTORY=1`), so it replaces
+`compose.build.yaml` and goes after `compose.history.yaml`. By hand, put the line in `.env` and run
+`docker compose up -d --build`. In this mode `COACH_IMAGE` and `COACH_HISTORY_IMAGE` are not read.
+
+A build is yours: it carries no signature of this project, and CI did not test those exact bytes.
+
 ## History search and training plans
 
 History search (`search_history`, `find_similar_weeks`: [History search](history-search.md)) and,
@@ -224,7 +294,7 @@ Without a terminal: `SETUP_HISTORY=yes` (or `no`). It adds four things, all on t
 
 | Service | What it does | Reachable from |
 |---|---|---|
-| `app` | the same server, built with the history packages (`HISTORY=1`) | the tunnel or the edge, as before |
+| `app` | the same server, from the history image (it has the history packages) | the tunnel or the edge, as before |
 | `db` | Postgres with pgvector, its data on the volume `history-db` | `app`, `worker` and `scheduler` only |
 | `worker` | fills the index from Garmin in the background (`ROLE=worker`) | nothing: it publishes no port |
 | `scheduler` | adds the day's jobs at start and then every 24 hours (`ROLE=enqueue`) | nothing |
@@ -315,22 +385,131 @@ Upgrade to a release by its tag (the **Releases** page and [CHANGELOG.md](../CHA
 them):
 
 ```
-./scripts/setup.sh --upgrade v1.2.0
+./scripts/setup.sh --upgrade v1.2.2
 ```
 
 It refuses to run if the checkout has local changes. It makes a backup first, then runs
-`git fetch --tags`, checks out the tag, runs `docker compose up -d --build` and waits until the
-server is healthy. Your settings and the volumes stay. With history search on, the backup it
-makes first includes the database: a new release may update the database tables when it starts,
-so going back to an older release needs that dump (`./scripts/setup.sh --restore <the dump it
-made>`). At the end it prints the rollback command:
-the same command with the tag you came from, such as `./scripts/setup.sh --upgrade v1.1.1`. If
-the CHANGELOG says a release changed the sign-in database, roll back with the backup too:
-`./scripts/setup.sh --restore <the backup it made>`. A release of this project also updates the
-pinned cloudflared and Caddy images. More: [Updates and versions](updates.md).
+`git fetch --tags` and checks out the tag. That changes the version `compose.yaml` names, so
+`docker compose up -d --build` pulls that release's image (or, when you
+[build from source](#build-from-source), builds it) and starts it; then it waits until the server
+is healthy. Your settings and the volumes stay. A release of this project also updates the pinned
+cloudflared, Caddy and Postgres images. More: [Updates and versions](updates.md).
 
-Releases from before setup.sh (1.1.1 and older) do not have it: after a roll back to one of them,
-use the commands in [Upgrade and roll back by hand](#upgrade-and-roll-back-by-hand).
+**What a new version changes in your data.** There is no separate migration step: the server
+updates its own data when it starts.
+
+- The sign-in database (`/data/auth.sqlite` on the `coach-data` volume) is updated in place when a
+  release needs it. The CHANGELOG entry says so, and whether going back is safe.
+- With history search on, the app and the worker update the history database's tables at start.
+- The Garmin login or the key's token cache is read as it is.
+
+That is why the backup comes first, and with history search on it includes a dump of the database.
+
+**Roll back.** At the end the upgrade prints the command: the same one with the tag you came from,
+such as `./scripts/setup.sh --upgrade v1.2.1`. It checks out that tag and starts that release's
+image again. The older exact version stays in the registry, so nothing is rebuilt. Going back
+to 1.2.1 or older builds from the checkout, as those releases did. Then, only if the newer release
+changed the data:
+
+- the CHANGELOG says a release changed the sign-in database and going back is not safe:
+  `./scripts/setup.sh --restore <the backup it made>`;
+- history search is on and the newer release changed its tables:
+  `./scripts/setup.sh --restore <the dump it made>`.
+
+Three cases need one more step:
+
+- `.env` has a `COACH_IMAGE` or `COACH_HISTORY_IMAGE` line ([The image](#the-image)): an upgrade
+  and a roll back do not change it, and say so. Set it to the new version (and digest), or remove
+  the line, then run `docker compose up -d`.
+- You build from source and go back to 1.2.1 or older: those releases have no build files. Remove
+  `compose.build.yaml` or `compose.history-build.yaml` from the `COMPOSE_FILE` line first (the
+  roll back names the file), then `docker compose up -d --build`.
+- Releases from before setup.sh (1.1.1 and older) do not have it: after a roll back to one of them,
+  use the commands in [Upgrade and roll back by hand](#upgrade-and-roll-back-by-hand).
+
+## Verify the image
+
+Each release publishes its container images to the GitHub Container Registry
+([The image](#the-image)). You can check, on your own computer, that an image was
+built by this repository's release workflow from the release's tag, and pin it so that the registry
+cannot hand you anything else. Both steps are optional: `compose.yaml` runs the release's exact
+version without them.
+
+In the examples, `1.2.2` is the release and the image is the server's,
+`ghcr.io/ivgenich/coach-mcp-for-garmin`. For history search, do the same with
+`ghcr.io/ivgenich/coach-mcp-for-garmin-history`.
+
+### 1. Find the digest
+
+A tag is a name the registry could point elsewhere. A digest names the bytes themselves.
+
+```
+docker buildx imagetools inspect ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2
+```
+
+The `Digest:` line near the top, `sha256:` and 64 characters, is the digest of the release for
+both platforms (amd64 and arm64). The release's notes on the **Releases** page list the same
+digests.
+
+### 2. Check who built it
+
+With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) (no account needed):
+
+```
+cosign verify ghcr.io/ivgenich/coach-mcp-for-garmin@sha256:<digest> \
+  --certificate-identity https://github.com/ivgenich/coach-mcp-for-garmin/.github/workflows/release-image.yml@refs/tags/v1.2.2 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+It passes only if that digest was signed by this repository's release workflow, running for the
+tag `v1.2.2`. Use the tag of your release in the identity: an identity that fits any tag would also
+accept an older release's image under a newer name.
+
+With the [GitHub CLI](https://cli.github.com/), logged in (`gh auth login`):
+
+```
+gh attestation verify oci://ghcr.io/ivgenich/coach-mcp-for-garmin@sha256:<digest> \
+  --repo ivgenich/coach-mcp-for-garmin \
+  --signer-workflow ivgenich/coach-mcp-for-garmin/.github/workflows/release-image.yml \
+  --source-ref refs/tags/v1.2.2 --deny-self-hosted-runners
+```
+
+It checks the build provenance GitHub recorded for that digest: which workflow built it, from which
+tag and commit, on a GitHub-hosted runner.
+
+What a pass proves: the image is the one this repository's release workflow built from that tag's
+commit. What it does not prove: that the code is free of mistakes. The commit is on the image as
+the label `org.opencontainers.image.revision`, so you can read exactly what was built:
+`docker inspect -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' <image>`.
+
+### 3. Pin the digest
+
+Put the version and the digest in `.env`:
+
+```
+COACH_IMAGE=ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2@sha256:<digest>
+```
+
+and, with history search on, the history image's own digest:
+
+```
+COACH_HISTORY_IMAGE=ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.2@sha256:<its digest>
+```
+
+Then `docker compose up -d`. Docker now refuses any image whose bytes differ. These lines do not
+move by themselves: at every upgrade, find the new release's digest, check it, and change both
+lines ([Upgrade and roll back](#upgrade-and-roll-back)); `./scripts/setup.sh --check`
+shows what they hold.
+
+### What is in the image
+
+- The software list (SBOM) and the build record are stored beside each image:
+  `docker buildx imagetools inspect ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2 --format '{{ json .SBOM }}'`
+  and the same with `.Provenance`.
+- The labels name the repository, the version, the commit and the licence (MIT, this project's;
+  the packages inside keep their own).
+- No secret and no personal data: the build takes none, and your settings and Garmin data reach the
+  server only when it runs, from `.env` and the volumes.
 
 ## Logs and removal
 
@@ -423,11 +602,12 @@ After a new token, run `docker compose up -d --force-recreate tunnel`.
 ### Start
 
 ```
-docker compose up -d --build
+docker compose up -d
 docker compose ps
 ```
 
-The first build takes a few minutes. After about 30 seconds, `app` shows as healthy, and then the
+The first start pulls the release's image ([The image](#the-image); to build it here instead,
+[Build from source](#build-from-source)). After about 30 seconds, `app` shows as healthy, and then the
 tunnel starts (choice 2: the edge starts and gets the certificate; `docker compose logs edge`
 then shows `certificate obtained successfully`). `docker compose logs app` should show `launch: config OK`. If the start stops
 because `app` is unhealthy, `docker compose logs app` names the setting to fix. Fix it in `.env`
@@ -465,10 +645,18 @@ git-ignored, and `umask 077` keeps the file readable by you only. Then:
 ```
 git fetch --tags
 git checkout <new tag>
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
-To go back, do the same with the previous tag.
+The checkout changes the image version in `compose.yaml` (and `compose.history.yaml`), `pull`
+fetches that image and `up -d` restarts the server on it; the server updates its own data at start
+([Upgrade and roll back](#upgrade-and-roll-back)). With a `COACH_IMAGE` line in `.env`, change the
+version (and the digest) there too. When you build from source, the last two lines are
+`docker compose up -d --build`.
+
+To go back, do the same with the previous tag, and restore the backup if the newer release changed
+the data.
 
 ## Troubleshooting a domain on this server
 
@@ -508,7 +696,8 @@ Choice 2. `docker compose logs edge` shows what Caddy did; `./scripts/setup.sh -
 ## How this path is tested
 
 On every change, CI runs `scripts/ci-compose.sh` on amd64 and arm64 (you can run it too; it needs
-Docker). It builds this `compose.yaml` from source, with fake secrets, and puts a small test edge in
+Docker). It builds the server from source (`compose.build.yaml` on top of this `compose.yaml`: a
+change has no published image yet), with fake secrets, and puts a small test edge in
 the tunnel's place: it forwards to `http://app:8080` and sets `CF-Connecting-IP` as Cloudflare does.
 Through that edge it checks the health checks, the sign-in end to end in `full` mode (no Garmin
 login) and in `key` mode (a fake key, no network), that the server takes the caller's address from
@@ -528,3 +717,9 @@ puts jobs in the queue, the database tables, that
 the worker and the scheduler get none of the app's own settings, that a `down` and `up` keeps the
 data, and that no secret reaches a log. It never runs the real tunnel, never asks Let's Encrypt for
 a certificate and never calls Garmin.
+
+The published images get their own test on each release: before anything is pushed, the release
+workflow builds both images on amd64 and arm64 and runs the container smoke test on them
+(`scripts/ci-smoke.sh`: the server's processes are unprivileged, `/healthz` answers, the sign-in
+works, and `compose.yaml`'s app service starts with that image). After the push it pulls each image
+without a login and checks its signature ([Verify the image](#verify-the-image)).

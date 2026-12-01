@@ -18,9 +18,41 @@ are as in v2; only the pain cap is new.
   edits, and an agent that previews, asks and saves only after a yes, scored by the plan engine itself
   ([lab/README.md](lab/README.md)). It is not part of the server: nothing imports it, and it stays out of the
   Docker image and the Railway upload.
+- Image and Docker (1.2.2): each release tag `vX.Y.Z` publishes two container images for amd64 and arm64,
+  `ghcr.io/ivgenich/coach-mcp-for-garmin` (the server) and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`
+  (with the history packages), tagged `X.Y.Z`, `X.Y` and, for the newest release, `latest`
+  (`.github/workflows/release-image.yml`). Before anything is pushed the workflow checks that the tag equals
+  `ext/version.py` and the version the compose files name, waits for the owner's approval, builds both images
+  on both platforms and runs the container smoke test on them (unprivileged processes, `/healthz`, the
+  sign-in). A published `X.Y.Z` is never replaced. Each image carries its build provenance and an SBOM, a
+  GitHub attestation and a keyless signature, and labels for the repository, version, commit and licence
+  ([The image](docs/deploy-docker.md#the-image), [Verify the image](docs/deploy-docker.md#verify-the-image)).
+  Started by hand, the workflow is a dry run: it builds and tests and cannot push.
+- Image and Docker (1.2.2): `SETUP_SOURCE=build ./scripts/setup.sh` builds the server from your checkout
+  instead, as before 1.2.2, through the new `compose.build.yaml` (with history search:
+  `compose.history-build.yaml`) in `COMPOSE_FILE`; `SETUP_SOURCE=image` goes back. `setup.sh --check` says
+  which of the two runs ([Build from source](docs/deploy-docker.md#build-from-source)). Needs Docker Compose
+  2.24 or newer.
+- Image and Docker (1.2.2): two optional `.env` settings for Docker, `COACH_IMAGE` and `COACH_HISTORY_IMAGE`,
+  name the image in place of the compose files' default, to pin the version by digest as well.
+- Image and Docker (1.2.2), for maintainers: `scripts/release-check.py` check R11 and
+  `scripts/ci-checks.py version` on a tag refuse a release whose compose files name another image version;
+  [Releasing the images](docs/maintenance.md#releasing-the-images) lists the one-time GitHub settings (the
+  `release` environment, the tag ruleset, making the two packages public).
 
 ### Changed
 
+- Image and Docker (1.2.2): the Docker setup runs the published image and no longer builds one.
+  `compose.yaml` names `ghcr.io/ivgenich/coach-mcp-for-garmin` at the release's exact version (never
+  `latest`), and `compose.history.yaml` the history image for the app, the worker and the scheduler; neither
+  has a `build:` any more. **Upgrading from 1.2.1 or older:** run `./scripts/setup.sh --upgrade v1.2.2` as
+  usual. It backs up, checks out the tag and starts the published image; `.env`, the volumes, the Garmin
+  login and the sign-ins stay, and nothing in `.env` needs a change. To keep building from the checkout, run
+  `SETUP_SOURCE=build ./scripts/setup.sh` afterwards. By hand an upgrade is now `git checkout vX.Y.Z`,
+  `docker compose pull`, `docker compose up -d`; the server updates its own data at start, and a roll back
+  is the same with the previous tag ([Upgrade and roll back](docs/deploy-docker.md#upgrade-and-roll-back)).
+  If a Compose file of your own adds `build:` to `app`, put `image: !reset null` beside it, as
+  `compose.build.yaml` does: without it Compose gives your build the published image's name.
 - `get_daily_status` caps the recommendation for logged pain (with `PLAN_TRACKING=on`): pain of 4 or more, or
   sharp pain, logged with `log_feedback` for a plan session planned or done yesterday or today means no hard
   session today. With a hard or long session still to do (on Garmin's calendar, or the plan's own session of

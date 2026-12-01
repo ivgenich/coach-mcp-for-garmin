@@ -179,3 +179,67 @@ named in the script; `--since COMMIT` overrides it), and on the tag itself. Add 
 `## [Unreleased]` line, then create an annotated tag `vX.Y.Z` on that commit. Push the
 tag and publish a GitHub Release from it with that version's `CHANGELOG.md` section as its
 notes.
+
+Before the tag, set the image version in `compose.yaml` and `compose.history.yaml` to the new
+version as well (`...coach-mcp-for-garmin:X.Y.Z` and `...-history:X.Y.Z`): a release names its own
+images. `scripts/ci-checks.py version` on the tag and the release workflow both refuse a tag whose
+compose files name another version.
+
+### Releasing the images
+
+Pushing the tag `vX.Y.Z` starts `.github/workflows/release-image.yml`. Nothing else publishes: not
+a branch, not a pull request, not a pre-release tag such as `v1.2.3-rc.1` (its check job fails and
+nothing is built). The workflow builds two images for amd64 and arm64,
+`ghcr.io/ivgenich/coach-mcp-for-garmin` and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`,
+tests them, and pushes them tagged `X.Y.Z`, `X.Y` and, when no newer release exists, `latest`
+([The image](deploy-docker.md#the-image)).
+
+**Once, before the first release** (GitHub settings; no workflow file can change them, which is
+why they are the real controls):
+
+1. **Settings, Environments, New environment `release`.** Add yourself as a required reviewer,
+   leave "Prevent self-review" off (you push the tag and approve), and under "Deployment branches
+   and tags" allow only the tag pattern `v*`. Store no secret in it. Without this environment the
+   workflow still runs, with nobody asked: GitHub creates an empty one.
+2. **Settings, Rules, Rulesets, New tag ruleset** for `v*`: restrict creations, updates and
+   deletions, with only the repository admin on the bypass list. A tag push runs the workflow file
+   of the tagged commit, so who may create a `v*` tag decides who may publish.
+3. **Settings, Actions, General:** workflow permissions "Read repository contents and packages
+   permissions" (read-only by default), and "Allow GitHub Actions to create and approve pull
+   requests" off.
+
+**Once, after the first release has pushed** (the run's `verify` jobs fail until this is done:
+that is the reminder):
+
+4. **Make both packages public.** A new package on GHCR is private. Open your profile's
+   **Packages** tab, then each of `coach-mcp-for-garmin` and `coach-mcp-for-garmin-history`:
+   **Package settings**, **Change visibility**, **Public**. This cannot be undone: a public
+   package cannot be made private again.
+5. **Check each package is linked to the repository.** The images carry the label
+   `org.opencontainers.image.source`, which links them when they are first pushed: the package
+   page then shows the repository, and the repository's front page shows the packages. If one is
+   not linked, use **Connect repository** on the package page. In **Package settings**, under
+   **Manage Actions access**, the repository must have the role **Write** (the link gives it), or
+   the next release cannot push.
+6. **Run the failed `verify` jobs again** ("Re-run failed jobs" on the workflow run). They pull
+   both images with no login and check the signature and the attestation.
+
+**Each release:**
+
+1. Wait until CI is green on the tagged commit. The tag starts CI and the release workflow side by
+   side; the release workflow's own checks cover the version, the build and the smoke test, not the
+   unit tests.
+2. Approve the waiting `owner approval` job (the `release` environment). Until then no job that can
+   write a package has started.
+3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
+   digest of each image) into the GitHub Release notes.
+4. Try it as a user on a machine with no registry login:
+   `docker pull ghcr.io/ivgenich/coach-mcp-for-garmin:X.Y.Z`, then the commands in
+   [Verify the image](deploy-docker.md#verify-the-image).
+
+If a job fails after the push, run the failed jobs again; the tag stays where it is. The `merge`
+job refuses to replace an `X.Y.Z` that holds other images than the run's own, so a published
+version never changes: fix forward with a new patch version. A dry run that builds and tests both
+images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
+asks for no approval and its token cannot write a package). GitHub offers that button only once
+the workflow file is on the default branch.

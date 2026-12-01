@@ -6,14 +6,16 @@
 
 Read-only: it never tags, commits or pushes, and every git call uses
 `git --no-optional-locks`. The HEAD tree is read from `git archive HEAD` into a
-temporary folder that is removed afterwards. Checks R1-R10: the version in
+temporary folder that is removed afterwards. Checks R1-R11: the version in
 ext/version.py (read with ast, never imported), the CHANGELOG heading with the
 UTC date of HEAD's commit, a clean tree on main, the tag state, GitHub noreply
 emails in every commit, +0000 offsets in the commits since the previous release
 tag (before the first tag: since BASELINE, or --since COMMIT) and on the
 tag itself, tracked-file hygiene (no secrets, caches, settings.local.json or
 gitlinks), gitleaks on the HEAD tree and the history, a private denylist (kept
-outside the repository; its entries are never printed) and script modes.
+outside the repository; its entries are never printed), script modes, and the
+version of the published images that compose.yaml and compose.history.yaml name
+(the release's own: the tag publishes exactly those images).
 Exit 0 only on RESULT: PASS. Standard library plus the git and gitleaks
 executables; any python3 3.10 or newer runs it.
 """
@@ -110,6 +112,32 @@ def check_version_file(path, version):
     return True, f"ext/version.py VERSION is {version}"
 
 
+IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
+IMAGE_FILES = (("compose.yaml", "COACH_IMAGE", IMAGE), ("compose.history.yaml", "COACH_HISTORY_IMAGE", IMAGE + "-history"))
+
+
+def check_images(tree_dir, version):
+    """(ok, detail): each compose file in the HEAD tree names its published image once, as
+    ${VAR:-IMAGE:<version>}. A tree with no compose.yaml has nothing to name."""
+    found, problems = [], []
+    for rel, var, image in IMAGE_FILES:
+        try:
+            with open(os.path.join(tree_dir, rel), encoding="utf-8") as f:
+                code = "\n".join(x for x in f.read().splitlines() if not x.lstrip().startswith("#"))
+        except OSError:
+            continue
+        found.append(rel)
+        refs = re.findall(r"ghcr\.io/[^\s\"'}]+", code)
+        want = f"{image}:{version}"
+        if refs != [want] or "${" + var + ":-" + want + "}" not in code:
+            problems.append(f"{rel} names {', '.join(refs) or 'no published image'}, not ${{{var}:-{want}}}")
+    if problems:
+        return False, "; ".join(problems)
+    if not found:
+        return True, "no compose.yaml in the HEAD tree"
+    return True, f"{' and '.join(found)} name the published images at {version}"
+
+
 def check_changelog(text, version, day):
     lines = [x.rstrip() for x in text.splitlines()]
     try:
@@ -193,7 +221,7 @@ def offset_scope(repo, tag, since):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R10).")
+    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R11).")
     p.add_argument("--version", required=True, help="the release version, e.g. 1.0.0")
     p.add_argument("--denylist", metavar="FILE", help="personal details to look for, one per line (kept outside "
                    "the repository; never printed)")
@@ -462,6 +490,10 @@ def main(argv=None):
                 + ", ".join(not_exec) + " (git update-index --chmod=+x)")
         else:
             add("PASS", "R10 modes:", f"{scripts} scripts are executable in the index")
+
+        # R11 images
+        ok, detail = check_images(tree_dir, version)
+        add("PASS" if ok else "FAIL", "R11 images:", detail)
     except GitError as e:
         print(f"release-check: a git command failed ({e})")
         return 2

@@ -115,7 +115,8 @@ runs in key mode: the stored Garmin token was deleted from the database").
 On the Docker path ([Deploy with Docker](deploy-docker.md#history-search-and-training-plans))
 answer yes to setup.sh's history question (or set `SETUP_HISTORY=yes`). It adds
 `compose.history.yaml` to `COMPOSE_FILE` in `.env`, which brings the same four pieces as on
-Railway, all built from your checkout with `HISTORY=1`:
+Railway. The app, the worker and the scheduler run the published history image (the server with
+the history packages; [The image](deploy-docker.md#the-image)):
 
 | | Railway | Docker (`compose.history.yaml`) |
 |---|---|---|
@@ -135,7 +136,7 @@ writes them to `.env` (mode 600) and never shows them.
 The checks below work the same with Docker: `docker compose logs worker` and
 `docker compose logs scheduler`, and for the queue
 `docker compose exec db psql -U coach -d coach -c "SELECT kind, status, count(*) FROM history.jobs GROUP BY 1, 2"`.
-Updating is `./scripts/setup.sh --upgrade <tag>`: it rebuilds all three from the same commit, after
+Updating is `./scripts/setup.sh --upgrade <tag>`: it starts all three on that release's image, after
 a backup that includes the database. Turning it off is setup.sh again with no; it keeps the
 database volume (delete it with `docker volume rm`, as setup.sh prints). `HISTORY_FORGET=yes` in
 `.env` reaches the app, the worker and the scheduler (`docker compose up -d`); remove it again

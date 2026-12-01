@@ -323,7 +323,7 @@ jobs:
         run: docker build --build-arg HISTORY=1 -t coach-mcp:history .
 
   compose:
-    # The Docker path as a user runs it: compose.yaml builds from source (build: .) and starts with fake
+    # The Docker path as a user runs it, built from source (compose.build.yaml: build: .): it starts with fake
     # secrets; a test-only edge stands in for the Cloudflare tunnel (scripts/tests/compose-edge.yaml), then
     # compose.caddy.yaml's real Caddy edge runs with Caddy's own test CA (scripts/tests/compose-domain.yaml),
     # then compose.history.yaml (history search: Postgres, worker, scheduler) in a Compose project of its own.
