@@ -422,7 +422,7 @@ class SwimAcwrMarginal(unittest.TestCase):
 def run_sessions(plan, number):
     """(weekday, role, km) of the runs of week `number`."""
     week = next(w for w in pe.plan_answer(plan)["weeks"] if w["week"] == number)
-    return [(s["weekday"], s["role"], s["km"]) for s in week["sessions"]]
+    return [(s["weekday"], s["role"], s["km"]) for s in week["sessions"] if "sport" not in s]
 
 
 BLOCK_10K = pe.PlanInputs(race_date=D(2028, 3, 9), race_distance="10k", run_days=(1, 2, 3, 5, 6), rest_days=(0, 4))
@@ -727,6 +727,43 @@ class RebuildLateInTheWeekSaysNoQualityDayIsLeft(unittest.TestCase):
         self.assertFalse([x for x in warnings_of(plan, "acwr_cut") + warnings_of(plan, "acwr_floor")
                           if x["dates"] and x["dates"][0] <= "2028-01-16"])   # no load-cap word stands in for it
         self.check(plan, "2028-01-10", ("run",))
+
+
+
+class TriathlonEasyRunIsNotLongerThanTheLongRun(unittest.TestCase):
+    """1.2.2 review: a small triathlon week with one free run day put what the long run left on it, so a deload
+    ran 5.8 km of strides beside a 5.6 km long run and a taper week a 6.5 km easy run beside a 6.2 km one. The
+    week's split is held to the long run, as the fewer, longer runs of decision 4 already are."""
+
+    def plan(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 6, 4), sport="tri", race_distance="70.3", tri_preset="70.3",
+                               plan_sports=("bike", "run"), run_days=(1, 3, 4, 5, 6), rest_days=(0, 2),
+                               long_run_day=5)
+        return build(inputs, pm.sample_snapshot(TODAY, [14] * 8, [3] * 8, []))
+
+    def test_no_easy_or_strides_run_is_longer_than_the_weeks_long_run(self):
+        plan = self.plan()
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        weeks = {w["week"]: w for w in pe.plan_answer(plan)["weeks"]}
+        self.assertEqual(run_sessions(plan, 4), [("tue", "strides", 5.6), ("sun", "long", 5.6)])
+        self.assertEqual(run_sessions(plan, 26), [("tue", "easy", 6.2), ("sun", "long", 6.2)])
+        for w in weeks.values():
+            runs = [s for s in w["sessions"] if "sport" not in s and s["km"]]
+            longs = [s["km"] for s in runs if s["role"] == "long"]
+            for s in runs:
+                if longs and s["role"] in ("easy", "strides"):
+                    self.assertLessEqual(s["km"], longs[0], (w["week"], s["weekday"]))
+
+    def test_a_plan_of_runs_keeps_its_split(self):
+        ctx = mock.Mock(long_share_max=None)
+        day = D(2027, 12, 21)
+        per_day = {day: pe.Meters(5800.0)}
+        long_run = mock.Mock(role="long", distance=pe.Meters(5600.0))
+        pe._cap_at_long_run(mock.Mock(), ctx, [long_run], per_day)
+        self.assertEqual(per_day[day], 5800.0)
+        ctx.long_share_max, ctx.inputs.blocked_dates = 0.55, ()
+        pe._cap_at_long_run(mock.Mock(), ctx, [long_run], per_day)
+        self.assertEqual(per_day[day], 5600.0)
 
 
 if __name__ == "__main__":

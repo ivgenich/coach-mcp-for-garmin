@@ -2635,6 +2635,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         total_w = sum(weight[d] for d in ranked)
         per_day = {d: _floor_m(left * weight[d] / total_w) for d in ranked}
         _spread_rest(w, per_day, float(left))
+        if held_long is None:   # (a long run rule 7 holds: the rule below, which keeps the easy runs' km)
+            _cap_at_long_run(w, ctx, sessions, per_day)
         # a blocked date's share is dropped whatever its size, so it is never "capped" (owner's second live test:
         # a blocked long-run day took the leftover and the week warned that the easy cap stopped it)
         if any(p > easy_max for d, p in per_day.items() if d not in ctx.inputs.blocked_dates):
@@ -2741,6 +2743,20 @@ def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
              "detail": (f"{len(hit)} week(s) lose a run to a blocked date ({'; '.join(said)}"
                         + (f"; and {more} more week(s)" if more > 0 else "")
                         + "): a blocked date drops the run of its day and no other day makes up its km")}]
+
+
+def _cap_at_long_run(w: Week, ctx: Context, sessions: Sequence[Session], per_day: Dict[dt.date, Meters]) -> None:
+    """A triathlon's run (ctx.long_share_max): no easy or strides run of the week's split is longer than its long
+    run, as the fewer, longer runs of _easy_run_count already are (1.2.2 review: a small week with one free run
+    day put what the long run left on it, so a deload ran 5.8 km of strides beside a 5.6 km long run). The 100
+    to 300 m over it are not placed. Not on a blocked date (its share is dropped whole) and not in a plan that
+    is no triathlon (a plan of runs' easy runs may pass a short long run: fill_week)."""
+    long_m = next((float(s.distance) for s in sessions if s.role == "long"), None)
+    if ctx.long_share_max is None or long_m is None:
+        return
+    for d, m in per_day.items():
+        if d not in ctx.inputs.blocked_dates and float(m) > long_m:
+            per_day[d] = Meters(long_m)
 
 
 def _easy_run_count(w: Week, ctx: Context, days: int, left: float, most: float) -> int:

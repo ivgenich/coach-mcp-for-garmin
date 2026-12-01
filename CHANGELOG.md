@@ -268,6 +268,8 @@ are as in v2; only the pain cap is new.
   week's run km do not drop, the long run, quality runs, brick run, rides and swims stay, and the new warning
   `fewer_run_days` names the weeks. A week the easy cap or the load cap would hold keeps its shorter runs.
   Other plans keep the 4 km minimum.
+- A triathlon's easy or strides run is no longer than the week's long run (a deload ran 5.8 km of strides
+  beside a 5.6 km long run): the split of a small week is held to the long run, as the fewer, longer runs are.
 - A bike race on three ride days or fewer plans one quality ride a week when `bike_quality` is not given
   (old: two, which with the long ride left no easy ride and every week short of its target). A count given is
   kept.

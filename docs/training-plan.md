@@ -339,6 +339,14 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   three to five runs of 4.0 to 5.3 km to two or three of 6.5 to 8.5 km); G16 14 weeks (weeks 1-3, 5, 7, 9-11,
   13-15, 17, 18 and 20). No ride, swim, long run, quality run or brick run of G13-G16 changed, and no week's
   run km is lower.
+- **A triathlon's easy run is no longer than its long run (1.2.2 review).** Beside decision 4: a small
+  triathlon week with one free run day put everything the long run left on that day, so a deload ran 5.8 km
+  of strides beside a 5.6 km long run and a taper week a 6.5 km easy run beside a 6.2 km one. The week's split
+  now holds each easy and strides run to the week's long run (`plan_engine._cap_at_long_run`), the limit the
+  fewer, longer runs of decision 4 already keep; the 100 to 300 m over it are not placed. A run as long as
+  the long run stays (a week of 14.9 km on two run days: 7.4 and 7.4 km), a long run rule 7 holds keeps its own
+  rule, and a plan that is no triathlon keeps its split (its easy runs may pass a short long run, rule 4).
+  G13-G16 have no such week and do not change.
 - **`acwr_marginal` in a swim plan (review R2).** A swim plan says `acwr_marginal`, as a run or bike plan does,
   when the gap that decides whether the load cap is enforced is within 0.02 of the 0.15 tolerance. It never did.
   Report only (G11's gap is 0.03, so it says nothing). A plan of several sports does not say it yet.
