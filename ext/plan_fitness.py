@@ -250,8 +250,8 @@ def skeleton(inputs: pe.PlanInputs, today: dt.date, rules: Mapping[str, Any], fi
 
 @dataclasses.dataclass(frozen=True)
 class Split:
-    """hours: each planned sport's target hours a week; basis: given | history | even; recent: its recent hours
-    a week (the mean of the last km0_weeks weeks); ceiling: the target in the sport's own unit (run and swim
+    """hours: each planned sport's target hours a week; basis: given | history | even | single (one sport);
+    recent: its recent hours a week (the mean of the last km0_weeks weeks); ceiling: the target in the sport's own unit (run and swim
     metres, bike seconds) at the speed the split used (speed: m/s, None for the bike; speed_from: easy, the
     middle of the plan's easy-run band | recent, the recorded mean | assumed, a fallback with nothing recorded)."""
     hours: Dict[str, float]
@@ -303,6 +303,8 @@ def split(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     recent = {s: pm._recent_hours(snap, rules, (s,)) for s in sports}
     if inputs.sport_hours:
         hours, basis = {s: float(h) for s, h in inputs.sport_hours}, "given"
+    elif len(sports) == 1:
+        hours, basis = {sports[0]: total}, "single"
     elif math.fsum(recent.values()) <= 0:
         hours, basis = {s: total / len(sports) for s in sports}, "even"
     else:
@@ -585,11 +587,11 @@ def assumptions(inputs: pe.PlanInputs, sp: Split) -> List[Dict[str, Any]]:
         at = _pace(sport, sp.speed[sport])
         parts.append(f"{sport} {round(sp.hours[sport], 1):g} h = {_amount(sport, sp.ceiling[sport])}"
                      + (f" at {at} ({SPEED_FROM[sp.speed_from[sport]]})" if at else ""))
-    how = {"given": "as you gave them", "even": "equally (no recent activity of the planned sports)",
-           "history": f"by your recent weeks' hours per sport, no sport under "
-                      f"{int(round(100 * float(FITNESS_RULES['split_min_share'])))}%"}[sp.basis]
+    how = {"given": " shared as you gave them", "even": " shared equally (no recent activity of the planned sports)",
+           "history": f" shared by your recent weeks' hours per sport, no sport under "
+                      f"{int(round(100 * float(FITNESS_RULES['split_min_share'])))}%", "single": ""}[sp.basis]
     return [{"id": "fitness_split", "detail": (
-        f"{round(float(inputs.target_hours or 0.0), 1):g} h a week shared {how}: " + "; ".join(parts))}]
+        f"{round(float(inputs.target_hours or 0.0), 1):g} h a week{how}: " + "; ".join(parts))}]
 
 
 def feasibility(block: Mapping[str, Any], warnings: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:

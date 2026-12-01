@@ -207,6 +207,17 @@ class FitnessPlanProperties(unittest.TestCase):
             if entry["reached_week"] is None:
                 self.assertTrue("weeks_more" in entry or "capped_at" in entry, entry)
 
+    @settings(**PROPS)
+    @given(fitness_case())
+    def test_the_texts_read_right_and_say_the_plans_own_numbers(self, case):
+        import test_plan_text_lint as lint
+        import test_plan_warning_numbers as numbers
+
+        plan = pe.plan_answer(build(*case))
+        self.assertEqual(numbers.problems(plan), [])
+        for text in lint.texts(plan):
+            self.assertEqual(lint.lint(text), [], text)
+
     @settings(**dict(PROPS, max_examples=25))
     @given(fitness_case())
     def test_deterministic(self, case):

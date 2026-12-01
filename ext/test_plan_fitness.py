@@ -368,6 +368,10 @@ class Split(unittest.TestCase):
     def test_the_run_hours_are_km_at_the_easy_pace_and_the_units_are_whole(self):
         sp = pf.split(fit(("run", "bike", "swim"), 8.0), self.SNAP)
         self.assertEqual(sp.speed_from, {"run": "easy", "swim": "recent"})
+        one = pf.split(fit(hours=4.0), self.SNAP)
+        self.assertEqual((one.basis, one.hours), ("single", {"run": 4.0}))
+        note = next(a for a in answer("G17")["assumptions"] if a["id"] == "fitness_split")["detail"]
+        self.assertEqual(note, "4 h a week: run 4 h = 36.0 km at 6:40/km (the middle of your easy pace band)")
         lt = float(self.SNAP.lt_speed_mps)
         self.assertTrue(0.70 * lt <= sp.speed["run"] <= 0.80 * lt)
         self.assertAlmostEqual(sp.ceiling["run"], sp.hours["run"] * 3600 * sp.speed["run"], delta=50.0)

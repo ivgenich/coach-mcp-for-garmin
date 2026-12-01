@@ -57,7 +57,7 @@
   },
   "assumptions": [
    {
-    "detail": "4 h a week shared by your recent weeks' hours per sport, no sport under 15%: run 4 h = 36.0 km at 6:40/km (the middle of your easy pace band)",
+    "detail": "4 h a week: run 4 h = 36.0 km at 6:40/km (the middle of your easy pace band)",
     "id": "fitness_split"
    }
   ],
@@ -105,7 +105,7 @@
     2.2
    ],
    "rules": 1,
-   "split": "history",
+   "split": "single",
    "target_hours": 4.0,
    "weeks": 12
   },
