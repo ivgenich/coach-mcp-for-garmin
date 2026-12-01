@@ -45,6 +45,10 @@ are as in v2; only the pain cap is new.
   did not answer), the log now has an ERROR line with the error class and the file, line and function, for
   example `(KeyError at plan_tracking.py:602 day_sessions)`. Before, it was one warning like a database
   outage's. The report itself answers as before, and no value reaches the line.
+- A weekday argument of the plan tools (`run_days`, `rest_days`, `long_run_day`, an edit's `weekday` and the
+  like) is now a real weekday name: three letters, the full English name, or `tues`, `weds`, `thur`, `thurs`,
+  in any case. Before, only the first three letters were read, so `sunny` was taken as Sunday and `monthly` as
+  Monday; such a word is now "Invalid input".
 
 ## [1.2.0] - 2026-11-30
 

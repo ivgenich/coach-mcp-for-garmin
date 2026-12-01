@@ -267,11 +267,22 @@ def _items(value: Any) -> List[str]:
     return [p.strip() for p in str(value or "").replace(";", ",").split(",") if p.strip()]
 
 
+# The weekday names taken: the three letters, the full English name, and the usual longer abbreviations. Any
+# case. Nothing else: until 1.2.1 only the first three letters were read, so "sunny" was Sunday.
+_WEEKDAY_NAMES: Dict[str, int] = {
+    name: day
+    for day, names in enumerate((("mon", "monday"), ("tue", "tues", "tuesday"), ("wed", "weds", "wednesday"),
+                                 ("thu", "thur", "thurs", "thursday"), ("fri", "friday"), ("sat", "saturday"),
+                                 ("sun", "sunday")))
+    for name in names
+}
+
+
 def parse_weekday(value: Any, name: str) -> int:
-    text = str(value or "").strip().lower()[:3]
-    if text not in pe.WEEKDAYS:
+    day = _WEEKDAY_NAMES.get(str(value or "").strip().lower())
+    if day is None:
         raise BadInput(f"{name} must be a weekday name: mon, tue, wed, thu, fri, sat or sun")
-    return pe.WEEKDAYS.index(text)
+    return day
 
 
 def parse_days(value: Any, name: str) -> Optional[Tuple[int, ...]]:
