@@ -571,6 +571,12 @@ The race-only ones are not listed: `a_taper`,
 A sport that falls short of its week (a full calendar, a blocked date) grows again from the week as planned, as
 in a race plan, so a held sport's target can dip under its share for a week; no invariant holds it up.
 
+**The block's end in the status reports.** With an active fitness plan whose block's last day is today or
+within 7 days, `get_daily_status` (`plan.block_ends`) and `get_weekly_status` (`training_plan.block_ends`, for
+a block that ends in the reported week or within 7 days after it) say so in one sentence: "The plan's block
+ends on 2028-02-20: plan_preview with its plan_id and the same arguments plans the next block."
+(`plan_tracking.block_ends`, `BLOCK_ENDS_DAYS`). It feeds no flag, level or recommendation.
+
 **Everything else works as for a plan of several sports**: `plan_get`, the day keys, `overrides` (they still
 only move or reduce), the calendar's own sessions, `plan_activate`, tracking and `log_feedback`,
 `get_daily_status` and `get_weekly_status`, `plan_review_week` and `accept_changes`, and the Garmin writes

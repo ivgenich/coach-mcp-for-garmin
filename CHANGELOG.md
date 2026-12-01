@@ -40,6 +40,11 @@ are as in v2; only the pain cap is new.
   active plan was finished the day after its last day and the preview answered "there is no open plan with
   this plan_id", though the plan's own warning says to preview it again when the block ends. After the 28 days
   the answer says to start a new plan; a finished race plan is unchanged.
+- **Fitness plan (1.2.2).** In the last 7 days of an active fitness plan's block, `get_daily_status`
+  (`plan.block_ends`) and `get_weekly_status` (`training_plan.block_ends`) say in one sentence that the block
+  ends and that `plan_preview` with the plan's `plan_id` plans the next one; the text's plan line ends with it.
+  No other plan has the field, and it feeds no flag, level or recommendation. [What's new](docs/updates.md)
+  has an entry for 1.2.2.
 - **Fitness plan (1.2.2).** No text of a fitness plan names a race: `long_dropped`, `swim_quality_dropped`,
   `long_swim_dropped`, `long_held`, `long_ride_dropped`, `volume_capped` and `acwr_unplanned` have a fitness
   plan's own words ("the runs are laid out first ... so the long bike session yields" for "the race's own

@@ -567,6 +567,28 @@ def _session_view(s: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]) -
             "link_status": (rows.get(s["key"]) or {}).get("link_status")}
 
 
+# 1.2.2: a fitness plan's block that ends within this many days of the report's day is said (block_ends)
+BLOCK_ENDS_DAYS = 7
+BLOCK_ENDS_TEXT = ("The plan's block ends on {end}: plan_preview with its plan_id and the same arguments plans the "
+                   "next block.")
+
+
+def block_ends(body: Any, day: dt.date) -> Optional[str]:
+    """The hint for an active fitness plan (its stored body: inputs.goal fitness, fitness.end_date) whose block's
+    last day is `day` or within BLOCK_ENDS_DAYS days after it: BLOCK_ENDS_TEXT with the day. None for any other
+    plan, a block that ends later or is over, and a body that does not say."""
+    if not isinstance(body, Mapping):
+        return None
+    inputs, fitness = body.get("inputs"), body.get("fitness")
+    if not isinstance(inputs, Mapping) or inputs.get("goal") != "fitness" or not isinstance(fitness, Mapping):
+        return None
+    try:
+        end = dt.date.fromisoformat(str(fitness.get("end_date")))
+    except ValueError:
+        return None
+    return BLOCK_ENDS_TEXT.format(end=end.isoformat()) if 0 <= (end - day).days <= BLOCK_ENDS_DAYS else None
+
+
 def today_plan(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                ) -> Optional[Dict[str, Any]]:
     """Today's session of the tracked plan: {workout_key, date, role, sport, planned_km, planned_min,
@@ -575,7 +597,8 @@ def today_plan(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt
     feedback yet (feedback_due: there is one). On a day with more than one session (v4: a swim and a run, a
     brick's ride and run) the session fields are main_session()'s and `plans` lists every session of the day
     ({workout_key, role, sport, planned_km, planned_min, link_status}, by key); a day with one session or none
-    has no `plans`. None without a plan, outside its weeks, or on a failure.
+    has no `plans`. A fitness plan whose block ends within BLOCK_ENDS_DAYS days adds block_ends (block_ends()).
+    None without a plan, outside its weeks, or on a failure.
     state: refresh_links()'s answer (None: no plan), else the plan is read here."""
     try:
         got = _state(store, account_fp, state)
@@ -601,6 +624,9 @@ def today_plan(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt
         out["feedback_for"] = due[-1] if due else None
         if len(todays) > 1:   # v4: only on a day with more than one session, so run plans keep their answers
             out["plans"] = [_session_view(s, rows) for s in todays]
+        hint = block_ends(body, day)
+        if hint is not None:   # 1.2.2: only then, so every other plan keeps its answer
+            out["block_ends"] = hint
         return out
     except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
         _soft("plans: today's plan session could not be read", exc)
@@ -711,8 +737,9 @@ def week_counts(store: Optional[ps.PlanStore], account_fp: Optional[str], week_s
     """The tracked plan's sessions in the 7 days from week_start by stored link: planned, done, partial,
     replaced, missed, open (not settled yet) and moved (done or partial a day early or late). A multisport
     plan (v4: its sessions are of more than one sport) adds by_sport: the same counts per sport with sessions
-    that week (swim, bike, run, then a triathlon race as "tri"). None without a plan, without sessions that
-    week, or on a failure. state: as for today_plan."""
+    that week (swim, bike, run, then a triathlon race as "tri"). A fitness plan whose block ends in that week
+    or within BLOCK_ENDS_DAYS days after it adds block_ends (block_ends()). None without a plan, without
+    sessions that week, or on a failure. state: as for today_plan."""
     try:
         got = _state(store, account_fp, state)
         if got is None:
@@ -728,6 +755,10 @@ def week_counts(store: Optional[ps.PlanStore], account_fp: Optional[str], week_s
             out["by_sport"] = {sport: _counts([(rows.get(s["key"]) or {}).get("link_status") for s in week
                                                if s.get("sport", SPORT) == sport])
                                for sport in sports if any(s.get("sport", SPORT) == sport for s in week)}
+        hint = block_ends((got.plan.get("version_row") or {}).get("body"), week_start) \
+            or block_ends((got.plan.get("version_row") or {}).get("body"), end)
+        if hint is not None:
+            out["block_ends"] = hint
         return out
     except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
         _soft("plans: the plan's week could not be read", exc)

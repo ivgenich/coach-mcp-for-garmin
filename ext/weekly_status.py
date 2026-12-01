@@ -1190,6 +1190,8 @@ def plan_counts_out(value: Any) -> Optional[Dict[str, Any]]:
     if isinstance(by_sport, dict) and by_sport:   # v4: a multisport plan only (a single-sport plan's is as before)
         out["by_sport"] = {str(sport): {key: counts.get(key) for key in _PLAN_COUNT_KEYS}
                            for sport, counts in by_sport.items() if isinstance(counts, dict)}
+    if isinstance(value.get("block_ends"), str):   # 1.2.2: a fitness plan's block that ends within 7 days
+        out["block_ends"] = value["block_ends"]
     return out
 
 
@@ -1396,6 +1398,27 @@ def _count(count: Any, noun: str) -> str:
     return f"{sc.num_txt(count)} {noun}" + ("" if count == 1 else "s")
 
 
+
+def _training_plan_txt(training: Any, n: Callable[[Any], str]) -> str:
+    """The text's "Training plan" line from status.training_plan ("" without planned sessions): the sessions
+    done, the other counts, a multisport plan's done per sport, and a fitness plan's block_ends sentence."""
+    if not (isinstance(training, dict) and training.get("planned")):
+        return ""
+    text = f"Training plan: {n(training.get('done'))} of {n(training['planned'])} sessions done"
+    extra = [f"{n(training[k])} {word}" for k, word in (
+        ("partial", "partly done"), ("moved", "moved"), ("replaced", "replaced"), ("missed", "missed"),
+        ("open", "still open")) if training.get(k)]
+    text += ", " + ", ".join(extra) if extra else ""
+    by_sport = training.get("by_sport")
+    if isinstance(by_sport, dict) and by_sport:   # v4: a multisport plan's done per sport
+        text += " (" + ", ".join(
+            f"{_PLAN_SPORT_EN.get(sport, sport)} {n(c.get('done'))} of {n(c.get('planned'))}"
+            for sport, c in by_sport.items() if isinstance(c, dict)) + ")"
+    if isinstance(training.get("block_ends"), str):
+        text += ". " + training["block_ends"]
+    return text
+
+
 def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segment]]]:
     """(kind, segments) lines: kind "head" (bold line), "item" (bullet) or "plain"."""
     t = {**THRESHOLDS, **(status.get("thresholds") or {})}
@@ -1507,19 +1530,9 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
             if plan.get("done_early"):
                 text += f" ({n(plan['done_early'])} already done)"
         item(text)
-    training = status.get("training_plan")
-    if isinstance(training, dict) and training.get("planned"):
-        text = f"Training plan: {n(training.get('done'))} of {n(training['planned'])} sessions done"
-        extra = [f"{n(training[k])} {word}" for k, word in (
-            ("partial", "partly done"), ("moved", "moved"), ("replaced", "replaced"), ("missed", "missed"),
-            ("open", "still open")) if training.get(k)]
-        text += ", " + ", ".join(extra) if extra else ""
-        by_sport = training.get("by_sport")
-        if isinstance(by_sport, dict) and by_sport:   # v4: a multisport plan's done per sport
-            text += " (" + ", ".join(
-                f"{_PLAN_SPORT_EN.get(sport, sport)} {n(c.get('done'))} of {n(c.get('planned'))}"
-                for sport, c in by_sport.items() if isinstance(c, dict)) + ")"
-        item(text)
+    training_text = _training_plan_txt(status.get("training_plan"), n)
+    if training_text:
+        item(training_text)
     long_session = status.get("long_session")
     if not long_session:
         if volume.get("total_hours") is None:

@@ -29,7 +29,8 @@ answer also has `training_plan`, right after `plan`: the stored training plan's 
 the 7 days from `start`, as `planned`, `done`, `partial`, `missed`, `replaced`, `moved` and
 `open` (not settled yet); a multisport plan (sessions of more than one sport) adds `by_sport`,
 the same counts for each sport with sessions that week (`swim`, `bike`, `run`; `tri` for a
-triathlon race), and the text names the done sessions per sport; or `null` when there is no active plan (a draft is never counted), it has no session in
+triathlon race), and the text names the done sessions per sport; a fitness plan whose block ends in the week or within 7 days after it adds
+`block_ends`, the sentence the daily status gives, also at the end of the text's line; or `null` when there is no active plan (a draft is never counted), it has no session in
 those days, or its database read failed. Before counting, the report refreshes the plan's
 links from its 14 days of activities and the week's calendar (the daily status's two days
 cannot settle a session as missed; a failed activity search settles nothing, and a full page

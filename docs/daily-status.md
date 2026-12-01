@@ -45,7 +45,10 @@ one as `missed` or `replaced`; the weekly status does. It then adds:
   there is one: ask how it felt and store the answer with `log_feedback` for that key.
   In a multisport plan (a triathlon, or `plan_sports` with more than one sport) `sport` is `run`, `bike` or `swim`
   (a brick's run, key `-brick`, is a run), and a day can hold two sessions: `plan` is then
-  the hard or long one, else the run, else the first.
+  the hard or long one, else the run, else the first. With a fitness plan (a plan with no race)
+  whose block's last day is today or within 7 days, `plan` also has `block_ends`, one sentence
+  ("The plan's block ends on 2028-02-20: plan_preview with its plan_id and the same arguments
+  plans the next block."), and the text's plan line ends with it; no other plan has the field.
 - `plans` lists every session of that day (`workout_key`, `role`, `sport`, `planned_km`,
   `planned_min`, `link_status`), each tracked against activities of its own sport (a ride
   includes indoor and virtual rides, a swim pool and open water). `plans` appears only on a

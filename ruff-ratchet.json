@@ -45,8 +45,8 @@
   "PLR0915": 178
  },
  "ext/weekly_status.py": {
-  "C901": 41,
-  "PLR0915": 147
+  "C901": 40,
+  "PLR0915": 141
  },
  "lab/testsets/check_testset.py": {
   "C901": 30

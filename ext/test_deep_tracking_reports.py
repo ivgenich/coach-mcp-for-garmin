@@ -825,5 +825,120 @@ class WeeklyAccount(Quiet):
         join_plan_threads(gate)
 
 
+
+# --- a fitness plan (1.2.2), end to end -----------------------------------------------------------------------------
+
+FIT_TODAY = dt.date(2026, 11, 25)   # a Wednesday: week 1 starts on Monday 30 November
+FIT_WEEKS = 4
+RACE_TERM = r"\brac(e|es|ing)\b|taper|marathon|\bB (race|window)|b_race"
+
+
+def fitness_store():
+    """An active fitness plan as plan_preview stores it: runs and rides, 4 weeks from Monday 30 November 2026 to
+    Sunday 27 December (a fictional athlete; the real engine builds it)."""
+    import plan_engine as pe
+    import plan_fitness as pf
+    import plan_multi as pm
+
+    inputs = pf.make_inputs(pf.end_for(FIT_TODAY, FIT_WEEKS), ("run", "bike"), 6.0)
+    plan = pe.build_plan(inputs, pm.sample_snapshot(FIT_TODAY, [25] * 8, [3] * 8, []), what_if_runs=False)
+    stored = json.loads(json.dumps({**pe.plan_answer(plan), "basis": pe.plan_basis(plan)}, default=str))
+    store = ps.MemoryPlanStore(clock=Clock(dt.datetime(2026, 11, 25, 8, 0, tzinfo=UTC)))
+    fp = store.account_fp(str(PROFILE))
+    pid, _, _ = store.save_preview(fp, None, pf.block_end(inputs), pe.RULES_VERSION, inputs.echo(), stored,
+                                   stored["content_hash"])
+    store.move_plan(pid, "active")
+    return store, fp, pid, stored
+
+
+class FitnessPlanInTheReports(Quiet):
+    """1.2.2 review: get_daily_status and get_weekly_status on an active fitness plan, end to end with the
+    repo's fakes (they were tested on race plans only), and the hint when its block ends within 7 days."""
+
+    def setUp(self):
+        super().setUp()
+        ws._drift_cache.clear()
+        self.addCleanup(ws._drift_cache.clear)
+        self.store, self.fp, self.pid, self.plan = fitness_store()
+        self.use(self.store)
+        self.end = dt.date.fromisoformat(self.plan["fitness"]["end_date"])
+        self.hint = f"The plan's block ends on {self.end.isoformat()}: plan_preview with its plan_id and the same " \
+                    f"arguments plans the next block."
+
+    def sessions_on(self, when):
+        return [s for w in self.plan["weeks"] for s in w["sessions"] if s["date"] == when.isoformat()]
+
+    def two_session_day(self, week):
+        days = sorted({s["date"] for s in self.plan["weeks"][week]["sessions"]})
+        return next(dt.date.fromisoformat(d) for d in days if len(self.sessions_on(dt.date.fromisoformat(d))) == 2)
+
+    def test_the_daily_status_names_the_days_sessions_of_each_sport(self):
+        self.assertEqual(self.end, dt.date(2026, 12, 27))
+        when = self.two_session_day(1)   # week 1: the block ends in more than 7 days
+        planned = self.sessions_on(when)
+        out = build_daily(daily_data(when), when=when, text_format="markdown")
+        plan = out["plan"]
+        self.assertEqual(plan["date"], when.isoformat())
+        self.assertEqual(sorted(p["sport"] for p in plan["plans"]), ["bike", "run"])
+        self.assertEqual({p["workout_key"] for p in plan["plans"]}, {s["key"] for s in planned})
+        self.assertIn(plan["workout_key"], {s["key"] for s in planned})
+        self.assertNotIn("block_ends", plan)
+        self.assertIn("Plan: ", out["text"])
+        self.assertNotIn("block ends", out["text"])
+        self.assertNotRegex(json.dumps(out["plan"]) + out["text"], RACE_TERM)
+        # the plan's own sessions of today count as planned workouts in the recommendation (rules v2)
+        self.assertEqual(sorted(out["recommendation_plan"]), sorted(s["key"] for s in planned))
+
+    def test_a_done_ride_is_linked_and_asks_for_feedback(self):
+        when = self.two_session_day(1)
+        ride = next(s for s in self.sessions_on(when) if s.get("sport") == "bike")
+        act = run(501, when, type_key="road_biking", km=ride["minutes"] * 0.45, minutes=float(ride["minutes"]))
+        out = build_daily(daily_data(when, acts_today=[act]), when=when,
+                          now=dt.datetime(when.year, when.month, when.day, 20, 0, tzinfo=TZ))
+        by_key = {p["workout_key"]: p for p in out["plan"]["plans"]}
+        self.assertEqual(by_key[ride["key"]]["link_status"], "done")
+        self.assertEqual((out["plan"]["feedback_due"], out["plan"]["feedback_for"]), (True, ride["key"]))
+
+    def test_the_last_week_says_that_the_block_ends(self):
+        for days_left in (7, 3, 0):
+            with self.subTest(days_left=days_left):
+                when = self.end - dt.timedelta(days=days_left)
+                out = build_daily(daily_data(when), when=when, text_format="markdown")
+                self.assertEqual(out["plan"]["block_ends"], self.hint)
+                self.assertIn(self.hint.replace("_", "\\_"), out["text"])   # markdown: the names escaped
+                self.assertNotRegex(json.dumps(out["plan"]) + out["text"], RACE_TERM)
+        early = self.end - dt.timedelta(days=8)
+        self.assertNotIn("block_ends", build_daily(daily_data(early), when=early)["plan"])
+        # the day after its last day the plan is over: no plan section's session, no hint
+        after = self.end + dt.timedelta(days=1)
+        self.assertIsNone(build_daily(daily_data(after), when=after)["plan"])
+
+    def test_the_weekly_status_counts_each_sport_and_says_that_the_block_ends(self):
+        week1 = self.plan["weeks"][1]
+        self.assertEqual(week1["start"], "2026-11-30")
+        out = build_weekly(weekly_fx([]), text_format="markdown")   # Mon 30 Nov .. Sun 6 Dec, on Mon 7 Dec
+        counts = out["training_plan"]
+        self.assertEqual(counts["planned"], len(week1["sessions"]))
+        self.assertEqual({sport: c["planned"] for sport, c in counts["by_sport"].items()},
+                         {sport: sum(1 for s in week1["sessions"] if s.get("sport", "run") == sport)
+                          for sport in ("bike", "run")})
+        self.assertNotIn("block_ends", counts)
+        self.assertIn("Training plan: 0 of ", out["text"])
+        self.assertNotRegex(json.dumps(counts), RACE_TERM)
+        # the week before the block's last week: it ends within 7 days of the week's last day
+        late = build_weekly(weekly_fx([]), now=dt.datetime(2026, 12, 21, 6, 30, tzinfo=TZ), text_format="markdown")
+        self.assertEqual((late["start"], late["end"]), ("2026-12-14", "2026-12-20"))
+        self.assertEqual(late["training_plan"]["block_ends"], self.hint)
+        self.assertIn(self.hint.replace("_", "\\_"), late["text"])
+
+    def test_a_race_plan_has_no_such_field(self):
+        store, _fp, _pid = plan_store([session("20261201-run", day(1))])
+        self.use(store)
+        self.assertNotIn("block_ends", build_daily(daily_data(day(1)))["plan"])
+        self.assertIsNone(tr.block_ends({"inputs": {"race_date": "2026-12-06"}}, day(1)))
+        self.assertIsNone(tr.block_ends({"inputs": {"goal": "fitness"}, "fitness": {"end_date": "soon"}}, day(1)))
+        self.assertIsNone(tr.block_ends(None, day(1)))
+
+
 if __name__ == "__main__":
     unittest.main()
