@@ -34,6 +34,12 @@ are as in v2; only the pain cap is new.
 - **Fitness plan (1.2.2).** Golden plans G17-G19 (`ext/test_plan_fitness.py`), built under plan rules version
   5. The fitness plan itself changes no race plan and nothing in G1-G16: the fitness rules have their own
   version (`fitness.rules` 1, hashed into a fitness plan's `content_hash`).
+- **Fitness plan (1.2.2).** A fitness plan that is over can be continued: for 28 days after the block's last
+  day, `plan_preview` with its `plan_id` builds the next block on the same week grid, stores it as the plan's
+  next version and makes the plan a draft again (`stored.continued`), which `plan_activate` starts. Before, the
+  active plan was finished the day after its last day and the preview answered "there is no open plan with
+  this plan_id", though the plan's own warning says to preview it again when the block ends. After the 28 days
+  the answer says to start a new plan; a finished race plan is unchanged.
 - **Fitness plan (1.2.2).** A fitness plan's swims may reach 12,000 m a week (`FITNESS_RULES`
   `swim_week_max_m`), not the 6000 m of a swim planned beside a race: 3 hours of swimming a week no longer
   stop at 6000 m with `target_capped`, which stays for a share over 12,000 m. The long swim's cap (1.1 x the

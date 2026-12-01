@@ -30,6 +30,9 @@ import plan_engine as pe
 import plan_sports
 
 GOAL = "fitness"
+# a fitness plan that is over (finished the day after its block's last day) can still be continued by
+# plan_preview with its plan_id for this many days after that last day; later a new plan is started
+CONTINUE_DAYS = 28
 # the fitness rules' own version (hashed into content_hash beside RULES_VERSION, answered as fitness.rules)
 FITNESS_RULES_VERSION = 1
 

@@ -399,5 +399,86 @@ class Registration(unittest.TestCase):
         self.assertEqual(fr["quality_max"], 1)
 
 
+
+class ContinuedAfterTheBlock(ActiveFitnessPlan):
+    """1.2.2 review: the plan's own warning says "preview the plan again when the block ends", but the day after
+    its last day the active plan is finished, and plan_preview with its plan_id answered "there is no open plan
+    with this plan_id". A finished fitness plan is continued by that preview for CONTINUE_DAYS after its last
+    day; later the answer says to start a new plan. A race plan that is over stays over."""
+
+    def later(self, day, **kw):
+        data = tpb._bike_data()
+        data[f"stats:{day.isoformat()}"] = {"userProfileId": 123456}
+        svc = pt.PlanService(lambda: tpt.FakeClient(data), lambda: self.store, lambda: day)
+        return json.loads(run(svc.preview(**{"plan_id": self.pid, **ARGS, **kw})))
+
+    def finished(self, day):
+        self.store.move_plan(self.pid, "active", TODAY)
+        self.assertEqual(self.store.finish_past(day), 1)
+        self.assertEqual(self.store.get_plan(self.fp, self.pid)["status"], "finished")
+
+    def test_the_day_after_the_block_the_plan_goes_on(self):
+        for days in (1, 10, pf.CONTINUE_DAYS):
+            with self.subTest(days=days):
+                self.setUp()
+                day = END + dt.timedelta(days=days)
+                self.finished(day)
+                out = self.later(day)
+                self.assertTrue(out["invariants"]["ok"], out["invariants"]["failed"])
+                self.assertEqual(out["stored"], {"plan_id": self.pid, "version": 2, "changed": True,
+                                                 "continued": True})
+                self.assertIn(pt.NOTE_CONTINUED.format(version=2), out["note"])
+                row = self.store.get_plan(self.fp, self.pid)
+                self.assertEqual((row["status"], row["current_version"], row["ended_at"]), ("draft", 2, None))
+                self.assertEqual(row["race_date"], pf.end_for(day, 12))
+                # the week grid of the first block goes on: week 13 is the week after its last one
+                weeks = {w["week"]: D.fromisoformat(w["start"]) for w in out["weeks"]}
+                self.assertEqual(max(weeks) - min(weeks) + 1, len(weeks))
+                self.assertIn(min(weeks), (13 + (days - 1) // 7, 14 + (days - 1) // 7))
+                for number, start in weeks.items():
+                    self.assertEqual(start, END + dt.timedelta(days=1 + 7 * (number - 13)), number)
+                started = json.loads(self.activate(today=day, version=2))
+                self.assertEqual((started["status"], started["changed"]), ("active", True))
+
+    def test_after_the_window_the_answer_says_to_start_a_new_plan(self):
+        day = END + dt.timedelta(days=pf.CONTINUE_DAYS + 1)
+        self.finished(day)
+        out = self.later(day)
+        why = pt.WHY_FITNESS_OVER.format(days=28, end=END.isoformat())
+        self.assertEqual(why, "this fitness plan ended more than 28 days ago (on 2028-02-20): leave plan_id out to "
+                              "start a new plan")
+        self.assertEqual(out["stored"], {"plan_id": None, "version": None, "changed": False, "why": why})
+        self.assertIn(f"The preview was not stored: {why}.", out["note"])
+        self.assertEqual(self.store.get_plan(self.fp, self.pid)["status"], "finished")
+        self.assertEqual([w["week"] for w in out["weeks"]], list(range(1, 13)))   # a new plan's own weeks
+
+    def test_a_finished_race_plan_stays_over(self):
+        race = {"race_date": "2028-03-05", "race_distance": "half"}
+        out = json.loads(run(self.svc.preview(**race)))
+        pid = out["stored"]["plan_id"]
+        self.store.move_plan(pid, "finished")   # its race is over
+        again = json.loads(run(self.svc.preview(plan_id=pid, **race)))
+        self.assertEqual(again["stored"]["why"], "there is no open plan with this plan_id for this Garmin account")
+        self.assertEqual(self.store.get_plan(self.fp, pid)["status"], "finished")
+        # nor does a fitness preview reopen it
+        fit = self.preview(plan_id=pid)
+        self.assertEqual(fit["stored"]["why"], "there is no open plan with this plan_id for this Garmin account")
+        self.assertEqual(self.store.get_plan(self.fp, pid)["status"], "finished")
+
+    def test_the_store_reopens_only_within_the_day_given(self):
+        self.finished(END + dt.timedelta(days=1))
+        v = self.store.get_plan(self.fp, self.pid)["version_row"]
+        args = (self.fp, self.pid, END + dt.timedelta(days=84), 5, v["inputs"], v["body"], "f" * 64)
+        with self.assertRaises(ps.PlanNotFound):
+            self.store.save_preview(*args)
+        with self.assertRaises(ps.PlanNotFound):
+            self.store.save_preview(*args, reopen_since=END + dt.timedelta(days=1))
+        self.assertEqual(self.store.save_preview(*args, reopen_since=END), (self.pid, 2, True))
+        self.assertEqual(self.store.get_plan(self.fp, self.pid)["status"], "draft")
+
+
+
+
+
 if __name__ == "__main__":
     unittest.main()

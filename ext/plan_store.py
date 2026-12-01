@@ -120,7 +120,7 @@ class PlanStore(Protocol):
     def install_tag(self) -> str: ...
     def save_preview(self, account_fp: str, plan_id: Optional[str], race_date: dt.date, rules_version: int,
                      inputs: Dict[str, Any], body: Dict[str, Any], content_hash: str,
-                     adopt: bool = True) -> Tuple[str, int, bool]: ...
+                     adopt: bool = True, reopen_since: Optional[dt.date] = None) -> Tuple[str, int, bool]: ...
     def adopt_version(self, plan_id: str, version: int) -> bool: ...
     def history_account(self) -> Optional[str]: ...
     def get_plan(self, account_fp: str, plan_id: Optional[str] = None) -> Optional[Dict[str, Any]]: ...
@@ -677,11 +677,16 @@ class MemoryPlanStore:
         with self._lock:
             return self.meta.setdefault(META_INSTALL_TAG, secrets.token_hex(4))
 
-    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True):
+    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True,
+                     reopen_since=None):
         """Store a preview as the plan's next version: (plan_id, version, stored new). The same content as the
         current version stores nothing. adopt False on an active plan: a proposed version, current_version
-        stays (the same content as the latest proposed one stores nothing either)."""
+        stays (the same content as the latest proposed one stores nothing either). reopen_since (1.2.2, a
+        fitness plan's next block: plan_tools passes it for a fitness plan only): a finished plan whose stored
+        day (race_date: a fitness block's last day) is on or after it is a draft again, with this version as
+        its current one; any other finished plan is no open plan, as before."""
         fp = _fp(account_fp)
+        since = _date_arg(reopen_since, "reopen_since") if reopen_since is not None else None
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
         inputs, body = _json(inputs, "inputs"), _json(body, "body")
         check_day_sessions(body)
@@ -695,8 +700,12 @@ class MemoryPlanStore:
             else:
                 pid = check_plan_id(plan_id)
                 row = self.plans.get(pid)
-                if row is None or row["account_fp"] != fp or row["status"] not in OPEN_STATUSES:
+                again = row is not None and since is not None and row["status"] == "finished" \
+                    and row["race_date"] >= since
+                if row is None or row["account_fp"] != fp or not (row["status"] in OPEN_STATUSES or again):
                     raise PlanNotFound("plans: no open plan with this id for this Garmin account")
+                if again:
+                    row.update(status="draft", ended_at=None)
                 cur = self.versions.get((pid, row["current_version"]))
                 if cur is not None and cur["content_hash"] == content_hash:
                     row["updated_at"] = now   # a draft in use is not dropped by the 30-day retention
@@ -1141,8 +1150,10 @@ class PgPlanStore:
         with self.transaction() as c:
             return self._meta_setdefault(c, META_INSTALL_TAG, secrets.token_hex(4))
 
-    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True):
+    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True,
+                     reopen_since=None):
         fp = _fp(account_fp)
+        since = _date_arg(reopen_since, "reopen_since") if reopen_since is not None else None
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
         inputs, body = _json(inputs, "inputs"), _json(body, "body")
         check_day_sessions(body)
@@ -1155,11 +1166,18 @@ class PgPlanStore:
                 current = 0
             else:
                 pid = check_plan_id(plan_id)
-                rows = self._rows(c, f"SELECT current_version, status FROM {SCHEMA}.plans WHERE plan_id = %s AND "
-                                     "account_fp = %s AND status = ANY(%s) FOR UPDATE", (pid, fp, list(OPEN_STATUSES)))
+                rows = self._rows(c, f"SELECT current_version, status, race_date FROM {SCHEMA}.plans WHERE "
+                                     "plan_id = %s AND account_fp = %s AND status = ANY(%s) FOR UPDATE",
+                                  (pid, fp, list(OPEN_STATUSES) + (["finished"] if since is not None else [])))
+                if rows and str(rows[0][1]) == "finished" and not (since is not None and rows[0][2] >= since):
+                    rows = []
                 if not rows:
                     raise PlanNotFound("plans: no open plan with this id for this Garmin account")
                 current, status = int(rows[0][0]), str(rows[0][1])
+                if status == "finished":   # a fitness plan's next block (reopen_since): a draft again
+                    self._rows(c, f"UPDATE {SCHEMA}.plans SET status = 'draft', ended_at = NULL WHERE plan_id = %s",
+                               (pid,))
+                    status = "draft"
                 same = self._rows(c, f"SELECT 1 FROM {SCHEMA}.plan_versions WHERE plan_id = %s AND version = %s "
                                      "AND content_hash = %s", (pid, current, content_hash))
                 if same:   # a draft in use is not dropped by the 30-day retention

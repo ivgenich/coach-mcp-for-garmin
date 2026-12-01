@@ -474,7 +474,16 @@ arguments, on any later day, builds the next block: the week grid of the first p
 on, the deload falls in every 4th week of that grid, weeks 5 and later are build weeks), each sport starts from
 the Garmin weeks of that day, so from what you really did, and the block runs `weeks` weeks from then. The
 store keeps the plan to its new last day. An active plan is finished the day after its last day, as a race plan
-after its race; a block that is over cannot be started (`plan_activate`).
+after its race; a block that is over cannot be started (`plan_activate`). A finished fitness plan still goes
+on: for 28 days after its last day (`plan_fitness.CONTINUE_DAYS`), `plan_preview` with its `plan_id` builds the
+next block on the same week grid and stores it as the plan's next version, and the plan is a draft again
+(`stored.continued` true; the note says so), which `plan_activate(plan_id, version, action "start")` starts
+after the user agrees, as any draft; tracking, feedback and the earlier versions stay with the plan. Like any
+draft it is removed when it is not used for 30 days. After the 28 days the preview is a new plan's and is not
+stored: "The preview was not stored: this fitness plan ended more than 28 days ago (on 2028-02-20): leave
+plan_id out to start a new plan." A race plan that is finished stays so. Before the 1.2.2 review the plan's own
+warning said "preview the plan again when the block ends", and from the day after it the answer was "there is
+no open plan with this plan_id".
 
 **Invariants.** A fitness plan is checked by the coordinator's invariants, each sport's own included, unchanged:
 `<sport>.growth_cap`, `deload_depth`, `deload_lower`, `long_cap`, `long_step`, `easy_share`, `peak_ceiling` and

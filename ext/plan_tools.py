@@ -214,6 +214,12 @@ NOTE_PROPOSED = ("The plan is active and stays on version {current}: this previe
                  "{current} until the user agrees to the new one; then plan_activate(plan_id, version {version}, "
                  "action \"start\") makes it current (plan_commit with this preview's token, when in your tool list, "
                  "does too).")
+NOTE_CONTINUED = ("This fitness plan's block had ended, so the plan was finished: this preview continues it on "
+                  "the same week grid and is stored as version {version}; the plan is a draft again. "
+                  "plan_activate(plan_id, version {version}, action \"start\") starts the new block after the user "
+                  "agrees (plan_commit with this preview's token, when in your tool list, does too).")
+WHY_FITNESS_OVER = ("this fitness plan ended more than {days} days ago (on {end}): leave plan_id out to start a "
+                    "new plan")
 NOTE_CARRIED = ("It also holds the changes accepted earlier that the current version does not hold yet "
                 "(changes.carried: {ids}), so this latest proposal has every accepted change; the earlier "
                 "proposal is superseded.")
@@ -1691,7 +1697,8 @@ class PlanService:
                                                          await self._own_ids(), inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
-        prior = await asyncio.to_thread(self._prior, pid, profile) if pid is not None else None
+        prior, ended = (await asyncio.to_thread(self._prior_state, pid, profile, today)) if pid is not None \
+            else (None, None)
         if prior is not None and plan_fitness.is_fitness(prior) != (inputs.goal == plan_fitness.GOAL):
             return bad_input_text(TEXT_GOAL_CHANGED)   # 1.2.2: a stored plan keeps its goal
         # Live test A4/B11: a new version of a stored plan built from the call's inputs alone lost the edits the
@@ -1718,7 +1725,7 @@ class PlanService:
         answer["window"] = window(answer, today)
         answer.update(_sources(failed))
         # a preview of an active plan is a proposal: the plan stays on the version the user agreed to
-        saved = await asyncio.to_thread(self._save, answer, inputs, pid, profile, False)
+        saved = await asyncio.to_thread(self._save, answer, inputs, pid, profile, False, ended, today)
         answer["stored"] = saved
         if self.commit_hook is not None:
             answer["commit"] = await asyncio.to_thread(self._commit, answer, snap, saved, today, days, profile)
@@ -1727,6 +1734,8 @@ class PlanService:
         answer["note"] = NOTE + (" " + NOTE_NOT_SAVED.format(why=saved["why"]) if saved.get("why") else "")
         if saved.get("proposed"):
             answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
+        if saved.get("continued"):
+            answer["note"] += " " + NOTE_CONTINUED.format(version=saved["version"])
         return sc.compact_json(answer)
 
     def _built(self, inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any, pid: Optional[str],
@@ -1765,18 +1774,37 @@ class PlanService:
     def _prior(self, pid: str, profile: Optional[str]) -> Optional[Dict[str, Any]]:
         """The stored body of open plan `pid` of this account (None: none, or the store did not answer; the
         save then says why)."""
+        return self._prior_state(pid, profile, None)[0]
+
+    def _prior_state(self, pid: str, profile: Optional[str], today: Optional[dt.date]
+                     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        """(_prior's body, None) for an open plan. 1.2.2, a fitness plan's next block: a finished fitness plan
+        whose block ended at most plan_fitness.CONTINUE_DAYS before `today` gives (its body, "continued"), so
+        the preview goes on from it on its week grid and the save makes it a draft again; one that ended
+        earlier gives (None, the text that says so): the preview is a new plan's and is not stored. A finished
+        race plan, a cancelled plan and no plan give (None, None), as before."""
         if profile is None:
-            return None
+            return None, None
         try:
             store = self._store()
             row = store.get_plan(store.account_fp(profile), pid)
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: the stored plan could not be read (%s)", type(exc).__name__)
-            return None
-        if row is None or row.get("status") not in ps.OPEN_STATUSES or not row.get("version_row"):
-            return None
+            return None, None
+        if row is None or not row.get("version_row"):
+            return None, None
         body = row["version_row"].get("body")
-        return body if isinstance(body, dict) else None
+        if not isinstance(body, dict):
+            return None, None
+        if row.get("status") in ps.OPEN_STATUSES:
+            return body, None
+        end = row.get("race_date")
+        if row.get("status") != "finished" or today is None or not plan_fitness.is_fitness(body) \
+                or not isinstance(end, dt.date):
+            return None, None
+        if (today - end).days <= plan_fitness.CONTINUE_DAYS:
+            return body, "continued"
+        return None, WHY_FITNESS_OVER.format(days=plan_fitness.CONTINUE_DAYS, end=end.isoformat())
 
     async def _accept(self, plan_id: Any, commit_days: Any, accept_changes: Any, today: dt.date) -> str:
         """plan_preview(accept_changes=...): a new version of the stored plan with the approved changes."""
@@ -1940,12 +1968,18 @@ class PlanService:
                     n=len(kept), s="" if len(kept) == 1 else "s") if kept else "")}
 
     def _save(self, answer: Dict[str, Any], inputs: pe.PlanInputs, pid: Optional[str],
-              profile: Optional[str], adopt: bool = True) -> Dict[str, Any]:
+              profile: Optional[str], adopt: bool = True, ended: Optional[str] = None,
+              today: Optional[dt.date] = None) -> Dict[str, Any]:
         """Store the answer as the plan's next version. adopt False: on an active plan the version is a proposal
-        (stored.proposed, with the current_version the plan stays on)."""
+        (stored.proposed, with the current_version the plan stays on). ended (_prior_state): "continued" stores
+        a finished fitness plan's next block and makes the plan a draft again (stored.continued); any other
+        text is why this plan_id cannot be continued, and nothing is stored."""
         if profile is None:
             return {"plan_id": None, "version": None, "changed": False,
                     "why": "Garmin did not give the account id this time"}
+        if ended is not None and ended != "continued":
+            return {"plan_id": None, "version": None, "changed": False, "why": ended}
+        since = today - dt.timedelta(days=plan_fitness.CONTINUE_DAYS) if ended == "continued" and today else None
         crowded = ps.day_session_problems(answer)   # v4: the store refuses such a body (check_day_sessions)
         if crowded:
             return {"plan_id": None, "version": None, "changed": False,
@@ -1959,7 +1993,8 @@ class PlanService:
                 body["overrides"] = {k: v for k, v in body["overrides"].items() if k != "dropped"}
                 body["overrides"]["refused"] = []
             new_id, version, changed = store.save_preview(fp, pid, stored_day(inputs), pe.RULES_VERSION,
-                                                          inputs.echo(), body, answer["content_hash"], adopt=adopt)
+                                                          inputs.echo(), body, answer["content_hash"], adopt=adopt,
+                                                          reopen_since=since)
             row = store.get_plan(fp, new_id) if not adopt else None
         except ps.PlanNotFound:
             return {"plan_id": None, "version": None, "changed": False,
@@ -1972,6 +2007,8 @@ class PlanService:
         out = {"plan_id": new_id, "version": version, "changed": changed}
         if row is not None and int(row.get("current_version") or 0) != int(version):
             out.update(proposed=True, current_version=int(row["current_version"]))
+        if since is not None:
+            out["continued"] = True
         return out
 
     def get(self, plan_id: Any = "") -> str:
