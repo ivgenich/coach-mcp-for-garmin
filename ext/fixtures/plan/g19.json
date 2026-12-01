@@ -3,7 +3,6 @@
  "note": "Fitness plan (1.2.2): a fictional athlete already at the target (about 30 km of running and 3 h of riding a week; sport_hours run 3.4, bike 3.1): an 8-week block that holds, with its deloads.",
  "plan": {
   "acwr": {
-   "b_races": [],
    "checks": [
     {
      "date": "2027-11-29",
@@ -43,11 +42,6 @@
    "reason": null,
    "rules": {
     "acute_days": 7,
-    "b_race_minutes": {
-     "run": 120,
-     "tri_full": 750,
-     "tri_half": 330
-    },
     "check_days_ago": [
      0,
      14,

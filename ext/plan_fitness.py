@@ -49,6 +49,8 @@ FITNESS_RULES: Dict[str, Any] = {
     # the default split: each planned sport's share of the planned sports' recent hours (the mean of the last
     # km0_weeks weeks), no sport under this share (a new sport gets it); equal shares with no history at all
     "split_min_share": 0.15,
+    # a runner under this many km a week (none recorded too) starts there: two runs of the easy minimum
+    "run_start_km": 8.0,
     # quality sessions a week per sport: at most this (the default: plan_multi MULTI_RULES support_quality, 1)
     "quality_max": 1,
     # the sport a fitness plan leads with (its long session is laid out first and its quality session steps
@@ -64,6 +66,8 @@ FITNESS_RULES: Dict[str, Any] = {
 # the invariants of a race plan that have no meaning without a race (never listed for a fitness plan)
 RACE_ONLY_INVARIANTS = ("a_taper", "peak_long_timing", "last_quality", "b_windows", "b_race_days")
 RACE_ONLY_ASSUMPTIONS = ("event_duration", "race_estimate", "tri_preset")
+# plan_assess' per-sport history without the lead sport's race numbers (Garmin's race prediction, the event's time)
+RACE_ONLY_HISTORY = ("prediction", "event_minutes")
 UNIT = {"run": "km", "bike": "min", "swim": "m"}
 SPEED_FROM = {"easy": "the middle of your easy pace band", "recent": "your recent mean",
               "assumed": "assumed: no recorded speed"}
@@ -274,7 +278,8 @@ def _speeds(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
     easy: Optional[float] = None
     if "run" in inputs.plan_sports and snap.lt_speed_mps:
         try:
-            ctx = pe.context(pm.sub_inputs(inputs, "run"), pm._run_snapshot(snap, rules, []), pm._run_rules(rules))
+            ctx = pe.context(pm.sub_inputs(inputs, "run"), start_snapshot(inputs, snap, rules)[0],
+                             pm._run_rules(rules))
             easy = ctx.paces.mid("easy")
         except pe.PlanError:
             easy = None
@@ -387,8 +392,31 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
 
     check_inputs(inputs)
     fr = fitness_rules(rules, inputs, snap)
-    plan = pm.build_combined(inputs, snap, fr, born=born, history=history)
+    planned_from, new = start_snapshot(inputs, snap, rules)
+    plan = pm.build_combined(inputs, planned_from, fr, born=born, history=history)
+    plan["_check"]["multi"].snap = snap   # the recorded weeks (plan_assess' history), not the run start
+    plan["warnings"] = new + list(plan["warnings"])
     return finish(plan, inputs, snap, fr, rules, what_if_runs, born, history)
+
+
+def start_snapshot(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
+                   ) -> Tuple[pe.Snapshot, List[Dict[str, Any]]]:
+    """The snapshot the plan is built from, and the warning that says so: a runner whose recent weeks (the mean
+    of the last km0_weeks) are under run_start_km, none recorded too, starts at run_start_km a week (two runs of
+    the easy minimum), as a new rider or swimmer starts at the planner's own start (warning sport_new). Under
+    that, the run planner has no week to plan (a 3 km week holds no 4 km run), and the coordinator's own start
+    for a new runner beside a race, 15 km a week, is more than a fitness plan asks of one."""
+    n = int(rules["km0_weeks"])
+    recent = [float(x) for x in list(snap.week_m)[-n:]]
+    mean = math.fsum(recent) / len(recent) if recent else 0.0
+    start = float(FITNESS_RULES["run_start_km"]) * 1000.0
+    if "run" not in inputs.plan_sports or mean >= start:
+        return snap, []
+    said = {"id": "sport_new", "dates": [], "detail": (
+        f"under {pe.km(pe.Meters(start)):g} km of running a week recorded ({pe.km(pe.Meters(mean)):g} km): the "
+        f"runs start at {pe.km(pe.Meters(start)):g} km a week")}
+    weeks = tuple([pe.Meters(start)] * int(rules["history_weeks"]))
+    return dataclasses.replace(snap, week_m=weeks, week_runs=tuple([2] * len(weeks))), [said]
 
 
 def finish(plan: Dict[str, Any], inputs: pe.PlanInputs, snap: pe.Snapshot, fr: Mapping[str, Any],
@@ -409,6 +437,12 @@ def finish(plan: Dict[str, Any], inputs: pe.PlanInputs, snap: pe.Snapshot, fr: M
     out["assumptions"] = [a for a in out.get("assumptions") or [] if a.get("id") not in RACE_ONLY_ASSUMPTIONS] \
         + assumptions(inputs, sp)
     out["feasibility"] = feasibility(block, out["warnings"])
+    acwr = out.get("acwr")
+    if isinstance(acwr, dict):   # the load cap's answer without its B race fields
+        acwr = {k: v for k, v in acwr.items() if k != "b_races"}
+        if isinstance(acwr.get("rules"), Mapping):
+            acwr["rules"] = {k: v for k, v in acwr["rules"].items() if k != "b_race_minutes"}
+        out["acwr"] = acwr
     out["content_hash"] = pe.content_hash(pe.RULES_VERSION, {**out["inputs"], "fitness_rules": FITNESS_RULES_VERSION},
                                           out["weeks"])
     inner = out["_check"]["invariants"]
@@ -677,7 +711,8 @@ def assess(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = 
         block, feas, notes = plan["fitness"], plan["feasibility"], plan["assumptions"]
         n = int(block["weeks"])
         mp = plan["_check"]["multi"]
-        per_sport = {sport: {**pm.sport_history(mp, sport), **entry} if sport in mp.planners else entry
+        per_sport = {sport: {**{k: v for k, v in pm.sport_history(mp, sport).items() if k not in RACE_ONLY_HISTORY},
+                             **entry} if sport in mp.planners else entry
                      for sport, entry in plan["summary"]["by_sport"].items()}
         missing = list(plan["missing"])
     except pe.PlanError as exc:

@@ -542,6 +542,60 @@ class Rules(unittest.TestCase):
         self.assertIn("base_min", [c["id"] for c in plan["feasibility"]["checks"] if not c["ok"]])
         self.assertEqual(plan["fitness"]["by_sport"]["bike"]["start"], pb.RULES["start_v0_s"] / 60)
 
+    def test_a_runner_under_the_run_start_starts_there(self):
+        """Under 4 km a week the run planner has no week to plan (a 3 km week holds no 4 km run: every later week
+        collapsed), and the coordinator's own start for a new runner beside a race is 15 km a week."""
+        for km0, said in ((0, "(0 km)"), (3, "(3 km)"), (7.5, "(7.5 km)")):
+            with self.subTest(km0=km0):
+                snap = pm.sample_snapshot(TODAY, [km0] * 8, [], [])
+                plan = pe.build_plan(fit(hours=3.0), snap, what_if_runs=False)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                new = [w for w in plan["warnings"] if w["id"] == "sport_new"]
+                self.assertEqual(len(new), 1)
+                self.assertEqual(new[0]["detail"], f"under 8 km of running a week recorded {said}: the runs start "
+                                                   f"at 8 km a week")
+                self.assertEqual(plan["fitness"]["by_sport"]["run"]["start"], 8.0)
+                self.assertEqual(plan["weeks"][0]["target_km"], 8.6)
+                self.assertTrue(all(w["target_km"] > 0 for w in plan["weeks"]))
+                self.assertIn("base_min", [c["id"] for c in plan["feasibility"]["checks"]])
+                # plan_assess still shows the weeks as recorded
+                history = pe.assess(fit(hours=3.0), snap)["per_sport"]["run"]["history"]
+                self.assertEqual({h["km"] for h in history}, {float(km0)})
+        at = pe.build_plan(fit(hours=3.0), pm.sample_snapshot(TODAY, [8] * 8, [], []), what_if_runs=False)
+        self.assertFalse([w for w in at["warnings"] if w["id"] == "sport_new"])
+        swims = pe.build_plan(fit(("swim",), 2.0), pm.sample_snapshot(TODAY, [], [], [3000] * 8), what_if_runs=False)
+        self.assertFalse([w for w in swims["warnings"] if "running" in w["detail"]])
+
+    def test_the_load_ratios_stop_at_the_blocks_last_day(self):
+        """race_date is 14 days after the block: the days after the last week are no days of the plan. A new
+        rider with one ride day failed acwr_cap on them (no week owns them, so nothing could be cut or held)."""
+        snap = pm.sample_snapshot(TODAY, [25, 20, 34, 28, 26, 20, 18, 25], [], [4500] * 8)
+        i = dataclasses.replace(fit(("bike",), 2.8), bike_days=(6,), run_days=(0, 3, 5, 6), rest_days=(1, 2, 4))
+        plan = pe.build_plan(i, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        end = plan["fitness"]["end_date"]
+        self.assertLessEqual(plan["acwr"]["planned_max"]["date"], end)
+        self.assertTrue(all(h["date"] <= end for h in plan["acwr"]["held"]))
+        mp = plan["_check"]["multi"]
+        self.assertEqual(max(d for d, _r in mp.ratios()).isoformat(), end)
+        for w in plan["warnings"]:
+            self.assertTrue(all(d <= end for d in w["dates"]), w["id"])
+
+    def test_the_load_caps_answer_has_no_b_race_field(self):
+        for name in GOLDEN:
+            acwr = answer(name)["acwr"]
+            self.assertNotIn("b_races", acwr)
+            self.assertNotIn("b_race_minutes", acwr["rules"])
+            self.assertEqual(acwr["rules"]["max"], 1.3)
+            self.assertTrue(acwr["enforced"])
+
+    def test_assess_leaves_out_the_lead_sports_race_numbers(self):
+        out = pe.assess(fit(("run", "bike"), 6.0), self.SNAP)
+        self.assertNotIn("prediction", out["per_sport"]["run"])
+        rides = pe.assess(fit(("bike",), 4.0), self.SNAP)
+        self.assertNotIn("event_minutes", rides["per_sport"]["bike"])
+        self.assertIn("ftp_w", rides["per_sport"]["bike"])
+
     def test_a_swim_target_over_the_weekly_swim_limit_is_said(self):
         snap = pm.sample_snapshot(TODAY, [], [], [4000] * 8, swim_pace_s=100.0)
         plan = plan_for(fit(("swim",), 3.0), snap)

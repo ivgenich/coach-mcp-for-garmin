@@ -3416,7 +3416,11 @@ class MultiPlan:
         loads = self.day_loads()
         out = []
         d = self.snap.today + dt.timedelta(days=1)
-        while d < self.inputs.race_date:
+        end = self.inputs.race_date
+        if self.inputs.goal != "race":   # 1.2.2: a fitness plan's days end with its block, not at its horizon
+            import plan_fitness
+            end = plan_fitness.block_end(self.inputs) + dt.timedelta(days=1)
+        while d < end:
             r = pe.acwr_on(d, loads, self.rules)
             if r is not None:
                 out.append((d, r))
