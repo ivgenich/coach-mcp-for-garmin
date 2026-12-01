@@ -559,9 +559,10 @@ class TokenManager:
 
 
 # --- garminconnect's validators (the same bad-input texts in both modes) -------------------------------------
+# The three copies below have the texts of garminconnect 0.3.2 and of 0.3.21 (they did not change between them).
 
 def _date_format(date_str, param_name="date"):
-    """garminconnect 0.3.2's _validate_date_format (used when garminconnect is not installed)."""
+    """garminconnect's _validate_date_format (used when garminconnect is not installed)."""
     if not isinstance(date_str, str):
         raise ValueError(f"{param_name} must be a string")
     date_str = date_str.strip()
@@ -575,7 +576,7 @@ def _date_format(date_str, param_name="date"):
 
 
 def _non_negative_integer(value, param_name="value"):
-    """garminconnect 0.3.2's _validate_non_negative_integer."""
+    """garminconnect's _validate_non_negative_integer."""
     if not isinstance(value, int) or isinstance(value, bool):
         raise ValueError(f"{param_name} must be an integer")
     if value < 0:
@@ -584,7 +585,7 @@ def _non_negative_integer(value, param_name="value"):
 
 
 def _positive_integer(value, param_name="value"):
-    """garminconnect 0.3.2's _validate_positive_integer."""
+    """garminconnect's _validate_positive_integer."""
     if not isinstance(value, int) or isinstance(value, bool):
         raise ValueError(f"{param_name} must be an integer")
     if value <= 0:
@@ -616,7 +617,9 @@ def _date(value, name):
 
 
 def _activity_id(value):
-    """str(_validate_positive_integer(int(x), "activity_id")), as garminconnect's get_activity builds it."""
+    """str(_validate_positive_integer(int(x), "activity_id")), as garminconnect 0.3.2's get_activity builds it.
+    0.3.18 and later use their _coerce_positive_id instead, which words a non-number differently ("activity_id
+    must be an integer, got: ..."); both texts are the same bad-input answer (tool_errors.NUMBER_DETAIL)."""
     return str(_validators()[1](int(value), "activity_id"))
 
 
@@ -660,7 +663,8 @@ _SEARCH_PARAMS = frozenset({"start", "limit", "startDate", "endDate", "activityT
 class KeyModeGarmin:
     """Stands in for garminconnect's Garmin client in key mode.
 
-    Exactly the names of _IMPLEMENTED (each mirrors garminconnect 0.3.2's signature and input checks) and the two
+    Exactly the names of _IMPLEMENTED (each mirrors the signature and input checks garminconnect 0.3.2 has; the
+    positional arguments are the same in 0.3.21, which only added optional ones) and the two
     path attributes; any other name raises NotInKeyMode. A path segment or query value is built only from a
     validator's return value, never from the raw argument. `tokens` is a TokenManager; `http` has
     get(token, path, params) -> decoded JSON or None, and download(token, activity_id) -> bytes (_LibraryHttp

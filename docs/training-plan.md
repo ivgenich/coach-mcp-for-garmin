@@ -2136,7 +2136,8 @@ Swim workouts, verified by spike S1 (2026-11-27, raw `POST workout-service/worko
 back, scheduled and removed; `ext/fixtures/dto/swim_pool_workout_s1.json` and `swim_calendar_item_s1.json` are
 synthetic copies of its shape):
 
-- `sportType` is `{4, "swimming"}` (garminconnect 0.3.2's 3 is wrong), on the workout and its segment.
+- `sportType` is `{4, "swimming"}` (garminconnect 0.3.2's 3 was wrong; 0.3.6 and later say 4 too), on the
+  workout and its segment.
 - `poolLength` 25.0 and `poolLengthUnit` `{unitId 1, "meter", factor 100.0}` are kept at the workout level;
   the segment's `poolLength` read back null, so `plan_dto` sends both and relies on the workout's. A 25 yd pool
   is `poolLengthUnit` `{3, "yard", 91.44}` and its distance steps are still metres (above): a yard plan's steps
@@ -2161,8 +2162,9 @@ Connect, then removed):
   which is why the helper reads the calendar first.
 - Unschedule: `DELETE workout-service/schedule/<entry id>` answers 204 and the entry leaves the calendar;
   delete: `DELETE workout-service/workout/<id>` answers 204. Afterwards a GET or a second DELETE fails
-  with garminconnect's `GarminConnectConnectionError("API Error 404 - ...")` and no response attached;
-  `plan_writes.classify` reads the status from that text (404 = gone).
+  with garminconnect's `GarminConnectConnectionError("API Error 404 - ...")` (0.3.2: no response attached;
+  0.3.7 and later: its subclass `GarminConnectNotFoundError`, with the response); `plan_writes.classify`
+  reads the status from that text (404 = gone) on every version.
 - The GraphQL calendar read (`workoutScheduleSummariesScalar`) carries each entry's `workoutId` and its entry id
   as `scheduledWorkoutId` (the number `workoutScheduleId` names in the schedule answer).
 - Each request took about 0.3 s; nine writes about 1.2 s apart met no rate limit.

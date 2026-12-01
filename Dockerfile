@@ -17,7 +17,8 @@ FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f59
 # Pinned to the main commit of 2026-10-15; the tarball needs no git in the image.
 # Upstream caps mcp<2, but only mcp 2.x serves protocol 2026-07-28, so
 # garmin-mcp goes in with --no-deps and its dependencies (the list below is
-# upstream's pyproject at this commit) go in beside mcp==2.3.0, every package
+# upstream's pyproject at this commit, except mcp and garminconnect:
+# constraints.txt says why each differs) go in beside mcp==2.3.0, every package
 # pinned by constraints.txt and installed by hash from
 # config/requirements-core.txt. The last step re-reads that list against
 # constraints.txt with no package index: it installs nothing, and fails the
@@ -36,7 +37,8 @@ FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f59
 # is empty when X has any other character). scripts/ci-checks.py requires that
 # guard. Bump GARMIN_MCP_REF, GARMIN_MCP_SHA256 (`curl -sSL <the archive URL> |
 # shasum -a 256`), the list, constraints.txt, config/requirements-core.txt and
-# (when upstream's build-system changes) config/requirements-build.txt together.
+# (when upstream's build-system changes) config/requirements-build.txt together;
+# scripts/lock.sh rewrites the hashed files from the list and constraints.txt.
 ARG GARMIN_MCP_REF=202913fde53c9d15890d661fc9748dc6d0d5af52
 ARG GARMIN_MCP_SHA256=4e4f2e8167325d60ba4e54957d21d7d4bfa369eeb762838777246976f713e4a5
 
@@ -62,7 +64,7 @@ RUN if [ "${#GARMIN_MCP_SHA256}" -ne 64 ] || [ -z "${GARMIN_MCP_SHA256##*[!0-9a-
     && export PIP_NO_INDEX=1 \
     && pip install -c /tmp/constraints.txt \
         "python-dotenv==1.2.2" \
-        "garminconnect==0.3.2" \
+        "garminconnect==0.3.21" \
         "requests==2.33.0" \
         "fitparse>=1.2.0" \
         "mcp==2.3.0"
@@ -122,7 +124,11 @@ ENV GARMIN_MCP_TRANSPORT=streamable-http \
 # sys.path for good. The checks then fail the build, not the running server, if
 # the adapter does not fit the installed mcp, garmin-mcp-auth cannot start, an
 # upstream bump breaks a hook patch() or gate() wraps or a helper the status
-# modules import (their selfchecks), config/enabled-tools.txt names a tool
+# modules import (their selfchecks), a garminconnect bump moves a hook ext/
+# puts on the library (the request path guard in patch() and
+# worker_garmin.selfcheck(); the token refresh lock, the token file write and
+# the retry switch of garmin_guard: after patch() a new Garmin client must
+# send each call once, retry_attempts 0), config/enabled-tools.txt names a tool
 # that is not read-only (allowed_tools), the built-in sign-in no longer fits
 # the installed mcp (owner_auth.selfcheck() builds a throwaway sign-in on a
 # temporary database and checks that every sign-in path is served), Garmin's
@@ -146,6 +152,7 @@ RUN printf '%s\n' "import sys; sys.path.insert(0, '/opt/garmin-ext'); import mcp
         > "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/garmin_mcp2_compat.pth" \
     && garmin-mcp-auth --help >/dev/null \
     && python -c "import sys, zoneinfo; sys.path.insert(0, '/opt/garmin-ext'); import launch, owner_auth, key_mode, version, worker_garmin; launch.patch(); launch.gate(launch.allowed_tools({})); owner_auth.selfcheck(); key_mode.selfcheck(); worker_garmin.selfcheck(); zoneinfo.ZoneInfo('Europe/London'); print('coach-mcp-for-garmin', version.VERSION)" \
+    && python -c "import sys, threading; sys.path.insert(0, '/opt/garmin-ext'); import garminconnect, garmin_guard, launch; launch.patch(); garminconnect.Garmin().retry_attempts == 0 or sys.exit('garminconnect: its own retries are still on'); (garmin_guard.install_refresh_lock(threading.Lock()) and garmin_guard.install_atomic_token_dump()) or sys.exit('garminconnect: a token hook no longer fits')" \
     && python -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import telemetry, feature_config, garmin_guard; from opentelemetry.sdk.trace import TracerProvider; from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter" \
     && if [ "$HISTORY" = 1 ]; then python -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import psycopg, langchain_postgres, history_store, history_tools, garmin_guard_pg, jobqueue, worker, enqueue, plan_store, plan_tools, plan_writes, plan_review, plan_review_tools, plan_activate; plan_tools.selfcheck()"; fi \
     && python -m compileall -q /opt/garmin-ext

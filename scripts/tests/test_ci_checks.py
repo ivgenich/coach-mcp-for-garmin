@@ -177,6 +177,55 @@ class TestPins(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("cov==1.1 is installed but not pinned by constraints.txt", out)
 
+    def pip_check(self, lines):
+        """cmd_verify_env on a fitting freeze and these `pip check` lines, with the real EXPECTED_CONFLICTS."""
+        test = self.write("test.txt", f"cov==1.0 {HASH}\n")
+        ref = "r" * 40
+        freeze = [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"]
+        out = io.StringIO()
+        with mock.patch.object(self.cc, "TEST_REQUIREMENTS", test), \
+                mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}), \
+                mock.patch.object(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""), \
+                mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
+                mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else lines), \
+                redirect_stdout(out):
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check=None))
+        return code, out.getvalue()
+
+    MCP_CONFLICT = "garmin-mcp 0.1.0 has requirement mcp<2,>=1.28.1, but you have mcp 2.3.0."
+    GARMINCONNECT_CONFLICT = "garmin-mcp 0.1.0 has requirement garminconnect==0.3.2, but you have garminconnect {}."
+
+    def test_the_two_deliberate_conflicts_pass(self):
+        """Upstream caps mcp<2 and requires garminconnect==0.3.2; the image runs mcp 2.x and a later
+        garminconnect on purpose (constraints.txt says why)."""
+        for version in ("0.3.21", "0.3.5", "0.3.9", "0.3.10", "0.3.100"):
+            with self.subTest(version=version):
+                code, out = self.pip_check([self.MCP_CONFLICT, self.GARMINCONNECT_CONFLICT.format(version)])
+                self.assertEqual(code, 0, out)
+                self.assertIn("2 pip check lines", out)
+                self.assertNotIn("NOTE", out)
+
+    def test_any_other_conflict_fails(self):
+        cases = (
+            self.GARMINCONNECT_CONFLICT.format("0.3.4"),     # still open to PYSEC-2026-3467 (fixed in 0.3.5)
+            self.GARMINCONNECT_CONFLICT.format("0.4.0"),     # a new minor line is a decision of its own
+            self.GARMINCONNECT_CONFLICT.format("0.3.21") + " extra",
+            "garmin-mcp 0.1.0 has requirement garminconnect==0.3.3, but you have garminconnect 0.3.21.",
+            "other 1.0 has requirement garminconnect==0.3.2, but you have garminconnect 0.3.21.",
+            "garmin-mcp 0.1.0 has requirement requests==2.33.0, but you have requests 2.34.0.",
+        )
+        for line in cases:
+            with self.subTest(line=line):
+                code, out = self.pip_check([self.MCP_CONFLICT, line])
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"pip check: unexpected: {line}", out)
+
+    def test_a_conflict_that_is_gone_is_a_note(self):
+        code, out = self.pip_check([self.MCP_CONFLICT])    # upstream moved to a newer garminconnect
+        self.assertEqual(code, 0, out)
+        self.assertIn("NOTE: the deliberate conflict", out)
+        self.assertIn("garminconnect", out)
+
 
 class Licenses(unittest.TestCase):
     def setUp(self):
@@ -253,6 +302,39 @@ class Audit(unittest.TestCase):
         self.assertEqual([[os.path.relpath(f, ROOT) for f in run] for run in files],
                          [["constraints.txt"], ["config/requirements-telemetry.txt"],
                           ["config/requirements-history.txt"], ["config/requirements-test.txt"]])
+
+    def test_no_advisory_is_skipped(self):
+        """PYSEC-2026-3467 (garminconnect 0.3.4 and older) was skipped until 1.2.1; the pin of 1.2.2 closes it,
+        so the audit has no exception left and that advisory would fail it like any other."""
+        cc = load()
+        self.assertEqual(tuple(cc.AUDIT_IGNORES), ())
+        vuln = {"id": "PYSEC-2026-3467", "aliases": ["CVE-2026-54447", "GHSA-wjhr-76vg-2hvc"], "fix_versions": ["0.3.5"]}
+        out = io.StringIO()
+        with mock.patch.object(cc.subprocess, "run", self.stub([], codes={0: 1}, vulns={0: [vuln]})), \
+                redirect_stdout(out):
+            code = cc.cmd_audit(None)
+        self.assertEqual(code, 1)
+        self.assertIn("known vulnerability: x0 1: PYSEC-2026-3467", out.getvalue())
+
+    def test_a_reviewed_exception_is_used_dated_and_removed_when_stale(self):
+        cc = load()
+        vuln = {"id": "PYSEC-0000-1", "aliases": ["CVE-0000-1"], "fix_versions": []}
+
+        def audit(ignores, vulns):
+            out = io.StringIO()
+            with mock.patch.object(cc.subprocess, "run", self.stub([], vulns=vulns)), \
+                    mock.patch.object(cc, "AUDIT_IGNORES", ignores), redirect_stdout(out):
+                return cc.cmd_audit(None), out.getvalue()
+
+        code, out = audit((("CVE-0000-1", "2999-01-01", "reviewed"),), {0: [vuln]})
+        self.assertEqual(code, 0, out)
+        self.assertIn("reviewed exception CVE-0000-1", out)
+        code, out = audit((("CVE-0000-1", "2000-01-01", "reviewed"),), {0: [vuln]})
+        self.assertEqual(code, 1, out)
+        self.assertIn("passed its review date 2000-01-01", out)
+        code, out = audit((("CVE-0000-1", "2999-01-01", "reviewed"),), {})
+        self.assertEqual(code, 1, out)
+        self.assertIn("matches no finding any more: remove it from AUDIT_IGNORES", out)
 
     def test_any_failed_run_or_finding_fails_the_step(self):
         cc = load()

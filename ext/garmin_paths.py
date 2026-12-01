@@ -13,7 +13,8 @@ path. call_tool() runs these checks first, before the call guard and before Garm
 bad-input answer. The path guard (check_garmin_path) stays the backstop for every other path. One row per
 tool: {argument: (check, bad-input detail)}; a missing argument is left to the SDK's own validation.
 
-Path guard: garminconnect's Client._run_request builds f"{connectapi}/{path.lstrip('/')}" and requests
+Path guard: garminconnect's Client._run_request builds f"{connectapi}/{path.lstrip('/')}" (0.3.19 and later
+in Client._resolve_url, which it calls) and requests
 (urllib3) then removes dot segments, so a caller value that reaches a path
 ("x-/../../../userprofile-service/...", from upstream's get_workout_by_id) reads ANOTHER Garmin API with the
 owner's token. Every Garmin API call of garminconnect (connectapi, download, request, post, put, delete, and
@@ -24,7 +25,14 @@ key_mode.KeyModeClient.connectapi (_PATH_BAD): no control characters or whitespa
 garminconnect puts the owner's display name in some paths (usersummary/daily/<name>, prs/<name>), and a name
 such as "My Name" or "Ívar" must keep working; requests percent-encodes them, and neither can change the
 path's structure. Any other non-ASCII character (a full-width dot or slash, a lookalike) is refused. Query
-parameters passed as params= are not part of the path and stay untouched.
+parameters passed as params= are not part of the path and stay untouched; a "?" in the path itself is refused
+(garminconnect 0.3.10 and later pass every query as params= and refuse one in a path themselves).
+
+Percent-escapes: garminconnect 0.3.10 and later percent-encode the display name before it enters a path
+("My%20Name", "%C3%8Dvar"), so an escape is read as the character it stands for: the rules above run on the
+decoded path. An escape that stands for a refused character is therefore refused like the character ("%2e%2e",
+"%23", "%5c", "%0a", "%25"); "%2f" is refused too, because an escaped slash can only be an attempt to hide one;
+and an escape that is not valid UTF-8, or a "%" that starts no escape, refuses the path.
 
 Method allowlist (check_garmin_request, in the same hook and in launch's tracing hook): GET, the GraphQL read
 query, and nothing else unless allow_plan_writes() admitted the plan's workout writes (PLAN_WRITES=on).
@@ -37,6 +45,7 @@ import inspect
 import json
 import re
 import unicodedata
+import urllib.parse
 from typing import Iterable
 
 import tool_errors
@@ -304,13 +313,8 @@ def refused_argument(name, arguments):
 
 
 # --- Garmin request path guard ----------------------------------------------------------------------------------
-_PATH_REFUSED_PARTS = ("..", "%", "#", "\\", "//")
-# garminconnect itself writes a few query strings into its paths (get_lactate_threshold, the daily events,
-# the gear calls: garminconnect/__init__.py at 0.3.2). Only these names, with plain values, may follow a "?";
-# a caller's "?" anywhere else (a date "20261101?x") is refused like any other bad path.
-_PATH_QUERY_NAMES = frozenset({"sport", "aggregation", "aggregationStrategy", "calendarDate", "userProfilePk",
-                               "start", "limit"})
-_PATH_QUERY_VALUE_RE = re.compile(r"[A-Za-z0-9_.:-]{1,64}", re.ASCII)
+_PATH_REFUSED_PARTS = ("..", "%", "#", "\\", "//", "?")
+_ESCAPED_SLASH_RE = re.compile(r"%2f", re.IGNORECASE)
 PATH_REFUSED_TEXT = "Invalid input: a Garmin request path was refused (it is not a plain API path)"
 
 
@@ -338,9 +342,25 @@ def _without_dot_segments(route):
     return "/".join(out)
 
 
+def _unescaped(path):
+    """`path` with its percent-escapes decoded once, or None when it has an escaped slash or an escape that is
+    not UTF-8. A "%" that starts no escape, and "%25", stay a "%" in the result (which the rules refuse)."""
+    if "%" not in path:
+        return path
+    if _ESCAPED_SLASH_RE.search(path):
+        return None
+    try:
+        return urllib.parse.unquote(path, errors="strict")
+    except (UnicodeDecodeError, ValueError):
+        return None
+
+
 def garmin_path_ok(path):
     """True when `path` is a plain Garmin API path the guard lets through (see the rules above)."""
     if not isinstance(path, str) or not path or not path.isprintable():
+        return False
+    path = _unescaped(path)
+    if not path or not path.isprintable():
         return False
     # Non-ASCII: letters and combining accents only ("E" + U+0301 is how some systems write "É").
     if any((ch.isspace() and ch != " ") or (not ch.isascii() and not (ch.isalpha() or unicodedata.combining(ch)))
@@ -348,13 +368,7 @@ def garmin_path_ok(path):
         return False
     if any(bad in path for bad in _PATH_REFUSED_PARTS):
         return False
-    route, has_query, query = path.partition("?")
-    if has_query:
-        for pair in query.split("&"):
-            name, has_value, value = pair.partition("=")
-            if name not in _PATH_QUERY_NAMES or not has_value or not _PATH_QUERY_VALUE_RE.fullmatch(value):
-                return False
-    return _without_dot_segments(route) == route
+    return _without_dot_segments(path) == path
 
 
 def check_garmin_path(path):
@@ -478,42 +492,66 @@ def path_guard_installed(fn):
 
 PATH_HOOK_ERROR = ("launch: garminconnect no longer sends every API call through Client._run_request(method, "
                    "path, ...) building the URL from the path; the Garmin path guard needs a new hook")
+_CLIENT_CALLERS = ("connectapi", "download", "request", "post", "put", "delete")
+_URL_FROM_PATH = "{path.lstrip('/')}"
+
+
+def client_attr(cls, name):
+    """The function `cls` uses for `name`, as its class body holds it: the first class along cls.__mro__ that
+    defines it (garminconnect 0.3.2 defines the request methods on Client itself, 0.3.19 and later on mixins
+    Client is built from). KeyError when no class does."""
+    for klass in cls.__mro__:
+        if name in vars(klass):
+            return vars(klass)[name]
+    raise KeyError(name)
+
+
+def _library_source(cls, name):
+    """(function, source) of `cls`'s `name` under every wrapper: this repo's own (the path guard, tracing) and
+    garminconnect's error decorator all set __wrapped__."""
+    function = inspect.unwrap(client_attr(cls, name))
+    return function, inspect.getsource(function)
 
 
 def check_path_guard_hook():
     """RuntimeError unless the installed garminconnect still builds every API URL in
-    Client._run_request(self, method, path, ...) from `path`, and its API methods (Client.connectapi,
-    download, request, post, put, delete; Garmin.connectapi and download through them) still call it. A
-    garminconnect bump that moved this would leave the guard installed on a method nothing calls; launch's
+    Client._run_request(self, method, path, ...) from `path` (itself, or in Client._resolve_url(path), which it
+    then calls: 0.3.19 and later), and its API methods (Client.connectapi, download, request, post, put,
+    delete, directly or through Client._api_call; Garmin.connectapi and download through them) still call it.
+    A garminconnect bump that moved this would leave the guard installed on a method nothing calls; launch's
     patch() and worker_garmin.selfcheck() run this at build time (Dockerfile), so the build fails instead."""
     try:
         import garminconnect
         from garminconnect import client as gc_client
 
         cls = gc_client.Client
-        hook = cls.__dict__["_run_request"]
-        while getattr(hook, "__wrapped__", None) is not None:  # this repo's own wrappers
-            hook = hook.__wrapped__
+        hook, source = _library_source(cls, "_run_request")
         params = list(inspect.signature(hook).parameters)[:3]
-        source = inspect.getsource(hook)
-        callers = [inspect.getsource(cls.__dict__[name])
-                   for name in ("connectapi", "download", "request", "post", "put", "delete")]
-        wrappers = {name: inspect.getsource(garminconnect.Garmin.__dict__[name]) for name in ("connectapi", "download")}
+        builds_url = _URL_FROM_PATH in source
+        if not builds_url and "self._resolve_url(path)" in source:
+            builds_url = _URL_FROM_PATH in _library_source(cls, "_resolve_url")[1]
+        callers = [_library_source(cls, name)[1] for name in _CLIENT_CALLERS]
+        if any("self._api_call(" in text for text in callers):
+            through = "self._run_request(" in _library_source(cls, "_api_call")[1]
+        else:
+            through = False
+        wrappers = {name: _library_source(garminconnect.Garmin, name)[1] for name in ("connectapi", "download")}
     except (ImportError, KeyError, AttributeError, OSError, TypeError, ValueError) as exc:
         raise RuntimeError(PATH_HOOK_ERROR) from exc
-    if (params != ["self", "method", "path"] or "{path.lstrip('/')}" not in source
-            or not all("self._run_request(" in text for text in callers)
+    if (params != ["self", "method", "path"] or not builds_url
+            or not all("self._run_request(" in text or (through and "self._api_call(" in text) for text in callers)
             or not all(f"self.client.{name}(" in text for name, text in wrappers.items())):
         raise RuntimeError(PATH_HOOK_ERROR)
 
 
 def install_path_guard() -> None:
     """Wrap garminconnect's Client._run_request with the path guard (idempotent, also under the tracing
-    wrapper). Raises RuntimeError when the hook moved (check_path_guard_hook())."""
+    wrapper). The wrapper is set on Client itself, which shadows a mixin's method for every Client and leaves
+    the mixin class alone. Raises RuntimeError when the hook moved (check_path_guard_hook())."""
     check_path_guard_hook()
     from garminconnect import client as gc_client
 
     cls = gc_client.Client
-    current = cls.__dict__["_run_request"]
+    current = client_attr(cls, "_run_request")
     if not path_guard_installed(current):
         cls._run_request = path_guarded_run_request(current)

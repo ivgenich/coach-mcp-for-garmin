@@ -151,14 +151,16 @@ BOOTSTRAP = {"pip", "setuptools", "wheel"}
 EXPECTED_CONFLICTS = (
     # Upstream caps mcp<2; the image runs mcp 2.x through ext/mcp2_compat.py.
     re.compile(r"^garmin-mcp \S+ has requirement mcp(?=\S*<2)\S*, but you have mcp 2\.\d+\.\d+\.$"),
+    # Upstream requires garminconnect==0.3.2 exactly; the image runs a later 0.3.x (0.3.5 or later, so
+    # PYSEC-2026-3467 is closed), pinned apart from upstream since 1.2.2.
+    re.compile(r"^garmin-mcp \S+ has requirement garminconnect==0\.3\.2, "
+               r"but you have garminconnect 0\.3\.(?:[5-9]|[1-9]\d+)\.$"),
 )
 # Advisories pip-audit may skip: (id, review-by date, reason). After the date
-# the audit fails until someone reviews the entry and moves the date.
-AUDIT_IGNORES = (
-    ("PYSEC-2026-3467", "2027-02-15",
-     "garminconnect<=0.3.4 writes its token file with mode 0644 (GHSA-wjhr-76vg-2hvc). Upstream "
-     "pins garminconnect==0.3.2; the image keeps the tokens in a 0700 directory in a one-user container."),
-)
+# the audit fails until someone reviews the entry and moves the date. None now: PYSEC-2026-3467
+# (garminconnect<=0.3.4 wrote its token file with mode 0644) was skipped until 1.2.1 and is closed by the
+# garminconnect pin of 1.2.2.
+AUDIT_IGNORES: tuple[tuple[str, str, str], ...] = ()
 # Hash-pinned files of the optional features, installed after constraints.txt's packages: (path, whether
 # constraints.txt must pin every package of it). The telemetry pins go in every image, so the full test
 # leg's verify-env needs them in constraints.txt; the history pins only in HISTORY=1 images.

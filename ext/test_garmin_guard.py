@@ -521,11 +521,84 @@ class AtomicTokenDump(unittest.TestCase):
         self.Client("old").dump(self.dir)
         target = os.path.join(self.dir, "garmin_tokens.json")
         with mock.patch.object(gg.os, "fsync", side_effect=OSError("disk full")):
-            with self.assertRaises(OSError):
+            with self.assertLogs("garmin_ext.guard", "WARNING") as logs, self.assertRaises(OSError):
                 self.Client("new").dump(self.dir)
+        # garminconnect swallows the error after a refresh: this line is the only trace of a token never saved.
+        self.assertEqual([r.getMessage() for r in logs.records],
+                         ["call guard: the Garmin token file was not written (OSError)"])
         with open(target, encoding="utf-8") as handle:
             self.assertEqual(json.load(handle), {"di_token": "old"})
         self.assertEqual(os.listdir(self.dir), ["garmin_tokens.json"])
+
+    def test_the_folder_is_owner_only_whatever_it_was(self):
+        """As garminconnect 0.3.5 and later do by themselves (the wrapper must not undo it)."""
+        gg.install_atomic_token_dump()
+        folder = os.path.join(self.dir, "tokens")
+        os.mkdir(folder, 0o755)
+        os.chmod(folder, 0o755)
+        self.Client().dump(folder)
+        self.assertEqual(stat.S_IMODE(os.stat(folder).st_mode), 0o700)
+        new = os.path.join(self.dir, "a", "b")
+        old_mask = os.umask(0)
+        try:
+            self.Client().dump(new)
+        finally:
+            os.umask(old_mask)
+        self.assertEqual(stat.S_IMODE(os.stat(new).st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(new, "garmin_tokens.json")).st_mode), 0o600)
+
+    def test_the_librarys_token_path_check_and_lock_are_kept(self):
+        """garminconnect 0.3.10 and later: client.token_file_path() refuses a symlinked token path, and dump()
+        serialises the tokens while it holds Client._token_lock. The wrapper replaces dump() and keeps both."""
+        import pathlib
+
+        test = self
+        seen = []
+
+        def token_file_path(path):
+            seen.append(path)
+            if os.path.islink(path):
+                raise ValueError("Token path must not be a symlink: <hidden>")
+            return pathlib.Path(path) / "garmin_tokens.json"
+
+        class LockedClient(self.Client):
+            def __init__(self, token="t1"):
+                super().__init__(token)
+                self._token_lock = threading.RLock()
+
+            def dumps(self):
+                test.assertTrue(self._token_lock._is_owned())
+                return super().dumps()
+
+        sys.modules["garminconnect.client"].token_file_path = token_file_path
+        sys.modules["garminconnect.client"].Client = LockedClient
+        self.assertTrue(gg.install_atomic_token_dump())
+        real = os.path.join(self.dir, "real")
+        os.mkdir(real)
+        client = LockedClient("locked")
+        client.dump(real)
+        with client._token_lock:        # the library's refresh calls dump() while it holds the lock
+            client.dump(real)
+        self.assertFalse(client._token_lock._is_owned())
+        self.assertEqual(seen, [real, real])
+        link = os.path.join(self.dir, "link")
+        os.symlink(real, link)
+        os.unlink(os.path.join(real, "garmin_tokens.json"))
+        with self.assertLogs("garmin_ext.guard", "WARNING") as logs, self.assertRaises(ValueError):
+            client.dump(link)
+        self.assertEqual(os.listdir(real), [])      # nothing written through the link
+        self.assertEqual([r.getMessage() for r in logs.records],
+                         ["call guard: the Garmin token file was not written (ValueError)"])
+
+    def test_a_library_without_the_check_or_the_lock_still_works(self):
+        """garminconnect 0.3.2: no token_file_path and no _token_lock."""
+        self.assertFalse(hasattr(sys.modules["garminconnect.client"], "token_file_path"))
+        gg.install_atomic_token_dump()
+        client = self.Client("plain")
+        self.assertFalse(hasattr(client, "_token_lock"))
+        client.dump(self.dir)
+        with open(os.path.join(self.dir, "garmin_tokens.json"), encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle), {"di_token": "plain"})
 
     def test_without_garminconnect_or_dumps(self):
         del self.Client.dumps
@@ -533,6 +606,58 @@ class AtomicTokenDump(unittest.TestCase):
         sys.modules["garminconnect"] = None
         sys.modules["garminconnect.client"] = None
         self.assertFalse(gg.install_atomic_token_dump())
+
+
+class NoRetries(unittest.TestCase):
+    """install_no_retries() on a stand-in garminconnect.Garmin (the real one: test_garmin_library.py)."""
+
+    def setUp(self):
+        saved = sys.modules.get("garminconnect")
+        self.addCleanup(lambda: sys.modules.pop("garminconnect", None) if saved is None
+                        else sys.modules.__setitem__("garminconnect", saved))
+
+        class Garmin:
+            def __init__(self, email=None, password=None, is_cn=False, retry_attempts=3):
+                """Create a new class instance."""
+                self.email, self.is_cn, self.retry_attempts = email, is_cn, retry_attempts
+
+        package = types.ModuleType("garminconnect")
+        package.Garmin = Garmin
+        sys.modules["garminconnect"] = package
+        self.Garmin = Garmin
+
+    def test_every_garmin_built_afterwards_has_no_retries(self):
+        import inspect
+
+        before = self.Garmin()
+        self.assertEqual(before.retry_attempts, 3)      # the library's default
+        self.assertTrue(gg.install_no_retries())
+        wrapped = self.Garmin.__init__
+        self.assertTrue(gg.install_no_retries())        # twice: one wrapper
+        self.assertIs(self.Garmin.__init__, wrapped)
+        self.assertEqual(self.Garmin().retry_attempts, 0)
+        self.assertEqual(self.Garmin("a@example.com", retry_attempts=5).retry_attempts, 0)   # whatever is asked
+        self.assertEqual(self.Garmin(is_cn=True).is_cn, True)                                # arguments pass
+        self.assertEqual(before.retry_attempts, 3)      # a client built before is not touched
+        # The constructor keeps its name, text and signature for whoever inspects it.
+        self.assertEqual(wrapped.__doc__, "Create a new class instance.")
+        self.assertIn("retry_attempts", inspect.signature(self.Garmin).parameters)
+
+    def test_a_library_whose_constructor_has_no_such_argument(self):
+        """garminconnect 0.3.2: nothing reads the attribute; setting it changes nothing."""
+        class Old:
+            def __init__(self, email=None):
+                self.email = email
+
+        sys.modules["garminconnect"].Garmin = Old
+        self.assertTrue(gg.install_no_retries())
+        self.assertEqual((Old("x").email, Old().retry_attempts), ("x", 0))
+
+    def test_without_garminconnect(self):
+        sys.modules["garminconnect"] = None  # import fails
+        self.assertFalse(gg.install_no_retries())
+        sys.modules["garminconnect"] = types.ModuleType("garminconnect")    # no Garmin class
+        self.assertFalse(gg.install_no_retries())
 
 
 if __name__ == "__main__":

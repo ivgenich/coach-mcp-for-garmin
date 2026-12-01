@@ -7,18 +7,36 @@
 # 2026-07-28, which only mcp 2.x serves (1.28.1 answers 400 "Unsupported
 # protocol version"). Upstream (garmin_mcp 202913fd, issue #344) is not ported
 # to 2.x; ext/mcp2_compat.py adapts mcp 2.x's MCPServer to the FastMCP API
-# upstream calls, so the cap is bypassed on purpose. `pip check` therefore
-# reports exactly one conflict, "garmin-mcp 0.1.0 has requirement mcp<2".
+# upstream calls, so the cap is bypassed on purpose.
+#
+# Why garminconnect 0.3.21 although upstream's pyproject says
+# garminconnect==0.3.2 (checked 1 Dec 2026: the pinned commit and upstream's
+# main both still say so): 0.3.2 is open to PYSEC-2026-3467 (the token file
+# readable by other users, fixed in 0.3.5), and later releases fix the login
+# (0.3.20: the mobile login; 0.3.21: a network error at login no longer
+# throws away working tokens). Upstream's code calls nothing 0.3.21 lacks, and
+# ext/'s hooks on the library are checked at build time (the Dockerfile's
+# self-checks). It needs curl_cffi>=0.15.0, requests>=2.33.0 and
+# ua-generator>=1.0, which the pins below already meet, so no other pin moved.
+# ext/ needs 0.3.10 or later from here on: the request path guard refuses a
+# query in a path, which older releases wrote into their own paths.
+# It moves by hand only, with the live login test (docs/maintenance.md,
+# "garminconnect update"); Dependabot never proposes it.
+#
+# `pip check` therefore reports exactly two conflicts, "garmin-mcp 0.1.0 has
+# requirement mcp<2" and "garmin-mcp 0.1.0 has requirement
+# garminconnect==0.3.2" (scripts/ci-checks.py EXPECTED_CONFLICTS).
 #
 # Generated 13 Nov 2026 by a real resolve on python 3.12 of upstream's
 # dependencies at that commit plus mcp==2.3.0:
 #   pip install --dry-run --report r.json -c <old pins> \
 #     python-dotenv==1.2.2 garminconnect==0.3.2 requests==2.33.0 \
 #     "fitparse>=1.2.0" mcp==2.3.0
-# The Garmin-side packages (garminconnect, curl-cffi, ua-generator, requests,
-# certifi, urllib3, charset-normalizer) keep the pins of upstream's uv.lock;
-# idna moved because httpx2 (mcp 2.x) needs >=3.18. Regenerate when bumping
-# GARMIN_MCP_REF or mcp.
+# The Garmin-side packages (curl-cffi, ua-generator, requests, certifi,
+# urllib3, charset-normalizer) keep the pins of upstream's uv.lock, and so did
+# garminconnect until 1 Dec 2026 (above); idna moved because httpx2 (mcp 2.x)
+# needs >=3.18. Regenerate when bumping GARMIN_MCP_REF or mcp: change the pins
+# here and run scripts/lock.sh, which rewrites the hashed files in config/.
 #
 # Re-checked 17 Nov 2026: garmin-connect-personal-api-python 1.0.0 adds no other
 # package (it needs requests>=2.31,<3); certifi raised to 2026.10.23 for
@@ -43,7 +61,7 @@ fitparse==1.2.0
 # Garmin's official Personal API client (Apache-2.0). Installed in every image by
 # hash from config/garmin-key-client.txt, imported only with GARMIN_AUTH=key.
 garmin-connect-personal-api-python==1.0.0
-garminconnect==0.3.2
+garminconnect==0.3.21
 googleapis-common-protos==1.76.0
 h11==0.16.0
 httpcore2==2.16.0

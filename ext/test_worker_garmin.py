@@ -25,6 +25,8 @@ import jobqueue
 import tool_errors
 import worker_garmin as wg
 
+from test_launch_support import fake_garmin_session, keep_own_attr, quiet, without_request_hooks
+
 HAVE_CRYPTO = importlib.util.find_spec("cryptography") is not None
 HAVE_GARMINCONNECT = importlib.util.find_spec("garminconnect") is not None
 # A fixed key that passes the weak-key rule (bytes(range(32)) is a counting sequence and is refused).
@@ -276,15 +278,12 @@ class PathGuard(unittest.TestCase):
 
         self.Client = Client
         # garminconnect logs the refused call (log_privacy would turn it into one ERROR line): not in test output.
-        library = logging.getLogger("garminconnect")
-        self.addCleanup(setattr, library, "disabled", library.disabled)
-        library.disabled = True
-        saved = Client.__dict__["_run_request"]
-        self.addCleanup(setattr, Client, "_run_request", saved)
-        original = saved
-        while getattr(original, "__wrapped__", None) is not None:  # an earlier test's guard or tracing wrapper
-            original = original.__wrapped__
-        Client._run_request = original
+        # Its loggers are "garminconnect" and children of it (0.3.19 and later: garminconnect.api._common).
+        quiet(self, "garminconnect", "garmin_ext.garmin_library")
+        without_request_hooks(self, Client)   # an earlier test's guard or tracing wrapper
+        import garminconnect
+
+        keep_own_attr(self, garminconnect.Garmin, "__init__")   # the factory turns the library's retries off
         self.sent = []
         sent = self.sent
 
@@ -304,9 +303,8 @@ class PathGuard(unittest.TestCase):
         def refuse(*args, **kwargs):
             raise AssertionError("a test tried to reach the network")
 
-        for patcher in (unittest.mock.patch.object(Client, "_fresh_api_session", lambda client: Session()),
-                        unittest.mock.patch.object(Client, "_refresh_session", lambda client: None),
-                        unittest.mock.patch.object(socket.socket, "connect", refuse),
+        fake_garmin_session(self, Client, Session)
+        for patcher in (unittest.mock.patch.object(socket.socket, "connect", refuse),
                         unittest.mock.patch.object(socket, "getaddrinfo", refuse)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -322,6 +320,7 @@ class PathGuard(unittest.TestCase):
         garmin = self.garmin()
         self.assertTrue(garmin_paths.path_guard_installed(self.Client._run_request))
         guarded = self.Client._run_request
+        self.assertEqual(garmin.retry_attempts, 0)   # one job call is one Garmin request
         self.garmin()
         self.assertIs(self.Client._run_request, guarded)  # installed once
         with self.assertRaises(garmin_paths.GarminPathRefused):

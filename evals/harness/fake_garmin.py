@@ -371,18 +371,43 @@ def _garminconnect():
     return garminconnect
 
 
+def _garminconnect_common():
+    """garminconnect.api._common (0.3.19 and later: the validators' home), or None."""
+    try:
+        from garminconnect.api import _common
+    except ImportError:
+        return None
+    return _common
+
+
+def _not_found_error():
+    """garminconnect's class for a 404: GarminConnectNotFoundError (0.3.7 and later; a subclass of its
+    connection error), else the connection error itself."""
+    gc = _garminconnect()
+    return getattr(gc, "GarminConnectNotFoundError", gc.GarminConnectConnectionError)
+
+
+def _with_response(exc, status):
+    """`exc` with the HTTP answer attached as garminconnect 0.3.3 and later attach it (`.response`, read for
+    its status_code only)."""
+    exc.response = type("Response", (), {"status_code": status})()
+    return exc
+
+
 def full_mode_exception(group):
     """The exception garminconnect raises for a Garmin failure of `group` (what Garmin's HTTP answer, or a read
-    timeout for unavailable, becomes in garminconnect.Garmin.connectapi), or a plain RuntimeError for internal
-    (a bug, not Garmin)."""
+    timeout for unavailable, becomes in garminconnect.Garmin.connectapi; the texts and classes of 0.3.21), or a
+    plain RuntimeError for internal (a bug, not Garmin)."""
     from garminconnect import (GarminConnectAuthenticationError, GarminConnectConnectionError,
                                GarminConnectTooManyRequestsError)
 
     return {
-        "login": lambda: GarminConnectAuthenticationError("Authentication failed: API Error 401 Unauthorized"),
+        "login": lambda: GarminConnectAuthenticationError("Authentication failed: API Error 401 - Unauthorized"),
         "rate_limited": lambda: GarminConnectTooManyRequestsError("Rate limit exceeded: API Error 429"),
-        "no_data": lambda: GarminConnectConnectionError("API client error (404): API Error 404 Not Found"),
-        "bad_input": lambda: GarminConnectConnectionError("API client error (400): API Error 400 Bad Request"),
+        "no_data": lambda: _with_response(
+            _not_found_error()("API call client error (404): API Error 404 - Not Found"), 404),
+        "bad_input": lambda: _with_response(
+            GarminConnectConnectionError("API call client error (400): API Error 400 - Bad Request"), 400),
         "unavailable": lambda: GarminConnectConnectionError("Connection error: Read timed out (read timeout=30)"),
         "internal": lambda: RuntimeError("synthetic internal failure (eval fault)"),
     }[group]()
@@ -400,10 +425,12 @@ _STATUS_TEXT = {400: "Bad Request", 404: "Not Found", 429: "Too Many Requests", 
 
 
 def http_error(status):
-    """What garminconnect's raw client (Client._run_request) raises for an HTTP error status."""
+    """What garminconnect's raw client (Client._run_request) raises for an HTTP error status: its connection
+    error "API Error <status> - <text>" (for a 404 the not-found subclass), with the answer attached."""
     from garminconnect import GarminConnectConnectionError
 
-    return GarminConnectConnectionError(f"API Error {status} - {_STATUS_TEXT.get(status, 'Error')}")
+    cls = _not_found_error() if status == 404 else GarminConnectConnectionError
+    return _with_response(cls(f"API Error {status} - {_STATUS_TEXT.get(status, 'Error')}"), status)
 
 
 def write_exception(group):
@@ -592,7 +619,11 @@ def _check(gc, name, params):
             gc._validate_date_format(value, key)
     if name in _ID_METHODS:
         key = "workout_id" if name == "get_workout_by_id" else "activity_id"
-        gc._validate_positive_integer(int(params[key]), key)
+        coerce = getattr(_garminconnect_common(), "_coerce_positive_id", None)
+        if coerce is not None:      # 0.3.18 and later: "1.9" is refused, not cut to 1
+            coerce(params[key], key)
+        else:
+            gc._validate_positive_integer(int(params[key]), key)
     if name == "get_activities":
         gc._validate_non_negative_integer(params["start"], "start")
         gc._validate_positive_integer(params["limit"], "limit")

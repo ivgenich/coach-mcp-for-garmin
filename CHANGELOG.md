@@ -45,6 +45,20 @@ are as in v2; only the pain cap is new.
 - 1.2.2 in progress, tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
   80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
   them at the largest values today (73 and 233), so no function can grow past those.
+- Dependencies (1.2.2): **garminconnect 0.3.2 to 0.3.21** (the library that logs in to Garmin and sends every
+  request in full mode; [its release notes](https://github.com/cyberjunky/python-garminconnect/releases)), now
+  pinned apart from upstream garmin_mcp, which still requires 0.3.2. No new Garmin login is needed: the token
+  file has the same format, also when going back to 1.2.1. The tools answer as before, with the same error
+  texts. The library's own retries are turned off (one Garmin request per call, as before); the token file is
+  still written atomically, owner-only and synced to disk, and a token write that fails is now one WARNING
+  line. The request path guard reads a percent-escape as its character (the library now percent-encodes the
+  display name in a path) and refuses any `?` in a path. Different, from the library: the lactate-threshold
+  lookups (`get_lactate_threshold`, `get_daily_status`, the plan tools) ask for "today" in the Garmin
+  profile's time zone and make one extra request for it after a login, and `get_weekly_status` reads a shoe
+  or bike whose statistics Garmin answers with 404 as no kilometres, not as a failed source. To go back,
+  redeploy 1.2.1 ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
+- Dependencies (1.2.2): `scripts/lock.sh` regenerates every hash-pinned requirements file, and
+  `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
 
 ### Fixed
 
@@ -105,6 +119,12 @@ are as in v2; only the pain cap is new.
 - A plan of runs: a long run that moves onto the day of a hard or long calendar session says so (it said "to
   keep hard days apart"), and a day without one is tried first.
 - A swim plan says `acwr_marginal`, as run and bike plans do.
+
+### Security
+
+- Dependencies (1.2.2): garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
+  by other users of the machine; fixed upstream in 0.3.5), which releases up to 1.2.1 contained with
+  owner-only folders. CI's audit skips no advisory any more.
 
 ## [1.2.0] - 2026-11-30
 

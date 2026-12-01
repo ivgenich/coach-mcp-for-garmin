@@ -4,9 +4,11 @@
 # and then re-reads upstream's list with no package index
 # (PIP_NO_INDEX=1 pip install -c /tmp/constraints.txt ...), which installs
 # nothing and fails the build if this file misses a package.
-# GENERATED, never edit by hand. Generated 24 Nov 2026 on python 3.12 by a real resolve:
+# GENERATED, never edit by hand: scripts/lock.sh core rewrites it (and
+# `scripts/lock.sh --check` says when it is stale). Generated 1 Dec 2026 on
+# python 3.12 by a real resolve of the Dockerfile's list:
 #   pip install --dry-run --ignore-installed --report r.json -c constraints.txt \
-#     python-dotenv==1.2.2 garminconnect==0.3.2 requests==2.33.0 \
+#     python-dotenv==1.2.2 garminconnect==0.3.21 requests==2.33.0 \
 #     "fitparse>=1.2.0" mcp==2.3.0
 # (the same 41 packages constraints.txt pins, without the telemetry file's and
 # the Personal API client's), then for each pin the sha256 of every
@@ -15,8 +17,9 @@
 # it without build isolation, with the hashed setuptools from
 # config/requirements-build.txt). Checked with
 #   pip install --dry-run --ignore-installed --require-hashes -r requirements-core.txt
-# Versions equal constraints.txt's: change both together, and regenerate when
-# bumping GARMIN_MCP_REF, mcp or any pin below.
+# Versions equal constraints.txt's: change the pin there (and in the
+# Dockerfile's list when it names the package), then run scripts/lock.sh, when
+# bumping GARMIN_MCP_REF, mcp, garminconnect or any pin below.
 annotated-types==0.8.0 \
     --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
 anyio==4.16.0 \
@@ -59,8 +62,8 @@ curl-cffi==0.15.0 \
     --hash=sha256:bda66404010e9ed743b1b83c20c86f24fe21a9a6873e17479d6e67e29d8ded28
 fitparse==1.2.0 \
     --hash=sha256:2d691022452dea6dabad13cc6e017ca467fe8a3a895cd3ac67a50a7bb716b4a9
-garminconnect==0.3.2 \
-    --hash=sha256:d0b6f332c3262209ef3e48e9a49ccf797a70ff5a7fbd9a546a9c4e9375654106
+garminconnect==0.3.21 \
+    --hash=sha256:218f9da0bbfb7022e3a5c2f4ea58168a65de2d5293546ec87ab848e207e7acf9
 h11==0.16.0 \
     --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
 httpcore2==2.16.0 \
