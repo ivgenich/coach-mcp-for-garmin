@@ -882,6 +882,32 @@ class PostgresStore(WriteContract, unittest.TestCase):
         self.assertIsNone(self.store.get_plan(self.fp, pid))
 
 
+class ProtocolIsComplete(unittest.TestCase):
+    def test_both_stores_have_every_protocol_method_with_its_parameters(self):
+        """PlanStore lists every public method the two stores share, with the same parameters (names, order,
+        kinds, defaults): what a caller typed with the Protocol may call exists on both."""
+        import inspect
+
+        def public(cls):
+            return {n for n, v in vars(cls).items() if callable(v) and not n.startswith("_")}
+
+        def params(fn):
+            return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
+
+        proto = public(ps.PlanStore)
+        self.assertEqual(len(proto), 28)
+        stores = (ps.MemoryPlanStore, ps.PgPlanStore)
+        for cls in stores:
+            self.assertEqual(proto - public(cls), set(), cls.__name__)
+            for name in sorted(proto):
+                self.assertEqual(params(getattr(cls, name)), params(getattr(ps.PlanStore, name)),
+                                 f"{cls.__name__}.{name}")
+        # a method both stores have is in the Protocol; one store's own extras are these
+        self.assertEqual(public(stores[0]) & public(stores[1]) - proto, set())
+        self.assertEqual(public(ps.MemoryPlanStore) - proto, {"set_status", "upgrade_keys"})
+        self.assertEqual(public(ps.PgPlanStore) - proto, {"transaction"})
+
+
 class _FakeDriverError(Exception):
     """Stands in for psycopg.Error: a message with a row value, and a SQLSTATE."""
 

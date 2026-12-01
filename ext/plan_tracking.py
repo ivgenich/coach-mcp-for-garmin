@@ -94,7 +94,7 @@ def _soft(text: str, exc: BaseException, expected: Tuple[type, ...] = _EXPECTED)
 
 # --- configuration (plan_tools.register) ----------------------------------------------------------------------
 
-def configure(store_factory: Optional[Callable[[], Any]]) -> None:
+def configure(store_factory: Optional[Callable[[], Optional[ps.PlanStore]]]) -> None:
     """Turn tracking on (a function giving the PlanStore) or off (None). plan_tools.register calls it when
     PLAN_TRACKING=on; the status reports then add the plan through configured_store()."""
     with _LOCK:
@@ -104,10 +104,10 @@ def configure(store_factory: Optional[Callable[[], Any]]) -> None:
             _STATE["factory"] = store_factory
 
 
-def configured_store() -> Any:
+def configured_store() -> Optional[ps.PlanStore]:
     """The PlanStore when tracking is on, else None. Never raises."""
     with _LOCK:
-        factory = _STATE.get("factory")
+        factory: Optional[Callable[[], Optional[ps.PlanStore]]] = _STATE.get("factory")
     if factory is None:
         return None
     try:
@@ -117,7 +117,7 @@ def configured_store() -> Any:
         return None
 
 
-def account_fp(store: Any, profile_id: Any) -> Optional[str]:
+def account_fp(store: Optional[ps.PlanStore], profile_id: Any) -> Optional[str]:
     """The account fingerprint for a Garmin profile id, or None (no id, or the database did not answer)."""
     if store is None or profile_id is None or isinstance(profile_id, bool):
         return None
@@ -472,7 +472,7 @@ def whole_from(activities: Sequence[Mapping[str, Any]], cut: bool) -> Optional[d
     return oldest + dt.timedelta(days=1) if oldest is not None and oldest < dt.date.max else dt.date.max
 
 
-def refresh_plan(store: Any, plan: Mapping[str, Any], activities: Any, scheduled: Any, *, first: dt.date,
+def refresh_plan(store: ps.PlanStore, plan: Mapping[str, Any], activities: Any, scheduled: Any, *, first: dt.date,
                  last: dt.date, tz: Optional[dt.tzinfo] = None, today: Optional[dt.date] = None,
                  rows: Optional[List[Dict[str, Any]]] = None, cut: bool = False) -> List[Dict[str, Any]]:
     """Match one stored plan (tracked_plan's row) against Garmin activities covering first..last and store
@@ -496,7 +496,7 @@ def refresh_plan(store: Any, plan: Mapping[str, Any], activities: Any, scheduled
     return links
 
 
-def refresh_links(store: Any, account_fp: Optional[str], day: dt.date, activities: Any, scheduled: Any, *,
+def refresh_links(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, activities: Any, scheduled: Any, *,
                   first: Optional[dt.date] = None, last: Optional[dt.date] = None,
                   tz: Optional[dt.tzinfo] = None, today: Optional[dt.date] = None,
                   cut: bool = False) -> Optional[PlanState]:
@@ -523,7 +523,7 @@ def refresh_links(store: Any, account_fp: Optional[str], day: dt.date, activitie
     return state
 
 
-def _plan_state(store: Any, account_fp: Optional[str]) -> Optional[PlanState]:
+def _plan_state(store: Optional[ps.PlanStore], account_fp: Optional[str]) -> Optional[PlanState]:
     if store is None or not account_fp:
         return None
     plan = store.tracked_plan(account_fp)
@@ -534,16 +534,18 @@ def _plan_state(store: Any, account_fp: Optional[str]) -> Optional[PlanState]:
     return PlanState(plan, sessions, rows)
 
 
-def _state(store: Any, account_fp: Optional[str], state: Any) -> Optional[PlanState]:
+def _state(store: Optional[ps.PlanStore], account_fp: Optional[str], state: Any) -> Optional[PlanState]:
     """The state handed over (None: no plan), else read now."""
     if state is _READ:
         return _plan_state(store, account_fp)
     return state if isinstance(state, PlanState) else None
 
 
-def _feedback_rows(store: Any, state: PlanState) -> List[Dict[str, Any]]:
+def _feedback_rows(store: Optional[ps.PlanStore], state: PlanState) -> List[Dict[str, Any]]:
     """The plan's feedback rows, read from the store on the first call for this state and kept on it."""
     if state.feedback is None:
+        if store is None:   # a state handed over without its store: the reader answers as for a failed read
+            raise ps.StoreError("plans: no plan store")
         state.feedback = list(store.feedback(state.plan["plan_id"]))
     return state.feedback
 
@@ -565,7 +567,7 @@ def _session_view(s: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]) -
             "link_status": (rows.get(s["key"]) or {}).get("link_status")}
 
 
-def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+def today_plan(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                ) -> Optional[Dict[str, Any]]:
     """Today's session of the tracked plan: {workout_key, date, role, sport, planned_km, planned_min,
     link_status, feedback_due, feedback_for}. A day of the plan without a run gives role "rest" and None
@@ -605,7 +607,7 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
         return None
 
 
-def day_sessions(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+def day_sessions(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                  ) -> List[Dict[str, Any]]:
     """Every session of the tracked plan on `day` for get_daily_status' recommendation (1.2.0 app test 9a):
     {workout_key, role, sport, hard_or_long, link_status, garmin_workout_id} (garmin_workout_id None while the
@@ -625,7 +627,7 @@ def day_sessions(store: Any, account_fp: Optional[str], day: dt.date, *, state: 
         return []
 
 
-def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterable[Any], *,
+def ours_by_garmin_id(store: Optional[ps.PlanStore], account_fp: Optional[str], workout_ids: Iterable[Any], *,
                       state: Any = _READ) -> Dict[int, Dict[str, Any]]:
     """Garmin workout id -> {workout_key, role} for the tracked plan's current workouts among workout_ids
     (a retired `key~hash` row, a replaced day's old workout, is not the plan's any more)."""
@@ -654,7 +656,7 @@ def _hard_or_long(session: Mapping[str, Any]) -> bool:
     return bool(session.get("hard_or_long")) or session.get("role") in FIRST_ROLES
 
 
-def recent_pain(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+def recent_pain(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                 ) -> Optional[Dict[str, Any]]:
     """The feedback behind get_daily_status' pain cap (daily status rules v3): of the plan's sessions planned
     or done (a day early or late, by its link) on `day` or the day before, the one whose feedback has pain of
@@ -704,7 +706,7 @@ def _sport_order(sport: str) -> Tuple[int, str]:
     return (order.index(sport), "") if sport in order else (len(order), sport)
 
 
-def week_counts(store: Any, account_fp: Optional[str], week_start: dt.date, *, state: Any = _READ
+def week_counts(store: Optional[ps.PlanStore], account_fp: Optional[str], week_start: dt.date, *, state: Any = _READ
                 ) -> Optional[Dict[str, Any]]:
     """The tracked plan's sessions in the 7 days from week_start by stored link: planned, done, partial,
     replaced, missed, open (not settled yet) and moved (done or partial a day early or late). A multisport
@@ -747,7 +749,7 @@ def _as_of(value: Any, tz: dt.tzinfo) -> Optional[str]:
     return local.strftime("%Y-%m-%dT%H:%M")
 
 
-def stored_links(store: Any, plan_id: str, tz: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
+def stored_links(store: ps.PlanStore, plan_id: str, tz: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
     """plan_get's view: {links: [{key, date, status, as_of}], feedback: [{key, rpe, pain, pain_location,
     sharp}]}, each list only when it has rows. Raises plan_store errors."""
     out: Dict[str, Any] = {}
