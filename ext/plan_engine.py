@@ -2451,7 +2451,9 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         if any(p > easy_max for d, p in per_day.items() if d not in ctx.inputs.blocked_dates):
             per_day = {d: Meters(min(p, _floor_m(easy_max))) for d, p in per_day.items()}
             ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()],
-                                 "detail": "easy runs stop at the easy cap, so the week ends below its target"})
+                                 # app test B (1.2.2): with the cap's km, as the rides' text names its 90 min
+                                 "detail": f"easy runs stop at the easy cap ({km(easy_max)} km), so the week ends "
+                                           f"below its target"})
         _cap_mini_days(per_day, ctx)
         if ceiling is not None:
             per_day = {d: Meters(min(p, ceiling.get(d, 0.0))) for d, p in per_day.items()}

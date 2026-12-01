@@ -164,7 +164,7 @@
     "dates": [
      "2028-02-28"
     ],
-    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "detail": "easy runs stop at the easy cap (10.2 km), so the week ends below its target",
     "id": "volume_capped"
    },
    {

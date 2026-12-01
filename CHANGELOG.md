@@ -55,6 +55,7 @@ are as in v2; only the pain cap is new.
   several sports starts the runs at 15 km a week (`sport_new`), a plan of runs is refused in plain words.
 - A triathlon's long ride off Saturday or long run off Sunday says `long_day_moved` also when the athlete gave
   no day (week 1's long ride went to Sunday with no warning).
+- `volume_capped` "easy runs stop at the easy cap" names the cap's km.
 
 ## [1.2.0] - 2026-11-30
 

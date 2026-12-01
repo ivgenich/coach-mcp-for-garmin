@@ -10,6 +10,7 @@ import unittest
 
 import plan_engine as pe
 import plan_multi as pm
+import test_plan_engine as te
 import test_plan_multi as tm
 import test_plan_shape as shape
 
@@ -277,6 +278,25 @@ class DefaultLongDayMoved(unittest.TestCase):
                         usual = 5 if s.get("sport") == "bike" else 6
                         with self.subTest(plan=name, day=s["date"]):
                             self.assertTrue(D.fromisoformat(s["date"]).weekday() == usual or w["start"] in named)
+
+
+class EasyCapIsNamed(unittest.TestCase):
+    """App test B: volume_capped said "easy runs stop at the easy cap" without the cap's km (the rides' text
+    names its 90 min)."""
+
+    def test_g2_names_the_km(self):
+        plan = te.build("G2")
+        ctx = plan["_check"]["ctx"]
+        cap = pe.km(pe._floor_m(pe.easy_cap(ctx.paces, ctx.rules)))
+        said = [x for x in warnings_of(plan, "volume_capped") if "easy cap" in x["detail"]]
+        self.assertTrue(said)
+        for x in said:
+            self.assertEqual(x["detail"], f"easy runs stop at the easy cap ({cap} km), so the week ends below its "
+                                          f"target")
+            week = next(w for w in plan["weeks"] if w["start"] == x["dates"][0])
+            easy = [s["km"] for s in week["sessions"] if s["role"] in ("easy", "strides")]
+            self.assertTrue(easy and max(easy) <= cap + 0.05, (easy, cap))
+            self.assertLess(week["planned_km"], week["target_km"])
 
 
 if __name__ == "__main__":

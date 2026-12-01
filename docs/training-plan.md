@@ -134,8 +134,8 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 
 `RULES_VERSION = 5` in `ext/plan_engine.py` (release 1.2.2). Rules v5 are [v4](#plan-rules-v4) with the fixes
 below, the plan-engine items the 1.2.0 review left open. A plan stored under v4 says `rules_changed` until it is
-previewed again. G1-G8 (plans of runs alone) change only in `rules_version` and `content_hash`; what changes in
-G9-G16 is said with each item.
+previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version` and
+`content_hash`, and G2 in one warning's text; what changes in G9-G16 is said with each item.
 
 - **The cap `long_short_of_race` names for a triathlon's long run (C4).** The run's text named `long_share` "or
   your longest recent run", a cap that does not hold a triathlon's long run: it is at most max(`long_share`,
@@ -194,6 +194,9 @@ G9-G16 is said with each item.
   spacing, or the day is not open that week". Before, a week 1 whose Saturday the calendar held put the long
   ride on Sunday with no word. No session changes; G13-G16 have every long ride on Saturday and long run on
   Sunday, so only two what-if variants of G15 gain the warning (`warnings_added`).
+- **The easy cap's km (app test B).** A run week whose easy runs stop at the easy cap says the number:
+  `volume_capped` "easy runs stop at the easy cap (10.2 km), so the week ends below its target" (G2, that text
+  only; the rides' text already named its 90 min).
 
 ## Plan rules v4
 
