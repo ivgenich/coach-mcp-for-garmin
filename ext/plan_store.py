@@ -112,7 +112,8 @@ class PlanNotFound(LookupError):
 class PlanStore(Protocol):
     """What the plan tools, tracking, review and writes call on a plan store: every public method the two
     stores share. test_plan_store.ProtocolIsComplete holds both stores to these names and parameters; mypy
-    checks the callers in the modules that type their store with it (plan_tracking)."""
+    checks the callers that type their store with it (plan_tracking, plan_tools, plan_review_tools,
+    plan_activate, plan_writes)."""
 
     def ready(self) -> bool: ...
     def account_fp(self, profile_id: Any) -> str: ...

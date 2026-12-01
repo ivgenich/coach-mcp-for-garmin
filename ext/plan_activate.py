@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from typing import Any, Callable, Dict
+from typing import Any, Callable, Dict, Optional, Tuple
 
 import plan_store as ps
 import plan_tools as pt
@@ -72,7 +72,7 @@ DESCRIPTION = (
     "(needed to start); action \"start\" (default) or \"stop\".")
 
 
-def parse_args(plan_id: Any, version: Any, action: Any) -> tuple:
+def parse_args(plan_id: Any, version: Any, action: Any) -> Tuple[str, Optional[int], str]:
     """(plan_id, version or None, action), or pt.BadInput with a fixed detail."""
     pid = pt.parse_plan_id(plan_id)
     if pid is None:
@@ -93,7 +93,7 @@ def parse_args(plan_id: Any, version: Any, action: Any) -> tuple:
 class ActivateService:
     """plan_activate's work; the store and the clock are passed in (tests use fakes)."""
 
-    def __init__(self, store: Callable[[], Any], today: Callable[[], dt.date]) -> None:
+    def __init__(self, store: Callable[[], ps.PlanStore], today: Callable[[], dt.date]) -> None:
         self._store = store
         self._today = today
 
@@ -112,6 +112,7 @@ class ActivateService:
             if row is None or not row.get("version_row"):
                 return pt.TEXT_NOT_FOUND
             if act == "start":
+                assert ver is not None   # parse_args: a start without a version is BadInput
                 text = self._start(store, row, ver)
             else:
                 text = self._stop(store, row)
@@ -128,7 +129,7 @@ class ActivateService:
         return sc.compact_json({"plan_id": row["plan_id"], "version": row["current_version"], "status": status,
                                 "changed": changed, "note": note})
 
-    def _start(self, store: Any, row: Dict[str, Any], version: int) -> str:
+    def _start(self, store: ps.PlanStore, row: Dict[str, Any], version: int) -> str:
         status = row.get("status")
         if status == "active":
             if version > int(row["current_version"]):   # a proposed version the user agreed to
@@ -149,7 +150,7 @@ class ActivateService:
         store.move_plan(row["plan_id"], "active", today=today)   # a past-race active plan is finished first
         return self._answer(row, "active", True, NOTE_STARTED)
 
-    def _stop(self, store: Any, row: Dict[str, Any]) -> str:
+    def _stop(self, store: ps.PlanStore, row: Dict[str, Any]) -> str:
         status = row.get("status")
         if status == "draft":
             return self._answer(row, "draft", False, NOTE_UNCHANGED)
@@ -161,7 +162,7 @@ class ActivateService:
         return self._answer(row, "draft", True, NOTE_STOPPED)
 
 
-def register(adder: Callable[..., Any], store: Callable[[], Any], today: Callable[[], dt.date]) -> None:
+def register(adder: Callable[..., Any], store: Callable[[], ps.PlanStore], today: Callable[[], dt.date]) -> None:
     """Register plan_activate (plan_tools.register calls it with PLAN_TRACKING=on)."""
     import asyncio
 

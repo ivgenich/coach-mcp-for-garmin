@@ -262,7 +262,7 @@ class ReviewService:
     # PLAN_WRITES=on (plan_writes.apply_section): the "apply" object of the answer.
     apply_hook: Optional[Callable[..., Dict[str, Any]]] = None
 
-    def __init__(self, get_client: Callable[[], Any], store: Callable[[], Any], today: Callable[[], dt.date],
+    def __init__(self, get_client: Callable[[], Any], store: Callable[[], ps.PlanStore], today: Callable[[], dt.date],
                  daily_level: Optional[Callable[[Any, dt.date], Any]] = None) -> None:
         self._client = get_client
         self._store = store
@@ -453,7 +453,7 @@ class ReviewService:
         return out
 
 
-def register(adder: Callable[..., Any], get_client: Callable[[], Any], store: Callable[[], Any],
+def register(adder: Callable[..., Any], get_client: Callable[[], Any], store: Callable[[], ps.PlanStore],
              today: Callable[[], dt.date], *, writes: bool = False,
              daily_level: Optional[Callable[[Any, dt.date], Any]] = None) -> ReviewService:
     """Register plan_review_week through `adder` (plan_tools.register with PLAN_TRACKING=on); with `writes`
