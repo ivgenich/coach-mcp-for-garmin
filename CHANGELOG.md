@@ -8,9 +8,16 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
-1.2.1 in progress: logged pain reaches the daily advice. Daily status rules version 3 (old: 2): flags,
-levels, thresholds, the recommendation table and the plan's off-calendar sessions are as in v2; only the
-pain cap is new.
+1.2.1 in progress: logged pain reaches the daily advice, and a model-training lab. Daily status rules
+version 3 (old: 2): flags, levels, thresholds, the recommendation table and the plan's off-calendar sessions
+are as in v2; only the pain cap is new.
+
+### Added
+
+- `lab/`: a lab that trains a small open model (Qwen3-1.7B, LoRA) to turn a plan-change request into plan
+  edits, and an agent that previews, asks and saves only after a yes, scored by the plan engine itself
+  ([lab/README.md](lab/README.md)). It is not part of the server: nothing imports it, and it stays out of the
+  Docker image and the Railway upload.
 
 ### Changed
 
