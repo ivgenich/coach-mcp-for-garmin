@@ -2282,8 +2282,12 @@ def _why_parts(why: str) -> List[str]:
     return out
 
 
+_Laid = Tuple[Optional[dt.date], List[Tuple[str, dt.date]], List[Dict[str, Any]]]
+
+
 def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str, int],
-              carried: Optional[Sequence[Session]] = None, past_m: float = 0.0) -> None:
+              carried: Optional[Sequence[Session]] = None, past_m: float = 0.0,
+              laid: Optional[List[_Laid]] = None) -> None:
     """Week w's sessions. carried (a rebuilt plan's current week, rule 1): the stored sessions of its days up to
     today, kept as they are; only the days after today are planned (ctx.opens_after is today then), around them:
     their hard days count for the spacing, a long run or quality kind among them is not planned again, and the
@@ -2294,11 +2298,22 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # what the long run left); the same week filled with no blocked dates gives each day's ceiling (0 on a day
     # it leaves without a run: a blocked date that keeps the long run off its day moves no km to a free one)
     ceiling: Optional[Dict[dt.date, float]] = None
+    keep: Optional[_Laid] = None
     if any(d in ctx.inputs.blocked_dates for d in w.days()):
         dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), warnings=[])
         dry = dataclasses.replace(w, sessions=[])
-        fill_week(dry, dry_ctx, set(hard_before), dict(index), carried, past_m)
+        dry_laid: List[_Laid] = []
+        fill_week(dry, dry_ctx, set(hard_before), dict(index), carried, past_m, dry_laid)
         ceiling = {s.date: float(s.distance) for s in dry.sessions if s.counts}
+        # rules v5 (item 5 of the edge cases): a blocked date that takes only an easy or strides run of the week
+        # without it (or no run) keeps that week's layout: the long run and the quality sessions stay on their
+        # days. Before, the days were laid out again without the blocked one, so blocking the day of a quality
+        # slot too small for its session (an easy run there) moved the long run to a day the week without the
+        # block leaves free
+        blocked = {d for d in w.days() if d in ctx.inputs.blocked_dates}
+        moved_roles = {s.role for s in dry.sessions if s.date in blocked and s not in (carried or ())}
+        if ctx.layout is None and dry_laid and moved_roles <= {"easy", "strides"} and dry_laid[0][0] not in blocked:
+            keep = (dry_laid[0][0], [(q, d) for q, d in dry_laid[0][1] if d not in blocked], dry_laid[0][2])
     fixed = list(carried or [])
     quality, long_target = w.quality, w.long_target
     if carried is not None:
@@ -2334,7 +2349,13 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     w.sessions = list(fixed)
     n_warn = len(ctx.warnings)
     try:
-        long_day, placed = place_week(w, ctx, hard_before)
+        if keep is not None:
+            long_day, placed = keep[0], list(keep[1])
+            ctx.warnings.extend(copy.deepcopy(keep[2]))
+        else:
+            long_day, placed = place_week(w, ctx, hard_before)
+        if laid is not None:   # the layout and what place_week said of it, for the week with blocked dates
+            laid.append((long_day, list(placed), copy.deepcopy(ctx.warnings[n_warn:])))
         near = near_calendar_long(ctx.fixed, "run", long_day, w, float(w.long_target)) \
             if long_day is not None else None
         if near is not None:   # a week layout's long-run day next to another week's calendar long run
@@ -2510,7 +2531,9 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
             cut = False
             for s in w.sessions:
                 top = ceiling.get(s.date, 0.0)
-                if id(s) not in kept_ids and s.role in ("easy", "strides") and s.distance > top + EPS_M:
+                # (a kept layout's long run too: with the blocked day's session gone it is not cut as it was)
+                if id(s) not in kept_ids and (s.role in ("easy", "strides") or (keep is not None and s.role == "long")) \
+                        and s.distance > top + EPS_M:
                     cut = True
                     if _floor_m(top) < easy_min:
                         continue

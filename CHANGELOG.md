@@ -56,6 +56,8 @@ are as in v2; only the pain cap is new.
 - A triathlon's long ride off Saturday or long run off Sunday says `long_day_moved` also when the athlete gave
   no day (week 1's long ride went to Sunday with no warning).
 - `volume_capped` "easy runs stop at the easy cap" names the cap's km.
+- A blocked date that takes only an easy run no longer lays the week out again (the long run could move to a
+  day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
 
 ## [1.2.0] - 2026-11-30
 
