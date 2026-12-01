@@ -105,10 +105,6 @@ def _db_error(text: str, exc: BaseException) -> StoreError:
     return error
 
 
-class NotReady(StoreError):
-    """The plan tables do not exist yet: the app's history startup thread has not migrated."""
-
-
 class PlanNotFound(LookupError):
     """No such plan for this account (a fixed text)."""
 

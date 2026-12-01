@@ -203,10 +203,6 @@ def _override_problem(o):
     return None
 
 
-def _override_ok(o):
-    return _override_problem(o) is None
-
-
 def overrides_problem(value):
     """The bad-input detail for plan_preview's overrides, or None when they pass: blank (no edits), or a JSON
     list of at most MAX_OVERRIDES edits, each a known kind with only the known fields: ISO dates, km a number from

@@ -60,10 +60,6 @@ PROCESS_CONCURRENCY = 6
 DEFAULT_DEADLINE_S = 45.0
 
 _ERROR_MAX = 200
-_URL_RE = re.compile(r"https?://\S+")
-# Garmin API paths ("/usersummary-service/usersummary/daily/<display name>"):
-# an error body can echo the request path without its host.
-_PATH_RE = re.compile(r"/[\w.-]+-service/[^\s'\"<>]*")
 # Failures of the serial first call that mean every other call would fail too
 # (login missing or expired, rate limit, network down, stall): skip the rest
 # instead of sending Garmin a burst of doomed requests. Data-specific failures
@@ -235,11 +231,6 @@ def parse_date(value: Optional[str], tz: ZoneInfo) -> dt.date:
     except ValueError:
         raise BadArgument(f"date must be YYYY-MM-DD, got {value!r}") from None
     return report_date(day, "date", value)
-
-
-def iso_now(tz: ZoneInfo) -> str:
-    """Local wall-clock time with offset, seconds precision."""
-    return now_local(tz).replace(microsecond=0).isoformat()
 
 
 def failure_place(exc: BaseException) -> str:
@@ -851,13 +842,6 @@ def activities_call(client: Any) -> Callable[..., Any]:
 
     invoke.__name__ = "connectapi"
     return invoke
-
-
-def clean_error(exc: BaseException) -> str:
-    """Short error text without URLs or API paths: both carry the account's display name."""
-    text = f"{type(exc).__name__}: {exc}".strip()
-    text = _URL_RE.sub("<url>", text)
-    return _PATH_RE.sub("<path>", text)[:_ERROR_MAX]
 
 
 def _utc_stamp() -> str:
