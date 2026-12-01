@@ -344,6 +344,7 @@ refused.
 | `sport_hours_min`, `sport_hours_max` | each planned sport at least 1 hour; run at most 8, bike 12, swim 6 |
 | `split_min_share` | 0.15: in the default split no planned sport gets under 15% of the hours (or under its 1 hour, or over its limit) |
 | `run_start_km` | 8 km: a runner under 8 km a week starts there |
+| `swim_week_max_m` | 12,000 m: the most swimming a week, whatever the history and the hours asked for |
 | `quality_max` | 1 quality session a week per sport |
 | `lead_order` | run, bike, swim: the first planned one leads the week layout |
 | `what_if_hours` | 1 hour: the what-if variants |
@@ -365,8 +366,12 @@ refused.
   band); bike 3.9 h = 234 min; swim 1.2 h = 3600 m at 2:00/100 m (your recent mean)".
 - *The ceiling.* Each sport's weekly target never passes the larger of its start and its share, and never its
   own planner's ceiling from your history either (runs: the larger of 1.2 x the biggest week of the last 8 and
-  the start + 15 km; rides: 1.3 x and + 3 h; swims: 1.3 x and + 6 km). A swim week is at most 6000 m whatever the
-  history (4 x the 1500 m a supporting swim is sized for): a swim target over that warns `target_capped`.
+  the start + 15 km; rides: 1.3 x and + 3 h; swims: 1.3 x and + 6 km). A swim week is at most 12,000 m whatever
+  the history (`swim_week_max_m`, owner's decision 5; `plan_swim.ceiling_cap_m`): a swim target over that warns
+  `target_capped` ("the swims' target of 18000 m a week (5 h) is over the most a fitness plan plans of them in
+  a week, 12000 m: ..."). Before that decision a fitness plan's swims had a supporting swim's limit, 6000 m (4 x
+  the 1500 m it is sized for), so 3 hours of swimming were held at 6000 m; a race plan's supporting swim keeps
+  that 6000 m. The growth cap and the long swim's cap (below) are the same under the higher limit.
 - *The start.* Each sport starts at the mean of its last 4 weeks. A rider under 1 h a week and a swimmer under
   2000 m start at their planner's start (1:30, 2000 m), and a runner under 8 km a week (none recorded too)
   starts at 8 km, two runs of the easy minimum (warning `sport_new`: "under 8 km of running a week recorded
