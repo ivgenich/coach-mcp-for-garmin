@@ -237,6 +237,11 @@ are as in v2; only the pain cap is new.
   plan's `target_beyond_block` names what the biggest week plans (`block_planned`), and a sport its days hold
   (`held`) is told so instead of a number of weeks. Golden G18: the swims reach their 3600 m in week 9 (old:
   3000 of 3400 m at the end), so its verdict is `feasible`.
+- The race's own sport keeps one quality session a week (the owner's decision): a supporting sport's quality
+  count the athlete gave (`bike_quality` 2 beside a half marathon) now steps down before the race's own sport
+  has none (old: weeks 5 to 13 of that half planned no threshold or interval run). `quality_reduced` says it
+  with the count given, and counts the weeks that plan none of two asked apart from those one short (it said
+  "one ... fewer" of all of them). A triathlon and a count given for the race's own sport are unchanged.
 - New warning `blocked_run_dropped`: one warning names every week that loses an easy or strides run to a
   blocked date, with the run's km (a blocked strides day dropped the week's strides with no word). No session
   changes.

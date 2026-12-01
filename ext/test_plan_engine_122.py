@@ -582,6 +582,79 @@ class SwimsGrowPastOneCappedSwim(unittest.TestCase):
         self.assertGreaterEqual(max(p for _t, p in weeks), 3600)
 
 
+
+HARD_QUALITY = {"run": ("threshold", "intervals", "mp"), "bike": ("sweetspot", "threshold", "intervals"),
+                "swim": ("threshold", "intervals")}
+
+
+def quality_count(week, sport):
+    return sum(1 for s in week["sessions"] if s.get("sport", "run") == sport and s["role"] in HARD_QUALITY[sport])
+
+
+class RaceSportKeepsOneQualitySession(unittest.TestCase):
+    """Rules v5, the owner's decision (1.2.2 review): the race's own sport keeps one quality session a week. A
+    half marathon with rides and bike_quality 2 planned no threshold or interval run in weeks 5 to 13 (the given
+    count never stepped down, the race's defaulted one did, to none), and quality_reduced said "one run quality
+    session fewer" of weeks that planned none of two."""
+
+    SNAP_RUNS = [30, 32, 31, 33, 32, 34, 33, 34]
+
+    def check(self, inputs, snap, race, support, field):
+        plan = build(inputs, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        answer_ = pe.plan_answer(plan)
+        weeks = {w["start"]: w for w in answer_["weeks"]}
+        for w in weeks_of(plan, "normal"):
+            if w["phase"] in ("build", "peak"):
+                self.assertGreaterEqual(quality_count(w, race), 1, w["week"])
+        said = [x for x in warnings_of(plan, "quality_reduced") if f"{field} gives" in x["detail"]]
+        self.assertEqual(len(said), 1, warnings_of(plan, "quality_reduced"))
+        noun = pm.QUALITY_NOUN[support]
+        self.assertEqual(said[0]["detail"], (
+            f"{len(said[0]['dates'])} week(s) plan one {support} quality session fewer than the 2 {field} gives: "
+            f"the race's own sport keeps one quality session a week, and no week layout fit one beside 2 {noun} "
+            f"(one hard session a day and the hard-day spacing)"))
+        self.assertGreaterEqual(len(said[0]["dates"]), 5)
+        for start in said[0]["dates"]:   # the count in the text is the plan's: each such week plans one of the two
+            self.assertEqual(plan["_check"]["multi"].layout.week_quality[D.fromisoformat(start)][support], 1)
+            self.assertLessEqual(quality_count(weeks[start], support), 1)
+            self.assertGreaterEqual(plan["_check"]["multi"].layout.week_quality[D.fromisoformat(start)][race], 1)
+        return plan
+
+    def test_a_half_marathon_with_two_quality_rides_given(self):
+        snap = pm.sample_snapshot(TODAY, self.SNAP_RUNS, [3, 3.5, 3, 3.5, 3, 3.5, 3, 3.5], [])
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("bike", "run"),
+                               bike_quality=2)
+        plan = self.check(inputs, snap, "run", "bike", "bike_quality")
+        roles = [s["role"] for w in weeks_of(plan, "normal") if 5 <= w["week"] <= 13 for s in w["sessions"]
+                 if "sport" not in s]
+        self.assertGreaterEqual(roles.count("threshold"), 7)
+
+    def test_a_bike_race_with_two_quality_runs_given(self):
+        snap = pm.sample_snapshot(TODAY, self.SNAP_RUNS, [5, 5.5, 5, 5.5, 5, 5.5, 5, 5.5], [])
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 12), sport="bike", race_distance="custom", distance_m=120000.0,
+                               plan_sports=("bike", "run"), quality_per_week=2, quality_given=("run",))
+        self.check(inputs, snap, "bike", "run", "quality_per_week")
+
+    def test_a_count_that_fits_is_kept_and_a_triathlon_is_unchanged(self):
+        snap = pm.sample_snapshot(TODAY, self.SNAP_RUNS, [3, 3.5, 3, 3.5, 3, 3.5, 3, 3.5], [])
+        one = build(pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("bike", "run"),
+                                  bike_quality=1), snap)
+        self.assertEqual(one["_check"]["multi"].layout.given_reduced, {})
+        self.assertFalse([x for x in warnings_of(one, "quality_reduced") if "gives" in x["detail"]])
+        tri = golden(tm, "G13")
+        self.assertEqual(tri["_check"]["multi"].layout.given_reduced, {})
+
+    def test_the_text_counts_the_weeks_that_plan_none(self):
+        layout = mock.Mock()
+        layout.reduced_by = {"run": {"a": (2, 1), "b": (2, 2), "c": (2, 2), "d": (1, 1)}}
+        self.assertEqual(pm._fewer_text(layout, "run", ["a", "d"]), "2 week(s) plan one run quality session fewer")
+        self.assertEqual(pm._fewer_text(layout, "run", ["a", "b", "c"]),
+                         "3 week(s) plan fewer run quality sessions (1 of them one fewer, 2 none of the 2 asked)")
+        self.assertEqual(pm._fewer_text(layout, "run", ["b", "c"]),
+                         "2 week(s) plan fewer run quality sessions (2 none of the 2 asked)")
+
+
 if __name__ == "__main__":
     unittest.main()
 

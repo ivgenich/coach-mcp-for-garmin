@@ -681,15 +681,22 @@ class MultisportWhatIf(unittest.TestCase):
         self.assertEqual(names[:2], ["goal_minus_5min", "goal_plus_5min"])
         self.assertIn("bike_quality_0", names)
         self.assertIn("quality_per_week_1", names)
-        # 2 quality runs, 2 quality rides and 2 long sessions fit no week (one hard day apart): the given count
-        # stays, the supporting ride's long session yields, then the race's defaulted quality runs step down
+        # 2 quality runs, 2 quality rides and 2 long sessions fit no week (one hard day apart): the supporting
+        # ride's long session yields and the race's second quality run steps down; then (rules v5, the owner's
+        # decision) one of the two quality rides given, so the race's own sport keeps one quality run a week.
+        # Before v5 the given count stayed and the build weeks had no quality run at all
         self.assertIn("bike_quality_2", names)
         two = _build(dataclasses.replace(RUN_BIKE, bike_quality=2))
         self.assertTrue(two["invariants"]["ok"], two["invariants"]["failed"])
         dropped = {(w["id"], w["detail"].split(" session")[0].split()[-1]) for w in two["warnings"]
                    if w["id"] in ("long_dropped", "quality_reduced")}
         self.assertEqual(dropped, {("long_dropped", "bike"), ("quality_reduced", "quality")})
-        self.assertIn("one run quality", next(w["detail"] for w in two["warnings"] if w["id"] == "quality_reduced"))
+        said = [w["detail"] for w in two["warnings"] if w["id"] == "quality_reduced"]
+        self.assertTrue(any("one run quality" in d for d in said), said)
+        self.assertTrue(any("one bike quality session fewer than the 2 bike_quality gives" in d for d in said), said)
+        for w in two["weeks"]:
+            if w["kind"] == "normal" and w["phase"] in ("build", "peak"):
+                self.assertTrue(_quality(w, "run"), w["start"])
         self.assertTrue(all(v["invariants_ok"] for v in plan["what_if"]))
         self.assertEqual(plan["what_if"][0]["goal_time"], "1:40:00")
 

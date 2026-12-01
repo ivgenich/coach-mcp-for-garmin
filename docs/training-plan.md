@@ -257,6 +257,27 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   long or quality ride ..."). A count the athlete gives is kept, 2 too, with that warning as before; 4 ride
   days or more keep the default 2. The what-if variants step from the default (`bike_quality_0`,
   `bike_quality_2`). G9 (five ride days) and G10 (`bike_quality` given) are unchanged.
+- **The race's own sport keeps one quality session a week (owner's decision, 1.2.2 review).** In a race plan
+  with a supporting sport (a half marathon with rides; any A-race sport with any supporting sport; not a
+  triathlon, whose three sports take turns), a week that has no layout for every quality session steps the
+  counts down. A count the athlete gave never did: with `bike_quality` 2 beside a run race the rides kept both
+  quality rides and the race's own defaulted count went to none, so a half marathon planned no threshold or
+  interval run in weeks 5 to 13. Now, before the race's own sport loses its last quality session of the week,
+  a supporting sport's given count steps down too (`plan_multi.MultiLayout._search`): as few sessions as fit,
+  and a supporting long session yields before the given count loses one more (`long_dropped`, as for a
+  default count). The order of a week's attempts: every count as asked; the supporting sports' default counts
+  down, then their long sessions out; the race's own default count down to one; then the given supporting
+  counts down while the race's own sport keeps one or more; only then the race's own sport with none. The half
+  marathon above plans one threshold run, one quality ride and the long run in each of those weeks, and no
+  long ride there. `quality_reduced` says it with the count given: "7 week(s) plan one bike quality session
+  fewer than the 2 bike_quality gives: the race's own sport keeps one quality session a week, and no week
+  layout fit one beside 2 quality rides (one hard session a day and the hard-day spacing)". A count given for
+  the race's own sport is kept as before (a week that cannot hold it fails with `no_week_layout`), and a week
+  the race's own planner finds too small for its session says so itself (`quality_too_small`). The same
+  warning's numbers are the layout's in every case: weeks that plan none of two asked are counted apart ("7
+  week(s) plan fewer run quality sessions (2 of them one fewer, 5 none of the 2 asked) than the default: ...";
+  it said "one run quality session fewer" of all seven). No golden has a count given for a supporting sport,
+  and none has a week two short, so G1-G19 are unchanged.
 - **No deload directly before the taper (owner's decision 2).** A deload the cadence (rule 2: after every 3
   normal weeks) would place in the week before the first taper week is skipped: that week is a normal week
   (`plan_engine.skeleton`, `NO_DELOAD_BEFORE`), in a plan of runs, rides, swims, a triathlon and any plan of
@@ -1216,7 +1237,8 @@ rest_days` (a list not given says the default it fell back to).
   planner lays on any free day) takes no run quality slot in the layout, whether the count was given or
   defaulted: before the 1.2.0 release review a 70.3 with `quality_per_week=1` given and a full calendar in week 1
   dropped its long ride, long run and long swim to keep that slot, where the default kept the long ride and swim.
-  A count the athlete gave never changes: if it does not fit, the
+  A count the athlete gave never changes (rules v5: but a supporting sport's given count steps down before
+  the race's own sport has no quality session left, see Plan rules v5): if it does not fit, the
   plan fails with `no_week_layout`. That holds for a count equal to a sport-alone default too (1.2.0 review F5):
   `quality_per_week=2` or `swim_quality=2` given to `plan_assess` or `plan_preview` is recorded in the inputs as
   `quality_given` (the sports whose count was given, echoed only when not empty) and kept; before, it read as

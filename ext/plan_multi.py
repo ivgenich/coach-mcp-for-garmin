@@ -2210,6 +2210,11 @@ class MultiLayout:
         # the slots a week's sport had before quality_cap held it (quality_not_kept counts them)
         self.size_capped: Dict[str, Dict[dt.date, int]] = {}
         self.reduced: Dict[str, List[str]] = {}
+        # every week a sport's count stepped down in: week -> (the count asked, the sessions fewer), for the
+        # numbers quality_reduced says; given_reduced: the weeks a supporting sport's count the athlete gave
+        # stepped down so the race's own sport kept one quality session (rules v5, _search)
+        self.reduced_by: Dict[str, Dict[str, Tuple[int, int]]] = {}
+        self.given_reduced: Dict[str, List[str]] = {}
         self.long_dropped: Dict[str, List[str]] = {}
         self.b_long_dropped: Dict[str, List[str]] = {}   # 1.2: the same in a B race's weeks
         self.support_long_dropped: Dict[str, List[str]] = {}   # a supporting sport's long session yielded
@@ -2558,7 +2563,10 @@ class MultiLayout:
         long_ride_day, the long swim Sunday or long_swim_day) and its quality sessions are kept while the
         supporting sports yield: their defaulted quality sessions step down, then their long sessions drop
         (warning long_dropped); only then the race's own sport steps down (last in the ladder) and its long
-        session takes any day.
+        session takes any day. Rules v5 (the owner's decision): before the race's own sport steps down to no
+        quality session at all, a supporting sport's count the athlete gave steps down too (as few sessions as
+        fit, a supporting long session yielding first), so the race's own sport keeps one quality session a
+        week; given_reduced books those weeks. A count given for the race's own sport still never changes.
 
         Nothing fits: PlanError no_week_layout and the reason."""
         i = self.inputs
@@ -2578,13 +2586,24 @@ class MultiLayout:
         blocked = not partial and any(d in i.blocked_dates for d in w.days())
         ladder = [s for s in order if (defaulted.get(s) or partial or blocked) and base.get(s, 0) > 0]
         race_at = ladder.index(i.sport) if not tri and i.sport in ladder else None
+        # rules v5 (owner's decision, 1.2.2 review): the race's own sport keeps one quality session a week. A
+        # supporting sport's count the athlete gave (bike_quality 2 beside a run race) never stepped down, so
+        # the race's own defaulted count went to none in every week the two did not fit. Such a count now
+        # yields (`yielding`: the given counts of the supporting sports, last in the ladder) before the race's
+        # own sport loses its last quality session; given_reduced books it and quality_reduced says it
+        yielding = [s for s in plain if s in self.sports and s not in ladder and base.get(s, 0) > 0] \
+            if race_at is not None else []
+        ladder = ladder + yielding
+        n_own = len(ladder) - len(yielding)
 
         def cut_key(c: Tuple[int, ...]) -> Tuple[int, ...]:
             race_cut = c[race_at] if race_at is not None else 0
             given_cut = sum(n for s, n in zip(ladder, c) if not defaulted.get(s))   # a partial or blocked week
             return (given_cut, race_cut, sum(c), *(-x for x in c))
 
-        cuts = sorted(itertools.product(*[range(base[s] + 1) for s in ladder]), key=cut_key)
+        every_cut = sorted(itertools.product(*[range(base[s] + 1) for s in ladder]), key=cut_key)
+        cuts = [c for c in every_cut if not any(c[n_own:])]
+        yield_cuts = [c for c in every_cut if any(c[n_own:])]   # a supporting sport's given count steps down
         pins: List[Dict[str, int]] = []
         if tri:
             if "bike" in self.sports:
@@ -2634,12 +2653,18 @@ class MultiLayout:
                 # any day; at each, its quality sessions as many as fit only after the supporting sports have
                 # yielded their quality sessions and then their long sessions
                 for pin in pins + [{}]:
-                    for race_cut in range(base[i.sport] + 1 if race_at is not None else 1):
+                    stages = [cuts] if race_at is None else [[c for c in cuts if c[race_at] == n]
+                                                             for n in range(base[i.sport] + 1)]
+                    if yield_cuts and race_at is not None:
+                        # before the race's own sport has none left: the given counts step down while the race's
+                        # own sport keeps one or more, the fewest sessions first (cut_key; each cut a stage of
+                        # its own, so a supporting long session yields before the given count loses one more)
+                        stages[-1:-1] = [[c] for c in yield_cuts if c[race_at] < base[i.sport]]
+                    for among in stages:
                         for gone in yields:
                             both = tuple(s for s in MULTI_RULES["ladder"] if s in drop or s in gone)
                             extra = tuple(s for s in gone if s not in drop)
-                            attempts += [(both, option, cut, extra, guard) for cut in cuts
-                                         if race_at is None or cut[race_at] == race_cut
+                            attempts += [(both, option, cut, extra, guard) for cut in among
                                          for option in self._pin_options(pin, both)]
         # D-hard (owner's Claude-app test): every attempt keeps a third hard day in a row out first; only when
         # none fits, the attempts again with one day more in a row, then without the limit (warning
@@ -2666,6 +2691,11 @@ class MultiLayout:
                     self._note_hard_runs(w, spec, res.layout)
                 kept = {s for s, n in zip(ladder, cut) if not n}
                 for sport, n in zip(ladder, cut):
+                    if n and base.get(sport, 0) > 0:
+                        self.reduced_by.setdefault(sport, {})[w.start.isoformat()] = (int(base[sport]), int(n))
+                    if n and sport in yielding:
+                        self.given_reduced.setdefault(sport, []).append(w.start.isoformat())
+                        continue
                     took = {t for t in kept if sport in plain and t in plain and plain.index(t) < plain.index(sport)
                             and order.index(t) > order.index(sport)} if n else set()
                     if took:   # the ladder would have stepped those down first: they had no quality last week
@@ -3753,15 +3783,37 @@ def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanI
                          ctx.rules)
 
 
+def _fewer_text(layout: "MultiLayout", sport: str, days: Sequence[str]) -> str:
+    """ "7 week(s) plan one run quality session fewer" for the weeks `days` of quality_reduced, with the numbers
+    the layout booked (MultiLayout.reduced_by). 1.2.2 review: it said "one ... fewer" of weeks that plan none of
+    the two asked; those are counted apart ("7 week(s) plan fewer run quality sessions (2 of them one fewer, 5
+    none of the 2 asked)")."""
+    cuts = [layout.reduced_by.get(sport, {}).get(d, (1, 1)) for d in days]
+    if all(n == 1 for _a, n in cuts):
+        return f"{len(days)} week(s) plan one {sport} quality session fewer"
+    one = sum(1 for _a, n in cuts if n == 1)
+    asked = max(a for a, n in cuts if n > 1)
+    return (f"{len(days)} week(s) plan fewer {sport} quality sessions ("
+            + (f"{one} of them one fewer, " if one else "")
+            + f"{len(days) - one} none of the {asked} asked)")
+
+
 def _quality_reduced_warnings(layout: "MultiLayout") -> List[Dict[str, Any]]:
     """build_combined's quality_reduced warnings, read from the week layout: per sport the weeks that plan one
     quality session fewer than the default, then (rules v5, C6) its deloads that plan none because the normal
     weeks before them had room for none (MultiLayout.deload_hold), those of them the layout laid out."""
     out: List[Dict[str, Any]] = []
+    for sport, days in sorted(layout.given_reduced.items()):
+        # rules v5 (owner's decision): the race's own sport keeps one quality session a week
+        asked = max(a for a, _n in (layout.reduced_by[sport][d] for d in days))
+        out.append({"id": "quality_reduced", "dates": days, "detail": (
+            f"{_fewer_text(layout, sport, days)} than the {asked} {QUALITY_FIELDS[sport]} gives: the race's own "
+            f"sport keeps one quality session a week, and no week layout fit one beside {asked} "
+            f"{QUALITY_NOUN[sport]} (one hard session a day and the hard-day spacing)")})
     for sport, days in sorted(layout.reduced.items()):
         small = [d for d in days if dt.date.fromisoformat(d) in layout.soft_quality.get(sport, ())]
         out.append({"id": "quality_reduced", "dates": days, "detail": (
-            f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
+            f"{_fewer_text(layout, sport, days)} than the default: no week layout fit "
             f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days)
             + (_given_rides_text(layout, days) if sport != "bike" else "")
             + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
