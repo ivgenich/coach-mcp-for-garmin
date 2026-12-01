@@ -468,6 +468,10 @@ class Feedback(unittest.TestCase):
         self.fp = self.store.account_fp("123456")
         self.store.meta[ps.META_ACCOUNT] = self.fp   # the account the history index recorded
         self.pid, _ = make_plan(self.store, self.fp)
+        # The store stamps a plan with the real clock, and activities before the activation never match:
+        # a fixed activation keeps these tests the same on any day they run.
+        self.store.plans[self.pid].update(created_at=dt.datetime(2026, 11, 1, 8, 0, tzinfo=UTC),
+                                          activated_at=dt.datetime(2026, 11, 1, 8, 0, tzinfo=UTC))
         self.today = WEEK1 + dt.timedelta(days=1)
         self.svc = pt.PlanService(lambda: None, lambda: self.store, lambda: self.today)
 
