@@ -51,10 +51,26 @@ are as in v2; only the pain cap is new.
   2.24 or newer.
 - Image and Docker (1.2.2): two optional `.env` settings for Docker, `COACH_IMAGE` and `COACH_HISTORY_IMAGE`,
   name the image in place of the compose files' default, to pin the version by digest as well.
+  Only one is in effect (`COACH_HISTORY_IMAGE` with history search, else `COACH_IMAGE`), and `setup.sh`
+  reports that one: `--upgrade` ends with "Not upgraded" and a non-zero exit status while the line in effect
+  names another image than the new release's; a `COACH_IMAGE` line that history search leaves without effect
+  and a `COACH_HISTORY_IMAGE` that names the image without the history packages get a warning. `setup.sh`
+  refuses a `COMPOSE_FILE` line of your own that has a build file before `compose.yaml` or
+  `compose.history.yaml` (the build would be tagged with the published image's name). A roll back to a release
+  without published images says that it builds from the checkout.
 - Image and Docker (1.2.2), for maintainers: `scripts/release-check.py` check R11 and
   `scripts/ci-checks.py version` on a tag refuse a release whose compose files name another image version;
   [Releasing the images](docs/maintenance.md#releasing-the-images) lists the one-time GitHub settings (the
   `release` environment, the tag ruleset, making the two packages public).
+- Image and Docker (1.2.2), for maintainers: the release workflow's registry checks are in
+  `scripts/release-image.py`. The never-overwrite check compares platform images, so running the `merge` job
+  again after a failed attestation or signature goes on (before, it was always refused), and it stops when the
+  registry gives no clear answer (before, a registry error let the run replace a published `X.Y.Z`). The first
+  job stops a tag run unless the `release` environment exists with a required reviewer. Each platform's pushed
+  image must have the layers of the image the smoke test ran. The index is published under `X.Y.Z` alone,
+  attested, signed and verified; only then `X.Y` and `latest` are set on the same digest, from tags worked out
+  again after the approval, and runs for tags never overlap. A tag with a leading zero (`v01.02.03`) is not a
+  release. The BuildKit image and the SBOM scanner are pinned by version and digest.
 
 ### Changed
 
@@ -91,11 +107,18 @@ are as in v2; only the pain cap is new.
   ([Run the tests](CONTRIBUTING.md#run-the-tests)).
 - 1.2.2 in progress, tests and CI: the three test jobs run with one worker per CPU; coverage measures with
   `sys.monitoring` and every worker's data is combined before the floor is checked. The floor in `.coveragerc`
-  is 91% (old: 86%, measured before the plan engine existed; now 91.84%). Time limits: stdlib 15 minutes
+  is 92% (old: 86%, measured before the plan engine existed; now 92.18%). Time limits: stdlib 15 minutes
   (old: 20), full 30 (old: 60), Postgres 20 as before.
 - 1.2.2 in progress, tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
   80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
   them at the largest values today (70 and 227), so no function can grow past those.
+  `scripts/ci-checks.py complexity` also holds each of the 19 files to its own largest values, recorded in
+  `ruff-ratchet.json` (`--update` rewrites the table after a function shrank).
+- 1.2.2 in progress, tests and CI: `scripts/ci-unittest.py` keeps, prints and counts what failed in a worker
+  before it crashed or timed out; fails a run in which a loaded test never started, the parts of a module do
+  not add up to it, a suite has no test module (with `--shard` too, where a part that holds no module of a
+  suite now says so), or, under coverage, a worker left no coverage data file. The stdlib and Postgres jobs
+  kill a hanging module after 5 minutes (old: 10), so the job's own limit cannot cancel it first.
 - Dependencies (1.2.2): **garminconnect 0.3.2 to 0.3.21** (the library that logs in to Garmin and sends every
   request in full mode; [its release notes](https://github.com/cyberjunky/python-garminconnect/releases)), now
   pinned apart from upstream garmin_mcp, which still requires 0.3.2. No new Garmin login is needed: the token
@@ -108,6 +131,24 @@ are as in v2; only the pain cap is new.
   profile's time zone and make one extra request for it after a login, and `get_weekly_status` reads a shoe
   or bike whose statistics Garmin answers with 404 as no kilometres, not as a failed source. To go back,
   redeploy 1.2.1 ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
+- Dependencies (1.2.2): "one Garmin request per call" now also holds where the library loops by itself. A
+  request Garmin answers with 401 is no longer sent a second time with the same token (the library re-sends
+  after a token refresh, also when the refresh failed); after a refresh that worked it still goes out once
+  more, with the new token. A profile load (at the login, and behind a missing display name) is one request
+  per address, not up to three with a second between them. The image build and the start-up check now also
+  fail when a function of the library sends a request outside the one hook the path guard wraps, or when one
+  of these loops moves.
+- Dependencies (1.2.2): a failed Garmin request is grouped by its HTTP status before any word of Garmin's
+  answer: 400 "Invalid input", 401 the login text, 403 and 5xx "did not answer", 404 "No data", 427 and 429 the
+  rate limit, any other 4xx "Internal server error". Before, an answer whose text said "Unauthorized" was a
+  login failure whatever its status, and one that said "rate limit" started the rate-limit pause (15 minutes
+  for the tools, 6 hours for the history worker). A broken or cut answer, a TLS failure and an answer that is
+  no JSON are "did not answer" on every path (before: "Internal server error" where the plan's writes and the
+  course read call Garmin).
+- Dependencies (1.2.2): a Garmin display name with `..` inside it (`first..last`) works again; since the
+  garminconnect update the path guard refused every request that held it. A path segment that is only dots
+  is still refused, also with `;` and more after it. A display name that does hold a refused character (`%`,
+  `#`, `?`, `/`, `\`) is one WARNING line at start-up that says which, never the name.
 - Dependencies (1.2.2): `scripts/lock.sh` regenerates every hash-pinned requirements file, and
   `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
 
@@ -128,7 +169,8 @@ are as in v2; only the pain cap is new.
 - A weekday argument of the plan tools (`run_days`, `rest_days`, `long_run_day`, an edit's `weekday` and the
   like) is now a real weekday name: three letters, the full English name, or `tues`, `weds`, `thur`, `thurs`,
   in any case. Before, only the first three letters were read, so `sunny` was taken as Sunday and `monthly` as
-  Monday; such a word is now "Invalid input".
+  Monday; such a word is now "Invalid input". The same holds for an edit's `weekday` in `plan_preview`'s
+  `overrides`, which is refused before the call guard counts a call.
 - The history worker (`ROLE=worker`) no longer ends with a raw traceback when the database is not up yet or
   a migration fails at start-up. It logs one line, `worker: start-up failed (...)`, with the error class
   (and a database error's SQLSTATE), shuts tracing down and exits with status 1, as `enqueue` already did.

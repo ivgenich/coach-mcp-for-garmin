@@ -41,8 +41,9 @@ jobs:
     runs-on: ubuntu-24.04
     # scripts/ci-unittest.py runs the test modules side by side, one worker per CPU (4 here). One process took
     # 8 to over 10 minutes at 1.2.0; expected now: about 4 minutes. The script kills a worker whose module runs
-    # over 10 minutes and names the module, so the limit sits above that: a hang ends with a result, not with
-    # a cancelled job. scripts/tests/test_ci_compose.py checks both.
+    # over 5 minutes here (--module-timeout 300; its own default is 10) and names the module. The limit sits
+    # above twice the expected time plus that, so a hang in the last module still ends with a result, not
+    # with a cancelled job. scripts/tests/test_ci_compose.py checks both.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,7 +54,7 @@ jobs:
           python-version: ${{ env.STDLIB_PYTHON }}
       - name: Unit tests with the standard library only (one worker per CPU)
         run: |
-          python -B scripts/ci-unittest.py --write-timings "$RUNNER_TEMP/timings.json"
+          python -B scripts/ci-unittest.py --module-timeout 300 --write-timings "$RUNNER_TEMP/timings.json"
           echo "::group::Seconds per module on this runner (the stdlib table of scripts/ci-unittest-timings.json)"
           cat "$RUNNER_TEMP/timings.json"
           echo "::endgroup::"
@@ -66,7 +67,8 @@ jobs:
     # by side, one worker per CPU (4 here), and coverage measures with sys.monitoring (.coveragerc: core =
     # sysmon). Expected now: about 9 minutes for the job. A slow runner is about 1.55x a fast one (the same
     # commit 08fc58f took 17.4 and 26.5 minutes then), so 30 leaves over 2x; the script itself kills a worker
-    # whose module runs over 10 minutes and names the module. scripts/tests/test_ci_compose.py checks both.
+    # whose module runs over 10 minutes and names the module, and fails the run when a worker left no
+    # coverage data, before the data is combined. scripts/tests/test_ci_compose.py checks the limits.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -124,7 +126,8 @@ jobs:
     # one process at 1.2.0. Now one worker per CPU (4 here); the modules that use the database stay together
     # in one worker (they share its tables). Expected: about 8 minutes until the "database" table of
     # scripts/ci-unittest-timings.json is recorded from this job's log, less after. The script kills a worker
-    # whose module runs over 10 minutes and names the module. scripts/tests/test_ci_compose.py checks both.
+    # whose module runs over 5 minutes here (--module-timeout 300) and names the module.
+    # scripts/tests/test_ci_compose.py checks both.
     timeout-minutes: 20
     services:
       postgres:
@@ -181,7 +184,8 @@ jobs:
           REQUIRE_HISTORY: "1"
           REQUIRE_DATABASE: "1"
         run: |
-          "$RUNNER_TEMP/venv-history/bin/python" -B scripts/ci-unittest.py --write-timings "$RUNNER_TEMP/timings.json"
+          "$RUNNER_TEMP/venv-history/bin/python" -B scripts/ci-unittest.py --module-timeout 300 \
+            --write-timings "$RUNNER_TEMP/timings.json"
           echo "::group::Seconds per module on this runner (the database table of scripts/ci-unittest-timings.json)"
           cat "$RUNNER_TEMP/timings.json"
           echo "::endgroup::"
@@ -253,6 +257,8 @@ jobs:
         run: ruff check --no-cache --output-format github .
       - name: ruff, the size ceiling for the files ruff.toml lets over its limits
         run: ruff check --no-cache --output-format github --config ruff-ceiling.toml .
+      - name: ruff, each of those files against its own recorded size (ruff-ratchet.json)
+        run: python -B scripts/ci-checks.py complexity
       - name: mypy, strict, on the modules mypy.ini lists
         run: mypy
       - name: shellcheck

@@ -584,6 +584,53 @@ class PathGuardHookLayouts(unittest.TestCase):
         self.addCleanup(patcher.stop)
         keep_own_attr(self, client_class, "_run_request")
 
+    def test_a_library_function_that_reaches_the_session_by_itself_fails_the_check(self):
+        """A positive match (the hook is still there) says nothing about a NEW way to send: the check also
+        reads every function of the library's own modules."""
+        import sys
+
+        def shipped(function, name="garminconnect.client"):
+            function.__module__ = name      # as if the library's module defined it
+            return function
+
+        def stream(self, path):
+            return self._api_session.request("GET", self.connectapi_url + "/" + path)
+
+        def quick(self, path):
+            session = self.client.session
+            return session.request("GET", path)
+
+        def proxied(self, path):
+            return self.client.request("GET", "connect", path)       # Client.request: through the hook
+
+        for label, client_class, _mixin in self.LAYOUTS:
+            self.use(client_class)
+            module = sys.modules["garminconnect.client"]
+            garmin_paths.check_path_guard_hook()
+            for attach, function, uses in (
+                    (lambda f: mock.patch.object(module, "stream", shipped(f), create=True), stream,
+                     "garminconnect.client:" + stream.__qualname__ + " uses self._api_session.request"),
+                    (lambda f: mock.patch.object(module, "Extra", type("Extra", (), {
+                        "__module__": "garminconnect.client", "quick": shipped(f)}), create=True), quick,
+                     "uses session.request"),
+                    (lambda f: mock.patch.object(module, "Extra", type("Extra", (), {
+                        "__module__": "garminconnect.client", "quick": staticmethod(shipped(f))}), create=True), quick,
+                     "uses session.request")):
+                with self.subTest(layout=label, uses=uses), attach(function):
+                    with self.assertRaises(RuntimeError) as cm:
+                        garmin_paths.check_path_guard_hook()
+                    self.assertIn(uses, str(cm.exception))
+                    self.assertIn("sends a request outside Client._run_request", str(cm.exception))
+                    with self.assertRaises(RuntimeError):
+                        garmin_paths.install_path_guard()
+            # The library's guarded API, and a function a test or this repository put there, are not findings.
+            with mock.patch.object(module, "proxied", shipped(proxied), create=True):
+                garmin_paths.check_path_guard_hook()
+            stream.__module__ = __name__
+            with mock.patch.object(module, "stream", stream, create=True):
+                garmin_paths.check_path_guard_hook()
+        self.assertEqual(garmin_paths._session_uses(len), [])    # no Python source: nothing to read
+
     def test_the_hook_is_found_and_the_guard_set_on_client_on_both_layouts(self):
         for label, client_class, mixin in self.LAYOUTS:
             with self.subTest(layout=label):

@@ -660,5 +660,179 @@ class NoRetries(unittest.TestCase):
         self.assertFalse(gg.install_no_retries())
 
 
+class Answer:
+    def __init__(self, status_code=200, body=None):
+        self.status_code, self.body = status_code, body or {}
+
+    def json(self):
+        return self.body
+
+
+class OneRequest(unittest.TestCase):
+    """install_no_retries() on a stand-in library with garminconnect 0.3.21's two other loops: the re-send
+    after a 401 and the three tries of a profile load (the real library: test_garmin_library.py)."""
+
+    def setUp(self):
+        saved = {name: sys.modules.get(name) for name in ("garminconnect", "garminconnect.client",
+                                                          "garminconnect.api", "garminconnect.api.base")}
+        self.addCleanup(lambda: [sys.modules.pop(name, None) if module is None
+                                 else sys.modules.__setitem__(name, module) for name, module in saved.items()])
+        self.addCleanup(lambda warned=dict(gg._NAME_WARNED): gg._NAME_WARNED.update(warned))
+        gg._NAME_WARNED["done"] = False
+        test = self
+        self.sent, self.script, self.slept = [], [], []
+
+        class Session:
+            def request(self, method, url, headers=None, **kwargs):
+                test.sent.append((method, url, dict(headers or {})))
+                answer = test.script.pop(0) if test.script else Answer()
+                if isinstance(answer, BaseException):
+                    raise answer
+                return answer
+
+        class Client:
+            def __init__(self):
+                self._api_session, self.token, self.refresh = Session(), "one", lambda: None
+
+            def _run_request(self, method, path, **kwargs):
+                answer = self._api_session.request(method, "https://x/" + path, headers={"Authorization": self.token})
+                if answer.status_code == 401:
+                    self.refresh()
+                    answer = self._api_session.request(method, "https://x/" + path, headers={"Authorization": self.token})
+                if answer.status_code >= 400:
+                    raise ConnectionError(f"API Error {answer.status_code}")
+                return answer
+
+        base = types.ModuleType("garminconnect.api.base")
+
+        def _profile_fetch_error(exc, what, final):
+            return ConnectionError(f"Failed to retrieve {what}") if final else None
+
+        base._profile_fetch_error = _profile_fetch_error
+
+        class Garmin:
+            def __init__(self, retry_attempts=3):
+                self.client, self.display_name, self.retry_attempts = Client(), None, retry_attempts
+
+            def _load_social_profile(self):
+                prof = None
+                for attempt in range(3):
+                    try:
+                        prof = self.client._run_request("GET", "socialProfile").json()
+                        if prof.get("displayName"):
+                            break
+                    except Exception as e:  # noqa: BLE001 - as the library does
+                        error = base._profile_fetch_error(e, "social profile", final=attempt == 2)
+                        if error is not None:
+                            raise error from e
+                    if attempt < 2:
+                        test.slept.append(1)
+                self.display_name = (prof or {}).get("displayName") or "fallback"
+
+            def _load_profile_and_settings(self):
+                self._load_social_profile()
+                for _attempt in range(3):
+                    if "userData" in self.client._run_request("GET", "settings").json():
+                        return
+                raise ValueError("Invalid user settings found")
+
+        package, client, api = (types.ModuleType(name) for name in ("garminconnect", "garminconnect.client",
+                                                                    "garminconnect.api"))
+        package.Garmin, package.client, package.api = Garmin, client, api
+        client.Client, api.base = Client, base
+        sys.modules.update({"garminconnect": package, "garminconnect.client": client, "garminconnect.api": api,
+                            "garminconnect.api.base": base})
+        self.Garmin, self.Client, self.base = Garmin, Client, base
+
+    def test_the_library_alone_sends_a_rejected_token_twice_and_asks_for_the_profile_three_times(self):
+        garmin = self.Garmin()
+        self.script[:] = [Answer(401), Answer(401)]
+        with self.assertRaises(ConnectionError):
+            garmin.client._run_request("GET", "a")
+        self.assertEqual(len(self.sent), 2)
+        del self.sent[:]
+        self.script[:] = [Answer(500)] * 3
+        with self.assertRaises(ConnectionError):
+            garmin._load_social_profile()
+        self.assertEqual((len(self.sent), self.slept), (3, [1, 1]))
+
+    def test_a_rejected_token_goes_out_once_and_a_new_one_once_more(self):
+        self.assertTrue(gg.install_no_retries())
+        wrapped = self.Client._run_request
+        self.assertTrue(gg.install_no_retries())        # twice: one wrapper
+        self.assertIs(self.Client._run_request, wrapped)
+        garmin = self.Garmin()
+        self.script[:] = [Answer(401), Answer(200, {"late": True})]
+        with self.assertRaisesRegex(ConnectionError, "API Error 401"):
+            garmin.client._run_request("POST", "workout")
+        self.assertEqual([(m, h["Authorization"]) for m, _, h in self.sent], [("POST", "one")])
+        # The refresh worked: the second send carries another token and goes out.
+        del self.sent[:]
+        garmin.client.refresh = lambda: setattr(garmin.client, "token", "two")
+        self.script[:] = [Answer(401), Answer(200, {"ok": True})]
+        self.assertEqual(garmin.client._run_request("GET", "a").json(), {"ok": True})
+        self.assertEqual([h["Authorization"] for _, _, h in self.sent], ["one", "two"])
+        # Two calls with the same headers are two calls: each is sent.
+        del self.sent[:]
+        self.script[:] = [Answer(200, {"n": 1}), Answer(200, {"n": 2})]
+        self.assertEqual([garmin.client._run_request("GET", "a").json()["n"] for _ in range(2)], [1, 2])
+        self.assertEqual(len(self.sent), 2)
+        # A first send that raised leaves nothing to give again.
+        self.script[:] = [TimeoutError("slow")]
+        with self.assertRaises(TimeoutError):
+            garmin.client._run_request("GET", "a")
+        self.assertEqual(len(self.sent), 3)
+
+    def test_a_profile_load_is_one_request_per_url(self):
+        self.assertTrue(gg.install_no_retries())
+        garmin = self.Garmin()
+        self.script[:] = [Answer(500)] * 3
+        with self.assertRaisesRegex(ConnectionError, "Failed to retrieve social profile"):
+            garmin._load_social_profile()
+        self.assertEqual((len(self.sent), self.slept), (1, []))
+        # No display name in the answer: the library's three tries read the one answer, then fall back.
+        del self.sent[:]
+        self.script[:] = [Answer(200, {"fullName": "x"}), Answer(200, {"displayName": "never asked"})]
+        garmin._load_social_profile()
+        self.assertEqual((len(self.sent), garmin.display_name), (1, "fallback"))
+        # The login's load: the profile and the settings, once each, also when the settings are no settings.
+        del self.sent[:]
+        self.script[:] = [Answer(200, {"displayName": "MyName"}), Answer(200, {}), Answer(200, {"userData": {}})]
+        with self.assertRaisesRegex(ValueError, "Invalid user settings"):
+            garmin._load_profile_and_settings()
+        self.assertEqual([url for _, url, _ in self.sent], ["https://x/socialProfile", "https://x/settings"])
+        # Outside a load the library's own judgement stands (final is what the caller says).
+        self.assertIsNone(self.base._profile_fetch_error(ValueError("x"), "social profile", False))
+        # The next load asks again: nothing is remembered between loads.
+        del self.sent[:]
+        self.script[:] = [Answer(200, {"displayName": "Other"})]
+        garmin._load_social_profile()
+        self.assertEqual((len(self.sent), garmin.display_name), (1, "Other"))
+
+    def test_a_display_name_the_path_guard_refuses_is_warned_about_once_without_the_name(self):
+        self.assertTrue(gg.install_no_retries())
+        garmin = self.Garmin()
+        self.script[:] = [Answer(200, {"displayName": "50%off#1"}), Answer(200, {"displayName": "50%off#1"})]
+        with self.assertLogs("garmin_ext.guard", "WARNING") as logs:
+            garmin._load_social_profile()
+            garmin._load_social_profile()
+        (record,) = logs.records
+        self.assertIn("display name holds a percent sign and a hash sign", record.getMessage())
+        self.assertNotIn("50", record.getMessage())
+        gg._NAME_WARNED["done"] = False
+        for fine in ("MyName", "first..last", "Ívar", "a b", "", None, 7):
+            with self.subTest(name=fine), self.assertNoLogs("garmin_ext.guard", "WARNING"):
+                gg.warn_display_name(fine)
+
+    def test_a_library_without_these_loops_still_gets_the_constructor_switch(self):
+        del sys.modules["garminconnect"].api, sys.modules["garminconnect.api"], sys.modules["garminconnect.api.base"]
+        del self.Client._run_request
+        with self.assertNoLogs("garmin_ext.guard", "WARNING"):
+            self.assertTrue(gg.install_no_retries())
+        self.assertEqual(self.Garmin().retry_attempts, 0)
+        with self.assertRaisesRegex(RuntimeError, "garminconnect changed where it retries"):
+            gg.check_retry_hooks()
+
+
 if __name__ == "__main__":
     unittest.main()

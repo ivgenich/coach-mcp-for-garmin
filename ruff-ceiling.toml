@@ -8,7 +8,9 @@
 # (73 and 233 when the limits came in, 1 Dec 2026; lowered when 1.2.2's pieces
 # were merged and its layout warnings moved to functions of their own). No
 # function may pass them; lower them when the largest function shrinks, never
-# raise them. Every other file already keeps ruff.toml's lower limits.
+# raise them. Every other file already keeps ruff.toml's lower limits. This
+# is one cap for all of them: what holds each listed file to its own largest
+# values is `scripts/ci-checks.py complexity` with ruff-ratchet.json.
 target-version = "py310"
 line-length = 120
 

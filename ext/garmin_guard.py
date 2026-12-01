@@ -22,7 +22,8 @@ it in code, and with history search on it also keeps the background worker
   (install_refresh_lock(); it also runs the hook that publishes the new
   token), an atomic, owner-only and fsynced write of the token file
   garminconnect saves after a refresh (install_atomic_token_dump()), and
-  garminconnect's own retries turned off (install_no_retries()).
+  garminconnect's own retries turned off (install_no_retries(), which also
+  says what the library may still send besides the one request of a call).
   Lock order: garminconnect 0.3.10 and later hold their own
   Client._token_lock around a refresh, so that lock is always taken BEFORE
   refresh_lock, never after (launch._refresh_app_token does the same).
@@ -584,18 +585,206 @@ def install_atomic_token_dump() -> bool:
 
 # --- full mode's library retries -------------------------------------------------------------------------
 
+_SEND = threading.local()        # .state: the _run_request call in hand; .scope: the profile load in hand
+_NAME_WARNED = {"done": False}
+PROFILE_LOADERS = ("_load_social_profile", "_load_profile_and_settings")
+
+
+def _wrapped_with(fn, flag) -> bool:
+    """True when `fn` or a function it wraps (__wrapped__) carries the attribute `flag`."""
+    for _ in range(8):
+        if fn is None:
+            return False
+        if getattr(fn, flag, False):
+            return True
+        fn = getattr(fn, "__wrapped__", None)
+    return False
+
+
+def _one_send(session) -> None:
+    """Wrap `session.request` (this one session object) so that, inside one Client._run_request call, a
+    second send that would be byte-for-byte the first one's request is not sent: the first answer is given
+    again. garminconnect re-sends a request once after a 401, after trying a token refresh; when the refresh
+    changed nothing (it failed, which the library swallows) the re-send carries the same rejected token and
+    can only be answered 401 again. A re-send with new headers (the refresh worked) goes out. Inside a profile
+    load (PROFILE_LOADERS) the same holds for a repeated request to the same URL, see install_no_retries()."""
+    inner = session.request
+    if getattr(inner, "_coach_one_send", False):
+        return
+
+    def request(method, url, *args, **kwargs):
+        state = getattr(_SEND, "state", None)
+        if state is None:
+            return inner(method, url, *args, **kwargs)
+        headers = kwargs.get("headers")
+        sent = dict(headers) if isinstance(headers, dict) else None
+        first = state.get("first")
+        if first is not None and first[0] == sent:
+            return first[1]
+        key = (str(method).upper(), url)
+        scope = getattr(_SEND, "scope", None)
+        if first is None and scope is not None and key in scope and scope[key][0] == sent:
+            return scope[key][1]
+        response = inner(method, url, *args, **kwargs)
+        if first is None:
+            state["first"] = (sent, response)
+        if scope is not None:
+            scope[key] = (sent, response)
+        return response
+
+    request._coach_one_send = True
+    session.request = request
+
+
+def _install_one_send(gc_client) -> bool:
+    """Client._run_request with _one_send() on the client's API session (set on Client itself, like the path
+    guard; either order). False when the library has no such method."""
+    cls = getattr(gc_client, "Client", None)
+    original = getattr(cls, "_run_request", None) if cls is not None else None
+    if original is None:
+        return False
+    if _wrapped_with(original, "_coach_one_send"):
+        return True
+
+    @functools.wraps(original)
+    def _run_request(self, *args, **kwargs):
+        session = getattr(self, "_api_session", None)
+        if session is not None:
+            try:
+                _one_send(session)
+            except Exception:  # noqa: BLE001 - a session that takes no attribute keeps the library's behaviour
+                pass
+        previous = getattr(_SEND, "state", None)
+        _SEND.state = {}
+        try:
+            return original(self, *args, **kwargs)
+        finally:
+            _SEND.state = previous
+
+    _run_request._coach_one_send = True
+    cls._run_request = _run_request
+    return True
+
+
+def warn_display_name(name) -> None:
+    """One WARNING per process when the signed-in display name cannot be put into a Garmin request path
+    (garmin_paths.display_name_problem). It says what is wrong with the name, never the name."""
+    try:
+        import garmin_paths
+
+        problem = garmin_paths.display_name_problem(name)
+    except Exception:  # noqa: BLE001 - a warning never breaks a login
+        return
+    if problem and not _NAME_WARNED["done"]:
+        _NAME_WARNED["done"] = True
+        log.warning("garmin path guard: this Garmin account's display name holds %s, which a request path may "
+                    "not hold: every tool that reads by display name (the daily summary, sleep, personal "
+                    "records and others) answers \"Invalid input\". Change the display name in Garmin "
+                    "Connect (Settings, Profile), then restart the server", problem)
+
+
+def _install_one_profile_attempt(garminconnect) -> bool:
+    """Bound garminconnect's profile loads (Garmin._load_social_profile and _load_profile_and_settings: the
+    login, and the reload behind a missing display name) to one request per URL. Each has a loop of three
+    tries with a second's sleep between them. Inside a load, garminconnect.api.base._profile_fetch_error is
+    told every try is the final one, so a failed request raises at once; and a try that would repeat a request
+    already answered (an answer without a usable display name) gets that answer again instead of a new
+    request (_one_send), so the library still falls back to the username exactly as it does after three
+    answers. False when the library has no such loaders (0.3.2)."""
+    try:
+        from garminconnect.api import base
+    except Exception:  # noqa: BLE001 - 0.3.2 has no api package: nothing loops there
+        return False
+    cls = getattr(garminconnect, "Garmin", None)
+    judge = getattr(base, "_profile_fetch_error", None)
+    if cls is None or not callable(judge) or not all(callable(getattr(cls, name, None)) for name in PROFILE_LOADERS):
+        return False
+    if not getattr(judge, "_coach_one_attempt", False):
+        @functools.wraps(judge)
+        def _profile_fetch_error(exc, what, final):
+            return judge(exc, what, final or getattr(_SEND, "scope", None) is not None)
+
+        _profile_fetch_error._coach_one_attempt = True
+        base._profile_fetch_error = _profile_fetch_error
+    for name in PROFILE_LOADERS:
+        original = getattr(cls, name)
+        if _wrapped_with(original, "_coach_one_attempt"):
+            continue
+
+        def loader(self, *args, _original=original, **kwargs):
+            outer = getattr(_SEND, "scope", None)
+            if outer is None:
+                _SEND.scope = {}
+            try:
+                return _original(self, *args, **kwargs)
+            finally:
+                if outer is None:
+                    _SEND.scope = None
+                    warn_display_name(getattr(self, "display_name", None))
+
+        functools.update_wrapper(loader, original)
+        loader._coach_one_attempt = True
+        setattr(cls, name, loader)
+    return True
+
+
+def check_retry_hooks() -> None:
+    """RuntimeError unless the installed garminconnect still has what install_no_retries() bounds, where it
+    is expected: Garmin's `retry_attempts`, read by the decorator around connectapi and download; the two
+    profile loaders, which judge a failed try with api.base._profile_fetch_error(exc, what, final); and
+    Client._run_request sending through `self._api_session`. launch.patch() and worker_garmin.selfcheck()
+    run it at build time, so a library that moved a retry loop fails the image build instead of sending more
+    than the guard counts. No network."""
+    import inspect
+
+    problem = "launch: garminconnect changed where it retries a request ({what}); garmin_guard.install_no_retries() needs a look"
+    try:
+        import garminconnect
+        from garminconnect import client as gc_client
+        from garminconnect.api import _common, base
+
+        judge = inspect.unwrap(base._profile_fetch_error)
+        if list(inspect.signature(judge).parameters) != ["exc", "what", "final"]:
+            raise RuntimeError(problem.format(what="_profile_fetch_error's arguments"))
+        for name in PROFILE_LOADERS:
+            source = inspect.getsource(inspect.unwrap(getattr(garminconnect.Garmin, name)))
+            if name == "_load_social_profile" and "_profile_fetch_error(" not in source:
+                raise RuntimeError(problem.format(what=name))
+        if 'getattr(self, "retry_attempts", 0)' not in inspect.getsource(_common._handle_api_errors):
+            raise RuntimeError(problem.format(what="retry_attempts"))
+        send = inspect.getsource(inspect.unwrap(gc_client.Client._run_request))
+        if "self._api_session" not in send or send.count(".request(") != 2:
+            raise RuntimeError(problem.format(what="Client._run_request"))
+    except RuntimeError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a missing name or unreadable source is the same finding
+        raise RuntimeError(problem.format(what=type(exc).__name__)) from exc
+
+
 def install_no_retries() -> bool:
     """Turn off garminconnect's own retries on every Garmin built in this process from now on.
 
-    garminconnect 0.3.3 and later retry a 5xx answer or a network error up to `retry_attempts` times (3 by
-    default, with a backoff of up to 10 s each) inside Garmin.connectapi and Garmin.download. This server
-    decides about another try itself: the call guard counts one tool call as one Garmin call and holds the
-    back-off and the 429 pause, and a silent retry would send up to 4 requests for one call to an account
-    Garmin is already slowing down, and add up to about 30 s to a tool answer. `retry_attempts` is a
-    constructor argument read on every call, and upstream builds the client itself, so Garmin.__init__ is
-    wrapped to set it to 0 after the original ran (whatever the caller passed). On 0.3.2 nothing reads the
-    attribute. The login strategies have no retry loop of their own and are not touched. True when installed
-    (or already installed), False when garminconnect is missing. Idempotent."""
+    This server decides about another try itself: the call guard counts one tool call as one Garmin call and
+    holds the back-off and the 429 pause, and a silent retry would send several requests for one call to an
+    account Garmin is already slowing down, and add many seconds to a tool answer. Three places retry in
+    garminconnect 0.3.3 and later, and each is bounded here:
+
+    - Garmin.connectapi and Garmin.download retry a 5xx answer or a network error up to `retry_attempts`
+      times (3 by default, with a backoff of up to 10 s each). `retry_attempts` is a constructor argument read
+      on every call, and upstream builds the client itself, so Garmin.__init__ is wrapped to set it to 0 after
+      the original ran (whatever the caller passed). On 0.3.2 nothing reads the attribute.
+    - The profile loads (the login's, and the reload a call makes when the client has no display name) try
+      three times with a second between tries: bounded to one request per URL (_install_one_profile_attempt).
+      A login with stored tokens is therefore two requests, the social profile and the user settings.
+    - Client._run_request re-sends a request once after a 401, after trying a token refresh. A re-send that
+      would carry the same headers as the rejected request is not sent (_one_send).
+
+    What remains, on purpose: after a 401 whose token refresh WORKED, the request goes out a second time with
+    the new token (the refresh is one more request, to Garmin's sign-in service): one tool call is then three
+    requests, once per token lifetime. Nothing is ever sent twice with the same token, so no write is sent
+    twice. The login strategies (a login with a password) have no retry loop of their own and are not
+    touched. True when the constructor wrapper is installed (or already was), False when garminconnect is
+    missing. Idempotent."""
     try:
         import garminconnect
     except Exception:  # noqa: BLE001 - key mode images or the stdlib leg
@@ -604,6 +793,15 @@ def install_no_retries() -> bool:
     original = getattr(cls, "__init__", None) if cls is not None else None
     if original is None:
         return False
+    try:
+        import importlib
+
+        _install_one_send(importlib.import_module(garminconnect.__name__ + ".client"))
+        _install_one_profile_attempt(garminconnect)
+    except ImportError:
+        pass    # a library without a client module has neither loop
+    except Exception as exc:  # noqa: BLE001 - check_retry_hooks() is what fails a build for a moved loop
+        log.warning("call guard: garminconnect's profile and 401 re-sends were not bounded (%s)", type(exc).__name__)
     if getattr(original, "_coach_no_retries", False):
         return True
 

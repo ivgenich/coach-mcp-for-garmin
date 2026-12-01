@@ -391,6 +391,9 @@ class StoredTokenGarmin:
             raise ProfileMissing()
         garmin.display_name = prof["displayName"]
         garmin.full_name = ""
+        import garmin_guard
+
+        garmin_guard.warn_display_name(garmin.display_name)   # one WARNING when the guard refuses the name
         with self._lock:
             if self._garmin is garmin:
                 self._profile_loaded = True
@@ -426,9 +429,11 @@ def selfcheck() -> None:
     for name in CLIENT_NAMES:
         if not callable(getattr(cls, name, None)):
             raise RuntimeError(_SELFCHECK.format(name=name))
+    import garmin_guard
     import garmin_paths
 
     garmin_paths.check_path_guard_hook()
+    garmin_guard.check_retry_hooks()
 
 
 # --- the guard around every call ------------------------------------------------------------------------------------

@@ -13,9 +13,14 @@
 # comes after the smoke test. The tested builds read no cache (no-cache: true)
 # and nothing is shared with other runs (no cache-from, no cache-to); the
 # pushed build reuses the layers the test just ran, from this job's own
-# builder, and adds the provenance and the SBOM. No secret reaches a build:
-# provenance (mode=max) records the build arguments.
-# Every action is pinned to a full commit SHA, as in ci.yml.
+# builder, and adds the provenance and the SBOM; scripts/release-image.py
+# layers then compares the pushed image's layers with the tested image's and
+# stops the job before its digest is handed on if they differ. No secret
+# reaches a build: provenance (mode=max) records the build arguments.
+# Every action is pinned to a full commit SHA, as in ci.yml. The two images
+# the build itself pulls besides the Dockerfile's are pinned by version and
+# digest too: BuildKit (the builder) and the SBOM scanner. Dependabot does not
+# read them: docs/maintenance.md, "Dockerfile pins", says how to move them.
 name: Build image
 
 on:
@@ -52,6 +57,10 @@ env:
   # The locally loaded images the smoke test runs. They are never pushed.
   TEST_IMAGE: coach-mcp-for-garmin:release-test
   TEST_HISTORY_IMAGE: coach-mcp-for-garmin-history:release-test
+  # The builder and the SBOM scanner (multi-platform index digests, 1 Dec 2026: what the tags
+  # moby/buildkit:buildx-stable-1 and docker/buildkit-syft-scanner:stable-1 named then).
+  BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+  SBOM_SCANNER: docker/buildkit-syft-scanner:1.12.1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
   # OCI labels of both images. "source" links the GHCR package to this repository.
   LABELS: |
     org.opencontainers.image.title=Garmin Coach MCP
@@ -83,6 +92,8 @@ jobs:
       - name: The mcp client for scripts/test-protocol.py (the image's pins, every package by hash)
         run: python -B scripts/ci-checks.py install-full
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=${{ env.BUILDKIT_IMAGE }}
       - name: Build the server image for the test (no cache; the Dockerfile's self-checks run)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -146,7 +157,7 @@ jobs:
           context: .
           platforms: linux/${{ inputs.arch }}
           provenance: mode=max
-          sbom: true
+          sbom: generator=${{ env.SBOM_SCANNER }}
           labels: ${{ env.LABELS }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
       - name: Push the history image by digest, with provenance and an SBOM
@@ -158,9 +169,18 @@ jobs:
           platforms: linux/${{ inputs.arch }}
           build-args: HISTORY=1
           provenance: mode=max
-          sbom: true
+          sbom: generator=${{ env.SBOM_SCANNER }}
           labels: ${{ env.LABELS }}
           outputs: type=image,name=${{ env.HISTORY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+      - name: The pushed images are the tested images (the same layers)
+        if: inputs.push
+        env:
+          SERVER_DIGEST: ${{ steps.push-server.outputs.digest }}
+          HISTORY_DIGEST: ${{ steps.push-history.outputs.digest }}
+        run: |
+          python -B scripts/release-image.py layers --name "$IMAGE" --digest "$SERVER_DIGEST" --image "$TEST_IMAGE"
+          python -B scripts/release-image.py layers --name "$HISTORY_IMAGE" --digest "$HISTORY_DIGEST" \
+            --image "$TEST_HISTORY_IMAGE"
       - name: Write the two digests down for the merge job
         if: inputs.push
         env:

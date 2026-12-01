@@ -1149,6 +1149,8 @@ def patch(garmin_auth="full"):
     # The Garmin path guard's hook (garminconnect's Client._run_request), checked in both modes so the
     # Dockerfile's patch() fails the build when a garminconnect bump moves it.
     _check_path_guard_hook()
+    # ... and the places garminconnect retries a request, which install_no_retries() bounds.
+    garmin_guard.check_retry_hooks()
     # The SDK keeps the first tool registered under a name: an upstream tool
     # named like one of this repo's, registered before it, would be served in
     # its place, labelled read-only by the READ_ONLY_TOOLS merge below.

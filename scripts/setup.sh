@@ -354,8 +354,8 @@ compose_file_line() {
 	printf '%s' "$out"
 }
 # compose_file_fits LINE HTTPS HISTORY: true when LINE adds compose.caddy.yaml for a domain only,
-# compose.history.yaml for history only, and this run's build file and no other (the order of the
-# files is yours).
+# compose.history.yaml for history only, and this run's build file and no other. The order of the
+# files is yours, but for the build file: compose_file_order.
 compose_file_fits() {
 	local caddy=no hist=no want_caddy=no b="" want_b f parts=() IFS=:
 	read -ra parts <<<"$1"
@@ -376,6 +376,54 @@ env_source() {
 	cf="$(trim "$(env_get "$1" COMPOSE_FILE 2>/dev/null || true)")"
 	if [[ :$cf: == *:"$BUILD_FILE":* || :$cf: == *:"$HISTORY_BUILD_FILE":* ]]; then echo build; else echo image; fi
 }
+# compose_file_order LINE: prints the build file of LINE that stands before a file it overrides
+# (compose.yaml or compose.history.yaml), and nothing when the order is right. A build file takes the
+# published image's name off the app (image: !reset null); a file after it that names the image puts the
+# name back, and the build would then be tagged as the published image.
+compose_file_order() {
+	local f seen="" parts=() IFS=:
+	read -ra parts <<<"$1"
+	for f in ${parts[@]+"${parts[@]}"}; do
+		case "$f" in
+		"$BUILD_FILE" | "$HISTORY_BUILD_FILE") seen=${seen:-$f} ;;
+		compose.yaml | "$HISTORY_FILE") if [[ -n $seen ]]; then
+			printf '%s before %s' "$seen" "$f"
+			return 0
+		fi ;;
+		esac
+	done
+}
+# image_var HISTORY: the .env setting that names the image in effect: with history search every service
+# runs COACH_HISTORY_IMAGE (compose.history.yaml) and COACH_IMAGE has no effect.
+image_var() { if [[ $1 == yes ]]; then echo COACH_HISTORY_IMAGE; else echo COACH_IMAGE; fi; }
+# default_image HISTORY: the image the compose file here runs when that setting is not in .env (the text
+# after ":-" in ${COACH_IMAGE:-...}), or nothing: a release before 1.2.2 has no published image and builds.
+default_image() {
+	local file=compose.yaml
+	[[ $1 == yes ]] && file=$HISTORY_FILE
+	sed -n 's/.*\${'"$(image_var "$1")"':-\([^}]*\)}.*/\1/p' "$file" 2>/dev/null | head -n 1
+}
+# image_overrides HISTORY SAY(info|warn): what COACH_IMAGE and COACH_HISTORY_IMAGE of .env do here, said
+# with SAY when it is as the owner meant and with warn when a line has no effect or names the wrong image.
+# Sets IMAGE_OVERRIDE to the value in effect ("" when the compose file's own image runs).
+IMAGE_OVERRIDE=""
+image_overrides() {
+	local var other img unused
+	var="$(image_var "$1")"
+	if [[ $var == COACH_IMAGE ]]; then other=COACH_HISTORY_IMAGE; else other=COACH_IMAGE; fi
+	img="$(trim "$(env_get .env "$var" 2>/dev/null || true)")"
+	unused="$(trim "$(env_get .env "$other" 2>/dev/null || true)")"
+	IMAGE_OVERRIDE=$img
+	[[ -z $img ]] || "$2" "$var in .env names the image instead: $img"
+	if [[ $1 == yes && -n $unused && -z $img ]]; then
+		warn "COACH_IMAGE in .env has no effect with history search on: the app, the worker and the scheduler run the history image, which COACH_HISTORY_IMAGE names (not set: the compose file's own). Set COACH_HISTORY_IMAGE instead, or remove the COACH_IMAGE line."
+	elif [[ -n $unused ]]; then
+		info "$other in .env has no effect $(if [[ $1 == yes ]]; then echo "with history search on"; else echo "without history search"; fi)."
+	fi
+	if [[ $1 == yes && $img =~ ^[^@]*/coach-mcp-for-garmin([:@]|$) ]]; then
+		warn "COACH_HISTORY_IMAGE in .env names the image without the history packages ($img): history search and the worker need the -history image. Change the line, or remove it."
+	fi
+}
 # source_wanted: SETUP_SOURCE as image, build or "" (not set); fails on anything else.
 source_wanted() {
 	case "$(lower "$(trim "${SETUP_SOURCE:-}")")" in
@@ -386,11 +434,16 @@ source_wanted() {
 	esac
 }
 # compose_file_precheck HTTPS HISTORY: refuses when .env has a COMPOSE_FILE line of your own that does
-# not fit the choice. setup.sh never rewrites such a line; it names the one to use.
+# not fit the choice, or that has a build file before a file it overrides. setup.sh never rewrites such
+# a line; it names the one to use.
 compose_file_precheck() {
-	local cur want
+	local cur want order
 	cur="$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
 	compose_file_ours "$cur" && return 0
+	order="$(compose_file_order "$cur")"
+	if [[ -n $order ]]; then
+		die "COMPOSE_FILE in .env is your own line ($cur) and has $order: the build file must come after the file it overrides, or the build is tagged with the published image's name. Move the build file to the end of the line in .env and run this again. Nothing was changed."
+	fi
 	compose_file_fits "$cur" "$1" "$2" && return 0
 	want="$(compose_file_line "$cur" "$1" "$2")"
 	if [[ -z $want ]]; then
@@ -1156,16 +1209,13 @@ do_history() {
 # from and makes the COMPOSE_FILE line of .env fit it. do_install has refused an own line that does not
 # fit (compose_file_precheck) before any write.
 do_source() {
-	local cf img
+	local cf
 	say "Image"
 	if [[ $SOURCE == build ]]; then
 		info "Built from this checkout (COMPOSE_FILE adds $(build_file_for "$HISTORY")). The published image: SETUP_SOURCE=image scripts/setup.sh"
 	else
 		info "The image this release published, by its exact version (compose.yaml). To build from this checkout: SETUP_SOURCE=build scripts/setup.sh"
-		for cf in COACH_IMAGE COACH_HISTORY_IMAGE; do
-			img="$(trim "$(env_get .env "$cf" 2>/dev/null || true)")"
-			[[ -z $img ]] || info "$cf in .env names the image instead: $img"
-		done
+		image_overrides "$HISTORY" info
 	fi
 	[[ $1 == 1 ]] && return 0
 	cf="$(compose_file_for "$HTTPS" "$HISTORY")"
@@ -1280,8 +1330,10 @@ install_rest() {
 # --- check --------------------------------------------------------------------
 # check_source: --check's look at where the image comes from (SOURCE and HISTORY are set).
 check_source() {
-	local cf name img want other
+	local cf name img want other order
 	cf="$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
+	order="$(compose_file_order "$cf")"
+	[[ -z $order ]] || problem "COMPOSE_FILE has $order: a build file must come after the file it overrides, or the build is tagged with the published image's name." "Move the build file to the end of the COMPOSE_FILE line in .env; then docker compose up -d --build."
 	if [[ $SOURCE == build ]]; then
 		want="$(build_file_for "$HISTORY" build)"
 		if [[ $want == "$BUILD_FILE" ]]; then other=$HISTORY_BUILD_FILE; else other=$BUILD_FILE; fi
@@ -1295,17 +1347,18 @@ check_source() {
 		return 0
 	fi
 	info "Image: the one this release published, by its exact version (compose.yaml)"
-	for name in COACH_IMAGE COACH_HISTORY_IMAGE; do
-		img="$(trim "$(env_get .env "$name" 2>/dev/null || true)")"
-		[[ -n $img ]] || continue
-		if [[ $img == *@sha256:* ]]; then
-			info "$name: set in .env, pinned by digest; an upgrade does not change it"
-		elif [[ $img =~ :[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-			info "$name: set in .env ($img); an upgrade does not change it"
-		else
-			warn "$name in .env ($img) names no exact version: the server can change without an upgrade. Use X.Y.Z, or remove the line."
-		fi
-	done
+	# Only the setting in effect is judged: COACH_HISTORY_IMAGE with history search, else COACH_IMAGE.
+	name="$(image_var "$HISTORY")"
+	image_overrides "$HISTORY" :
+	img=$IMAGE_OVERRIDE
+	[[ -n $img ]] || return 0
+	if [[ $img == *@sha256:* ]]; then
+		info "$name: set in .env, pinned by digest; an upgrade does not change it"
+	elif [[ $img =~ :[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		info "$name: set in .env ($img); an upgrade does not change it"
+	else
+		warn "$name in .env ($img) names no exact version: the server can change without an upgrade. Use X.Y.Z, or remove the line."
+	fi
 }
 
 # check_history_settings AUTH: --check's look at the history lines of .env, by name only; sets HISTORY.
@@ -1705,6 +1758,9 @@ do_upgrade() {
 	in_git || die "This folder is not a git clone; --upgrade needs one."
 	[[ -z $(local_changes) ]] || die "This checkout has local changes (git status); --upgrade does not overwrite them. Commit, stash or undo them first."
 	check_docker
+	local order
+	order="$(compose_file_order "$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")")"
+	[[ -z $order ]] || die "COMPOSE_FILE in .env has $order: the build file must come after the file it overrides, or the build is tagged with the published image's name. Move the build file to the end of the line in .env and run this again. Nothing was changed."
 	prev="$(current_tag)"
 	prev_ref="${prev:-$(git rev-parse --short HEAD)}"
 	do_backup backups
@@ -1714,20 +1770,29 @@ do_upgrade() {
 	say "Check out $tag (from $prev_ref)"
 	git -c advice.detachedHead=false checkout --quiet "refs/tags/$tag" || die "git checkout $tag failed."
 	# The mode is the one in .env: the new tag's compose.yaml names the new image, a build file rebuilds.
-	local ok=1 f name img files=()
+	local ok=1 f name img history=no stale="" files=()
 	SOURCE="$(env_source .env)"
+	history_on && history=yes
 	IFS=: read -ra files <<<"$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
 	for f in ${files[@]+"${files[@]}"}; do
 		[[ -z $f || -f $f ]] || warn "COMPOSE_FILE in .env names $f, which $tag does not have. Remove it from that line (a release before 1.2.2 always builds from the checkout), then: docker compose up -d --build"
 	done
 	if [[ $SOURCE == build ]]; then
 		say "Build and start"
+	elif [[ -z $(default_image "$history") ]]; then
+		# A release before 1.2.2: its compose files build the image; no published one exists.
+		say "Build $tag from this checkout and start (it has no published image)"
 	else
 		say "Pull the image of $tag and start"
-		for name in COACH_IMAGE COACH_HISTORY_IMAGE; do
-			img="$(trim "$(env_get .env "$name" 2>/dev/null || true)")"
-			[[ -z $img ]] || warn "$name in .env names the image ($img), so this upgrade does not change it. Set it to the image of $tag, or remove the line; then: docker compose up -d"
-		done
+		# The setting in effect names the image in place of the one $tag's compose file names: unless it is
+		# that same image (with or without a digest), this upgrade does not change what runs.
+		name="$(image_var "$history")"
+		image_overrides "$history" :
+		img="$(default_image "$history")"
+		if [[ -n $IMAGE_OVERRIDE && $IMAGE_OVERRIDE != "$img" && $IMAGE_OVERRIDE != "$img"@sha256:* ]]; then
+			stale="$name in .env still names $IMAGE_OVERRIDE, not the image of $tag ($img). Change the $name line in .env to that image (with its digest, if you pin one), or remove the line; then: docker compose up -d"
+			warn "$name in .env names the image ($IMAGE_OVERRIDE), so this upgrade does not change it."
+		fi
 	fi
 	docker compose up -d --build || ok=0
 	if ((ok)) && wait_healthy; then info "app: healthy"; else ok=0; warn "app is not healthy: docker compose logs app."; fi
@@ -1751,6 +1816,11 @@ do_upgrade() {
 		info "tables when it starts; going back to an older release, restore it: scripts/setup.sh --restore $(db_file_for "$LAST_BACKUP")"
 	fi
 	((ok)) || return 1
+	if [[ -n $stale ]]; then
+		say "Not upgraded: the checkout is at $tag, but the server still runs the old image."
+		warn "$stale"
+		return 1
+	fi
 	info "If the CHANGELOG says tools were added or changed, choose Refresh tools list on the connector in claude.ai."
 	say "Done: now at $tag."
 }

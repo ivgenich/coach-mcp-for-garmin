@@ -303,6 +303,20 @@ SKIPS = ("import unittest\n\n\nclass Skip(unittest.TestCase):\n"
 ALLOWED_SKIP = ("import unittest\n\n\nclass Skip(unittest.TestCase):\n"
                 "    @unittest.skip('needs hypothesis')\n    def test_allowed(self):\n        pass\n")
 BROKEN_IMPORT = "import a_module_that_does_not_exist_anywhere\n"
+# A failure, an error and a class fixture's error, and then the process dies (or hangs) in a later test.
+FAILS_THEN = ("import os\nimport time\nimport unittest\n\n\n"
+              "class A(unittest.TestCase):\n    def test_1_bad(self):\n        self.assertEqual(1, 2, 'one is not two')\n\n"
+              "    def test_2_raises(self):\n        raise KeyError('lost')\n\n\n"
+              "class B(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n        raise RuntimeError('fixture')\n\n"
+              "    def test_3(self):\n        pass\n\n\n"
+              "class C(unittest.TestCase):\n    def test_4_ends(self):\n        %s\n")
+# test_1 stops the run (as an interrupt does): test_2 is loaded and never starts.
+STOPS = ("import unittest\n\n\nclass Stop(unittest.TestCase):\n"
+         "    def test_1(self):\n        self._outcome.result.stop()\n\n    def test_2(self):\n        pass\n")
+# One skip for the whole class, raised by its fixture: unittest starts none of its tests.
+CLASS_SKIP = ("import unittest\n\n\nclass Skipped(unittest.TestCase):\n    @classmethod\n    def setUpClass(cls):\n"
+              "        raise unittest.SkipTest('needs hypothesis')\n\n    def test_1(self):\n        pass\n\n"
+              "    def test_2(self):\n        pass\n")
 LEAKS = '''
 import threading
 import unittest
@@ -408,6 +422,98 @@ class Run(unittest.TestCase):
         self.assertIn("did not finish: test_cup_a, test_cup_b, test_cup_c", out)
         self.assertIn("FAIL (1 worker crashed; no tests ran)", out)
 
+    def test_what_failed_before_a_crash_is_kept_printed_and_counted(self):
+        code, out = self.run_parallel({"a": OK, "b": FAILS_THEN % "os._exit(7)"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("CRASHED: the worker ended with exit status 7 in test_cup_b", out)
+        self.assertIn("before that, FAIL: test_cup_b.A.test_1_bad\n", out)
+        self.assertIn("AssertionError: 1 != 2 : one is not two", out)  # the traceback unittest never got to print
+        self.assertIn("before that, ERROR: test_cup_b.A.test_2_raises\n", out)
+        self.assertIn("KeyError: 'lost'", out)
+        self.assertIn("before that, ERROR: setUpClass (test_cup_b.B)\n", out)
+        self.assertIn(": ran 2, failures 1, errors 2, skipped 0 (allowed 0, unexpected 0): "
+                      "FAIL (1 worker crashed; tests failed)", out)
+
+    def test_what_failed_before_a_timeout_is_kept_too(self):
+        code, out = self.run_parallel({"a": OK, "b": FAILS_THEN % "time.sleep(600)"}, timeout=3.0)
+        self.assertEqual(code, 1, out)
+        self.assertIn("TIMEOUT: test_cup_b ran over 3 seconds; the worker was killed", out)
+        self.assertIn("before that, FAIL: test_cup_b.A.test_1_bad\n", out)
+        self.assertIn("failures 1, errors 2,", out)
+        self.assertIn("FAIL (1 worker timed out; tests failed)", out)
+
+    def test_a_failure_of_a_worker_that_finishes_is_counted_once(self):
+        code, out = self.run_parallel({"a": OK, "b": FAILS_THEN % "pass"})
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("before that", out)
+        self.assertIn(": ran 5, failures 1, errors 2, skipped 0 (allowed 0, unexpected 0): FAIL (tests failed)", out)
+
+    def test_a_loaded_test_that_never_starts_fails_the_run(self):
+        code, out = self.run_parallel({"a": OK, "b": STOPS})
+        self.assertEqual(code, 1, out)
+        self.assertIn("ci-unittest: tmp: LOADED BUT NOT RUN: test_cup_b.Stop.test_2\n", out)
+        self.assertIn(": ran 3, failures 0, errors 0, skipped 0 (allowed 0, unexpected 0): "
+                      "FAIL (1 loaded tests did not run)", out)
+
+    def test_one_skip_for_a_whole_class_accounts_for_its_tests(self):
+        code, out = self.run_parallel({"a": OK, "b": CLASS_SKIP})
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("LOADED BUT NOT RUN", out)
+        self.assertIn("skipped 1 (allowed 1, unexpected 0): PASS", out)
+
+    def test_the_parts_of_a_module_must_add_up_to_the_module(self):
+        done = {"status": "done"}
+        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5], "n": [2, 2]}), dict(done, loaded={"m": [9, 4]})],
+                                      True), [])
+        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5]}), dict(done, loaded={"m": [9, 3]})], True),
+                         ["m: discovery loads 9 tests, the workers ran parts of 8"])
+        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5]}), dict(done, loaded={"m": [8, 4]})], True),
+                         ["m: its workers loaded different numbers of tests (8, 9)"])
+        # One shard of several holds only some parts; a worker that did not finish reported nothing.
+        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5]})], False), [])
+        self.assertEqual(cu.part_gaps([dict(done, loaded={"m": [9, 5]}), {"status": "crashed", "loaded": {}}], True), [])
+
+    def test_a_worker_that_leaves_no_coverage_data_fails_the_run(self):
+        tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
+        self.addCleanup(shutil.rmtree, tmp)
+        base = os.path.join(tmp, ".coverage")
+        with mock.patch.object(cu, "coverage_base", return_value=base):
+            code, out = self.run_parallel({"a": OK, "b": ALSO_OK})
+        self.assertEqual(code, 1, out)
+        self.assertIn("NO COVERAGE DATA: the worker finished but left no data file beside " + base, out)
+        self.assertIn(": ran 3, failures 0, errors 0, skipped 0 (allowed 0, unexpected 0): "
+                      "FAIL (2 workers left no coverage data)", out)
+        with mock.patch.object(cu, "coverage_base", return_value=base), \
+                mock.patch.object(cu, "coverage_data_left", return_value=True) as left:
+            code, out = self.run_parallel({"a": OK, "b": ALSO_OK})
+        self.assertEqual(code, 0, out)
+        self.assertEqual([call.args[0] for call in left.call_args_list], [base, base])
+        # A worker that crashed is reported as crashed, not as a missing data file.
+        with mock.patch.object(cu, "coverage_base", return_value=base), \
+                mock.patch.object(cu, "coverage_data_left", return_value=True):
+            code, out = self.run_parallel({"a": CRASHES})
+        self.assertIn("FAIL (1 worker crashed; no tests ran)", out)
+
+    def test_which_file_a_measured_worker_must_leave(self):
+        self.assertIsNone(cu.coverage_base({}))
+        self.assertIsNone(cu.coverage_base({"COVERAGE_FILE": "/x/.coverage"}))  # not under coverage
+        self.assertEqual(cu.coverage_base({"COVERAGE_PROCESS_CONFIG": "[run]", "COVERAGE_FILE": "/x/.coverage"}),
+                         "/x/.coverage")
+        self.assertEqual(cu.coverage_base({"COVERAGE_PROCESS_START": ".coveragerc"}), os.path.abspath(".coverage"))
+        tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
+        self.addCleanup(shutil.rmtree, tmp)
+        base = os.path.join(tmp, ".coverage")
+        # The names coverage 7.17 writes (measured in the full leg's venv), and the older shape.
+        for name in (".coverage", ".coverage.Host-Name_local.pid1234.Xyc6S51x.HNQIp837rWOh", ".coverage.host.412.Xx",
+                     "other.host.pid41.Xx.y", ".coverage.host.pid5.5"):
+            open(os.path.join(tmp, name), "w").close()
+        self.assertTrue(cu.coverage_data_left(base, 1234))
+        self.assertTrue(cu.coverage_data_left(base, 412))
+        self.assertTrue(cu.coverage_data_left(base, 5))
+        for pid in (41, 123, 12345, 4, 234):
+            self.assertFalse(cu.coverage_data_left(base, pid), pid)
+        self.assertFalse(cu.coverage_data_left(os.path.join(tmp, "none", ".coverage"), 1234))
+
     def test_a_module_over_its_time_limit_fails_the_run_and_the_worker_is_killed(self):
         code, out = self.run_parallel({"a": OK, "b": HANGS}, timeout=3.0)
         self.assertEqual(code, 1, out)
@@ -432,6 +538,56 @@ class Run(unittest.TestCase):
         code, out = self.run_parallel({})
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL (no tests ran)", out)
+
+    def test_a_suite_with_no_test_module_fails_in_a_shard_too(self):
+        for shard in ((1, 1), (1, 2), (2, 2)):
+            with self.subTest(shard=shard):
+                code, out = self.run_parallel({}, shard=shard)
+                self.assertEqual(code, 1, out)
+                self.assertIn("ci-unittest: tmp: no test module (test*.py) found in the suite", out)
+                self.assertIn("FAIL (no tests ran)", out)
+                self.assertNotIn("this shard holds no module", out)
+
+    def test_a_shard_without_a_module_of_a_suite_says_so_and_passes(self):
+        first, second = tempfile.mkdtemp(prefix="ci-unittest-test-"), tempfile.mkdtemp(prefix="ci-unittest-test-")
+        self.addCleanup(shutil.rmtree, first)
+        self.addCleanup(shutil.rmtree, second)
+        for folder, name, source in ((first, "a", OK), (second, "b", ALSO_OK)):
+            with open(os.path.join(folder, f"test_cup_{name}.py"), "w", encoding="utf-8") as f:
+                f.write(source)
+        ran = {}
+        for i in (1, 2):
+            out = io.StringIO()
+            with mock.patch.object(cu, "SUITES", {"one": (first, first), "two": (second, second)}), \
+                    mock.patch.object(cu, "REQUIRED", {"one", "two"}), redirect_stdout(out), redirect_stderr(io.StringIO()):
+                code = cu.run_parallel(False, "stdlib", 2, shard=(i, 2), timings_path=os.path.join(first, "none.json"))
+            out = out.getvalue()
+            self.assertEqual(code, 0, out)
+            (empty,) = [line for line in out.splitlines() if "this shard holds no module of the suite" in line]
+            (passed,) = [line for line in out.splitlines() if ": ran 0, " in line]
+            self.assertTrue(passed.endswith("PASS"), out)
+            ran[empty.split(":")[1].strip()] = i
+        self.assertEqual(sorted(ran), ["one", "two"])  # each suite is empty in one shard and runs in the other
+
+    def test_a_deal_whose_shards_miss_or_repeat_a_unit_fails_the_run(self):
+        all_units = [("tmp", "test_cup_a"), ("tmp", "test_cup_b")]
+        self.assertEqual(cu.shard_gaps(all_units, {}, 2), [])
+        self.assertEqual(cu.shard_gaps(all_units, {}, 5), [])
+        real = cu.deal
+
+        def lossy(units_, timings, bins, together=()):
+            dealt = real(units_, timings, bins, together)
+            return [[u for u in part if u[1] != "test_cup_b"] for part in dealt] if bins == 2 else dealt
+
+        with mock.patch.object(cu, "deal", lossy):
+            self.assertEqual(cu.shard_gaps(all_units, {}, 2), ["tmp/test_cup_b is in no shard"])
+            code, out = self.run_parallel({"a": OK, "b": ALSO_OK}, shard=(1, 2))
+        self.assertEqual(code, 1, out)
+        self.assertIn("ci-unittest: stdlib leg: tmp/test_cup_b is in no shard", out)
+        self.assertIn("stdlib leg: FAIL (the shards", out)
+        with mock.patch.object(cu, "deal", lambda units_, timings, bins, together=(): [list(units_)] * bins):
+            self.assertEqual(cu.shard_gaps(all_units, {}, 2),
+                             ["tmp/test_cup_a is in 2 shards", "tmp/test_cup_b is in 2 shards"])
 
     def test_a_shard_runs_only_its_modules_and_the_shards_run_them_all(self):
         modules = {"a": OK, "b": ALSO_OK, "c": ALSO_OK.replace("Also", "Third")}

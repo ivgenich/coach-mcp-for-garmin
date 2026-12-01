@@ -933,6 +933,114 @@ class ImagePins(unittest.TestCase):
                          ("1.2.2", []))
 
 
+class Complexity(unittest.TestCase):
+    """The size ratchet: every file ruff.toml lets over its size limits is held to its own recorded values."""
+
+    def setUp(self):
+        self.cc = load()
+        self.exempt = {"ext/a.py": ["C901", "PLR0915"], "ext/b.py": ["C901"]}
+        self.recorded = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
+        self.limits = {"C901": 25, "PLR0915": 80}
+
+    def problems(self, measured, exempt=None, recorded=None):
+        return self.cc.ratchet_problems(exempt or self.exempt, self.recorded if recorded is None else recorded,
+                                        measured, self.limits)
+
+    def test_a_file_at_its_recorded_values_passes(self):
+        self.assertEqual(self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30, "PLR0915": 9}}),
+                         ([], []))
+
+    def test_a_listed_file_that_grew_fails_though_it_is_under_the_global_ceiling(self):
+        # ruff-ceiling.toml (the repository's largest, far above) would pass this: 31 against a recorded 30.
+        problems, notes = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 121}, "ext/b.py": {"C901": 31}})
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("ext/a.py: PLR0915 121, recorded 120: its largest function grew", problems[0])
+        self.assertIn("ext/b.py: C901 31, recorded 30", problems[1])
+        self.assertEqual(notes, [])
+
+    def test_a_file_that_shrank_is_a_note_to_lower_the_record_or_leave_the_list(self):
+        problems, notes = self.problems({"ext/a.py": {"C901": 39, "PLR0915": 80}, "ext/b.py": {"C901": 30}})
+        self.assertEqual(problems, [])
+        self.assertEqual(len(notes), 2, notes)
+        self.assertIn("ext/a.py: C901 39, recorded 40: lower the record", notes[0])
+        self.assertIn("ext/a.py: PLR0915 80 fits ruff.toml's limit (80): take the rule off", notes[1])
+
+    def test_the_table_and_ruff_tomls_list_must_agree(self):
+        measured = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}, "ext/c.py": {"C901": 50}}
+        for exempt, recorded, want in (
+                (dict(self.exempt, **{"ext/c.py": ["C901"]}), self.recorded, "ext/c.py: ruff.toml lifts C901 for it, "
+                 "but ruff-ratchet.json records nothing"),
+                (self.exempt, dict(self.recorded, **{"ext/c.py": {"C901": 50}}), "ext/c.py: ruff.toml lifts no size rule "
+                 "for it, but ruff-ratchet.json records C901"),
+                (self.exempt, dict(self.recorded, **{"ext/b.py": {"C901": 30, "PLR0915": 99}}), "ext/b.py: ruff.toml "
+                 "lifts C901 for it, but ruff-ratchet.json records C901, PLR0915"),
+                (self.exempt, dict(self.recorded, **{"ext/b.py": 30}), "ext/b.py:")):
+            with self.subTest(want=want):
+                (problem,) = self.problems(measured, exempt, recorded)[0]
+                self.assertIn(want, problem)
+
+    def test_a_listed_file_ruff_did_not_measure_and_a_record_that_is_no_number_fail(self):
+        (problem,) = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}})[0]
+        self.assertIn("ext/b.py: ruff measured no C901 value", problem)
+        for bad in ("30", None, True, 30.5):
+            with self.subTest(bad=bad):
+                (problem,) = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}},
+                                           recorded=dict(self.recorded, **{"ext/b.py": {"C901": bad}}))[0]
+                self.assertIn("ext/b.py: C901 30, recorded", problem)
+
+    def test_reading_ruff_toml_and_ruffs_output(self):
+        toml = ('[lint.mccabe]\nmax-complexity = 25\n\n[lint.pylint]\nmax-statements = 80\n\n[lint.per-file-ignores]\n'
+                '"ext/test_*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
+                '"ext/t.py" = ["E402", "E741", "PLR0915"]\n"lab/x.ipynb" = ["E402"]\n# "ext/no.py" = ["C901"]\n'
+                '\n[other]\n"ext/after.py" = ["C901"]\n')
+        self.assertEqual(self.cc.size_exempt(toml), {"ext/a.py": ["C901", "PLR0915"], "ext/t.py": ["PLR0915"]})
+        self.assertEqual(self.cc.size_limits(toml), {"C901": 25, "PLR0915": 80})
+        out = json.dumps([
+            {"code": "C901", "message": "`f` is too complex (6 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
+            {"code": "C901", "message": "`g` is too complex (41 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
+            {"code": "PLR0915", "message": "Too many statements (120 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
+            {"code": "PLR0915", "message": "Too many statements (7 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
+            {"code": "E999", "message": "SyntaxError (9 > 0)", "filename": os.path.join(ROOT, "ext", "b.py")},
+            {"code": "C901", "message": "no number", "filename": os.path.join(ROOT, "ext", "b.py")}])
+        self.assertEqual(self.cc.size_measured(out, ROOT), {"ext/a.py": {"C901": 41, "PLR0915": 120}})
+
+    def test_the_checked_in_table_covers_exactly_the_files_ruff_toml_lists(self):
+        with open(os.path.join(ROOT, "ruff.toml"), encoding="utf-8") as f:
+            exempt = self.cc.size_exempt(f.read())
+        with open(os.path.join(ROOT, "ruff-ratchet.json"), encoding="utf-8") as f:
+            recorded = json.load(f)
+        self.assertGreater(len(exempt), 10)
+        self.assertEqual({rel: sorted(rules) for rel, rules in recorded.items()}, exempt)
+        with open(os.path.join(ROOT, "ruff-ceiling.toml"), encoding="utf-8") as f:
+            ceiling = self.cc.size_limits(f.read())
+        for rel, rules in recorded.items():
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)
+            for rule, value in rules.items():
+                with self.subTest(file=rel, rule=rule):
+                    self.assertIs(type(value), int)
+                    # Over ruff.toml's limit (or it would not be listed) and, but for the one test file
+                    # ruff-ceiling.toml leaves out, within the repository's ceiling.
+                    self.assertGreater(value, {"C901": 25, "PLR0915": 80}[rule])
+                    if (rel, rule) != ("ext/test_deep_engine_matrix.py", "C901"):
+                        self.assertLessEqual(value, ceiling[rule])
+
+    def test_ci_and_the_local_run_both_run_the_ratchet(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            self.assertIn("        run: python -B scripts/ci-checks.py complexity\n", f.read())
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            local = f.read()
+        self.assertEqual(local.count("-B scripts/ci-checks.py complexity"), 2)
+        self.assertIn('skip ruff-ratchet "no ruff (run --setup)"', local)
+
+    def test_without_ruff_the_command_fails_and_says_so(self):
+        r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
+                            "complexity", "--ruff", os.path.join(ROOT, "no-such-ruff")],
+                           capture_output=True, text=True, env=dict(os.environ, RUFF=""))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("complexity: FAIL", r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+
+
 class ImageTags(unittest.TestCase):
     """image_tags and release_problems: what a release tag publishes, and when it must not."""
 
@@ -954,6 +1062,17 @@ class ImageTags(unittest.TestCase):
     def test_pre_release_and_foreign_tags_do_not_count(self):
         self.assertEqual(self.cc.image_tags("1.2.2", ["v1.3.0-rc.1", "v2.0.0-beta", "release-9", "v9", "1.2.9"]),
                          ["1.2.2", "1.2", "latest"])
+
+    def test_a_tag_with_a_leading_zero_is_no_release(self):
+        # v01.03.00 is not the release 1.3.0: it neither withholds latest nor may publish.
+        self.assertEqual(self.cc.image_tags("1.2.2", ["v01.03.00", "v1.02.9", "v1.2.09", "v2.00.0"]),
+                         ["1.2.2", "1.2", "latest"])
+        self.assertEqual(self.cc.image_tags("1.2.2", ["v1.2.10", "v0.0.0", "v10.0.0"]), ["1.2.2"])
+        for tag in ("v01.2.2", "v1.02.2", "v1.2.02", "v00.0.1"):
+            with self.subTest(tag=tag):
+                self.assertIn("is not vX.Y.Z", self.problems(tag, version=tag[1:], pinned=tag[1:])[0])
+        self.assertEqual(self.problems("v0.0.1", version="0.0.1", pinned="0.0.1",
+                                       changelog="## [0.0.1] - 2026-12-20\n"), [])
 
     def problems(self, tag, version="1.2.2", pinned="1.2.2", pins=(), changelog="## [1.2.2] - 2026-12-20\n"):
         return self.cc.release_problems(tag, version, pinned, list(pins), changelog)

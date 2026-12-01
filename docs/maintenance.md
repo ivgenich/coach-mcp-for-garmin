@@ -135,7 +135,12 @@ proposes it. To move it:
    environment built by `scripts/ci-checks.py install-full`). The hook tests fail when the
    library moved something `ext/` wraps: the request path guard (`ext/garmin_paths.py`), the
    token refresh lock, the token file write and the retry switch (`ext/garmin_guard.py`). The
-   image build runs the same checks.
+   image build runs the same checks. Two of them read the library's source: a function of
+   `garminconnect.client` or `garminconnect.api` that reaches the API session outside
+   `Client._run_request` fails the build (`check_path_guard_hook`; if the new function is a
+   legitimate second transport, guard it and add it to `SESSION_USERS` in `ext/garmin_paths.py`),
+   and so does a retry loop that moved (`check_retry_hooks`: the `retry_attempts` switch, the
+   three tries of a profile load, the re-send after a 401).
 4. Do the live login test below on the release candidate, before the release.
 
 Live login test (the owner, on the real server; at most one forced login a day):
@@ -168,6 +173,15 @@ Dependabot proposes new ones; to bump by hand, change the tag and put in the dig
 `scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in
 `.github/workflows/ci.yml`.
 
+Two more images take part in a release build and are pinned the same way, in the `env:` block of
+`.github/workflows/build-image.yml`: `BUILDKIT_IMAGE` (the builder, `moby/buildkit`) and
+`SBOM_SCANNER` (`docker/buildkit-syft-scanner`, which writes the SBOM). Dependabot does not read
+them. Look at them when you bump the Docker actions: take the version that the tags
+`moby/buildkit:buildx-stable-1` and `docker/buildkit-syft-scanner:stable-1` name once it is 14
+days old, and put in the version and the digest that
+`docker buildx imagetools inspect <image>:<version>` prints (the multi-platform index digest). Then
+start a dry run of the release workflow (below): it builds with them.
+
 ## Release (for maintainers)
 
 Set `VERSION` in `ext/version.py` to the new version (the release check fails if it
@@ -194,16 +208,35 @@ nothing is built). The workflow builds two images for amd64 and arm64,
 tests them, and pushes them tagged `X.Y.Z`, `X.Y` and, when no newer release exists, `latest`
 ([The image](deploy-docker.md#the-image)).
 
+Which tags a release gets is worked out from the repository's git tags, twice: in the first job
+and again after your approval, right before `X.Y` and `latest` are set. Only tags of the exact form
+`vX.Y.Z` count (no pre-release, no leading zeros: `v01.02.03` is not a release). A tag counts
+whether or not its images were ever published: while a higher `vX.Y.Z` tag exists, an older
+release does not get `latest` (nor `X.Y` if the higher tag is in the same line), even if the higher
+tag's own run failed or was never approved. So finish or fix forward the newest tag first; a tag
+that will never be published keeps `latest` from every older release until a newer one is out.
+Runs for tags never overlap: a second tag's run waits until the first has ended. GitHub keeps only
+one run waiting, so a third tag pushed meanwhile cancels the waiting one; start that run again
+from the Actions page.
+
 **Once, before the first release** (GitHub settings; no workflow file can change them, which is
 why they are the real controls):
 
 1. **Settings, Environments, New environment `release`.** Add yourself as a required reviewer,
    leave "Prevent self-review" off (you push the tag and approve), and under "Deployment branches
-   and tags" allow only the tag pattern `v*`. Store no secret in it. Without this environment the
-   workflow still runs, with nobody asked: GitHub creates an empty one.
-2. **Settings, Rules, Rulesets, New tag ruleset** for `v*`: restrict creations, updates and
-   deletions, with only the repository admin on the bypass list. A tag push runs the workflow file
-   of the tagged commit, so who may create a `v*` tag decides who may publish.
+   and tags" allow only the tag pattern `v*`. Store no secret in it. GitHub creates a missing
+   environment by itself, empty, and would then ask nobody: the workflow's first job therefore reads
+   the environment and stops a tag run unless it has a required reviewer (a dry run prints a
+   warning instead, so start one after this step and look for it).
+2. **Settings, Rules, Rulesets, New tag ruleset**, target tags matching `v*`, enforcement
+   **Active**. Tick all three of **Restrict creations**, **Restrict updates** and **Restrict
+   deletions**, and under **Bypass list** add the role **Repository admin** (bypass mode
+   "Always"). A tag push runs the workflow file of the tagged commit, so who may create a `v*` tag
+   decides who may publish: without "Restrict creations" anyone with write access can. The bypass
+   list is what lets you through: with an empty list the rules bind everyone, the owner included,
+   so you could neither create a release tag nor delete a bad one. Check the result with
+   `gh api repos/<owner>/<repo>/rulesets` and then `gh api repos/<owner>/<repo>/rulesets/<id>`:
+   `rules` must list `creation`, `update` and `deletion`, and `bypass_actors` must not be empty.
 3. **Settings, Actions, General:** workflow permissions "Read repository contents and packages
    permissions" (read-only by default), and "Allow GitHub Actions to create and approve pull
    requests" off.
@@ -238,8 +271,14 @@ that is the reminder):
    [Verify the image](deploy-docker.md#verify-the-image).
 
 If a job fails after the push, run the failed jobs again; the tag stays where it is. The `merge`
-job refuses to replace an `X.Y.Z` that holds other images than the run's own, so a published
-version never changes: fix forward with a new patch version. A dry run that builds and tests both
+job first publishes the index under `X.Y.Z` alone, attests and signs its digest, verifies both, and
+only then puts `X.Y` and `latest` on that same digest, so a moving tag never points at an unsigned
+image. Run again, it finds `X.Y.Z` holding the run's own platform images, keeps it and goes on
+from the attestation. It refuses to replace an `X.Y.Z` that holds other images, and it stops, after
+a few tries, when the registry gives no clear answer about `X.Y.Z` (run it again later), so a
+published version never changes: fix forward with a new patch version. Each platform's build also
+stops before its image can be tagged if the pushed image does not have the layers of the image
+the smoke test ran. A dry run that builds and tests both
 images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
 asks for no approval and its token cannot write a package). GitHub offers that button only once
 the workflow file is on the default branch.

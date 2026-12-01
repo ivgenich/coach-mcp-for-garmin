@@ -6,6 +6,13 @@ classify_exception() pick the group with one ordered table (_TABLE); client_text
 the client, source_phrase() the short phrase for a status report's sources, and redact() the one-line form of an
 original text for the server log.
 
+An HTTP status picks the group before any word does: the status of the answer an exception carries
+(`response.status_code`), else the first "API Error NNN", "client error (NNN)" or "HTTP NNN" of the text,
+which the library writes in front of whatever Garmin's answer says. 400 is bad_input, 401 login, 403 and 5xx
+unavailable, 404 no_data, 427 and 429 rate_limited, any other 4xx internal. Only a failure without a status
+is read by its words, so a 500 whose body says "Unauthorized" is not a login failure, and a 400 whose body
+says "rate limit" does not pause the worker for hours.
+
 Caller values echoed in error texts (an id, a date, a tool name) never pick the group: they are blanked out of
 the copy the table reads, and texts this repository or upstream wrote for bad arguments are recognised by how they
 start. An exception only gets the full table when the failure started in Garmin, the network, a timeout or
@@ -192,7 +199,14 @@ _TABLE = (
     (re.compile(r"connection error|did not return within|did not answer|timed out|timeout|max retries exceeded"
                 r"|failed to establish a new connection|name resolution|nodename nor servname"
                 r"|name or service not known|connection refused|connection reset|connection aborted"
-                r"|remote end closed|network is unreachable|service unavailable|bad gateway|gateway time-?out", _I),
+                r"|remote end closed|network is unreachable|service unavailable|bad gateway|gateway time-?out"
+                # The same failures as the raw client raises them, with no "Connection error:" in front (the
+                # plan's writes and the course read use it): a broken or cut answer, a TLS failure, and a
+                # 200 whose body is no JSON (requests' JSONDecodeError; json's own is this server's bug and
+                # never reaches the table).
+                r"|connection broken|chunkedencodingerror|incompleteread|incomplete read|contentdecodingerror"
+                r"|protocolerror|sslerror|certificate verify failed|\bssl: |jsondecodeerror"
+                r"|expecting value: line \d+ column \d+", _I),
      UNAVAILABLE, None),
 )
 
@@ -296,7 +310,55 @@ def _anchored(prepared):
     return None
 
 
+# The status the library puts in front of Garmin's own words: garminconnect's Client writes "API Error NNN"
+# (then " - " and a message from the answer's body), its wrappers "<label> client error (NNN): ...", and its
+# profile loads "... (HTTP NNN)" and "...: HTTP NNN". The first one in a text is the library's; a number
+# further on may be Garmin's.
+# This repository's own texts with a status in them (key mode's "... (HTTP 403 for this activity)") are not
+# among these: their words are ours and pick the group as before.
+_STATUS_TEXT_RE = re.compile(r"\bapi error (\d{3})(?!\d)|\bclient error \((\d{3})\)"
+                             r"|\b(?:token rejected|rate limited) \(http (\d{3})\)"
+                             r"|\bfailed to retrieve [a-z ]{1,40}: http (\d{3})(?!\d)", _I)
+
+
+def _status_group(status):
+    """(group, detail) for an HTTP status of a failed Garmin request, or None for a status that is no failure
+    (below 400) or no status. 427 is the non-standard status Garmin's sign-in also uses for "too many"."""
+    if not _is_int(status) or not 400 <= status <= 599:
+        return None
+    if status == 400:
+        return BAD_INPUT, GARMIN_400_DETAIL
+    if status == 401:
+        return LOGIN, None
+    if status == 404:
+        return NO_DATA, None
+    if status in (427, 429):
+        return RATE_LIMITED, None
+    if status == 403 or status >= 500:
+        return UNAVAILABLE, None
+    return INTERNAL, None
+
+
+def _text_status(prepared):
+    m = _STATUS_TEXT_RE.search(prepared)
+    return int(next(g for g in m.groups() if g)) if m else None
+
+
+def _response_status(chain):
+    """The HTTP status of the answer an exception of the chain carries (requests' and garminconnect's
+    `response.status_code`, or a `status_code` of its own), outermost first; None when none does."""
+    for link in chain:
+        for holder in (_attr(link, "response"), link):
+            status = _attr(holder, "status_code") if holder is not None else None
+            if _is_int(status) and 100 <= status <= 599:
+                return status
+    return None
+
+
 def _table(prepared):
+    by_status = _status_group(_text_status(prepared))
+    if by_status is not None:
+        return by_status
     for rx, group, detail in _TABLE:
         m = rx.search(prepared)
         if m:
@@ -424,8 +486,11 @@ def classify_exception(exc) -> tuple:
        (BAD_INPUT, DETAIL_UNKNOWN_TOOL);
     3. the origin (the first link that is not a ToolError wrapper with a cause) is table-eligible and its message
        starts like a bad-argument text (the anchored rows) -> that bad_input detail;
-    4. row L1 matches the chain text -> LOGIN, whatever the types;
-    5. the origin is table-eligible (_eligible) -> the table over the chain text; otherwise INTERNAL.
+    4. the origin is table-eligible and the failure has an HTTP status (an exception's response.status_code,
+       else the first status the library wrote into the chain text) -> the status's group, whatever the words
+       of Garmin's answer;
+    5. row L1 matches the chain text -> LOGIN, whatever the types;
+    6. the origin is table-eligible (_eligible) -> the table over the chain text; otherwise INTERNAL.
     Echoes and UPSTREAM_HINTS are removed from the copy the rows read, link by link; the returned chain text is
     the original. Anything that is not an exception -> (INTERNAL, None, exc, "<Type>: <text>")."""
     chain = _chain(exc)
@@ -455,6 +520,11 @@ def classify_exception(exc) -> tuple:
         if hit:
             return hit[0], hit[1], root, text
     matching = " <- ".join(f"{name}: {msg}" for name, msg in zip(names, prepared))
+    if eligible:
+        status = _response_status(chain)
+        by_status = _status_group(status if status is not None else _text_status(matching))
+        if by_status is not None:
+            return by_status[0], by_status[1], root, text
     if _L1.search(matching):
         return LOGIN, None, root, text
     if eligible:
