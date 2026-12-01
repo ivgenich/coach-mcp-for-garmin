@@ -1,0 +1,307 @@
+# Release image: publishes the server's container images to GHCR when a release
+# tag vX.Y.Z is pushed, and only then. ci.yml builds and tests on every push
+# and publishes nothing; this is the one workflow that may write a package.
+#   ghcr.io/ivgenich/coach-mcp-for-garmin          the server
+#   ghcr.io/ivgenich/coach-mcp-for-garmin-history  the same with the history packages (HISTORY=1)
+# Each for linux/amd64 and linux/arm64, tagged X.Y.Z, X.Y and, for the newest
+# release only, latest (scripts/ci-checks.py image-tags).
+#
+# The order on a tag (docs/maintenance.md, "Release"):
+#   check       the tag is vX.Y.Z and equals ext/version.py, the compose files
+#               name that version, CHANGELOG.md has its heading, and the commit
+#               is on main. Read-only.
+#   gate        waits in the GitHub environment "release" for the owner's
+#               approval. No job that can write a package starts before it.
+#   build-push  build-image.yml on each platform: build, the container smoke
+#               test (it runs as non-root and answers /healthz), then log in
+#               and push by digest with provenance and an SBOM.
+#   merge       one multi-platform index per image and its tags; never over an
+#               existing X.Y.Z. Attests and signs the index digest.
+#   verify      on a clean runner with no login: pulls each image and checks
+#               the signature and the attestation against this workflow and
+#               this tag.
+# Started by hand (workflow_dispatch) it is a dry run: check and build-test
+# only. It builds and tests both images on both platforms, never logs in to a
+# registry and never pushes; no job of a dry run has packages: write.
+#
+# These checks catch mistakes. The security controls are GitHub settings no
+# workflow file can change: a tag ruleset for v* and the required reviewer of
+# the "release" environment (docs/maintenance.md).
+# Every action is pinned to a full commit SHA, as in ci.yml; nothing here uses
+# a secret but the job's own GITHUB_TOKEN, and there is no shared build cache.
+name: Release image
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-image-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  REGISTRY: ghcr.io
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  check:
+    name: release checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.tags.outputs.version }}
+      tags: ${{ steps.tags.outputs.tags }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every branch and tag: the main check and the tags of the older releases.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The tagged commit is on main
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || {
+            echo "::error::$GITHUB_REF_NAME is not on main: a release is tagged on main only"
+            exit 1
+          }
+      - name: The tag is this version (ext/version.py, the compose files, CHANGELOG.md), and its image tags
+        id: tags
+        env:
+          RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          if [ "$RELEASE" = true ]; then
+            python3 -B scripts/ci-checks.py image-tags --tag "$GITHUB_REF_NAME" --output "$GITHUB_OUTPUT"
+          else
+            python3 -B scripts/ci-checks.py image-tags --output "$GITHUB_OUTPUT"
+          fi
+
+  gate:
+    # The owner approves here (environment "release": a required reviewer, tags v* only, no secrets).
+    name: owner approval
+    needs: check
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - name: Approved
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          TAGS: ${{ needs.check.outputs.tags }}
+        run: echo "Approved - publishing $VERSION with the tags $TAGS"
+
+  build-test:
+    # The dry run: the same build and smoke test, with a token that cannot write a package.
+    name: build and test, no push (${{ matrix.arch }})
+    needs: check
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-image.yml
+    with:
+      runner: ${{ matrix.runner }}
+      arch: ${{ matrix.arch }}
+      version: ${{ needs.check.outputs.version }}
+      push: false
+
+  build-push:
+    name: build, test and push (${{ matrix.arch }})
+    needs: [check, gate]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-image.yml
+    with:
+      runner: ${{ matrix.runner }}
+      arch: ${{ matrix.arch }}
+      version: ${{ needs.check.outputs.version }}
+      push: true
+
+  merge:
+    name: index, tags, attestation and signature (${{ matrix.variant }})
+    needs: [check, gate, build-push]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: server
+            suffix: ""
+          - variant: history
+            suffix: "-history"
+    permissions:
+      contents: read
+      packages: write
+      # Sigstore's keyless certificate for the attestation and the signature, and storing the attestation.
+      id-token: write
+      attestations: write
+    env:
+      NAME: ghcr.io/ivgenich/coach-mcp-for-garmin${{ matrix.suffix }}
+      VERSION: ${{ needs.check.outputs.version }}
+      TAGS: ${{ needs.check.outputs.tags }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-${{ matrix.variant }}-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Never overwrite a published version
+        run: |
+          ours=$(cd "$RUNNER_TEMP/digests" && printf 'sha256:%s\n' * | sort | paste -sd ' ' -)
+          if docker buildx imagetools inspect "$NAME:$VERSION" --format '{{json .Manifest}}' \
+            >"$RUNNER_TEMP/existing.json" 2>"$RUNNER_TEMP/inspect.txt"; then
+            have=$(jq -r '[.manifests[] | select(.platform.os != "unknown") | .digest] | sort | join(" ")' \
+              "$RUNNER_TEMP/existing.json")
+            if [ "$have" != "$ours" ]; then
+              echo "::error::$NAME:$VERSION exists already. A published version is never replaced: release a new patch version."
+              exit 1
+            fi
+            # Only a re-run of this job after a later step failed gets here: the same two platform digests.
+            echo "$NAME:$VERSION exists with this run's own digests; going on"
+          else
+            # Any other answer than "it exists" (a new package, an unknown tag) is printed and the run goes on.
+            sed 's/^/    /' "$RUNNER_TEMP/inspect.txt"
+          fi
+      - name: Create the index for both platforms and tag it
+        run: |
+          cd "$RUNNER_TEMP/digests"
+          sources=()
+          for digest in *; do
+            [[ $digest =~ ^[0-9a-f]{64}$ ]] || { echo "::error::not a digest: $digest"; exit 1; }
+            sources+=("$NAME@sha256:$digest")
+          done
+          [ "${#sources[@]}" = 2 ] || { echo "::error::expected 2 platform digests, found ${#sources[@]}"; exit 1; }
+          args=()
+          IFS=, read -ra tags <<<"$TAGS"
+          for tag in "${tags[@]}"; do
+            [[ $tag =~ ^([0-9]+\.[0-9]+(\.[0-9]+)?|latest)$ ]] || { echo "::error::not an image tag: $tag"; exit 1; }
+            args+=(--tag "$NAME:$tag")
+          done
+          docker buildx imagetools create "${args[@]}" \
+            --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.version=$VERSION" \
+            --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA" \
+            --annotation "index:org.opencontainers.image.licenses=MIT" \
+            "${sources[@]}"
+      - name: The index holds linux/amd64 and linux/arm64, and its digest
+        id: index
+        run: |
+          docker buildx imagetools inspect "$NAME:$VERSION" --format '{{json .Manifest}}' >"$RUNNER_TEMP/index.json"
+          platforms=$(jq -r '[.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"] | sort | join(" ")' \
+            "$RUNNER_TEMP/index.json")
+          digest=$(jq -r .digest "$RUNNER_TEMP/index.json")
+          [ "$platforms" = "linux/amd64 linux/arm64" ] || { echo "::error::the index holds: $platforms"; exit 1; }
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no index digest"; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - name: Attest the build provenance of the index
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.NAME }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          push-to-registry: true
+          # The storage record needs artifact-metadata: write; the attestation does not.
+          create-storage-record: false
+      - name: Sign the index by digest, never by tag (keyless)
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+        run: cosign sign --yes "$NAME@$DIGEST"
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+        run: |
+          {
+            echo "### $NAME"
+            echo
+            echo "- version: \`$VERSION\`; tags: \`$TAGS\`"
+            echo "- digest: \`$DIGEST\`"
+            echo "- pinned: \`$NAME:$VERSION@$DIGEST\`"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  verify:
+    # What a user sees: no login. It fails while a package is still private (the first release:
+    # docs/maintenance.md); make the package public, then run this job again.
+    name: verify as a user (${{ matrix.variant }})
+    needs: [check, merge]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: server
+            suffix: ""
+          - variant: history
+            suffix: "-history"
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      NAME: ghcr.io/ivgenich/coach-mcp-for-garmin${{ matrix.suffix }}
+      VERSION: ${{ needs.check.outputs.version }}
+      WORKFLOW_PATH: ${{ github.repository }}/.github/workflows/release-image.yml
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - name: Pull by tag without a login, and read the digest
+        id: pull
+        run: |
+          docker pull --quiet "$NAME:$VERSION"
+          digest=$(docker buildx imagetools inspect "$NAME:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no index digest"; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - name: The labels name this repository, version, commit and licence
+        run: |
+          label() { docker inspect -f "{{ index .Config.Labels \"org.opencontainers.image.$1\" }}" "$NAME:$VERSION"; }
+          got="$(label source)|$(label version)|$(label revision)|$(label licenses)"
+          want="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|$VERSION|$GITHUB_SHA|MIT"
+          [ "$got" = "$want" ] || { echo "::error::labels: $got (want $want)"; exit 1; }
+      - name: The signature is this workflow's, at this tag and this commit
+        env:
+          DIGEST: ${{ steps.pull.outputs.digest }}
+        run: |
+          cosign verify "$NAME@$DIGEST" \
+            --certificate-identity "$GITHUB_SERVER_URL/$WORKFLOW_PATH@$GITHUB_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-sha "$GITHUB_SHA" >/dev/null
+      - name: The attestation is this workflow's, at this tag
+        env:
+          DIGEST: ${{ steps.pull.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "oci://$NAME@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners

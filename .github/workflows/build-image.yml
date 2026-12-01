@@ -1,0 +1,191 @@
+# Build image: one platform's part of release-image.yml, which is its only
+# caller. It builds the two images natively on the runner it is given, runs the
+# container smoke test on them, and only then, and only when push is true, logs
+# in to GHCR and pushes both by digest (no tag: release-image.yml's merge job
+# makes the tagged multi-platform index).
+#
+# No "permissions:" here, on purpose: a called workflow gets the calling job's
+# token. The dry run calls it with contents: read only, so its token cannot
+# write a package even if a step tried; the release calls it with
+# packages: write after the owner's approval.
+#
+# The image under test never runs beside registry credentials: the login step
+# comes after the smoke test. The tested builds read no cache (no-cache: true)
+# and nothing is shared with other runs (no cache-from, no cache-to); the
+# pushed build reuses the layers the test just ran, from this job's own
+# builder, and adds the provenance and the SBOM. No secret reaches a build:
+# provenance (mode=max) records the build arguments.
+# Every action is pinned to a full commit SHA, as in ci.yml.
+name: Build image
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: "The runner: its architecture is the image's (ubuntu-24.04, ubuntu-24.04-arm)"
+        type: string
+        required: true
+      arch:
+        description: "amd64 or arm64, as the runner is"
+        type: string
+        required: true
+      version:
+        description: "X.Y.Z, from ext/version.py (the image's version label)"
+        type: string
+        required: true
+      push:
+        description: "true only for a release tag: log in after the tests and push by digest"
+        type: boolean
+        required: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  FULL_PYTHON: "3.12.15" # the image's Python, as in ci.yml
+  PYTHONDONTWRITEBYTECODE: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  REGISTRY: ghcr.io
+  IMAGE: ghcr.io/ivgenich/coach-mcp-for-garmin
+  HISTORY_IMAGE: ghcr.io/ivgenich/coach-mcp-for-garmin-history
+  # The locally loaded images the smoke test runs. They are never pushed.
+  TEST_IMAGE: coach-mcp-for-garmin:release-test
+  TEST_HISTORY_IMAGE: coach-mcp-for-garmin-history:release-test
+  # OCI labels of both images. "source" links the GHCR package to this repository.
+  LABELS: |
+    org.opencontainers.image.title=Garmin Coach MCP
+    org.opencontainers.image.description=MCP server that gives Claude read access to one person's Garmin Connect data
+    org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+    org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
+    org.opencontainers.image.version=${{ inputs.version }}
+    org.opencontainers.image.revision=${{ github.sha }}
+    org.opencontainers.image.licenses=MIT
+
+jobs:
+  build:
+    name: build (${{ inputs.arch }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The runner is ${{ inputs.arch }}
+        env:
+          ARCH: ${{ inputs.arch }}
+        run: |
+          case "$(uname -m)" in x86_64) got=amd64 ;; aarch64 | arm64) got=arm64 ;; *) got=$(uname -m) ;; esac
+          [ "$got" = "$ARCH" ] || { echo "::error::this runner is $got, not $ARCH"; exit 1; }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.FULL_PYTHON }}
+      - name: The mcp client for scripts/test-protocol.py (the image's pins, every package by hash)
+        run: python -B scripts/ci-checks.py install-full
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the server image for the test (no cache; the Dockerfile's self-checks run)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ inputs.arch }}
+          no-cache: true
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          tags: ${{ env.TEST_IMAGE }}
+          labels: ${{ env.LABELS }}
+      - name: Build the history image for the test (HISTORY=1; no cache)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ inputs.arch }}
+          build-args: HISTORY=1
+          no-cache: true
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          tags: ${{ env.TEST_HISTORY_IMAGE }}
+          labels: ${{ env.LABELS }}
+      - name: Smoke test both images (fake secrets, no Garmin login) - non-root processes, /healthz, the sign-in, the tools
+        env:
+          SMOKE_BUILD: "0"
+          SMOKE_PYTHON: python
+        run: |
+          SMOKE_IMAGE="$TEST_IMAGE" SMOKE_HISTORY_IMAGE="$TEST_HISTORY_IMAGE" scripts/ci-smoke.sh
+      - name: Each image is for this platform and carries the labels (source, version, revision, licence)
+        env:
+          ARCH: ${{ inputs.arch }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          want="linux/$ARCH|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|$VERSION|$GITHUB_SHA|MIT"
+          for image in "$TEST_IMAGE" "$TEST_HISTORY_IMAGE"; do
+            label() { docker inspect -f "{{ index .Config.Labels \"org.opencontainers.image.$1\" }}" "$image"; }
+            got="$(docker inspect -f '{{.Os}}/{{.Architecture}}' "$image")|$(label source)|$(label version)|$(label revision)|$(label licenses)"
+            [ "$got" = "$want" ] || { echo "::error::$image: $got (want $want)"; exit 1; }
+            # The version baked into the image is the one being released.
+            baked=$(docker run --rm --network none --entrypoint python "$image" \
+              -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import version; print(version.VERSION)")
+            [ "$baked" = "$VERSION" ] || { echo "::error::$image holds version $baked, not $VERSION"; exit 1; }
+          done
+
+      # --- from here on only a release tag, after the tests: credentials, then the push ---
+      - name: Log in to GHCR with this job's token
+        if: inputs.push
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push the server image by digest, with provenance and an SBOM
+        id: push-server
+        if: inputs.push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ inputs.arch }}
+          provenance: mode=max
+          sbom: true
+          labels: ${{ env.LABELS }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+      - name: Push the history image by digest, with provenance and an SBOM
+        id: push-history
+        if: inputs.push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ inputs.arch }}
+          build-args: HISTORY=1
+          provenance: mode=max
+          sbom: true
+          labels: ${{ env.LABELS }}
+          outputs: type=image,name=${{ env.HISTORY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+      - name: Write the two digests down for the merge job
+        if: inputs.push
+        env:
+          SERVER_DIGEST: ${{ steps.push-server.outputs.digest }}
+          HISTORY_DIGEST: ${{ steps.push-history.outputs.digest }}
+        run: |
+          for pair in "server:$SERVER_DIGEST" "history:$HISTORY_DIGEST"; do
+            variant=${pair%%:*} digest=${pair#*:}
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for the $variant image"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/digests/$variant"
+            : >"$RUNNER_TEMP/digests/$variant/${digest#sha256:}"
+          done
+      - name: Keep the server digest
+        if: inputs.push
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-server-${{ inputs.arch }}
+          path: ${{ runner.temp }}/digests/server/*
+          if-no-files-found: error
+          retention-days: 1
+      - name: Keep the history digest
+        if: inputs.push
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-history-${{ inputs.arch }}
+          path: ${{ runner.temp }}/digests/history/*
+          if-no-files-found: error
+          retention-days: 1
