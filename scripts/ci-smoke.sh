@@ -518,7 +518,8 @@ else
 	PG="$PR-pg"
 	CLIENT="$WORK/client"
 	mkdir -m 755 "$CLIENT"
-	cp scripts/ci-smoke-probe.py scripts/test-protocol.py "$CLIENT/"
+	# toolsfile.py: test-protocol.py imports it from its own folder.
+	cp scripts/ci-smoke-probe.py scripts/test-protocol.py scripts/toolsfile.py "$CLIENT/"
 	chmod 644 "$CLIENT"/*.py
 	POSTGRES_PASSWORD=$(openssl rand -hex 24)
 	HISTORY_TOKEN_KEY=$(openssl rand -base64 32)
