@@ -1916,7 +1916,7 @@ SPORT_INVARIANTS: Tuple[str, ...] = ("growth_cap", "deload_depth", "deload_lower
 
 def combined(i: pe.PlanInputs) -> bool:
     """A plan the coordinator builds: a triathlon, or more than one sport scheduled."""
-    return i.sport == "tri" or len(i.sports) > 1
+    return i.sport == "tri" or len(i.sports) > 1 or i.goal != "race"   # 1.2.2: a fitness plan of any sports
 
 
 def tri_legs(i: pe.PlanInputs) -> "plan_tri.Legs":
@@ -1967,7 +1967,8 @@ def resolved_quality(i: pe.PlanInputs, preset_name: Optional[str]) -> Dict[str, 
         elif preset_name is not None:
             out[s] = int(MULTI_RULES["tri_quality"][preset_name][s])
         else:
-            out[s] = int(MULTI_RULES["race_quality" if s == i.sport else "support_quality"])
+            # 1.2.2: a fitness plan has no race's own sport (every sport one quality session a week)
+            out[s] = int(MULTI_RULES["race_quality" if s == i.sport and i.goal == "race" else "support_quality"])
     return out
 
 
@@ -3468,7 +3469,11 @@ class MultiPlan:
         loads = self.day_loads()
         out = []
         d = self.snap.today + dt.timedelta(days=1)
-        while d < self.inputs.race_date:
+        end = self.inputs.race_date
+        if self.inputs.goal != "race":   # 1.2.2: a fitness plan's days end with its block, not at its horizon
+            import plan_fitness
+            end = plan_fitness.block_end(self.inputs) + dt.timedelta(days=1)
+        while d < end:
             r = pe.acwr_on(d, loads, self.rules)
             if r is not None:
                 out.append((d, r))
@@ -3774,11 +3779,12 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
                         float(sub.max_long_swim_m)) < float(sr["long_min_m"])):
             no_long.append("swim")
     hard_counts: Dict[str, Dict[dt.date, int]] = {}
-    if len(inputs.sports) > 1 or inputs.sport == "tri":   # 5.1: the slots each sport's own kinds fill
+    several = len(inputs.sports) > 1 or inputs.goal != "race"   # 1.2.2: a fitness plan of one sport too
+    if several or inputs.sport == "tri":   # 5.1: the slots each sport's own kinds fill
         for sp, count in (("run", _run_hard_counts), ("bike", _ride_hard_counts), ("swim", _swim_hard_counts)):
             if sp in inputs.sports:
                 hard_counts[sp] = count(inputs, snap, quality, rules, first if anchored else None)
-    run_hard = hard_counts.get("run") if len(inputs.sports) > 1 else None
+    run_hard = hard_counts.get("run") if several else None
     soft = {"run": {d for d, n in run_hard.items() if n == 0}} if run_hard is not None else {}
     soft_q = ({"swim": _soft_swim_weeks(inputs, snap, quality, rules, first if anchored else None, preset_name,
                                         tuple(s for s in plan_tri.TRI_SPORTS if s in inputs.sports))}
@@ -3838,6 +3844,9 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             out.set_ramp(list(past_grid) + list(grid))
         elif "bike" in inputs.sports and inputs.sport != "bike":
             out.long_caps["bike"] = float(MULTI_RULES["support_long_ride_s"])
+        if rules.get("fitness") is not None:   # 1.2.2: a fitness plan's ceilings, each sport's share of the target
+            import plan_fitness
+            plan_fitness.set_ceilings(out, rules, list(past_grid) + list(grid))
         return out
 
     classes = {"run": RunPlanner, "bike": BikePlanner, "swim": SwimPlanner}

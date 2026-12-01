@@ -18,6 +18,22 @@ are as in v2; only the pain cap is new.
   edits, and an agent that previews, asks and saves only after a yes, scored by the plan engine itself
   ([lab/README.md](lab/README.md)). It is not part of the server: nothing imports it, and it stays out of the
   Docker image and the Railway upload.
+- **Fitness plan (1.2.2).** `plan_assess` and `plan_preview` take `goal` `fitness`: a training plan with no
+  race, for someone who wants to get fitter or train more. You give the sports (`plan_sports`: any of run,
+  bike, swim) and the hours a week to reach (`target_hours` 1 to 14, or your own split as `sport_hours`), and
+  `weeks` for the block's length (4 to 24, default 12). Each sport grows from your recent weeks toward its share
+  of the hours under the race plans' rules (growth cap, a deload every 4th week, long-session caps and steps,
+  hard-day spacing, at most two sessions a day, the load cap, rest days), then holds there; there is no taper,
+  peak, race week or race session. One quality session a week per sport at most, none at or above threshold in
+  the first 4 weeks. The answer has `fitness` (the target, `end_date`, the hours each week plans, and per sport
+  its target, start and the week it is reached) in place of `race`; a block that ends short of the target says
+  so (`target_beyond_block`), and `plan_preview` with the same `plan_id` plans the next block on the same week
+  grid from the weeks you did. It is training only: hours, km, minutes and metres. Tracking, the status
+  reports, the weekly review and the Garmin writes follow a fitness plan as any plan of several sports
+  ([Fitness plan](docs/training-plan.md#fitness-plan)).
+- **Fitness plan (1.2.2).** Golden plans G17-G19 (`ext/test_plan_fitness.py`). Plan rules stay version 4 and
+  G1-G16 are byte for byte the same: the fitness rules have their own version (`fitness.rules` 1, hashed into
+  a fitness plan's `content_hash`).
 - Image and Docker (1.2.2): each release tag `vX.Y.Z` publishes two container images for amd64 and arm64,
   `ghcr.io/ivgenich/coach-mcp-for-garmin` (the server) and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`
   (with the history packages), tagged `X.Y.Z`, `X.Y` and, for the newest release, `latest`
@@ -42,6 +58,15 @@ are as in v2; only the pain cap is new.
 
 ### Changed
 
+- `get_daily_status` caps the recommendation for logged pain (with `PLAN_TRACKING=on`): pain of 4 or more, or
+  sharp pain, logged with `log_feedback` for a plan session planned or done yesterday or today means no hard
+  session today. With a hard or long session still to do (on Garmin's calendar, or the plan's own session of
+  today), a code that allows more than Zone 2 becomes `zone2_or_shorten` (`short_zone2_or_rest` on a red day),
+  and the new `pain_cap` field says why: the session, its pain, location and sharpness, `capped`, the table's
+  `recommendation_uncapped` and the advice to see a physiotherapist or doctor if it persists or is sharp. Before,
+  only the weekly review (rule A6) reacted to pain, and the daily status still said "Train as planned" the
+  morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
+  except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
 - Image and Docker (1.2.2): the Docker setup runs the published image and no longer builds one.
   `compose.yaml` names `ghcr.io/ivgenich/coach-mcp-for-garmin` at the release's exact version (never
   `latest`), and `compose.history.yaml` the history image for the app, the worker and the scheduler; neither
@@ -53,15 +78,9 @@ are as in v2; only the pain cap is new.
   is the same with the previous tag ([Upgrade and roll back](docs/deploy-docker.md#upgrade-and-roll-back)).
   If a Compose file of your own adds `build:` to `app`, put `image: !reset null` beside it, as
   `compose.build.yaml` does: without it Compose gives your build the published image's name.
-- `get_daily_status` caps the recommendation for logged pain (with `PLAN_TRACKING=on`): pain of 4 or more, or
-  sharp pain, logged with `log_feedback` for a plan session planned or done yesterday or today means no hard
-  session today. With a hard or long session still to do (on Garmin's calendar, or the plan's own session of
-  today), a code that allows more than Zone 2 becomes `zone2_or_shorten` (`short_zone2_or_rest` on a red day),
-  and the new `pain_cap` field says why: the session, its pain, location and sharpness, `capped`, the table's
-  `recommendation_uncapped` and the advice to see a physiotherapist or doctor if it persists or is sharp. Before,
-  only the weekly review (rule A6) reacted to pain, and the daily status still said "Train as planned" the
-  morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
-  except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
+- **Fitness plan (1.2.2).** `plan_assess` and `plan_preview` accept an empty `race_date` at the argument check
+  (a fitness plan has none); a race plan without one still answers `Invalid input: race_date must be a date
+  written YYYY-MM-DD`. `plan_activate`'s text for a plan that is over names a fitness plan's last day too.
 - 1.2.2 in progress, tests and CI: `scripts/ci-unittest.py` runs the test modules side by side in worker
   processes, one per CPU by default (`--jobs N`; `--jobs 1` is the old run, one process per suite). Each
   module runs in exactly one worker, dealt by the seconds recorded in `scripts/ci-unittest-timings.json`; a

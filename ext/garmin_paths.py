@@ -268,8 +268,9 @@ ARGUMENT_CHECKS = {
     # The plan tools put one caller value into a Garmin path, plan_preview's course_id (the course read); it and
     # their other ids and dates are refused here, before the call guard counts a call. Each plan tool's detail
     # names the argument; a detail may be a function of the value (overrides: what is wrong with them).
-    "plan_assess": {"race_date": (_iso_date_ok, RACE_DATE_DETAIL)},
-    "plan_preview": {"race_date": (_iso_date_ok, RACE_DATE_DETAIL),
+    # 1.2.2: race_date may be empty (a fitness plan has none; plan_tools says so when a race plan lacks it)
+    "plan_assess": {"race_date": (_optional_date_ok, RACE_DATE_DETAIL)},
+    "plan_preview": {"race_date": (_optional_date_ok, RACE_DATE_DETAIL),
                      "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
                      "course_id": (_course_id_ok, COURSE_ID_DETAIL),
                      "overrides": (_overrides_ok, overrides_problem),

@@ -1579,7 +1579,8 @@ def long_held(ctx: pe.Context, start: _Start, weeks: Sequence[pe.Week]) -> Optio
 def supporting(ctx: pe.Context) -> bool:
     """The swims of a run or bike race's plan (plan_sports holds swim): no swim race of their own."""
     main = getattr(ctx.layout, "inputs", None)
-    return main is not None and main.sport not in (SPORT, "tri")
+    # 1.2.2: every swim of a fitness plan (no race at all), a plan of swims alone too
+    return main is not None and (main.sport not in (SPORT, "tri") or main.goal != "race")
 
 
 def support_long_cap_m(rules: Mapping[str, Any], longest: float, max_long_swim_m: float) -> float:

@@ -85,13 +85,14 @@ def rides(plan):
 class GoldenWriting(unittest.TestCase):
     def test_the_goldens_are_written_by_this_modules_test_run_only(self):
         """PLAN_GOLDEN_WRITE=1 writes this module's goldens (the same bytes as the stored files) from
-        setUpModule, never at import. The four golden modules share the pattern (review R13)."""
+        setUpModule, never at import. The five golden modules share the pattern (review R13; the fitness
+        plans' module, 1.2.2, on its own variable PLAN_FITNESS_GOLDEN_WRITE)."""
         import ast
         import tempfile
         from unittest import mock
 
         here = os.path.dirname(os.path.abspath(__file__))
-        for name in ("test_plan_engine", "test_plan_bike", "test_plan_multi", "test_plan_swim"):
+        for name in ("test_plan_engine", "test_plan_bike", "test_plan_multi", "test_plan_swim", "test_plan_fitness"):
             with open(os.path.join(here, name + ".py"), encoding="utf-8") as fh:
                 tree = ast.parse(fh.read())
             callers = [node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))

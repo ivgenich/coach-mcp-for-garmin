@@ -1458,7 +1458,9 @@ def apply_section(store: ps.PlanStore, plan: Mapping[str, Any], answer: Mapping[
                         "the new version without writes")}
     body = {k: v for k, v in answer.items() if k not in ("window", "sources_failed")}
     payload = {**ops, "plan_status": plan.get("status"), "change_ids": sorted(accepted), "inputs": answer["inputs"],
-               "body": body, "content_hash": answer["content_hash"], "race_date": answer["race"]["date"],
+               "body": body, "content_hash": answer["content_hash"],
+               # 1.2.2: a fitness plan has no race; it runs to its last day
+               "race_date": str((answer.get("race") or {}).get("date") or answer["fitness"]["end_date"]),
                "rules_version": int(answer["rules_version"])}
     token, expires = store.issue_token(pid, version, "apply", payload)
     return {"token": token, "expires_at": expires.isoformat(timespec="seconds"), "change_ids": sorted(accepted),

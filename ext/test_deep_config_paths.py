@@ -511,9 +511,9 @@ class ArgumentChecks(unittest.TestCase):
                         self.assertTrue(check(value))
                         self.assertIsNone(garmin_paths.refused_argument(tool, {argument: value}))
                 for value in tuple(bad) + tuple(v for v in HOSTILE if not (argument == "sharp" and v is None)):
-                    if argument in ("cancel_token", "plan_id", "accept_changes", "pain_location", "week_start") \
-                            and value == "":
-                        continue
+                    if argument in ("cancel_token", "plan_id", "accept_changes", "pain_location", "week_start",
+                                    "race_date") and value == "":
+                        continue   # optional (race_date since 1.2.2: a fitness plan has none; plan_tools asks for it)
                     if argument in ("accept_changes", "overrides") and isinstance(value, str) and not value.strip():
                         continue   # optional: blank means no changes accepted, no edits
                     with self.subTest(tool=tool, argument=argument, bad=repr(value)[:40]):
