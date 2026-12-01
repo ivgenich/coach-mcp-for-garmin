@@ -123,7 +123,7 @@ _ARGS = (
     "(from 10; from 6 for a 5k, 8 for a 10k; the distance's own cap, 16/20/24/32 km, also holds). A bike race "
     "(sport bike): distance_km from 20 to 400 (or goal_time instead), plan_sports bike (the default), bike_days "
     "the ride days (empty: run_days), long_ride_day a weekday name (default sat), bike_quality 0, 1 or 2 quality "
-    "rides a week (default 2), max_long_ride_min 60 to 360 (empty: 4 h under 100 km, 5 h under 150 km, else 6 h); "
+    "rides a week (default 2; 1 on three ride days or fewer), max_long_ride_min 60 to 360 (empty: 4 h under 100 km, 5 h under 150 km, else 6 h); "
     "rides are timed, with % FTP targets (or the watch's cycling heart-rate zones without an FTP). A swim race "
     "(sport swim): distance_km from 0.4 to 10 (or in metres, 3800m); swim_days and long_swim_day weekday "
     "names; swim_quality 0, 1 or 2; max_long_swim_m 1500 to 4200; swim_threshold M:SS per 100 m (empty: estimated "

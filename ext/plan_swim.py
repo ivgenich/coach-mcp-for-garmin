@@ -1491,10 +1491,20 @@ def _start(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any],
     v0 = float(sr["start_v0_m"]) if new else v0_raw
     pc = sr["peak_ceiling"]
     ceiling = max(float(pc["of_max_week"]) * biggest, v0 + float(pc["over_v0_m"]))
-    ceiling = max(v0, min(ceiling, float(pc["of_race"]) * float(inputs.race_m)))
+    ceiling = max(v0, min(ceiling, ceiling_cap_m(inputs, rules)))
     if isinstance(basis, Mapping) and basis.get("sport") == SPORT and pe._number(basis.get("ceiling_m")):
         ceiling = float(basis["ceiling_m"])
     return _Start(v0, v0_raw, longest, biggest, float(pe._floor_m(ceiling)), new)
+
+
+def ceiling_cap_m(inputs: pe.PlanInputs, rules: Mapping[str, Any]) -> float:
+    """The most swimming a week whatever the history: peak_ceiling of_race x the race (a supporting swim: the
+    1500 m it is sized for, so 6000 m); a fitness plan (1.2.2, owner's decision 5), which has no race: its own
+    weekly limit (plan_fitness FITNESS_RULES swim_week_max_m, handed over in rules "fitness")."""
+    fit = rules.get("fitness")
+    if isinstance(fit, Mapping) and fit.get("swim_week_max_m"):
+        return float(fit["swim_week_max_m"])
+    return float(swim_rules(rules)["peak_ceiling"]["of_race"]) * float(inputs.race_m)
 
 
 def setup_of(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any], warnings: List[Dict[str, Any]],
@@ -1858,14 +1868,17 @@ def peak_capped_text(inputs: pe.PlanInputs, start: _Start, rules: Mapping[str, A
             f"the {race_m} m swim leg" if main.sport == "tri" else f"the {race_m} m a supporting swim plans for")
     terms = (f"the larger of {pc['of_max_week']} x the biggest week of the last {sr['history_weeks']} "
              f"({int(round(start.biggest))} m) and the start + {int(pc['over_v0_m'])} m")
-    race_cap = float(pc["of_race"]) * race_m
+    race_cap = ceiling_cap_m(inputs, rules)
+    # a fitness plan has no race to name: its own weekly limit
+    cap = (f"{pc['of_race']} x {race}" if race_cap == float(pc["of_race"]) * float(inputs.race_m) else
+           "the most swimming a week a fitness plan plans")
     if start.v0 >= min(larger, race_cap) - EPS:   # never under the start
-        held = (f"the start ({pc['of_race']} x {race}, {int(round(race_cap))} m, is under it, and the ceiling is "
+        held = (f"the start ({cap}, {int(round(race_cap))} m, is under it, and the ceiling is "
                 f"never under the start)")
     elif race_cap < larger:   # the race cap holds it
-        held = f"{pc['of_race']} x {race}; {terms} would be {int(round(larger))} m"
+        held = f"{cap}; {terms} would be {int(round(larger))} m"
     else:
-        held = f"{terms}, under {pc['of_race']} x {race} ({int(round(race_cap))} m)"
+        held = f"{terms}, under {cap} ({int(round(race_cap))} m)"
     return f"weekly swim volume held at {ceiling} m: {held}; deloads still apply"
 
 
@@ -2042,7 +2055,7 @@ def answer(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any], c
     held = long_held(ctx, start, weeks)
     if held is not None:
         ctx.warnings.append(held)
-    ctx.warnings.extend(pe.calendar_race_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
+    ctx.warnings.extend(pe.calendar_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
     week_list = [week_json(w, setup, rules) for w in weeks]
     pe.race_sessions_json(week_list, weeks, inputs, ctx.load, rules)
     echo = inputs.echo()
@@ -2203,7 +2216,7 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
     for i, w in enumerate(real):
         run = run + 1 if w.kind == "normal" else 0
         nxt = real[i + 1].kind if i + 1 < len(real) else None
-        allowed_n = int(rules["normal_weeks_before_deload"]) + (1 if nxt == "b_race" else 0)
+        allowed_n = int(rules["normal_weeks_before_deload"]) + (1 if nxt in pe.NO_DELOAD_BEFORE else 0)
         if run > allowed_n and w.phase not in ("taper", "race"):
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)

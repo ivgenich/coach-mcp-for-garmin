@@ -34,6 +34,15 @@ are as in v2; only the pain cap is new.
 - **Fitness plan (1.2.2).** Golden plans G17-G19 (`ext/test_plan_fitness.py`), built under plan rules version
   5. The fitness plan itself changes no race plan and nothing in G1-G16: the fitness rules have their own
   version (`fitness.rules` 1, hashed into a fitness plan's `content_hash`).
+- **Fitness plan (1.2.2).** A fitness plan's swims may reach 12,000 m a week (`FITNESS_RULES`
+  `swim_week_max_m`), not the 6000 m of a swim planned beside a race: 3 hours of swimming a week no longer
+  stop at 6000 m with `target_capped`, which stays for a share over 12,000 m. The long swim's cap (1.1 x the
+  longest recent swim, 1500 to 4200 m) and the weekly growth cap are as before.
+- **Fitness plan (1.2.2).** A fitness plan with runs and rides may place the long ride the day before the
+  long run, as a triathlon does, so the default long ride is on Saturday before Sunday's long run (it was
+  midweek). Every other hard-day rule holds, a `long_ride_day` given is kept, and Saturday is taken only when
+  it costs no session. Golden plans G18 and G19 change: the long rides move to Saturday, and the build weeks
+  have a day for the quality ride.
 - Image and Docker (1.2.2): each release tag `vX.Y.Z` publishes two container images for amd64 and arm64,
   `ghcr.io/ivgenich/coach-mcp-for-garmin` (the server) and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`
   (with the history packages), tagged `X.Y.Z`, `X.Y` and, for the newest release, `latest`
@@ -209,9 +218,22 @@ are as in v2; only the pain cap is new.
   day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
+- New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on
+  one of the plan's rest days is named (the plan keeps it, so that day is no rest day). No session changes.
 - A plan of runs: a long run that moves onto the day of a hard or long calendar session says so (it said "to
   keep hard days apart"), and a day without one is tried first.
 - A swim plan says `acwr_marginal`, as run and bike plans do.
+- No deload in the week before the taper: a deload the cadence put there is a normal week now (old: a deload,
+  then the taper, two or three reduced weeks in a row before the race). `deload_cadence` allows the 4th normal
+  week there, as before a B week. Fitness plans are unchanged.
+- A triathlon's normal and deload weeks no longer split their easy running into runs under 6 km when fewer,
+  longer easy runs hold the same km (a full's base weeks ran five runs of 4.1 km; now three of 6.9 km). The
+  week's run km do not drop, the long run, quality runs, brick run, rides and swims stay, and the new warning
+  `fewer_run_days` names the weeks. A week the easy cap or the load cap would hold keeps its shorter runs.
+  Other plans keep the 4 km minimum.
+- A bike race on three ride days or fewer plans one quality ride a week when `bike_quality` is not given
+  (old: two, which with the long ride left no easy ride and every week short of its target). A count given is
+  kept.
 
 ### Security
 

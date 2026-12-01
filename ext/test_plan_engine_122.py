@@ -7,9 +7,13 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import unittest
+from unittest import mock
 
+import plan_bike as pb
 import plan_engine as pe
+import plan_fitness as pf
 import plan_multi as pm
+import test_plan_bike as tbk
 import test_plan_engine as te
 import test_plan_multi as tm
 import test_plan_shape as shape
@@ -21,6 +25,11 @@ TODAY = D(2027, 11, 24)
 
 def build(inputs, snap):
     return pe.build_plan(inputs, snap, what_if_runs=False)
+
+
+def golden(module, name):
+    """A golden plan of test module `module`, built without its what-if variants."""
+    return build(module.GOLDEN[name]["inputs"], module.GOLDEN[name]["snapshot"])
 
 
 def warnings_of(plan, wid):
@@ -410,3 +419,336 @@ class SwimAcwrMarginal(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FewRideDaysDefaultToOneQualityRide(unittest.TestCase):
+    """Owner's decision 1: a bike A race on three ride days or fewer planned two quality rides and the long ride
+    when bike_quality was not given, so no normal week had an easy ride and every week ended short of its target
+    (volume_capped "every ride day holds a long or quality ride"). The default there is now one quality ride."""
+    FONDO = pe.PlanInputs(race_date=D(2028, 4, 30), sport="bike", race_distance="custom", distance_m=110000.0,
+                          plan_sports=("bike",), bike_days=(1, 3, 5), long_ride_day=5)
+    SNAP = pb.sample_snapshot(TODAY, [4.2, 4.6, 5.2, 3.6, 5.3, 2.8, 4.3, 4.0], 3.0, ftp_w=230, loads={})
+
+    @staticmethod
+    def quality_rides(week):
+        return [s for s in week["sessions"] if s["role"] in pb.QUALITY_ROLES]
+
+    def test_three_ride_days_keep_an_easy_ride(self):
+        plan = build(self.FONDO, self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        normal = weeks_of(plan, "normal")
+        self.assertEqual({len(self.quality_rides(w)) for w in normal}, {1})
+        # week 1 is too small for one (27 min left of its target, under the 45-minute easy ride: said)
+        self.assertEqual([w["week"] for w in normal if not any(s["role"] == "easy" for s in w["sessions"])], [1])
+        self.assertFalse([x for x in warnings_of(plan, "volume_capped") if "every ride day" in x["detail"]])
+        self.assertEqual(pm.bike_quality(self.FONDO), 1)
+
+    def test_a_count_given_is_kept(self):
+        two = build(dataclasses.replace(self.FONDO, bike_quality=2), self.SNAP)
+        self.assertEqual(max(len(self.quality_rides(w)) for w in weeks_of(two, "normal")), 2)
+        self.assertTrue([x for x in warnings_of(two, "volume_capped") if "every ride day" in x["detail"]])
+        none = build(dataclasses.replace(self.FONDO, bike_quality=0), self.SNAP)
+        self.assertEqual({len(self.quality_rides(w)) for w in weeks_of(none)}, {0})
+
+    def test_four_ride_days_keep_two(self):
+        four = dataclasses.replace(self.FONDO, bike_days=(1, 3, 5, 6))
+        self.assertEqual(pm.bike_quality(four), 2)
+        plan = build(four, self.SNAP)
+        self.assertEqual(max(len(self.quality_rides(w)) for w in weeks_of(plan, "normal")), 2)
+        # rest days count: five training days with two of them rest days are three ride days
+        self.assertEqual(pm.bike_quality(dataclasses.replace(self.FONDO, bike_days=(), rest_days=(0, 2, 4, 6))), 1)
+        self.assertEqual(pm.bike_quality(tbk.GOLDEN["G9"]["inputs"]), 2)   # G9, five ride days: unchanged
+
+    def test_the_what_if_variants_step_from_the_default(self):
+        plan = pe.build_plan(self.FONDO, self.SNAP)
+        self.assertEqual([v["variant"] for v in plan["what_if"]], ["bike_quality_0", "bike_quality_2"])
+
+    def test_a_bike_race_with_runs_takes_the_same_default(self):
+        snap = pm.sample_snapshot(TODAY, [20] * 8, [4.0] * 8, [0] * 8)
+        both = dataclasses.replace(self.FONDO, plan_sports=("bike", "run"))
+        self.assertEqual(pm.resolved_quality(both, None)["bike"], 1)
+        self.assertEqual(pm.resolved_quality(dataclasses.replace(both, bike_days=(1, 2, 3, 5)), None)["bike"], 2)
+        self.assertEqual(pm.resolved_quality(dataclasses.replace(both, bike_quality=2, quality_given=("bike",)),
+                                             None)["bike"], 2)
+        plan = build(both, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        # a ride that supports another race keeps its one, whatever the ride days
+        half = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("run", "bike"),
+                             bike_days=(1, 2, 3, 5, 6))
+        self.assertEqual(pm.resolved_quality(half, None)["bike"], 1)
+
+
+class NoDeloadBeforeTheTaper(unittest.TestCase):
+    """Owner's decision 2: a deload the cadence put in the week before the taper made two or three reduced weeks
+    in a row before the race. That week is now a normal week, in every planner, and deload_cadence allows the
+    one normal week more before a taper as it does before a B week."""
+
+    @staticmethod
+    def kinds(plan):
+        return [w["kind"] for w in weeks_of(plan)]
+
+    def assert_none_before_the_taper(self, plan, msg=None):
+        kinds = self.kinds(plan)
+        self.assertNotIn(("deload", "taper"), list(zip(kinds, kinds[1:])), msg)
+        self.assertTrue(plan["invariants"]["ok"], (msg, plan["invariants"]["failed"]))
+
+    def test_g12s_week_before_the_taper_is_a_normal_week(self):
+        plan = golden(tsw, "G12")
+        self.assertEqual(self.kinds(plan), ["normal"] * 3 + ["deload"] + ["normal"] * 4 + ["taper", "race"])
+        self.assert_none_before_the_taper(plan)
+        self.assertIn("deload_cadence", plan["invariants"]["checked"])
+        week8 = weeks_of(plan)[7]
+        self.assertGreaterEqual(week8["sports"]["swim"]["planned"], weeks_of(plan)[6]["sports"]["swim"]["planned"])
+
+    def test_every_golden_race_plan(self):
+        for module in (te, tbk, tsw, tm):
+            for name in module.GOLDEN:
+                self.assert_none_before_the_taper(golden(module, name), name)
+
+    def test_every_planner_at_each_length(self):
+        run_snap = te.GOLDEN["G1"]["snapshot"]
+        bike, swim, tri = tbk.GOLDEN["G9"], tsw.GOLDEN["G11"], tm.GOLDEN["G13"]
+        half = pe.PlanInputs(race_date=TODAY, race_distance="half", plan_sports=("run", "bike"))
+        multi_snap = pm.sample_snapshot(TODAY, [30] * 8, [3.0] * 8, [0] * 8)
+        skipped = 0
+        for n in range(8, 25):
+            race = pe.week1_start(TODAY) + dt.timedelta(days=7 * (n - 1) + 6)
+            for label, inputs, snap in (("run", pe.PlanInputs(race_date=race), run_snap),
+                                        ("bike", bike["inputs"], bike["snapshot"]),
+                                        ("swim", swim["inputs"], swim["snapshot"]),
+                                        ("tri", tri["inputs"], tri["snapshot"]), ("half with rides", half, multi_snap)):
+                plan = build(dataclasses.replace(inputs, race_date=race), snap)
+                self.assert_none_before_the_taper(plan, (label, n))
+                kinds = self.kinds(plan)
+                taper = kinds.index("taper") if "taper" in kinds else 0   # a short plan: the race week alone
+                skipped += kinds[max(0, taper - 4):taper] == ["normal"] * 4
+        self.assertGreater(skipped, 10)   # the lengths whose cadence fell there: four normal weeks, then the taper
+
+    def test_a_taper_of_the_race_week_alone_keeps_the_deload_before_it(self):
+        # G3 (a half marathon in 5 weeks): no taper week, so week 4's deload is the easier week before the race
+        self.assertEqual(self.kinds(golden(te, "G3")), ["normal"] * 3 + ["deload", "race"])
+
+    def test_the_cadence_still_holds_everywhere_else(self):
+        # five normal weeks before the taper, or four anywhere else, still fail deload_cadence
+        plan = golden(te, "G1")
+        weeks = [w for w in plan["_check"]["weeks"] if w.kind != "week0"]
+        taper = next(i for i, w in enumerate(weeks) if w.kind == "taper")
+        last = max(i for i, w in enumerate(weeks[:taper]) if w.kind == "deload")
+        weeks[last].kind = "normal"
+        self.assertIn("deload_cadence", {r["id"] for r in pe.check_invariants(plan) if not r["ok"]})
+
+
+class CalendarSessionsOnARestDay(unittest.TestCase):
+    """Owner's decision 3: a calendar session of a planned sport on one of the plan's rest days got no word. The
+    plan keeps the calendar's sessions as they are, so that day is no rest day; calendar_on_rest_day names it.
+    Report only, in every kind of plan."""
+
+    RACE = D(2028, 3, 12)
+    MON, FRI = D(2028, 1, 3), D(2028, 1, 14)   # the default rest days are Monday and Friday
+    TEXT_ONE = ("on the calendar, the {noun} on 2028-01-03 (mon) is on a rest day of the plan: the plan places no "
+                "session of its own there and keeps the calendar's as it is, so it does not count on that day as "
+                "rest; move it to another day to keep the rest day")
+
+    def cases(self):
+        fit_end = pf.end_for(TODAY, 12)
+        return (("run", pe.PlanInputs(race_date=self.RACE, race_distance="half")),
+                ("bike", pe.PlanInputs(race_date=self.RACE, sport="bike", race_distance="custom",
+                                       distance_m=120000.0)),
+                ("swim", pe.PlanInputs(race_date=self.RACE, sport="swim", race_distance="custom", distance_m=3800.0,
+                                       swim_days=(1, 2, 5))),
+                ("run", pe.PlanInputs(race_date=self.RACE, sport="tri", race_distance="70.3", tri_preset="70.3")),
+                ("run", pe.PlanInputs(race_date=self.RACE, race_distance="half", plan_sports=("run", "bike"))),
+                ("run", pf.make_inputs(fit_end, ("run", "bike", "swim"), 8.0)),
+                ("swim", pf.make_inputs(fit_end, ("swim",), 2.0)))
+
+    @staticmethod
+    def snap(fixed):
+        return pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=fixed)
+
+    def test_every_kind_of_plan_says_it_and_changes_no_session(self):
+        for sport, inputs in self.cases():
+            fixed = (pe.FixedSession(self.MON, sport, minutes=40.0),)
+            with self.subTest(sport=inputs.sport, goal=inputs.goal, sports=inputs.sports):
+                plan = build(inputs, self.snap(fixed))
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                said = warnings_of(plan, "calendar_on_rest_day")
+                self.assertEqual(len(said), 1, [x["id"] for x in plan["warnings"]])
+                self.assertEqual(said[0]["dates"], ["2028-01-03"])
+                noun = {"run": "run", "bike": "ride", "swim": "swim"}[sport]
+                self.assertEqual(said[0]["detail"], self.TEXT_ONE.format(noun=noun))
+                # no race term: a fitness plan says the same text
+                for word in ("race", "taper", "peak"):
+                    self.assertNotIn(word, said[0]["detail"])
+                with mock.patch.object(pe, "calendar_rest_day_warnings", return_value=[]):
+                    silent = build(inputs, self.snap(fixed))
+                self.assertEqual(pe.plan_answer(silent)["weeks"], pe.plan_answer(plan)["weeks"])
+                self.assertEqual(warnings_of(silent, "calendar_on_rest_day"), [])
+
+    def test_several_sessions_are_one_warning(self):
+        inputs = pe.PlanInputs(race_date=self.RACE, sport="tri", race_distance="70.3", tri_preset="70.3")
+        fixed = (pe.FixedSession(self.FRI, "swim", minutes=45.0), pe.FixedSession(self.MON, "run", minutes=40.0))
+        said = warnings_of(build(inputs, self.snap(fixed)), "calendar_on_rest_day")
+        self.assertEqual([x["dates"] for x in said], [["2028-01-03", "2028-01-14"]])
+        self.assertEqual(said[0]["detail"], (
+            "on the calendar, the run on 2028-01-03 (mon) and the swim on 2028-01-14 (fri) are on rest days of the "
+            "plan: the plan places no session of its own there and keeps the calendar's as they are, so it does "
+            "not count on those days as rest; move them to another day to keep the rest days"))
+        # a club run every Monday: the first three are named, every date is in "dates"
+        weekly = tuple(pe.FixedSession(self.MON + dt.timedelta(days=7 * k), "run", minutes=40.0) for k in range(6))
+        many = warnings_of(build(inputs, self.snap(weekly)), "calendar_on_rest_day")
+        self.assertEqual(len(many), 1)
+        self.assertEqual(len(many[0]["dates"]), 6)
+        self.assertIn("the run on 2028-01-17 (mon) and 3 more calendar sessions are on rest days of the plan",
+                      many[0]["detail"])
+
+    def test_what_is_not_said(self):
+        half = pe.PlanInputs(race_date=self.RACE, race_distance="half")
+        tue = self.MON + dt.timedelta(days=1)
+        quiet = (
+            ("a run on a run day", half, pe.FixedSession(tue, "run", minutes=40.0)),
+            ("a sport the plan does not schedule", half, pe.FixedSession(self.MON, "swim", minutes=40.0)),
+            ("a day that is no rest day of this plan", dataclasses.replace(half, rest_days=(4,)),
+             pe.FixedSession(self.MON, "run", minutes=40.0)),
+            ("the race week's Monday is said; a day after the race is not", half,
+             pe.FixedSession(self.RACE + dt.timedelta(days=1), "run", minutes=40.0)),
+            ("a session after a fitness block's last day", pf.make_inputs(pf.end_for(TODAY, 4), ("run",), 3.0),
+             pe.FixedSession(pf.end_for(TODAY, 4) + dt.timedelta(days=1), "run", minutes=40.0)))
+        for label, inputs, f in quiet:
+            with self.subTest(case=label):
+                self.assertEqual(warnings_of(build(inputs, self.snap((f,))), "calendar_on_rest_day"), [])
+        # G14's club swims are on the calendar because the plan schedules no swims: nothing to say
+        self.assertEqual(warnings_of(golden(tm, "G14"), "calendar_on_rest_day"), [])
+
+
+class TriathlonEasyRunsAreNotVeryShort(unittest.TestCase):
+    """Owner's decision 4: a triathlon's weeks split their easy km over every free run day, down to the 4 km
+    easy minimum (a full's base weeks: five 4.1 km runs beside the rides and swims). A normal or deload week
+    whose split would be under 6 km now plans fewer, longer easy runs of the same km, and fewer_run_days names
+    the weeks. `off` is the same plan with the rule off (tri_easy_min_km at the easy minimum)."""
+
+    OFF = dict(pe.RULES, tri_easy_min_km=pe.RULES["easy_min_km"])
+    _plans = {}
+
+    @classmethod
+    def pair(cls, name):
+        if name not in cls._plans:
+            case = tm.GOLDEN[name]
+            cls._plans[name] = tuple(pe.plan_answer(pe.build_plan(case["inputs"], case["snapshot"], rules,
+                                                                  what_if_runs=False)) for rules in (pe.RULES, cls.OFF))
+        return cls._plans[name]
+
+    @staticmethod
+    def easy_runs(week):
+        return [s for s in week["sessions"] if (s.get("sport") or "run") == "run" and s["role"] in pe.EASY_ROLES
+                and not s["key"].endswith("-brick")]
+
+    @staticmethod
+    def others(week):
+        """Everything of the week but its easy and strides runs: the long run, the quality runs, the brick run,
+        every ride and swim, the race."""
+        return [(s["key"], s["date"], s["role"], s.get("km"), s.get("minutes"), s.get("m")) for s in week["sessions"]
+                if not ((s.get("sport") or "run") == "run" and s["role"] in pe.EASY_ROLES
+                        and not s["key"].endswith("-brick"))]
+
+    def said(self, plan):
+        found = warnings_of(plan, "fewer_run_days")
+        self.assertLessEqual(len(found), 1)
+        return set(found[0]["dates"]) if found else set()
+
+    def test_the_named_weeks_plan_fewer_longer_runs_of_the_same_km(self):
+        for name in tm.GOLDEN:
+            on, off = self.pair(name)
+            self.assertTrue(on["invariants"]["ok"], (name, on["invariants"]["failed"]))
+            named = self.said(on)
+            self.assertTrue(named, name)
+            for a, b in zip(on["weeks"], off["weeks"]):
+                at = (name, a["week"])
+                self.assertEqual(a["target_km"], b["target_km"], at)
+                self.assertEqual(self.others(a), self.others(b), at)   # the long, quality and brick runs too
+                self.assertGreaterEqual(a["planned_km"], b["planned_km"], at)   # the week's run km never drop
+                for sport in a.get("sports") or {}:
+                    self.assertEqual(a["sports"][sport], b["sports"][sport], at)
+                mine, theirs = self.easy_runs(a), self.easy_runs(b)
+                if a["start"] not in named:
+                    self.assertEqual(mine, theirs, at)
+                    continue
+                self.assertIn(a["kind"], ("normal", "deload"), at)
+                self.assertTrue(1 <= len(mine) < len(theirs), at)
+                self.assertLess(min(s["km"] for s in theirs), 6.0, at)
+                self.assertGreaterEqual(min(s["km"] for s in mine), 6.0, at)
+                self.assertEqual(sum(s["role"] == "strides" for s in mine),
+                                 sum(s["role"] == "strides" for s in theirs), at)
+                self.assertLessEqual(max(s["km"] for s in mine), a["long_km"] or 99.0, at)
+                self.assertLessEqual({s["date"] for s in mine}, {s["date"] for s in theirs}, at)   # no new run day
+
+    def test_g15s_base_weeks(self):
+        on, off = self.pair("G15")
+        self.assertEqual([s["km"] for s in self.easy_runs(off["weeks"][1])], [4.1] * 5)
+        self.assertEqual([s["km"] for s in self.easy_runs(on["weeks"][1])], [6.9] * 3)
+        self.assertEqual((off["weeks"][1]["planned_km"], on["weeks"][1]["planned_km"]), (38.5, 38.7))
+        text = warnings_of(on, "fewer_run_days")[0]["detail"]
+        self.assertEqual(text, (
+            "16 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20, 24 "
+            "and 28): split over every free run day the easy runs would be under 6 km each, so the same km are on "
+            "fewer run days; the long run, a quality run and a brick run stay as they are"))
+
+    def test_taper_race_and_b_weeks_keep_their_runs(self):
+        on, _off = self.pair("G16")
+        kinds = {w["start"]: w["kind"] for w in on["weeks"]}
+        self.assertLessEqual({kinds[d] for d in self.said(on)}, {"normal", "deload"})
+        short = {w["kind"] for w in on["weeks"] if any(s["km"] < 6.0 for s in self.easy_runs(w))}
+        self.assertLessEqual({"taper", "race", "b_race"}, short)   # they still split down to the easy minimum
+
+    def test_a_week_whose_km_fit_no_fewer_runs_keeps_them_unnamed(self):
+        # G14 week 4 (a deload): 11.7 km of easy running is over one run's easy cap (11.1 km), so it stays two
+        # runs of 5.8 km and is not named
+        on, off = self.pair("G14")
+        week = on["weeks"][4]
+        self.assertEqual((week["week"], week["kind"]), (4, "deload"))
+        self.assertEqual([s["km"] for s in self.easy_runs(week)], [5.8, 5.8])
+        self.assertEqual(week, off["weeks"][4])
+        self.assertNotIn(week["start"], self.said(on))
+
+    def test_a_week_the_load_cap_cuts_keeps_its_shorter_runs(self):
+        # G14 week 1: the load cap (rule 12) cuts a run there, so the week is built with its three shorter runs,
+        # as before, and is not named; the cut is the one the plan had
+        on, off = self.pair("G14")
+        week = on["weeks"][1]
+        self.assertEqual(week["week"], 1)
+        self.assertEqual(week, off["weeks"][1])
+        self.assertEqual([s["km"] for s in self.easy_runs(week)], [5.0, 4.0, 5.0])
+        self.assertNotIn(week["start"], self.said(on))
+        self.assertEqual([x["detail"] for x in warnings_of(on, "acwr_cut")],
+                         [x["detail"] for x in warnings_of(off, "acwr_cut")])
+        mp = golden(tm, "G14")["_check"]["multi"]
+        self.assertEqual(pm._fewer_weeks_the_cap_cut({"_check": {"multi": mp}}), set())
+
+    def test_other_plans_keep_the_easy_minimum(self):
+        # a half marathon with rides, a plan of runs and a fitness plan: the rule is the triathlon's
+        import test_plan_fitness as tf
+        half = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("run", "bike"))
+        snap = pm.sample_snapshot(TODAY, [22] * 8, [3.0] * 8, [0] * 8)
+        cases = [(half, snap), (te.GOLDEN["G1"]["inputs"], te.GOLDEN["G1"]["snapshot"])]
+        cases += [(tf.GOLDEN[n]["inputs"], tf.GOLDEN[n]["snapshot"]) for n in ("G18", "G19")]
+        for inputs, snapshot in cases:
+            plan = build(inputs, snapshot)
+            self.assertEqual(warnings_of(plan, "fewer_run_days"), [])
+            self.assertFalse(any(w.easy_runs_fewer for w in plan["_check"]["weeks"]))
+        on = pe.plan_answer(build(half, snap))
+        off = pe.plan_answer(pe.build_plan(half, snap, self.OFF, what_if_runs=False))
+        self.assertEqual(on["weeks"], off["weeks"])
+        self.assertTrue(any(s["km"] < 6.0 for w in on["weeks"] for s in self.easy_runs(w)))
+
+    def test_the_days_and_the_week_numbers(self):
+        mon = D(2027, 11, 29)
+        days = [mon + dt.timedelta(days=k) for k in (1, 2, 3, 5)]
+        self.assertEqual(pe._spread_days(days[:3], 2, None), [days[0], days[2]])   # 2 of 3: the first and last
+        self.assertEqual(pe._spread_days(days[:2], 1, None), [days[1]])           # 1 of 2: the second
+        self.assertEqual(pe._spread_days(days, 2, None), [days[1], days[3]])
+        self.assertEqual(pe._spread_days(days, 3, None), [days[0], days[2], days[3]])
+        self.assertEqual(sorted(pe._spread_days(days[:2], 1, days[0])), [days[0]])   # the strides run's day stays
+        self.assertEqual(sorted(pe._spread_days(days, 2, days[0])), [days[0], days[3]])
+        self.assertEqual(pe._spread_days(days, 4, None), days)
+        self.assertEqual(pm.week_numbers_text([4]), "week 4")
+        self.assertEqual(pm.week_numbers_text([3, 1, 2]), "weeks 1-3")
+        self.assertEqual(pm.week_numbers_text([1, 2, 3, 5, 7, 8]), "weeks 1-3, 5 and 7-8")

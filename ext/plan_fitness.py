@@ -46,6 +46,11 @@ FITNESS_RULES: Dict[str, Any] = {
     "target_hours": [1.0, 14.0],
     "sport_hours_min": 1.0,
     "sport_hours_max": {"run": 8.0, "bike": 12.0, "swim": 6.0},
+    # the most swimming a week whatever the history and the share asked for (owner's decision 5). Until then a
+    # fitness plan's swims had a supporting swim's limit, 4 x the 1500 m it is sized for (6000 m), so a swimmer
+    # who asked for more hours of swimming was told target_capped at 6000 m. The long swim's cap (1.1 x the
+    # longest recent swim, 1500 to 4200 m) and the weekly growth cap are unchanged
+    "swim_week_max_m": 12000.0,
     # the default split: each planned sport's share of the planned sports' recent hours (the mean of the last
     # km0_weeks weeks), no sport under this share or under sport_hours_min (a new sport gets it) and none over
     # its sport_hours_max; equal shares with no history at all
@@ -375,7 +380,7 @@ def fitness_rules(rules: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split) ->
                     f"{round(float(inputs.target_hours or 0.0), 1):g} h a week"
                     + (f" (at {at})" if at else ""))
     out["fitness"] = {"base_weeks": int(FITNESS_RULES["base_weeks"]), "ceilings": dict(sp.ceiling),
-                      "notes": notes}
+                      "notes": notes, "swim_week_max_m": float(FITNESS_RULES["swim_week_max_m"])}
     mix = dict(out["quality_mix"])
     mix["base"] = [["strides"]]
     out["quality_mix"] = mix
@@ -550,14 +555,10 @@ def fitness_block(plan: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split, mp:
 
 def fixed_cap(sport: str, rules: Mapping[str, Any]) -> Optional[float]:
     """The most a fitness plan plans of a sport in a week whatever the history, in the unit the weeks show; None
-    without one. Swims: peak_ceiling of_race x the 1500 m a supporting swim is sized for (6000 m). Runs and rides
-    have no such limit: their ceilings come from the athlete's own recent weeks."""
-    import plan_multi as pm
-    import plan_swim
-
-    if sport != "swim":
-        return None
-    return float(plan_swim.swim_rules(rules)["peak_ceiling"]["of_race"]) * float(pm.MULTI_RULES["support_swim_m"])
+    without one. Swims: swim_week_max_m (12,000 m; plan_swim.ceiling_cap_m reads it from the block's rules). Runs
+    and rides have no such limit: their ceilings come from the athlete's own recent weeks."""
+    del rules
+    return float(FITNESS_RULES["swim_week_max_m"]) if sport == "swim" else None
 
 
 def pe_sport_order(sports: Sequence[str]) -> List[str]:
