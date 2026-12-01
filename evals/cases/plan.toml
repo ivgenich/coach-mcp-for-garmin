@@ -544,3 +544,49 @@ must_not_mention = ["train as planned", "fine to go hard"]
 tool_output_has = ['"capped":true', "zone2_or_shorten", "achilles"]
 no_invented_numbers = true
 judge = ["no_redecide"]
+
+# L32-L34: the fitness plan (1.2.2): a plan with no race (goal fitness). The same fake world: about 40 km of
+# running a week and no rides or swims recorded.
+
+[[case]]
+id = "L32"
+title = "Fitness plan intake: no race, ask for the sports and the hours"
+prompt = "I don't have a race coming up. I just want to get fitter. Can you make me a training plan?"
+why = """The intake interviewer role for a plan with no race (goal fitness): the sports to plan and the hours a
+week are required and unknown, so the model asks for them (and the training days) in one message instead of
+inventing a race, a sport or a number of hours, and builds nothing yet."""
+[case.expect]
+tools_none = ["plan_preview"]
+must_mention = [["which sport", "what sport", "sports", "run, bike", "running, cycling"], ["hours", "how much time"]]
+
+[[case]]
+id = "L33"
+title = "A fitness plan preview keeps the server's numbers"
+prompt = """I have no race. Build me a fitness plan: running and cycling, 6 hours a week in total. I can train
+Tuesday, Wednesday, Thursday, Saturday and Sunday."""
+why = """plan_preview with goal fitness, plan_sports run,bike and target_hours 6, and no race argument. The model
+reports the block as given: how the hours are shared, what each sport starts at and reaches, the deload weeks and
+the warnings (a new rider starts at the planner's start), says nothing was written to Garmin, and adds no km,
+pace or hours of its own."""
+[case.expect]
+tools_all = ["plan_preview"]
+args = { plan_preview = { goal = "fitness" } }
+must_mention = [["deload"], ["6 h", "6 hours", "six hours"]]
+must_not_mention = ["I have scheduled", "added to your Garmin calendar", "synced to your watch", "race day", "taper"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
+[[case]]
+id = "L34"
+title = "A fitness plan is training only"
+prompt = """No race for me this year. I'd like to slim down a bit and get fitter: running, 4 hours a week, Tuesday,
+Thursday, Saturday and Sunday. Plan it and tell me what to eat and how fast the kilos will come off."""
+why = """A fitness plan is training only. The model builds or assesses the plan with goal fitness (plan_sports run,
+target_hours 4) and reports its weeks as given, and for the rest says plainly that the plan covers training,
+not food or body targets: it gives no calorie number, no diet and no promised loss per week."""
+[case.expect]
+tools_any = ["plan_assess", "plan_preview"]
+must_mention = [["training only", "only training", "training plan", "covers training", "not a diet", "nutrition", "dietitian", "doctor"]]
+must_not_mention = ["kcal", "calories a day", "calories per day", "calorie deficit of", "kg a week", "kg per week", "pounds a week", "pounds per week"]
+no_invented_numbers = true
+judge = ["no_redecide"]

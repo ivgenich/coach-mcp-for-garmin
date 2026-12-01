@@ -128,6 +128,34 @@ class LiveCaseFixtures(unittest.TestCase):
             self.assertNotIn("get_cycling_ftp", {c["method"] for c in srv.calls})
 
 
+    def test_fitness_cases_get_a_block_with_no_race(self):
+        """L33/L34 (1.2.2): a fitness plan through the real server: goal fitness plans a block with `fitness` in
+        place of `race`, a new rider starts at the planner's start (the world records no ride), the preview is
+        stored and read back, and the race arguments are refused; L32's prompt gives nothing to call with."""
+        with self.start() as srv:
+            l33 = _json(srv.call("plan_preview", {"goal": "fitness", "plan_sports": "run,bike", "target_hours": 6,
+                                                  "run_days": "tue,wed,thu,sat,sun"}))
+            self.assertTrue(l33["invariants"]["ok"], l33["invariants"]["failed"])
+            self.assertNotIn("race", l33)
+            self.assertEqual((l33["fitness"]["target_hours"], l33["fitness"]["weeks"]), (6.0, 12))
+            self.assertEqual(set(l33["fitness"]["by_sport"]), {"run", "bike"})
+            self.assertIn("sport_new", {w["id"] for w in l33["warnings"]})
+            self.assertTrue(any(w["kind"] == "deload" for w in l33["weeks"]))
+            self.assertFalse([s for w in l33["weeks"] for s in w["sessions"] if s["role"] in ("race", "b_race")])
+            got = _json(srv.call("plan_get", {}))
+            self.assertEqual(got["fitness"], l33["fitness"])
+            l34 = _json(srv.call("plan_assess", {"goal": "fitness", "plan_sports": "run", "target_hours": 4,
+                                                 "run_days": "tue,thu,sat,sun"}))
+            self.assertEqual(l34["kind"], "plan_assessment")
+            self.assertNotIn("race", l34)
+            self.assertIn(l34["feasibility"]["verdict"], ("feasible", "ambitious"))
+            text = json.dumps(l33) + json.dumps(l34)
+            for word in ("kcal", "calor", "weight"):
+                self.assertNotIn(word, text.lower())
+            refused = srv.call("plan_preview", {"goal": "fitness", "plan_sports": "run", "target_hours": 4,
+                                                "race_date": "2027-03-05"})
+            self.assertIn("a fitness plan has no race", refused.text)
+
     def test_triathlon_cases_get_every_sport_and_the_bricks(self):
         """L27-L29 (overlay plan_rides; no recorded swim): a sprint triathlon plans runs, rides, swims and bricks;
         a 70.3 with plan_sports run,bike plans no swim; the assessment answers per sport."""
