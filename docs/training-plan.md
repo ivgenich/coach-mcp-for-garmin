@@ -2542,9 +2542,9 @@ their `what_if` variants (1.2), and G16 is added: a 70.3 in 28 weeks, all three 
 long ride Saturday and the long run Sunday, an olympic triathlon B race on Sunday 2028-04-23 and the override
 `rest 2028-04-04` without a sport. The B race skips the deload before it (week 20), its week (21) holds strides
 runs and easy rides and swims (no long session, no quality, nothing hard on the Saturday before or the Monday
-after), the long ride and run the weekend before are held at 95 minutes and 13.3 km (rule 7), the recovery week
-(22) keeps Monday to Thursday easy and has its first long run on Friday and long ride on Sunday at their
-after-race limits (a long run the day before the long ride is never paired); the override drops week 19's Tuesday easy run and long swim (36.7 to 32.1 km, 4400 to
+after), the long ride and run the weekend before are held at 120 minutes and 12.8 km (rule 7), the recovery week
+(22) keeps Monday to Thursday easy and has its first long ride on Saturday and long run on Sunday at their
+after-race limits (125 minutes and 13.0 km); the override drops week 19's Tuesday easy run and long swim (36.7 to 32.1 km, 4400 to
 2600 m; its easy ride is on Friday, where it leaves the runs their Tuesday), and week 20 still grows from week 19
 as built. Its base weeks hold the long swim with Tuesday's
 quality ride (`swim_share`) and, from week 6, a quality run on Thursday; the quality swim steps down there (13
