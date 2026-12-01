@@ -60,7 +60,7 @@ accepted (invariants hold), or refused with the rule it breaks
 - **Input:** the request, plus a compact summary of the plan: weeks, dates, session keys, roles and km.
 - **Output:** a JSON list of edits in the format `plan_preview` takes, or `[]` when the request cannot be
   done safely (for example it would add load).
-- **Edit kinds** (`ext/plan_engine.py:289`, `Override`; `weekday` is a name, `mon`..`sun`):
+- **Edit kinds** (`ext/plan_engine.py:304`, `Override`; `weekday` is a name, `mon`..`sun`):
   - `move {key, date}`, `swap {date, date_b}`, `rest {date}`, `easy {key | date}`
   - `cap_week_km {week_start, km}`, `cap_km {key | date, km}`
   - `long_run_day {week_start, weekday}`, `cap_long {date | key, km}`
@@ -71,11 +71,11 @@ accepted (invariants hold), or refused with the rule it breaks
 
 | Need | Where |
 |---|---|
-| Build a plan from inputs | `build_plan(inputs, snap)`, `ext/plan_engine.py:4879` |
-| Edits as data | `Override` (`:289`), `PlanInputs.overrides` (`:333`) |
-| Check a plan | `check_invariants(plan)` (`:4415`) returns `[{id, ok, detail}]` |
+| Build a plan from inputs | `build_plan(inputs, snap)`, `ext/plan_engine.py:5834` |
+| Edits as data | `Override` (`:304`), `PlanInputs.overrides` (`:348`) |
+| Check a plan | `check_invariants(plan)` (`:5188`) returns `[{id, ok, detail}]` |
 | Which edits were refused | the built plan's `overrides.applied` / `overrides.refused` |
-| Parse edits from JSON | `parse_overrides`, `ext/plan_tools.py:303` (imported directly: about 0.1 s, standard library only) |
+| Parse edits from JSON | `parse_overrides`, `ext/plan_tools.py:320` (imported directly: about 0.1 s, standard library only) |
 | Sample athletes and plans | `GOLDEN` in `ext/test_plan_engine.py` (inputs + snapshot) holds the run plans G1-G8 |
 
 No Garmin, MCP or database is needed. Everything runs offline in Python.
@@ -255,10 +255,12 @@ wrote and labelled them, so Claude's 1.0 there is biased and only the student ro
   people, not more rewrites of the templates.
 
 Both runs used the engine as it was before 1.2.0's last fixes. Under 1.2.0 one persona row changed: B-8 (cap G5's
-week of 13 Dec at 20 km) is now a no-change row, since that week is 13.4 km under plan rules v4. A new run must
+week of 13 Dec at 20 km) is now an agent-only no-change row, since that week is 13.4 km under plan rules v4. A new run must
 rebuild `lab/data`.
 
-`python3 lab/report.py results.zip` (or `results2.zip`) writes these tables to `lab/reports/summary*.md`.
+`python3 lab/report.py results.zip` writes these tables to `lab/reports/summary.md` (`results2.zip` to
+`summary-results2.md`); the Claude rows need `--claude-test` and `--claude-persona` (Claude Code's prediction
+files, step 3).
 
 ## Owner steps
 

@@ -58,6 +58,14 @@ jobs:
           echo "::group::Seconds per module on this runner (the stdlib table of scripts/ci-unittest-timings.json)"
           cat "$RUNNER_TEMP/timings.json"
           echo "::endgroup::"
+      # The model lab (lab/README.md) reads the plan engine: its labels, its test sets and the bundle's engine file
+      # list can go stale when ext/ changes. Standard library only; the server never imports lab/.
+      - name: The lab's tests, test sets, bundle file list and run-2 notebook
+        run: |
+          python -B -m unittest discover -s lab
+          python -B lab/testsets/check_testset.py
+          python -B lab/make_bundle.py --check
+          python -B lab/cloud/make_run2_notebook.py --check
 
   tests-full:
     name: tests (full)

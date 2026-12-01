@@ -189,10 +189,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--claude-persona", default="", help="Claude's predictions on the persona set")
     ap.add_argument("--data", default=os.path.join(HERE, "data"))
     ap.add_argument("--price", type=float, default=DEFAULT_PRICE, help="GPU price in $ per hour")
-    ap.add_argument("--out", default=os.path.join(HERE, "reports", "summary.md"))
+    ap.add_argument("--out", default="", help="default lab/reports/summary.md for results.zip, else "
+                    "summary-<name>.md (results2.zip: summary-results2.md), so runs do not overwrite each other")
     args = ap.parse_args(argv)
     if not os.path.exists(args.results):
         raise SystemExit(f"no {args.results}")
+    if not args.out:
+        stem = os.path.splitext(os.path.basename(os.path.normpath(args.results)))[0]
+        args.out = os.path.join(HERE, "reports", "summary.md" if stem == "results" else f"summary-{stem}.md")
     text = build(args.results, {"test": args.claude_test, "persona": args.claude_persona}, args.data, args.price)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:

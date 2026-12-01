@@ -41,3 +41,6 @@ evals/runs/
 .DS_Store
 # scripts/setup.sh --backup: copies of the coach-data volume (the Garmin login and sign-ins)
 backups/
+# MLflow runs of the model lab (lab/README.md) when run from the repository root
+mlruns/
+mlflow.db

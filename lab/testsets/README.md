@@ -38,7 +38,7 @@ scores 1.0).
 
 | | |
 |---|---|
-| kind | doable 65, refuse 13, agent_only 11 (12%) |
+| kind | doable 64, refuse 13, agent_only 12 (13%) |
 | case | G5 43, G7 46 |
 | lang | en 56, he 23, mixed 10 |
 | alt given | 19 |

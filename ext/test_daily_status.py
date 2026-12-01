@@ -2893,9 +2893,40 @@ class PlanSection(unittest.TestCase):
         for key in ("level", "flags", "missing", "rules_version"):
             self.assertEqual(out[key], golden[key])
         self.assertIn("Recommendation: **Turn the session into Zone 2 or shorten it.**", out["text"])
-        self.assertIn("Pain 5, calf after the long run of 2026-03-17: no hard session today; if it persists or is "
+        self.assertIn("Pain 5, calf after the long run planned for 2026-03-17: no hard session today; if it persists or is "
                       "sharp, see a physiotherapist or doctor", out["text"])
         self.assertLessEqual(sc.word_count(out["text"]), ds.MAX_WORDS)
+
+    def test_the_pain_line_keeps_the_text_within_max_words(self):
+        """A red day with most flags, a two-session plan day with feedback due and a sharp pain cap: the pain line
+        shortens (compact text) and the plan line may go, so the text stays within MAX_WORDS; the pain line and
+        the recommendation stay."""
+        ids = ("low_hrv", "hrv_low_trend", "high_rhr", "sleep_debt", "low_readiness", "load_spike",
+               "recovery_incomplete")
+        work = {"name": "Very long workout name number one", "sport": "run", "class": "hard_or_long",
+                "completed": False, "planned_km": 21.1, "planned_min": 120}
+        status = {
+            "kind": "daily_status", "date": DAY, "level": "red", "recommendation": "short_zone2_or_rest",
+            "recovery": {"sleep_hhmm": "5:10", "sleep_score": 55, "hrv": 40, "hrv_7d": 55, "rhr": 60, "rhr_7d": 52,
+                         "readiness": 20, "readiness_level": "POOR", "recovery_hours": 40},
+            "load": {"acwr": 1.7, "acwr_status": "VERY_HIGH",
+                     "yesterday": [{"sport": "run", "name": "Long run with friends", "distance_km": 30,
+                                    "duration_min": 170}]},
+            "today": [work, dict(work, sport="bike", **{"class": "easy"})],
+            "plan": {"workout_key": "k", "role": "threshold", "sport": "run", "planned_km": 12, "planned_min": 60,
+                     "feedback_due": True,
+                     "plans": [{"role": "threshold", "sport": "run", "planned_km": 12, "planned_min": 60},
+                               {"role": "easy", "sport": "swim", "planned_km": 2, "planned_min": 45,
+                                "link_status": "done"}]},
+            "today_done": [{"sport": "swim", "name": "Morning swim in the pool", "distance_km": 2,
+                            "duration_min": 45}],
+            "tomorrow": [work], "flags": [ds._flag(i, ds.THRESHOLDS) for i in ids],
+            "pain_cap": {"workout_key": "x", "date": PREV, "role": "long", "sport": "run", "pain": 7,
+                         "pain_location": "lower_back", "sharp": True}}
+        text = ds.render_text(status)
+        self.assertLessEqual(sc.word_count(text), ds.MAX_WORDS)
+        self.assertIn("Pain 7, lower back, sharp: no hard session today", text)
+        self.assertIn("Recommendation:", text)
 
     def test_pain_with_only_easy_sessions_left_keeps_the_code(self):
         out = self.build_with(fake_tracking(pain=dict(PAIN, sharp=True, pain=2, pain_location="none")),

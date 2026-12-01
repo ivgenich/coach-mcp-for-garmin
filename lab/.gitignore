@@ -4,3 +4,8 @@ data/
 __pycache__/
 reports/
 dist/
+# MLflow (lab/evaluate.py logs to the working folder when mlflow is installed) and unpacked results.zip folders
+mlruns/
+mlflow.db
+runs/
+smoke/

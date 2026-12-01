@@ -487,7 +487,7 @@ class DailyPainCap(Quiet):
         for key in ("level", "flags", "missing", "rules_version", "plan"):
             self.assertEqual(out[key], before[key])
         self.assertEqual(out["rules_version"], 3)
-        self.assertIn("Pain 5, calf after the long run of 2026-12-01: no hard session today", out["text"])
+        self.assertIn("Pain 5, calf after the long run planned for 2026-12-01: no hard session today", out["text"])
 
     def test_sharp_pain_2_caps(self):
         self.feedback("20261201-run", pain=2, where="knee", sharp=True)

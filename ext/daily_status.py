@@ -2167,16 +2167,20 @@ def _block_ends_txt(plan: Mapping[str, Any]) -> str:
     return f". {hint}" if isinstance(hint, str) and hint else ""
 
 
-def _pain_txt(pain: Dict[str, Any]) -> str:
-    """The "Pain" line: the logged pain behind the pain cap, its session, and the advice in short."""
+def _pain_txt(pain: Dict[str, Any], short: bool = False) -> str:
+    """The "Pain" line: the logged pain behind the pain cap, its session (by its planned date: a session done a
+    day early or late counts on the day it was done too), and the advice in short. short (compact text): the
+    pain and the advice only, so the line fits MAX_WORDS on a red day with many flags."""
     parts = [f"Pain {sc.num_txt(pain.get('pain'))}"]
     if pain.get("pain_location") and pain.get("pain_location") != "none":
         parts.append(str(pain["pain_location"]).replace("_", " "))
     if pain.get("sharp"):
         parts.append("sharp")
+    if short:
+        return f"{', '.join(parts)}: no hard session today; see a physiotherapist or doctor if it persists"
     role = str(pain.get("role") or "session").replace("_", " ")
     sport = "" if role == "brick ride" else " " + _sport_txt(pain)
-    return (f"{', '.join(parts)} after the {role}{sport} of {pain.get('date')}: no hard session today; "
+    return (f"{', '.join(parts)} after the {role}{sport} planned for {pain.get('date')}: no hard session today; "
             "if it persists or is sharp, see a physiotherapist or doctor")
 
 
@@ -2243,7 +2247,7 @@ def _daily_lines(status: Dict[str, Any], f: _Fmt, compact: int) -> Tuple[str, Li
     lines.append(("recommendation", f"Recommendation: {f.bold(rec_text)}"))
     pain = status.get("pain_cap")
     if isinstance(pain, dict):
-        lines.append(("pain", f.esc(_pain_txt(pain))))
+        lines.append(("pain", f.esc(_pain_txt(pain, short=compact >= 1))))
 
     # The "tomorrow" line only when tomorrow holds a hard or long workout.
     hard_tomorrow = [w for w in status.get("tomorrow") or [] if w.get("class") == "hard_or_long"]
@@ -2290,9 +2294,11 @@ def render_text(status: Dict[str, Any], fmt: str = "markdown") -> str:
         text = f.join(title, [line for _, line in pairs]) + end
         if sc.word_count(text) <= MAX_WORDS:
             return text
-    # Not reachable with Garmin data (compact 2 has no names and at most two
-    # workouts per line); kept so the limit holds whatever the input.
-    for key in ("yesterday", "done", "tomorrow", "today"):
+    # Rare with Garmin data (compact 2 has no names, at most two workouts per
+    # line and the short pain line; a red day with most flags, a two-session
+    # plan day and a pain cap gets here); kept so the limit holds whatever the
+    # input. The pain and recommendation lines are never dropped.
+    for key in ("yesterday", "done", "tomorrow", "today", "plan"):
         pairs = [(k, line) for k, line in pairs if k != key]
         text = f.join(title, [line for _, line in pairs]) + end
         if sc.word_count(text) <= MAX_WORDS:

@@ -225,6 +225,10 @@ def negative_rows(split: Split, n: int, seed: int, he: float, stats: Dict[str, A
                "meta": {"neg_type": kind, "implied": implied, "why": why}}
 
 
+# Files made from the splits by later steps (agent/run.py episodes, the notebook's paraphrases).
+DERIVED = ("episodes.jsonl", "train_para.jsonl")
+
+
 def build(sizes: Mapping[str, int], seed: int = 0, n_variants: int = 150, n_test_cases: int = 8,
           n_val_cases: int = 12, he: float = 0.1, neg: float = 0.15, stats: Optional[Dict[str, Any]] = None,
           test_families: Sequence[str] = TEST_FAMILIES) -> Tuple[Dict[str, List[Dict[str, Any]]], List[Dict[str, Any]]]:
@@ -348,6 +352,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         args.test_cases, args.val_cases, args.he, args.neg, stats,
                         tuple(f for f in args.test_families.split(",") if f))
     os.makedirs(args.out, exist_ok=True)
+    for name in DERIVED:   # built from the old splits: stale once the splits change
+        path = os.path.join(args.out, name)
+        if os.path.exists(path):
+            os.remove(path)
+            print(f"removed the stale {path} (rebuild it from the new splits)", file=sys.stderr)
     with open(os.path.join(args.out, "cases.jsonl"), "w", encoding="utf-8") as fh:
         for s in specs:
             fh.write(json.dumps(s, ensure_ascii=False) + "\n")

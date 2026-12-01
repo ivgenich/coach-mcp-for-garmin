@@ -8,17 +8,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
-1.2.1 in progress: logged pain reaches the daily advice, and a model-training lab. Daily status rules
-version 3 (old: 2): flags, levels, thresholds, the recommendation table and the plan's off-calendar sessions
-are as in v2; only the pain cap is new.
+1.2.2 so far: a fitness plan, a training plan with no race (`goal` `fitness`); garminconnect 0.3.21; each
+release publishes a container image, and the Docker setup runs it instead of building one; the tests run side by
+side and take a fraction of the time; plan rules version 5 (old: 4), with the plan-engine fixes the 1.2.0 review
+left open and the owner's rule decisions (the race's own sport keeps one quality session a week, no deload in
+the week before the taper, a blocked date takes only the run of its own day).
 
 ### Added
 
-- `lab/`: a lab that trains a small open model (Qwen3-1.7B, LoRA) to turn a plan-change request into plan
-  edits, and an agent that previews, asks and saves only after a yes, scored by the plan engine itself
-  ([lab/README.md](lab/README.md)). It is not part of the server: nothing imports it, and it stays out of the
-  Docker image and the Railway upload.
-- **Fitness plan (1.2.2).** `plan_assess` and `plan_preview` take `goal` `fitness`: a training plan with no
+- **Fitness plan.** `plan_assess` and `plan_preview` take `goal` `fitness`: a training plan with no
   race, for someone who wants to get fitter or train more. You give the sports (`plan_sports`: any of run,
   bike, swim) and the hours a week to reach (`target_hours` 1 to 14, or your own split as `sport_hours`), and
   `weeks` for the block's length (4 to 24, default 12). Each sport grows from your recent weeks toward its share
@@ -31,36 +29,36 @@ are as in v2; only the pain cap is new.
   grid from the weeks you did. It is training only: hours, km, minutes and metres. Tracking, the status
   reports, the weekly review and the Garmin writes follow a fitness plan as any plan of several sports
   ([Fitness plan](docs/training-plan.md#fitness-plan)).
-- **Fitness plan (1.2.2).** Golden plans G17-G19 (`ext/test_plan_fitness.py`), built under plan rules version
+- **Fitness plan.** Golden plans G17-G19 (`ext/test_plan_fitness.py`), built under plan rules version
   5. The fitness plan itself changes no race plan and nothing in G1-G16: the fitness rules have their own
   version (`fitness.rules` 1, hashed into a fitness plan's `content_hash`).
-- **Fitness plan (1.2.2).** A fitness plan that is over can be continued: for 28 days after the block's last
+- **Fitness plan.** A fitness plan that is over can be continued: for 28 days after the block's last
   day, `plan_preview` with its `plan_id` builds the next block on the same week grid, stores it as the plan's
   next version and makes the plan a draft again (`stored.continued`), which `plan_activate` starts. Before, the
   active plan was finished the day after its last day and the preview answered "there is no open plan with
   this plan_id", though the plan's own warning says to preview it again when the block ends. After the 28 days
   the answer says to start a new plan; a finished race plan is unchanged.
-- **Fitness plan (1.2.2).** In the last 7 days of an active fitness plan's block, `get_daily_status`
+- **Fitness plan.** In the last 7 days of an active fitness plan's block, `get_daily_status`
   (`plan.block_ends`) and `get_weekly_status` (`training_plan.block_ends`) say in one sentence that the block
   ends and that `plan_preview` with the plan's `plan_id` plans the next one; the text's plan line ends with it.
   No other plan has the field, and it feeds no flag, level or recommendation. [What's new](docs/updates.md)
   has an entry for 1.2.2.
-- **Fitness plan (1.2.2).** No text of a fitness plan names a race: `long_dropped`, `swim_quality_dropped`,
+- **Fitness plan.** No text of a fitness plan names a race: `long_dropped`, `swim_quality_dropped`,
   `long_swim_dropped`, `long_held`, `long_ride_dropped`, `volume_capped` and `acwr_unplanned` have a fitness
   plan's own words ("the runs are laid out first ... so the long bike session yields" for "the race's own
   sport keeps its long session"), `missing` no longer lists `marathon_pace`, and the `inputs` echo shows the
   runs' numbers the plan uses (`quality_per_week` 1 unless given, `max_long_km` at most 20; it showed 2 and
   32.0). A fuzzed set of 90 plans is tested for it. G17-G19: `inputs` and `missing` only.
-- **Fitness plan (1.2.2).** A fitness plan's swims may reach 12,000 m a week (`FITNESS_RULES`
+- **Fitness plan.** A fitness plan's swims may reach 12,000 m a week (`FITNESS_RULES`
   `swim_week_max_m`), not the 6000 m of a swim planned beside a race: 3 hours of swimming a week no longer
   stop at 6000 m with `target_capped`, which stays for a share over 12,000 m. The long swim's cap (1.1 x the
   longest recent swim, 1500 to 4200 m) and the weekly growth cap are as before.
-- **Fitness plan (1.2.2).** A fitness plan with runs and rides may place the long ride the day before the
+- **Fitness plan.** A fitness plan with runs and rides may place the long ride the day before the
   long run, as a triathlon does, so the default long ride is on Saturday before Sunday's long run (it was
   midweek). Every other hard-day rule holds, a `long_ride_day` given is kept, and Saturday is taken only when
   it costs no session. Golden plans G18 and G19 change: the long rides move to Saturday, and the build weeks
   have a day for the quality ride.
-- Image and Docker (1.2.2): each release tag `vX.Y.Z` publishes two container images for amd64 and arm64,
+- Image and Docker: each release tag `vX.Y.Z` publishes two container images for amd64 and arm64,
   `ghcr.io/ivgenich/coach-mcp-for-garmin` (the server) and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`
   (with the history packages), tagged `X.Y.Z`, `X.Y` and, for the newest release, `latest`
   (`.github/workflows/release-image.yml`). Before anything is pushed the workflow checks that the tag equals
@@ -70,12 +68,12 @@ are as in v2; only the pain cap is new.
   GitHub attestation and a keyless signature, and labels for the repository, version, commit and licence
   ([The image](docs/deploy-docker.md#the-image), [Verify the image](docs/deploy-docker.md#verify-the-image)).
   Started by hand, the workflow is a dry run: it builds and tests and cannot push.
-- Image and Docker (1.2.2): `SETUP_SOURCE=build ./scripts/setup.sh` builds the server from your checkout
+- Image and Docker: `SETUP_SOURCE=build ./scripts/setup.sh` builds the server from your checkout
   instead, as before 1.2.2, through the new `compose.build.yaml` (with history search:
   `compose.history-build.yaml`) in `COMPOSE_FILE`; `SETUP_SOURCE=image` goes back. `setup.sh --check` says
   which of the two runs ([Build from source](docs/deploy-docker.md#build-from-source)). Needs Docker Compose
   2.24 or newer.
-- Image and Docker (1.2.2): two optional `.env` settings for Docker, `COACH_IMAGE` and `COACH_HISTORY_IMAGE`,
+- Image and Docker: two optional `.env` settings for Docker, `COACH_IMAGE` and `COACH_HISTORY_IMAGE`,
   name the image in place of the compose files' default, to pin the version by digest as well.
   Only one is in effect (`COACH_HISTORY_IMAGE` with history search, else `COACH_IMAGE`), and `setup.sh`
   reports that one: `--upgrade` ends with "Not upgraded" and a non-zero exit status while the line in effect
@@ -84,11 +82,11 @@ are as in v2; only the pain cap is new.
   refuses a `COMPOSE_FILE` line of your own that has a build file before `compose.yaml` or
   `compose.history.yaml` (the build would be tagged with the published image's name). A roll back to a release
   without published images says that it builds from the checkout.
-- Image and Docker (1.2.2), for maintainers: `scripts/release-check.py` check R11 and
+- Image and Docker, for maintainers: `scripts/release-check.py` check R11 and
   `scripts/ci-checks.py version` on a tag refuse a release whose compose files name another image version;
   [Releasing the images](docs/maintenance.md#releasing-the-images) lists the one-time GitHub settings (the
   `release` environment, the tag ruleset, making the two packages public).
-- Image and Docker (1.2.2), for maintainers: the release workflow's registry checks are in
+- Image and Docker, for maintainers: the release workflow's registry checks are in
   `scripts/release-image.py`. The never-overwrite check compares platform images, so running the `merge` job
   again after a failed attestation or signature goes on (before, it was always refused), and it stops when the
   registry gives no clear answer (before, a registry error let the run replace a published `X.Y.Z`). The first
@@ -100,16 +98,7 @@ are as in v2; only the pain cap is new.
 
 ### Changed
 
-- `get_daily_status` caps the recommendation for logged pain (with `PLAN_TRACKING=on`): pain of 4 or more, or
-  sharp pain, logged with `log_feedback` for a plan session planned or done yesterday or today means no hard
-  session today. With a hard or long session still to do (on Garmin's calendar, or the plan's own session of
-  today), a code that allows more than Zone 2 becomes `zone2_or_shorten` (`short_zone2_or_rest` on a red day),
-  and the new `pain_cap` field says why: the session, its pain, location and sharpness, `capped`, the table's
-  `recommendation_uncapped` and the advice to see a physiotherapist or doctor if it persists or is sharp. Before,
-  only the weekly review (rule A6) reacted to pain, and the daily status still said "Train as planned" the
-  morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
-  except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
-- Image and Docker (1.2.2): the Docker setup runs the published image and no longer builds one.
+- Image and Docker: the Docker setup runs the published image and no longer builds one.
   `compose.yaml` names `ghcr.io/ivgenich/coach-mcp-for-garmin` at the release's exact version (never
   `latest`), and `compose.history.yaml` the history image for the app, the worker and the scheduler; neither
   has a `build:` any more. **Upgrading from 1.2.1 or older:** run `./scripts/setup.sh --upgrade v1.2.2` as
@@ -120,10 +109,10 @@ are as in v2; only the pain cap is new.
   is the same with the previous tag ([Upgrade and roll back](docs/deploy-docker.md#upgrade-and-roll-back)).
   If a Compose file of your own adds `build:` to `app`, put `image: !reset null` beside it, as
   `compose.build.yaml` does: without it Compose gives your build the published image's name.
-- **Fitness plan (1.2.2).** `plan_assess` and `plan_preview` accept an empty `race_date` at the argument check
+- **Fitness plan.** `plan_assess` and `plan_preview` accept an empty `race_date` at the argument check
   (a fitness plan has none); a race plan without one still answers `Invalid input: race_date must be a date
   written YYYY-MM-DD`. `plan_activate`'s text for a plan that is over names a fitness plan's last day too.
-- 1.2.2 in progress, tests and CI: `scripts/ci-unittest.py` runs the test modules side by side in worker
+- Tests and CI: `scripts/ci-unittest.py` runs the test modules side by side in worker
   processes, one per CPU by default (`--jobs N`; `--jobs 1` is the old run, one process per suite). Each
   module runs in exactly one worker, dealt by the seconds recorded in `scripts/ci-unittest-timings.json`; a
   module recorded over 30 seconds is cut into parts. A worker has a temporary folder of its own; one that
@@ -131,21 +120,21 @@ are as in v2; only the pain cap is new.
   rules of each leg are unchanged and count every worker's skips. On a 10-CPU computer the stdlib leg went
   from about 8.5 minutes to a little over 1; the full leg under coverage with four workers from 29 minutes to 4
   ([Run the tests](CONTRIBUTING.md#run-the-tests)).
-- 1.2.2 in progress, tests and CI: the three test jobs run with one worker per CPU; coverage measures with
+- Tests and CI: the three test jobs run with one worker per CPU; coverage measures with
   `sys.monitoring` and every worker's data is combined before the floor is checked. The floor in `.coveragerc`
   is 92% (old: 86%, measured before the plan engine existed; now 92.18%). Time limits: stdlib 15 minutes
   (old: 20), full 30 (old: 60), Postgres 20 as before.
-- 1.2.2 in progress, tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
+- Tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
   80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
   them at the largest values today (70 and 227), so no function can grow past those.
   `scripts/ci-checks.py complexity` also holds each of the 19 files to its own largest values, recorded in
   `ruff-ratchet.json` (`--update` rewrites the table after a function shrank).
-- 1.2.2 in progress, tests and CI: `scripts/ci-unittest.py` keeps, prints and counts what failed in a worker
+- Tests and CI: `scripts/ci-unittest.py` keeps, prints and counts what failed in a worker
   before it crashed or timed out; fails a run in which a loaded test never started, the parts of a module do
   not add up to it, a suite has no test module (with `--shard` too, where a part that holds no module of a
   suite now says so), or, under coverage, a worker left no coverage data file. The stdlib and Postgres jobs
   kill a hanging module after 5 minutes (old: 10), so the job's own limit cannot cancel it first.
-- Dependencies (1.2.2): **garminconnect 0.3.2 to 0.3.21** (the library that logs in to Garmin and sends every
+- Dependencies: **garminconnect 0.3.2 to 0.3.21** (the library that logs in to Garmin and sends every
   request in full mode; [its release notes](https://github.com/cyberjunky/python-garminconnect/releases)), now
   pinned apart from upstream garmin_mcp, which still requires 0.3.2. No new Garmin login is needed: the token
   file has the same format, also when going back to 1.2.1. The tools answer as before, with the same error
@@ -157,30 +146,30 @@ are as in v2; only the pain cap is new.
   profile's time zone and make one extra request for it after a login, and `get_weekly_status` reads a shoe
   or bike whose statistics Garmin answers with 404 as no kilometres, not as a failed source. To go back,
   redeploy 1.2.1 ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
-- Dependencies (1.2.2): "one Garmin request per call" now also holds where the library loops by itself. A
+- Dependencies: "one Garmin request per call" now also holds where the library loops by itself. A
   request Garmin answers with 401 is no longer sent a second time with the same token (the library re-sends
   after a token refresh, also when the refresh failed); after a refresh that worked it still goes out once
   more, with the new token. A profile load (at the login, and behind a missing display name) is one request
   per address, not up to three with a second between them. The image build and the start-up check now also
   fail when a function of the library sends a request outside the one hook the path guard wraps, or when one
   of these loops moves.
-- Dependencies (1.2.2): a failed Garmin request is grouped by its HTTP status before any word of Garmin's
+- Dependencies: a failed Garmin request is grouped by its HTTP status before any word of Garmin's
   answer: 400 "Invalid input", 401 the login text, 403 and 5xx "did not answer", 404 "No data", 427 and 429 the
   rate limit, any other 4xx "Internal server error". Before, an answer whose text said "Unauthorized" was a
   login failure whatever its status, and one that said "rate limit" started the rate-limit pause (15 minutes
   for the tools, 6 hours for the history worker). A broken or cut answer, a TLS failure and an answer that is
   no JSON are "did not answer" on every path (before: "Internal server error" where the plan's writes and the
   course read call Garmin).
-- Dependencies (1.2.2): a Garmin display name with `..` inside it (`first..last`) works again; since the
+- Dependencies: a Garmin display name with `..` inside it (`first..last`) works again; since the
   garminconnect update the path guard refused every request that held it. A path segment that is only dots
   is still refused, also with `;` and more after it. A display name that does hold a refused character (`%`,
   `#`, `?`, `/`, `\`) is one WARNING line at start-up that says which, never the name.
-- Dependencies (1.2.2): `scripts/lock.sh` regenerates every hash-pinned requirements file, and
+- Dependencies: `scripts/lock.sh` regenerates every hash-pinned requirements file, and
   `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
 
 ### Fixed
 
-1.2.2 in progress: fixes from a code review of 1.2.0.
+Fixes from a code review of 1.2.0.
 
 - An accepted ride change (`plan_review_week` with `accept`) on a triathlon or multisport plan now updates the
   week's `sports.bike.planned` and `long`. Before, they kept the old minutes and the week gained stray
@@ -208,7 +197,7 @@ are as in v2; only the pain cap is new.
   `scripts/setup.sh`. It made 30 characters in 6 groups (also far beyond guessing). A secret already set is
   not changed.
 
-#### Engine (1.2.2)
+#### Plan engine, rules version 5
 
 - Plan rules version 5 (old: 4): a plan stored by 1.2.0 or 1.2.1 says `rules_changed` until it is previewed
   again. What changed is listed below and in [Plan rules v5](docs/training-plan.md#plan-rules-v5).
@@ -281,9 +270,34 @@ are as in v2; only the pain cap is new.
 
 ### Security
 
-- Dependencies (1.2.2): garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
+- Dependencies: garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
   by other users of the machine; fixed upstream in 0.3.5), which releases up to 1.2.1 contained with
   owner-only folders. CI's audit skips no advisory any more.
+
+## [1.2.1] - 2026-12-01
+
+Logged pain reaches the daily advice, and a model-training lab. Daily status rules
+version 3 (old: 2): flags, levels, thresholds, the recommendation table and the plan's off-calendar sessions
+are as in v2; only the pain cap is new.
+
+### Added
+
+- `lab/`: a lab that trains a small open model (Qwen3-1.7B, LoRA) to turn a plan-change request into plan
+  edits, and an agent that previews, asks and saves only after a yes, scored by the plan engine itself
+  ([lab/README.md](lab/README.md)). It is not part of the server: nothing imports it, and it stays out of the
+  Docker image and the Railway upload.
+
+### Changed
+
+- `get_daily_status` caps the recommendation for logged pain (with `PLAN_TRACKING=on`): pain of 4 or more, or
+  sharp pain, logged with `log_feedback` for a plan session planned or done yesterday or today means no hard
+  session today. With a hard or long session still to do (on Garmin's calendar, or the plan's own session of
+  today), a code that allows more than Zone 2 becomes `zone2_or_shorten` (`short_zone2_or_rest` on a red day),
+  and the new `pain_cap` field says why: the session, its pain, location and sharpness, `capped`, the table's
+  `recommendation_uncapped` and the advice to see a physiotherapist or doctor if it persists or is sharp. Before,
+  only the weekly review (rule A6) reacted to pain, and the daily status still said "Train as planned" the
+  morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
+  except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
 
 ## [1.2.0] - 2026-11-30
 
