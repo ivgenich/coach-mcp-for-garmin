@@ -3712,6 +3712,29 @@ def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanI
                          ctx.rules)
 
 
+def _quality_reduced_warnings(layout: "MultiLayout") -> List[Dict[str, Any]]:
+    """build_combined's quality_reduced warnings, read from the week layout: per sport the weeks that plan one
+    quality session fewer than the default, then (rules v5, C6) its deloads that plan none because the normal
+    weeks before them had room for none (MultiLayout.deload_hold), those of them the layout laid out."""
+    out: List[Dict[str, Any]] = []
+    for sport, days in sorted(layout.reduced.items()):
+        small = [d for d in days if dt.date.fromisoformat(d) in layout.soft_quality.get(sport, ())]
+        out.append({"id": "quality_reduced", "dates": days, "detail": (
+            f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
+            f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days)
+            + (_given_rides_text(layout, days) if sport != "bike" else "")
+            + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
+               f"be a technique swim), so the swim yields first" if small else ""))})
+    for sport, held_at in sorted(layout.deload_hold.items()):
+        held = sorted(d.isoformat() for d in held_at if d in layout.layouts)
+        if held:
+            out.append({"id": "quality_reduced", "dates": held, "detail": (
+                f"{len(held)} deload week(s) plan no {sport} quality session: no week layout fit one in the normal "
+                f"weeks before them (one hard session a day and the hard-day spacing), and a deload holds no "
+                f"quality session those weeks had none of")})
+    return out
+
+
 def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
                    born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None,
                    ride_caps: bool = True) -> Dict[str, Any]:
@@ -4008,21 +4031,7 @@ def build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
             f"{len(layout.run_first)} week(s) have the long run the day before the long ride, as the days you chose "
             f"put them (long_run_day {pe.WEEKDAYS[inputs.long_run_day]}): two days of running load in a row with "
             f"the brick run; the usual order is the long ride, then the long run the day after")})
-    for sport, days in sorted(layout.reduced.items()):
-        small = [d for d in days if dt.date.fromisoformat(d) in layout.soft_quality.get(sport, ())]
-        warnings.append({"id": "quality_reduced", "dates": days, "detail": (
-            f"{len(days)} week(s) plan one {sport} quality session fewer than the default: no week layout fit "
-            f"with one hard session a day and the hard-day spacing" + _turns_text(layout, sport, days)
-            + (_given_rides_text(layout, days) if sport != "bike" else "")
-            + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
-               f"be a technique swim), so the swim yields first" if small else ""))})
-    for sport, held_at in sorted(layout.deload_hold.items()):
-        days = sorted(d.isoformat() for d in held_at if d in layout.layouts)
-        if days:
-            warnings.append({"id": "quality_reduced", "dates": days, "detail": (
-                f"{len(days)} deload week(s) plan no {sport} quality session: no week layout fit one in the normal "
-                f"weeks before them (one hard session a day and the hard-day spacing), and a deload holds no "
-                f"quality session those weeks had none of")})
+    warnings.extend(_quality_reduced_warnings(layout))
     bricks = [d for d in layout.brick_weeks if d in {s.isoformat() for s in layout.brick_min}]
     if bricks:
         warnings.append({"id": "brick_run_quality", "dates": bricks, "detail": (
