@@ -30,7 +30,7 @@ unless the model calls plan_preview with accept_changes; plan_apply_changes need
 
 A case with plan = "pained" runs as "tracked" over PAINED_PLAN instead (TRACKED_PLAN with today's session, 2026-11-23,
 a threshold run, not run yet) with sharp pain 3 (achilles) stored after yesterday's long run (2026-11-22): the pain
-cap of get_daily_status (daily status rules v2) applies, so its recommendation is capped (pain_cap.capped true).
+cap of get_daily_status (daily status rules v3) applies, so its recommendation is capped (pain_cap.capped true).
 
 The per-case `writes` fixture (needs plan = "memory") serves Stage 2's real plan_commit and plan_cancel as
 PLAN_WRITES=on does: launch's features read plan_writes on, so launch itself registers the write tools (through
