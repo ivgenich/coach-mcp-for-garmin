@@ -1182,6 +1182,13 @@ def windows_for(windows: Sequence[BWindow], sport: str) -> List[BWindow]:
     return [w for w in windows if b_race_blocks(w.race.kind, sport)]
 
 
+# The week kinds a deload is never placed directly before: a B week (it and its recovery are the easier week), and,
+# rules v5 (1.2.2, owner's decision 2), the taper: the reduced week would be followed by the taper's reduced
+# weeks, two or more in a row before the race. Such a week is a normal week, so the run of normal weeks before
+# it may be one longer (deload_cadence, in every planner, allows it).
+NO_DELOAD_BEFORE = ("b_race", "taper")
+
+
 def skeleton(inputs: PlanInputs, today: dt.date, rules: Mapping[str, Any], first: Optional[dt.date] = None,
              ) -> Tuple[List[Week], List[BWindow], List[Dict[str, Any]]]:
     """The weeks from `first` (default: week 1 of a plan built today) to the race week."""
@@ -1214,7 +1221,8 @@ def skeleton(inputs: PlanInputs, today: dt.date, rules: Mapping[str, Any], first
                 warnings.append({"id": "b_race_in_peak", "dates": [start.isoformat()],
                                  "detail": "the B race or its recovery takes a peak week"})
         weeks.append(Week(i + 1, start, phase if kind != "b_race" else "b_race", kind))
-    # Deloads: after 3 normal weeks; a B week counts as one, so a deload due just before it is skipped.
+    # Deloads: after 3 normal weeks; a B week counts as one, so a deload due just before it is skipped, and so
+    # is one due in the week before the taper (NO_DELOAD_BEFORE).
     run = 0
     limit = int(rules["normal_weeks_before_deload"])
     for i, w in enumerate(weeks):
@@ -1222,7 +1230,7 @@ def skeleton(inputs: PlanInputs, today: dt.date, rules: Mapping[str, Any], first
             run = 0
             continue
         nxt = weeks[i + 1].kind if i + 1 < len(weeks) else None
-        if run >= limit and nxt != "b_race":
+        if run >= limit and nxt not in NO_DELOAD_BEFORE:
             w.kind = "deload"
             run = 0
         else:
@@ -5485,14 +5493,14 @@ def _invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = RULE
                                  f"({early_normal} weeks)")
     for k in ("growth_cap", "no_makeup"):
         add(k, probs[k])
-    # deload cadence: at most 3 normal weeks in a row, 4 when a B week follows
+    # deload cadence: at most 3 normal weeks in a row, 4 when a B week or the taper follows
     cad: List[str] = []
     run = 0
     real = [w for w in weeks if w.kind != "week0"]
     for i, w in enumerate(real):
         run = run + 1 if w.kind == "normal" else 0
         nxt = real[i + 1].kind if i + 1 < len(real) else None
-        allowed = int(rules["normal_weeks_before_deload"]) + (1 if nxt == "b_race" else 0)
+        allowed = int(rules["normal_weeks_before_deload"]) + (1 if nxt in NO_DELOAD_BEFORE else 0)
         if run > allowed and w.phase not in ("taper", "race"):
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)

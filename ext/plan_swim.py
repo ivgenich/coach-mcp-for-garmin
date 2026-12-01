@@ -2203,7 +2203,7 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
     for i, w in enumerate(real):
         run = run + 1 if w.kind == "normal" else 0
         nxt = real[i + 1].kind if i + 1 < len(real) else None
-        allowed_n = int(rules["normal_weeks_before_deload"]) + (1 if nxt == "b_race" else 0)
+        allowed_n = int(rules["normal_weeks_before_deload"]) + (1 if nxt in pe.NO_DELOAD_BEFORE else 0)
         if run > allowed_n and w.phase not in ("taper", "race"):
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)

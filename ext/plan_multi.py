@@ -1284,7 +1284,7 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
     for n, w in enumerate(plain):
         run = run + 1 if w.kind == "normal" else 0
         nxt = plain[n + 1].kind if n + 1 < len(plain) else None
-        allowed_run = int(r["normal_weeks_before_deload"]) + (1 if nxt == "b_race" else 0)
+        allowed_run = int(r["normal_weeks_before_deload"]) + (1 if nxt in pe.NO_DELOAD_BEFORE else 0)
         if run > allowed_run and w.phase not in ("taper", "race"):
             cad.append(f"week {w.number}: {run} normal weeks in a row")
     add("deload_cadence", cad)

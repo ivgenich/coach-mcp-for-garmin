@@ -11,6 +11,7 @@ import unittest
 import plan_bike as pb
 import plan_engine as pe
 import plan_multi as pm
+import test_plan_bike as tbk
 import test_plan_engine as te
 import test_plan_multi as tm
 import test_plan_shape as shape
@@ -22,6 +23,11 @@ TODAY = D(2027, 11, 24)
 
 def build(inputs, snap):
     return pe.build_plan(inputs, snap, what_if_runs=False)
+
+
+def golden(module, name):
+    """A golden plan of test module `module`, built without its what-if variants."""
+    return build(module.GOLDEN[name]["inputs"], module.GOLDEN[name]["snapshot"])
 
 
 def warnings_of(plan, wid):
@@ -449,7 +455,7 @@ class FewRideDaysDefaultToOneQualityRide(unittest.TestCase):
         self.assertEqual(max(len(self.quality_rides(w)) for w in weeks_of(plan, "normal")), 2)
         # rest days count: five training days with two of them rest days are three ride days
         self.assertEqual(pm.bike_quality(dataclasses.replace(self.FONDO, bike_days=(), rest_days=(0, 2, 4, 6))), 1)
-        self.assertEqual(pm.bike_quality(tb_inputs()), 2)   # G9, five ride days: unchanged
+        self.assertEqual(pm.bike_quality(tbk.GOLDEN["G9"]["inputs"]), 2)   # G9, five ride days: unchanged
 
     def test_the_what_if_variants_step_from_the_default(self):
         plan = pe.build_plan(self.FONDO, self.SNAP)
@@ -470,6 +476,61 @@ class FewRideDaysDefaultToOneQualityRide(unittest.TestCase):
         self.assertEqual(pm.resolved_quality(half, None)["bike"], 1)
 
 
-def tb_inputs():
-    import test_plan_bike
-    return test_plan_bike.GOLDEN["G9"]["inputs"]
+class NoDeloadBeforeTheTaper(unittest.TestCase):
+    """Owner's decision 2: a deload the cadence put in the week before the taper made two or three reduced weeks
+    in a row before the race. That week is now a normal week, in every planner, and deload_cadence allows the
+    one normal week more before a taper as it does before a B week."""
+
+    @staticmethod
+    def kinds(plan):
+        return [w["kind"] for w in weeks_of(plan)]
+
+    def assert_none_before_the_taper(self, plan, msg=None):
+        kinds = self.kinds(plan)
+        self.assertNotIn(("deload", "taper"), list(zip(kinds, kinds[1:])), msg)
+        self.assertTrue(plan["invariants"]["ok"], (msg, plan["invariants"]["failed"]))
+
+    def test_g12s_week_before_the_taper_is_a_normal_week(self):
+        plan = golden(tsw, "G12")
+        self.assertEqual(self.kinds(plan), ["normal"] * 3 + ["deload"] + ["normal"] * 4 + ["taper", "race"])
+        self.assert_none_before_the_taper(plan)
+        self.assertIn("deload_cadence", plan["invariants"]["checked"])
+        week8 = weeks_of(plan)[7]
+        self.assertGreaterEqual(week8["sports"]["swim"]["planned"], weeks_of(plan)[6]["sports"]["swim"]["planned"])
+
+    def test_every_golden_race_plan(self):
+        for module in (te, tbk, tsw, tm):
+            for name in module.GOLDEN:
+                self.assert_none_before_the_taper(golden(module, name), name)
+
+    def test_every_planner_at_each_length(self):
+        run_snap = te.GOLDEN["G1"]["snapshot"]
+        bike, swim, tri = tbk.GOLDEN["G9"], tsw.GOLDEN["G11"], tm.GOLDEN["G13"]
+        half = pe.PlanInputs(race_date=TODAY, race_distance="half", plan_sports=("run", "bike"))
+        multi_snap = pm.sample_snapshot(TODAY, [30] * 8, [3.0] * 8, [0] * 8)
+        skipped = 0
+        for n in range(8, 25):
+            race = pe.week1_start(TODAY) + dt.timedelta(days=7 * (n - 1) + 6)
+            for label, inputs, snap in (("run", pe.PlanInputs(race_date=race), run_snap),
+                                        ("bike", bike["inputs"], bike["snapshot"]),
+                                        ("swim", swim["inputs"], swim["snapshot"]),
+                                        ("tri", tri["inputs"], tri["snapshot"]), ("half with rides", half, multi_snap)):
+                plan = build(dataclasses.replace(inputs, race_date=race), snap)
+                self.assert_none_before_the_taper(plan, (label, n))
+                kinds = self.kinds(plan)
+                taper = kinds.index("taper") if "taper" in kinds else 0   # a short plan: the race week alone
+                skipped += kinds[max(0, taper - 4):taper] == ["normal"] * 4
+        self.assertGreater(skipped, 10)   # the lengths whose cadence fell there: four normal weeks, then the taper
+
+    def test_a_taper_of_the_race_week_alone_keeps_the_deload_before_it(self):
+        # G3 (a half marathon in 5 weeks): no taper week, so week 4's deload is the easier week before the race
+        self.assertEqual(self.kinds(golden(te, "G3")), ["normal"] * 3 + ["deload", "race"])
+
+    def test_the_cadence_still_holds_everywhere_else(self):
+        # five normal weeks before the taper, or four anywhere else, still fail deload_cadence
+        plan = golden(te, "G1")
+        weeks = [w for w in plan["_check"]["weeks"] if w.kind != "week0"]
+        taper = next(i for i, w in enumerate(weeks) if w.kind == "taper")
+        last = max(i for i, w in enumerate(weeks[:taper]) if w.kind == "deload")
+        weeks[last].kind = "normal"
+        self.assertIn("deload_cadence", {r["id"] for r in pe.check_invariants(plan) if not r["ok"]})

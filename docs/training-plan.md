@@ -235,6 +235,20 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   long or quality ride ..."). A count the athlete gives is kept, 2 too, with that warning as before; 4 ride
   days or more keep the default 2. The what-if variants step from the default (`bike_quality_0`,
   `bike_quality_2`). G9 (five ride days) and G10 (`bike_quality` given) are unchanged.
+- **No deload directly before the taper (owner's decision 2).** A deload the cadence (rule 2: after every 3
+  normal weeks) would place in the week before the first taper week is skipped: that week is a normal week
+  (`plan_engine.skeleton`, `NO_DELOAD_BEFORE`), in a plan of runs, rides, swims, a triathlon and any plan of
+  several sports, since they share the week grid. Before, such a plan had two or three reduced weeks in a row
+  before the race (a deload at 0.78, then the taper). The week grows from the normal week before it under the
+  growth cap and the peak ceiling like any normal week, so 4 normal weeks in a row end at the taper. The
+  invariant `deload_cadence` allows that one week more before a taper, exactly as it always did before a B
+  week (3 normal weeks in a row, 4 when a B week or the taper follows), in every planner; no other invariant
+  changed. A plan too short for a taper week (its taper is the race week alone: G3, a half in 5 weeks) keeps a
+  deload due in the week before the race week, which is that plan's easier week before the race. A fitness
+  plan has no taper and keeps its cadence (`fitness.block`: never more than 3 normal weeks in a row). G12:
+  week 8 is a normal week (6000 m target, 5943 m planned in four swims with an interval set and its 1554 m
+  long swim; before: a deload of 4389 m in three swims), so its `long_held` counts 7 weeks and the deload's
+  `volume_capped` is gone. No other golden had a deload there.
 - **`acwr_marginal` in a swim plan (review R2).** A swim plan says `acwr_marginal`, as a run or bike plan does,
   when the gap that decides whether the load cap is enforced is within 0.02 of the 0.15 tolerance. It never did.
   Report only (G11's gap is 0.03, so it says nothing). A plan of several sports does not say it yet.
