@@ -658,6 +658,100 @@ class ClassifyException(unittest.TestCase):
         self.assertLessEqual(len(te.classify_exception(huge)[3]), 2100)
 
 
+class Reply:
+    """What a failed request's exception carries as .response."""
+
+    def __init__(self, status_code):
+        self.status_code = status_code
+
+
+class StatusFirst(unittest.TestCase):
+    """The HTTP status picks the group; the words of Garmin's answer only when there is no status (1.2.2: a 500
+    whose body said "Unauthorized" was a login failure, and a 400 that said "rate limit" paused the worker)."""
+
+    MAPPING = ((400, te.BAD_INPUT), (401, te.LOGIN), (403, te.UNAVAILABLE), (404, te.NO_DATA), (427, te.RATE_LIMITED),
+               (429, te.RATE_LIMITED), (500, te.UNAVAILABLE), (502, te.UNAVAILABLE), (503, te.UNAVAILABLE),
+               (599, te.UNAVAILABLE), (405, te.INTERNAL), (409, te.INTERNAL), (422, te.INTERNAL), (451, te.INTERNAL))
+    # What Garmin can put into the message of its answer, which the library appends to its own text.
+    BODIES = ("Unauthorized", "User is not authenticated", "authentication failed", "rate limit exceeded",
+              "Too Many Requests", "see (401)", "see (429)", "API Error 429", "client error (401)", "(HTTP 404)",
+              "no data from garmin", "Invalid input: x", "connection error", "timed out", "refresh token", "")
+
+    def raw(self, status, body, response=True):
+        exc = garmin_error("GarminConnectConnectionError", f"API Error {status}" + (f" - {body}" if body else ""))
+        if response:
+            exc.response = Reply(status)
+        return exc
+
+    def test_the_status_decides_whatever_the_answer_says(self):
+        for status, group in self.MAPPING:
+            for body in self.BODIES:
+                for response in (True, False):   # the status on the exception, or only in the library's text
+                    raw = self.raw(status, body, response)
+                    wrapped = garmin_error("GarminConnectConnectionError", f"Garmin connectapi client error ({status}): {raw}")
+                    wrapped.__cause__ = raw
+                    tool = ToolError(str(wrapped))
+                    tool.__cause__ = wrapped
+                    for exc in (raw, wrapped, tool):
+                        with self.subTest(status=status, body=body, response=response, exc=type(exc).__name__):
+                            self.assertEqual(te.classify_exception(exc)[0], group)
+                    # ... and as the text upstream's tools answer with instead of raising
+                    with self.subTest(status=status, body=body, text=True):
+                        self.assertEqual(te.classify_text(f"Error retrieving stats: {raw}")[0], group)
+                        self.assertEqual(te.classify_text(f"Error retrieving stats: {wrapped}")[0], group)
+
+    def test_a_400_keeps_its_detail_and_the_profile_texts_their_status(self):
+        self.assertEqual(te.classify_exception(self.raw(400, "rate limit"))[:2], (te.BAD_INPUT, te.GARMIN_400_DETAIL))
+        self.assertEqual(te.classify_text("Error: Failed to retrieve social profile: rate limited (HTTP 429)")[0],
+                         te.RATE_LIMITED)
+        self.assertEqual(te.classify_text("Error: Failed to retrieve user settings: HTTP 503")[0], te.UNAVAILABLE)
+        self.assertEqual(te.classify_text("Error: Failed to retrieve user settings: token rejected (HTTP 401)")[0],
+                         te.LOGIN)
+
+    def test_without_a_status_the_words_still_decide(self):
+        for message, group in (("Authentication failed: token expired", te.LOGIN), ("Too many requests", te.RATE_LIMITED),
+                               ("Connection error: Read timed out", te.UNAVAILABLE), ("something else", te.INTERNAL)):
+            with self.subTest(message=message):
+                self.assertEqual(te.classify_exception(garmin_error("GarminConnectConnectionError", message))[0], group)
+        # A status that is no failure, or no HTTP status, is not read as one.
+        for status in (200, 204, 302, 99, 600, True, "500", None):
+            exc = garmin_error("GarminConnectConnectionError", "Unauthorized")
+            exc.response = Reply(status)
+            with self.subTest(status=status):
+                self.assertEqual(te.classify_exception(exc)[0], te.LOGIN)
+
+    def test_a_status_on_a_server_bug_is_still_internal(self):
+        # Not from Garmin or the network: the table, and so the status, never reads it.
+        bug = ValueError("API Error 429 - rate limit")
+        bug.response = Reply(429)
+        self.assertEqual(te.classify_exception(bug)[0], te.INTERNAL)
+        self.assertEqual(te.classify_exception(KeyError("API Error 500 - x"))[0], te.INTERNAL)
+
+    def test_network_failures_of_the_raw_client_are_unavailable(self):
+        # As requests and urllib3 raise them, with no "Connection error:" of the library's wrapper in front.
+        for name, message, module in (
+                ("ChunkedEncodingError", "Connection broken: IncompleteRead(0 bytes read, 512 more expected)",
+                 "requests.exceptions"),
+                ("ChunkedEncodingError", "", "requests.exceptions"),
+                ("SSLError", "", "requests.exceptions"),
+                ("SSLError", "HTTPSConnectionPool(host='x'): [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed",
+                 "requests.exceptions"),
+                ("IncompleteRead", "IncompleteRead(10 bytes read, 20 more expected)", "urllib3.exceptions"),
+                ("ProtocolError", "Connection broken", "urllib3.exceptions"),
+                ("ContentDecodingError", "", "requests.exceptions"),
+                ("JSONDecodeError", "Expecting value: line 1 column 1 (char 0)", "requests.exceptions")):
+            with self.subTest(name=name, message=message):
+                self.assertEqual(te.classify_exception(garmin_error(name, message, module))[0], te.UNAVAILABLE)
+        self.assertEqual(te.classify_text("Error retrieving stats: Expecting value: line 1 column 1 (char 0)")[0],
+                         te.UNAVAILABLE)
+        # json's own JSONDecodeError (this server parsing its own data) is a bug, whatever it is called.
+        import json
+        try:
+            json.loads("not json")
+        except ValueError as exc:
+            self.assertEqual(te.classify_exception(exc)[0], te.INTERNAL)
+
+
 class ValidationDetail(unittest.TestCase):
     """validation_detail() names the fields, never the values."""
 
