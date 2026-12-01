@@ -655,6 +655,35 @@ class RaceSportKeepsOneQualitySession(unittest.TestCase):
                          "2 week(s) plan fewer run quality sessions (2 none of the 2 asked)")
 
 
+
+class DeloadWarningNamesWeeksAsTheAnswerShowsThem(unittest.TestCase):
+    """1.2.2 review: quality_reduced "N deload week(s) plan no swim quality session" counted the swims' own
+    deloads, and a week of a run B race is one (the swims do not follow that race) while the answer shows it as
+    b_race. Each warning names weeks of the kind it says."""
+
+    def test_a_b_race_week_is_not_called_a_deload(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 5, 28), race_distance="half", b_races=(pe.BRace(D(2028, 4, 15), "run"),),
+                               run_days=(0, 1, 4, 6), rest_days=(2, 3, 5), plan_sports=("swim", "run"),
+                               swim_days=(1, 4, 6))
+        plan = build(inputs, pm.sample_snapshot(TODAY, [60] * 8, [], [5000] * 8))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        kinds = {w["start"]: w["kind"] for w in pe.plan_answer(plan)["weeks"]}
+        said = [x for x in warnings_of(plan, "quality_reduced") if "plan no swim quality session" in x["detail"]]
+        deloads = [x for x in said if "deload week(s) plan no" in x["detail"]]
+        others = [x for x in said if x not in deloads]
+        self.assertEqual((len(deloads), len(others)), (1, 1))
+        self.assertEqual({kinds[d] for d in deloads[0]["dates"]}, {"deload"})
+        self.assertTrue(deloads[0]["detail"].startswith(f"{len(deloads[0]['dates'])} deload week(s) plan no swim"))
+        self.assertEqual([kinds[d] for d in others[0]["dates"]], ["b_race"])
+        self.assertEqual(others[0]["detail"], (
+            "1 week(s) plan no swim quality session: each is a deload week of the swims (the plan shows it as a B "
+            "race week, which the swims do not follow), no week layout fit one in the normal weeks before them "
+            "(one hard session a day and the hard-day spacing), and a deload holds no quality session those weeks "
+            "had none of"))
+        swims = {w.start.isoformat(): w.kind for w in plan["_check"]["multi"].planners["swim"].weeks}
+        self.assertEqual(swims[others[0]["dates"][0]], "deload")
+
+
 if __name__ == "__main__":
     unittest.main()
 

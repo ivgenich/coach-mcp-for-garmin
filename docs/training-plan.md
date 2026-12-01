@@ -161,7 +161,13 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   none of". Before, a 10K with swims, whose build weeks hold two quality runs and two long sessions, swam its
   only threshold swims in its deloads (one quality run fewer left the swim a hard day), so a deload held as
   many hard and long days as a build week. G15: no session changes; six deloads that already had no run or swim
-  quality session say it this way.
+  quality session say it this way. The deloads are the sport's own, and the answer shows each week by the
+  race's own sport: the week of a run B race is a deload for the swims, which that race does not shape, and
+  `b_race` in the answer. Such a week is said apart, as what the answer shows (1.2.2 review; the first v5 build
+  counted it among the "deload week(s)"): "1 week(s) plan no swim quality session: each is a deload week of the
+  swims (the plan shows it as a B race week, which the swims do not follow), no week layout fit one in the
+  normal weeks before them (one hard session a day and the hard-day spacing), and a deload holds no quality
+  session those weeks had none of".
 - **A supporting sport's ramp is said (C7).** A sport planned beside another sport's race (the rides of a half
   marathon with `plan_sports` `run,bike`; not a triathlon's leg) follows the rules of a race of its own, its
   peak ceiling included (rides: max(1.3 x the biggest week of 8, the start + 3 h)). When its biggest normal

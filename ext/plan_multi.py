@@ -3819,12 +3819,24 @@ def _quality_reduced_warnings(layout: "MultiLayout") -> List[Dict[str, Any]]:
             + (f"; in {len(small)} of them the week's swims are too small for a threshold or interval set (it would "
                f"be a technique swim), so the swim yields first" if small else ""))})
     for sport, held_at in sorted(layout.deload_hold.items()):
-        held = sorted(d.isoformat() for d in held_at if d in layout.layouts)
-        if held:
-            out.append({"id": "quality_reduced", "dates": held, "detail": (
-                f"{len(held)} deload week(s) plan no {sport} quality session: no week layout fit one in the normal "
-                f"weeks before them (one hard session a day and the hard-day spacing), and a deload holds no "
-                f"quality session those weeks had none of")})
+        # 1.2.2 review: the deloads are the sport's own (week_of); the answer shows a week by the race's own
+        # sport, so a week this warning called a deload could read b_race or normal there (a run B race's week
+        # is a deload for the swims, which it does not shape). Those weeks are said apart, as what they are
+        held = sorted(d for d in held_at if d in layout.layouts)
+        shown = [d.isoformat() for d in held if layout.grid[d].kind == "deload"]
+        other = [d.isoformat() for d in held if layout.grid[d].kind != "deload"]
+        why = ("no week layout fit one in the normal weeks before them (one hard session a day and the hard-day "
+               "spacing), and a deload holds no quality session those weeks had none of")
+        if shown:
+            out.append({"id": "quality_reduced", "dates": shown, "detail": (
+                f"{len(shown)} deload week(s) plan no {sport} quality session: {why}")})
+        if other:
+            noun = pe.CALENDAR_NOUN[sport]
+            kinds = " or ".join(sorted({"a B race week" if layout.grid[dt.date.fromisoformat(d)].kind == "b_race"
+                                        else f"{pe.a_an(layout.grid[dt.date.fromisoformat(d)].kind)} week" for d in other}))
+            out.append({"id": "quality_reduced", "dates": other, "detail": (
+                f"{len(other)} week(s) plan no {sport} quality session: each is a deload week of the {noun}s "
+                f"(the plan shows it as {kinds}, which the {noun}s do not follow), {why}")})
     return out
 
 

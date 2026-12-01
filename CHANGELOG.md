@@ -212,7 +212,9 @@ are as in v2; only the pain cap is new.
 - The long rides after a B race step from the long ride before the race's hold, not from the held one (a
   70.3 with an olympic B race rebuilt them 20 minutes a week with no warning).
 - A plan of several sports: a deload plans no quality session of a sport whose normal weeks before it had
-  room for none (a 10K with swims swam its only threshold swims in its deloads); `quality_reduced` names them.
+  room for none (a 10K with swims swam its only threshold swims in its deloads); `quality_reduced` names them,
+  and a week that is such a deload for the supporting sport only (the plan shows it as a B race week) is said
+  apart, not counted among the "deload week(s)".
 - New warning `support_ramp`: a sport planned beside another sport's race that grows to 1.25 x its start or
   more says how far (a half marathon with rides grew the rides to about 1.6 x the rider's weekly time with no
   word). The weeks do not change.
