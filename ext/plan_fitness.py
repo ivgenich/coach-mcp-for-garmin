@@ -3,7 +3,7 @@
 The athlete picks the sports (any of run, bike, swim) and the hours a week they want to reach. The plan is a block
 of weeks (FITNESS_RULES block_weeks) that grows each sport from its recent history toward its share of the target
 under the race plans' safety rules, then holds there; deloads go on. It has no taper, no peak, no race week and
-no race session, and it is training only: no weight, calories or body metrics anywhere.
+no race session, and it is training only: hours, km, minutes and metres, nothing about the body or food.
 
 Nothing is planned here. The coordinator of the multisport plans (plan_multi.build_combined) builds every fitness
 plan, of one sport too, with each sport's own planner, the shared week layout and the combined load cap. This
@@ -47,7 +47,8 @@ FITNESS_RULES: Dict[str, Any] = {
     "sport_hours_min": 1.0,
     "sport_hours_max": {"run": 8.0, "bike": 12.0, "swim": 6.0},
     # the default split: each planned sport's share of the planned sports' recent hours (the mean of the last
-    # km0_weeks weeks), no sport under this share (a new sport gets it); equal shares with no history at all
+    # km0_weeks weeks), no sport under this share or under sport_hours_min (a new sport gets it) and none over
+    # its sport_hours_max; equal shares with no history at all
     "split_min_share": 0.15,
     # a runner under this many km a week (none recorded too) starts there: two runs of the easy minimum
     "run_start_km": 8.0,
@@ -295,7 +296,8 @@ def _speeds(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
 
 def split(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES) -> Split:
     """Each planned sport's target hours: the athlete's own split (sport_hours), else the target shared by the
-    sports' recent hours (no sport under split_min_share of the target), else equally (no history at all)."""
+    sports' recent hours, else equally (no history at all); a shared split gives no sport under split_min_share
+    of the target or under sport_hours_min, and none over its sport_hours_max (_shared)."""
     import plan_multi as pm
 
     fr = FITNESS_RULES
@@ -306,21 +308,41 @@ def split(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
         hours, basis = {s: float(h) for s, h in inputs.sport_hours}, "given"
     elif len(sports) == 1:
         hours, basis = {sports[0]: total}, "single"
-    elif math.fsum(recent.values()) <= 0:
-        hours, basis = {s: total / len(sports) for s in sports}, "even"
     else:
-        basis = "history"
-        low = float(fr["split_min_share"])
-        share = {s: recent[s] / math.fsum(recent.values()) for s in sports}
-        floored = {s for s in sports if share[s] < low}
-        rest = math.fsum(share[s] for s in sports if s not in floored)
-        hours = {s: total * (low if s in floored else share[s] / rest * (1.0 - low * len(floored)))
-                 for s in sports}
+        basis = "history" if math.fsum(recent.values()) > 0 else "even"
+        low = max(float(fr["split_min_share"]) * total, float(fr["sport_hours_min"]))
+        hours = _shared(total, recent, {s: low for s in sports},
+                        {s: float(fr["sport_hours_max"][s]) for s in sports})
     speed, speed_from = _speeds(inputs, snap, rules)
     step = {"run": 100.0, "bike": 60.0, "swim": 100.0}   # whole 100 m, whole minutes
     ceiling = {s: round(hours[s] * 3600.0 * (speed[s] or 1.0) / step[s]) * step[s] for s in sports}
     return Split(hours, basis, recent, ceiling, {s: speed[s] for s in sports},
                  {s: speed_from[s] for s in sports if s in speed_from})
+
+
+def _shared(total: float, weights: Mapping[str, float], low: Mapping[str, float], high: Mapping[str, float]
+            ) -> Dict[str, float]:
+    """`total` shared by `weights` (equally when they are all 0), each share held between its `low` and `high`:
+    a share under its floor takes the floor and one over its limit the limit, and the others share what is left
+    by their weights again. check_inputs keeps the floors and limits within the total."""
+    fixed: Dict[str, float] = {}
+    free = set(weights)
+    while free:
+        left = total - math.fsum(fixed.values())
+        w_sum = math.fsum(weights[s] for s in free)
+        given = {s: left * (weights[s] / w_sum if w_sum > 0 else 1.0 / len(free)) for s in free}
+        out_of = {s for s in free if given[s] < low[s] - 1e-9} or {s for s in free if given[s] > high[s] + 1e-9}
+        if not out_of:
+            fixed.update(given)
+            break
+        for s in out_of:
+            fixed[s] = min(max(given[s], low[s]), high[s])
+        free -= out_of
+    spare = total - math.fsum(fixed.values())   # every sport fixed before the total was shared out
+    room = {s: (high[s] - fixed[s]) if spare > 0 else (fixed[s] - low[s]) for s in fixed}
+    if abs(spare) > 1e-9 and math.fsum(room.values()) > 0:
+        fixed = {s: fixed[s] + spare * room[s] / math.fsum(room.values()) for s in fixed}
+    return {s: fixed[s] for s in weights}
 
 
 def _amount(sport: str, value: float) -> str:
@@ -592,7 +614,8 @@ def assumptions(inputs: pe.PlanInputs, sp: Split) -> List[Dict[str, Any]]:
                      + (f" at {at} ({SPEED_FROM[sp.speed_from[sport]]})" if at else ""))
     how = {"given": " shared as you gave them", "even": " shared equally (no recent activity of the planned sports)",
            "history": f" shared by your recent weeks' hours per sport, no sport under "
-                      f"{int(round(100 * float(FITNESS_RULES['split_min_share'])))}%", "single": ""}[sp.basis]
+                      f"{int(round(100 * float(FITNESS_RULES['split_min_share'])))}% or "
+                      f"{float(FITNESS_RULES['sport_hours_min']):g} h", "single": ""}[sp.basis]
     return [{"id": "fitness_split", "detail": (
         f"{round(float(inputs.target_hours or 0.0), 1):g} h a week{how}: " + "; ".join(parts))}]
 

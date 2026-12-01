@@ -67,7 +67,7 @@
     "id": "swim_threshold_estimated"
    },
    {
-    "detail": "8 h a week shared by your recent weeks' hours per sport, no sport under 15%: run 2.9 h = 26.0 km at 6:40/km (the middle of your easy pace band); bike 3.9 h = 234 min; swim 1.2 h = 3600 m at 2:00/100 m (your recent mean)",
+    "detail": "8 h a week shared by your recent weeks' hours per sport, no sport under 15% or 1 h: run 2.9 h = 26.0 km at 6:40/km (the middle of your easy pace band); bike 3.9 h = 234 min; swim 1.2 h = 3600 m at 2:00/100 m (your recent mean)",
     "id": "fitness_split"
    }
   ],

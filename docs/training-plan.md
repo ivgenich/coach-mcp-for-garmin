@@ -175,7 +175,7 @@ refused.
 | `base_weeks` | the first 4 weeks of the plan's grid are base weeks, the rest build weeks |
 | `target_hours` | 1 to 14 hours a week |
 | `sport_hours_min`, `sport_hours_max` | each planned sport at least 1 hour; run at most 8, bike 12, swim 6 |
-| `split_min_share` | 0.15: no planned sport gets under 15% of the hours in the default split |
+| `split_min_share` | 0.15: in the default split no planned sport gets under 15% of the hours (or under its 1 hour, or over its limit) |
 | `run_start_km` | 8 km: a runner under 8 km a week starts there |
 | `quality_max` | 1 quality session a week per sport |
 | `lead_order` | run, bike, swim: the first planned one leads the week layout |
@@ -185,16 +185,17 @@ refused.
 **How the hours become volume.**
 
 - *The split.* With `sport_hours` the hours are yours (`fitness.split` `given`). Otherwise the target is shared
-  by each planned sport's recent hours (the mean of its last 4 weeks; `history`), no sport under 15%, so a sport
-  you have not done lately still gets a share; with no recent activity of any planned sport, equally (`even`);
-  one sport takes all (`single`).
+  by each planned sport's recent hours (the mean of its last 4 weeks; `history`), no sport under 15% of the
+  hours or under 1 hour, so a sport you have not done lately still gets a share, and none over its own limit
+  (run 8, bike 12, swim 6 hours); with no recent activity of any planned sport, equally (`even`); one sport
+  takes all (`single`).
 - *The unit.* Rides are planned in minutes. Run hours become km at the middle of the easy pace band the plan
   shows (most of the plan's running is easy, so a week at the target takes about the target's time); without a
   lactate threshold, at your recorded mean run speed, else 5:45/km. Swim hours become metres at your recorded
   mean swim speed, else 2:10 per 100 m. The result is whole 100 m of running and swimming and whole minutes of
   riding. The assumption `fitness_split` says the split and each speed: "8 h a week shared by your recent weeks'
-  hours per sport, no sport under 15%: run 2.9 h = 26.0 km at 6:40/km (the middle of your easy pace band); bike
-  3.9 h = 234 min; swim 1.2 h = 3600 m at 2:00/100 m (your recent mean)".
+  hours per sport, no sport under 15% or 1 h: run 2.9 h = 26.0 km at 6:40/km (the middle of your easy pace
+  band); bike 3.9 h = 234 min; swim 1.2 h = 3600 m at 2:00/100 m (your recent mean)".
 - *The ceiling.* Each sport's weekly target never passes the larger of its start and its share, and never its
   own planner's ceiling from your history either (runs: the larger of 1.2 x the biggest week of the last 8 and
   the start + 15 km; rides: 1.3 x and + 3 h; swims: 1.3 x and + 6 km). A swim week is at most 6000 m whatever the

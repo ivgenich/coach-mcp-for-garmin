@@ -359,6 +359,29 @@ class Split(unittest.TestCase):
         self.assertAlmostEqual(sp.hours["swim"], 10.0 * low, places=6)   # about 5% of the recent hours
         self.assertAlmostEqual(sum(sp.hours.values()), 10.0, places=6)
 
+    def test_a_shared_split_keeps_every_sport_within_its_hour_limits(self):
+        fr = pf.FITNESS_RULES
+        # 3 h over three sports, nearly all of the recent hours running: each sport still gets its 1 hour
+        runner = pm.sample_snapshot(TODAY, [60] * 8, [0.5] * 8, [500] * 8)
+        sp = pf.split(fit(("run", "bike", "swim"), 3.0), runner)
+        self.assertEqual({s: round(h, 6) for s, h in sp.hours.items()}, {"swim": 1.0, "bike": 1.0, "run": 1.0})
+        four = pf.split(fit(("run", "bike", "swim"), 4.0), runner)
+        self.assertEqual({s: round(h, 6) for s, h in four.hours.items()}, {"swim": 1.0, "bike": 1.0, "run": 2.0})
+        # 14 h for a swimmer who also runs: the swims stop at 6 h and the runs take the rest
+        swimmer = pm.sample_snapshot(TODAY, [10] * 8, [], [20000] * 8)
+        sp = pf.split(fit(("run", "swim"), 14.0), swimmer)
+        self.assertEqual({s: round(h, 6) for s, h in sp.hours.items()}, {"swim": 6.0, "run": 8.0})
+        even = pf.split(fit(("run", "swim"), 14.0), pm.sample_snapshot(TODAY, [], [], []))
+        self.assertEqual((even.basis, {s: round(h, 6) for s, h in even.hours.items()}),
+                         ("even", {"swim": 6.0, "run": 8.0}))
+        for total, weights in ((9.0, {"run": 5.0, "bike": 4.0, "swim": 0.2}), (3.0, {"run": 0.0, "bike": 9.0}),
+                               (14.0, {"run": 9.0, "bike": 0.1, "swim": 9.0}), (6.0, {"run": 1.0, "bike": 1.0})):
+            low = {s: max(fr["split_min_share"] * total, fr["sport_hours_min"]) for s in weights}
+            got = pf._shared(total, weights, low, fr["sport_hours_max"])
+            self.assertAlmostEqual(sum(got.values()), total, places=6)
+            for s, h in got.items():
+                self.assertTrue(low[s] - 1e-6 <= h <= fr["sport_hours_max"][s] + 1e-6, (total, weights, got))
+
     def test_no_history_at_all_is_shared_equally(self):
         sp = pf.split(fit(("run", "swim"), 4.0), pm.sample_snapshot(TODAY, [], [], [], lt_pace_s=None))
         self.assertEqual((sp.basis, sp.hours), ("even", {"swim": 2.0, "run": 2.0}))
@@ -384,7 +407,7 @@ class Split(unittest.TestCase):
     def test_the_assumption_says_how_the_hours_were_shared(self):
         plan = plan_for(fit(("run", "bike", "swim"), 8.0), self.SNAP)
         note = next(a for a in plan["assumptions"] if a["id"] == "fitness_split")["detail"]
-        self.assertIn("8 h a week shared by your recent weeks' hours per sport, no sport under 15%", note)
+        self.assertIn("8 h a week shared by your recent weeks' hours per sport, no sport under 15% or 1 h: ", note)
         self.assertIn("(the middle of your easy pace band)", note)
         self.assertIn("(your recent mean)", note)
         by = plan["fitness"]["by_sport"]
