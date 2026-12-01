@@ -82,7 +82,9 @@ With training plans on as well (`PLAN_TOOLS=on`, full mode only), the server als
 (`blocked_dates`) included; or a bike race, `sport` `bike` with `distance_km` from 20 to 400, answered per sport
 with the ride minutes and the FTP; or a swim race of 0.4 to 10 km in a pool or open water, `sport` `swim` with
 `distance_km`, `swim_days`, `long_swim_day`, `swim_quality`, `max_long_swim_m`, `swim_threshold` per 100 m and
-`pool_length` 25m, 50m or 25yd), `plan_preview` (the whole plan to race day, stored as a draft; for a bike race
+`pool_length` 25m, 50m or 25yd; or, with no race, a fitness plan: `goal` `fitness` with `plan_sports` and
+`target_hours`, [Fitness plan](training-plan.md#fitness-plan)), `plan_preview` (the whole plan to race day, or a
+fitness plan's block, stored as a draft; for a bike race
 timed rides with % FTP or heart-rate zone targets, with `bike_days`, `long_ride_day`, `bike_quality`,
 `max_long_ride_min` and `plan_sports`; for a swim race pool sets in the pool's unit; B races of any kind,
 `tri_full`, `tri_half`, `tri_olympic`, `tri_sprint`, `run`, `bike` or `swim`, planned around by the sports they

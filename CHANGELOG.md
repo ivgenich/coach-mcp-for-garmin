@@ -14,6 +14,22 @@ are as in v2; only the pain cap is new.
 
 ### Added
 
+- **Fitness plan (1.2.2).** `plan_assess` and `plan_preview` take `goal` `fitness`: a training plan with no
+  race, for someone who wants to get fitter or train more. You give the sports (`plan_sports`: any of run,
+  bike, swim) and the hours a week to reach (`target_hours` 1 to 14, or your own split as `sport_hours`), and
+  `weeks` for the block's length (4 to 24, default 12). Each sport grows from your recent weeks toward its share
+  of the hours under the race plans' rules (growth cap, a deload every 4th week, long-session caps and steps,
+  hard-day spacing, at most two sessions a day, the load cap, rest days), then holds there; there is no taper,
+  peak, race week or race session. One quality session a week per sport at most, none at or above threshold in
+  the first 4 weeks. The answer has `fitness` (the target, `end_date`, the hours each week plans, and per sport
+  its target, start and the week it is reached) in place of `race`; a block that ends short of the target says
+  so (`target_beyond_block`), and `plan_preview` with the same `plan_id` plans the next block on the same week
+  grid from the weeks you did. It is training only: hours, km, minutes and metres. Tracking, the status
+  reports, the weekly review and the Garmin writes follow a fitness plan as any plan of several sports
+  ([Fitness plan](docs/training-plan.md#fitness-plan)).
+- **Fitness plan (1.2.2).** Golden plans G17-G19 (`ext/test_plan_fitness.py`). Plan rules stay version 4 and
+  G1-G16 are byte for byte the same: the fitness rules have their own version (`fitness.rules` 1, hashed into
+  a fitness plan's `content_hash`).
 - `lab/`: a lab that trains a small open model (Qwen3-1.7B, LoRA) to turn a plan-change request into plan
   edits, and an agent that previews, asks and saves only after a yes, scored by the plan engine itself
   ([lab/README.md](lab/README.md)). It is not part of the server: nothing imports it, and it stays out of the
@@ -21,6 +37,9 @@ are as in v2; only the pain cap is new.
 
 ### Changed
 
+- **Fitness plan (1.2.2).** `plan_assess` and `plan_preview` accept an empty `race_date` at the argument check
+  (a fitness plan has none); a race plan without one still answers `Invalid input: race_date must be a date
+  written YYYY-MM-DD`. `plan_activate`'s text for a plan that is over names a fitness plan's last day too.
 - `get_daily_status` caps the recommendation for logged pain (with `PLAN_TRACKING=on`): pain of 4 or more, or
   sharp pain, logged with `log_feedback` for a plan session planned or done yesterday or today means no hard
   session today. With a hard or long session still to do (on Garmin's calendar, or the plan's own session of

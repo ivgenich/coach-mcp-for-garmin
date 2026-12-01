@@ -9,6 +9,9 @@ starts or stops following a stored plan) and stores RPE and pain (`log_feedback`
 (`plan_review_week`): proposals that only hold or reduce load, applied only after the user approves
 ([Weekly review](#weekly-review)).
 
+Since 1.2.2 it also builds a plan with no race: a [fitness plan](#fitness-plan) that grows toward the hours a
+week you want to reach and holds there.
+
 ## Turning it on
 
 | Variable | Value |
@@ -44,7 +47,9 @@ The arguments are plain text: `race_date` (YYYY-MM-DD), `race_distance` (`5k`, `
 `max_long_km` (10-32; from 6 for a 5K, 8 for a 10K; the distance's own cap also holds) and
 `blocked_dates` (YYYY-MM-DD dates with no run, separated by commas; a trip changes the verdict);
 `plan_preview` also takes `overrides` (a JSON list, see [Overrides](#overrides)),
-`plan_id` and `course_id` (the A race's course from `get_courses`, for [race pacing](#plan-rules-v3)). A bad
+`plan_id` and `course_id` (the A race's course from `get_courses`, for [race pacing](#plan-rules-v3)). A plan
+with no race takes `goal` `fitness` with `plan_sports`, `target_hours` (or `sport_hours`) and `weeks` in place of
+the race arguments ([Fitness plan](#fitness-plan)). A bad
 argument answers `Invalid input: ...` with a fixed text, never the value.
 
 What the tools read from Garmin: the run activities of the last 8 full weeks (distance and date only), the
@@ -129,6 +134,188 @@ The tool descriptions give the chat model two roles; neither decides a number.
   critic reports the refusal instead of working around it.
 
 The Claude project instructions repeat this ([recipes/coach-project/instructions.md](../recipes/coach-project/instructions.md)).
+
+## Fitness plan
+
+*Release 1.2.2, a draft kept apart on purpose: when the "Plan rules v5" section lands, this section moves under
+it as a sub-section. It adds no rule to a race plan and does not change `RULES_VERSION`; its own version is
+`FITNESS_RULES_VERSION = 1` in `ext/plan_fitness.py`.*
+
+A fitness plan is a training plan with no race, for someone who wants to get fitter or train more. You pick the
+sports (any of run, bike, swim) and the hours a week you want to reach. The plan is a block of weeks that grows
+each sport from your recent weeks toward its share of those hours under the race plans' safety rules, then holds
+there, with deloads; it has no taper, no peak, no race week and no race session. It is training only: it reads
+and plans hours, km, minutes and metres, and nothing about the body or food. The engine computes every number;
+the chat model only explains.
+
+**Inputs** (`plan_assess` and `plan_preview`; `goal` `fitness` turns them on, the default `race` is every plan
+before 1.2.2):
+
+| Argument | Value | Default |
+|---|---|---|
+| `goal` | `fitness` | `race` |
+| `plan_sports` | any of `run`, `bike`, `swim`, each once; required | none |
+| `target_hours` | 1 to 14: hours a week over the planned sports, at least 1 for each | required unless `sport_hours` |
+| `sport_hours` | your own split, `run:2,bike:3`: every planned sport, each from 1 hour (run at most 8, bike 12, swim 6); it must add up to `target_hours` when both are given | shared by your recent weeks |
+| `weeks` | 4 to 24, the block's length in whole weeks | 12 |
+| `run_days`, `rest_days`, `bike_days`, `swim_days`, `long_run_day`, `long_ride_day`, `long_swim_day`, `max_long_km`, `max_long_ride_min`, `max_long_swim_m`, `swim_threshold`, `pool_length`, `blocked_dates`, `overrides` | as in a plan of several sports | the same defaults |
+| `quality_per_week`, `bike_quality`, `swim_quality` | 0 or 1 | 1 for each sport |
+
+Refused with a fixed text: `race_date`, `race_distance`, `distance_km`, `goal_time`, `b_races`, `course_id`,
+`sport`, `tri_preset`, `legs` and `brick_day` ("a fitness plan has no race: leave out ..."), a quality count of
+2, a sport with under 1 hour, and `target_hours`, `sport_hours` or `weeks` without `goal` `fitness`. A stored
+plan keeps its goal: `plan_preview` with the `plan_id` of a race plan and `goal` `fitness` (or the reverse) is
+refused.
+
+**The rules table** (`FITNESS_RULES`, `ext/plan_fitness.py`; every other number is a race plan's):
+
+| Rule | Value |
+|---|---|
+| `block_weeks`, `block_weeks_range` | 12 weeks; 4 to 24 |
+| `base_weeks` | the first 4 weeks of the plan's grid are base weeks, the rest build weeks |
+| `target_hours` | 1 to 14 hours a week |
+| `sport_hours_min`, `sport_hours_max` | each planned sport at least 1 hour; run at most 8, bike 12, swim 6 |
+| `split_min_share` | 0.15: no planned sport gets under 15% of the hours in the default split |
+| `run_start_km` | 8 km: a runner under 8 km a week starts there |
+| `quality_max` | 1 quality session a week per sport |
+| `lead_order` | run, bike, swim: the first planned one leads the week layout |
+| `what_if_hours` | 1 hour: the what-if variants |
+| `horizon_days` | 14 (internal, see "How it is built") |
+
+**How the hours become volume.**
+
+- *The split.* With `sport_hours` the hours are yours (`fitness.split` `given`). Otherwise the target is shared
+  by each planned sport's recent hours (the mean of its last 4 weeks; `history`), no sport under 15%, so a sport
+  you have not done lately still gets a share; with no recent activity of any planned sport, equally (`even`);
+  one sport takes all (`single`).
+- *The unit.* Rides are planned in minutes. Run hours become km at the middle of the easy pace band the plan
+  shows (most of the plan's running is easy, so a week at the target takes about the target's time); without a
+  lactate threshold, at your recorded mean run speed, else 5:45/km. Swim hours become metres at your recorded
+  mean swim speed, else 2:10 per 100 m. The result is whole 100 m of running and swimming and whole minutes of
+  riding. The assumption `fitness_split` says the split and each speed: "8 h a week shared by your recent weeks'
+  hours per sport, no sport under 15%: run 2.9 h = 26.0 km at 6:40/km (the middle of your easy pace band); bike
+  3.9 h = 234 min; swim 1.2 h = 3600 m at 2:00/100 m (your recent mean)".
+- *The ceiling.* Each sport's weekly target never passes the larger of its start and its share, and never its
+  own planner's ceiling from your history either (runs: the larger of 1.2 x the biggest week of the last 8 and
+  the start + 15 km; rides: 1.3 x and + 3 h; swims: 1.3 x and + 6 km). A swim week is at most 6000 m whatever the
+  history (4 x the 1500 m a supporting swim is sized for): a swim target over that warns `target_capped`.
+- *The start.* Each sport starts at the mean of its last 4 weeks. A rider under 1 h a week and a swimmer under
+  2000 m start at their planner's start (1:30, 2000 m), and a runner under 8 km a week (none recorded too)
+  starts at 8 km, two runs of the easy minimum (warning `sport_new`: "under 8 km of running a week recorded
+  (3 km): the runs start at 8 km a week"). Under 4 km a week the run planner has no week to plan, and the 15 km
+  a week a new runner starts at beside a race is more than a fitness plan asks of one.
+
+**How it is built.** `plan_fitness` plans nothing itself. Every fitness plan, of one sport too, is built by the
+coordinator of the plans of several sports (`plan_multi.build_combined`) with each sport's own planner, session
+library and Garmin thresholds, the shared week layout and the combined load cap, exactly as a race plan of those
+sports. It gives the coordinator:
+
+- *The weeks* (`plan_fitness.skeleton`): from week 1 to the block's last week, the first 4 base weeks and the
+  rest build weeks, a deload after every 3 normal weeks (a race plan's cadence); no peak, taper or race week.
+  The grid depends only on its first week.
+- *The sizing.* With no race, every sport is sized as a supporting sport of a plan of several sports: the runs
+  by the 10K's rules (long run at most 20 km and 1:45, threshold at most 12% and intervals 8% of the week), the
+  rides as for a 60 km ride with long rides of at most 3 hours, the swims with a long swim of at most 1.1 x your
+  longest recent swim (1500 to 4200 m), a plan of swims alone too.
+- *Growth and hold.* Each sport grows by the growth cap (8% a normal week; a new rider 30 minutes, a new swimmer
+  500 m) from the weeks as planned, and deloads to 0.78. When a week's target reaches the sport's share it holds
+  there (warning `peak_capped`: "weekly km held at 26.0 km: your fitness target for the runs, 2.9 h of 8 h a
+  week (at 6:40/km); deloads still apply"). A sport already at or over its share holds its start, never less
+  (warning `target_at_start`).
+- *Quality.* One quality session a week per sport by default, at most one. Base weeks plan nothing at or above
+  threshold: strides for the runs (the run base phase is strides only), sweet spot for the rides, technique for
+  the swims. Build weeks take the sports' own kinds in turn (threshold and intervals). A default steps down in
+  a week that has no room for it (`quality_reduced`); a count you give is kept or the plan fails with
+  `no_week_layout`, as in any plan of several sports.
+- *The lead sport.* The week layout needs one sport to lay out first: the first planned of run, bike, swim. Its
+  long session takes its day first and its quality session steps down last. Hard or long run and ride days are
+  never adjacent, so with the long run on Sunday the long ride is not on Saturday unless you move one
+  (`long_run_day`, `long_ride_day`).
+- *The horizon.* Inside the engine a plan needs a race date. A fitness plan's is its last day + 14 days
+  (`horizon_days`), past every rule that counts days to a race (the late long session's 14 days, the last
+  quality session's 2 or 3), so none of them touches a week of the block; the load ratios are read to the
+  block's last day. That date is never answered or stored as a race.
+
+**The answer** is a plan answer with `fitness` in place of `race` and `b_races`:
+
+- `fitness`: `rules` (1), `target_hours`, `split` (`given`, `history`, `even` or `single`), `end_date` (the
+  block's last day, a Sunday), `weeks`, `planned_hours` (the hours each week's sessions take, week 1 first) and
+  `by_sport`: per sport `target_hours`, `unit`, `target` (its share in km, min or m), `recent_hours`, `start`,
+  `block_peak` (the biggest normal week's target), `reached_week` (the first week at the target; 0: at it or
+  over it before the block; null: not in this block) and then `weeks_more` (the fewest weeks more the growth
+  cap and the deloads need) or `capped_at` (the swims' weekly limit).
+- `inputs` has `goal`, `end_date`, `target_hours` and `sport_hours` (when given) and no `race_date`,
+  `race_distance`, `goal_time_s`, `b_races`, `sport` or `distance_m`. `acwr` has no `b_races`.
+- `feasibility`: `feasible` when every sport reaches its target in the block or is at it, `ambitious` when one
+  does not (check `target_reached`, with the block's peak and the target) or a sport is new (`base_min`); never
+  `unrealistic`, since the plan only plans what the rules allow.
+- `what_if`: the target 1 hour lower and 1 hour higher (`hours_minus_1`, `hours_plus_1`; your own split scaled
+  with it), each with `target_hours`, `verdict`, per sport `target`, `block_peak` and `reached_week`, and
+  `invariants_ok`; a variant outside the inputs' limits is left out.
+- Warnings of its own: `target_beyond_block` (a sport ends the block short of its target: what the biggest week
+  plans, at least how many weeks more, and "preview the plan again when the block ends"), `target_capped`,
+  `target_at_start` and the run's `sport_new`. Every other warning is the coordinator's.
+- `plan_assess` answers `fitness`, `weeks`, `per_sport` (the recorded weeks beside the plan's peaks),
+  `assumptions`, `acwr` and `feasibility`, and no `race` or `weeks_to_race`.
+
+**Rolling blocks.** A block is not the end of the plan. `plan_preview` with the plan's `plan_id` and the same
+arguments, on any later day, builds the next block: the week grid of the first preview stays (week numbers go
+on, the deload falls in every 4th week of that grid, weeks 5 and later are build weeks), each sport starts from
+the Garmin weeks of that day, so from what you really did, and the block runs `weeks` weeks from then. The
+store keeps the plan to its new last day. An active plan is finished the day after its last day, as a race plan
+after its race; a block that is over cannot be started (`plan_activate`).
+
+**Invariants.** A fitness plan is checked by the coordinator's invariants, each sport's own included, unchanged:
+`<sport>.growth_cap`, `deload_depth`, `deload_lower`, `long_cap`, `long_step`, `easy_share`, `peak_ceiling` and
+`bands_match_roles`, then `one_session_per_sport_per_day`, `max_sessions_per_day`, `one_hard_per_day`,
+`brick_shape` (no brick is planned), `one_run_per_day`, `slot_matches_sport`, `no_adjacent_hard`,
+`hard_days_in_a_row`, `rest_days`, `acwr_cap`, `calendar_counted`, `quality_said`, `long_said` and `slot_unused`.
+The race-only ones are not listed: `a_taper`,
+`peak_long_timing`, `last_quality` and `b_windows` (`plan_fitness.RACE_ONLY_INVARIANTS`). Three are its own:
+
+| Invariant | Fails when |
+|---|---|
+| `fitness.no_race` | a session is a race or B race, a week is a taper, race or B week, a phase is not base or build, a session is after `end_date`, or the answer has `race`, `b_races` or `race_pacing` |
+| `fitness.block` | more than 3 normal weeks in a row |
+| `fitness.target` | a week of a sport targets or plans more than the larger of its start and its share of the target (within the sessions' rounding) |
+
+A sport that falls short of its week (a full calendar, a blocked date) grows again from the week as planned, as
+in a race plan, so a held sport's target can dip under its share for a week; no invariant holds it up.
+
+**Everything else works as for a plan of several sports**: `plan_get`, the day keys, `overrides` (they still
+only move or reduce), the calendar's own sessions, `plan_activate`, tracking and `log_feedback`,
+`get_daily_status` and `get_weekly_status`, `plan_review_week` and `accept_changes`, and the Garmin writes
+(`plan_commit` writes the sessions of every planned sport). The store's `race_date` column holds the block's
+last day.
+
+**An example.** A fictional athlete who runs about 21 km, rides 2:45 and swims 2.2 km a week asks for 8 hours
+(golden G18: `plan_preview(goal="fitness", plan_sports="run,bike,swim", target_hours=8)`):
+
+| Week | Phase | Kind | Run km | Long run | Ride min | Long ride | Swim m | Quality | Hours |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | base | normal | 22.9 | 10.8 | 178 | 105 | 2400 | strides, technique | 6.4 |
+| 2 | base | normal | 24.8 | 12.3 | 192 | 90 | 2500 | strides, sweet spot, technique | 6.9 |
+| 3 | base | normal | 26.0 | 13.0 | 208 | 105 | 2700 | strides, sweet spot, technique | 7.4 |
+| 4 | base | deload | 20.3 | 10.1 | 162 | 80 | 2100 | strides, technique | 5.5 |
+| 5 | build | normal | 26.0 | 13.0 | 224 | 125 | 2900 | threshold run, technique | 7.6 |
+| 6 | build | normal | 26.0 | 13.0 | 234 | 130 | 3100 | interval run, technique | 7.9 |
+| 7 | build | normal | 26.0 | 13.0 | 234 | 130 | 3300 | threshold run, technique | 7.9 |
+| 8 | build | deload | 20.3 | 10.1 | 183 | 100 | 2300 | threshold run, technique | 5.5 |
+| 9-11 | build | normal | 26.0 | 13.0 | 234 | 130 | 3200-3400 | threshold or interval run, technique | 7.9 |
+| 12 | build | deload | 20.3 | 10.1 | 183 | 100 | 2400 | threshold run, technique | 5.8 |
+
+The runs reach their 26.0 km in week 3 and the rides their 234 minutes in week 6, and both hold. The swims end
+at 3400 m of their 3600 m (their own ceiling, 1.3 x the biggest recent week), so the verdict is `ambitious` and
+`target_beyond_block` says at least 1 more week. The quality ride steps down in the build weeks (the default
+days leave no day for it beside the quality run and the two long sessions), and the weeks are too small for a
+threshold swim set, so the swims stay technique swims; both are said in warnings.
+
+**Golden plans** (`ext/test_plan_fitness.py`, fictional athletes; rewrite with
+`PLAN_FITNESS_GOLDEN_WRITE=1 python -m unittest test_plan_fitness`): G17 (runs alone, 4 hours from about 13 km a
+week: 14.3 to 26.5 km in 12 weeks, 36.0 km not reached, at least 5 more weeks), G18 (the example) and G19 (runs
+and rides already at their own split of 3.4 and 3.1 hours: an 8-week block that holds 30.6 km and 186 minutes,
+with its deloads). G1-G16 are byte for byte the same: a race plan never calls into `plan_fitness`
+(`test_properties_plan_fitness.RacePlansUnchanged`).
 
 ## Plan rules v4
 
