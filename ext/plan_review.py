@@ -490,10 +490,9 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         rest_days=tuple(pe.WEEKDAYS.index(d) for d in echo["rest_days"]),
         long_run_day=pe.WEEKDAYS.index(str(echo["long_run_day"])),
         # (a fitness plan without runs echoes neither: plan_fitness.echo)
-        quality_per_week=int(echo["quality_per_week"] if "quality_per_week" in echo or not fit
-                             else plan_fitness.NO_RUN_FIELDS["quality_per_week"]),
+        quality_per_week=plan_fitness.run_quality_from_echo(echo) if fit else int(echo["quality_per_week"]),
         max_long_km=float(echo["max_long_km"] if "max_long_km" in echo or not fit
-                          else plan_fitness.NO_RUN_FIELDS["max_long_km"]),
+                          else plan_fitness.RUN_LONG_MAX_KM),
         blocked_dates=tuple(dt.date.fromisoformat(str(d)) for d in echo.get("blocked_dates") or []),
         overrides=tuple(overrides), long_share=float(echo.get("long_share", 0.5)),
         course_id=int(course) if course is not None else None,

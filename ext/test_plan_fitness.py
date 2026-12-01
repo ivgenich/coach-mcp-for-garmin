@@ -1083,6 +1083,19 @@ class NoRaceWordInAnyFitnessAnswer(unittest.TestCase):
                             for t in texts["long_ride_dropped"]), texts["long_ride_dropped"])
         self.assertTrue(texts["volume_capped"] and texts["long_swim_dropped"])
 
+    def test_the_default_run_count_still_steps_down(self):
+        """Two shared days, Monday and Sunday, for three sports: no week holds the long run, the long ride and a
+        quality run a day apart, so the default quality run steps down. With the count stored as a given 1 (the
+        first form of the echo fix) the plan was refused: "no day fits the run quality session"."""
+        inputs = pf.make_inputs(block(today=D(2027, 11, 24)), ("run", "bike", "swim"), 8.0, run_days=(0, 6),
+                                rest_days=(1, 2, 3, 4, 5), bike_days=(0, 6), swim_days=(0,))
+        plan = pe.build_plan(inputs, pm.sample_snapshot(D(2027, 11, 24), [25] * 8, [3] * 8, [3000] * 8),
+                             what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertTrue(any(" run quality session" in w["detail"] for w in plan["warnings"]
+                            if w["id"] == "quality_reduced"))
+        self.assertEqual(plan["inputs"]["quality_per_week"], 1)
+
     def test_the_load_caps_warning_names_no_b_race(self):
         over = [(D(2027, 12, 20), 1.62)]
         self.assertEqual(pe.acwr_unplanned_warning(over, [], 1.5, "session", False)["detail"], (
@@ -1116,6 +1129,10 @@ class NoRaceWordInAnyFitnessAnswer(unittest.TestCase):
                 self.assertLessEqual(longest, plan["inputs"]["max_long_km"])
         self.assertEqual(pf.RUN_LONG_MAX_KM, pe.by_distance(pe.RULES, pm.MULTI_RULES["support_run_distance"],
                                                            "max_long_km"))
+        # the default count is still the default inside (the week layout may step it down); only the echo says 1
+        self.assertEqual((fit().quality_per_week, fit().echo()["quality_per_week"]), (2, 1))
+        self.assertTrue(pm._defaulted(fit())["run"])
+        self.assertEqual(pr.inputs_from_echo(json.loads(json.dumps(fit().echo()))), fit())
         # a count given is echoed as given, a long-run limit at most the plan's own; no runs: neither number
         own = pf.make_inputs(block(), ("run",), 4.0, quality_per_week=0, quality_given=("run",), max_long_km=12.0)
         self.assertEqual((own.echo()["quality_per_week"], own.echo()["max_long_km"]), (0, 12.0))

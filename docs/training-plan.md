@@ -485,7 +485,9 @@ sports. It gives the coordinator:
   `quality_per_week` and `max_long_km` are the numbers the plan uses: 1 quality run a week unless you gave a
   count, and `max_long_km` at most 20 (`plan_fitness.RUN_LONG_MAX_KM`, the cap of the 10K the runs are sized
   for; a larger one given is echoed as 20). A plan without runs echoes neither. Before the 1.2.2 review the
-  echo showed a race plan's defaults (2 and 32.0) beside a plan of 1 quality run and 20 km long runs.
+  echo showed a race plan's defaults (2 and 32.0) beside a plan of 1 quality run and 20 km long runs. Inside,
+  the default count is still the default (`plan_fitness.run_quality_from_echo` reads the echoed 1 back as
+  it), so the week layout may step it down in a week with no day for it, as before.
 - No text names a race. `missing` never lists `marathon_pace`, `event_duration`, `goal_vs_threshold` or
   `goal_vs_prediction` (`plan_fitness.RACE_ONLY_MISSING`), and the coordinator's and the planners' warnings
   have a fitness plan's own words where a race plan's name the race (`plan_engine.has_race`): `long_dropped`

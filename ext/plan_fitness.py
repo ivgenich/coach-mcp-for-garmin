@@ -102,8 +102,6 @@ TEXT_WEEKS = "weeks (the block's length) must be a whole number from {lo} to {hi
 # the longest long run of a fitness plan: the cap of the distance its runs are sized for (plan_multi MULTI_RULES
 # support_run_distance, a 10K: 20 km; test_plan_fitness holds the two together)
 RUN_LONG_MAX_KM = 20.0
-# the runs' inputs of a fitness plan without runs (never used, never echoed)
-NO_RUN_FIELDS: Dict[str, Any] = {"quality_per_week": 0, "max_long_km": RUN_LONG_MAX_KM}
 
 
 def horizon(end: dt.date) -> dt.date:
@@ -156,15 +154,25 @@ def make_inputs(end: dt.date, sports: Sequence[str], target_hours: Optional[floa
 
 
 def run_numbers(i: pe.PlanInputs) -> pe.PlanInputs:
-    """A fitness plan's inputs with the runs' two numbers as the plan uses them, so the inputs echo shows those
-    (1.2.2 review: it showed the race plans' defaults, quality_per_week 2 and max_long_km 32, beside a plan with
-    1 quality run a week and long runs of at most 20 km): one quality run a week unless a count is given, and
-    max_long_km at most RUN_LONG_MAX_KM. A plan without runs has NO_RUN_FIELDS and echoes neither (echo)."""
-    if "run" not in i.plan_sports:
-        return dataclasses.replace(i, **NO_RUN_FIELDS)
-    default = "run" not in i.quality_given and i.quality_per_week == 2   # plan_multi._defaulted
-    return dataclasses.replace(i, quality_per_week=int(FITNESS_RULES["quality_max"]) if default
-                               else i.quality_per_week, max_long_km=min(float(i.max_long_km), RUN_LONG_MAX_KM))
+    """A fitness plan's inputs with max_long_km as the plan uses it, at most RUN_LONG_MAX_KM, so the inputs echo
+    shows that (1.2.2 review: it showed the race plans' default 32 beside long runs of at most 20 km). The
+    quality count stays as it came: the default (2, not in quality_given) is what lets the week layout step it
+    down, and echo shows it as the 1 a week the plan plans (run_quality_from_echo reads it back)."""
+    return dataclasses.replace(i, max_long_km=min(float(i.max_long_km), RUN_LONG_MAX_KM))
+
+
+def _run_quality_default(i: pe.PlanInputs) -> bool:
+    return "run" not in i.quality_given and i.quality_per_week == 2   # plan_multi._defaulted
+
+
+def run_quality_from_echo(raw: Mapping[str, Any]) -> int:
+    """PlanInputs.quality_per_week of a stored fitness echo: the default (2) for the default's echo (1, not in
+    quality_given) and for a plan without runs, else the count echoed."""
+    value = raw.get("quality_per_week")
+    if value is None or ("run" not in (raw.get("quality_given") or ()) and int(value) == int(
+            FITNESS_RULES["quality_max"])):
+        return 2
+    return int(value)
 
 
 # --- the inputs: checks, echo ------------------------------------------------------------------------------------
@@ -223,9 +231,14 @@ def echo(i: pe.PlanInputs, race_echo: Mapping[str, Any]) -> Dict[str, Any]:
     if i.sport_hours:
         out["sport_hours"] = {s: h for s, h in i.sport_hours}
     out.update({k: v for k, v in race_echo.items() if k not in _RACE_ECHO})
-    if "run" not in i.plan_sports:   # the runs' numbers only in a plan with runs (make_inputs)
+    # 1.2.2 review: the runs' two numbers as the plan uses them, in a plan with runs only (the echo showed the
+    # race plans' defaults, quality_per_week 2 and max_long_km 32.0, beside 1 quality run a week and long runs
+    # of at most 20 km): the default count reads 1 (run_quality_from_echo), max_long_km is run_numbers'
+    if "run" not in i.plan_sports:
         for k in ("quality_per_week", "max_long_km"):
             out.pop(k, None)
+    elif _run_quality_default(i):
+        out["quality_per_week"] = int(FITNESS_RULES["quality_max"])
     return out
 
 
