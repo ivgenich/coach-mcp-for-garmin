@@ -242,6 +242,34 @@ def iso_now(tz: ZoneInfo) -> str:
     return now_local(tz).replace(microsecond=0).isoformat()
 
 
+def failure_place(exc: BaseException) -> str:
+    """Where an exception was raised, for a log line: "plan_tracking.py:602 day_sessions" (the innermost
+    frame's file name without its folder, line and function). Never the exception's message or a value. ""
+    for an exception that was never raised."""
+    tb = exc.__traceback__
+    if tb is None:
+        return ""
+    while tb.tb_next is not None:
+        tb = tb.tb_next
+    code = tb.tb_frame.f_code
+    return f"{os.path.basename(code.co_filename)}:{tb.tb_lineno} {code.co_name}"
+
+
+def log_soft_failure(logger: logging.Logger, text: str, exc: BaseException,
+                     expected: Tuple[type, ...] = ()) -> None:
+    """One log line for a failure that a best-effort reader answers around (the report goes on without that
+    part). An `expected` class (a database that did not answer) is a warning with the class name, as before.
+    Anything else is most likely a programming error or a changed shape (a KeyError, a TypeError): an ERROR
+    with the class name and failure_place(), so it does not hide as one warning among outages. Neither line
+    holds the exception's message: it can hold a value from Garmin, the store or the caller."""
+    name = type(exc).__name__
+    if isinstance(exc, expected):
+        logger.warning("%s (%s)", text, name)
+        return
+    place = failure_place(exc)
+    logger.error("%s (%s%s): not a database failure, likely a bug", text, name, f" at {place}" if place else "")
+
+
 def en_date(d: dt.date) -> str:
     """10 Nov (day, short month name): no day/month order to misread."""
     return f"{d.day} {MONTHS[d.month - 1]}"

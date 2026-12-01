@@ -41,6 +41,10 @@ are as in v2; only the pain cap is new.
 - A database error's log line now says which error it was: the five-character SQLSTATE and the driver's
   error class, for example `plans: database error (StoreError 57014 QueryCanceled)`. Before, every failure
   logged only `StoreError`. The message, the SQL and the values still never reach a log or a tool answer.
+- When the plan section of a status report is left out because of a programming error (not a database that
+  did not answer), the log now has an ERROR line with the error class and the file, line and function, for
+  example `(KeyError at plan_tracking.py:602 day_sessions)`. Before, it was one warning like a database
+  outage's. The report itself answers as before, and no value reaches the line.
 
 ## [1.2.0] - 2026-11-30
 

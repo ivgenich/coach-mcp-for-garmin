@@ -396,6 +396,40 @@ class Readers(Base):
         self.assertIsNone(tr.account_fp(self.store, None))
         self.assertEqual(tr.account_fp(self.store, 123456), self.fp)
 
+    def test_a_programming_error_is_an_error_line_with_its_place_and_no_value(self):
+        """A database failure is a warning (above). Anything else a reader catches (a changed session shape, a
+        bug) still gives the fallback answer, but as an ERROR with the class and where it was raised."""
+        class Buggy:
+            def tracked_plan(self, fp):
+                return {"SECRET-VALUE": 1}["missing-SECRET-KEY"]
+
+            def account_fp(self, pid):
+                raise TypeError("SECRET-VALUE 123456")
+
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            self.assertIsNone(tr.refresh_links(Buggy(), self.fp, WEEK1, activities(), None))
+            self.assertIsNone(tr.today_plan(Buggy(), self.fp, WEEK1))
+            self.assertEqual(tr.day_sessions(Buggy(), self.fp, WEEK1), [])
+            self.assertEqual(tr.ours_by_garmin_id(Buggy(), self.fp, [1]), {})
+            self.assertIsNone(tr.recent_pain(Buggy(), self.fp, WEEK1))
+            self.assertIsNone(tr.week_counts(Buggy(), self.fp, WEEK1))
+            self.assertIsNone(tr.account_fp(Buggy(), "123456"))
+        self.assertEqual([r.levelname for r in logs.records], ["ERROR"] * 7)
+        for record in logs.records[:6]:
+            self.assertRegex(record.getMessage(), r"^plans: .* \(KeyError at test_plan_tracking\.py:\d+ tracked_plan\)"
+                                                  r": not a database failure, likely a bug$")
+        self.assertRegex(logs.records[6].getMessage(), r"\(TypeError at test_plan_tracking\.py:\d+ account_fp\)")
+        self.assertFalse(any("SECRET" in line or "123456" in line for line in logs.output), logs.output)
+
+        class BadId:   # the store's own check of a profile id: expected, a warning
+            def account_fp(self, pid):
+                raise ValueError("plans: a profile id is ...")
+
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            self.assertIsNone(tr.account_fp(BadId(), "x"))
+        self.assertEqual([(r.levelname, r.getMessage()) for r in logs.records],
+                         [("WARNING", "plans: no account for tracking (ValueError)")])
+
     def test_configured_store(self):
         self.addCleanup(tr.configure, None)
         self.assertIsNone(tr.configured_store())

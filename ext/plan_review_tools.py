@@ -336,7 +336,7 @@ class ReviewService:
     def _store_or_none(self) -> Any:
         try:
             return self._store()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - the factory is the caller's; _store_error() then gives the text
             return None
 
     def _store_error(self) -> str:
@@ -445,8 +445,8 @@ class ReviewService:
         try:
             out: Dict[str, Any] = await asyncio.to_thread(self.apply_hook, self._store(), plan, answer, snap,
                                                           applied, proposed, today, profile)
-        except Exception as exc:  # noqa: BLE001 - the review answers without a token
-            log.warning("plans: no apply token (%s)", type(exc).__name__)
+        except Exception as exc:  # noqa: BLE001 - the review answers without a token; a bug is an error line
+            sc.log_soft_failure(log, "plans: no apply token", exc, (ps.StoreError,))
             out = {"token": None, "why": "the plan database did not answer"}
         if refused:
             out["refused"] = refused

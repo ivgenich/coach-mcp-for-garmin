@@ -83,6 +83,13 @@ PAIN_CAP = 4
 
 _LOCK = threading.Lock()
 _STATE: Dict[str, Any] = {}
+# The failure a best-effort reader expects: the plan database did not answer. Anything else it catches is
+# logged as an ERROR with the place it was raised (status_common.log_soft_failure).
+_EXPECTED = (ps.StoreError,)
+
+
+def _soft(text: str, exc: BaseException, expected: Tuple[type, ...] = _EXPECTED) -> None:
+    sc.log_soft_failure(LOG, text, exc, expected)
 
 
 # --- configuration (plan_tools.register) ----------------------------------------------------------------------
@@ -105,8 +112,8 @@ def configured_store() -> Any:
         return None
     try:
         return factory()
-    except Exception as exc:  # noqa: BLE001 - tracking is best effort
-        LOG.warning("plans: the plan store is not available for tracking (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - tracking is best effort: the factory is the caller's
+        _soft("plans: the plan store is not available for tracking", exc)
         return None
 
 
@@ -116,8 +123,8 @@ def account_fp(store: Any, profile_id: Any) -> Optional[str]:
         return None
     try:
         return str(store.account_fp(profile_id))
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: no account for tracking (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - the report goes on without the plan; a bug is logged as an error
+        _soft("plans: no account for tracking", exc, (ps.StoreError, ValueError))
         return None
 
 
@@ -511,8 +518,8 @@ def refresh_links(store: Any, account_fp: Optional[str], day: dt.date, activitie
             row = dict(state.rows.get(link["workout_key"]) or {"state": ps.LOCAL_STATE, "garmin_workout_id": None})
             row.update(link)
             state.rows[link["workout_key"]] = row
-    except Exception as exc:  # noqa: BLE001 - never fails the report
-        LOG.warning("plans: the plan links were not refreshed (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan links were not refreshed", exc)
     return state
 
 
@@ -593,8 +600,8 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
         if len(todays) > 1:   # v4: only on a day with more than one session, so run plans keep their answers
             out["plans"] = [_session_view(s, rows) for s in todays]
         return out
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: today's plan session could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: today's plan session could not be read", exc)
         return None
 
 
@@ -613,8 +620,8 @@ def day_sessions(store: Any, account_fp: Optional[str], day: dt.date, *, state: 
                  "link_status": (got.rows.get(s["key"]) or {}).get("link_status"),
                  "garmin_workout_id": _int_id((got.rows.get(s["key"]) or {}).get("garmin_workout_id"))}
                 for s in got.sessions if s["date"] == day and s["role"] not in UNTRACKED_ROLES]
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: the day's plan sessions could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the day's plan sessions could not be read", exc)
         return []
 
 
@@ -630,8 +637,8 @@ def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterab
         return {int(r["garmin_workout_id"]): {"workout_key": r["workout_key"], "role": r["role"]}
                 for r in got.rows.values()
                 if r.get("garmin_workout_id") in wanted and "~" not in str(r.get("workout_key"))}
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: the plan's Garmin workouts could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan's Garmin workouts could not be read", exc)
         return {}
 
 
@@ -679,8 +686,8 @@ def recent_pain(store: Any, account_fp: Optional[str], day: dt.date, *, state: A
         return {"workout_key": s["key"], "date": s["date"].isoformat(), "role": s["role"],
                 "sport": s.get("sport", SPORT), "pain": int(pain) if pain >= 0 else None,
                 "pain_location": row.get("pain_location"), "sharp": sharp, "hard_left": hard_left}
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: the plan's feedback could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan's feedback could not be read", exc)
         return None
 
 
@@ -720,8 +727,8 @@ def week_counts(store: Any, account_fp: Optional[str], week_start: dt.date, *, s
                                                if s.get("sport", SPORT) == sport])
                                for sport in sports if any(s.get("sport", SPORT) == sport for s in week)}
         return out
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: the plan's week could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan's week could not be read", exc)
         return None
 
 
