@@ -13,6 +13,7 @@ import plan_multi as pm
 import test_plan_engine as te
 import test_plan_multi as tm
 import test_plan_shape as shape
+import test_plan_swim as tsw
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -381,6 +382,30 @@ class LongRunOnACalendarSessionsDay(unittest.TestCase):
         longs = [D.fromisoformat(s["date"]) for w in weeks_of(plan) for s in w["sessions"] if s["role"] == "long"]
         self.assertGreater(len(longs), 8)
         self.assertFalse([d for d in longs if d in ride_days])
+
+
+class SwimAcwrMarginal(unittest.TestCase):
+    """Review R2: a swim plan never said acwr_marginal, the documented warning a run or bike plan gives when the
+    check that decides whether the load cap is enforced is within 0.02 of the 0.15 tolerance."""
+
+    def _plan(self, gap):
+        return build(tsw.GOLDEN["G11"]["inputs"], tsw.swim_snapshot(tsw.TODAY, tsw.G11_WEEKS, gap=gap))
+
+    def test_a_gap_near_the_tolerance_says_so_either_side(self):
+        for gap, enforced in ((0.14, True), (0.16, False)):
+            with self.subTest(gap=gap):
+                plan = self._plan(gap)
+                self.assertEqual(plan["acwr"]["enforced"], enforced)
+                said = warnings_of(plan, "acwr_marginal")
+                self.assertEqual(len(said), 1, [x["id"] for x in plan["warnings"]])
+                self.assertIn(f"the cap is {'enforced' if enforced else 'not enforced'} by a small margin",
+                              said[0]["detail"])
+                self.assertIn("against the 0.15 tolerance", said[0]["detail"])
+
+    def test_a_gap_far_from_it_says_nothing(self):
+        for gap in (0.03, 0.3):
+            self.assertEqual(warnings_of(self._plan(gap), "acwr_marginal"), [], gap)
+        self.assertEqual(warnings_of(tsw.build("G11"), "acwr_marginal"), [])
 
 
 if __name__ == "__main__":

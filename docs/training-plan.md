@@ -221,6 +221,9 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   day apart from the hard and long sessions around it". Before, a runner with long calendar rides on Saturdays
   had the long run moved from Sunday onto the ride's Saturday with "the long run moved one day to keep hard
   days apart". G1-G8 are unchanged (G5's calendar week holds no long run).
+- **`acwr_marginal` in a swim plan (review R2).** A swim plan says `acwr_marginal`, as a run or bike plan does,
+  when the gap that decides whether the load cap is enforced is within 0.02 of the 0.15 tolerance. It never did.
+  Report only (G11's gap is 0.03, so it says nothing). A plan of several sports does not say it yet.
 
 ## Plan rules v4
 

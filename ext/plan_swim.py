@@ -1434,10 +1434,17 @@ def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
                                                    (d for d, _r in days), int(a["acute_days"]))})
     else:
         ctx.warnings.append({"id": "acwr_not_enforced", "dates": [], "detail": str(model.reason)})
-        if over:
-            ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
-                                 "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} "
-                                           f"days (up to {round(top[0], 2) if top else None}); not enforced"})
+    # review R2 (1.2.2): acwr_marginal, as a run or bike plan says it (a swim plan never did)
+    gap = model.deciding_gap
+    if gap is not None and abs(gap - float(a["track_tolerance"])) <= float(a["marginal_band"]) + 1e-9:
+        ctx.warnings.append({"id": "acwr_marginal", "dates": [],
+                             "detail": f"the cap is {'enforced' if model.enforced else 'not enforced'} by a small "
+                                       f"margin: the deciding check's gap between the model's and Garmin's ratio is "
+                                       f"{round(gap, 3)} against the {a['track_tolerance']} tolerance"})
+    if not model.enforced and over:
+        ctx.warnings.append({"id": "acwr_high", "dates": [d.isoformat() for d in over],
+                             "detail": f"the planned acute:chronic ratio passes {a['max']} on {len(over)} "
+                                       f"days (up to {round(top[0], 2) if top else None}); not enforced"})
     b_loads = []
     rate = model.lpm.get("all")
     for bw in ctx.windows:

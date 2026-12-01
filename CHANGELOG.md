@@ -62,6 +62,7 @@ are as in v2; only the pain cap is new.
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
 - A plan of runs: a long run that moves onto the day of a hard or long calendar session says so (it said "to
   keep hard days apart"), and a day without one is tried first.
+- A swim plan says `acwr_marginal`, as run and bike plans do.
 
 ## [1.2.0] - 2026-11-30
 
