@@ -251,9 +251,10 @@ def skeleton(inputs: pe.PlanInputs, today: dt.date, rules: Mapping[str, Any], fi
 @dataclasses.dataclass(frozen=True)
 class Split:
     """hours: each planned sport's target hours a week; basis: given | history | even | single (one sport);
-    recent: its recent hours a week (the mean of the last km0_weeks weeks); ceiling: the target in the sport's own unit (run and swim
-    metres, bike seconds) at the speed the split used (speed: m/s, None for the bike; speed_from: easy, the
-    middle of the plan's easy-run band | recent, the recorded mean | assumed, a fallback with nothing recorded)."""
+    recent: its recent hours a week (the mean of the last km0_weeks weeks); ceiling: the target in the sport's
+    own unit (run and swim metres, bike seconds) at the speed the split used (speed: m/s, None for the bike;
+    speed_from: easy, the middle of the plan's easy-run band | recent, the recorded mean | assumed, a fallback
+    with nothing recorded)."""
     hours: Dict[str, float]
     basis: str
     recent: Dict[str, float]
@@ -339,11 +340,11 @@ def _pace(sport: str, speed: Optional[float]) -> str:
     return ""
 
 
-def fitness_rules(rules: Mapping[str, Any], inputs: pe.PlanInputs, snap: pe.Snapshot) -> Dict[str, Any]:
+def fitness_rules(rules: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split) -> Dict[str, Any]:
     """The rules a fitness block is built under: the given rules with "fitness" (the block's own numbers:
-    base_weeks, each sport's ceiling in its unit and the note its capped warning says) and a run base phase of
-    strides only (no threshold run before the build weeks). Every other number is the race plans'."""
-    sp = split(inputs, snap, rules)
+    base_weeks, each sport's ceiling in its unit, from the split `sp`, and the note its capped warning says) and
+    a run base phase of strides only (no threshold run before the build weeks). Every other number is the race
+    plans'."""
     out = dict(rules)
     notes = {}
     for s in inputs.plan_sports:
@@ -393,12 +394,15 @@ def build(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = p
     import plan_multi as pm
 
     check_inputs(inputs)
-    fr = fitness_rules(rules, inputs, snap)
+    sp = split(inputs, snap, rules)
+    fr = fitness_rules(rules, inputs, sp)
     planned_from, new = start_snapshot(inputs, snap, rules)
     plan = pm.build_combined(inputs, planned_from, fr, born=born, history=history)
     plan["_check"]["multi"].snap = snap   # the recorded weeks (plan_assess' history), not the run start
     plan["warnings"] = new + list(plan["warnings"])
-    return finish(plan, inputs, snap, fr, rules, what_if_runs, born, history)
+    out = finish(plan, inputs, sp, fr)
+    out["what_if"] = what_if(inputs, snap, out, rules, born, history) if what_if_runs else []
+    return out
 
 
 def start_snapshot(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any]
@@ -421,10 +425,10 @@ def start_snapshot(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str,
     return dataclasses.replace(snap, week_m=weeks, week_runs=tuple([2] * len(weeks))), [said]
 
 
-def finish(plan: Dict[str, Any], inputs: pe.PlanInputs, snap: pe.Snapshot, fr: Mapping[str, Any],
-           rules: Mapping[str, Any], what_if_runs: bool, born: Optional[dt.date],
-           history: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
-    sp = split(inputs, snap, rules)
+def finish(plan: Dict[str, Any], inputs: pe.PlanInputs, sp: Split, fr: Mapping[str, Any]) -> Dict[str, Any]:
+    """The coordinator's plan as a fitness plan's answer: `fitness` in place of `race` and `b_races`, its own
+    warnings, assumption, feasibility and invariants, the load cap's answer without B race fields, and the
+    content_hash with the fitness rules' version."""
     plan.pop("race", None)
     plan.pop("b_races", None)
     mp = plan["_check"]["multi"]
@@ -458,7 +462,6 @@ def finish(plan: Dict[str, Any], inputs: pe.PlanInputs, snap: pe.Snapshot, fr: M
                          "held": [{"id": x["id"], "days": len(x["held"]),
                                    "detail": "above the limit with nothing left to cut: " + "; ".join(x["held"][:5])}
                                   for x in inv if x.get("held")]}
-    out["what_if"] = what_if(inputs, snap, out, rules, born, history) if what_if_runs else []
     return out
 
 

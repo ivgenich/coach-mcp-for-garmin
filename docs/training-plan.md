@@ -212,7 +212,8 @@ sports. It gives the coordinator:
 
 - *The weeks* (`plan_fitness.skeleton`): from week 1 to the block's last week, the first 4 base weeks and the
   rest build weeks, a deload after every 3 normal weeks (a race plan's cadence); no peak, taper or race week.
-  The grid depends only on its first week.
+  The grid depends only on its first week. Week 1 starts on the next Monday (today when today is a Monday); the
+  days left of this week are week 0, easy sessions only, as in a race plan, and do not count in `weeks`.
 - *The sizing.* With no race, every sport is sized as a supporting sport of a plan of several sports: the runs
   by the 10K's rules (long run at most 20 km and 1:45, threshold at most 12% and intervals 8% of the week), the
   rides as for a 60 km ride with long rides of at most 3 hours, the swims with a long swim of at most 1.1 x your
