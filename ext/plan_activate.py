@@ -41,7 +41,8 @@ TEXT_NOT_DRAFT = ("No data: only a draft can be started, and this plan is cancel
                   "to build a new one.")
 TEXT_OLD_VERSION = ("No data: the plan has a newer version than the one given. Show the user the current plan "
                     "(plan_get) and start it only after they approve that version.")
-TEXT_PAST_RACE = "No data: this plan's race date has passed, so it cannot be started. Call plan_preview for a new plan."
+TEXT_PAST_RACE = ("No data: this plan's race date (a fitness plan: its last day) has passed, so it cannot be started. "
+                  "Call plan_preview for a new plan.")
 TEXT_OTHER_ACTIVE = ("No data: another plan of this account is active (plan_get without plan_id shows it). Stop it "
                      "first with plan_activate(plan_id of that plan, action \"stop\"), after the user agrees, then "
                      "start this one.")

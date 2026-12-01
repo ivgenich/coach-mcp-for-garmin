@@ -128,7 +128,10 @@ def _version_race(version_row: Mapping[str, Any], default: Any) -> Any:
     """The race date a stored version was built for (its inputs), else `default`."""
     inputs = version_row.get("inputs") if isinstance(version_row, Mapping) else None
     try:
-        return dt.date.fromisoformat(str(inputs["race_date"])) if isinstance(inputs, Mapping) else default
+        if not isinstance(inputs, Mapping):
+            return default
+        # 1.2.2: a fitness plan's inputs have no race_date; the plan runs to its end_date
+        return dt.date.fromisoformat(str(inputs.get("race_date") or inputs["end_date"]))
     except (KeyError, ValueError):
         return default
 
