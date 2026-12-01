@@ -102,7 +102,9 @@ _INTAKE = (
     "sessions from their calendar), the days they can train, fixed rest days, the long-run, long-ride or long-swim "
     "day, and dates they "
     "cannot train. Never invent a value: leave an argument empty and the server uses its default or lists the "
-    "value as missing.")
+    "value as missing. With no race, when the athlete wants to get fitter or train more (goal fitness): ask "
+    "for the sports to plan (plan_sports), the hours a week they want to reach (target_hours, or their own split "
+    "as sport_hours) and the days they can train, and leave every race argument empty.")
 _CRITIC = (
     "Role: coach critic. After a preview, read the warnings, the feasibility and the invariants and say in plain "
     "words what is risky. You may propose edits only through the overrides argument: they can move a session "
@@ -140,7 +142,18 @@ _ARGS = (
     "in a row hold a hard or long session of any sport. Workouts already on the Garmin calendar (not the plan's "
     "own) stay as they are and count: each toward its sport's weekly volume (calendar_volume), a long one as the "
     "week's long session (calendar_long), a hard one as a quality session (calendar_quality), and all of them in "
-    "the load cap, which never cuts them.")
+    "the load cap, which never cuts them. A fitness plan (goal fitness, no race): plan_sports any of run,bike,swim "
+    "(required); target_hours 1 to 14, the hours a week to reach over those sports (at least 1 for each), or "
+    "sport_hours 'run:2,bike:3' for the athlete's own split (run at most 8, bike 12, swim 6); weeks 4 to 24, the "
+    "block's length (default 12); the day, long-day and limit arguments of each sport apply, quality_per_week, "
+    "bike_quality and swim_quality are 0 or 1 (default 1), and race_date, race_distance, distance_km, goal_time, "
+    "b_races, course_id and the triathlon arguments are refused. Each sport grows from its recent weeks toward its "
+    "share of the hours under the same rules as a race plan (growth cap, deloads, long-session caps, hard-day "
+    "spacing, load cap) and then holds there; there is no taper, peak or race week. The answer has 'fitness' "
+    "(the target, end_date, planned_hours per week and per sport its target, start, block_peak and reached_week) "
+    "in place of 'race'. A block that ends short of the target says so (target_beyond_block): to go on, preview "
+    "again with the same plan_id; it keeps its weeks and plans the next block from the weeks done. It is "
+    "training only: it sets no body or diet target, and you add none.")
 
 ASSESS_DESCRIPTION = (
     "Assess a race goal before planning: the last 8 weeks of running (km and runs per week), the 4-week "
