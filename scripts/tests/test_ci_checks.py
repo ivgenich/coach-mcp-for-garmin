@@ -707,10 +707,7 @@ class HistoryComposeRules(unittest.TestCase):
         config["services"]["scheduler"]["networks"] = {"default": None, "history": None}
         self.one(config, "tunnel", "scheduler: on default, which is not internal")
 
-    def test_build_roles_and_the_database_url(self):
-        config = resolved_history("tunnel")
-        config["services"]["worker"]["build"]["args"] = {}
-        self.one(config, "tunnel", "worker: not built with the build argument HISTORY=1")
+    def test_roles_and_the_database_url(self):
         config = resolved_history("tunnel")
         config["services"]["scheduler"]["environment"]["ROLE"] = "worker"
         self.one(config, "tunnel", "scheduler: ROLE is 'worker'")
@@ -742,6 +739,180 @@ class HistoryComposeRules(unittest.TestCase):
     def test_the_repository_pins_are_equal(self):
         self.assertEqual(self.cc.pgvector_pin_problems(self.cc.read(self.cc.COMPOSE_HISTORY),
                                                        self.cc.read(self.cc.WORKFLOW), self.cc.read(self.cc.CI_SMOKE)), [])
+
+
+IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
+
+
+class SourceRules(unittest.TestCase):
+    """source_problems: the published image at one exact version by default; a build only with a build file."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def image_mode(self, history):
+        services = resolved_history("tunnel")["services"] if history else resolved_services("tunnel")
+        for name in ("app", "worker", "scheduler") if history else ("app",):
+            services[name].pop("build", None)
+            services[name]["image"] = IMAGE + ("-history" if history else "") + ":1.2.2"
+        return services
+
+    def build_mode(self, history):
+        services = resolved_history("tunnel")["services"] if history else resolved_services("tunnel")
+        if not history:
+            services["app"]["build"] = {"context": "/x", "dockerfile": "Dockerfile"}
+        return services
+
+    def one(self, services, source, history, want):
+        problems = self.cc.source_problems(services, "tunnel mode", source, history)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(want, problems[0])
+
+    def test_the_good_shapes_pass(self):
+        for history in (False, True):
+            with self.subTest(history=history):
+                self.assertEqual(self.cc.source_problems(self.image_mode(history), "t", "image", history), [])
+                self.assertEqual(self.cc.source_problems(self.build_mode(history), "t", "build", history), [])
+
+    def test_the_image_is_the_published_one_at_an_exact_version(self):
+        for bad in (IMAGE + ":latest", IMAGE, IMAGE + ":1.2", IMAGE + ":1", "ghcr.io/someone/else:1.2.2",
+                    IMAGE + "-history:1.2.2", IMAGE + ":1.2.2-rc.1", "coach-mcp-for-garmin:1.2.2", None):
+            with self.subTest(image=bad):
+                services = self.image_mode(False)
+                services["app"]["image"] = bad
+                self.one(services, "image", False, "app: image " + repr(bad) + " is not " + IMAGE + ":X.Y.Z")
+        services = self.image_mode(True)
+        services["worker"]["image"] = IMAGE + ":1.2.2"  # the server image has no history packages
+        self.one(services, "image", True, "worker: image")
+
+    def test_image_mode_never_builds(self):
+        services = self.image_mode(False)
+        services["app"]["build"] = {"context": "/x"}
+        self.one(services, "image", False, "app: has a build; a failed pull would quietly build instead")
+
+    def test_build_mode_builds_and_names_no_image(self):
+        services = self.build_mode(False)
+        services["app"]["image"] = IMAGE + ":1.2.2"
+        self.one(services, "build", False, "app: still names the image")
+        services = self.build_mode(False)
+        del services["app"]["build"]
+        self.one(services, "build", False, "app: not built from the checkout")
+        services = self.build_mode(True)
+        services["scheduler"]["build"]["args"] = {}
+        self.one(services, "build", True, "scheduler: not built with the build argument HISTORY=1")
+        services = self.build_mode(False)
+        services["app"]["build"]["args"] = {"HISTORY": "1"}
+        self.one(services, "build", False, "app: built with HISTORY, without compose.history.yaml")
+
+    def test_the_compose_file_lines_are_setup_shs(self):
+        line = self.cc.compose_file_line
+        self.assertEqual(line("tunnel", False, "image"), "")
+        self.assertEqual(line("domain", True, "image"), "compose.yaml:compose.caddy.yaml:compose.history.yaml")
+        self.assertEqual(line("tunnel", False, "build"), "compose.yaml:compose.build.yaml")
+        self.assertEqual(line("domain", True, "build"),
+                         "compose.yaml:compose.caddy.yaml:compose.history.yaml:compose.history-build.yaml")
+        # scripts/setup.sh writes the same lines (compose_file_for), in the same order.
+        setup = self.cc.read(os.path.join(ROOT, "scripts", "setup.sh"))
+        for name in ('BUILD_FILE="compose.build.yaml"', 'HISTORY_BUILD_FILE="compose.history-build.yaml"'):
+            self.assertIn(name, setup)
+
+
+class ImagePins(unittest.TestCase):
+    """compose_image_pins: both compose files name the published images once, at one exact version."""
+
+    def setUp(self):
+        self.cc = load()
+        self.compose = "services:\n  app:\n    image: ${COACH_IMAGE:-" + IMAGE + ":1.2.2}\n"
+        self.history = "x-history-image: &history-image ${COACH_HISTORY_IMAGE:-" + IMAGE + "-history:1.2.2}\n"
+
+    def test_the_repository_files_pass(self):
+        version, problems = self.cc.repo_image_pins()
+        self.assertEqual(problems, [])
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+
+    def test_one_exact_version_in_both(self):
+        self.assertEqual(self.cc.compose_image_pins(self.compose, self.history), ("1.2.2", []))
+        version, problems = self.cc.compose_image_pins(self.compose, self.history.replace("1.2.2", "1.2.3"))
+        self.assertEqual(version, "")
+        self.assertIn("compose.yaml pins the image at 1.2.2 but compose.history.yaml at 1.2.3", problems[0])
+
+    def test_latest_a_floating_tag_a_bare_name_or_no_variable_fail(self):
+        for bad in (":latest}", ":1.2}", "}", ":1.2.2-rc.1}", ":1.2.2@sha256:" + "a" * 64 + "}"):
+            with self.subTest(tag=bad):
+                version, problems = self.cc.compose_image_pins(self.compose.replace(":1.2.2}", bad), self.history)
+                self.assertEqual(version, "")
+                self.assertIn("compose.yaml must name the published image once", problems[0])
+        fixed = "services:\n  app:\n    image: " + IMAGE + ":1.2.2\n"  # COACH_IMAGE could not pin a digest
+        self.assertTrue(self.cc.compose_image_pins(fixed, self.history)[1])
+        twice = self.compose + "  other:\n    image: ghcr.io/someone/else:1\n"
+        self.assertTrue(self.cc.compose_image_pins(twice, self.history)[1])
+        # A comment may name the registry; only the file's own lines count.
+        self.assertEqual(self.cc.compose_image_pins("# ghcr.io/x/y:latest\n" + self.compose, self.history),
+                         ("1.2.2", []))
+
+
+class ImageTags(unittest.TestCase):
+    """image_tags and release_problems: what a release tag publishes, and when it must not."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_latest_only_for_the_newest_release(self):
+        tags = self.cc.image_tags
+        self.assertEqual(tags("1.2.2", []), ["1.2.2", "1.2", "latest"])
+        self.assertEqual(tags("1.2.2", ["v1.2.2", "v1.2.1", "v1.1.9", "v0.9.0"]), ["1.2.2", "1.2", "latest"])
+        # A patch for an older line: its X.Y moves, latest stays on the newer release.
+        self.assertEqual(tags("1.1.10", ["v1.1.9", "v1.2.2"]), ["1.1.10", "1.1"])
+        # An out-of-order patch below the line's newest: only its own tag.
+        self.assertEqual(tags("1.2.1", ["v1.2.2"]), ["1.2.1"])
+        # Numbers, not text: 1.10.0 is newer than 1.9.0.
+        self.assertEqual(tags("1.10.0", ["v1.9.0"]), ["1.10.0", "1.10", "latest"])
+        self.assertEqual(tags("1.9.1", ["v1.10.0"]), ["1.9.1", "1.9"])
+
+    def test_pre_release_and_foreign_tags_do_not_count(self):
+        self.assertEqual(self.cc.image_tags("1.2.2", ["v1.3.0-rc.1", "v2.0.0-beta", "release-9", "v9", "1.2.9"]),
+                         ["1.2.2", "1.2", "latest"])
+
+    def problems(self, tag, version="1.2.2", pinned="1.2.2", pins=(), changelog="## [1.2.2] - 2026-12-20\n"):
+        return self.cc.release_problems(tag, version, pinned, list(pins), changelog)
+
+    def test_a_release_tag_that_fits_passes(self):
+        self.assertEqual(self.problems("v1.2.2"), [])
+
+    def test_only_a_plain_version_tag_publishes(self):
+        for tag in ("v1.2.2-rc.1", "v1.2", "1.2.2", "v1.2.2.1", "vlatest", "v1.2.2\n", ""):
+            with self.subTest(tag=tag):
+                problems = self.problems(tag)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("is not vX.Y.Z", problems[0])
+
+    def test_the_tag_must_be_the_version_everywhere(self):
+        self.assertIn("the tag v1.2.3 is not v1.2.2", self.problems("v1.2.3")[0])
+        self.assertIn("the compose files pin the images at 1.2.1, not 1.2.2", self.problems("v1.2.2", pinned="1.2.1")[0])
+        self.assertEqual(self.problems("v1.2.2", pinned="", pins=["compose.yaml must name ..."]),
+                         ["compose.yaml must name ..."])
+        for changelog in ("", "## [1.2.2] - Unreleased\n", "## [Unreleased]\n## [1.2.1] - 2026-12-01\n"):
+            with self.subTest(changelog=changelog):
+                self.assertIn('CHANGELOG.md has no heading "## [1.2.2] - YYYY-MM-DD"',
+                              self.problems("v1.2.2", changelog=changelog)[0])
+
+    def test_the_command_refuses_a_tag_that_is_not_this_version(self):
+        # The repository as it is: any tag but v<ext/version.py> fails before a single image tag is printed.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "output")
+            r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
+                                "image-tags", "--tag", "v0.0.1", "--output", out], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn("image-tags: FAIL", r.stdout)
+            self.assertFalse(os.path.exists(out))
+            # The dry run: the version only, no tag check, never "latest".
+            r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
+                                "image-tags", "--output", out], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            with open(out, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            self.assertRegex(lines[0], r"^version=\d+\.\d+\.\d+$")
+            self.assertEqual(lines[1], "tags=" + lines[0].split("=")[1])
 
 
 if __name__ == "__main__":

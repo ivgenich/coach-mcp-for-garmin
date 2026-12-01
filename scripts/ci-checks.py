@@ -51,13 +51,27 @@
     python -B scripts/ci-checks.py version [--print]
         ext/version.py holds one VERSION = "X.Y.Z"; on a tag push
         (GITHUB_REF_TYPE=tag) the tag must be vX.Y.Z. With --print: print
-        X.Y.Z alone (for scripts/ci-smoke.sh).
+        X.Y.Z alone (for scripts/ci-smoke.sh). compose.yaml and
+        compose.history.yaml name the published images by one exact version,
+        never "latest"; on a tag push that version must be X.Y.Z too.
+    python -B scripts/ci-checks.py image-tags --tag vX.Y.Z [--output FILE]
+        For .github/workflows/release-image.yml, before anything is built:
+        the tag is vX.Y.Z with no suffix (a pre-release tag publishes
+        nothing) and equals ext/version.py, the compose files name that
+        version, and CHANGELOG.md has its dated heading. Then the image tags
+        the release gets, from the repository's own vX.Y.Z tags (git tag):
+        X.Y.Z always; X.Y when no newer X.Y.* release exists; "latest" only
+        when no newer release exists at all. Prints version=X.Y.Z and
+        tags=<comma-separated>, and appends both lines to FILE
+        ($GITHUB_OUTPUT). Without --tag (a manual dry run) the version is
+        ext/version.py's and nothing else is checked.
     python -B scripts/ci-checks.py compose
         compose.yaml resolves with `docker compose config` (the CLI only, no
         daemon) and stub settings, and the resolved services keep its rules:
         no published port, PORT and EDGE_CLIENT_IP_HEADER fixed whatever .env
         says, tunnel.env only for the tunnel, .env only for the app, a volume
-        at /data. Then again with the .env lines scripts/setup.sh writes for a
+        at /data, the app from the published image at one exact version
+        (no build, no "latest"). Then again with the .env lines scripts/setup.sh writes for a
         domain on the server (COMPOSE_FILE=compose.yaml:compose.caddy.yaml,
         DOMAIN, ACME_EMAIL) and no tunnel.env: app, edge and edge-config
         only, the tunnel off; only the edge publishes ports, exactly 80 and
@@ -73,11 +87,15 @@
         Then both modes again with compose.history.yaml in COMPOSE_FILE
         (history search): db, worker and scheduler publish no port, restart
         unless stopped, have no-new-privileges and rotated logs; app, worker
-        and scheduler are built with HISTORY=1; db runs a digest-pinned
+        and scheduler run the published history image; db runs a digest-pinned
         pgvector image with a named volume, only on internal networks that
         neither the tunnel nor the edge joins; worker and scheduler get none
         of the app's own settings (owner secret, bearer token, plan
         switches), the scheduler no Garmin setting and no way out.
+        Then all four again built from source (compose.build.yaml, or
+        compose.history-build.yaml after compose.history.yaml): the same
+        rules, no image name left, and with history the build argument
+        HISTORY=1 on app, worker and scheduler.
         Without compose.yaml there is nothing to check.
     python -B scripts/ci-checks.py audit
         pip-audit (installed in this Python) on constraints.txt, the hashed
@@ -130,6 +148,14 @@ COMPOSE_HISTORY_ENV = {"HISTORY_SEARCH": "on", "PLAN_TOOLS": "on", "POSTGRES_PAS
                        "HISTORY_TOKEN_KEY": "ci-stub-token-key", "REPORT_TZ": "UTC",
                        "OWNER_SECRET": "ci-stub-owner-secret", "MCP_BEARER_TOKEN": "ci-stub-bearer"}
 HISTORY_SERVICES = ("db", "worker", "scheduler")
+# The images .github/workflows/release-image.yml publishes on a release tag, and the two files that build
+# them from the checkout instead (COMPOSE_FILE in .env; SETUP_SOURCE=build scripts/setup.sh writes it).
+IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
+HISTORY_IMAGE = IMAGE + "-history"
+COMPOSE_BUILD = os.path.join(ROOT, "compose.build.yaml")
+COMPOSE_HISTORY_BUILD = os.path.join(ROOT, "compose.history-build.yaml")
+CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
+STABLE_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 # Settings of .env that only the app may get.
 APP_ONLY_ENV = ("OWNER_SECRET", "MCP_BEARER_TOKEN", "PUBLIC_URL", "TUNNEL_TOKEN", "PLAN_TOOLS", "PLAN_WRITES",
                 "PLAN_TRACKING", "COMPOSE_FILE", "DOMAIN")
@@ -728,26 +754,124 @@ def cmd_licenses(args) -> int:
     return finish("licenses", problems)
 
 
-def cmd_version(args) -> int:
-    """ext/version.py holds one VERSION literal X.Y.Z; on a tag push the tag is vX.Y.Z."""
+def read_version() -> tuple[str, str]:
+    """(X.Y.Z, "") from ext/version.py's one VERSION literal, or ("", the problem)."""
     try:
         tree = ast.parse(read(VERSION_FILE))
         values = [ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
                   and [getattr(t, "id", None) for t in node.targets] == ["VERSION"]]
     except (OSError, SyntaxError, ValueError) as e:
-        return finish("version", [f"cannot read VERSION from ext/version.py: {e}"])
+        return "", f"cannot read VERSION from ext/version.py: {e}"
     if len(values) != 1 or not isinstance(values[0], str) or not re.fullmatch(r"\d+\.\d+\.\d+", values[0]):
-        return finish("version", ["ext/version.py must hold exactly one VERSION = \"X.Y.Z\""])
-    version = values[0]
+        return "", "ext/version.py must hold exactly one VERSION = \"X.Y.Z\""
+    return values[0], ""
+
+
+def compose_image_pins(compose: str, compose_history: str) -> tuple[str, list[str]]:
+    """(the version both files pin, problems). compose.yaml's app runs ${COACH_IMAGE:-IMAGE:X.Y.Z} and
+    compose.history.yaml's app, worker and scheduler ${COACH_HISTORY_IMAGE:-HISTORY_IMAGE:X.Y.Z}: one exact
+    version in both, never "latest" or a bare name, and no other reference to the registry."""
+    problems, versions = [], []
+    for rel, text, var, image in (("compose.yaml", compose, "COACH_IMAGE", IMAGE),
+                                  ("compose.history.yaml", compose_history, "COACH_HISTORY_IMAGE", HISTORY_IMAGE)):
+        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        refs = re.findall(r"ghcr\.io/[^\s\"'}]+", code)
+        pinned = re.findall(r"\$\{" + var + r":-" + re.escape(image) + r":(\d+\.\d+\.\d+)\}", code)
+        if len(pinned) != 1 or len(refs) != 1:
+            problems.append(f"{rel} must name the published image once, as ${{{var}:-{image}:X.Y.Z}} (an exact "
+                            f"version, never latest); it has {', '.join(refs) or 'no ghcr.io image'}")
+        else:
+            versions.append(pinned[0])
+    if len(versions) == 2 and versions[0] != versions[1]:
+        problems.append(f"compose.yaml pins the image at {versions[0]} but compose.history.yaml at {versions[1]}; "
+                        "change them together")
+    return (versions[0] if versions and not problems else ""), problems
+
+
+def repo_image_pins() -> tuple[str, list[str]]:
+    try:
+        return compose_image_pins(read(COMPOSE), read(COMPOSE_HISTORY))
+    except OSError as e:
+        return "", [f"cannot read the compose files: {e}"]
+
+
+def cmd_version(args) -> int:
+    """ext/version.py holds one VERSION literal X.Y.Z; on a tag push the tag is vX.Y.Z, and so is the version of
+    the published images the compose files name."""
+    version, problem = read_version()
+    if problem:
+        return finish("version", [problem])
     if args.print:
         print(version)
         return 0
     say(f"version: ext/version.py says {version}")
+    pinned, problems = repo_image_pins()
+    if pinned:
+        say(f"version: compose.yaml and compose.history.yaml run the published images at {pinned}")
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
         tag = os.environ.get("GITHUB_REF_NAME", "")
         if tag != f"v{version}":
             return finish("version", [f"the tag {tag} is not v{version}; move the tag or fix ext/version.py"])
-    return finish("version", [])
+        if pinned and pinned != version:
+            problems.append(f"the compose files pin the images at {pinned}, not {version}; a release names its "
+                            "own images")
+    return finish("version", problems)
+
+
+def image_tags(version: str, existing: list[str]) -> list[str]:
+    """The image tags release VERSION gets, given the repository's tags: X.Y.Z; X.Y unless a newer X.Y.* release
+    exists; latest unless a newer release exists at all. Only vX.Y.Z tags count: a pre-release is no release."""
+    mine = tuple(int(x) for x in version.split("."))
+    released = {tuple(int(x) for x in m.groups()) for m in map(STABLE_TAG.fullmatch, existing) if m} | {mine}
+    tags = [version]
+    if mine == max(r for r in released if r[:2] == mine[:2]):
+        tags.append(f"{mine[0]}.{mine[1]}")
+    if mine == max(released):
+        tags.append("latest")
+    return tags
+
+
+def release_problems(tag: str, version: str, pinned: str, pin_problems: list[str], changelog: str) -> list[str]:
+    """Why the tag TAG must not publish images: it is not vX.Y.Z, it is not ext/version.py's version, the
+    compose files name another version, or CHANGELOG.md has no dated heading for it."""
+    if not STABLE_TAG.fullmatch(tag):
+        return [f"the tag {tag!r} is not vX.Y.Z; only a release tag publishes images (a pre-release tag such as "
+                "v1.2.3-rc.1 publishes nothing)"]
+    problems = list(pin_problems)
+    if tag != f"v{version}":
+        problems.append(f"the tag {tag} is not v{version}; move the tag or fix ext/version.py")
+    if pinned and pinned != version:
+        problems.append(f"the compose files pin the images at {pinned}, not {version}")
+    if not re.search(r"(?m)^## \[" + re.escape(version) + r"\] - \d{4}-\d\d-\d\d$", changelog):
+        problems.append(f"CHANGELOG.md has no heading \"## [{version}] - YYYY-MM-DD\"")
+    return problems
+
+
+def cmd_image_tags(args) -> int:
+    version, problem = read_version()
+    if problem:
+        return finish("image-tags", [problem])
+    tags = [version]
+    if args.tag is not None:
+        pinned, pin_problems = repo_image_pins()
+        try:
+            changelog = read(CHANGELOG)
+        except OSError:
+            changelog = ""
+        problems = release_problems(args.tag, version, pinned, pin_problems, changelog)
+        if problems:
+            return finish("image-tags", problems)
+        r = subprocess.run(["git", "tag", "--list", "v*"], cwd=ROOT, capture_output=True, text=True, check=False)
+        if r.returncode != 0:
+            return finish("image-tags", ["git tag --list failed: " + " ".join(r.stderr.split())[:200]])
+        tags = image_tags(version, r.stdout.split())
+    lines = f"version={version}\ntags={','.join(tags)}\n"
+    if args.output:
+        with open(args.output, "a", encoding="utf-8") as f:
+            f.write(lines)
+    for line in lines.splitlines():
+        say(f"image-tags: {line}")
+    return finish("image-tags", [])
 
 
 def caddy_images(dockerfile: str, compose_caddy: str) -> tuple[list[str], list[str]]:
@@ -776,7 +900,7 @@ def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_en
     """`docker compose config` in a temporary project folder holding copies of FILES ({name: path}) and a
     stub .env, as a user runs it: no -f, so COMPOSE_FILE in .env picks the files. No daemon is used.
     Returns the services, or with WHOLE the whole resolved file (services, networks, volumes)."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "COACH_"))}
     env["DOCKER_HOST"] = "unix:///nonexistent/docker.sock"  # proves that no daemon is used
     with tempfile.TemporaryDirectory(prefix="ci-compose-") as tmp:
         for name, path in files.items():
@@ -926,8 +1050,8 @@ def _rotated(svc: dict) -> bool:
 
 def history_problems(config: dict, mode: str) -> list[str]:
     """The rules of compose.history.yaml on top of a mode (tunnel or domain): db, worker and scheduler publish
-    nothing and restart unless stopped, with no-new-privileges and rotated logs; app, worker and scheduler are
-    built with HISTORY=1; db runs a digest-pinned pgvector image on internal networks only, which neither the
+    nothing and restart unless stopped, with no-new-privileges and rotated logs (source_problems has where app,
+    worker and scheduler come from); db runs a digest-pinned pgvector image on internal networks only, which neither the
     tunnel nor the edge joins, with a named volume of its own; worker and scheduler get none of the app's own
     settings (the owner secret, the bearer token, the plan switches), the scheduler no Garmin setting and no
     way out; the app keeps the bare Postgres password from Caddy."""
@@ -957,10 +1081,6 @@ def history_problems(config: dict, mode: str) -> list[str]:
             leaked = sorted(set(svc.get("environment") or {}) & set(APP_ONLY_ENV))
             if leaked:
                 problems.append(f"{label}: {name}: gets {', '.join(leaked)}; only the app may (never env_file: .env)")
-    for name in ("app", "worker", "scheduler"):
-        args = (services.get(name, {}).get("build") or {}).get("args") or {}
-        if str(args.get("HISTORY")) != "1":
-            problems.append(f"{label}: {name}: not built with the build argument HISTORY=1")
     for name, role in (("worker", "worker"), ("scheduler", "enqueue")):
         env = services[name].get("environment") or {}
         if env.get("ROLE") != role or env.get("HISTORY_SEARCH") != "on":
@@ -1021,58 +1141,102 @@ def pgvector_pin_problems(compose_history: str, workflow: str, smoke: str) -> li
     return problems
 
 
+def source_problems(services: dict, label: str, source: str, history: bool) -> list[str]:
+    """Where the project's own containers come from. source "image" (the default): the image the release
+    published, by one exact version, and nothing to build: without history the app runs IMAGE, with history
+    app, worker and scheduler run HISTORY_IMAGE. source "build" (compose.build.yaml, or
+    compose.history-build.yaml after compose.history.yaml): each is built from the checkout and names no
+    image, so nothing is pulled in its place; with history the build argument is HISTORY=1."""
+    image = HISTORY_IMAGE if history else IMAGE
+    problems = []
+    for name in ("app", "worker", "scheduler") if history else ("app",):
+        svc = services.get(name) or {}
+        build = svc.get("build") or {}
+        if source == "image":
+            if not re.fullmatch(re.escape(image) + r":\d+\.\d+\.\d+", svc.get("image") or ""):
+                problems.append(f"{label}: {name}: image {svc.get('image')!r} is not {image}:X.Y.Z (the published "
+                                "image at one exact version, never latest)")
+            if build:
+                problems.append(f"{label}: {name}: has a build; a failed pull would quietly build instead "
+                                "(building belongs in compose.build.yaml and compose.history-build.yaml)")
+            continue
+        if not build:
+            problems.append(f"{label}: {name}: not built from the checkout")
+        if svc.get("image"):
+            problems.append(f"{label}: {name}: still names the image {svc['image']!r}; the build file must "
+                            "reset it (image: !reset null)")
+        args = build.get("args") or {}
+        if history and str(args.get("HISTORY")) != "1":
+            problems.append(f"{label}: {name}: not built with the build argument HISTORY=1")
+        if not history and "HISTORY" in args:
+            problems.append(f"{label}: {name}: built with HISTORY, without compose.history.yaml")
+    return problems
+
+
+def compose_file_line(mode: str, history: bool, source: str) -> str:
+    """The COMPOSE_FILE line scripts/setup.sh writes for that choice ("" for the tunnel alone: no line)."""
+    names = ["compose.yaml"]
+    if mode == "domain":
+        names.append("compose.caddy.yaml")
+    if history:
+        names.append("compose.history.yaml")
+    if source == "build":
+        names.append("compose.history-build.yaml" if history else "compose.build.yaml")
+    return ":".join(names) if len(names) > 1 else ""
+
+
 def cmd_compose(args) -> int:
-    """compose.yaml resolves without a daemon, alone and with compose.caddy.yaml, and the resolved services
-    keep the rules of DEPLOY's design (compose_problems)."""
+    """compose.yaml resolves without a daemon, alone and with compose.caddy.yaml, compose.history.yaml and the
+    two build files, and the resolved services keep the rules of DEPLOY's design (compose_problems,
+    history_problems, source_problems)."""
     if not os.path.isfile(COMPOSE):
         say("compose: no compose.yaml, nothing to check")
         return finish("compose", [])
     docker = shutil.which("docker")
     if not docker:
         return finish("compose", ["the docker CLI is not installed (it needs no daemon for this check)"])
-    files = {"compose.yaml": COMPOSE}
-    if os.path.isfile(COMPOSE_CADDY):
-        files["compose.caddy.yaml"] = COMPOSE_CADDY
-    stub = "".join(f"{k}={v}\n" for k, v in COMPOSE_STUB_ENV.items())
-    # Tunnel mode: compose.caddy.yaml lies next to compose.yaml, but without COMPOSE_FILE nothing reads it.
-    services, error = compose_resolve(docker, files, stub, tunnel_env=True)
-    if services is None:
-        return finish("compose", [f"tunnel mode: {error}"])
-    problems = compose_problems(services, "tunnel")
-    say(f"compose: tunnel mode: services {', '.join(sorted(services))}; stub .env and tunnel.env, no daemon")
+    files = {os.path.basename(path): path for path in (COMPOSE, COMPOSE_CADDY, COMPOSE_HISTORY, COMPOSE_BUILD,
+                                                       COMPOSE_HISTORY_BUILD) if os.path.isfile(path)}
+    edge_image = None
     if "compose.caddy.yaml" in files:
         try:
             image, _ = caddy_images(read(DOCKERFILE), "")
         except OSError as e:
-            return finish("compose", problems + [str(e)])
-        # Domain mode: the lines scripts/setup.sh writes, and no tunnel.env at all.
-        domain = stub + "".join(f"{k}={v}\n" for k, v in COMPOSE_DOMAIN_ENV.items())
-        services, error = compose_resolve(docker, files, domain, tunnel_env=False)
-        if services is None:
-            return finish("compose", problems + [f"domain mode: {error}"])
-        problems += compose_problems(services, "domain", image[0] if len(image) == 1 else None)
-        say(f"compose: domain mode: services {', '.join(sorted(services))}; stub .env with COMPOSE_FILE, "
-            "no tunnel.env, no daemon")
-    if os.path.isfile(COMPOSE_HISTORY):
-        files["compose.history.yaml"] = COMPOSE_HISTORY
-        history = "".join(f"{k}={v}\n" for k, v in COMPOSE_HISTORY_ENV.items())
-        modes = [("tunnel", "compose.yaml:compose.history.yaml", "", True)]
-        if "compose.caddy.yaml" in files:
-            more = "".join(f"{k}={v}\n" for k, v in COMPOSE_DOMAIN_ENV.items() if k != "COMPOSE_FILE")
-            modes.append(("domain", "compose.yaml:compose.caddy.yaml:compose.history.yaml", more, False))
-        for mode, compose_file, more, tunnel_env in modes:
-            text = stub + history + more + f"COMPOSE_FILE={compose_file}\n"
-            config, error = compose_resolve(docker, files, text, tunnel_env=tunnel_env, whole=True)
-            if config is None:
-                problems.append(f"{mode} mode with history: {error}")
-                continue
-            services = config["services"]
-            base = {k: v for k, v in services.items() if k not in HISTORY_SERVICES}
-            problems += [p.replace(f"{mode} mode:", f"{mode} mode with history:", 1)
-                         for p in compose_problems(base, mode)]
-            problems += history_problems(config, mode)
-            say(f"compose: {mode} mode with history: services {', '.join(sorted(services))}; "
-                f"COMPOSE_FILE={compose_file}, no daemon")
+            return finish("compose", [str(e)])
+        edge_image = image[0] if len(image) == 1 else None
+    stub = "".join(f"{k}={v}\n" for k, v in COMPOSE_STUB_ENV.items())
+    problems = []
+    for source in ("image", "build"):
+        for history in (False, True):
+            for mode in ("tunnel", "domain"):
+                line = compose_file_line(mode, history, source)
+                if any(name not in files for name in (line or "compose.yaml").split(":")):
+                    continue
+                label = f"{mode} mode" + (" with history" if history else "") + \
+                    (", built from source" if source == "build" else "")
+                text = stub
+                if mode == "domain":
+                    # The lines scripts/setup.sh writes, and no tunnel.env at all.
+                    text += "".join(f"{k}={v}\n" for k, v in COMPOSE_DOMAIN_ENV.items() if k != "COMPOSE_FILE")
+                if history:
+                    text += "".join(f"{k}={v}\n" for k, v in COMPOSE_HISTORY_ENV.items())
+                if line:
+                    # Tunnel mode alone has no line: the other files lie next to compose.yaml, and nothing reads them.
+                    text += f"COMPOSE_FILE={line}\n"
+                config, error = compose_resolve(docker, files, text, tunnel_env=mode == "tunnel", whole=True)
+                if config is None:
+                    problems.append(f"{label}: {error}")
+                    continue
+                services = config["services"]
+                base = {k: v for k, v in services.items() if not history or k not in HISTORY_SERVICES}
+                found = compose_problems(base, mode, edge_image if mode == "domain" else None)
+                if history:
+                    found += history_problems(config, mode)
+                found += source_problems(services, f"{mode} mode", source, history)
+                problems += [p.replace(f"{mode} mode with history:", f"{label}:", 1).replace(f"{mode} mode:", f"{label}:", 1)
+                             for p in found]
+                say(f"compose: {label}: services {', '.join(sorted(services))}; "
+                    f"COMPOSE_FILE={line or '(none)'}, stub settings, no daemon")
     return finish("compose", problems)
 
 
@@ -1145,13 +1309,16 @@ def main() -> int:
     sub.add_parser("pin-drift")
     s = sub.add_parser("version")
     s.add_argument("--print", action="store_true", help="print X.Y.Z alone")
+    s = sub.add_parser("image-tags")
+    s.add_argument("--tag", help="the release tag, vX.Y.Z; without it: a dry run, the version only")
+    s.add_argument("--output", help="append version= and tags= to this file ($GITHUB_OUTPUT)")
     sub.add_parser("compose")
     sub.add_parser("audit")
     sub.add_parser("licenses")
     args = p.parse_args()
     return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "text-scan": cmd_text_scan,
             "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
-            "audit": cmd_audit, "licenses": cmd_licenses}[args.cmd](args)
+            "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses}[args.cmd](args)
 
 
 if __name__ == "__main__":

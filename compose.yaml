@@ -1,4 +1,6 @@
-# compose.yaml: run coach-mcp-for-garmin on your own computer or server.
+# compose.yaml: run coach-mcp-for-garmin on your own computer or server, from
+# the image each release publishes (docs/deploy-docker.md). To build the image
+# from this checkout instead, add compose.build.yaml (COMPOSE_FILE in .env).
 # The internet reaches it only through a Cloudflare Tunnel: no port is
 # published, so the cloudflared container below is the only way in.
 # Setup, the Garmin login, updates and removal: docs/deploy-docker.md.
@@ -11,7 +13,12 @@ name: coach-mcp-for-garmin
 
 services:
   app:
-    build: .
+    # The image this release published, by its exact version: never "latest",
+    # so the server changes only when this line or COACH_IMAGE does
+    # (docs/updates.md). COACH_IMAGE in .env names another one, for example
+    # the same version pinned by digest (docs/deploy-docker.md#verify-the-image). The release
+    # checks keep this tag equal to ext/version.py.
+    image: ${COACH_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2}
     restart: unless-stopped
     env_file: .env
     environment:

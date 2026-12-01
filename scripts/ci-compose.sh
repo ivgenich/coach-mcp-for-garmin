@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Docker path test: build and start the repository's real compose.yaml
-# (build: .) with a test .env of fake secrets, in a throwaway Compose project,
-# and check it the way Claude reaches it. CI runs it; it runs the same on any
-# machine with Docker.
+# Docker path test: build and start the repository's real compose.yaml, built
+# from this checkout (compose.build.yaml on top: build: .), with a test .env of
+# fake secrets, in a throwaway Compose project, and check it the way Claude
+# reaches it. CI runs it; it runs the same on any machine with Docker.
 #   scripts/ci-compose.sh
 # The Cloudflare tunnel cannot run here (it needs a real Cloudflare account).
 # scripts/tests/compose-edge.yaml puts an edge in its place: Caddy on
@@ -72,15 +72,18 @@ FAILED=()
 CHECKS=0
 STARTED=no
 
+# Every leg builds from this checkout (compose.build.yaml, compose.history-build.yaml): a pull request has no
+# published image, and the test must run the code under test. compose.yaml itself names the published image;
+# scripts/ci-checks.py compose and scripts/tests/test_ci_compose.py check that default without a daemon.
 dc() { docker compose -p "$CP" --project-directory "$ROOT" --env-file "$WORK/compose-vars.env" \
-	-f compose.yaml -f "$OVERRIDE" "$@"; }
+	-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }
 # dd: the same project with HTTPS choice 2's files (leg 4). They name every service
 # of the project: the test edge of legs 1-3 is the same service, edge.
 dd() { docker compose -p "$CP" --project-directory "$ROOT" --env-file "$WORK/compose-vars.env" \
-	-f compose.yaml -f compose.caddy.yaml -f "$DOMAIN_OVERRIDE" "$@"; }
+	-f compose.yaml -f compose.caddy.yaml -f "$DOMAIN_OVERRIDE" -f compose.build.yaml "$@"; }
 # dh: leg 5's own project, with compose.history.yaml and its own compose variables.
 dh() { docker compose -p "$CPH" --project-directory "$ROOT" --env-file "$WORK/history-vars.env" \
-	-f compose.yaml -f "$OVERRIDE" -f compose.history.yaml -f "$HISTORY_OVERRIDE" "$@"; }
+	-f compose.yaml -f "$OVERRIDE" -f compose.history.yaml -f "$HISTORY_OVERRIDE" -f compose.history-build.yaml "$@"; }
 STARTED_H=no
 cleanup() {
 	if [ "$STARTED" = yes ]; then
@@ -127,6 +130,8 @@ command -v openssl >/dev/null || die "openssl is not installed"
 [ -f compose.yaml ] || fatal "compose.yaml is missing"
 [ -f compose.caddy.yaml ] || fatal "compose.caddy.yaml is missing"
 [ -f compose.history.yaml ] || fatal "compose.history.yaml is missing"
+[ -f compose.build.yaml ] || fatal "compose.build.yaml is missing"
+[ -f compose.history-build.yaml ] || fatal "compose.history-build.yaml is missing"
 "$PY" -c 'import socket, sys
 sys.exit(0 if "127.0.0.1" in {a[4][0] for a in socket.getaddrinfo(sys.argv[1], 443, proto=socket.IPPROTO_TCP)} else 1)' \
 	"$DOMAIN_HOST" 2>/dev/null || die "this machine does not resolve $DOMAIN_HOST to 127.0.0.1 (leg 4 needs *.localhost names)"
@@ -235,7 +240,7 @@ signin() {
 # --- 1. build and start: full mode, no Garmin login -------------------------------
 STARTED=yes
 if dc build app >"$WORK/build.log" 2>&1; then
-	check build yes "docker compose build app (compose.yaml's build: .; the Dockerfile's self-checks passed)"
+	check build yes "docker compose build app (compose.build.yaml's build: .; the Dockerfile's self-checks passed)"
 else
 	check build no "docker compose build failed; the end of its log:"
 	tail -n 40 "$WORK/build.log"
@@ -505,9 +510,9 @@ dh config --quiet 2>"$WORK/config.txt" || {
 }
 STARTED_H=yes
 if dh build app worker scheduler >"$WORK/build-history.log" 2>&1; then
-	check history/build yes "docker compose build with compose.history.yaml (HISTORY=1; the history self-checks passed)"
+	check history/build yes "docker compose build with compose.history-build.yaml (HISTORY=1; the history self-checks passed)"
 else
-	check history/build no "docker compose build with compose.history.yaml failed; the end of its log:"
+	check history/build no "docker compose build with compose.history-build.yaml failed; the end of its log:"
 	tail -n 40 "$WORK/build-history.log"
 	exit 1
 fi

@@ -1,0 +1,15 @@
+# compose.build.yaml: build the server from this checkout instead of running
+# the published image (docs/deploy-docker.md, "Build from source"). Used only
+# on top of compose.yaml, when .env holds one of these lines
+# (SETUP_SOURCE=build scripts/setup.sh writes it):
+#   COMPOSE_FILE=compose.yaml:compose.build.yaml                     (Cloudflare Tunnel)
+#   COMPOSE_FILE=compose.yaml:compose.caddy.yaml:compose.build.yaml  (a domain on this server)
+# With history search use compose.history-build.yaml instead: it builds the
+# app too. Then build and start with: docker compose up -d --build
+# Needs Docker Compose 2.24 or newer (!reset).
+services:
+  app:
+    # No published image and no pull: Compose builds the Dockerfile and names
+    # the result <project>-app. COACH_IMAGE is not read in this mode.
+    image: !reset null
+    build: .
