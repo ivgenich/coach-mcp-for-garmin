@@ -352,6 +352,18 @@ def late_long_limit(bp: BikePlan, day: dt.date, weeks: Sequence[pe.Week]) -> Opt
     return ref * float(br["late_long_of_peak"]) if ref > 0 else None
 
 
+def step_counts(bp: BikePlan, s: pe.Session, weeks: Sequence[pe.Week]) -> bool:
+    """Rule 3: a normal week's long ride the next 20-minute step counts from, unless rule 7 limits it (5-13 days
+    before a B race, or the first after one), as the run's plan_engine.step_counts. Rules v5 (C5): before, the
+    long ride rule 7 held before a B race was the step's reference, so the long rides after the B race rebuilt
+    from it 20 minutes a week, under the long rides before it, with no warning (a 70.3 with an olympic B race:
+    175 min, the hold's 120, then 140, 160, 180; the long runs returned to their km at once)."""
+    if not bp.ctx.windows:
+        return True
+    return pb.b_long_limit_s(bp.ctx, s.date, weeks, pb.b_ref_s(weeks, s.date, bp.inputs.race_date, bp.longest),
+                             skip=s)[0] is None
+
+
 def growth_limit(bp: BikePlan, last_normal: float) -> float:
     if bp.new:
         return last_normal + float(pb.RULES["new_step_s"])
@@ -414,7 +426,8 @@ def assign_targets_for(bp: BikePlan, weeks: List[pe.Week], hard: Set[dt.date]) -
         if not w.history:   # rule 2: the calendar's share and a leftover under one easy ride are no shortfall
             got += sw(w).credit
         counted = w.kind == "normal" and bool(longs) and \
-            (bp.inputs.race_date - longs[0].date).days >= int(br["late_long_days"])
+            (bp.inputs.race_date - longs[0].date).days >= int(br["late_long_days"]) and \
+            step_counts(bp, longs[0], bp.ctx.all_weeks)
         if counted:
             bp.peak_long = max(bp.peak_long, placed_long)
         return got, n, placed_long if counted else 0.0
@@ -1186,7 +1199,8 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             if w.kind == "normal" and v.base > 0:
                 last_normal = v.base
                 peak = max(peak, last_normal)
-            if w.kind == "normal" and longs and (i.race_date - longs[0].date).days >= late_days:
+            if w.kind == "normal" and longs and (i.race_date - longs[0].date).days >= late_days \
+                    and step_counts(bp, longs[0], weeks):
                 last_long = lmax
                 peak_long = max(peak_long, lmax)
             continue
@@ -1223,7 +1237,7 @@ def bike_invariants(bp: BikePlan, weeks: Sequence[pe.Week]) -> List[Dict[str, An
             base = max(week_base(v.target, got[0] + credit, got[1]), min(v.target, base_floor(bp)))
             last_normal = min(allowed, base)
             peak = max(peak, last_normal)
-            if longs and (i.race_date - longs[0].date).days >= late_days:
+            if longs and (i.race_date - longs[0].date).days >= late_days and step_counts(bp, longs[0], weeks):
                 last_long = lmax
                 peak_long = max(peak_long, lmax)
         else:
@@ -4695,9 +4709,14 @@ def long_short_of_race(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[st
         have = peak_long("run")
         ceiling, _biggest = pe.plan_ceiling(ctx)
         if lim is not None and have < lim[0] - 1.0:
+            # C4 (1.2.2): the cap that holds a triathlon's long run is max(long_share, tri_long_share_max) x the
+            # week (pe.long_room), over the history floor too; the text named long_share "or your longest recent
+            # run", a run the plan's long runs never get near
+            share = (f"{max(ctx.inputs.long_share, ctx.long_share_max):g} of its week" if ctx.long_share_max
+                     is not None else f"{ctx.inputs.long_share:g} of its week or your longest recent run "
+                                      f"({pe.km(ctx.longest)} km)")
             say("run", f"{pe.km(have)} km" if have else "none", lim[1], (
-                f"a long run is at most {ctx.inputs.long_share:g} of its week or your longest recent run "
-                f"({pe.km(ctx.longest)} km), and the weekly km at most {pe.km(ceiling)} km"
+                f"a long run is at most {share}, and the weekly km at most {pe.km(ceiling)} km"
                 + (f" ({mp.layout.ceiling_notes['run']})" if "run" in mp.layout.ceiling_notes else "")))
     return out
 

@@ -137,6 +137,17 @@ below, the plan-engine items the 1.2.0 review left open. A plan stored under v4 
 previewed again. G1-G8 (plans of runs alone) change only in `rules_version` and `content_hash`; what changes in
 G9-G16 is said with each item.
 
+- **The cap `long_short_of_race` names for a triathlon's long run (C4).** The run's text named `long_share` "or
+  your longest recent run", a cap that does not hold a triathlon's long run: it is at most max(`long_share`,
+  0.55) x its week (`tri_long_share_max`), over the history floor too. It now says "a long run is at most 0.55
+  of its week, and the weekly km at most ..." (G15: text only).
+- **The long ride after a B race (C5).** A long ride rule 7 limits (5-13 days before a B race, or the first
+  after one) is no longer the reference of the next 20-minute step, as the run's rule 3 already had it
+  (`plan_multi.step_counts`, the run's `plan_engine.step_counts`). Before, the hold before the B race set the
+  step, so the long rides after the race rebuilt from it 20 minutes a week, under the long rides before it,
+  and no warning said why. G16: 175 min, the hold's 120 min, the first one after the race 125 min, then 180,
+  185 and 185 min (before: 140, 160 and 180); the easy rides of those weeks give the minutes.
+
 ## Plan rules v4
 
 Rules v4 (`RULES_VERSION = 4`, release 1.2.0) are [v3](#plan-rules-v3)

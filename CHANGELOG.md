@@ -37,6 +37,10 @@ are as in v2; only the pain cap is new.
 
 - Plan rules version 5 (old: 4): a plan stored by 1.2.0 or 1.2.1 says `rules_changed` until it is previewed
   again. What changed is listed below and in [Plan rules v5](docs/training-plan.md#plan-rules-v5).
+- A full triathlon's `long_short_of_race` names the cap that holds the long run (0.55 of its week), not
+  `long_share` "or your longest recent run".
+- The long rides after a B race step from the long ride before the race's hold, not from the held one (a
+  70.3 with an olympic B race rebuilt them 20 minutes a week with no warning).
 
 ## [1.2.0] - 2026-11-30
 
