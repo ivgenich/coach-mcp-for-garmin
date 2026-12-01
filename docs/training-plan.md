@@ -204,6 +204,16 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   quality slot too small for its session (an easy run there) put the long run on a day the week without the
   block leaves free (`test_plan_engine_edges.BlockedDateRelayout`, an expected failure until now). A blocked
   date that takes the long run or a quality session still moves it, as before. G1-G8 are unchanged.
+- **Calendar sessions near a race (V2-F6).** Two new warnings, in every kind of plan
+  (`plan_engine.calendar_race_warnings`), for long or hard sessions on the Garmin calendar that are not the
+  plan's own: `calendar_in_taper` for those in the A race's taper and race weeks ("on the calendar, the long run
+  on 2028-03-08 is in the taper before the race (from 4 days before it): the plan tapers its own sessions and
+  keeps the calendar's as they are, so shorten or move it yourself to reach the race rested"), and
+  `calendar_in_b_window` for those on a B race's mini-taper or recovery days, of a sport that race shapes ("...
+  is on the recovery days after the run B race on 2028-01-23: the plan keeps its own sessions easy on those
+  days (rule 7) and the calendar's as they are, so shorten or move it yourself"). Report only: no session
+  changes, and no golden has such a session. Before, an 18 km calendar run on the Wednesday of race week had no
+  word.
 
 ## Plan rules v4
 

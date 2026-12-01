@@ -1620,6 +1620,7 @@ def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
     held = bike_long_held(bp, all_weeks)
     if held is not None:
         ctx.warnings.append(held)
+    ctx.warnings.extend(pe.calendar_race_warnings(snap.fixed, all_weeks, inputs, ctx.windows, today))
     week_list = [week_json(bp, w) for w in all_weeks]
     pe.race_sessions_json(week_list, all_weeks, inputs, ctx.load, ctx.rules)
     echo = inputs.echo()
@@ -5229,7 +5230,8 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
                        + long_held_warnings(mp) + brick_held(mp, merged) + support_ramp(mp)
-                       + default_long_day_moved(mp, merged))
+                       + default_long_day_moved(mp, merged)
+                       + pe.calendar_race_warnings(snap.fixed, merged, inputs, mp.windows, snap.today))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)
     inv = [{k: v for k, v in x.items() if k != "problems"}

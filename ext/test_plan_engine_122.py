@@ -299,5 +299,53 @@ class EasyCapIsNamed(unittest.TestCase):
             self.assertLess(week["planned_km"], week["target_km"])
 
 
+class CalendarSessionsNearARace(unittest.TestCase):
+    """V2-F6: a long calendar session in the race week, or on a B race's recovery days, got no warning: the plan
+    tapers and holds its own sessions there and keeps the calendar's as they are."""
+
+    RACE = D(2028, 3, 12)
+
+    def test_a_long_calendar_run_in_race_week_is_said(self):
+        fixed = (pe.FixedSession(D(2028, 3, 8), "run", False, True, 110.0, km=18.0),)
+        cases = (pe.PlanInputs(race_date=self.RACE, race_distance="half"),
+                 pe.PlanInputs(race_date=self.RACE, sport="tri", race_distance="70.3", tri_preset="70.3",
+                               run_days=(1, 2, 3, 4, 5, 6), rest_days=(0,)),
+                 pe.PlanInputs(race_date=self.RACE, sport="bike", race_distance="custom", distance_m=120000.0),
+                 pe.PlanInputs(race_date=self.RACE, sport="swim", race_distance="custom", distance_m=3800.0,
+                               swim_days=(0, 2, 4)))
+        for inputs in cases:
+            snap = pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=fixed)
+            with self.subTest(sport=inputs.sport):
+                plan = build(inputs, snap)
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                said = warnings_of(plan, "calendar_in_taper")
+                self.assertEqual(len(said), 1, [x["id"] for x in plan["warnings"]])
+                self.assertEqual(said[0]["dates"], ["2028-03-08"])
+                self.assertTrue(said[0]["detail"].startswith(
+                    "on the calendar, the long run on 2028-03-08 is in the taper before the race (from 4 days before "
+                    "it)"), said[0]["detail"])
+
+    def test_a_calendar_session_outside_the_taper_says_nothing(self):
+        fixed = (pe.FixedSession(D(2028, 1, 12), "run", False, True, 110.0, km=18.0),
+                 pe.FixedSession(D(2028, 3, 8), "run", False, False, 40.0, km=7.0))   # an easy run in race week
+        plan = build(pe.PlanInputs(race_date=self.RACE, race_distance="half"),
+                     pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=fixed))
+        self.assertEqual(warnings_of(plan, "calendar_in_taper") + warnings_of(plan, "calendar_in_b_window"), [])
+
+    def test_a_long_calendar_run_after_a_b_race_is_said(self):
+        b_day = D(2028, 1, 23)
+        fixed = (pe.FixedSession(b_day + dt.timedelta(days=2), "run", False, True, 110.0, km=18.0),
+                 pe.FixedSession(b_day + dt.timedelta(days=3), "swim", True, False, 60.0))   # a run race: no swims
+        plan = build(pe.PlanInputs(race_date=self.RACE, race_distance="half", b_races=(pe.BRace(b_day, "run"),)),
+                     pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=fixed))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = warnings_of(plan, "calendar_in_b_window")
+        self.assertEqual(len(said), 1, plan["warnings"])
+        self.assertEqual(said[0]["dates"], ["2028-01-25"])
+        self.assertTrue(said[0]["detail"].startswith(
+            "on the calendar, the long run on 2028-01-25 is on the recovery days after the run B race on "
+            "2028-01-23"), said[0]["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()

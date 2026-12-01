@@ -1721,6 +1721,55 @@ def calendar_quality_warning(sport: str, used: Sequence[FixedSession]) -> Dict[s
                        f"the plan places {n} fewer")}
 
 
+def calendar_race_warnings(fixed: Iterable[FixedSession], weeks: Sequence["Week"], inputs: PlanInputs,
+                           windows: Sequence["BWindow"], today: dt.date) -> List[Dict[str, Any]]:
+    """Rules v5 (V2-F6): the long and hard calendar sessions (not the plan's own) in the A race's taper and race
+    weeks (calendar_in_taper) and on a B race's mini-taper or recovery days, of a sport that race shapes
+    (calendar_in_b_window). The plan keeps calendar sessions as they are and shapes only its own sessions there,
+    so an 18 km calendar run on the Wednesday of race week, or a long calendar run two days after a B race,
+    stood in a tapered week with no word."""
+    kind_of = {w.start: w.kind for w in weeks}
+    late: List[FixedSession] = []
+    near: Dict[dt.date, List[FixedSession]] = {}
+    for f in sorted(fixed, key=lambda x: (x.date, x.sport)):
+        if f.own or not (f.long or f.hard) or not today < f.date < inputs.race_date:
+            continue
+        if kind_of.get(monday(f.date)) in ("taper", "race"):
+            late.append(f)
+            continue
+        bw = next((x for x in windows if (f.date in x.mini or f.date in x.recovery)
+                   and b_race_blocks(x.race.kind, f.sport)), None)
+        if bw is not None:
+            near.setdefault(bw.race.date, []).append(f)
+
+    def items(fs: Sequence[FixedSession]) -> str:
+        parts = [f"the {'long' if f.long else 'hard'} {CALENDAR_NOUN.get(f.sport, 'session')} on "
+                 f"{f.date.isoformat()}" for f in fs]
+        return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+
+    out: List[Dict[str, Any]] = []
+    if late:
+        first = min(late, key=lambda f: f.date)
+        out.append({"id": "calendar_in_taper", "dates": [f.date.isoformat() for f in late], "detail": (
+            f"on the calendar, {items(late)} {'is' if len(late) == 1 else 'are'} in the taper before the race (from "
+            f"{(inputs.race_date - first.date).days} days before it): the plan tapers its own sessions and keeps "
+            f"the calendar's as they are, so shorten or move {'it' if len(late) == 1 else 'them'} yourself to "
+            f"reach the race rested")})
+    for bw in windows:
+        fs = near.get(bw.race.date)
+        if not fs:
+            continue
+        before = [f for f in fs if f.date < bw.race.date]
+        where = ("mini-taper days before" if len(before) == len(fs) else "recovery days after" if not before
+                 else "mini-taper and recovery days around")
+        out.append({"id": "calendar_in_b_window", "dates": [f.date.isoformat() for f in fs], "detail": (
+            f"on the calendar, {items(fs)} {'is' if len(fs) == 1 else 'are'} on the {where} the "
+            f"{B_KIND_TEXT.get(bw.race.kind, bw.race.kind)} B race on {bw.race.date.isoformat()}: the plan keeps "
+            f"its own sessions easy on those days (rule 7) and the calendar's as they are, so shorten or move "
+            f"{'it' if len(fs) == 1 else 'them'} yourself")})
+    return out
+
+
 def calendar_counted_problems(weeks: Sequence["Week"], fixed: Iterable[FixedSession],
                               long_target: Optional[Callable[["Week", str], float]] = None) -> List[str]:
     """The invariant calendar_counted: no long session of the plan in a week whose calendar holds a long session of
@@ -5944,6 +5993,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
                      int(rules["long_held_weeks"]), 100.0)
     if held is not None:
         ctx.warnings.append(held)
+    ctx.warnings.extend(calendar_race_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
     drop_unused_band_warnings(weeks, ctx.warnings)
     if ctx.load is not None and not ctx.load.lpm:
         ctx.missing.append("training_load")
