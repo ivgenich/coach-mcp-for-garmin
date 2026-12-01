@@ -522,6 +522,41 @@ class WriteContract(StoreContract):
                                 1)
         self.assertIsNone(self.store.get_plan(self.fp, old))
 
+    def test_a_finished_plan_is_a_draft_again_only_with_reopen_since(self):
+        """1.2.2 (a fitness plan's next block, plan_tools): save_preview with reopen_since stores the next version
+        of a finished plan whose stored day is on or after that day, and the plan is a draft again; without
+        it, or with a later day, a finished plan is no open plan, as before; a cancelled plan never is."""
+        end = dt.date(2026, 11, 1)
+        pid, _, _ = self.save(content="x", race=end)
+        self.store.move_plan(pid, "active")
+        self.assertEqual(self.store.finish_past(end + dt.timedelta(days=1)), 1)
+
+        def again(since=None, plan_id=pid):
+            later = end + dt.timedelta(days=84)
+            return self.store.save_preview(self.fp, plan_id, later, 1, {"race_date": later.isoformat()},
+                                           {"weeks": [], "content": "y"}, h("y"), reopen_since=since)
+
+        with self.assertRaises(ps.PlanNotFound):
+            again()
+        with self.assertRaises(ps.PlanNotFound):
+            again(end + dt.timedelta(days=1))
+        self.assertEqual(self.store.get_plan(self.fp, pid)["status"], "finished")
+        with self.assertRaises(ValueError):
+            again("2026-11-01")
+        self.assertEqual(again(end), (pid, 2, True))
+        row = self.store.get_plan(self.fp, pid)
+        self.assertEqual((row["status"], row["current_version"], row["ended_at"], row["race_date"]),
+                         ("draft", 2, None, end + dt.timedelta(days=84)))
+        self.store.move_plan(pid, "active")   # and it starts again like any draft
+        self.assertEqual(self.store.get_plan(self.fp, pid)["status"], "active")
+        gone, _, _ = self.save(content="z", race=end)
+        self.store.move_plan(gone, "cancelled")
+        with self.assertRaises(ps.PlanNotFound):
+            again(end, gone)
+        other = self.store.account_fp("654321")
+        with self.assertRaises(ps.PlanNotFound):
+            self.store.save_preview(other, pid, end, 1, {}, {"weeks": []}, h("o"), reopen_since=end)
+
     def test_finish_past_only_touches_active_plans_of_the_account(self):
         race = dt.date(2026, 11, 1)
         draft, _, _ = self.save(content="d", race=race)
