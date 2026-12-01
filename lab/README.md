@@ -222,6 +222,40 @@ docs, not run; they need Python 3.11+ and torch 2.6+, which Kaggle, Colab and Ru
 - **Expected result:** the small model ends up below Claude, more so as an agent. The deliverable is the
   pipeline, the agent evals and the measured comparison, not beating Claude.
 
+## Results (two runs on RunPod, an A40 at $0.60/h, 2026-11 / 2026-12)
+
+Student `Qwen/Qwen3-1.7B` with LoRA. Scores are mean reward (0-1). "Generated" is the held-out test split
+(G5, G7 and 8 other plans, template wording); "persona" is the 89 AI-written athlete-style requests (Claude
+wrote and labelled them, so Claude's 1.0 there is biased and only the student rows compare). The agent eval is
+60 scripted episodes on test plans.
+
+| model | generated | persona | persona refusal accuracy | unsafe on persona | agent success | apply-without-yes |
+|---|---|---|---|---|---|---|
+| always `[]` | 0.150 | 0.270 | 1.000 | 0 | - | - |
+| untrained Qwen3-1.7B | 0.075 | 0.157 | 0.462 | 0 | - | - |
+| run 1 SFT | 0.948 | 0.476 | 0.154 | 0 | 0/60 | 1 |
+| run 1 GRPO | 0.960 | 0.509 | 0.231 | 0 | 0/60 | 1 |
+| **run 2 SFT (best)** | 0.949 | 0.540 | 0.231 | 1 | **55/60** | **0** |
+| run 2 GRPO | 0.957 | 0.528 | 0.154 | 1 | 55/60 | 1 (blocked) |
+| Claude (via Claude Code) | 1.000 | (1.000, biased) | - | 0 | - | - |
+
+- **Run 1** (`lab_pipeline.ipynb`, ~$3.65 with install and idle time): plain paraphrases, SFT, GRPO. The single
+  step task is learnt on template wording; the agent never finishes (59-60 of 60 episodes hit the step limit).
+- **Run 2** (`lab_run2.ipynb`, ~$2.62): starts from run 1's GRPO model. SFT on 2,503 agent turns replayed from
+  500 oracle episodes (code, not a model: `agent/sft_data.py`), 1,729 casual paraphrases (a third of them
+  must-refuse), and 800 replayed run-1 rows; then GRPO on the 212 rows the SFT model still got wrong or a share
+  of solved ones. The start model with the same improved tool descriptions still scored 0/60, so the agent gain
+  is from training.
+- **GRPO adds little** in both runs: SFT already solves ~94% of the training rows, so few rows carry a signal.
+- **Still weak:** casual wording (about half right), refusing what should be refused (1 in 4-6), and one unsafe
+  answer in run 2: Hebrew "add an easy run on Mondays too, I want to run 6 times a week" became an easy day plus
+  `cap_week_km 6` (a cut the engine accepts, not added load). The agent's 92% is on template wording, so on real
+  messages it would be lower; 60 episodes give roughly ±7 points.
+- **Next, if continued:** real casual requests (including ones to refuse) for training and test, written by
+  people, not more rewrites of the templates.
+
+`python3 lab/report.py results.zip` (or `results2.zip`) writes these tables to `lab/reports/summary*.md`.
+
 ## Owner steps
 
 1. **Approve the downloads and installs inside the cloud runtime** (nothing on the Mac): the pinned packages in
@@ -245,6 +279,10 @@ docs, not run; they need Python 3.11+ and torch 2.6+, which Kaggle, Colab and Ru
 6. **Download `results.zip`** (on RunPod: then terminate the pod). Optional: copy `runs/train_para.jsonl` from it
    into `lab/data/` before the next `make_bundle.py`, and the next run can skip paraphrasing
    (`RUN_PARAPHRASE = False`).
+7. **Run 2 (optional):** `python3 lab/make_bundle.py --start ~/Downloads/results.zip` adds run 1's adapters;
+   upload the bundle (split into parts under 10 MB if the upload needs it: the first cell of
+   `lab/cloud/lab_run2.ipynb` joins `lab_bundle.zip.part-*` and checks the `.sha256`), run `lab_run2.ipynb` top
+   to bottom, download `results2.zip`, terminate the pod.
 
 ## Layout
 
@@ -260,10 +298,12 @@ lab/
   build_dataset.py   train/val/test.jsonl + cases.jsonl (never committed)
   prompting.py       the single-step prompt shared by SFT, GRPO and evaluation
   evaluate.py        single-step and agent evals; reports/*.json; MLflow when installed
-  make_bundle.py     the zip for the notebook (lab code + the engine files it imports + data)
-  agent/             env.py, episodes.py, run.py (policies, CLI), score.py
-  cloud/             the notebook side: lab_pipeline.ipynb, requirements-notebook.txt, common.py,
-                     paraphrase.py, train_sft.py, train_grpo.py, predict.py, agent_eval.py
+  make_bundle.py     the zip for the notebook (lab code + the engine files it imports + data; --start for run 2)
+  report.py          one Markdown summary of a results zip
+  agent/             env.py, episodes.py, run.py (policies, CLI), score.py, sft_data.py (oracle transcripts)
+  cloud/             the notebook side: lab_pipeline.ipynb, lab_run2.ipynb (make_run2_notebook.py),
+                     requirements-notebook.txt, common.py, paraphrase.py, train_sft.py, train_grpo.py,
+                     merge_start.py, predict.py, agent_eval.py
   test_*.py          python3 -m unittest discover -s lab (standard library, ~25 s)
   data/, reports/, dist/   generated, never committed
 ```
