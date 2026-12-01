@@ -42,6 +42,9 @@ are as in v2; only the pain cap is new.
   `sys.monitoring` and every worker's data is combined before the floor is checked. The floor in `.coveragerc`
   is 91% (old: 86%, measured before the plan engine existed; now 91.84%). Time limits: stdlib 15 minutes
   (old: 20), full 30 (old: 60), Postgres 20 as before.
+- 1.2.2 in progress, tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
+  80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
+  them at the largest values today (73 and 233), so no function can grow past those.
 
 ## [1.2.0] - 2026-11-30
 

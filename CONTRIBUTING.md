@@ -38,7 +38,9 @@ Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci
 ## Style
 
 - Plain, short English in docs, comments and messages. Say what the code does.
-- Python 3.10 compatible; `ruff check .` passes (`ruff.toml`). Shell scripts pass `shellcheck`.
+- Python 3.10 compatible; `ruff check .` passes (`ruff.toml`), and so does
+  `ruff check --config ruff-ceiling.toml .` (no function grows past the largest one). Shell scripts
+  pass `shellcheck`.
 - Every behaviour change comes with a test, and with the doc page that describes it.
 - Every tool stays read-only, except the plan write tools behind `PLAN_WRITES=on` (`plan_commit`,
   `plan_cancel`): they write only through a token's ops and only the server's own workouts
