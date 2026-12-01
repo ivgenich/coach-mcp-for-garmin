@@ -589,7 +589,9 @@ class BikeWhatIf(unittest.TestCase):
         # app test 6.5: a gran fondo answered bike_quality_1 with every delta 0 and no session changed. With one
         # ride day a week there is no quality ride to drop: that variant is the base plan again and is left out;
         # G9's bike_quality_1 (a quality ride fewer, the same volume) stays
-        one_day = dataclasses.replace(GOLDEN["G9"]["inputs"], bike_days=(5,), rest_days=(0, 1, 2, 3, 4, 6))
+        # (bike_quality 2 is given here: since rules v5 one ride day's default is 1, test_plan_engine_122)
+        one_day = dataclasses.replace(GOLDEN["G9"]["inputs"], bike_days=(5,), rest_days=(0, 1, 2, 3, 4, 6),
+                                      bike_quality=2)
         snap = GOLDEN["G9"]["snapshot"]
         base = pe.build_plan(one_day, snap)
         self.assertEqual(base["what_if"], [])

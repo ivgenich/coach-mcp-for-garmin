@@ -1070,7 +1070,8 @@ class AppTest120(unittest.TestCase):
         self.assertIn("long_dropped", dated)
 
     def test_three_ride_days_full_of_hard_rides_say_so(self):
-        plan = self.bike_plan()
+        # two quality rides are given here: since rules v5 three ride days default to one (test_plan_engine_122)
+        plan = self.bike_plan(bike_quality=2)
         capped = [w for w in plan["warnings"] if w["id"] == "volume_capped" and "every ride day" in w["detail"]]
         self.assertTrue(capped)
         self.assertIn("quality_shortened", {w["id"] for w in plan["warnings"]})

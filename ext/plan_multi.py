@@ -46,6 +46,11 @@ import plan_tri
 EPS_S = 1.0   # rounding slack for the invariants, in seconds
 DEFAULT_LONG_RIDE_DAY = 5   # Saturday
 DEFAULT_BIKE_QUALITY = 2
+# rules v5 (1.2.2): a bike A race on this many ride days or fewer plans one quality ride a week when bike_quality
+# is not given, so a normal week keeps an easy ride beside the long ride and the quality ride (two quality rides
+# and the long ride took all three days, and every week ended short: volume_capped); a count given is kept
+FEW_RIDE_DAYS = 3
+FEW_RIDE_DAYS_BIKE_QUALITY = 1
 
 _FALLBACK_TEXT = {
     "q2_dropped": "the second quality ride did not fit without two hard days in a row",
@@ -139,8 +144,14 @@ def long_ride_day(i: pe.PlanInputs) -> int:
     return DEFAULT_LONG_RIDE_DAY if i.long_ride_day is None else i.long_ride_day
 
 
+def default_bike_quality(i: pe.PlanInputs) -> int:
+    """A bike A race's quality rides a week when bike_quality is not given: 2, or 1 on FEW_RIDE_DAYS ride days
+    or fewer."""
+    return FEW_RIDE_DAYS_BIKE_QUALITY if len(ride_days(i)) <= FEW_RIDE_DAYS else DEFAULT_BIKE_QUALITY
+
+
 def bike_quality(i: pe.PlanInputs) -> int:
-    return DEFAULT_BIKE_QUALITY if i.bike_quality is None else i.bike_quality
+    return default_bike_quality(i) if i.bike_quality is None else i.bike_quality
 
 
 def long_ride_weekday(i: pe.PlanInputs) -> int:
@@ -1968,7 +1979,9 @@ def resolved_quality(i: pe.PlanInputs, preset_name: Optional[str]) -> Dict[str, 
             out[s] = int(MULTI_RULES["tri_quality"][preset_name][s])
         else:
             # 1.2.2: a fitness plan has no race's own sport (every sport one quality session a week)
-            out[s] = int(MULTI_RULES["race_quality" if s == i.sport and i.goal == "race" else "support_quality"])
+            own = s == i.sport and i.goal == "race"
+            out[s] = int(MULTI_RULES["support_quality"] if not own else
+                         default_bike_quality(i) if s == "bike" else MULTI_RULES["race_quality"])
     return out
 
 

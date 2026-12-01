@@ -170,6 +170,9 @@ are as in v2; only the pain cap is new.
 - A plan of runs: a long run that moves onto the day of a hard or long calendar session says so (it said "to
   keep hard days apart"), and a day without one is tried first.
 - A swim plan says `acwr_marginal`, as run and bike plans do.
+- A bike race on three ride days or fewer plans one quality ride a week when `bike_quality` is not given
+  (old: two, which with the long ride left no easy ride and every week short of its target). A count given is
+  kept.
 
 ### Security
 

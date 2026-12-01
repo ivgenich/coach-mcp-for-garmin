@@ -226,6 +226,15 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   day apart from the hard and long sessions around it". Before, a runner with long calendar rides on Saturdays
   had the long run moved from Sunday onto the ride's Saturday with "the long run moved one day to keep hard
   days apart". G1-G8 are unchanged (G5's calendar week holds no long run).
+- **A bike A race on three ride days or fewer plans one quality ride a week (owner's decision 1).** When
+  `bike_quality` is not given and the plan has 3 ride days or fewer (`bike_days`, else `run_days`, minus
+  `rest_days`; `plan_multi.FEW_RIDE_DAYS`), the default is 1 quality ride a week, not 2
+  (`plan_multi.default_bike_quality`), in a bike race's plan of rides and in one with runs or swims beside it.
+  Before, a gran fondo on Tuesday, Thursday and Saturday planned two quality rides and the long ride every
+  normal week: no easy ride, and each week ended short of its target (`volume_capped` "every ride day holds a
+  long or quality ride ..."). A count the athlete gives is kept, 2 too, with that warning as before; 4 ride
+  days or more keep the default 2. The what-if variants step from the default (`bike_quality_0`,
+  `bike_quality_2`). G9 (five ride days) and G10 (`bike_quality` given) are unchanged.
 - **`acwr_marginal` in a swim plan (review R2).** A swim plan says `acwr_marginal`, as a run or bike plan does,
   when the gap that decides whether the load cap is enforced is within 0.02 of the 0.15 tolerance. It never did.
   Report only (G11's gap is 0.03, so it says nothing). A plan of several sports does not say it yet.
@@ -592,7 +601,7 @@ plan never reaches them (`plan_engine.multisport`), so G1-G8 are unchanged byte 
   quality ride (`quality_too_small`). Base: sweet spot, then sweet spot and threshold; build: sweet spot + threshold
   and threshold + intervals in turn; peak: threshold + sweet spot; taper: one short threshold ride; race week:
   short intervals, the last quality ride at least 3 days before the event. `bike_quality` 0, 1 or 2 a week
-  (default 2). At least 80% of the week's time is easy (warning `quality_dropped` when a quality ride gives way).
+  (default 2; since rules v5, 1 on three ride days or fewer). At least 80% of the week's time is easy (warning `quality_dropped` when a quality ride gives way).
 - **Targets (D1).** % FTP (Garmin's power zone target, id 2, in percent) when Garmin has a cycling FTP; else the
   watch's cycling heart-rate zones (heart-rate zone target, id 4: zone 2 easy and long, 3 sweet spot, 4
   threshold, 5 intervals; warning `bike_targets_hr`); else no target (warning `bike_no_targets`, `ftp` in

@@ -8,6 +8,7 @@ import dataclasses
 import datetime as dt
 import unittest
 
+import plan_bike as pb
 import plan_engine as pe
 import plan_multi as pm
 import test_plan_engine as te
@@ -410,3 +411,65 @@ class SwimAcwrMarginal(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FewRideDaysDefaultToOneQualityRide(unittest.TestCase):
+    """Owner's decision 1: a bike A race on three ride days or fewer planned two quality rides and the long ride
+    when bike_quality was not given, so no normal week had an easy ride and every week ended short of its target
+    (volume_capped "every ride day holds a long or quality ride"). The default there is now one quality ride."""
+    FONDO = pe.PlanInputs(race_date=D(2028, 4, 30), sport="bike", race_distance="custom", distance_m=110000.0,
+                          plan_sports=("bike",), bike_days=(1, 3, 5), long_ride_day=5)
+    SNAP = pb.sample_snapshot(TODAY, [4.2, 4.6, 5.2, 3.6, 5.3, 2.8, 4.3, 4.0], 3.0, ftp_w=230, loads={})
+
+    @staticmethod
+    def quality_rides(week):
+        return [s for s in week["sessions"] if s["role"] in pb.QUALITY_ROLES]
+
+    def test_three_ride_days_keep_an_easy_ride(self):
+        plan = build(self.FONDO, self.SNAP)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        normal = weeks_of(plan, "normal")
+        self.assertEqual({len(self.quality_rides(w)) for w in normal}, {1})
+        # week 1 is too small for one (27 min left of its target, under the 45-minute easy ride: said)
+        self.assertEqual([w["week"] for w in normal if not any(s["role"] == "easy" for s in w["sessions"])], [1])
+        self.assertFalse([x for x in warnings_of(plan, "volume_capped") if "every ride day" in x["detail"]])
+        self.assertEqual(pm.bike_quality(self.FONDO), 1)
+
+    def test_a_count_given_is_kept(self):
+        two = build(dataclasses.replace(self.FONDO, bike_quality=2), self.SNAP)
+        self.assertEqual(max(len(self.quality_rides(w)) for w in weeks_of(two, "normal")), 2)
+        self.assertTrue([x for x in warnings_of(two, "volume_capped") if "every ride day" in x["detail"]])
+        none = build(dataclasses.replace(self.FONDO, bike_quality=0), self.SNAP)
+        self.assertEqual({len(self.quality_rides(w)) for w in weeks_of(none)}, {0})
+
+    def test_four_ride_days_keep_two(self):
+        four = dataclasses.replace(self.FONDO, bike_days=(1, 3, 5, 6))
+        self.assertEqual(pm.bike_quality(four), 2)
+        plan = build(four, self.SNAP)
+        self.assertEqual(max(len(self.quality_rides(w)) for w in weeks_of(plan, "normal")), 2)
+        # rest days count: five training days with two of them rest days are three ride days
+        self.assertEqual(pm.bike_quality(dataclasses.replace(self.FONDO, bike_days=(), rest_days=(0, 2, 4, 6))), 1)
+        self.assertEqual(pm.bike_quality(tb_inputs()), 2)   # G9, five ride days: unchanged
+
+    def test_the_what_if_variants_step_from_the_default(self):
+        plan = pe.build_plan(self.FONDO, self.SNAP)
+        self.assertEqual([v["variant"] for v in plan["what_if"]], ["bike_quality_0", "bike_quality_2"])
+
+    def test_a_bike_race_with_runs_takes_the_same_default(self):
+        snap = pm.sample_snapshot(TODAY, [20] * 8, [4.0] * 8, [0] * 8)
+        both = dataclasses.replace(self.FONDO, plan_sports=("bike", "run"))
+        self.assertEqual(pm.resolved_quality(both, None)["bike"], 1)
+        self.assertEqual(pm.resolved_quality(dataclasses.replace(both, bike_days=(1, 2, 3, 5)), None)["bike"], 2)
+        self.assertEqual(pm.resolved_quality(dataclasses.replace(both, bike_quality=2, quality_given=("bike",)),
+                                             None)["bike"], 2)
+        plan = build(both, snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        # a ride that supports another race keeps its one, whatever the ride days
+        half = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("run", "bike"),
+                             bike_days=(1, 2, 3, 5, 6))
+        self.assertEqual(pm.resolved_quality(half, None)["bike"], 1)
+
+
+def tb_inputs():
+    import test_plan_bike
+    return test_plan_bike.GOLDEN["G9"]["inputs"]
