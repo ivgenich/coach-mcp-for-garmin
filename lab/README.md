@@ -254,6 +254,10 @@ wrote and labelled them, so Claude's 1.0 there is biased and only the student ro
 - **Next, if continued:** real casual requests (including ones to refuse) for training and test, written by
   people, not more rewrites of the templates.
 
+Both runs used the engine as it was before 1.2.0's last fixes. Under 1.2.0 one persona row changed: B-8 (cap G5's
+week of 13 Dec at 20 km) is now a no-change row, since that week is 13.4 km under plan rules v4. A new run must
+rebuild `lab/data`.
+
 `python3 lab/report.py results.zip` (or `results2.zip`) writes these tables to `lab/reports/summary*.md`.
 
 ## Owner steps
