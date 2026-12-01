@@ -139,7 +139,10 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 
 `RULES_VERSION = 5` in `ext/plan_engine.py` (release 1.2.2). Rules v5 are [v4](#plan-rules-v4) with the fixes
 below, the plan-engine items the 1.2.0 review left open. A plan stored under v4 says `rules_changed` until it is
-previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version` and
+previewed again; accepting a weekly review's changes (`plan_preview` with `accept_changes`) is no such preview:
+it patches the stored weeks, so the new version keeps the stored plan's rules version and still says
+`rules_changed` (1.2.2 review: it was stamped with the server's version, which hid the note).
+G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version` and
 `content_hash`, and G2 in one warning's text; what changes in G9-G16 is said with each item.
 
 - **The cap `long_short_of_race` names for a triathlon's long run (C4).** The run's text named `long_share` "or

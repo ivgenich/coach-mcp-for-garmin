@@ -1993,7 +1993,14 @@ class PlanService:
             if isinstance(body.get("overrides"), dict):   # refused and dropped edits are answered, never stored
                 body["overrides"] = {k: v for k, v in body["overrides"].items() if k != "dropped"}
                 body["overrides"]["refused"] = []
-            new_id, version, changed = store.save_preview(fp, pid, stored_day(inputs), pe.RULES_VERSION,
+            # the rules the body's weeks were built under: a preview's are the server's; an accepted review
+            # change patches the stored body, whose weeks keep the rules it was stored under (1.2.2 review: the
+            # patched body of a plan stored under rules 4 was stamped 5, so plan_get no longer said
+            # rules_changed; plan_writes._apply_version keeps the body's own, as here)
+            own = body.get("rules_version")
+            rules_version = own if isinstance(own, int) and not isinstance(own, bool) and own >= 1 \
+                else pe.RULES_VERSION
+            new_id, version, changed = store.save_preview(fp, pid, stored_day(inputs), rules_version,
                                                           inputs.echo(), body, answer["content_hash"], adopt=adopt,
                                                           reopen_since=since)
             row = store.get_plan(fp, new_id) if not adopt else None

@@ -274,6 +274,27 @@ class Flow(unittest.TestCase):
                                        "(StoreError)"])
         self.assertEqual((clients, len(self.garmin.reads.calls)), ([], reads))
 
+    def test_an_accepted_change_keeps_the_rules_version_the_plan_was_stored_under(self):
+        """1.2.2 review: accepting review changes patches the stored body, whose weeks are still the stored
+        rules'; the new version was stamped with the server's rules version, so plan_get stopped saying
+        rules_changed for a plan stored under older rules. The patch keeps the body's own version."""
+        old = pe.RULES_VERSION - 1
+        first = self.store.versions[(self.pid, 1)]
+        first["rules_version"] = first["body"]["rules_version"] = old   # as stored by the release before
+        self.assertTrue(json.loads(self.plans.get(self.pid))["stored"]["rules_changed"])
+        ids = [c["change_id"] for c in self.review(week_start="2027-11-29")["changes"]]
+        acc = json.loads(run(self.plans.preview(plan_id=self.pid, accept_changes=",".join(ids))))
+        self.assertEqual((acc["stored"]["version"], acc["rules_version"]), (2, old))
+        self.assertEqual(self.store.versions[(self.pid, 2)]["rules_version"], old)
+        json.loads(pa.ActivateService(lambda: self.store, lambda: self.today).activate(self.pid, 2))
+        stored = json.loads(self.plans.get(self.pid))["stored"]
+        self.assertEqual((stored["version"], stored["rules_version"], stored.get("rules_changed"),
+                          stored.get("server_rules_version")), (2, old, True, pe.RULES_VERSION))
+        # a preview builds the plan again under the server's rules and is stored as theirs
+        again = json.loads(run(self.plans.preview(plan_id=self.pid, **tpt.ARGS)))
+        self.assertEqual(self.store.versions[(self.pid, again["stored"]["version"])]["rules_version"],
+                         pe.RULES_VERSION)
+
     def test_accept_changes_builds_a_checked_version(self):
         out = self.review(week_start="2027-11-29")
         ids = [c["change_id"] for c in out["changes"]]
