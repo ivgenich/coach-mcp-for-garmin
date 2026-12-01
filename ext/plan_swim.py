@@ -31,6 +31,7 @@ rules in words. SWIM_RULES holds every number.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import datetime as dt
 import math
@@ -1927,7 +1928,7 @@ def structure_text(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) ->
 
 def session_json(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) -> Dict[str, Any]:
     if s.raw is not None:
-        return dict(s.raw)
+        return copy.deepcopy(dict(s.raw))   # a stored session: the caller may change the copy
     if s.role == "b_race":
         return {"key": s.key, "date": s.date.isoformat(), "weekday": pe.WEEKDAYS[s.date.weekday()], "role": s.role,
                 "km": 0.0, "minutes": None, "pace": None, "hard_or_long": True, "structure": s.note, "steps": []}
@@ -1950,7 +1951,7 @@ def session_json(s: pe.Session, setup: SwimSetup, rules: Mapping[str, Any]) -> D
 
 def week_json(w: pe.Week, setup: SwimSetup, rules: Mapping[str, Any]) -> Dict[str, Any]:
     if w.raw is not None:
-        return dict(w.raw)
+        return copy.deepcopy(dict(w.raw))   # a stored week: the caller may change the copy
     sw = w.volumes.get(SPORT) or pe.SportWeek()
     swims = [s for s in w.sessions if s.sport == SPORT and s.counts]
     longs = [float(s.distance) for s in swims if s.role == "long"]

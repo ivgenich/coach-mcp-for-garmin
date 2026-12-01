@@ -1422,7 +1422,7 @@ def race_block(inputs: pe.PlanInputs, event_s: Optional[float]) -> Dict[str, Any
 
 def week_json(bp: BikePlan, w: pe.Week) -> Dict[str, Any]:
     if w.raw is not None:
-        return dict(w.raw)
+        return copy.deepcopy(dict(w.raw))   # a stored week: the caller may change the copy
     race_km = round(float(bp.inputs.distance_m) / 1000.0, 1) if bp.inputs.distance_m else None
     longs = [pb.ride_seconds(s) for s in w.sessions if s.role == "long" and s.sport == pb.SPORT]
     return {"week": w.number, "start": w.start.isoformat(), "end": w.end.isoformat(), "phase": w.phase,

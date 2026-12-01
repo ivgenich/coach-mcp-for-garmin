@@ -3540,10 +3540,6 @@ def _rebase(ctx: Context, body: Mapping[str, Any], h: "_History") -> None:
     ctx.ceiling = _derived_ceiling(ctx, body, before, h)
 
 
-def _first_chain_week(h: "_History") -> Optional[dt.date]:
-    return min((d for d, (kind, _t) in h.targets.items() if kind != "week0"), default=None)
-
-
 def _derived_km0(ctx: Context, start: Mapping[str, Any], before: Sequence[float], h: "_History") -> Meters:
     """A plan stored before plan_basis: the km0 its stored numbers allow (_km0_range: the rounded start km0 and
     the first weeks' targets that grew from it): the mean of the weeks it was built on while this snapshot still
@@ -4234,11 +4230,6 @@ def _loads_of(sessions: Iterable[Session], ctx: Context) -> Dict[dt.date, float]
 def day_loads(weeks: Sequence[Week], ctx: Context) -> Dict[dt.date, float]:
     """Load per day: recorded up to today, then the fixed sessions, the B races and the plan's runs."""
     return _loads_of((s for w in weeks for s in w.sessions), ctx)
-
-
-def cap_loads(weeks: Sequence[Week], ctx: Context) -> Dict[dt.date, float]:
-    """day_loads of the plan as the cap counts it (_cap_sessions)."""
-    return _loads_of((s for _w, s, _c in _cap_sessions(weeks, ctx)), ctx)
 
 
 def acwr_cap_days(weeks: Sequence[Week], ctx: Context, days: Optional[Iterable[dt.date]] = None
