@@ -187,22 +187,25 @@ def _group_of(exc: BaseException) -> Optional[str]:
 
 # --- the write helper ----------------------------------------------------------------------------------------
 
-_LIVE: Dict[int, Tuple[threading.Thread, str]] = {}
+# The running write threads and their rows, keyed by the Thread object itself. Not by thread.ident: the OS
+# gives an ended thread's ident to a new one, so a caller removing "its" ident after join could remove another
+# request's running thread, and reconcile() would then take that request's `unknown` row for finished.
+_LIVE: Dict[threading.Thread, str] = {}
 _LIVE_LOCK = threading.Lock()
 
 
 def live_labels() -> Set[str]:
     """The rows ("<plan_id>:<key>") whose write thread is still running in this process."""
     with _LIVE_LOCK:
-        for ident in [i for i, (t, _l) in _LIVE.items() if not t.is_alive()]:
-            del _LIVE[ident]
-        return {label for _t, label in _LIVE.values()}
+        for thread in [t for t in _LIVE if not t.is_alive()]:
+            del _LIVE[thread]
+        return set(_LIVE.values())
 
 
 def join_write_threads(timeout: float = 5.0) -> bool:
     """Wait for every registered write thread (tests, shutdown); True when none is left."""
     with _LIVE_LOCK:
-        threads = [t for t, _l in _LIVE.values()]
+        threads = list(_LIVE)
     end = time.monotonic() + timeout
     for t in threads:
         t.join(max(0.0, end - time.monotonic()))
@@ -224,12 +227,12 @@ def run_request(fn: Callable[..., Any], label: str, join_s: float, *args: Any, *
     thread = threading.Thread(target=target, name="plan-write", daemon=True)
     with _LIVE_LOCK:
         thread.start()
-        _LIVE[thread.ident or id(thread)] = (thread, label)
+        _LIVE[thread] = label
     thread.join(join_s)
     if thread.is_alive():
         return "running", None
     with _LIVE_LOCK:
-        _LIVE.pop(thread.ident or id(thread), None)
+        _LIVE.pop(thread, None)   # this request's own entry, whatever ident the thread had
     if "error" in box:
         return "error", box["error"]
     return "ok", box.get("value")

@@ -52,6 +52,10 @@ are as in v2; only the pain cap is new.
 - The history worker (`ROLE=worker`) no longer ends with a raw traceback when the database is not up yet or
   a migration fails at start-up. It logs one line, `worker: start-up failed (...)`, with the error class
   (and a database error's SQLSTATE), shuts tracing down and exits with status 1, as `enqueue` already did.
+- Plan writes (`PLAN_WRITES=on`): a write request that ended could, in a rare timing with two plans writing
+  at once, drop another request's still-running Garmin call from the list of running writes, so that write's
+  `unknown` row could be settled while the call was still under way. The list is now kept by thread, not by
+  the thread id the system reuses.
 
 ## [1.2.0] - 2026-11-30
 
