@@ -18,18 +18,21 @@ patch = subprocess
 # Measure with sys.monitoring (Python 3.12 and newer; the full leg runs 3.12).
 # Lines only, no branches, so it reports what the C tracer does at about half
 # the time: the full leg in four workers took 246 s with it and 491 s without
-# (1 Dec 2026), 91.84% both times.
+# (1 Dec 2026), 91.84% both times on the tree 1.2.2 started from.
 core = sysmon
 
 [report]
 # The floor sits a little below the measured number (round down to a whole
 # percent), so it only ratchets up: raise it when coverage grows, never lower it
-# to make a change pass. Measured 1 Dec 2026 on the tree 1.2.2 starts from
-# (full leg, Python 3.12, no history packages or Postgres): 91.84% in one
-# process with the C tracer and in four workers with either core, 91.82% in ten
-# workers (a few lines are reached only when certain modules share a process).
-# Before: 86, from 86.74% at 1.0.4, when the plan engine did not exist.
-fail_under = 91
+# to make a change pass. Measured 1 Dec 2026 with 1.2.2's pieces merged (full
+# leg, Python 3.12, no history packages or Postgres, four workers, sysmon):
+# 92.17%, and 92.18% after the review fixes. On the tree 1.2.2 started from it
+# was 91.84% in one process with the C tracer and in four workers with either
+# core, and 91.82% in ten workers (a few lines are reached only when certain
+# modules share a process), so the number moves by about 0.02 with the deal.
+# Before: 91 from that 91.84%, and 86 from 86.74% at 1.0.4, when the plan
+# engine did not exist.
+fail_under = 92
 # Compare unrounded (85.5% must fail, not round up to 86) and show two decimals.
 precision = 2
 show_missing = true
