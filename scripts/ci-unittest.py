@@ -1,18 +1,47 @@
 #!/usr/bin/env python3
 """Run the unit tests and fail on any skip the leg does not allow.
 
-    python -B scripts/ci-unittest.py                      # stdlib leg
+    python -B scripts/ci-unittest.py                      # stdlib leg, one worker per CPU
+    python -B scripts/ci-unittest.py --jobs 1             # one process per suite, as before 1.2.2
     REQUIRE_UPSTREAM=1 python -B scripts/ci-unittest.py   # full leg
 
-Standard library only; Python 3.10 or newer. Two suites, each in a child
-process of its own, run the way their owners run them:
+Standard library only; Python 3.10 or newer. Two suites:
 
-    ext            cd ext && python -m unittest
-    scripts/tests  python -m unittest discover -s scripts/tests -t scripts/tests
-                   (from the repository root; a note, not a failure, while
+    ext            the tests `cd ext && python -m unittest` runs
+    scripts/tests  the tests `python -m unittest discover -s scripts/tests -t scripts/tests`
+                   runs from the repository root (a note, not a failure, while
                    the folder does not exist)
 
-Then it sorts every skip by its reason.
+Workers. The test modules (test*.py files) are dealt to --jobs worker slots
+(default: the CPU count), each module to exactly one slot. The deal is
+deterministic: longest module first onto the least loaded slot, by the seconds
+recorded in scripts/ci-unittest-timings.json for this leg (a module the file
+does not know counts as the median one). A slot runs its modules of one suite
+in one child process, in name order, with a temporary folder of its own
+(TMPDIR). A module recorded as longer than 30 seconds is cut into parts (every
+N-th test of it), so that the longest module is not the shortest possible run;
+the parts are dealt like modules, each test still to exactly one slot. A module
+that reads COACH_TEST_DATABASE_URL shares one database with the others that do:
+when the variable is set they all go to one slot, whole.
+
+    --jobs N              worker slots; 1 runs each suite whole in one process
+    --shard I/N           run only part I of N of the modules (the same deal, so
+                          the N parts together are every module exactly once)
+    --module-timeout S    kill a worker whose current module has run S seconds
+                          (default 600) and fail the run
+    --timings FILE        read the recorded seconds from FILE
+    --write-timings FILE  write this run's seconds per module into FILE (this
+                          leg's table only, or the "database" table when
+                          COACH_TEST_DATABASE_URL is set in the full leg; run
+                          with --jobs 1 for clean numbers; nothing is written
+                          when a worker did not finish)
+    --list                print the deal and exit
+
+A worker's output is kept in a file and printed only when something in it
+failed. A worker that crashes, is killed by a signal or times out fails the
+run and names the module it was in and the modules it never reached.
+
+Then every skip is sorted by its reason.
 
 stdlib leg (REQUIRE_UPSTREAM unset or not "1"): a Python without mcp and
 upstream garmin_mcp. A skip passes only when its reason says what the test
@@ -41,20 +70,30 @@ a handler it left on the root logger, fails that test; such a thread used to
 log into the next test's capture and flake it. A thread a class or module
 fixture leaves behind fails the suite once all its tests have run.
 
-Exit status: 0 when every test passed, every skip is allowed and nothing
-leaked; 1 otherwise.
+Exit status: 0 when every test passed, every skip is allowed, nothing leaked
+and every worker finished; 1 otherwise; 2 for a bad command line.
 """
 
 from __future__ import annotations
 
+import argparse
 import collections
+import concurrent.futures
+import contextlib
+import fnmatch
 import importlib.metadata
 import importlib.util
+import json
 import logging
+import math
 import os
 import re
+import shutil
+import signal
+import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -98,6 +137,20 @@ REQUIRED_MODULES = {
     "history": ("psycopg", "langchain_core", "langchain_postgres"),
 }
 DATABASE_ENV = "COACH_TEST_DATABASE_URL"
+
+# The parallel run. Seconds per module, by table: {"stdlib": {"ext/test_x": 1.2, ...}, "full": {...}} and,
+# once a run with a database has been recorded, "database": the full leg's modules whose seconds differ
+# with COACH_TEST_DATABASE_URL set (the Postgres tests run instead of skipping).
+TIMINGS = os.path.join(ROOT, "scripts", "ci-unittest-timings.json")
+DEFAULT_SECONDS = 1.0  # a module's weight when the timings file knows no module at all
+# A module recorded as longer than this is cut into parts of about this long, at most MAX_PARTS: its
+# tests are dealt in turn (the 1st to part 1, the 2nd to part 2, ...), so two workers can share it.
+SPLIT_SECONDS = 30.0
+MAX_PARTS = 8
+# A worker whose current module has run this long is killed. No module or part of one is recorded over
+# SPLIT_SECONDS (30), and a loaded machine doubles that; 10 minutes is a hang, not a slow day.
+MODULE_TIMEOUT = 600.0
+POLL_SECONDS = 0.05
 
 # The skips the stdlib leg allows: a reason that names what the test needs ("needs hypothesis" among
 # them: the stdlib leg has no hypothesis). The full and history legs install hypothesis, so there that
@@ -306,8 +359,41 @@ def skip_allowed(name: str, test_id: str, reason: str, full: bool, required: set
     return bool(STDLIB_REASON.match(reason))
 
 
+def verdict(name: str, full: bool, leg: str, ran: int, failures: int, errors: int, unexpected_successes: int,
+            skipped: list, fixture_leaks: int, problems: tuple = (), expected: bool = True) -> int:
+    """Sort the skips of suite name (pairs of test id and reason), print them and the suite's one-line
+    result; 1 when the suite failed, else 0. problems are the runner's own (a worker that crashed);
+    expected is False when no module of the suite was due to run here (another shard has them)."""
+    allowed, unexpected = [], []
+    required = required_features()
+    for test_id, reason in skipped:
+        ok = skip_allowed(name, test_id, reason, full, required)
+        (allowed if ok else unexpected).append((test_id, reason))
+
+    by_reason = collections.Counter(reason for _, reason in allowed)
+    for reason, n in sorted(by_reason.items(), key=lambda kv: (-kv[1], kv[0])):
+        print(f"ci-unittest: {name}: allowed skip x{n}: {reason}")
+    for test_id, reason in unexpected:
+        print(f"ci-unittest: {name}: UNEXPECTED SKIP {test_id}: {reason}")
+
+    bad = list(problems)
+    if ran == 0 and expected:
+        bad.append("no tests ran")
+    if failures or errors or unexpected_successes:
+        bad.append("tests failed")
+    if unexpected:
+        bad.append(f"{len(unexpected)} unexpected skips")
+    if fixture_leaks:
+        bad.append(f"{fixture_leaks} threads leaked by fixtures")
+    print(f"ci-unittest: {leg} leg, {name}, python {sys.version.split()[0]}: ran {ran}, "
+          f"failures {failures}, errors {errors}, "
+          f"skipped {len(skipped)} (allowed {len(allowed)}, unexpected {len(unexpected)}): "
+          + ("FAIL (" + "; ".join(bad) + ")" if bad else "PASS"), flush=True)
+    return 1 if bad else 0
+
+
 def run_suite(name: str, full: bool, leg: str) -> int:
-    """Run one suite in this process; the parent starts one process per suite."""
+    """Run one suite whole in this process (--jobs 1: the parent starts one process per suite)."""
     start, cwd = SUITES[name]
     os.chdir(cwd)
     suite = unittest.TestLoader().discover(start_dir=start, top_level_dir=start)
@@ -318,51 +404,491 @@ def run_suite(name: str, full: bool, leg: str) -> int:
     for t in fixture_leaks:
         print(f"ci-unittest: {name}: LEAKED THREAD after the last test (a class or module fixture's): "
               f"{describe(t)}")
-
-    allowed, unexpected = [], []
-    required = required_features()
-    for test, reason in result.skipped:
-        ok = skip_allowed(name, test.id(), reason, full, required)
-        (allowed if ok else unexpected).append((test.id(), reason))
-
-    by_reason = collections.Counter(reason for _, reason in allowed)
-    for reason, n in sorted(by_reason.items(), key=lambda kv: (-kv[1], kv[0])):
-        print(f"ci-unittest: {name}: allowed skip x{n}: {reason}")
-    for test_id, reason in unexpected:
-        print(f"ci-unittest: {name}: UNEXPECTED SKIP {test_id}: {reason}")
-
-    bad = []
-    if result.testsRun == 0:
-        bad.append("no tests ran")
-    if result.failures or result.errors or result.unexpectedSuccesses:
-        bad.append("tests failed")
-    if unexpected:
-        bad.append(f"{len(unexpected)} unexpected skips")
-    if fixture_leaks:
-        bad.append(f"{len(fixture_leaks)} threads leaked by fixtures")
-    print(f"ci-unittest: {leg} leg, {name}, python {sys.version.split()[0]}: ran {result.testsRun}, "
-          f"failures {len(result.failures)}, errors {len(result.errors)}, "
-          f"skipped {len(result.skipped)} (allowed {len(allowed)}, unexpected {len(unexpected)}): "
-          + ("FAIL (" + "; ".join(bad) + ")" if bad else "PASS"), flush=True)
-    return 1 if bad else 0
+    return verdict(name, full, leg, result.testsRun, len(result.failures), len(result.errors),
+                   len(result.unexpectedSuccesses), [(test.id(), reason) for test, reason in result.skipped],
+                   len(fixture_leaks))
 
 
-def main() -> int:
-    full = os.environ.get("REQUIRE_UPSTREAM") == "1"
-    leg = "full" if full else "stdlib"
-    if len(sys.argv) == 3 and sys.argv[1] == "--suite" and sys.argv[2] in SUITES:
-        return run_suite(sys.argv[2], full, leg)
-    if len(sys.argv) != 1:
-        print("usage: [REQUIRE_UPSTREAM=1] [REQUIRE_TELEMETRY=1] [REQUIRE_HISTORY=1] [REQUIRE_DATABASE=1] "
-              "python -B scripts/ci-unittest.py", file=sys.stderr)
-        return 2
+# --- the parallel run: the deal -------------------------------------------------------------------------
 
-    problems = preflight(full)
-    for p in problems:
-        print(f"ci-unittest: {leg} leg: {p}", file=sys.stderr)
-    if problems:
-        return 1
+def test_modules(start: str) -> list[str]:
+    """The test modules discovery loads from start: every test*.py file there and in its packages, by
+    name without ".py", sorted, each once (a worker loads a name with discovery's own pattern, so two
+    files of one name in different packages are one unit and both run)."""
+    names = set()
 
+    def walk(folder: str) -> None:
+        for entry in sorted(os.listdir(folder)):
+            path = os.path.join(folder, entry)
+            if os.path.isfile(path):
+                if fnmatch.fnmatch(entry, "test*.py") and entry[:-3].isidentifier():
+                    names.add(entry[:-3])
+            elif os.path.isdir(path) and os.path.isfile(os.path.join(path, "__init__.py")):
+                walk(path)
+
+    walk(start)
+    return sorted(names)
+
+
+def all_units(suites: dict | None = None) -> list[tuple[str, str]]:
+    """Every (suite, module) there is to run, in suite then name order."""
+    suites = SUITES if suites is None else suites
+    return [(name, module) for name, (start, _) in suites.items() if os.path.isdir(start)
+            for module in test_modules(start)]
+
+
+def unit_key(unit: tuple) -> str:
+    """The timings key of a unit: (suite, module), or (suite, module, part, of) for a part of one."""
+    return f"{unit[0]}/{unit[1]}"
+
+
+def unit_label(unit: tuple) -> str:
+    return unit_key(unit) + (f"[{unit[2] + 1}/{unit[3]}]" if len(unit) == 4 else "")
+
+
+def split_units(units: list, timings: dict[str, float], whole: tuple = ()) -> list:
+    """units with every module recorded over SPLIT_SECONDS cut into parts: (suite, module, part, of) for
+    part 0..of-1. The modules in whole are never cut. A part holds every of-th test of the module."""
+    keep = set(whole)
+    out: list = []
+    for unit in units:
+        of = 1 if unit in keep else min(MAX_PARTS, math.ceil(timings.get(unit_key(unit), 0.0) / SPLIT_SECONDS))
+        out.extend((*unit, part, of) for part in range(of)) if of > 1 else out.append(unit)
+    return out
+
+
+def timings_table(full: bool) -> str:
+    """The timings table this run reads and writes: its leg's, or "database" for a run with a database."""
+    if not full:
+        return "stdlib"
+    return "database" if os.environ.get(DATABASE_ENV) else "full"
+
+
+def load_timings(path: str, table: str) -> dict[str, float]:
+    """The recorded seconds per "suite/module" in table; {} when the file is missing or not as expected.
+    The "database" table lies over the "full" one: it need only hold the modules that differ."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        found = dict(data.get("full", {})) if table == "database" else {}
+        found.update(data.get(table, {}))
+        return {str(k): float(v) for k, v in found.items() if isinstance(v, (int, float)) and v >= 0}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+def database_units(units: list, suites: dict | None = None) -> list:
+    """The units whose file reads COACH_TEST_DATABASE_URL: with a database they share its tables."""
+    suites = SUITES if suites is None else suites
+    found = []
+    for name, module in units:
+        for folder, _, files in os.walk(suites[name][0]):
+            if module + ".py" in files:
+                with open(os.path.join(folder, module + ".py"), encoding="utf-8", errors="replace") as f:
+                    if DATABASE_ENV in f.read():
+                        found.append((name, module))
+                        break
+    return found
+
+
+def deal(units: list, timings: dict[str, float], bins: int, together: tuple = ()) -> list[list]:
+    """Deal units into bins lists, longest first onto the least loaded bin (ties: the lower bin). Each
+    list in together is dealt as one item, so its units share a bin. The same input gives the same deal;
+    every unit lands in exactly one bin; each bin keeps the order of units."""
+    if bins < 1:
+        raise ValueError("bins must be at least 1")
+    order = {unit: i for i, unit in enumerate(units)}
+    if len(order) != len(units):
+        raise ValueError("a unit is listed twice")
+    known = [timings[unit_key(u)] for u in units if unit_key(u) in timings]
+    fallback = statistics.median(known) if known else DEFAULT_SECONDS
+
+    def weight(unit) -> float:
+        return timings.get(unit_key(unit), fallback) / (unit[3] if len(unit) == 4 else 1)
+
+    grouped: set = set()
+    items = []
+    for group in together:
+        members = sorted({u for u in group if u in order and u not in grouped}, key=order.__getitem__)
+        if members:
+            grouped.update(members)
+            items.append(members)
+    items.extend([u] for u in units if u not in grouped)
+    items.sort(key=lambda members: (-sum(map(weight, members)), order[members[0]]))
+
+    loads = [0.0] * bins
+    dealt: list[list] = [[] for _ in range(bins)]
+    for members in items:
+        target = min(range(bins), key=lambda i: (loads[i], i))
+        loads[target] += sum(map(weight, members))
+        dealt[target].extend(members)
+    return [sorted(b, key=order.__getitem__) for b in dealt]
+
+
+def plan(units: list, timings: dict[str, float], jobs: int, shard: tuple[int, int] | None = None,
+         together: tuple = ()) -> list[list]:
+    """The worker slots for this run: the units of the shard (part I of N, or all), dealt to at most jobs
+    slots; no slot is empty unless there is nothing to run."""
+    if shard is not None:
+        units = deal(units, timings, shard[1], together)[shard[0] - 1]
+    slots = deal(units, timings, max(1, min(jobs, len(units))), together)
+    return [slot for slot in slots if slot] or [[]]
+
+
+def expected_seconds(slot: list, timings: dict[str, float]) -> float:
+    return sum(timings.get(unit_key(u), 0.0) / (u[3] if len(u) == 4 else 1) for u in slot)
+
+
+# --- the parallel run: one worker -----------------------------------------------------------------------
+
+def _module_of(test) -> str:
+    """The test module a test belongs to (a module that failed to import is named by its test method)."""
+    if type(test).__module__ == "unittest.loader":  # _FailedTest
+        return getattr(test, "_testMethodName", "unittest.loader").rsplit(".", 1)[-1]
+    return type(test).__module__.rsplit(".", 1)[-1]
+
+
+class WorkerResult(IsolationResult):
+    """IsolationResult that also says which module is running (for the parent's timeout) and how long
+    each took."""
+
+    note = staticmethod(lambda module: None)  # set by run_worker
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.seconds: dict[str, float] = {}
+        self._module: str | None = None
+        self._since = time.monotonic()
+
+    def _switch(self, module: str | None) -> None:
+        now = time.monotonic()
+        if self._module is not None:
+            self.seconds[self._module] = self.seconds.get(self._module, 0.0) + now - self._since
+        self._module, self._since = module, now
+        if module is not None:
+            self.note(module)
+
+    def startTest(self, test):
+        module = _module_of(test)
+        if module != self._module:
+            self._switch(module)
+        super().startTest(test)
+
+    def stopTestRun(self):
+        super().stopTestRun()
+        self._switch(None)
+
+
+def _tests(suite):
+    """Every test of a loaded suite, in the order it runs."""
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from _tests(item)
+        else:
+            yield item
+
+
+def run_worker(spec_path: str) -> int:
+    """Run the modules a spec file lists (one suite's) in this process and write the result file. The
+    parent reads the progress file to know the module in hand. spec["parts"] names the modules this
+    worker runs only parts of: {module: [of, [part, ...]]}."""
+    with open(spec_path, encoding="utf-8") as f:
+        spec = json.load(f)
+    name, start, modules = spec["name"], spec["start"], spec["modules"]
+
+    def note(what: str) -> None:
+        with open(spec["progress"], "a", encoding="utf-8") as f:
+            f.write(what + "\n")
+
+    os.chdir(spec["cwd"])
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite()
+    seconds = {}
+    for module in modules:
+        note(module)
+        began = time.monotonic()
+        loaded = loader.discover(start_dir=start, pattern=module + ".py", top_level_dir=start)
+        if module in spec.get("parts", {}):
+            of, mine = spec["parts"][module]
+            loaded = unittest.TestSuite(t for i, t in enumerate(_tests(loaded)) if i % of in mine)
+        suite.addTests(loaded)
+        seconds[module] = time.monotonic() - began
+    baseline = set(threading.enumerate())  # after loading: a module-level pool belongs to its module
+    WorkerResult.note = staticmethod(note)
+    result = unittest.TextTestRunner(stream=sys.stderr, verbosity=1, resultclass=WorkerResult).run(suite)
+    note("(after the last test)")
+    fixture_leaks = leaked_threads(baseline | result.reported_threads)
+    for t in fixture_leaks:
+        print(f"ci-unittest: {name}: LEAKED THREAD after the last test (a class or module fixture's): "
+              f"{describe(t)}")
+    for module, took in result.seconds.items():
+        seconds[module] = seconds.get(module, 0.0) + took
+    out = {
+        "ran": result.testsRun,
+        "failures": [test.id() for test, _ in result.failures],
+        "errors": [test.id() for test, _ in result.errors],
+        "unexpected_successes": len(result.unexpectedSuccesses),
+        "skipped": [[test.id(), reason] for test, reason in result.skipped],
+        "fixture_leaks": len(fixture_leaks),
+        "seconds": seconds,
+    }
+    sys.stdout.flush()
+    sys.stderr.flush()
+    with open(spec["result"] + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(out, f)
+    os.replace(spec["result"] + ".tmp", spec["result"])
+    note("(exit)")
+    return 0
+
+
+# --- the parallel run: the parent -----------------------------------------------------------------------
+
+_LIVE: set = set()  # the worker processes running now (killed when the run is interrupted)
+_PRINT = threading.Lock()
+
+
+def _kill(proc) -> None:
+    """Kill a worker and everything it started (it leads a process group of its own)."""
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, AttributeError):
+        proc.kill()
+    proc.wait()
+
+
+def _last_line(path: str) -> str | None:
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return None
+    return lines[-2] if len(lines) > 1 else None  # the last whole line
+
+
+def run_task(task: dict, timeout: float) -> dict:
+    """Run one worker process (a slot's modules of one suite) to its end, its timeout or its crash.
+    The outcome: the worker's result (see run_worker) plus status ("done", "timeout", "crashed"), detail,
+    wall (seconds) and unfinished (the modules that did not finish)."""
+    os.makedirs(task["tmp"], exist_ok=True)
+    spec = {k: task[k] for k in ("name", "start", "cwd", "modules", "parts", "progress", "result")}
+    with open(task["spec"], "w", encoding="utf-8") as f:
+        json.dump(spec, f)
+    env = dict(os.environ, TMPDIR=task["tmp"], TEMP=task["tmp"], TMP=task["tmp"])
+    began = time.monotonic()
+    with open(task["log"], "wb") as log:
+        proc = subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), "--worker", task["spec"]],
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=env,
+                                start_new_session=True)
+    _LIVE.add(proc)
+    status, detail = "done", ""
+    current, since, size = None, began, -1
+    try:
+        while True:
+            code = proc.poll()
+            try:
+                now_size = os.path.getsize(task["progress"])
+            except OSError:
+                now_size = -1
+            if now_size != size:
+                size, since = now_size, time.monotonic()
+                current = _last_line(task["progress"]) or current
+            if code is not None:
+                break
+            if time.monotonic() - since > timeout:
+                _kill(proc)
+                status = "timeout"
+                detail = f"{current or 'the worker start'} ran over {timeout:g} seconds; the worker was killed"
+                break
+            time.sleep(POLL_SECONDS)
+    finally:
+        if proc.poll() is None:
+            _kill(proc)
+        _LIVE.discard(proc)
+
+    outcome = {"ran": 0, "failures": [], "errors": [], "unexpected_successes": 0, "skipped": [],
+               "fixture_leaks": 0, "seconds": {}}
+    try:
+        with open(task["result"], encoding="utf-8") as f:
+            outcome.update(json.load(f))
+        finished = True
+    except (OSError, ValueError):
+        finished = False
+    current = _last_line(task["progress"]) or current
+    if status == "done" and (proc.returncode != 0 or not finished):
+        status = "crashed"
+        how = f"signal {-proc.returncode}" if proc.returncode < 0 else f"exit status {proc.returncode}"
+        detail = f"the worker ended with {how} in {current or 'its start'}"
+    modules = task["modules"]
+    unfinished = []
+    if not finished:  # with a result every test ran: the worker hung or died on its way out
+        unfinished = modules[modules.index(current):] if current in modules else list(modules)
+    outcome.update(status=status, detail=detail, wall=time.monotonic() - began, unfinished=unfinished)
+    return outcome
+
+
+def _task_failed(outcome: dict) -> bool:
+    return bool(outcome["status"] != "done" or outcome["failures"] or outcome["errors"]
+                or outcome["unexpected_successes"] or outcome["fixture_leaks"])
+
+
+def run_slot(index: int, tasks: list, timeout: float, total: int) -> list:
+    """Run a slot's tasks one after another; print each one's line, and its output when it failed."""
+    outcomes = []
+    for task in tasks:
+        outcome = run_task(task, timeout)
+        outcomes.append(outcome)
+        failed = _task_failed(outcome)
+        with _PRINT:
+            if failed:
+                print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: output:", flush=True)
+                try:
+                    with open(task["log"], encoding="utf-8", errors="replace") as f:
+                        sys.stdout.write(f.read())
+                except OSError as e:
+                    print(f"(no output file: {e})")
+                print()
+            if outcome["status"] != "done":
+                print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: "
+                      f"{outcome['status'].upper()}: {outcome['detail']}")
+                if outcome["unfinished"]:
+                    print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: did not finish: "
+                          + ", ".join(outcome["unfinished"]))
+            print(f"ci-unittest: {task['name']}: worker {index + 1}/{total}: {len(task['modules'])} modules, "
+                  f"ran {outcome['ran']} in {outcome['wall']:.1f}s: " + ("FAIL" if failed else "ok"), flush=True)
+    return outcomes
+
+
+def write_timings(path: str, table: str, seconds: dict[str, float]) -> None:
+    """Put this run's seconds per module into the file's table (the other tables stay)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    rows = dict(data.get(table, {}))
+    rows.update({k: max(0.1, round(v, 1)) for k, v in seconds.items()})
+    data[table] = dict(sorted(rows.items()))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(dict(sorted(data.items())), f, indent=1)
+        f.write("\n")
+
+
+@contextlib.contextmanager
+def _stop_on_signals():
+    """While the workers run, SIGTERM and SIGHUP end the run as Ctrl-C does (the workers lead process
+    groups of their own, so the signal does not reach them: the run must kill them). Main thread only."""
+    def stop(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    saved = {}
+    if threading.current_thread() is threading.main_thread():
+        for name in ("SIGTERM", "SIGHUP"):
+            if hasattr(signal, name):
+                saved[getattr(signal, name)] = signal.signal(getattr(signal, name), stop)
+    try:
+        yield
+    finally:
+        for signum, handler in saved.items():
+            signal.signal(signum, handler)
+
+
+def run_parallel(full: bool, leg: str, jobs: int, shard: tuple[int, int] | None = None,
+                 timeout: float = MODULE_TIMEOUT, timings_path: str = TIMINGS,
+                 write_to: str | None = None, list_only: bool = False) -> int:
+    """Deal the modules to worker slots, run the slots side by side and add up what they report."""
+    failed = []
+    for name, (start, _) in SUITES.items():
+        if not os.path.isdir(start):
+            if name in REQUIRED:
+                print(f"ci-unittest: {name}: the folder is missing")
+                failed.append(name)
+            else:
+                print(f"ci-unittest: {name}: not present, nothing to run")
+    modules = all_units()
+    table = timings_table(full)
+    timings = load_timings(timings_path, table)
+    together = (database_units(modules),) if os.environ.get(DATABASE_ENV) else ()
+    units = split_units(modules, timings, *together)
+    slots = plan(units, timings, jobs, shard, together)
+    part = f", shard {shard[0]}/{shard[1]}" if shard else ""
+    count = len({u[:2] for slot in slots for u in slot})
+    print(f"ci-unittest: {leg} leg{part}: {count} of {len(modules)} modules in {len(slots)} workers "
+          f"(recorded: {sum(expected_seconds(s, timings) for s in slots):.0f}s in all, "
+          f"{max(expected_seconds(s, timings) for s in slots):.0f}s in the longest worker)", flush=True)
+    if list_only:
+        for i, slot in enumerate(slots):
+            print(f"worker {i + 1}/{len(slots)} ({expected_seconds(slot, timings):.0f}s): "
+                  + " ".join(unit_label(u) for u in slot))
+        return 1 if failed else 0
+
+    work = tempfile.mkdtemp(prefix="ciu-")
+    began = time.monotonic()
+    try:
+        slot_tasks = []
+        for i, slot in enumerate(slots):
+            tasks = []
+            for n, name in enumerate(SUITES):
+                mine = [u for u in slot if u[0] == name]
+                if mine:
+                    base = os.path.join(work, f"w{i + 1}-{n}")
+                    parts: dict = {}
+                    for u in mine:
+                        if len(u) == 4:
+                            parts.setdefault(u[1], [u[3], []])[1].append(u[2])
+                    tasks.append({"name": name, "start": SUITES[name][0], "cwd": SUITES[name][1],
+                                  "modules": list(dict.fromkeys(u[1] for u in mine)), "parts": parts,
+                                  "spec": base + ".spec.json", "log": base + ".log",
+                                  "progress": base + ".progress", "result": base + ".result.json",
+                                  "tmp": base + ".tmp"})
+            slot_tasks.append(tasks)
+        with _stop_on_signals(), concurrent.futures.ThreadPoolExecutor(max_workers=len(slots)) as pool:
+            futures = [pool.submit(run_slot, i, tasks, timeout, len(slots)) for i, tasks in enumerate(slot_tasks)]
+            try:
+                done = [f.result() for f in futures]
+            except BaseException:  # Ctrl-C or a signal: no worker may outlive the run
+                for f in futures:
+                    f.cancel()
+                for proc in list(_LIVE):
+                    _kill(proc)
+                raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    seconds = {}
+    for name in SUITES:
+        if not os.path.isdir(SUITES[name][0]):
+            continue
+        outcomes = [o for tasks, outs in zip(slot_tasks, done) for t, o in zip(tasks, outs) if t["name"] == name]
+        for o in outcomes:
+            for module, took in o["seconds"].items():  # a module cut into parts: the sum of its parts
+                seconds[f"{name}/{module}"] = seconds.get(f"{name}/{module}", 0.0) + took
+        problems = []
+        for status in ("crashed", "timeout"):
+            n = sum(o["status"] == status for o in outcomes)
+            if n:
+                problems.append(f"{n} worker{'s' if n > 1 else ''} {'timed out' if status == 'timeout' else status}")
+        code = verdict(name, full, leg,
+                       sum(o["ran"] for o in outcomes), sum(len(o["failures"]) for o in outcomes),
+                       sum(len(o["errors"]) for o in outcomes), sum(o["unexpected_successes"] for o in outcomes),
+                       [tuple(s) for o in outcomes for s in o["skipped"]],
+                       sum(o["fixture_leaks"] for o in outcomes), tuple(problems), expected=bool(outcomes) or shard is None)
+        if code:
+            failed.append(name)
+    if write_to:
+        if all(o["status"] == "done" for outs in done for o in outs):
+            write_timings(write_to, table, seconds)
+            print(f"ci-unittest: {leg} leg: wrote {len(seconds)} timings to {write_to} (table {table!r})")
+        else:  # a killed worker's seconds are not what its modules take
+            print(f"ci-unittest: {leg} leg: no timings written (a worker did not finish)")
+    slowest = sorted(seconds.items(), key=lambda kv: -kv[1])[:5]
+    print(f"ci-unittest: {leg} leg: {time.monotonic() - began:.1f}s; slowest: "
+          + ", ".join(f"{k} {v:.1f}s" for k, v in slowest), flush=True)
+    print(f"ci-unittest: {leg} leg: " + (f"FAIL ({', '.join(failed)})" if failed else "PASS"))
+    return 1 if failed else 0
+
+
+def run_serial(leg: str) -> int:
+    """--jobs 1: each suite whole, in one child process of its own, as its owner runs it."""
     failed = []
     for name, (start, _) in SUITES.items():
         if not os.path.isdir(start):
@@ -378,6 +904,79 @@ def main() -> int:
             failed.append(name)
     print(f"ci-unittest: {leg} leg: " + (f"FAIL ({', '.join(failed)})" if failed else "PASS"))
     return 1 if failed else 0
+
+
+def cpu_count() -> int:
+    try:
+        return len(os.sched_getaffinity(0)) or 1  # the CPUs this process may use (Linux)
+    except AttributeError:
+        return os.cpu_count() or 1
+
+
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
+
+
+def _seconds(text: str) -> float:
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError("must be more than 0")
+    return value
+
+
+def _shard(text: str) -> tuple[int, int]:
+    m = re.fullmatch(r"(\d+)/(\d+)", text)
+    if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
+        raise argparse.ArgumentTypeError("write I/N with 1 <= I <= N, for example 2/3")
+    return int(m.group(1)), int(m.group(2))
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="ci-unittest.py",
+        usage="[REQUIRE_UPSTREAM=1] [REQUIRE_TELEMETRY=1] [REQUIRE_HISTORY=1] [REQUIRE_DATABASE=1] "
+              "python -B scripts/ci-unittest.py [--jobs N] [--shard I/N] [--module-timeout SECONDS] "
+              "[--timings FILE] [--write-timings FILE] [--list]",
+        description="Run the unit tests and fail on any skip the leg does not allow.")
+    parser.add_argument("--jobs", "-j", type=_positive, default=None, metavar="N",
+                        help="worker slots (default: the CPU count); 1 runs each suite whole in one process")
+    parser.add_argument("--shard", type=_shard, default=None, metavar="I/N",
+                        help="run only part I of N of the modules")
+    parser.add_argument("--module-timeout", type=_seconds, default=MODULE_TIMEOUT, metavar="SECONDS",
+                        help="kill a worker whose current module has run this long (default %(default)g)")
+    parser.add_argument("--timings", default=TIMINGS, metavar="FILE", help="the recorded seconds per module")
+    parser.add_argument("--write-timings", default=None, metavar="FILE",
+                        help="write this run's seconds per module into FILE")
+    parser.add_argument("--list", action="store_true", help="print the deal and exit")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--suite", choices=sorted(SUITES), help=argparse.SUPPRESS)  # a --jobs 1 child
+    group.add_argument("--worker", metavar="SPEC", help=argparse.SUPPRESS)  # a parallel run's child
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    full = os.environ.get("REQUIRE_UPSTREAM") == "1"
+    leg = "full" if full else "stdlib"
+    if args.suite:
+        return run_suite(args.suite, full, leg)
+    if args.worker:
+        return run_worker(args.worker)
+
+    problems = preflight(full)
+    for p in problems:
+        print(f"ci-unittest: {leg} leg: {p}", file=sys.stderr)
+    if problems:
+        return 1
+
+    jobs = args.jobs or cpu_count()
+    if jobs == 1 and not (args.shard or args.write_timings or args.list):
+        return run_serial(leg)
+    return run_parallel(full, leg, jobs, args.shard, args.module_timeout, args.timings, args.write_timings,
+                        args.list)
 
 
 if __name__ == "__main__":

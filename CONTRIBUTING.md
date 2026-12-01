@@ -16,8 +16,17 @@ pull requests are the easiest to review.
 Python 3.10 or newer. The stdlib leg needs nothing installed:
 
 ```bash
-python3 -B scripts/ci-unittest.py
+python3 -B scripts/ci-unittest.py                 # every test module, one worker per CPU
+python3 -B scripts/ci-unittest.py --jobs 4        # four workers
+python3 -B scripts/ci-unittest.py --jobs 1        # one process per suite, output as it runs
+cd ext && python3 -m unittest test_plan_engine    # one module while you work on it
 ```
+
+The modules run side by side in worker processes, each module in exactly one worker, dealt by the
+seconds recorded in `scripts/ci-unittest-timings.json`. A worker's output is printed only when
+something in it failed. A test must not depend on another module having run first, and must keep its
+files in a temporary folder (`tempfile`): each worker has one of its own. More options (`--shard`,
+`--module-timeout`, `--write-timings`): the top of `scripts/ci-unittest.py`.
 
 The other CI steps (the full test leg with upstream garmin_mcp and the pinned mcp, the linters,
 the secret scan) run on your computer with `scripts/ci-local.sh`: run
@@ -29,7 +38,9 @@ Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci
 ## Style
 
 - Plain, short English in docs, comments and messages. Say what the code does.
-- Python 3.10 compatible; `ruff check .` passes (`ruff.toml`). Shell scripts pass `shellcheck`.
+- Python 3.10 compatible; `ruff check .` passes (`ruff.toml`), and so does
+  `ruff check --config ruff-ceiling.toml .` (no function grows past the largest one). Shell scripts
+  pass `shellcheck`.
 - Every behaviour change comes with a test, and with the doc page that describes it.
 - Every tool stays read-only, except the plan write tools behind `PLAN_WRITES=on` (`plan_commit`,
   `plan_cancel`): they write only through a token's ops and only the server's own workouts

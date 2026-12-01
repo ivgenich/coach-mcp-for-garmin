@@ -30,6 +30,21 @@ are as in v2; only the pain cap is new.
   only the weekly review (rule A6) reacted to pain, and the daily status still said "Train as planned" the
   morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
   except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
+- 1.2.2 in progress, tests and CI: `scripts/ci-unittest.py` runs the test modules side by side in worker
+  processes, one per CPU by default (`--jobs N`; `--jobs 1` is the old run, one process per suite). Each
+  module runs in exactly one worker, dealt by the seconds recorded in `scripts/ci-unittest-timings.json`; a
+  module recorded over 30 seconds is cut into parts. A worker has a temporary folder of its own; one that
+  crashes, or whose module runs over `--module-timeout` (10 minutes), fails the run and is named. The skip
+  rules of each leg are unchanged and count every worker's skips. On a 10-CPU computer the stdlib leg went
+  from about 8.5 minutes to a little over 1; the full leg under coverage with four workers from 29 minutes to 4
+  ([Run the tests](CONTRIBUTING.md#run-the-tests)).
+- 1.2.2 in progress, tests and CI: the three test jobs run with one worker per CPU; coverage measures with
+  `sys.monitoring` and every worker's data is combined before the floor is checked. The floor in `.coveragerc`
+  is 91% (old: 86%, measured before the plan engine existed; now 91.84%). Time limits: stdlib 15 minutes
+  (old: 20), full 30 (old: 60), Postgres 20 as before.
+- 1.2.2 in progress, tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
+  80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
+  them at the largest values today (73 and 233), so no function can grow past those.
 
 ## [1.2.0] - 2026-11-30
 
