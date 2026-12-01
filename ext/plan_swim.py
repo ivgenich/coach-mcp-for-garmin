@@ -2042,7 +2042,7 @@ def answer(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any], c
     held = long_held(ctx, start, weeks)
     if held is not None:
         ctx.warnings.append(held)
-    ctx.warnings.extend(pe.calendar_race_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
+    ctx.warnings.extend(pe.calendar_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
     week_list = [week_json(w, setup, rules) for w in weeks]
     pe.race_sessions_json(week_list, weeks, inputs, ctx.load, rules)
     echo = inputs.echo()

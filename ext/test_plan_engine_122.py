@@ -7,9 +7,11 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import unittest
+from unittest import mock
 
 import plan_bike as pb
 import plan_engine as pe
+import plan_fitness as pf
 import plan_multi as pm
 import test_plan_bike as tbk
 import test_plan_engine as te
@@ -534,3 +536,85 @@ class NoDeloadBeforeTheTaper(unittest.TestCase):
         last = max(i for i, w in enumerate(weeks[:taper]) if w.kind == "deload")
         weeks[last].kind = "normal"
         self.assertIn("deload_cadence", {r["id"] for r in pe.check_invariants(plan) if not r["ok"]})
+
+
+class CalendarSessionsOnARestDay(unittest.TestCase):
+    """Owner's decision 3: a calendar session of a planned sport on one of the plan's rest days got no word. The
+    plan keeps the calendar's sessions as they are, so that day is no rest day; calendar_on_rest_day names it.
+    Report only, in every kind of plan."""
+
+    RACE = D(2028, 3, 12)
+    MON, FRI = D(2028, 1, 3), D(2028, 1, 14)   # the default rest days are Monday and Friday
+    TEXT_ONE = ("on the calendar, the {noun} on 2028-01-03 (mon) is on a rest day of the plan: the plan places no "
+                "session of its own there and keeps the calendar's as it is, so it does not count on that day as "
+                "rest; move it to another day to keep the rest day")
+
+    def cases(self):
+        fit_end = pf.end_for(TODAY, 12)
+        return (("run", pe.PlanInputs(race_date=self.RACE, race_distance="half")),
+                ("bike", pe.PlanInputs(race_date=self.RACE, sport="bike", race_distance="custom",
+                                       distance_m=120000.0)),
+                ("swim", pe.PlanInputs(race_date=self.RACE, sport="swim", race_distance="custom", distance_m=3800.0,
+                                       swim_days=(1, 2, 5))),
+                ("run", pe.PlanInputs(race_date=self.RACE, sport="tri", race_distance="70.3", tri_preset="70.3")),
+                ("run", pe.PlanInputs(race_date=self.RACE, race_distance="half", plan_sports=("run", "bike"))),
+                ("run", pf.make_inputs(fit_end, ("run", "bike", "swim"), 8.0)),
+                ("swim", pf.make_inputs(fit_end, ("swim",), 2.0)))
+
+    @staticmethod
+    def snap(fixed):
+        return pm.sample_snapshot(TODAY, tm.RUN_KM, tm.BIKE_H, tm.SWIM_M, fixed=fixed)
+
+    def test_every_kind_of_plan_says_it_and_changes_no_session(self):
+        for sport, inputs in self.cases():
+            fixed = (pe.FixedSession(self.MON, sport, minutes=40.0),)
+            with self.subTest(sport=inputs.sport, goal=inputs.goal, sports=inputs.sports):
+                plan = build(inputs, self.snap(fixed))
+                self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+                said = warnings_of(plan, "calendar_on_rest_day")
+                self.assertEqual(len(said), 1, [x["id"] for x in plan["warnings"]])
+                self.assertEqual(said[0]["dates"], ["2028-01-03"])
+                noun = {"run": "run", "bike": "ride", "swim": "swim"}[sport]
+                self.assertEqual(said[0]["detail"], self.TEXT_ONE.format(noun=noun))
+                # no race term: a fitness plan says the same text
+                for word in ("race", "taper", "peak"):
+                    self.assertNotIn(word, said[0]["detail"])
+                with mock.patch.object(pe, "calendar_rest_day_warnings", return_value=[]):
+                    silent = build(inputs, self.snap(fixed))
+                self.assertEqual(pe.plan_answer(silent)["weeks"], pe.plan_answer(plan)["weeks"])
+                self.assertEqual(warnings_of(silent, "calendar_on_rest_day"), [])
+
+    def test_several_sessions_are_one_warning(self):
+        inputs = pe.PlanInputs(race_date=self.RACE, sport="tri", race_distance="70.3", tri_preset="70.3")
+        fixed = (pe.FixedSession(self.FRI, "swim", minutes=45.0), pe.FixedSession(self.MON, "run", minutes=40.0))
+        said = warnings_of(build(inputs, self.snap(fixed)), "calendar_on_rest_day")
+        self.assertEqual([x["dates"] for x in said], [["2028-01-03", "2028-01-14"]])
+        self.assertEqual(said[0]["detail"], (
+            "on the calendar, the run on 2028-01-03 (mon) and the swim on 2028-01-14 (fri) are on rest days of the "
+            "plan: the plan places no session of its own there and keeps the calendar's as they are, so it does "
+            "not count on those days as rest; move them to another day to keep the rest days"))
+        # a club run every Monday: the first three are named, every date is in "dates"
+        weekly = tuple(pe.FixedSession(self.MON + dt.timedelta(days=7 * k), "run", minutes=40.0) for k in range(6))
+        many = warnings_of(build(inputs, self.snap(weekly)), "calendar_on_rest_day")
+        self.assertEqual(len(many), 1)
+        self.assertEqual(len(many[0]["dates"]), 6)
+        self.assertIn("the run on 2028-01-17 (mon) and 3 more calendar sessions are on rest days of the plan",
+                      many[0]["detail"])
+
+    def test_what_is_not_said(self):
+        half = pe.PlanInputs(race_date=self.RACE, race_distance="half")
+        tue = self.MON + dt.timedelta(days=1)
+        quiet = (
+            ("a run on a run day", half, pe.FixedSession(tue, "run", minutes=40.0)),
+            ("a sport the plan does not schedule", half, pe.FixedSession(self.MON, "swim", minutes=40.0)),
+            ("a day that is no rest day of this plan", dataclasses.replace(half, rest_days=(4,)),
+             pe.FixedSession(self.MON, "run", minutes=40.0)),
+            ("the race week's Monday is said; a day after the race is not", half,
+             pe.FixedSession(self.RACE + dt.timedelta(days=1), "run", minutes=40.0)),
+            ("a session after a fitness block's last day", pf.make_inputs(pf.end_for(TODAY, 4), ("run",), 3.0),
+             pe.FixedSession(pf.end_for(TODAY, 4) + dt.timedelta(days=1), "run", minutes=40.0)))
+        for label, inputs, f in quiet:
+            with self.subTest(case=label):
+                self.assertEqual(warnings_of(build(inputs, self.snap((f,))), "calendar_on_rest_day"), [])
+        # G14's club swims are on the calendar because the plan schedules no swims: nothing to say
+        self.assertEqual(warnings_of(golden(tm, "G14"), "calendar_on_rest_day"), [])

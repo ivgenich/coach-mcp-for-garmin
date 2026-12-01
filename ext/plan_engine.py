@@ -1791,6 +1791,45 @@ def calendar_race_warnings(fixed: Iterable[FixedSession], weeks: Sequence["Week"
     return out
 
 
+CALENDAR_REST_NAMED = 4   # calendar_on_rest_day names up to this many sessions, then counts the rest
+
+
+def calendar_rest_day_warnings(fixed: Iterable[FixedSession], weeks: Sequence["Week"], inputs: PlanInputs,
+                               today: dt.date) -> List[Dict[str, Any]]:
+    """Rules v5 (owner's decision 3): calendar_on_rest_day, one warning for the calendar sessions (not the plan's
+    own) of a sport the plan schedules that are on one of the plan's rest days (rest_days, which every planned
+    sport's week layout keeps free of its own sessions). The plan keeps calendar sessions as they are, so that
+    week the day is no rest day, and nothing said so. Report only: no session changes. The text has no race
+    term, so a fitness plan says it as it is."""
+    starts = {w.start for w in weeks}
+    on = [f for f in sorted(fixed, key=lambda x: (x.date, x.sport))
+          if not f.own and f.sport in inputs.sports and f.date.weekday() in inputs.rest_days
+          and today < f.date < inputs.race_date and monday(f.date) in starts]
+    if not on:
+        return []
+    parts = [f"the {CALENDAR_NOUN.get(f.sport, 'session')} on {f.date.isoformat()} ({WEEKDAYS[f.date.weekday()]})"
+             for f in on]
+    more = len(parts) - (CALENDAR_REST_NAMED - 1) if len(parts) > CALENDAR_REST_NAMED else 0
+    if more:
+        parts = parts[:CALENDAR_REST_NAMED - 1] + [f"{more} more calendar sessions"]
+    one = len(on) == 1
+    named = parts[0] if one else ", ".join(parts[:-1]) + " and " + parts[-1]
+    return [{"id": "calendar_on_rest_day", "dates": [f.date.isoformat() for f in on], "detail": (
+        f"on the calendar, {named} {'is on a rest day' if one else 'are on rest days'} of the plan: the plan places "
+        f"no session of its own there and keeps the calendar's as {'it is' if one else 'they are'}, so it does not "
+        f"count on {'that day' if one else 'those days'} as rest; move {'it' if one else 'them'} to another day to "
+        f"keep the rest {'day' if one else 'days'}")}]
+
+
+def calendar_warnings(fixed: Iterable[FixedSession], weeks: Sequence["Week"], inputs: PlanInputs,
+                      windows: Sequence["BWindow"], today: dt.date) -> List[Dict[str, Any]]:
+    """The report-only warnings about the calendar's own sessions that every plan builder adds once its weeks
+    are final: calendar_in_taper and calendar_in_b_window (calendar_race_warnings), then calendar_on_rest_day."""
+    fixed = list(fixed)
+    return (calendar_race_warnings(fixed, weeks, inputs, windows, today)
+            + calendar_rest_day_warnings(fixed, weeks, inputs, today))
+
+
 def calendar_counted_problems(weeks: Sequence["Week"], fixed: Iterable[FixedSession],
                               long_target: Optional[Callable[["Week", str], float]] = None) -> List[str]:
     """The invariant calendar_counted: no long session of the plan in a week whose calendar holds a long session of
@@ -6025,7 +6064,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
                      int(rules["long_held_weeks"]), 100.0)
     if held is not None:
         ctx.warnings.append(held)
-    ctx.warnings.extend(calendar_race_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
+    ctx.warnings.extend(calendar_warnings(snap.fixed, weeks, inputs, ctx.windows, snap.today))
     drop_unused_band_warnings(weeks, ctx.warnings)
     if ctx.load is not None and not ctx.load.lpm:
         ctx.missing.append("training_load")

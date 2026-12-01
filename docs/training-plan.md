@@ -219,6 +219,16 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
   days (rule 7) and the calendar's as they are, so shorten or move it yourself"). Report only: no session
   changes, and no golden has such a session. Before, an 18 km calendar run on the Wednesday of race week had no
   word.
+- **Calendar sessions on a rest day (owner's decision 3).** One more warning in every kind of plan, a fitness
+  plan too (`plan_engine.calendar_rest_day_warnings`, added with the two above by `calendar_warnings`):
+  `calendar_on_rest_day` for the calendar's own sessions, easy ones too, of a sport the plan schedules that are
+  on one of the plan's rest days (`rest_days`, which every planned sport's week layout keeps free of the plan's
+  own sessions): "on the calendar, the run on 2028-01-03 (mon) is on a rest day of the plan: the plan places no
+  session of its own there and keeps the calendar's as it is, so it does not count on that day as rest; move it
+  to another day to keep the rest day". One warning names up to 4 sessions (more: the first 3 "and 3 more
+  calendar sessions") and lists every date in `dates`. A session of a sport the plan does not schedule (G14's
+  club swims), one on a day that is no rest day, and one after the race or a fitness block's last day say
+  nothing. Report only: no session changes, and no golden has such a session.
 - **The long run and a calendar session's day (V2-F10).** In a plan of runs, the long run's day options (rule
   6) are tried with the days that hold no hard or long calendar session first, so it shares such a day only
   when no other day fits; and a long run that moved onto one says so: `long_moved` "the long run moved off its
@@ -268,6 +278,7 @@ fitness plan:
 - *C7.* `support_ramp` is not said: a fitness plan has no race and no supporting sport, and each sport grows to
   the hours asked for (`fitness_split`, `peak_capped`, `target_beyond_block` say how far).
 - *V2-F6.* `calendar_in_taper` and `calendar_in_b_window` are never said: there is no taper, race week or B race.
+- *Decision 3.* `calendar_on_rest_day` is said as in a race plan, in the same words (its text has no race term).
 
 A fitness plan is a training plan with no race, for someone who wants to get fitter or train more. You pick the
 sports (any of run, bike, swim) and the hours a week you want to reach. The plan is a block of weeks that grows

@@ -167,6 +167,8 @@ are as in v2; only the pain cap is new.
   day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
+- New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on
+  one of the plan's rest days is named (the plan keeps it, so that day is no rest day). No session changes.
 - A plan of runs: a long run that moves onto the day of a hard or long calendar session says so (it said "to
   keep hard days apart"), and a day without one is tried first.
 - A swim plan says `acwr_marginal`, as run and bike plans do.
