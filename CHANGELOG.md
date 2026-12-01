@@ -31,6 +31,13 @@ are as in v2; only the pain cap is new.
   morning after. Without such feedback, with tracking off or without an active plan, the answer is as before
   except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
 
+### Fixed
+
+#### Engine (1.2.2)
+
+- Plan rules version 5 (old: 4): a plan stored by 1.2.0 or 1.2.1 says `rules_changed` until it is previewed
+  again. What changed is listed below and in [Plan rules v5](docs/training-plan.md#plan-rules-v5).
+
 ## [1.2.0] - 2026-11-30
 
 Training plans for any sport and any distance. Plan rules version 4 (old: 3), once

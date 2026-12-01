@@ -130,9 +130,16 @@ The tool descriptions give the chat model two roles; neither decides a number.
 
 The Claude project instructions repeat this ([recipes/coach-project/instructions.md](../recipes/coach-project/instructions.md)).
 
+## Plan rules v5
+
+`RULES_VERSION = 5` in `ext/plan_engine.py` (release 1.2.2). Rules v5 are [v4](#plan-rules-v4) with the fixes
+below, the plan-engine items the 1.2.0 review left open. A plan stored under v4 says `rules_changed` until it is
+previewed again. G1-G8 (plans of runs alone) change only in `rules_version` and `content_hash`; what changes in
+G9-G16 is said with each item.
+
 ## Plan rules v4
 
-`RULES_VERSION = 4` in `ext/plan_engine.py` (release 1.2.0, in progress). Rules v4 are [v3](#plan-rules-v3)
+Rules v4 (`RULES_VERSION = 4`, release 1.2.0) are [v3](#plan-rules-v3)
 for a run A race at any distance from 3 km to the marathon. A marathon or half plan has the same weeks as under
 v3 (G2-G5 keep their weeks, km and paces), with two exceptions: a long run that went over its time cap at the
 band's slow edge is shorter (below; G1's peak long run 26.8 -> 26.2 km), and a half's marathon-pace sessions

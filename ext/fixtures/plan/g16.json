@@ -99,7 +99,7 @@
     ]
    }
   ],
-  "content_hash": "62919cecf3f4fdf1c71f8402d274d1f4fced72572610b9bc357f39f80199dce1",
+  "content_hash": "078a8da474a5c7b1e60981693647153733acb5a074d322f4f1b4f3e3560ba938",
   "feasibility": {
    "checks": [
     {
@@ -319,7 +319,7 @@
    "preset": "70.3",
    "sport": "tri"
   },
-  "rules_version": 4,
+  "rules_version": 5,
   "start": {
    "bike_min0": 225,
    "ftp_w": 220,

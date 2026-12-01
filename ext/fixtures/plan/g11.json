@@ -76,7 +76,7 @@
    }
   ],
   "b_races": [],
-  "content_hash": "80654e3280c88476fca746df2341bd0a959da0f3a4a6f00a3876ba4de57eb258",
+  "content_hash": "429459ba526c5c6ea799f5568caa0c699b57188e34a946017b5c88fd893e3241",
   "feasibility": {
    "checks": [
     {
@@ -189,7 +189,7 @@
    "race_pace_100m": "1:58",
    "sport": "swim"
   },
-  "rules_version": 4,
+  "rules_version": 5,
   "start": {
    "longest_swim_8w_m": 3200,
    "pool": {
