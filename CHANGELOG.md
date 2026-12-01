@@ -216,6 +216,8 @@ are as in v2; only the pain cap is new.
 - `volume_capped` "easy runs stop at the easy cap" names the cap's km.
 - A blocked date that takes only an easy run no longer lays the week out again (the long run could move to a
   day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
+  The week is the one without blocked dates, less the runs on them: a blocked date that holds no run changes
+  nothing, and one that holds an easy or strides run removes that run alone.
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
 - New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on

@@ -417,6 +417,52 @@ class SwimAcwrMarginal(unittest.TestCase):
         self.assertEqual(warnings_of(tsw.build("G11"), "acwr_marginal"), [])
 
 
+
+def run_sessions(plan, number):
+    """(weekday, role, km) of the runs of week `number`."""
+    week = next(w for w in pe.plan_answer(plan)["weeks"] if w["week"] == number)
+    return [(s["weekday"], s["role"], s["km"]) for s in week["sessions"]]
+
+
+BLOCK_10K = pe.PlanInputs(race_date=D(2028, 3, 9), race_distance="10k", run_days=(1, 2, 3, 5, 6), rest_days=(0, 4))
+
+
+def block_10k_snapshot():
+    return pm.sample_snapshot(TODAY, [23.2, 16.0, 21.0, 23.4, 14.8, 20.6, 25.4, 16.0], [], [], lt_pace_s=250.0,
+                              loads=False)
+
+
+class BlockedDateTakesOnlyItsOwnRun(unittest.TestCase):
+    """1.2.2 review (high): a blocked date holding no run in the week without it changes nothing there, and
+    one holding an easy run removes that run alone. The first v5 build cut the kept layout's long run to the
+    length it has after it yields to an easy run, then never placed that easy run."""
+
+    def test_a_blocked_day_with_no_run_changes_nothing(self):
+        snap = block_10k_snapshot()
+        free = build(BLOCK_10K, snap)
+        blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 12, 25),)), snap)   # a Saturday
+        self.assertNotIn("sat", [d for d, _r, _k in run_sessions(free, 4)])
+        self.assertIn(("thu", "easy", 4.0), run_sessions(free, 4))
+        self.assertEqual(run_sessions(blocked, 4), run_sessions(free, 4))
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+
+    def test_a_blocked_rest_day_changes_nothing(self):
+        snap = pm.sample_snapshot(TODAY, [7.8] * 8, [], [], lt_pace_s=250.0)
+        inputs = pe.PlanInputs(race_date=D(2028, 2, 6), race_distance="half", goal_time_s=6476, max_long_km=18.0,
+                               run_days=(0, 4, 6), rest_days=(1, 2, 3, 5))
+        free = build(inputs, snap)
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2028, 1, 18),)), snap)   # a rest day
+        self.assertEqual(pe.plan_answer(blocked)["weeks"], pe.plan_answer(free)["weeks"])
+        self.assertEqual(blocked["warnings"], free["warnings"])
+
+    def test_a_blocked_easy_day_takes_that_run_alone(self):
+        snap = block_10k_snapshot()
+        free = build(BLOCK_10K, snap)
+        blocked = build(dataclasses.replace(BLOCK_10K, blocked_dates=(D(2027, 12, 23),)), snap)   # the easy Thursday
+        self.assertEqual(run_sessions(blocked, 4), [s for s in run_sessions(free, 4) if s[0] != "thu"])
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

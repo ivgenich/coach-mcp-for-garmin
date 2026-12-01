@@ -202,13 +202,16 @@ previewed again. G1-G8 (plans of runs alone) keep their weeks: they change only 
 - **The easy cap's km (app test B).** A run week whose easy runs stop at the easy cap says the number:
   `volume_capped` "easy runs stop at the easy cap (10.2 km), so the week ends below its target" (G2, that text
   only; the rides' text already named its 90 min).
-- **A blocked easy day keeps the week's layout (rule 11).** In a plan of runs, a blocked date that takes only
-  an easy or strides run of the week without it (or no run at all) leaves the long run and the quality
-  sessions on the days that week has them (`plan_engine.fill_week` reads the layout of its dry run of the week
-  with no blocked dates). Before, the days were laid out again without the blocked one: blocking the day of a
-  quality slot too small for its session (an easy run there) put the long run on a day the week without the
-  block leaves free (`test_plan_engine_edges.BlockedDateRelayout`, an expected failure until now). A blocked
-  date that takes the long run or a quality session still moves it, as before. G1-G8 are unchanged.
+- **A blocked easy day keeps the week (rule 11).** In a plan of runs, a blocked date that takes only an easy
+  or strides run of the week without it (or no run at all) leaves that week as it is: the week is the same
+  week filled with no blocked dates, less the runs on its blocked dates (`plan_engine.fill_week` fills that
+  week first, `_week_less_blocked` takes the runs off). So a blocked date that holds no run there (a rest day,
+  a day the week leaves free) changes nothing, and one that holds an easy or strides run removes that run
+  alone; rule 4 (80% easy) is then checked on what is left and may shorten a quality run, as in any week.
+  Before, the days were laid out again without the blocked one: blocking the day of a quality slot too small
+  for its session (an easy run there) put the long run on a day the week without the block leaves free
+  (`test_plan_engine_edges.BlockedDateRelayout`, an expected failure until now). A blocked date that takes the
+  long run or a quality session still moves it, as before. G1-G8 are unchanged.
 - **Calendar sessions near a race (V2-F6).** Two new warnings, in every kind of plan
   (`plan_engine.calendar_race_warnings`), for long or hard sessions on the Garmin calendar that are not the
   plan's own: `calendar_in_taper` for those in the A race's taper and race weeks ("on the calendar, the long run

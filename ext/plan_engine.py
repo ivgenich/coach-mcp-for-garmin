@@ -1095,6 +1095,9 @@ class Week:
     # rules v5 (owner's decision 4): the easy runs a triathlon's week plans fewer than its free run days and km
     # would hold at the easy minimum (_easy_run_count; 0: none), for the warning fewer_run_days
     easy_runs_fewer: int = 0
+    # rule 11: the easy and strides runs a blocked date took off this week, (date, role, metres), as the same
+    # week without blocked dates has them (fill_week), for the warning blocked_run_dropped
+    blocked_lost: List[Tuple[dt.date, str, float]] = dataclasses.field(default_factory=list)
     review_cut: float = 0.0
     # v4: the other sports' volumes (plan_multi), sport -> SportWeek; written as "sports" only when not empty
     volumes: Dict[str, "SportWeek"] = dataclasses.field(default_factory=dict)
@@ -2410,12 +2413,45 @@ def _why_parts(why: str) -> List[str]:
     return out
 
 
-_Laid = Tuple[Optional[dt.date], List[Tuple[str, dt.date]], List[Dict[str, Any]]]
+def _week_less_blocked(w: Week, dry: Week, ctx: Context, dry_ctx: Context, blocked: Set[dt.date],
+                       fixed: Sequence[Session], hard_before: Set[dt.date]) -> None:
+    """Rule 11 for a week whose blocked dates hold only easy or strides runs (or no run) in the same week
+    without them (`dry`, filled on dry_ctx): w is that week less the runs on its blocked dates, with every
+    warning it gave. A blocked date that holds no run there changes nothing, one that holds an easy or strides
+    run removes that run alone; rule 4 (80% easy) then runs on what is left."""
+    for f in dataclasses.fields(Week):
+        setattr(w, f.name, getattr(dry, f.name))
+    kept = {id(s) for s in fixed}
+    n_warn = len(ctx.warnings)
+    ctx.warnings.extend(dry_ctx.warnings)
+    gone = [s for s in w.sessions if s.date in blocked and id(s) not in kept]
+    if gone:
+        w.sessions = [s for s in w.sessions if all(s is not g for g in gone)]
+        long_run = next((s for s in w.sessions if s.role == "long"), None)
+        held = float(long_run.distance) if long_run is not None and any(
+            x["id"] == "b_race_capped" and x["dates"] == [long_run.date.isoformat()]
+            for x in dry_ctx.warnings) else None
+        _limit_easy_share(w, w.sessions, ctx, estimate_rest=False, extra=fixed, held_long=held)
+    _q1_said(w, ctx, n_warn, kept)
+    for s in w.sessions:
+        if s.hard_or_long:
+            hard_before.add(s.date)
+
+
+def _q1_said(w: Week, ctx: Context, n_warn: int, carried_ids: Set[int]) -> None:
+    """Q1 turned into strides, but no strides run was planned (no free run day for it, rule 11's ceiling on a
+    day the week leaves without a run when nothing is blocked, a blocked strides day, or a week too small):
+    the week's warnings from n_warn on say so."""
+    if any(s.role == "strides" and id(s) not in carried_ids for s in w.sessions):
+        return
+    for k in range(n_warn, len(ctx.warnings)):
+        if ctx.warnings[k]["id"] == "q1_to_strides":
+            ctx.warnings[k] = {"id": "q1_dropped", "dates": ctx.warnings[k]["dates"],
+                               "detail": _FALLBACK_TEXT["q1_dropped"]}
 
 
 def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str, int],
-              carried: Optional[Sequence[Session]] = None, past_m: float = 0.0,
-              laid: Optional[List[_Laid]] = None) -> None:
+              carried: Optional[Sequence[Session]] = None, past_m: float = 0.0) -> None:
     """Week w's sessions. carried (a rebuilt plan's current week, rule 1): the stored sessions of its days up to
     today, kept as they are; only the days after today are planned (ctx.opens_after is today then), around them:
     their hard days count for the spacing, a long run or quality kind among them is not planned again, and the
@@ -2427,22 +2463,28 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # what the long run left); the same week filled with no blocked dates gives each day's ceiling (0 on a day
     # it leaves without a run: a blocked date that keeps the long run off its day moves no km to a free one)
     ceiling: Optional[Dict[dt.date, float]] = None
-    keep: Optional[_Laid] = None
+    w.blocked_lost = []
     if any(d in ctx.inputs.blocked_dates for d in w.days()):
         dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), warnings=[])
         dry = dataclasses.replace(w, sessions=[])
-        dry_laid: List[_Laid] = []
-        fill_week(dry, dry_ctx, set(hard_before), dict(index), carried, past_m, dry_laid)
+        fill_week(dry, dry_ctx, set(hard_before), dict(index), carried, past_m)
         ceiling = {s.date: float(s.distance) for s in dry.sessions if s.counts}
         # rules v5 (item 5 of the edge cases): a blocked date that takes only an easy or strides run of the week
-        # without it (or no run) keeps that week's layout: the long run and the quality sessions stay on their
-        # days. Before, the days were laid out again without the blocked one, so blocking the day of a quality
-        # slot too small for its session (an easy run there) moved the long run to a day the week without the
-        # block leaves free
+        # without it (or no run) keeps that week: the long run, the quality sessions and the other easy runs
+        # stay as they are there (_week_less_blocked). Before v5 the days were laid out again without the
+        # blocked one, so blocking the day of a quality slot too small for its session (an easy run there) moved
+        # the long run to a day the week without the block leaves free. (1.2.2 review: the first v5 build kept
+        # the layout only and filled the week again, with the long run cut to the length it has after it
+        # yields to an easy run; the fill then saw enough km left and never placed that easy run, so a blocked
+        # date holding no run took an easy run off another day.)
         blocked = {d for d in w.days() if d in ctx.inputs.blocked_dates}
-        moved_roles = {s.role for s in dry.sessions if s.date in blocked and s not in (carried or ())}
-        if ctx.layout is None and dry_laid and moved_roles <= {"easy", "strides"} and dry_laid[0][0] not in blocked:
-            keep = (dry_laid[0][0], [(q, d) for q, d in dry_laid[0][1] if d not in blocked], dry_laid[0][2])
+        ours = [s for s in dry.sessions if s.date in blocked and all(s is not c for c in carried or ())]
+        lost = [(s.date, s.role, float(s.distance)) for s in ours if s.role in EASY_ROLES]
+        if ctx.layout is None and {s.role for s in ours} <= set(EASY_ROLES):
+            _week_less_blocked(w, dry, ctx, dry_ctx, blocked, list(carried or ()), hard_before)
+            w.blocked_lost = lost
+            return
+        w.blocked_lost = lost
     fixed = list(carried or [])
     quality, long_target = w.quality, w.long_target
     if carried is not None:
@@ -2478,13 +2520,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     w.sessions = list(fixed)
     n_warn = len(ctx.warnings)
     try:
-        if keep is not None:
-            long_day, placed = keep[0], list(keep[1])
-            ctx.warnings.extend(copy.deepcopy(keep[2]))
-        else:
-            long_day, placed = place_week(w, ctx, hard_before)
-        if laid is not None:   # the layout and what place_week said of it, for the week with blocked dates
-            laid.append((long_day, list(placed), copy.deepcopy(ctx.warnings[n_warn:])))
+        long_day, placed = place_week(w, ctx, hard_before)
         near = near_calendar_long(ctx.fixed, "run", long_day, w, float(w.long_target)) \
             if long_day is not None else None
         if near is not None:   # a week layout's long-run day next to another week's calendar long run
@@ -2663,9 +2699,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
             cut = False
             for s in w.sessions:
                 top = ceiling.get(s.date, 0.0)
-                # (a kept layout's long run too: with the blocked day's session gone it is not cut as it was)
-                if id(s) not in kept_ids and (s.role in ("easy", "strides") or (keep is not None and s.role == "long")) \
-                        and s.distance > top + EPS_M:
+                if id(s) not in kept_ids and s.role in EASY_ROLES and s.distance > top + EPS_M:
                     cut = True
                     if _floor_m(top) < easy_min:
                         continue
@@ -2681,14 +2715,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         # rule 7 took that long run whole: what of it no easy run took is its cut too, not a shortfall (the
         # weeks after it do not grow from a week a B race emptied)
         w.b_cut += min(b_rest, max(0.0, float(w.target) - w.b_cut - _planned(w)))
-    carried_ids = {id(s) for s in fixed}
-    if not any(s.role == "strides" and id(s) not in carried_ids for s in w.sessions):
-        # Q1 turned into strides, but no strides run was planned (no free run day for it, rule 11's ceiling on
-        # a day the week leaves without a run when nothing is blocked, or a week too small): say so
-        for k in range(n_warn, len(ctx.warnings)):
-            if ctx.warnings[k]["id"] == "q1_to_strides":
-                ctx.warnings[k] = {"id": "q1_dropped", "dates": ctx.warnings[k]["dates"],
-                                   "detail": _FALLBACK_TEXT["q1_dropped"]}
+    _q1_said(w, ctx, n_warn, {id(s) for s in fixed})
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
