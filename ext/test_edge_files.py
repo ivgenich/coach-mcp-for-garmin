@@ -1769,7 +1769,8 @@ class IgnoreFiles(unittest.TestCase):
 
     def test_dockerignore(self):
         lines = ignore_lines(DOCKERIGNORE)
-        for needed in ("compose.yaml", "compose.caddy.yaml", "config/edge.Caddyfile", "tunnel.env", "**/*.env",
+        for needed in ("compose.yaml", "compose.caddy.yaml", "compose.history.yaml", "config/edge.Caddyfile",
+                       "tunnel.env", "**/*.env",
                        "**/*garmin_tokens.base64*", "**/garmin-key/"):
             with self.subTest(needed=needed):
                 self.assertIn(needed, lines)
@@ -1844,10 +1845,14 @@ class IgnoreFiles(unittest.TestCase):
                 self.assertIn(proc.returncode, (0, 1), proc.stderr)
                 return proc.returncode == 0
 
-            for path in CLAUDE_LOCAL + ("CLAUDE.local.md",):
+            # the caches local test and lint runs leave, at the root and under ext/ (where the tests run)
+            caches = (".hypothesis/unicode_data/x", "ext/.hypothesis/examples/x", ".mypy_cache/3.10/x.json",
+                      ".ruff_cache/0.1/x", ".coverage", "ext/.coverage")
+            for path in CLAUDE_LOCAL + ("CLAUDE.local.md",) + caches:
                 with self.subTest(ignored=path):
                     self.assertTrue(ignored(path))
-            for path in (".claude/settings.json", ".claude/agents/reviewer.md", ".claude/commands/x.md"):
+            for path in (".claude/settings.json", ".claude/agents/reviewer.md", ".claude/commands/x.md",
+                         ".coveragerc"):
                 with self.subTest(kept=path):
                     self.assertFalse(ignored(path))
 

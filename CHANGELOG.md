@@ -62,6 +62,19 @@ are as in v2; only the pain cap is new.
 
 ## [1.2.0] - 2026-11-30
 
+In short (the full list follows):
+
+- Running plans at any distance from 3 km to the marathon (`5k`, `10k`, `custom`), not only the half and the
+  marathon.
+- Bike plans, swim plans and triathlon plans (sprint, Olympic, 70.3, full or your own distances), and any race
+  with other sports scheduled beside its own (`plan_sports`).
+- B races, overrides, what-if, tracking, the weekly review and Garmin writes work in every sport.
+- `get_daily_status` and `get_weekly_status` report a day with two plan sessions and a multisport plan's counts
+  per sport.
+- Docker: history search and training plans with one `scripts/setup.sh` question.
+- Plan rules version 4 (old: 3): a plan stored by 1.1.x says `rules_changed` until it is previewed again.
+- 47 fixes and 18 security changes, listed under Fixed and Security below.
+
 Training plans for any sport and any distance. Plan rules version 4 (old: 3), once
 for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a
 marathon or half plan built again has the same weeks as under rules 3 (only `rules_version` and

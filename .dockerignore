@@ -33,6 +33,7 @@ venv/
 # on the server runs in its own container with its own Caddyfile.
 compose.yaml
 compose.caddy.yaml
+compose.history.yaml
 config/edge.Caddyfile
 tunnel.env
 **/*.env
