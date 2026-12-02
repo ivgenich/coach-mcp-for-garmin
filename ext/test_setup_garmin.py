@@ -87,6 +87,15 @@ class FakeClient:
         with open(os.path.join(path, garmin_guard.TOKEN_FILE_NAME), "w", encoding="utf-8") as handle:
             handle.write(json.dumps({"token": world.token}))
 
+    def resume_login(self, state, code):
+        world = self.world
+        world.calls.append(("resume", code))
+        world.states.append(state)
+        if world.code_errors:
+            raise world.code_errors.pop(0)
+        self.is_authenticated = world.authenticated
+        return None, None
+
 
 class FakeGarmin:
     def __init__(self, world):
@@ -94,13 +103,10 @@ class FakeGarmin:
         self.client = FakeClient(world)
 
     def resume_login(self, state, code):
-        world = self.world
-        world.calls.append(("resume", code))
-        world.states.append(state)
-        if world.code_errors:
-            raise world.code_errors.pop(0)
-        self.client.is_authenticated = world.authenticated
-        return None, None
+        # garminconnect's Garmin.resume_login: the client's, then the profile load, whose failure propagates
+        # after the code was used up. The setup page must not call it.
+        self.client.resume_login(state, code)
+        raise GarminConnectConnectionError("profile load failed")
 
 
 class World:
@@ -328,6 +334,15 @@ class Mfa(Case):
         self.assertEqual(self.events, ["tokens"])
         self.assertIn("INFO setup: Garmin login needs an MFA code", self.logs.text())
         self.assert_no_secret_logged()
+
+    def test_a_failing_profile_load_does_not_lose_an_accepted_code(self):
+        # Garmin.resume_login would raise after the client accepted the code; the page calls the client only.
+        self.start()
+        out = self.login.submit_code("s1", self.code)
+        self.assertEqual(out.kind, setup_garmin.DONE)
+        self.assertEqual(self.garmin_calls(), ["login", "resume"])
+        self.assertTrue(os.path.exists(self.token_file()))
+        self.assertEqual(self.events, ["tokens"])
 
     def test_three_wrong_codes_end_the_login(self):
         self.start()

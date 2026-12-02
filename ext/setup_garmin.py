@@ -380,7 +380,10 @@ class GarminLogin:
 
     def _code_step(self, session: str, pending: _Pending, code: str, left: int) -> Outcome:
         try:
-            pending.garmin.resume_login(pending.state, code)
+            # On the client, as step 1's client.login: Garmin.resume_login() also loads the profile after the
+            # code was accepted, and a failure there would be taken for a wrong code while the good session
+            # is lost (garminconnect clears its pending MFA state on success). _save checks the session.
+            pending.garmin.client.resume_login(pending.state, code)
         except Exception as exc:  # noqa: BLE001 - mapped to a fixed text
             group = classify(exc)
             if group == "rate_limited" or left <= 0:
