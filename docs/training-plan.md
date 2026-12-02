@@ -230,6 +230,16 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   supporting sport, a fitness plan (`plan_engine.blocked_run_warning`). Report only: no session changes, and no
   golden has a blocked date on a run's day. Before, only the week's lower `planned_km` showed it, and a blocked
   strides day (which 1.2.1 moved to another day) lost the week's strides with no word.
+- **A blocked quality or long-run day keeps the week's easy runs (rule 11, 1.2.3).** A blocked date that
+  takes the long run or a quality run moves that session to another day, and the week is laid out again. Rule
+  11 lets no easy run go on a day the week without blocked dates leaves without a run, but the easy km were
+  still split over such days, so the week's other easy runs went with them and nothing said so (a half
+  marathon with its quality run on a blocked Tuesday: the threshold run moved to Saturday, and Saturday's and
+  Sunday's easy runs were both gone). Such a day now takes no share of the easy km, so the other easy runs
+  stay as they are. The easy run whose day the moved session takes is still lost, and `blocked_run_dropped`
+  names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
+  blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
+  counts as that run kept). No golden has a blocked date on a run's day.
 - **Calendar sessions near a race (V2-F6).** Two new warnings, in every kind of plan
   (`plan_engine.calendar_race_warnings`), for long or hard sessions on the Garmin calendar that are not the
   plan's own: `calendar_in_taper` for those in the A race's taper and race weeks ("on the calendar, the long run

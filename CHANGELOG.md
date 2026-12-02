@@ -251,6 +251,10 @@ Fixes from a code review of 1.2.0.
 - New warning `blocked_run_dropped`: one warning names every week that loses an easy or strides run to a
   blocked date, with the run's km (a blocked strides day dropped the week's strides with no word). No session
   changes.
+- A blocked date on the day of the long run or a quality run no longer takes the week's other easy runs with
+  it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
+  warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy
+  run whose day the moved session takes.
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
 - New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on

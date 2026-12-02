@@ -2463,6 +2463,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # what the long run left); the same week filled with no blocked dates gives each day's ceiling (0 on a day
     # it leaves without a run: a blocked date that keeps the long run off its day moves no km to a free one)
     ceiling: Optional[Dict[dt.date, float]] = None
+    dry: Optional[Week] = None
     w.blocked_lost = []
     if any(d in ctx.inputs.blocked_dates for d in w.days()):
         dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), warnings=[])
@@ -2610,9 +2611,15 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # Easy days: every runnable day left; mini-taper days carry strides ("strides only").
     # A blocked date keeps its share of the week's km and drops it: the other days do not make it up.
     easy_days = [d for d in w.days() if ctx.open_day(d) and d not in used]
+    easy_min = float(r["easy_min_km"]) * 1000.0
+    if ceiling is not None:
+        # rule 11's ceiling is 0 on a day the week without blocked dates leaves without a run: no easy run goes
+        # there, so such a day takes no share of the km either (1.2.3: a blocked quality day moved the quality
+        # run onto an easy run's day, the easy km were split over days of ceiling 0 and the week's other easy
+        # runs went with them)
+        easy_days = [d for d in easy_days if ceiling.get(d, 0.0) >= easy_min]
     _limit_easy_share(w, sessions, ctx, extra=fixed, past_m=past_m, held_long=held_long)
     left = w.target - w.b_cut - sum(s.distance for s in sessions) - past_m - cal_credit
-    easy_min = float(r["easy_min_km"]) * 1000.0
     if b_rest > 0 and easy_days and left < easy_min <= left + w.b_cut:
         # a long run rule 7 holds under the easy minimum leaves the week one easy run of the minimum when its
         # target has room for one: rule 7 takes back only what is past it (a week it would empty is no taper)
@@ -2718,9 +2725,27 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         # weeks after it do not grow from a week a B race emptied)
         w.b_cut += min(b_rest, max(0.0, float(w.target) - w.b_cut - _planned(w)))
     _q1_said(w, ctx, n_warn, {id(s) for s in fixed})
+    if dry is not None:
+        w.blocked_lost = w.blocked_lost + _runs_displaced(w, dry, fixed, set(ctx.inputs.blocked_dates))
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
+
+
+def _runs_displaced(w: Week, dry: Week, fixed: Sequence[Session],
+                    blocked: Set[dt.date]) -> List[Tuple[dt.date, str, float]]:
+    """Rule 11 said, for a week laid out again around a blocked date (1.2.3): the easy and strides runs of the
+    same week without blocked dates (`dry`) that week w no longer has, on a day that is not blocked: the long
+    run or a quality run that left its blocked day took the day (role "<role>_moved"), or the week's km no
+    longer reach it. Less one for each easy run w has on a day that holds none in `dry` (the run is kept
+    elsewhere). (date, role, metres) for blocked_run_warning."""
+    carried = {id(s) for s in fixed}
+    easy_was = {s.date: s for s in dry.sessions if s.role in EASY_ROLES and id(s) not in carried}
+    easy_now = {s.date for s in w.sessions if s.role in EASY_ROLES and id(s) not in carried}
+    taken = {s.date for s in w.sessions if s.counts and s.role not in EASY_ROLES and id(s) not in carried}
+    gone = [s for d, s in sorted(easy_was.items()) if d not in easy_now and d not in blocked]
+    return [(s.date, s.role + ("_moved" if s.date in taken else ""), float(s.distance))
+            for s in gone[len(easy_now - set(easy_was)):]]
 
 
 BLOCKED_RUNS_NAMED = 6   # blocked_run_dropped names up to this many weeks, then counts the rest
@@ -2736,8 +2761,10 @@ def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
     if not hit:
         return []
     said = [f"week {w.number}: the {km(m)} km "
-            f"{'strides ' if role == 'strides' and not any(s.role == 'strides' for s in w.sessions) else ''}"
-            f"run on {d.isoformat()}" for w in hit[:BLOCKED_RUNS_NAMED] for d, role, m in w.blocked_lost]
+            f"{'strides ' if role.startswith('strides') and not any(s.role == 'strides' for s in w.sessions) else ''}"
+            f"run on {d.isoformat()}"
+            f"{', whose day a session moved off a blocked date takes' if role.endswith('_moved') else ''}"
+            for w in hit[:BLOCKED_RUNS_NAMED] for d, role, m in w.blocked_lost]
     more = len(hit) - BLOCKED_RUNS_NAMED
     return [{"id": "blocked_run_dropped", "dates": [d.isoformat() for w in hit for d, _r, _m in w.blocked_lost],
              "detail": (f"{len(hit)} week(s) lose a run to a blocked date ({'; '.join(said)}"
