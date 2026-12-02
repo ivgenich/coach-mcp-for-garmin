@@ -262,7 +262,9 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   `quality_reduced` says it: "9 week(s) plan one bike quality session fewer than the 2 bike_quality gives: the
   race's own sport keeps the 1 run quality session a week quality_per_week gives, and no week layout fit 2
   quality rides beside it (one hard session a day and the hard-day spacing)"; with `quality_per_week` 0 given:
-  "... no week layout fit 2 quality rides (...)". The race's own given count still never changes: a week that
+  "... no week layout fit 2 quality rides (...)". The count quoted is the one those weeks hold, not the plan's:
+  where they differ (`quality_per_week` 2, two base weeks of one quality run) it is split ("keeps its run
+  quality sessions (2 a week in 7 of these weeks, 1 in 2)"). The race's own given count still never changes: a week that
   cannot hold it fails with `no_week_layout` (the other 2 of the 15). Not in a triathlon or a fitness plan,
   which are unchanged. A plan that built before builds the same; no golden has two given counts.
 - **A deload without a swim says so (1.2.3).** `volume_capped` named a normal week that swims under its

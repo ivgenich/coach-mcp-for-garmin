@@ -282,7 +282,8 @@ Fixes from a code review of 1.2.0.
 - A quality count given for a supporting sport steps down when the race's own count is given too
   (`quality_per_week` 1 with `bike_quality` 2 beside a half marathon): the plan failed with `no_week_layout`
   at the first week that did not hold them all. The race's own count is kept, and `quality_reduced` names the
-  weeks with one quality ride fewer. A week that cannot hold the race's own given count still fails.
+  weeks with one quality ride fewer and the race's own quality sessions those weeks hold (split by count where
+  they differ, as in a base week that holds one of two). A week that cannot hold the race's own given count still fails.
 - A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
   deload whose blocked swim day left the week under the shortest swim had no swim and no warning. A week whose
   swim days are all blocked says "every swim day of the week is blocked" (it said "the week's 0 open swim

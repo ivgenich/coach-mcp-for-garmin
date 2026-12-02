@@ -139,10 +139,10 @@ class GivenSupportingCountYieldsToAGivenRaceCount(unittest.TestCase):
     step down, so the first week that did not hold a quality run and two quality rides failed the plan
     (no_week_layout). The supporting sport's given count yields now, and quality_reduced says so."""
 
-    def plan(self, runs):
+    def plan(self, runs, **kw):
         snap = pm.sample_snapshot(TODAY, [40.0] * 8, [4.0] * 8, [], lt_pace_s=300.0)
         inputs = pe.PlanInputs(race_date=D(2028, 3, 26), race_distance="half", plan_sports=("bike", "run"),
-                               run_days=(1, 2, 3, 5, 6), rest_days=(0, 4), quality_per_week=runs, bike_quality=2)
+                               run_days=(1, 2, 3, 5, 6), rest_days=(0, 4), quality_per_week=runs, bike_quality=2, **kw)
         return build(inputs, snap)
 
     def hard(self, plan, week, sport):
@@ -161,6 +161,21 @@ class GivenSupportingCountYieldsToAGivenRaceCount(unittest.TestCase):
             "keeps the 1 run quality session a week quality_per_week gives, and no week layout fit 2 quality "
             "rides beside it (one hard session a day and the hard-day spacing)"))
         self.assertEqual((len(self.hard(plan, 5, "run")), len(self.hard(plan, 5, "bike"))), (1, 1))
+
+    def test_the_race_count_quoted_is_what_the_reduced_weeks_hold(self):
+        # 1.2.3 review: with quality_per_week 2 the text quoted "keeps the 2 run quality sessions" though two of
+        # the reduced weeks (the first two) hold one quality run; the count is now each week's, split when it
+        # differs
+        plan = self.plan(2, quality_given=("run",))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = [x for x in warnings_of(plan, "quality_reduced") if "bike_quality gives" in x["detail"]]
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("the race's own sport keeps its run quality sessions (2 a week in 7 of these weeks, 1 in 2), "
+                      "and no week layout fit 2 quality rides beside them", said[0]["detail"])
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        held = sorted(len([s for s in weeks[d]["sessions"] if (s.get("sport") or "run") == "run"
+                           and s["role"] in ("threshold", "intervals", "mp")]) for d in said[0]["dates"])
+        self.assertEqual(held, [1, 1] + [2] * 7)
 
     def test_a_week_that_holds_both_counts_keeps_them(self):
         plan = self.plan(0)   # no quality run: the two quality rides fit, and nothing is said

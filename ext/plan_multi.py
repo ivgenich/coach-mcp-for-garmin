@@ -3801,6 +3801,25 @@ def _fewer_text(layout: "MultiLayout", sport: str, days: Sequence[str]) -> str:
             + f"{len(days) - one} none of the {asked} asked)")
 
 
+def _own_kept_text(layout: "MultiLayout", own: str, days: Sequence[str], asked: str) -> str:
+    """quality_reduced's reason when both counts are given (1.2.3): the race's own quality sessions each week of
+    `days` holds (the layout's count, not the plan's: 1.2.3 review, a base week of quality_per_week 2 holds 1),
+    beside which no layout fit `asked` ("2 quality rides"). One number when every week holds the same, else a
+    split by count."""
+    held = [len(layout.layouts[d].quality_days.get(own, ())) for d in map(dt.date.fromisoformat, days)
+            if d in layout.layouts]
+    counts = sorted(set(held), reverse=True)
+    if not held or counts == [0]:
+        return f"no week layout fit {asked}"
+    if len(counts) == 1:
+        kept = counts[0]
+        return (f"the race's own sport keeps the {kept} {own} quality session{'s' if kept > 1 else ''} a week "
+                f"{QUALITY_FIELDS[own]} gives, and no week layout fit {asked} beside {'them' if kept > 1 else 'it'}")
+    split = ", ".join(f"{k} a week in {held.count(k)} of these weeks" if i == 0 else f"{k} in {held.count(k)}"
+                      for i, k in enumerate(counts))
+    return f"the race's own sport keeps its {own} quality sessions ({split}), and no week layout fit {asked} beside them"
+
+
 def _quality_reduced_warnings(layout: "MultiLayout") -> List[Dict[str, Any]]:
     """build_combined's quality_reduced warnings, read from the week layout: per sport the weeks that plan one
     quality session fewer than the default, then (rules v5, C6) its deloads that plan none because the normal
@@ -3814,10 +3833,7 @@ def _quality_reduced_warnings(layout: "MultiLayout") -> List[Dict[str, Any]]:
             why = (f"the race's own sport keeps one quality session a week, and no week layout fit one beside "
                    f"{asked} {QUALITY_NOUN[sport]}")
         else:   # 1.2.3: the race's own count is given too and kept, so the supporting sport's count yields
-            kept = int(layout.quality.get(own, 0))
-            why = (f"the race's own sport keeps the {kept} {own} quality session{'s' if kept > 1 else ''} a week "
-                   f"{QUALITY_FIELDS[own]} gives, and no week layout fit {asked} {QUALITY_NOUN[sport]} beside "
-                   f"{'them' if kept > 1 else 'it'}" if kept else f"no week layout fit {asked} {QUALITY_NOUN[sport]}")
+            why = _own_kept_text(layout, own, days, f"{asked} {QUALITY_NOUN[sport]}")
         out.append({"id": "quality_reduced", "dates": days, "detail": (
             f"{_fewer_text(layout, sport, days)} than the {asked} {QUALITY_FIELDS[sport]} gives: {why} "
             f"(one hard session a day and the hard-day spacing)")})
