@@ -259,6 +259,10 @@ Fixes from a code review of 1.2.0.
   plan without the blocked date, the warning now says so ("the 4.7 km strides run on 2027-12-07 (the load cap
   would hold it at 4.0 km without the blocked date)", or "would drop it"), so the number no longer differs
   from that plan's without a word. No session changes.
+- A quality count given for a supporting sport steps down when the race's own count is given too
+  (`quality_per_week` 1 with `bike_quality` 2 beside a half marathon): the plan failed with `no_week_layout`
+  at the first week that did not hold them all. The race's own count is kept, and `quality_reduced` names the
+  weeks with one quality ride fewer. A week that cannot hold the race's own given count still fails.
 - A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
   deload whose blocked swim day left the week under the shortest swim had no swim and no warning. No session
   changes.

@@ -134,5 +134,39 @@ class ZeroSwimDeloadIsSaid(unittest.TestCase):
         self.assertEqual([x for x in warnings_of(plan, "volume_capped") if "swims 0 of" in x["detail"]], [])
 
 
+class GivenSupportingCountYieldsToAGivenRaceCount(unittest.TestCase):
+    """Finding d: quality_per_week 1 and bike_quality 2 beside a half marathon, both given. Neither count could
+    step down, so the first week that did not hold a quality run and two quality rides failed the plan
+    (no_week_layout). The supporting sport's given count yields now, and quality_reduced says so."""
+
+    def plan(self, runs):
+        snap = pm.sample_snapshot(TODAY, [40.0] * 8, [4.0] * 8, [], lt_pace_s=300.0)
+        inputs = pe.PlanInputs(race_date=D(2028, 3, 26), race_distance="half", plan_sports=("bike", "run"),
+                               run_days=(1, 2, 3, 5, 6), rest_days=(0, 4), quality_per_week=runs, bike_quality=2)
+        return build(inputs, snap)
+
+    def hard(self, plan, week, sport):
+        w = next(w for w in pe.plan_answer(plan)["weeks"] if w["week"] == week)
+        return [s["role"] for s in w["sessions"] if (s.get("sport") or "run") == sport
+                and s["role"] in ("threshold", "intervals", "sweetspot", "mp")]
+
+    def test_the_plan_builds_with_one_quality_ride_and_says_so(self):
+        plan = self.plan(1)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = [x for x in warnings_of(plan, "quality_reduced") if "bike_quality gives" in x["detail"]]
+        self.assertEqual(len(said), 1, said)
+        self.assertEqual(said[0]["dates"][0], "2027-12-27")
+        self.assertEqual(said[0]["detail"], (
+            "9 week(s) plan one bike quality session fewer than the 2 bike_quality gives: the race's own sport "
+            "keeps the 1 run quality session a week quality_per_week gives, and no week layout fit 2 quality "
+            "rides beside it (one hard session a day and the hard-day spacing)"))
+        self.assertEqual((len(self.hard(plan, 5, "run")), len(self.hard(plan, 5, "bike"))), (1, 1))
+
+    def test_a_week_that_holds_both_counts_keeps_them(self):
+        plan = self.plan(0)   # no quality run: the two quality rides fit, and nothing is said
+        self.assertEqual([x for x in warnings_of(plan, "quality_reduced") if "bike_quality" in x["detail"]], [])
+        self.assertEqual(len(self.hard(plan, 5, "bike")), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

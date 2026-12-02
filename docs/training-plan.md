@@ -252,6 +252,19 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   (`plan_engine._lost_after_cap`); a cut a later pass makes (after a moved session, an override) is not in it.
   In a plan of runs only: a plan of several sports caps the load of all its sports together and keeps the
   plain text. Report only: no session changes.
+- **Two given counts: the supporting sport's yields (1.2.3).** The item above lets a supporting sport's
+  given count step down only where the race's own count is the default. With both given (`quality_per_week` 1
+  and `bike_quality` 2 beside a half marathon) neither could, and the first week that did not hold a quality
+  run and two quality rides failed the plan with `no_week_layout` (13 of the 15 such refusals in 3,000 fuzzed
+  plans of several sports). Now the supporting sports' given counts yield there too, after every attempt that
+  keeps them (the default counts down, the supporting long sessions out), the fewest sessions first, and a
+  supporting long session yields before the given count loses one more (`plan_multi.MultiLayout._search`).
+  `quality_reduced` says it: "9 week(s) plan one bike quality session fewer than the 2 bike_quality gives: the
+  race's own sport keeps the 1 run quality session a week quality_per_week gives, and no week layout fit 2
+  quality rides beside it (one hard session a day and the hard-day spacing)"; with `quality_per_week` 0 given:
+  "... no week layout fit 2 quality rides (...)". The race's own given count still never changes: a week that
+  cannot hold it fails with `no_week_layout` (the other 2 of the 15). Not in a triathlon or a fitness plan,
+  which are unchanged. A plan that built before builds the same; no golden has two given counts.
 - **A deload without a swim says so (1.2.3).** `volume_capped` named a normal week that swims under its
   target with no other warning; a deload was not checked, so a fitness plan's deload of 1700 m on three swim
   days, one of them blocked, planned no swim (the 1133 m left are under the shortest swim) and nothing named
