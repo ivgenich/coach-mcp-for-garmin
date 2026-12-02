@@ -166,6 +166,11 @@ the week before the taper, a blocked date takes only the run of its own day).
   `#`, `?`, `/`, `\`) is one WARNING line at start-up that says which, never the name.
 - Dependencies: `scripts/lock.sh` regenerates every hash-pinned requirements file, and
   `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
+- Tooling: `scripts/ci-local.sh --changed[=<base>]` runs only the test modules a change touches
+  (`scripts/ci-changed.py`), then ruff and mypy; `.git-blame-ignore-revs` lists the comment-only commits;
+  ruff also fails a `# noqa` that silences nothing (RUF100) and a small set of security rules (listed with
+  reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
+  to what the server does.
 
 ### Fixed
 

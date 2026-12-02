@@ -35,6 +35,16 @@ the secret scan) run on your computer with `scripts/ci-local.sh`: run
 Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci-compose.sh`
 (`scripts/ci-local.sh --compose`). More: [ext/README.md](ext/README.md).
 
+Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
+change touches (the tests that load a changed module or name a changed file; everything that
+differs from `origin/main`, or from another base with `--changed=<ref>`), then ruff and mypy. It
+is not the full set: a test that reaches your change only through another module runs with
+`scripts/ci-local.sh` and in CI.
+
+`git blame` skips the commits that only tidied comments or layout once you run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` (GitHub's blame view reads the file by
+itself).
+
 ## Style
 
 - Plain, short English in docs, comments and messages. Say what the code does.

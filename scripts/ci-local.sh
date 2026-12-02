@@ -6,6 +6,16 @@
 #   scripts/ci-local.sh --strict   a step that cannot run here fails instead
 #   scripts/ci-local.sh --compose  also run the Docker Compose path test
 #                                  (scripts/ci-compose.sh; needs Docker)
+#   scripts/ci-local.sh --changed[=BASE]
+#                                  the quick check before a commit: only the unit-test
+#                                  modules the change touches (scripts/ci-changed.py:
+#                                  everything that differs from the merge base with
+#                                  BASE, default origin/main, uncommitted work
+#                                  included), then ruff and mypy. One Python: the
+#                                  full venv's when --setup built it (more tests can
+#                                  run), else the stdlib one. No skip rules, no
+#                                  coverage, nothing else: the full set is this
+#                                  script without --changed, and CI.
 # It writes nothing into the repository. Everything it builds lives in CI_CACHE
 # (default ${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci). Pythons: CI_PY310
 # (default python3.10; it must have no mcp and no upstream: the stdlib leg) and
@@ -37,13 +47,20 @@ HISTORYV="$CACHE/venv-history"
 SETUP=no
 STRICT=no
 COMPOSE=no
+CHANGED=no
+CHANGED_BASE=""
 for arg in "$@"; do
 	case "$arg" in
 	--setup) SETUP=yes ;;
 	--strict) STRICT=yes ;;
 	--compose) COMPOSE=yes ;;
+	--changed) CHANGED=yes ;;
+	--changed=?*)
+		CHANGED=yes
+		CHANGED_BASE=${arg#--changed=}
+		;;
 	*)
-		echo "usage: $0 [--setup] [--strict] [--compose]" >&2
+		echo "usage: $0 [--setup] [--strict] [--compose] [--changed[=BASE]]" >&2
 		exit 2
 		;;
 	esac
@@ -115,6 +132,11 @@ coverage_report() { # coverage_report PYTHON DATAFILE: combine the per-process f
 	COVERAGE_FILE="$2" "$1" -B -m coverage combine --rcfile=.coveragerc --quiet &&
 		COVERAGE_FILE="$2" "$1" -B -m coverage report --rcfile=.coveragerc
 }
+tests_in_ext() { # tests_in_ext PYTHON MODULE...: the named test modules of ext/, run from inside it
+	local py=$1
+	shift
+	(cd ext && "$py" -B -m unittest "$@")
+}
 shellcheck_all() { files -- '*.sh' | xargs -0 "$1"; }
 gitleaks_files() { # the files git would commit: tracked and new, ignored ones left out
 	local tmp f rc=0
@@ -129,7 +151,64 @@ gitleaks_files() { # the files git would commit: tracked and new, ignored ones l
 	return "$rc"
 }
 
+# ruff three times: the rules of ruff.toml, the size ceiling for the files ruff.toml lets over its limits,
+# and each of those files against its own recorded size (ruff-ratchet.json).
+lint_steps() {
+	if [ -x "$TOOLS/bin/ruff" ]; then
+		step ruff "$TOOLS/bin/ruff" check --no-cache .
+		step ruff-ceiling "$TOOLS/bin/ruff" check --no-cache --config ruff-ceiling.toml .
+		step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity --ruff "$TOOLS/bin/ruff"
+	elif have ruff; then
+		step ruff ruff check --no-cache .
+		step ruff-ceiling ruff check --no-cache --config ruff-ceiling.toml .
+		step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity
+	else
+		skip ruff "no ruff (run --setup)"
+		skip ruff-ceiling "no ruff (run --setup)"
+		skip ruff-ratchet "no ruff (run --setup)"
+	fi
+	if [ -x "$TOOLS/bin/mypy" ]; then
+		step mypy "$TOOLS/bin/mypy"
+	else
+		skip mypy "no mypy in the tools venv (run --setup)"
+	fi
+}
+
 PY=$(any_python)
+
+# --changed: the test modules scripts/ci-changed.py names, each suite in one process the way its tests are
+# written to run (ext/ from inside ext/, scripts/tests from the repository root), then the lint steps.
+if [ "$CHANGED" = yes ]; then
+	TEST_PY=$PY
+	if [ -x "$FULL/bin/python" ]; then TEST_PY="$FULL/bin/python"; fi
+	chosen=$("$PY" -B scripts/ci-changed.py ${CHANGED_BASE:+"$CHANGED_BASE"}) || exit 2
+	ext_mods=()
+	script_mods=()
+	while IFS= read -r m; do
+		case "$m" in
+		ext/*) ext_mods+=("$(basename "$m" .py)") ;;
+		scripts/tests/*) script_mods+=("$m") ;;
+		esac
+	done <<<"$chosen"
+	if [ "${#ext_mods[@]}" -gt 0 ]; then
+		step "tests-changed ext (${#ext_mods[@]} modules)" tests_in_ext "$TEST_PY" "${ext_mods[@]}"
+	fi
+	if [ "${#script_mods[@]}" -gt 0 ]; then
+		step "tests-changed scripts/tests (${#script_mods[@]} modules)" env PATH="$BIN:$PATH" "$TEST_PY" -B -m unittest "${script_mods[@]}"
+	fi
+	if [ "${#ext_mods[@]}" -eq 0 ] && [ "${#script_mods[@]}" -eq 0 ]; then
+		echo "--- tests-changed: no test module is touched by the change"
+	fi
+	lint_steps
+	echo
+	echo "ci-local --changed summary (a quick check: the full set is scripts/ci-local.sh, and CI):"
+	printf '  %s\n' "${RESULTS[@]}"
+	for r in "${RESULTS[@]}"; do
+		case "$r" in FAIL*) exit 1 ;; esac
+	done
+	exit 0
+fi
+
 if have "$PY310"; then
 	step tests-stdlib env -u REQUIRE_UPSTREAM "$PY310" -B scripts/ci-unittest.py
 else
@@ -180,26 +259,7 @@ else
 	skip evals-offline "no evals venv (run --setup)"
 fi
 
-# ruff three times: the rules of ruff.toml, the size ceiling for the files ruff.toml lets over its limits,
-# and each of those files against its own recorded size (ruff-ratchet.json).
-if [ -x "$TOOLS/bin/ruff" ]; then
-	step ruff "$TOOLS/bin/ruff" check --no-cache .
-	step ruff-ceiling "$TOOLS/bin/ruff" check --no-cache --config ruff-ceiling.toml .
-	step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity --ruff "$TOOLS/bin/ruff"
-elif have ruff; then
-	step ruff ruff check --no-cache .
-	step ruff-ceiling ruff check --no-cache --config ruff-ceiling.toml .
-	step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity
-else
-	skip ruff "no ruff (run --setup)"
-	skip ruff-ceiling "no ruff (run --setup)"
-	skip ruff-ratchet "no ruff (run --setup)"
-fi
-if [ -x "$TOOLS/bin/mypy" ]; then
-	step mypy "$TOOLS/bin/mypy"
-else
-	skip mypy "no mypy in the tools venv (run --setup)"
-fi
+lint_steps
 
 for t in shellcheck hadolint actionlint gitleaks; do
 	path=$(tool "$t")
