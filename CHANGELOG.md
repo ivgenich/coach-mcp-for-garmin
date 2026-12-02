@@ -106,6 +106,13 @@ the week before the taper, a blocked date takes only the run of its own day).
   last renewed, lists the open setup sessions, and has "Sign out everywhere". New setting `SETUP_PAGE` (`on`
   by default; `off` answers 404 on every `/setup` address). The terminal login (`garmin-mcp-auth`) works as
   before. ([The setup page](docs/garmin-login.md#the-setup-page))
+- **Render and Fly.io (for 1.2.3).** The server knows Render (`RENDER=true` and `RENDER_SERVICE_ID`) and
+  Fly.io (`FLY_APP_NAME` and `FLY_MACHINE_ID`) by their own variables, as it knew Railway. With `PUBLIC_URL`
+  unset it takes the platform's address: `RENDER_EXTERNAL_URL` on Render, `https://<FLY_APP_NAME>.fly.dev` on
+  Fly.io (Railway's `RAILWAY_PUBLIC_DOMAIN` as before). A custom domain still needs `PUBLIC_URL`.
+  `EDGE_CLIENT_IP_HEADER` takes `Fly-Client-IP` too, and when unset the server reads the platform's own
+  header: `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io, `X-Real-IP` on Railway and with no
+  platform (as before). New `launch.py --check-config --print-edge-header`, which `entrypoint.sh` runs.
 
 ### Changed
 
@@ -314,6 +321,14 @@ Fixes from a code review of 1.2.0.
 
 ### Security
 
+- Client address for the rate limits: on each platform only the header its own edge writes is accepted
+  (`X-Real-IP` on Railway, `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io; with no platform
+  `X-Real-IP` or `CF-Connecting-IP`, never `Fly-Client-IP`). Any other header there is the caller's to write,
+  and a forged value per request would give a fresh rate-limit bucket on the sign-in and the setup page; the
+  config check refuses it, and an environment with the variables of two platforms, instead of guessing.
+  `entrypoint.sh` hands Caddy only one of the three fixed header names. Plain `http://` in `PUBLIC_URL`,
+  `ALLOWED_ORIGINS` and the tracing endpoint is refused on Render and Fly.io too, not only on Railway.
+  `scripts/test-edge-ip.sh` checks on a real deployment that a forged header does not split the bucket.
 - Setup page: it sits behind `OWNER_SECRET` (constant-time compare, no first-visit claim). Sessions are a
   `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 30 minutes, at most 3, only a hash stored);
   every form carries a CSRF token and must come from the page's own origin (`Sec-Fetch-Site`, else `Origin`);

@@ -18,7 +18,11 @@ config/enabled-tools.txt, and no environment variable can add a write tool.
                                       EDGE_CLIENT_IP_HEADER and, with the
                                       sign-in on, its settings and AUTH_DB;
                                       print one line per problem, exit 1 on any
-                                      (entrypoint.sh, before Caddy starts)
+    python launch.py --check-config --print-edge-header
+                                      the same, and on success print the
+                                      client-IP header Caddy is to read
+                                      (auth_config.effective_edge_header) on
+                                      stdout: entrypoint.sh, before Caddy starts
 
 GARMIN_AUTH (required, no default) picks how the server reads Garmin: full
 (upstream's garminconnect login, every tool) or key (a Garmin Personal API
@@ -1095,7 +1099,17 @@ def _package_errors(features):
     return errors
 
 
-def _check_config_cli(environ):
+def _check_config_cli(environ, print_edge_header=False):
+    """--check-config: every line goes to stderr; with print_edge_header and no error, stdout gets one line, the
+    effective EDGE_CLIENT_IP_HEADER (always one of auth_config.EDGE_HEADERS), which entrypoint.sh exports for
+    Caddy. Python stays the one place that picks the header."""
+    code = _check_config_lines(environ)
+    if code == 0 and print_edge_header:
+        print(auth_config.effective_edge_header(environ))
+    return code
+
+
+def _check_config_lines(environ):
     try:
         allowed, errors = check_config(environ)
     except Exception as exc:  # noqa: BLE001 - one clear line, not a traceback
@@ -1477,6 +1491,8 @@ def main(argv=None):
     args = sys.argv[1:] if argv is None else list(argv)
     if args == ["--check-config"]:
         sys.exit(_check_config_cli(os.environ))
+    if args == ["--check-config", "--print-edge-header"]:
+        sys.exit(_check_config_cli(os.environ, print_edge_header=True))
     if args[:1] == ["--plan-cleanup"]:
         # The owner's cleanup of the plan's own workouts (plan_writes.cleanup_cli); works with PLAN_WRITES off.
         import plan_writes
@@ -1485,7 +1501,7 @@ def main(argv=None):
         mcp2_compat.install()
         sys.exit(plan_writes.cleanup_cli(os.environ, args[1:]))
     if args:
-        sys.exit("usage: launch.py [--check-config | --plan-cleanup [--dry-run] [--orphans]]")
+        sys.exit("usage: launch.py [--check-config [--print-edge-header] | --plan-cleanup [--dry-run] [--orphans]]")
 
     # The optional features, again (entrypoint.sh ran --check-config first).
     errors = feature_config.problems(os.environ)

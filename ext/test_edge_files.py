@@ -26,6 +26,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import unicodedata
 import unittest
@@ -274,6 +275,15 @@ class CaddyBinary(unittest.TestCase):
         self.assertEqual(server["client_ip_headers"], ["CF-Connecting-IP"])
         self.assertEqual(server["trusted_proxies"], {"source": "static", "ranges": ["0.0.0.0/0", "::/0"]})
 
+
+    def test_adapt_with_each_platform_header(self):
+        # entrypoint.sh exports one of auth_config.EDGE_HEADERS; each becomes Caddy's only client-IP header.
+        for header in ("X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP"):
+            with self.subTest(header=header):
+                result = self.caddy("adapt", extra_env={"EDGE_CLIENT_IP_HEADER": header})
+                self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+                (server,) = json.loads(result.stdout)["apps"]["http"]["servers"].values()
+                self.assertEqual(server["client_ip_headers"], [header])
 
 def handlers(node, name):
     if isinstance(node, dict):
@@ -884,6 +894,70 @@ class EntrypointFeatures(unittest.TestCase):
 
 
 @unittest.skipUnless(SHELLS, "needs sh on PATH")
+class EntrypointEdgeHeader(unittest.TestCase):
+    """entrypoint.sh exports the client-IP header that Python picks (launch.py --check-config --print-edge-header,
+    auth_config.effective_edge_header) and nothing else: Caddy pastes it into the Caddyfile as text. The block from
+    the config check to the export runs on its own, with run_as standing in for the real check."""
+
+    def setUp(self):
+        text = read(os.path.join(ROOT, "entrypoint.sh"))
+        start = text.index("edge_header=$(")
+        self.block = text[start:text.index("# --- ROLE=worker", start)]
+        self.text = text
+
+    def run_block(self, check, env=None):
+        """(code, stdout, stderr), the same from every shell; `check` is the shell code run_as runs."""
+        script = ('set -eu\nlog() { echo "entrypoint: $*" >&2; }\ndie() {\n\tlog "FATAL: $*"\n\texit 1\n}\n'
+                  f"run_as() {{\n{check}\n}}\n" + self.block + 'printf "%s" "$EDGE_CLIENT_IP_HEADER"\n')
+        full = {"PATH": os.environ.get("PATH", ""), **(env or {})}
+        results = {shell: subprocess.run([shell, "-c", script], env=full, stdin=subprocess.DEVNULL,
+                                         capture_output=True, text=True, timeout=60) for shell in SHELLS}
+        outcomes = {(p.returncode, p.stdout, p.stderr) for p in results.values()}
+        self.assertEqual(len(outcomes), 1, results)
+        return results[SHELLS[0]]
+
+    def test_exports_pythons_answer_on_each_platform(self):
+        python = (f'"{sys.executable}" -I -c "import os, sys; sys.path.insert(0, sys.argv[1]); import auth_config; '
+                  f'print(auth_config.effective_edge_header(os.environ))" "{HERE}"')
+        cases = (({}, "X-Real-IP"), ({"RAILWAY_SERVICE_ID": "svc"}, "X-Real-IP"),
+                 ({"RENDER": "true", "RENDER_SERVICE_ID": "srv"}, "CF-Connecting-IP"),
+                 ({"FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}, "Fly-Client-IP"),
+                 ({"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"}, "CF-Connecting-IP"))
+        for env, header in cases:
+            with self.subTest(env=env):
+                proc = self.run_block(python, env)
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, header, ""))
+
+    def test_anything_but_the_fixed_names_stops_the_start(self):
+        for printed in ("", "x-real-ip", "X-Forwarded-For", "True-Client-IP", "X-Real-IP }", "{$HOME}",
+                        "X-Real-IP\nadmin localhost:2019", "X-Real-IP CF-Connecting-IP"):
+            with self.subTest(printed=printed):
+                proc = self.run_block(f"printf '%s\\n' '{printed}'")
+                self.assertEqual((proc.returncode, proc.stdout), (1, ""))
+                self.assertEqual(proc.stderr, "entrypoint: FATAL: the configuration check named no known client-IP "
+                                              "header; refusing to start Caddy with it.\n")
+
+    def test_a_failed_check_stops_before_the_export(self):
+        proc = self.run_block("echo 'launch: config error: x' >&2; return 1")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("entrypoint: FATAL: configuration check failed", proc.stderr)
+
+    def test_the_whitelist_is_python_s_list(self):
+        sys.path.insert(0, HERE)
+        try:
+            import auth_config
+        finally:
+            sys.path.remove(HERE)
+        (line,) = [x.strip() for x in self.block.splitlines() if x.strip().startswith("X-Real-IP |")]
+        self.assertEqual(line, " | ".join(auth_config.EDGE_HEADERS) + ") ;;")
+        # The Caddyfile reads only the variable, which the entrypoint always exports before Caddy starts.
+        self.assertLess(self.text.index("export EDGE_CLIENT_IP_HEADER"), self.text.index("caddy run"))
+        self.assertIn("client_ip_headers {$EDGE_CLIENT_IP_HEADER:X-Real-IP}", read(CADDYFILE))
+        self.assertNotIn("-u EDGE_CLIENT_IP_HEADER", self.text)
+
+
+@unittest.skipUnless(SHELLS, "needs sh on PATH")
 class EntrypointUsers(unittest.TestCase):
     """The server runs as app and Caddy as caddy; the script stays root only to give app the /data volume."""
 
@@ -914,7 +988,7 @@ class EntrypointUsers(unittest.TestCase):
         runs = [line for line in self.code if "/opt/garmin-ext/" in line and line not in root]
         self.assertEqual(len(runs), 4, runs)   # --check-config, worker, enqueue, the server
         for line in runs:
-            self.assertRegex(line, r"^\(?run_as app python /opt/garmin-ext/\w+\.py\b", line)
+            self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/\w+\.py\b", line)
         (caddy,) = [line for line in self.code if "caddy run" in line]
         self.assertIn(" HOME=/home/caddy setpriv --reuid=caddy --regid=caddy --init-groups --no-new-privs -- "
                       "caddy run ", caddy)

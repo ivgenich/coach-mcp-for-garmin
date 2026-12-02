@@ -8,8 +8,11 @@
 #
 # PORT, GARMIN_MCP_PORT and EDGE_CLIENT_IP_HEADER are substituted from the
 # environment once, when Caddy reads this file at startup. entrypoint.sh fixes
-# GARMIN_MCP_PORT=8000, and its config check (launch.py --check-config) accepts
-# only the two EDGE_CLIENT_IP_HEADER values below; unset, it is X-Real-IP.
+# GARMIN_MCP_PORT=8000 and always exports EDGE_CLIENT_IP_HEADER: the header its
+# config check picks for the platform (launch.py --check-config
+# --print-edge-header, ext/auth_config.py), one of the three names below and
+# nothing else. The X-Real-IP fallback here is only for a Caddy started without
+# entrypoint.sh.
 {
 	# No admin API and no saved config.
 	admin off
@@ -17,18 +20,26 @@
 	persist_config off
 	servers {
 		# Every public request reaches Caddy through an edge that names the
-		# caller in one header:
+		# caller in one header, and replaces a caller's own value there:
 		# - Railway (the default): its edge sets X-Real-IP
 		#   (https://docs.railway.com/networking/public-networking/specs-and-limits).
+		# - Render: CF-Connecting-IP. Render's edge is Cloudflare, which
+		#   writes it and refuses a request that already has one.
+		# - Fly.io: Fly-Client-IP, which Fly Proxy sets
+		#   (https://fly.io/docs/networking/request-headers/).
 		# - Docker Compose behind a Cloudflare Tunnel: compose.yaml sets
 		#   EDGE_CLIENT_IP_HEADER=CF-Connecting-IP, the header in which
 		#   Cloudflare names the caller
 		#   (https://developers.cloudflare.com/fundamentals/reference/http-headers/).
 		#   X-Real-IP is never read there: Cloudflare does not set it.
-		# Neither edge documents its own address range, so every peer is
+		# A header the edge does not overwrite would be the caller's to forge,
+		# so ext/auth_config.py allows only that platform's header there.
+		# No edge documents its own address range, so every peer is
 		# trusted for that one header; only the edge can reach this port
-		# (on Compose, no port is published). Only the sign-in rate limits use
-		# the result ({client_ip}, sent on as X-Client-IP below).
+		# (on Compose, no port is published; on a platform, only the edge and
+		# the owner's own services on its private network). Only the sign-in
+		# and setup-page rate limits use the result ({client_ip}, sent on as
+		# X-Client-IP below).
 		# Trusting every peer also passes a caller's own X-Forwarded-Proto and
 		# X-Forwarded-Host through to Python (X-Forwarded-For is dropped
 		# below, and launch.py stops uvicorn from applying any of them), so

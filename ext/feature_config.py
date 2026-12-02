@@ -46,6 +46,8 @@ import urllib.parse
 from dataclasses import dataclass, field
 from typing import List, Mapping, Optional, Tuple
 
+import auth_config
+
 TRACING_ENV = "TRACING"
 HISTORY_ENV = "HISTORY_SEARCH"
 ROLE_ENV = "ROLE"
@@ -82,7 +84,7 @@ TOKEN_KEY_MAX_PERIOD = 16     # a key made of one block repeated, the block this
 # An OTLP header name: an HTTP token (RFC 9110 tchar), at most 64 characters, after URL-decoding.
 HEADER_NAME_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}")
 CONCURRENCY_MAX = 4
-RAILWAY_DEPLOYMENT_VARS = ("RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_SERVICE_ID", "RAILWAY_DEPLOYMENT_ID")
+RAILWAY_DEPLOYMENT_VARS = auth_config.RAILWAY_DEPLOYMENT_VARS
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 # --- the --check-config lines (launch.py prefixes "launch: config error: ") -------
@@ -91,7 +93,7 @@ ERR_T1 = "TRACING must be off or on (the default is off)"
 ERR_T2 = ("TRACING=on needs OTEL_EXPORTER_OTLP_ENDPOINT: set it to your tracing service's OTLP https URL, "
           "or set TRACING=off")
 ERR_T3 = ("OTEL_EXPORTER_OTLP_ENDPOINT must be an https:// URL with a host and no user info, query or fragment "
-          "(http:// only for 127.0.0.1, localhost or [::1], and never on Railway)")
+          "(http:// only for 127.0.0.1, localhost or [::1], and never on Railway, Render or Fly.io)")
 ERR_T4 = ("OTEL_EXPORTER_OTLP_HEADERS must be name=value pairs separated by commas, printable ASCII, "
           "each name an HTTP header name (letters, digits and !#$%&'*+-.^_`|~), "
           "at most 2048 characters (the value is not shown)")
@@ -201,8 +203,9 @@ def _switch(env: Mapping[str, str], name: str) -> Optional[bool]:
     return None
 
 
-def _on_railway(env: Mapping[str, str]) -> bool:
-    return any(_value(env, name) for name in RAILWAY_DEPLOYMENT_VARS)
+def _on_platform(env: Mapping[str, str]) -> bool:
+    """Railway, Render or Fly.io (auth_config.platform_matches, the same rule as PUBLIC_URL's)."""
+    return auth_config.on_platform(env)
 
 
 def _endpoint_ok(raw: str, env: Mapping[str, str]) -> bool:
@@ -218,7 +221,7 @@ def _endpoint_ok(raw: str, env: Mapping[str, str]) -> bool:
         return False
     if parts.scheme == "https":
         return True
-    return parts.scheme == "http" and host in LOOPBACK_HOSTS and not _on_railway(env)
+    return parts.scheme == "http" and host in LOOPBACK_HOSTS and not _on_platform(env)
 
 
 def parse_header_pairs(raw) -> Optional[dict]:

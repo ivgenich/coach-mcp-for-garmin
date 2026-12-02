@@ -595,7 +595,7 @@ class ConfigFile(unittest.TestCase):
         runs = [line for line in code if "/opt/garmin-ext/launch.py" in line]
         self.assertEqual(len(runs), 2, runs)  # --check-config, then the server
         for line in runs:
-            self.assertRegex(line, r"^\(?run_as app python /opt/garmin-ext/launch\.py\b")
+            self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/launch\.py\b")
         # Caddy, the edge, starts without either secret, and env keeps it PID 1.
         (caddy,) = [line for line in code if "caddy run" in line]
         self.assertTrue(caddy.startswith("exec env "), caddy)
