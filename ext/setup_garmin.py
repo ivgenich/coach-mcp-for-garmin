@@ -468,11 +468,13 @@ class GarminLogin:
         try:
             with token_lock if token_lock is not None else contextlib.nullcontext():
                 with refresh_lock if refresh_lock is not None else contextlib.nullcontext():
-                    garmin_guard.supersede_dumps(client)
+                    previous = garmin_guard.supersede_dumps(client)
                     try:
                         client.dump(self._token_path)
                     except BaseException:
-                        garmin_guard.supersede_dumps(None)   # nothing new on disk: the old login may still write
+                        # Nothing new on disk: whoever owned the dump before owns it again (an earlier page
+                        # login that wrote its tokens, or None, when the server's own login may still write).
+                        garmin_guard.supersede_dumps(previous)
                         raise
             _secure_token_dir(self._token_path)
         except Exception as exc:  # noqa: BLE001

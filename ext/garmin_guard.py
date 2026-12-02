@@ -49,7 +49,7 @@ import os
 import tempfile
 import threading
 import time
-from typing import Callable, NamedTuple, Optional, Protocol, Tuple
+from typing import Any, Callable, NamedTuple, Optional, Protocol, Tuple
 
 log = logging.getLogger("garmin_ext.guard")
 
@@ -534,11 +534,14 @@ def write_private_atomic(path, text: str) -> None:
 _DUMP_OWNER: dict = {"client": None, "warned": False}
 
 
-def supersede_dumps(client) -> None:
+def supersede_dumps(client: Any) -> Any:
     """From now on only `client` may write the token file through dump(); any other client's dump is
-    skipped with one WARNING line. None lifts the rule. Callers hold the refresh lock."""
+    skipped with one WARNING line. None lifts the rule. Returns the client that owned the dump before (None
+    when nobody did), for a caller to put back when its own write failed. Callers hold the refresh lock."""
+    previous = _DUMP_OWNER["client"]
     _DUMP_OWNER["client"] = client
     _DUMP_OWNER["warned"] = False
+    return previous
 
 
 def _superseded(client) -> bool:

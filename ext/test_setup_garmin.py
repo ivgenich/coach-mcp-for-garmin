@@ -279,6 +279,16 @@ class PasswordStep(Case):
         self.assertIsNone(garmin_guard._DUMP_OWNER["client"])
         self.assertFalse(self.world.refresh_lock.locked())
 
+    def test_a_failed_write_gives_the_dump_back_to_an_earlier_page_login(self):
+        # A first page login wrote its tokens (no restart yet); a second one fails to write: the first
+        # client keeps the dump, so the server's old login still cannot write its tokens back.
+        self.assertEqual(self.login.submit_password("s1", self.email, self.password).kind, setup_garmin.DONE)
+        first = self.world.garmins[0].client
+        self.assertIs(garmin_guard._DUMP_OWNER["client"], first)
+        self.world.dump_error = OSError("disk full")
+        self.assertEqual(self.login.submit_password("s1", self.email, self.password).kind, setup_garmin.FAILED)
+        self.assertIs(garmin_guard._DUMP_OWNER["client"], first)
+
     def test_the_secrets_are_redacted_only_while_the_login_runs(self):
         seen = []
         original = self.world.make
@@ -579,8 +589,9 @@ class SupersededDump(unittest.TestCase):
         with mock.patch.object(garmin_guard.log, "warning") as warning:
             self.assertTrue(garmin_guard._superseded(old))      # one line, not one per refresh
         warning.assert_not_called()
-        garmin_guard.supersede_dumps(None)
+        self.assertIs(garmin_guard.supersede_dumps(None), new)    # the previous owner, to put back
         self.assertFalse(garmin_guard._superseded(old))
+        self.assertIsNone(garmin_guard.supersede_dumps(None))
 
 
 if __name__ == "__main__":
