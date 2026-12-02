@@ -239,7 +239,16 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   stay as they are. The easy run whose day the moved session takes is still lost, and `blocked_run_dropped`
   names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
   blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
-  counts as that run kept). No golden has a blocked date on a run's day.
+  counts as that run kept). A day is said so only when the week without blocked dates has the session now on
+  it (its role or key) on a blocked date, and such a day is named first; a day the new layout gives to a
+  session from an open day says "whose day the week's new layout gives to another session" (it said the
+  moved session took it: a threshold run moved from an open Tuesday to Friday when the long run left the
+  blocked Thursday for Wednesday). In a plan of several sports the week without blocked dates is filled on the week's
+  layout searched with no blocked dates (`plan_multi.MultiLayout.without_blocked`): it kept the layout laid out
+  around the blocked date, so the warning named the blocked date itself and not the run the moved session
+  took. Only the warning reads that week there; the sessions are laid out around the blocked date as before
+  (the blocked easy day that keeps the week, above, is for plans of runs). No golden has a blocked date on a
+  run's day.
 - **The lost run's km and the load cap (rule 11, 1.2.3).** `blocked_run_dropped` quotes a lost run's km as
   the week without blocked dates is filled, before the load cap (item 12) acts on it. That week holds more km
   than the blocked one, so the cap may cut there what it leaves alone here: the plan without the blocked date
@@ -262,7 +271,9 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   `quality_reduced` says it: "9 week(s) plan one bike quality session fewer than the 2 bike_quality gives: the
   race's own sport keeps the 1 run quality session a week quality_per_week gives, and no week layout fit 2
   quality rides beside it (one hard session a day and the hard-day spacing)"; with `quality_per_week` 0 given:
-  "... no week layout fit 2 quality rides (...)". The race's own given count still never changes: a week that
+  "... no week layout fit 2 quality rides (...)". The count quoted is the one those weeks hold, not the plan's:
+  where they differ (`quality_per_week` 2, two base weeks of one quality run) it is split ("keeps its run
+  quality sessions (2 a week in 7 of these weeks, 1 in 2)"). The race's own given count still never changes: a week that
   cannot hold it fails with `no_week_layout` (the other 2 of the 15). Not in a triathlon or a fitness plan,
   which are unchanged. A plan that built before builds the same; no golden has two given counts.
 - **A deload without a swim says so (1.2.3).** `volume_capped` named a normal week that swims under its
@@ -272,8 +283,9 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   date(s) 2027-12-25 take their share (567 m); the 1133 m left is under the shortest swim (1200 m), so the week
   ends below its target"), and a deload after normal weeks that planned no swim says "week 4: no swim this
   week: a deload swims a share of the normal weeks before it, and they planned no swim"
-  (`plan_swim.fill_week`, in every plan with swims). Report only: no session changes, and no golden has such a
-  deload.
+  (`plan_swim.fill_week`, in every plan with swims). A week whose swim days are all blocked says "every swim
+  day of the week is blocked" (it said "the week's 0 open swim day(s) each hold a swim already"). Report only:
+  no session changes, and no golden has such a deload.
 - **Calendar sessions near a race (V2-F6).** Two new warnings, in every kind of plan
   (`plan_engine.calendar_race_warnings`), for long or hard sessions on the Garmin calendar that are not the
   plan's own: `calendar_in_taper` for those in the A race's taper and race weeks ("on the calendar, the long run
@@ -969,8 +981,8 @@ byte for byte the same).
   week whose other sessions take some of its swim days (at most two sessions a day, one of each sport) and that
   ends below its swim target says so too: `volume_capped` names the swim days taken ("swims on 1 of the week's 2
   swim days"). Any other normal week that swims under its target with no warning that says why gets
-  `volume_capped` with the reason: a blocked date's share, a leftover under the shortest swim, or open swim days
-  that each hold a swim already ("week 1: swims 0 of 2000 m: the blocked date(s) 2026-11-30 take their share
+  `volume_capped` with the reason: a blocked date's share, a leftover under the shortest swim, every swim day
+  blocked, or open swim days that each hold a swim already ("week 1: swims 0 of 2000 m: the blocked date(s) 2026-11-30 take their share
   (1000 m); the 1000 m left is under the shortest swim (1200 m), ..."). Before the 1.2.0 release review such
   weeks said nothing, and the swim `growth_cap` check failed a plan whose weeks never reached the start (no
   commit token). The `volume_capped` text gives the week's metres against its target and how many swims it holds

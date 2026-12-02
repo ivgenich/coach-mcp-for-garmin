@@ -443,7 +443,8 @@ recorded_digest() {
 # pull_by_digest HISTORY: before "docker compose up" pulls the published image by its tag, pull it by the
 # digest recorded for that tag and give it the tag here, so Compose finds it and pulls nothing. No recorded
 # digest: nothing is done, and Compose pulls by the tag. Not with an image line of your own in .env
-# (COACH_IMAGE, COACH_HISTORY_IMAGE), which is yours to pin.
+# (COACH_IMAGE, COACH_HISTORY_IMAGE), which is yours to pin. A failed pull is a warning and status 1: the
+# caller stops (an install) or skips the start and still says how to roll back (an upgrade).
 pull_by_digest() {
 	local img d
 	[[ -z $(trim "$(env_get .env "$(image_var "$1")" 2>/dev/null || true)") ]] || return 0
@@ -456,8 +457,9 @@ pull_by_digest() {
 		return 0
 	fi
 	info "Pulling the image by the digest recorded for it ($d)"
-	{ docker pull --quiet "${img%:*}@$d" >/dev/null && docker tag "${img%:*}@$d" "$img"; } ||
-		die "Could not pull ${img%:*}@$d: the registry does not have the image $DIGESTS_FILE records for $img. Check the network and run this again. If the registry really holds another image under that tag, do not run it: report it (SECURITY.md)."
+	{ docker pull --quiet "${img%:*}@$d" >/dev/null && docker tag "${img%:*}@$d" "$img"; } && return 0
+	warn "Could not pull ${img%:*}@$d: the registry does not have the image $DIGESTS_FILE records for $img. Check the network and run this again. If the registry really holds another image under that tag, do not run it: report it (SECURITY.md)."
+	return 1
 }
 # source_wanted: SETUP_SOURCE as image, build or "" (not set); fails on anything else.
 source_wanted() {
@@ -1099,7 +1101,7 @@ do_install() {
 		say "Build and start (docker compose up -d --build; the first build takes a few minutes)"
 	else
 		say "Pull the published image and start (docker compose up -d --build)"
-		pull_by_digest "$HISTORY"
+		pull_by_digest "$HISTORY" || die "Nothing was started."
 	fi
 	if ! docker compose up -d --build --remove-orphans; then
 		if [[ $SOURCE == build ]]; then
@@ -1829,10 +1831,14 @@ do_upgrade() {
 			stale="$name in .env still names $IMAGE_OVERRIDE, not the image of $tag ($img). Change the $name line in .env to that image (with its digest, if you pin one), or remove the line; then: docker compose up -d"
 			warn "$name in .env names the image ($IMAGE_OVERRIDE), so this upgrade does not change it."
 		fi
-		pull_by_digest "$history"
+		pull_by_digest "$history" || ok=0
 	fi
-	docker compose up -d --build || ok=0
-	if ((ok)) && wait_healthy; then info "app: healthy"; else ok=0; warn "app is not healthy: docker compose logs app."; fi
+	if ((ok)); then
+		docker compose up -d --build || ok=0
+		if ((ok)) && wait_healthy; then info "app: healthy"; else ok=0; warn "app is not healthy: docker compose logs app."; fi
+	else
+		warn "Nothing of $tag was started, but the checkout is at $tag. Run this again once the image can be pulled, or roll back with the line below."
+	fi
 	say "Roll back, if you need to"
 	if [[ -n $prev ]]; then
 		info "scripts/setup.sh --upgrade $prev"

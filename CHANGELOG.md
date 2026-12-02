@@ -274,7 +274,10 @@ Fixes from a code review of 1.2.0.
 - A blocked date on the day of the long run or a quality run no longer takes the week's other easy runs with
   it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
   warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy
-  run whose day the moved session takes.
+  run whose day the moved session takes (only a day whose session sat on a blocked date in the week without
+  them; a day the new layout gives to a session from an open day is "whose day the week's new layout gives to
+  another session"). In a plan of several sports the warning compares with the week laid
+  out with no blocked dates (it named the blocked date itself); its sessions do not change.
 - `blocked_run_dropped` quotes a lost run's km before the load cap. Where the cap would cut that run in the
   plan without the blocked date, the warning now says so ("the 4.7 km strides run on 2027-12-07 (the load cap
   would hold it at 4.0 km without the blocked date)", or "would drop it"), so the number no longer differs
@@ -282,10 +285,12 @@ Fixes from a code review of 1.2.0.
 - A quality count given for a supporting sport steps down when the race's own count is given too
   (`quality_per_week` 1 with `bike_quality` 2 beside a half marathon): the plan failed with `no_week_layout`
   at the first week that did not hold them all. The race's own count is kept, and `quality_reduced` names the
-  weeks with one quality ride fewer. A week that cannot hold the race's own given count still fails.
+  weeks with one quality ride fewer and the race's own quality sessions those weeks hold (split by count where
+  they differ, as in a base week that holds one of two). A week that cannot hold the race's own given count still fails.
 - A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
-  deload whose blocked swim day left the week under the shortest swim had no swim and no warning. No session
-  changes.
+  deload whose blocked swim day left the week under the shortest swim had no swim and no warning. A week whose
+  swim days are all blocked says "every swim day of the week is blocked" (it said "the week's 0 open swim
+  day(s) each hold a swim already"). No session changes.
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
 - New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on

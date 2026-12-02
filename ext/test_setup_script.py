@@ -52,6 +52,7 @@ import auth_config
 # FAKE_WORKER_LOG, FAKE_SCHEDULER_LOG, FAKE_DB_VOLUME=1 (the database volume
 # exists), FAKE_PGDUMP_FAIL=1, FAKE_JOBS (what psql prints for the job queue, one
 # "status|count" per line separated by ";", default "done|12;queued|3"), FAKE_PSQL_FAIL=1.
+# Images: docker image inspect finds none; FAKE_PULL_FAIL=1 (docker pull fails).
 FAKE_DOCKER = r"""#!{python}
 import io, os, sys, tarfile
 
@@ -70,6 +71,12 @@ if args == ["info"]:
     sys.exit(1 if env("FAKE_DOCKER_DOWN") else 0)
 if args[:2] == ["volume", "inspect"]:
     sys.exit(0 if env("FAKE_DB_VOLUME") else 1)
+if args[:2] == ["image", "inspect"]:
+    sys.exit(1)
+if args[:1] == ["pull"]:
+    sys.exit(1 if env("FAKE_PULL_FAIL") else 0)
+if args[:1] == ["tag"]:
+    sys.exit(0)
 if args[:1] != ["compose"]:
     log("UNEXPECTED")
     sys.exit(3)
@@ -1350,6 +1357,7 @@ class SetupScript(unittest.TestCase):
         os.makedirs(os.path.join(origin, "scripts"))
         shutil.copy(SETUP, os.path.join(origin, "scripts", "setup.sh"))
         for name, (first, _) in (files or {}).items():
+            os.makedirs(os.path.dirname(os.path.join(origin, name)), exist_ok=True)
             if first is not None:
                 with open(os.path.join(origin, name), "w", encoding="utf-8") as f:
                     f.write(first)
@@ -1419,6 +1427,43 @@ class SetupScript(unittest.TestCase):
                    and "If the CHANGELOG says the sign-in database changed" in out, out, log)
         rc, out, log = self.box.run({}, args=("--upgrade", "v1.0.0"))
         self.check(rc == 0 and "scripts/setup.sh --upgrade v1.1.0" in out, out, log)
+
+    DIGEST_FILES = {
+        "compose.yaml": (None, "services:\n  app:\n    image: ${COACH_IMAGE:-ghcr.io/example/coach:1.1.0}\n"),
+        "config/image-digests.txt": (None, "ghcr.io/example/coach:1.1.0@sha256:" + "ab" * 32 + "\n"),
+    }
+
+    @unittest.skipUnless(GIT, "needs git on PATH")
+    def test_upgrade_pulls_the_new_image_by_its_recorded_digest(self):
+        self.make_clone("- A new tool.", files=self.DIGEST_FILES)
+        self.check(self.install()[0] == 0, "")
+        self.box.clear_log()
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+        self.check(rc == 0, out, log)
+        pull = log.index("docker pull --quiet ghcr.io/example/coach@sha256:" + "ab" * 32)
+        self.assertLess(pull, log.index("docker tag ghcr.io/example/coach@sha256:"))
+        self.assertLess(pull, log.index("docker compose up -d --build"))
+
+    @unittest.skipUnless(GIT, "needs git on PATH")
+    def test_upgrade_whose_pull_fails_starts_nothing_and_says_how_to_roll_back(self):
+        self.make_clone("- A new tool.", files=self.DIGEST_FILES)
+        self.check(self.install()[0] == 0, "")
+        self.box.clear_log()
+        rc, out, log = self.box.run({"FAKE_PULL_FAIL": "1"}, args=("--upgrade", "v1.1.0"))
+        self.check(rc == 1 and "Could not pull ghcr.io/example/coach@sha256:" in out
+                   and "Nothing of v1.1.0 was started" in out and "docker compose up -d --build" not in log, out, log)
+        self.assertIn("Roll back, if you need to", out)
+        self.assertIn("scripts/setup.sh --upgrade v1.0.0", out)
+        self.assertIn("If the CHANGELOG says the sign-in database changed, also run: scripts/setup.sh --restore", out)
+        self.assertNotIn("Done: now at", out)
+
+    @unittest.skipUnless(GIT, "needs git on PATH")
+    def test_install_whose_pull_fails_stops(self):
+        self.make_clone("- A new tool.", files=self.DIGEST_FILES)
+        self.git(self.box.project, "checkout", "-q", "v1.1.0")
+        rc, out, log = self.install(FAKE_PULL_FAIL="1")
+        self.check(rc == 1 and "Could not pull ghcr.io/example/coach@sha256:" in out and "Nothing was started." in out
+                   and "docker compose up" not in log, out, log)
 
     @unittest.skipUnless(GIT, "needs git on PATH")
     def test_upgrade_refuses_local_changes_and_unknown_tags(self):

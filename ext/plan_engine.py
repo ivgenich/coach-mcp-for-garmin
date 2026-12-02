@@ -2485,7 +2485,9 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         # date holding no run took an easy run off another day.)
         blocked = {d for d in w.days() if d in ctx.inputs.blocked_dates}
         ours = [s for s in dry.sessions if s.date in blocked and all(s is not c for c in carried or ())]
-        lost = [(s.date, s.role, float(s.distance)) for s in ours if s.role in EASY_ROLES]
+        free = _free_dry(w, ctx, dry, dry_ctx, hard_before, index, carried, past_m)
+        lost = [(s.date, s.role, float(s.distance)) for s in free.sessions
+                if s.date in blocked and s.role in EASY_ROLES and all(s is not c for c in carried or ())]
         if ctx.layout is None and {s.role for s in ours} <= set(EASY_ROLES):
             kept = list(dry.sessions)
             _week_less_blocked(w, dry, ctx, dry_ctx, blocked, list(carried or ()), hard_before)
@@ -2732,26 +2734,51 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         w.b_cut += min(b_rest, max(0.0, float(w.target) - w.b_cut - _planned(w)))
     _q1_said(w, ctx, n_warn, {id(s) for s in fixed})
     if dry is not None:
-        w.blocked_lost = w.blocked_lost + _runs_displaced(w, dry, fixed, set(ctx.inputs.blocked_dates))
+        w.blocked_lost = w.blocked_lost + _runs_displaced(w, free, fixed, set(ctx.inputs.blocked_dates))
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
+
+
+def _free_dry(w: Week, ctx: Context, dry: Week, dry_ctx: Context, hard_before: Set[dt.date],
+              index: Dict[str, int], carried: Optional[Sequence[Session]], past_m: float) -> Week:
+    """blocked_run_dropped's week without blocked dates: `dry` in a plan of runs; in a plan of several sports
+    the same week filled on the week's layout searched with no blocked dates (plan_multi.MultiLayout.
+    without_blocked). 1.2.3 review (E4): `dry` keeps the layout laid out around the blocked dates, so the
+    warning named the blocked date itself and missed the run the moved session took. Only the warning reads
+    it; rule 11's ceiling stays `dry`'s."""
+    hook = getattr(ctx.layout, "without_blocked", None)
+    if hook is None:
+        return dry
+    free = dataclasses.replace(w, sessions=[])
+    with hook(w):
+        fill_week(free, dataclasses.replace(dry_ctx, warnings=[]), set(hard_before), dict(index), carried, past_m)
+    return free
 
 
 def _runs_displaced(w: Week, dry: Week, fixed: Sequence[Session],
                     blocked: Set[dt.date]) -> List[Tuple[dt.date, str, float]]:
     """Rule 11 said, for a week laid out again around a blocked date (1.2.3): the easy and strides runs of the
     same week without blocked dates (`dry`) that week w no longer has, on a day that is not blocked: the long
-    run or a quality run that left its blocked day took the day (role "<role>_moved"), or the week's km no
-    longer reach it. Less one for each easy run w has on a day that holds none in `dry` (the run is kept
-    elsewhere). (date, role, metres) for blocked_run_warning."""
+    run or a quality run that left its blocked day took the day (role "<role>_moved"), another session of the
+    new layout took it ("<role>_taken"), or the week's km no longer reach it. Less one for each easy run w has
+    on a day that holds none in `dry` (the run is kept elsewhere): a day a moved session took is named first,
+    then one another session took. A session counts as moved when `dry` has its role or key on a blocked date
+    (1.2.3 review: a threshold run moved from an open Tuesday to the day after was said to come off the blocked
+    long-run day). (date, role, metres) for blocked_run_warning."""
     carried = {id(s) for s in fixed}
     easy_was = {s.date: s for s in dry.sessions if s.role in EASY_ROLES and id(s) not in carried}
     easy_now = {s.date for s in w.sessions if s.role in EASY_ROLES and id(s) not in carried}
-    taken = {s.date for s in w.sessions if s.counts and s.role not in EASY_ROLES and id(s) not in carried}
-    gone = [s for d, s in sorted(easy_was.items()) if d not in easy_now and d not in blocked]
-    return [(s.date, s.role + ("_moved" if s.date in taken else ""), float(s.distance))
-            for s in gone[len(easy_now - set(easy_was)):]]
+    off = [s for s in dry.sessions if s.date in blocked and s.counts and s.role not in EASY_ROLES]
+    hard_now = [s for s in w.sessions if s.counts and s.role not in EASY_ROLES and id(s) not in carried]
+    taken = {s.date for s in hard_now}
+    moved = {s.date for s in hard_now if any(s.role == o.role or s.key == o.key for o in off)}
+
+    def tag(d: dt.date) -> str:
+        return "_moved" if d in moved else "_taken" if d in taken else ""
+    gone = sorted((s for d, s in easy_was.items() if d not in easy_now and d not in blocked),
+                  key=lambda s: (s.date in moved, s.date in taken, s.date))
+    return sorted((s.date, s.role + tag(s.date), float(s.distance)) for s in gone[len(easy_now - set(easy_was)):])
 
 
 def _capped_text(left: Optional[float]) -> str:
@@ -2763,6 +2790,9 @@ def _capped_text(left: Optional[float]) -> str:
 
 
 BLOCKED_RUNS_NAMED = 6   # blocked_run_dropped names up to this many weeks, then counts the rest
+# blocked_run_dropped: what took a lost run's day (_runs_displaced's role suffix)
+_LOST_HOW = {"_moved": ", whose day a session moved off a blocked date takes",
+             "_taken": ", whose day the week's new layout gives to another session"}
 
 
 def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
@@ -2777,7 +2807,7 @@ def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
     said = [f"week {w.number}: the {km(m)} km "
             f"{'strides ' if role.startswith('strides') and not any(s.role == 'strides' for s in w.sessions) else ''}"
             f"run on {d.isoformat()}"
-            f"{', whose day a session moved off a blocked date takes' if role.endswith('_moved') else ''}"
+            f"{next((text for tag, text in _LOST_HOW.items() if role.endswith(tag)), '')}"
             f"{_capped_text(w.blocked_capped.get(d))}"
             for w in hit[:BLOCKED_RUNS_NAMED] for d, role, m in w.blocked_lost]
     more = len(hit) - BLOCKED_RUNS_NAMED

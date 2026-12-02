@@ -66,6 +66,59 @@ class BlockedQualityDayKeepsTheEasyRuns(unittest.TestCase):
         self.assertEqual(warnings_of(blocked, "blocked_run_dropped")[0]["dates"], ["2028-01-22"])
 
 
+class BlockedRunWhoseDayAMovedSessionTakes(unittest.TestCase):
+    """1.2.3 review (E1): "whose day a session moved off a blocked date takes" named a day whose session came
+    from an open day (the threshold run moved from Tuesday to Friday when the long run left the blocked
+    Thursday for Wednesday). A day is said so only when the week without blocked dates has its session's role
+    on a blocked date, and such a day is named first; a day another session took says so plainly."""
+
+    def test_the_day_the_moved_long_run_takes_is_named(self):
+        snap = pm.sample_snapshot(TODAY, [45.0] * 8, [], [], lt_pace_s=300.0)
+        blocked = build(dataclasses.replace(HALF_THU, blocked_dates=(D(2027, 12, 30),)), snap)   # week 5's Thursday
+        self.assertEqual(run_sessions(blocked, 5), [("tue", "easy", 6.6), ("wed", "long", 24.0),
+                                                    ("fri", "threshold", 10.7), ("sat", "easy", 6.6),
+                                                    ("sun", "easy", 6.6)])
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual([x["dates"] for x in said], [["2027-12-29"]])   # Wednesday, not Friday
+        self.assertIn("week 5: the 6.6 km run on 2027-12-29, whose day a session moved off a blocked date takes",
+                      said[0]["detail"])
+
+    def test_a_day_another_session_takes_says_so(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 4, 30), race_distance="half", run_days=(1, 2, 4, 5, 6),
+                               rest_days=(0, 3), long_run_day=5, quality_per_week=2)
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [], [], lt_pace_s=300.0)
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2028, 1, 29),)), snap)   # week 9's Saturday
+        self.assertEqual(run_sessions(blocked, 9), [("tue", "threshold", 8.4), ("wed", "easy", 4.5),
+                                                    ("fri", "long", 24.0), ("sun", "mp", 11.0)])
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual(said[0]["detail"], (
+            "1 week(s) lose a run to a blocked date (week 9: the 5.1 km run on 2028-01-28, whose day a session "
+            "moved off a blocked date takes; week 9: the 5.1 km run on 2028-01-30, whose day the week's new "
+            "layout gives to another session): a blocked date drops the run of its day and no other day makes up "
+            "its km"))
+
+
+class BlockedRunInAPlanOfSeveralSports(unittest.TestCase):
+    """1.2.3 review (E4): in a plan with rides the week without blocked dates kept the layout laid out around the
+    blocked date, so blocked_run_dropped named the blocked date itself (an easy run there in that week) and not
+    the easy run the moved long run took. It now reads the week on a layout searched with no blocked dates."""
+
+    def test_the_run_named_is_the_one_the_moved_long_run_takes(self):
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [4.0] * 8, [], lt_pace_s=300.0)
+        inputs = dataclasses.replace(HALF_THU, plan_sports=("bike", "run"))
+        free = build(inputs, snap)
+        self.assertIn(("thu", "long", 14.0), run_sessions(free, 1))
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2027, 12, 2),)), snap)   # week 1's Thursday
+        self.assertIn(("sun", "long", 14.0), run_sessions(blocked, 1))
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual([x["dates"] for x in said], [["2027-12-05"]])
+        self.assertIn("week 1: the 4.6 km run on 2027-12-05, whose day", said[0]["detail"])
+        # the sessions are the same as before the fix: only the warning reads that week
+        self.assertEqual(run_sessions(blocked, 1), [("tue", "strides", 4.6), ("wed", "easy", 4.6),
+                                                    ("fri", "easy", 4.6), ("sun", "long", 14.0)])
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+
+
 class BlockedRunKmWithTheLoadCap(unittest.TestCase):
     """Finding b: blocked_run_dropped quotes the lost run's km as the week without blocked dates is filled,
     before the load cap. Where the cap cuts that run in the plan without the blocked date, the two plans
@@ -139,10 +192,10 @@ class GivenSupportingCountYieldsToAGivenRaceCount(unittest.TestCase):
     step down, so the first week that did not hold a quality run and two quality rides failed the plan
     (no_week_layout). The supporting sport's given count yields now, and quality_reduced says so."""
 
-    def plan(self, runs):
+    def plan(self, runs, **kw):
         snap = pm.sample_snapshot(TODAY, [40.0] * 8, [4.0] * 8, [], lt_pace_s=300.0)
         inputs = pe.PlanInputs(race_date=D(2028, 3, 26), race_distance="half", plan_sports=("bike", "run"),
-                               run_days=(1, 2, 3, 5, 6), rest_days=(0, 4), quality_per_week=runs, bike_quality=2)
+                               run_days=(1, 2, 3, 5, 6), rest_days=(0, 4), quality_per_week=runs, bike_quality=2, **kw)
         return build(inputs, snap)
 
     def hard(self, plan, week, sport):
@@ -161,6 +214,21 @@ class GivenSupportingCountYieldsToAGivenRaceCount(unittest.TestCase):
             "keeps the 1 run quality session a week quality_per_week gives, and no week layout fit 2 quality "
             "rides beside it (one hard session a day and the hard-day spacing)"))
         self.assertEqual((len(self.hard(plan, 5, "run")), len(self.hard(plan, 5, "bike"))), (1, 1))
+
+    def test_the_race_count_quoted_is_what_the_reduced_weeks_hold(self):
+        # 1.2.3 review: with quality_per_week 2 the text quoted "keeps the 2 run quality sessions" though two of
+        # the reduced weeks (the first two) hold one quality run; the count is now each week's, split when it
+        # differs
+        plan = self.plan(2, quality_given=("run",))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = [x for x in warnings_of(plan, "quality_reduced") if "bike_quality gives" in x["detail"]]
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("the race's own sport keeps its run quality sessions (2 a week in 7 of these weeks, 1 in 2), "
+                      "and no week layout fit 2 quality rides beside them", said[0]["detail"])
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        held = sorted(len([s for s in weeks[d]["sessions"] if (s.get("sport") or "run") == "run"
+                           and s["role"] in ("threshold", "intervals", "mp")]) for d in said[0]["dates"])
+        self.assertEqual(held, [1, 1] + [2] * 7)
 
     def test_a_week_that_holds_both_counts_keeps_them(self):
         plan = self.plan(0)   # no quality run: the two quality rides fit, and nothing is said
