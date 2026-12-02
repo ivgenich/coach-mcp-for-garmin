@@ -336,6 +336,34 @@ def offset_scope(repo, tag, since):
     return "HEAD", "of HEAD's history"
 
 
+def script_modes(repo, tree_dir):
+    """(scripts that must be executable, those of them that are not in the index): every scripts/*.sh, and every
+    scripts/*.py that starts with #!."""
+    staged = repo.out("ls-files", "-s", "--", "scripts")
+    scripts, not_exec = 0, []
+    for line in staged.splitlines():
+        meta_part, _, path = line.partition("\t")
+        if path.count("/") != 1 or not path.startswith("scripts/"):
+            continue
+        mode = meta_part.split(" ")[0]
+        if path.endswith(".sh"):
+            needs = True
+        elif path.endswith(".py"):
+            try:
+                with open(os.path.join(tree_dir, path), "rb") as fh:
+                    needs = fh.read(2) == b"#!"
+            except OSError:
+                _, blob = repo.git("show", f":{path}", binary=True, check=False)
+                needs = blob[:2] == b"#!"
+        else:
+            needs = False
+        if needs:
+            scripts += 1
+            if mode != "100755":
+                not_exec.append(path)
+    return scripts, not_exec
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R12).")
     p.add_argument("--version", required=True, help="the release version, e.g. 1.0.0")
@@ -579,28 +607,7 @@ def main(argv=None):
                     "commit metadata and history")
 
         # R10 modes
-        staged = repo.out("ls-files", "-s", "--", "scripts")
-        scripts, not_exec = 0, []
-        for line in staged.splitlines():
-            meta_part, _, path = line.partition("\t")
-            if path.count("/") != 1 or not path.startswith("scripts/"):
-                continue
-            mode = meta_part.split(" ")[0]
-            if path.endswith(".sh"):
-                needs = True
-            elif path.endswith(".py"):
-                try:
-                    with open(os.path.join(tree_dir, path), "rb") as fh:
-                        needs = fh.read(2) == b"#!"
-                except OSError:
-                    _, blob = repo.git("show", f":{path}", binary=True, check=False)
-                    needs = blob[:2] == b"#!"
-            else:
-                needs = False
-            if needs:
-                scripts += 1
-                if mode != "100755":
-                    not_exec.append(path)
+        scripts, not_exec = script_modes(repo, tree_dir)
         if not_exec:
             add("FAIL", "R10 modes:", f"{len(not_exec)} scripts are not executable in the index: "
                 + ", ".join(not_exec) + " (git update-index --chmod=+x)")
