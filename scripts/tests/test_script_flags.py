@@ -1,5 +1,5 @@
 """Flag and helper tests for the maintainer scripts: test-connector.sh,
-test-protocol.py, test-signin.py and e2e-local.py.
+test-edge-ip.sh, test-protocol.py, test-signin.py and e2e-local.py.
 
 Standard library only; no network beyond a loopback stub server on port 0,
 no Docker, no server of the project started. The test-protocol tests need the
@@ -27,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(HERE)
 ROOT = os.path.dirname(SCRIPTS)
 CONNECTOR = os.path.join(SCRIPTS, "test-connector.sh")
+EDGE_IP = os.path.join(SCRIPTS, "test-edge-ip.sh")
 PROTOCOL = os.path.join(SCRIPTS, "test-protocol.py")
 SIGNIN = os.path.join(SCRIPTS, "test-signin.py")
 E2E = os.path.join(SCRIPTS, "e2e-local.py")
@@ -197,6 +198,101 @@ class ConnectorExpectUnready(unittest.TestCase):
                 result = self.run_script(f"http://{host}:{port}/")
                 self.assertIn("PASS: GET /healthz returned 200", result.stdout)
         self.assertIn("/healthz", seen)
+
+
+class EdgeIpStub(BaseHTTPRequestHandler):
+    """/authorize as the server answers it: 400 for the unknown client, 429 past 30 in the window. `mode` picks
+    how the stand-in edge keys the bucket: "safe" (the peer: forged headers change nothing), "spoofable" (the
+    forged X-Real-IP: a fresh bucket per value) or "refused" (403, as Cloudflare answers a forged
+    CF-Connecting-IP)."""
+    mode = "safe"
+    seen = None   # the class's list of (method, path, headers)
+    counts = None
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.seen.append(("GET", self.path, dict(self.headers.items())))
+        if self.mode == "refused":
+            code = 403
+        else:
+            key = self.headers.get("X-Real-IP", "") if self.mode == "spoofable" else self.client_address[0]
+            self.counts[key] = self.counts.get(key, 0) + 1
+            code = 429 if self.counts[key] > 30 else 400
+        self.send_response(code)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_POST = do_GET
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("curl"), "needs bash and curl")
+class EdgeIpScript(unittest.TestCase):
+    """scripts/test-edge-ip.sh against a loopback stand-in: the verdicts, what it sends, and what it never does."""
+
+    def run_script(self, mode, *args, stdin="", serve=True):
+        handler = type("Handler", (EdgeIpStub,), {"mode": mode, "seen": [], "counts": {}})
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+        result = subprocess.run([shutil.which("bash"), EDGE_IP, *args, base], env=env, input=stdin,
+                                capture_output=True, text=True, timeout=120)
+        return result, handler.seen
+
+    def test_a_safe_edge_passes(self):
+        result, seen = self.run_script("safe", "--yes")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS: request 31 got 429", result.stdout)
+        self.assertEqual(len(seen), 31)
+        values = set()
+        for method, path, headers in seen:
+            self.assertEqual((method, path), ("GET", "/authorize?client_id=x"))
+            self.assertNotIn("Authorization", headers)
+            forged = {headers[name] for name in ("X-Real-IP", "X-Forwarded-For", "CF-Connecting-IP",
+                                                  "Fly-Client-IP", "True-Client-IP")}
+            self.assertEqual(len(forged), 1)
+            values |= forged
+        self.assertEqual(len(values), 31)   # a different forged address on every request
+
+    def test_a_spoofable_edge_fails(self):
+        result, _ = self.run_script("spoofable", "--yes")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAIL: no 429 in 31 requests", result.stdout)
+
+    def test_an_edge_that_refuses_the_forged_header_passes(self):
+        result, _ = self.run_script("refused", "--yes", "--header", "CF-Connecting-IP")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("PASS: the edge refused every request", result.stdout)
+
+    def test_one_header_alone(self):
+        result, seen = self.run_script("safe", "--yes", "--header", "Fly-Client-IP")
+        self.assertEqual(result.returncode, 0)
+        for _, _, headers in seen:
+            self.assertIn("Fly-Client-IP", headers)
+            self.assertNotIn("X-Real-IP", headers)
+
+    def test_it_asks_first_and_sends_nothing_on_no(self):
+        result, seen = self.run_script("safe", stdin="n\n")
+        self.assertEqual((result.returncode, seen), (1, []))
+        self.assertIn("cannot use /authorize for 10 minutes", result.stdout)
+
+    def test_usage_errors_send_nothing(self):
+        for args in ((), ("--header",), ("--header", "X-Client-IP", "https://x.example"), ("http://example.com",),
+                     ("https://u@x.example",), ("https://x.example?a=1",), ("--bogus", "https://x.example")):
+            with self.subTest(args=args):
+                result = subprocess.run([shutil.which("bash"), EDGE_IP, *args], capture_output=True, text=True,
+                                        timeout=30, stdin=subprocess.DEVNULL)
+                self.assertEqual(result.returncode, 2, result.stdout)
+
+    def test_never_uses_register_or_the_setup_sign_in(self):
+        code = "\n".join(line for line in read(EDGE_IP).splitlines() if not line.lstrip().startswith("#"))
+        for path in ("/register", "/setup", "/consent", "/token", "OWNER_SECRET", "MCP_BEARER_TOKEN"):
+            self.assertNotIn(path, code)
 
 
 class ConnectorText(unittest.TestCase):
