@@ -18,6 +18,9 @@ Cloudflare's and Caddy's documentation and were not yet tested end to end. Histo
 training plans (preview only) are one setup.sh question away:
 [History search and training plans](#history-search-and-training-plans).
 
+On a rented server (a VPS, or one that runs Coolify), [Deploy on a VPS or Coolify](deploy-vps.md)
+is a short walk-through of choice 2 and of Coolify.
+
 `scripts/setup.sh` does the setup for you: it asks a few questions, writes the two settings files,
 pulls the release's image, starts the server, and prints the connector URL. If you'd rather type each step
 yourself, follow [Manual setup](#manual-setup) instead.

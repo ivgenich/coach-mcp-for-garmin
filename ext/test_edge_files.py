@@ -56,6 +56,10 @@ TOOLS_KEY = os.path.join(ROOT, "config", "enabled-tools-key.txt")
 DOC_PAGES = ("deploy-railway", "deploy-docker", "garmin-login", "connect-claude", "tools", "daily-status",
              "weekly-status", "maintenance", "updates", "protocol", "how-it-works", "troubleshooting", "evals",
              "tracing", "history-search", "history-worker", "training-plan")
+# The platform guides of 1.2.3. The README links a platform's guide only once scripts/test-edge-ip.sh has passed on
+# that platform (the plan's live check L17): until then each carries a "Not yet tested" note, and the docs reach
+# them from deploy-railway.md and deploy-docker.md only.
+PENDING_PAGES = ("deploy-render", "deploy-fly", "deploy-vps")
 
 BASH = shutil.which("bash") or "/bin/bash"
 # The OWNER_SECRET alphabet: no 0, 1, i, l or o.
@@ -1257,6 +1261,7 @@ def doc_files():
     paths = [README, SECURITY_MD, CHANGELOG, EXT_README]
     paths += sorted(glob.glob(os.path.join(DOCS_DIR, "*.md")))
     paths += sorted(glob.glob(os.path.join(ROOT, "recipes", "**", "*.md"), recursive=True))
+    paths += sorted(glob.glob(os.path.join(ROOT, "deploy", "**", "*.md"), recursive=True))
     return [p for p in paths if os.path.isfile(p) and not p.endswith(".local.md")]
 
 
@@ -1501,7 +1506,15 @@ class DocIndex(unittest.TestCase):
 
     def test_docs_holds_exactly_the_doc_pages_and_readme_links_them(self):
         present = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(DOCS_DIR, "*.md")))
-        self.assertEqual(present, sorted(DOC_PAGES))
+        self.assertEqual(present, sorted(DOC_PAGES + PENDING_PAGES))
+        readme = read(README)
+        for page in PENDING_PAGES:
+            with self.subTest(pending=page):
+                text = read(doc(page))
+                if "docs/%s.md" % page not in readme:
+                    # Not linked yet: the page says why, and another page reaches it.
+                    self.assertIn("Not yet tested", text)
+                    self.assertTrue(any("%s.md" % page in read(doc(other)) for other in DOC_PAGES), page)
         targets = {t.partition("#")[0] for t in link_targets(read(README))}
         for needed in ["docs/%s.md" % page for page in DOC_PAGES] + ["ext/README.md", "SECURITY.md",
                                                                      "CHANGELOG.md", "LICENSE"]:
@@ -1683,8 +1696,12 @@ class DocsMatchConfig(unittest.TestCase):
         text = section(read(doc("deploy-railway")), "## Deploy with the Railway template")
         if text is None:
             return
-        self.assertEqual(set(re.findall(r"`([A-Z][A-Z0-9_]+)`", text)),
-                         {"OWNER_SECRET", "GARMIN_AUTH", "REPORT_TZ", "GARMIN_PERSONAL_API_KEY"})
+        # 1.2.3: the template generates OWNER_SECRET and asks only for REPORT_TZ; a key is pasted on the setup
+        # page, so the section never tells anyone to set GARMIN_PERSONAL_API_KEY, SETUP_PAGE or a sign-in bypass.
+        names = set(re.findall(r"`([A-Z][A-Z0-9_]+)`", text))
+        self.assertLessEqual({"OWNER_SECRET", "GARMIN_AUTH", "REPORT_TZ"}, names)
+        self.assertFalse(names & {"GARMIN_PERSONAL_API_KEY", "SETUP_PAGE", "MCP_BEARER_TOKEN", "EDGE_CLIENT_IP_HEADER",
+                                  "PLAN_WRITES"}, names)
 
     def test_no_railway_template_named_before_the_docs_have_it(self):
         # Until docs/deploy-railway.md has the template section, deploy.sh is the only Railway path:

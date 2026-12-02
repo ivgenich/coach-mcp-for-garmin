@@ -123,6 +123,12 @@ the week before the taper, a blocked date takes only the run of its own day).
   `scripts/release-check.py` has a new check, R12: the templates name the release's own image and set none of
   `MCP_BEARER_TOKEN`, `ALLOWED_*`, `ORIGIN_CHECK`, `PLAN_WRITES`, Garmin credentials or key, `SETUP_PAGE` or
   a client-IP header (Coolify's `X-Real-IP` aside), and no literal owner secret or token key.
+- **Platform guides (for 1.2.3).** New [Deploy on Render](docs/deploy-render.md), [Deploy on Fly.io](docs/deploy-fly.md)
+  and [Deploy on a VPS or Coolify](docs/deploy-vps.md) (with a DigitalOcean Droplet note: App Platform has no
+  volumes and cannot run the server), and a "Deploy with the Railway template" section in
+  [Deploy on Railway](docs/deploy-railway.md#deploy-with-the-railway-template). Each ends on the setup page
+  and the connector URL. Render, Fly.io and Coolify say "not yet tested" until `scripts/test-edge-ip.sh`
+  passes there, and the README does not link them yet.
 - `HISTORY_TOKEN_KEY` also takes the 32 bytes as 64 hex digits (`openssl rand -hex 32`, or Railway's
   `${{secret(64, "0123456789abcdef")}}` in a template), in one case; the log redaction knows both spellings.
 

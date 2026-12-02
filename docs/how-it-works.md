@@ -86,7 +86,15 @@ too) carries `Strict-Transport-Security: max-age=31536000`, and so does every an
 plain-http request again, so nobody on its network path can serve it a copy of the page. There is
 no `includeSubDomains` or `preload`, since your host may be a subdomain of a domain you use for
 other things. A local run on `http://127.0.0.1` gets none. On Railway, Caddy takes the caller address from
-`X-Real-IP`, which Railway's edge sets. Behind a Cloudflare Tunnel, it takes
+`X-Real-IP`, which Railway's edge sets. On Render it takes `CF-Connecting-IP`, which Render's edge
+(Cloudflare) writes, and on Fly.io `Fly-Client-IP`, which Fly Proxy sets; neither platform
+documents that it replaces a value the caller sent, so `scripts/test-edge-ip.sh` checks it on a
+real deployment, and the guides say "not yet tested" until it has passed. On each platform the
+server accepts only that platform's header (any other one would be the caller's to forge, and a
+fresh forged value per request would get a fresh rate-limit bucket), and it refuses to start with
+the variables of two platforms at once rather than guess. Your own other services on a platform's
+private network can reach the server without the edge and send any header; a CDN or proxy in
+front of the platform makes every caller share a few addresses. Behind a Cloudflare Tunnel, it takes
 `CF-Connecting-IP`, which Cloudflare sets on requests from its edge; compose.yaml fixes
 this, and no port is published, so only the tunnel reaches the server. Cloudflare does not
 document whether it replaces a `CF-Connecting-IP` that the caller sends. With a domain pointed at
@@ -108,7 +116,8 @@ says what to do if it leaked).
 Caddy still passes a caller's own `X-Forwarded-Proto` and `X-Forwarded-Host` through, so
 nothing in the server may build a URL or make a security decision from the request's
 scheme, `Host` or `X-Forwarded-*` headers. The server's own URL comes only from `PUBLIC_URL`
-or the Railway domain.
+or the address the platform sets for the service (`RAILWAY_PUBLIC_DOMAIN`, `RENDER_EXTERNAL_URL`,
+or `FLY_APP_NAME` as `https://<app>.fly.dev`), never from a request.
 
 Browsers name the page that sends a request in its `Origin` header. On `/mcp`, the server
 answers `403` to a request whose `Origin` is not its own (`PUBLIC_URL`), `https://claude.ai`,

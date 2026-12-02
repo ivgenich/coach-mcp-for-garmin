@@ -6,7 +6,7 @@ with it. `scripts/release-check.py` reads the variable tables below (the rows wh
 a variable name in backticks) and refuses a release when they set something a template must not
 set (see "Rules" at the end), or when the image tags here are not the release's own version.
 
-Guide for the person deploying: [Deploy on Railway](../../docs/deploy-railway.md#deploy-with-the-button).
+Guide for the person deploying: [Deploy on Railway](../../docs/deploy-railway.md#deploy-with-the-railway-template).
 
 ## Template 1: Garmin Coach MCP
 

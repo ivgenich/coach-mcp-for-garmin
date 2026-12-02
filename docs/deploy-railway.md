@@ -3,6 +3,60 @@
 Below, `<your-app>.up.railway.app` stands for your service's domain: the deploy prints it, and
 with a custom domain it is the host in your `PUBLIC_URL`.
 
+Two ways: the **button** (a Railway template, no terminal at all), or **deploy.sh** from a clone
+of the repository ([Deploy with deploy.sh](#deploy-with-deploysh)), which also builds the image
+from source. Other platforms, as previews: [Render](deploy-render.md), [Fly.io](deploy-fly.md),
+and a [VPS or Coolify](deploy-vps.md).
+
+## Deploy with the Railway template
+
+The template runs the image each release publishes, with a volume at `/data`, the health check
+`/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
+zone.
+
+- **Garmin Coach MCP:** `RAILWAY_TEMPLATE_URL`
+- **Garmin Coach MCP with history and plans** (`full` mode only; adds a worker, a daily scheduler
+  and Postgres with pgvector, for [History search](history-search.md) and the
+  [training plans](training-plan.md)): `RAILWAY_HISTORY_TEMPLATE_URL`
+
+(The two names above are placeholders until the templates are published from the project's
+Railway account; until then use deploy.sh below. `deploy/railway/TEMPLATES.md` is the templates'
+spec.)
+
+1. Read the plan and 2FA notes in [Before you start](#before-you-start): they apply here too
+   (the CLI, bash and python3 do not).
+2. Open the template link, sign in to Railway, and type your time zone in `REPORT_TZ`, as an IANA
+   name such as `Europe/London`. Keep `GARMIN_AUTH` at `full`, or change it to `key` in the basic
+   template to paste a Garmin Personal API key on the setup page later.
+3. Press **Deploy**. The first deploy takes a minute or two and is done when the service shows
+   **Active** (the `/healthz` check passed).
+4. Read the owner secret: the service, **Variables**, `OWNER_SECRET`, the eye icon. Copy it into
+   your password manager now. The setup page asks for it at sign-in, and again before it replaces
+   a Garmin login or key that already works; the sign-in page asks for it each time a Claude app
+   connects. Anyone who can open the Railway project can read it, and `HISTORY_TOKEN_KEY` and
+   `DATABASE_URL` in the history template too.
+5. Open `https://<your-app>.up.railway.app/setup` from the service's page (Settings, Networking
+   shows the domain), type the owner secret, and log in to Garmin with your password and code, or
+   paste your key ([The setup page](garmin-login.md#the-setup-page)).
+6. The setup page's last step shows the **connector URL**, `https://<your-app>.up.railway.app/mcp`:
+   add it to Claude ([Connect Claude](connect-claude.md)).
+
+With a custom domain, set `PUBLIC_URL` ([Settings](#settings)) before you add the connector. In
+the history template, Postgres stays on Railway's private network: add no TCP proxy to it.
+
+### Updates with the template
+
+The template turns on Railway's image auto-updates for patch releases (`X.Y.Z` to `X.Y.Z+1`),
+in the night window (02:00-06:00 UTC). Auto-updates install new patch images without the
+signature check in [Verify the image](deploy-docker.md#verify-the-image). Turn them off if you
+want to verify first: the service's **Settings**, **Source**, auto updates. A minor or major
+release (new tools or settings) is never installed by itself: after reading the
+[CHANGELOG](../CHANGELOG.md), change the image tag in the service's **Settings**, **Source**.
+
+The volume keeps the Garmin login and the sign-ins across updates. Railway backs up a volume
+before an update only on the Pro plan; on Hobby, keep your own copy of what matters: the owner
+secret in your password manager, and the Garmin login, which the setup page can redo.
+
 ## Before you start
 
 - **Railway plan.** The trial is a one-time $5 credit for 30 days. This service uses about
@@ -124,8 +178,9 @@ shell history and the process list):
 Never add a variable named `GARMIN_MCP_REF` (or `GARMIN_MCP_SHA256`): Railway passes it to the
 build and it would change the upstream code built, or stop the build (an empty `GARMIN_MCP_SHA256`
 stops it at the Dockerfile's check). `./scripts/deploy.sh` stops before it deploys while either is
-set. Don't set `EDGE_CLIENT_IP_HEADER` on Railway either: only Docker Compose
-uses it, and sets it itself.
+set. Don't set `EDGE_CLIENT_IP_HEADER` on Railway either: the server reads the caller's address
+from `X-Real-IP`, which Railway's edge sets, and refuses any other header there, since a caller
+could forge it and get past the sign-in rate limits.
 
 | Variable | Needed | What it does |
 |---|---|---|
