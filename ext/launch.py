@@ -785,7 +785,7 @@ class _BoundThreading:
     def __getattr__(self, name):
         return getattr(self._real, name)
 
-    def Thread(self, *args, **kwargs):  # noqa: N802 - the threading.Thread name
+    def Thread(self, *args, **kwargs):  # the threading.Thread name
         target = kwargs.get("target")
         if target is not None and _TELEMETRY is not None:
             try:

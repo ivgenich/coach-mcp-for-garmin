@@ -13,15 +13,19 @@
         PIP_NO_INDEX=1, which installs nothing. So every package comes in by
         hash, as in the image. All are read from the Dockerfile, so the full
         test leg can never drift from the image.
-    python -B scripts/ci-checks.py verify-env [--freeze FILE --pip-check FILE]
+    python -B scripts/ci-checks.py verify-env [--freeze FILE [--pip-check FILE]]
         The installed packages are exactly constraints.txt (plus upstream at
         the Dockerfile's GARMIN_MCP_REF, and pip itself), and `pip check`
         reports only the deliberate conflicts in EXPECTED_CONFLICTS. Without
-        options it checks this Python; with them, the output of
-        `pip freeze --all` and `pip check` saved from the image. A live check
+        options it checks this Python; with --freeze, the image's package
+        list in `pip freeze --all` form (and with --pip-check a saved
+        `pip check` output; without it that part is skipped: the image has
+        no pip, and the live check covers the same packages). A live check
         (no options) also accepts the test-only packages of
         config/requirements-test.txt at exactly their pins (the test legs
-        install them after this check); a saved image freeze does not.
+        install them after this check); an image's list does not, and it
+        must not hold pip, setuptools or wheel either: the Dockerfile
+        removes pip, and the audit reads only the pinned files.
     python -B scripts/ci-checks.py text-scan
         No hidden characters (bidirectional controls, zero-width characters,
         other control characters except tab and newline) in any file git
@@ -81,7 +85,8 @@
         daemon) and stub settings, and the resolved services keep its rules:
         no published port, PORT and EDGE_CLIENT_IP_HEADER fixed whatever .env
         says, tunnel.env only for the tunnel, .env only for the app, a volume
-        at /data, the app from the published image at one exact version
+        at /data, every capability dropped but the ones the start script
+        uses (the tunnel: none, and a read-only file system), the app from the published image at one exact version
         (no build, no "latest"). Then again with the .env lines scripts/setup.sh writes for a
         domain on the server (COMPOSE_FILE=compose.yaml:compose.caddy.yaml,
         DOMAIN, ACME_EMAIL) and no tunnel.env: app, edge and edge-config
@@ -97,7 +102,8 @@
         but DAC_OVERRIDE, no environment and no restart.
         Then both modes again with compose.history.yaml in COMPOSE_FILE
         (history search): db, worker and scheduler publish no port, restart
-        unless stopped, have no-new-privileges and rotated logs; app, worker
+        unless stopped, have no-new-privileges, rotated logs and every
+        capability dropped but the ones their start needs; app, worker
         and scheduler run the published history image; db runs a digest-pinned
         pgvector image with a named volume, only on internal networks that
         neither the tunnel nor the edge joins; worker and scheduler get none
@@ -171,6 +177,12 @@ STABLE_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 # Settings of .env that only the app may get.
 APP_ONLY_ENV = ("OWNER_SECRET", "MCP_BEARER_TOKEN", "PUBLIC_URL", "TUNNEL_TOKEN", "PLAN_TOOLS", "PLAN_WRITES",
                 "PLAN_TRACKING", "COMPOSE_FILE", "DOMAIN")
+# What each service keeps of Docker's capabilities after cap_drop: [ALL] (compose.yaml and
+# compose.history.yaml say what each one is for). A wider or narrower list fails: change both together.
+_START_CAPS = {"CHOWN", "DAC_OVERRIDE", "KILL", "SETGID", "SETUID"}
+COMPOSE_CAPS = {"app": _START_CAPS | {"FOWNER", "NET_BIND_SERVICE"}, "tunnel": set(),
+                "worker": _START_CAPS, "scheduler": _START_CAPS,
+                "db": {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"}}
 PGVECTOR_IMAGE = re.compile(r"^pgvector/pgvector:(\S+)@sha256:[0-9a-f]{64}$")
 CI_SMOKE = os.path.join(ROOT, "scripts", "ci-smoke.sh")
 
@@ -572,11 +584,12 @@ def cmd_verify_env(args) -> int:
         ref = dockerfile_ref(read(DOCKERFILE))
     except (OSError, ValueError) as e:
         return finish("verify-env", [str(e)])
-    if bool(args.freeze) != bool(args.pip_check):
-        return finish("verify-env", ["pass --freeze and --pip-check together"])
+    if args.pip_check and not args.freeze:
+        return finish("verify-env", ["--pip-check needs --freeze"])
+    check: list[str] | None
     if args.freeze:
         freeze = read(args.freeze).splitlines()
-        check = read(args.pip_check).splitlines()
+        check = read(args.pip_check).splitlines() if args.pip_check else None
     else:
         freeze = pip_output("freeze", "--all")
         check = pip_output("check")
@@ -609,6 +622,9 @@ def cmd_verify_env(args) -> int:
         problems.append(f"upstream {UPSTREAM} is {upstream_url or 'not installed'}; want {want_url}")
     for name, version in sorted(seen.items()):
         if name in BOOTSTRAP:
+            if args.freeze:
+                problems.append(f"{name}=={version} is in the image: the Dockerfile must remove it "
+                                "(no audit covers it)")
             continue
         if name not in pins and test_pins.get(name) == version:
             test_seen += 1
@@ -620,16 +636,16 @@ def cmd_verify_env(args) -> int:
     for name in sorted(set(pins) - set(seen)):
         problems.append(f"constraints.txt pins {name}=={pins[name]}, which is not installed (a stale pin?)")
 
-    lines = [x.strip() for x in check if x.strip() and not x.startswith("No broken requirements")]
+    lines = [x.strip() for x in check or [] if x.strip() and not x.startswith("No broken requirements")]
     for line in lines:
         if not any(p.match(line) for p in EXPECTED_CONFLICTS):
             problems.append(f"pip check: unexpected: {line}")
-    for p in EXPECTED_CONFLICTS:
+    for p in EXPECTED_CONFLICTS if check is not None else ():
         if not any(p.match(line) for line in lines):
             say(f"verify-env: NOTE: the deliberate conflict {p.pattern!r} is gone; update constraints.txt's comment "
                 "and EXPECTED_CONFLICTS")
     say(f"verify-env: {len(seen)} packages ({test_seen} test-only), {len(pins)} pins, upstream at {ref[:12]}, "
-        f"{len(lines)} pip check lines")
+        + (f"{len(lines)} pip check lines" if check is not None else "no pip check (the image has no pip)"))
     return finish("verify-env", problems)
 
 
@@ -1056,6 +1072,15 @@ def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_en
     return services, ""
 
 
+def caps_problems(svc: dict, name: str, label: str) -> list[str]:
+    """NAME drops every capability and adds back exactly COMPOSE_CAPS[NAME]."""
+    want = COMPOSE_CAPS[name]
+    if svc.get("cap_drop") == ["ALL"] and set(svc.get("cap_add") or []) == want:
+        return []
+    return [f"{label}: {name}: must drop every capability but {', '.join(sorted(want)) or 'none'} "
+            f"(cap_drop {svc.get('cap_drop')!r}, cap_add {svc.get('cap_add')!r})"]
+
+
 def compose_problems(services: dict, mode: str, edge_image: str | None = None) -> list[str]:
     """The rules of the resolved services. mode "tunnel": compose.yaml alone, app and the Cloudflare tunnel,
     no published port. mode "domain": compose.yaml with compose.caddy.yaml (COMPOSE_FILE in .env), app and
@@ -1084,7 +1109,11 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
         problems.append(f"{label}: app: gets TUNNEL_TOKEN; tunnel.env must reach the tunnel only")
     if not any(v.get("type") == "volume" and v.get("target") == "/data" for v in app.get("volumes") or []):
         problems.append(f"{label}: app: no named volume mounted at /data")
+    problems += caps_problems(app, "app", label)
     if mode == "tunnel":
+        problems += caps_problems(services["tunnel"], "tunnel", label)
+        if not services["tunnel"].get("read_only"):
+            problems.append(f"{label}: tunnel: its file system is not read-only")
         tunnel_env = services["tunnel"].get("environment") or {}
         if "TUNNEL_TOKEN" not in tunnel_env:
             problems.append(f"{label}: tunnel: gets no TUNNEL_TOKEN from tunnel.env")
@@ -1206,6 +1235,7 @@ def history_problems(config: dict, mode: str) -> list[str]:
             problems.append(f"{label}: {name}: no security_opt no-new-privileges:true")
         if not _rotated(svc):
             problems.append(f"{label}: {name}: logs are not rotated (logging: json-file with max-size, like app)")
+        problems += caps_problems(svc, name, label)
         if any(v.get("source") == "coach-data" for v in svc.get("volumes") or []):
             problems.append(f"{label}: {name}: mounts the app's coach-data volume")
         if name != "db":
@@ -1434,8 +1464,8 @@ def main() -> int:
     s = sub.add_parser("install-full")
     s.add_argument("--dry-run", action="store_true", help="print the pip commands only")
     s = sub.add_parser("verify-env")
-    s.add_argument("--freeze", help="a saved `pip freeze --all` output (from the image)")
-    s.add_argument("--pip-check", help="a saved `pip check` output (from the image)")
+    s.add_argument("--freeze", help="the image's packages, one `name==version` or `name @ url` a line")
+    s.add_argument("--pip-check", help="a saved `pip check` output for the same packages (optional)")
     sub.add_parser("text-scan")
     sub.add_parser("pin-drift")
     s = sub.add_parser("version")

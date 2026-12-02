@@ -1836,8 +1836,9 @@ def plan_tracking_store() -> Tuple[Any, Any]:
     return (module, store) if store is not None else (None, None)
 
 
-def profile_id(payloads: Dict[str, Any]) -> Optional[str]:
-    """The Garmin profile id from the day's answers (the plan account fingerprint only; never in the answer)."""
+def profile_id(payloads: Mapping[str, Any]) -> Optional[str]:
+    """The Garmin profile id from the day's answers (the account fingerprint of the plans and the history only;
+    never in the answer, never stored). history_extract.profile_id is this function."""
     for value in (sc.dig(payloads.get("stats"), "userProfileId"),
                   sc.dig(payloads.get("sleep"), "dailySleepDTO", "userProfilePK"),
                   sc.dig(payloads.get("hrv"), "userProfilePk")):

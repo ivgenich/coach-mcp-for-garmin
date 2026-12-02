@@ -20,10 +20,10 @@ import mcp2_compat
 
 mcp2_compat.register_finder()
 
-import daily_status as ds  # noqa: E402
-import status_common as sc  # noqa: E402
-import test_weekly_status as tws  # noqa: E402
-import weekly_status as ws  # noqa: E402
+import daily_status as ds
+import status_common as sc
+import test_weekly_status as tws
+import weekly_status as ws
 
 TZ = ZoneInfo("Asia/Jerusalem")
 MON, SUN = dt.date(2026, 11, 30), dt.date(2026, 12, 6)

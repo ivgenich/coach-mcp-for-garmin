@@ -89,7 +89,7 @@ from urllib.parse import urlsplit
 
 # toolsfile.py sits beside this script: found also when the script is loaded by path (the tests do).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import toolsfile  # noqa: E402
+import toolsfile
 
 try:
     import httpx2

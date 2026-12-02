@@ -167,6 +167,43 @@ class TestPins(unittest.TestCase):
             code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check=None))
         return code, out.getvalue()
 
+    def image_env(self, freeze_lines):
+        """cmd_verify_env on an image's package list (--freeze alone: the image has no pip to run pip check)."""
+        ref = "r" * 40
+        path = self.write("freeze.txt", "\n".join(
+            [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"] + freeze_lines) + "\n")
+        out = io.StringIO()
+        with mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}), \
+                mock.patch.object(self.cc, "read", lambda p, real=self.cc.read: real(p) if p == path else ""), \
+                mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
+                redirect_stdout(out):
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=path, pip_check=None))
+        return code, out.getvalue()
+
+    def test_an_image_list_passes_without_pip_check(self):
+        code, out = self.image_env([])
+        self.assertEqual(code, 0, out)
+        self.assertIn("no pip check (the image has no pip)", out)
+        self.assertNotIn("NOTE", out)
+
+    def test_an_image_must_not_hold_pip_setuptools_or_wheel(self):
+        for name in ("pip", "setuptools", "wheel"):
+            with self.subTest(name=name):
+                code, out = self.image_env([f"{name}==26.0"])
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"{name}==26.0 is in the image: the Dockerfile must remove it", out)
+
+    def test_a_live_environment_keeps_its_pip(self):
+        code, out = self.verify_env(["pip==26.0"])
+        self.assertEqual(code, 0, out)
+
+    def test_pip_check_alone_is_refused(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check="x"))
+        self.assertEqual(code, 1)
+        self.assertIn("--pip-check needs --freeze", out.getvalue())
+
     def test_verify_env_accepts_a_test_package_at_its_pin(self):
         code, out = self.verify_env(["cov==1.0"])
         self.assertEqual(code, 0, out)
@@ -521,9 +558,12 @@ CADDY = "caddy:2.11.9@sha256:" + "b" * 64
 def resolved_services(mode):
     """What `docker compose config` resolves for the stub settings, in the shape compose_problems reads."""
     app = {"environment": {"GARMIN_AUTH": "full", "PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"},
+           "cap_drop": ["ALL"],
+           "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"],
            "volumes": [{"type": "volume", "source": "coach-data", "target": "/data"}]}
     if mode == "tunnel":
-        return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}}}
+        return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}, "cap_drop": ["ALL"],
+                                       "read_only": True}}
     edge = {"image": CADDY, "restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
             "cap_drop": ["ALL"], "cap_add": ["NET_BIND_SERVICE"],
             "command": ["caddy", "run", "--config", "/etc/caddy-edge/Caddyfile", "--adapter", "caddyfile"],
@@ -570,6 +610,27 @@ class ComposeRules(unittest.TestCase):
                 problems = self.problems(services, mode)
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(f"{name}: publishes a port", problems[0])
+
+    def test_app_and_tunnel_keep_only_their_capabilities(self):
+        cases = (
+            ("tunnel", "app", "cap_drop", None), ("tunnel", "app", "cap_drop", ["NET_RAW"]),
+            ("tunnel", "app", "cap_add", ["CHOWN", "SETGID", "SETUID"]),
+            ("domain", "app", "cap_add", ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID",
+                                          "SETUID", "NET_RAW"]),
+            ("tunnel", "tunnel", "cap_drop", []), ("tunnel", "tunnel", "cap_add", ["NET_RAW"]),
+        )
+        for mode, name, key, value in cases:
+            with self.subTest(mode=mode, service=name, key=key, value=value):
+                services = resolved_services(mode)
+                services[name][key] = value
+                problems = self.problems(services, mode)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"{name}: must drop every capability but", problems[0])
+        services = resolved_services("tunnel")
+        services["tunnel"]["read_only"] = False
+        problems = self.problems(services, "tunnel")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("tunnel: its file system is not read-only", problems[0])
 
     def test_the_edge_publishes_exactly_80_and_443(self):
         bad = (
@@ -701,11 +762,13 @@ def resolved_history(mode):
     services = resolved_services(mode)
     build = {"context": "/x", "dockerfile": "Dockerfile", "args": {"HISTORY": "1"}}
     url = "postgresql://coach:stub@db:5432/coach"
-    common = {"restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
+    common = {"restart": "unless-stopped", "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"],
+              "cap_add": ["CHOWN", "DAC_OVERRIDE", "KILL", "SETGID", "SETUID"],
               "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}}
     services["app"].update(build=dict(build), networks={"default": None, "history": None})
     services["app"]["environment"].update(DATABASE_URL=url, POSTGRES_PASSWORD="")
     services["db"] = dict(common, image=PGVECTOR, networks={"history": None},
+                          cap_add=["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
                           environment={"POSTGRES_USER": "coach", "POSTGRES_DB": "coach", "POSTGRES_PASSWORD": "stub"},
                           volumes=[{"type": "volume", "source": "history-db", "target": "/var/lib/postgresql/data"}])
     services["worker"] = dict(common, build=dict(build), networks={"default": None, "history": None},
@@ -739,6 +802,9 @@ class HistoryComposeRules(unittest.TestCase):
             ("ports", [{"target": 5432, "published": "5432", "protocol": "tcp"}], "publishes a port"),
             ("restart", "always", "restart is 'always'"),
             ("security_opt", [], "no-new-privileges"),
+            ("cap_drop", None, "must drop every capability but"),
+            ("cap_add", ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_RAW", "SETGID", "SETUID"],
+             "must drop every capability but"),
             ("logging", {"driver": "local"}, "logs are not rotated"),
             ("network_mode", "host", "network_mode"),
             ("volumes", [{"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),

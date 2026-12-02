@@ -369,7 +369,9 @@ jobs:
             config/requirements-telemetry.txt
       - name: The mcp client for scripts/test-protocol.py (the image's pins, every package by hash)
         run: python -B scripts/ci-checks.py install-full
-      - name: Build with compose.yaml, start it behind a test edge, sign in, restart, key mode, the HTTPS edge, then history search
+      - name: Build with compose.yaml, start it behind a test edge, sign in, restart, key mode, the HTTPS edge, history search, then an upgrade from the previous release
         env:
           COMPOSE_TEST_PYTHON: python
+          # The upgrade leg fetches the previous release's tag (one commit) and pulls its published image.
+          COMPOSE_TEST_UPGRADE: require
         run: scripts/ci-compose.sh

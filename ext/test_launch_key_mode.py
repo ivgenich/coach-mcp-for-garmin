@@ -21,10 +21,10 @@ import time
 import unittest
 from unittest import mock
 
-import mcp2_compat  # noqa: E402
-import server_instructions  # noqa: E402
-import version  # noqa: E402
-import tool_errors  # noqa: E402
+import mcp2_compat
+import server_instructions
+import version
+import tool_errors
 
 from test_launch_support import (A2, A3, call_tools, captured_records, ConfigCommandRunner, DOCKERFILE_FILE,
     enabled_tools, ENTRYPOINT_FILE, ERAS, fake_key, handshake, HAVE_STATUS_MODULES, HAVE_UPSTREAM, key_env,

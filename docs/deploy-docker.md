@@ -255,6 +255,13 @@ like this does not move with an upgrade: change it yourself each time. `setup.sh
 with "Not upgraded" and a non-zero exit status while the line in effect names another image than the
 new release's, and says which line to change; `--check` reminds you.
 
+Without such a line, `setup.sh` pins the digest for you once the release has recorded it:
+`config/image-digests.txt` lists the digest of each published image (added on `main` after the
+release, since a digest exists only once its image does; `setup.sh` reads the file from your
+checkout and from `origin/main`). With a line there for the image the compose file names, `setup.sh`
+and `setup.sh --upgrade` pull the image by that digest and stop if the registry does not have it;
+with no line they pull by the tag.
+
 Neither your settings nor your data is in the image. `.env` and `tunnel.env` stay on your computer,
 and the Garmin login, the sign-ins and the stored history live in Docker volumes. The image holds
 this project's server code, Caddy and the pinned Python packages; the model lab (`lab/`), the evals

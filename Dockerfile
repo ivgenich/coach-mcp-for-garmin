@@ -83,6 +83,17 @@ COPY config/requirements-history.txt /tmp/requirements-history.txt
 RUN pip install --require-hashes --no-deps -r /tmp/requirements-telemetry.txt \
     && if [ "$HISTORY" = 1 ]; then pip install --require-hashes --no-deps -r /tmp/requirements-history.txt; fi
 
+# pip was the build's tool: nothing in the running image installs a package,
+# and no advisory check covers pip itself (CI audits constraints.txt and the
+# feature files, which is every package left after this step; the smoke test
+# lists the image's packages and fails if pip, setuptools or wheel is among
+# them). ensurepip's bundled copy goes too, so `python -m ensurepip` cannot
+# bring it back. `python -m pip`, not `pip`: scripts/ci-checks.py install-full
+# replays the Dockerfile's `pip` steps in CI's venv, which keeps its pip.
+RUN python -m pip uninstall --yes pip setuptools wheel \
+    && rm -rf "$(python -c 'import sysconfig; print(sysconfig.get_paths()["stdlib"])')/ensurepip" \
+    && if python -c 'import pip' 2>/dev/null; then echo "pip is still installed" >&2; exit 1; fi
+
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 
 # Two unprivileged users: app runs the Python server (and the history worker),

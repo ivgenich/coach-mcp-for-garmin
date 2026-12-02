@@ -112,7 +112,7 @@ def _write_golden():
             fh.write("\n")
 
 
-def setUpModule():  # noqa: N802 - unittest's name
+def setUpModule():  # unittest's name
     """PLAN_GOLDEN_WRITE=1 rewrites this module's own goldens before its tests run. unittest calls this only
     when this module's tests run: a module that only imports this one (for GOLDEN or a helper) writes nothing
     here. Until 1.2.1 the goldens were written at import, so any test run that imported this module rewrote

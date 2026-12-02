@@ -12,10 +12,10 @@ import threading
 import time
 import unittest
 
-import mcp2_compat  # noqa: E402
-import tool_errors  # noqa: E402
-import garmin_guard  # noqa: E402
-import status_common  # noqa: E402
+import mcp2_compat
+import tool_errors
+import garmin_guard
+import status_common
 
 from test_launch_support import (call_tools, captured_records, FakeTelemetry, HAVE_UPSTREAM, keep_tracing_hooks,
     load_launch, LOGIN_TEXT, quiet, RATE_TEXT, RAW_ACTIVITY, Stubs, tool_error_records, upstream_answer)

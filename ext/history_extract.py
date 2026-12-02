@@ -197,16 +197,9 @@ def _activity_list(raw: Any) -> Optional[list]:
     return raw if isinstance(raw, list) else None
 
 
-def profile_id(payloads: Mapping[str, Any]) -> Optional[str]:
-    """The Garmin profile id from the day's answers (for the account fingerprint only; never stored)."""
-    for value in (sc.dig(payloads.get("stats"), "userProfileId"),
-                  sc.dig(payloads.get("sleep"), "dailySleepDTO", "userProfilePK"),
-                  sc.dig(payloads.get("hrv"), "userProfilePk")):
-        if isinstance(value, bool) or value is None:
-            continue
-        if isinstance(value, (int, str)) and str(value).strip():
-            return str(value).strip()
-    return None
+# The Garmin profile id from the day's answers (for the account fingerprint only; never stored): the one
+# function the daily report reads it with, so the history and the plans always name the same account.
+profile_id = ds.profile_id
 
 
 def day_numbers(day: dt.date, payloads: Mapping[str, Any], tz: Any, mode: str) -> Dict[str, Any]:

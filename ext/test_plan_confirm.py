@@ -25,7 +25,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import plan_confirm  # noqa: E402
+import plan_confirm
 
 
 def _mcp_major():

@@ -16,8 +16,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import auth_config as ac  # noqa: E402
-from auth_config import (  # noqa: E402
+import auth_config as ac
+from auth_config import (
     ERR_A1, ERR_A2, ERR_A3, ERR_A4, ERR_A5, ERR_A6, ERR_A7, ERR_A8, ERR_A9, ERR_A11, ERR_A12,
 )
 

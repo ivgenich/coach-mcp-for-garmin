@@ -82,7 +82,7 @@ def _write_golden():
             fh.write("\n")
 
 
-def setUpModule():  # noqa: N802 - unittest's name
+def setUpModule():  # unittest's name
     """PLAN_FITNESS_GOLDEN_WRITE=1 rewrites this module's own goldens before its tests run, never at import
     (the pattern of the other golden modules; test_plan_bike.GoldenWriting reads all five)."""
     if os.environ.get("PLAN_FITNESS_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step

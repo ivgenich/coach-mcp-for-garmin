@@ -39,7 +39,7 @@ GIT = shutil.which("git")
 HAVE_PTY = pty is not None and os.name == "posix" and BASH is not None
 
 sys.path.insert(0, HERE)
-import auth_config  # noqa: E402
+import auth_config
 
 # The fake docker, a python3 script. FAKE_COMPOSE_VERSION (default 2.29.7),
 # FAKE_NO_COMPOSE=1 (no compose plugin), FAKE_DOCKER_DOWN=1 (no daemon),
@@ -1455,9 +1455,14 @@ class SetupScriptText(unittest.TestCase):
         self.assertIn("IFS= read -rs", self.text)
 
     def test_no_registry_image_but_the_project(self):
-        # The backup uses the app's own image; no pulled helper image (alpine, busybox, ...).
+        # The backup uses the app's own image; no pulled helper image (alpine, busybox, ...). The one pull
+        # is the project's own image, named by the compose file, at the digest config/image-digests.txt
+        # records for it (pull_by_digest; scripts/tests/test_image_digests.py).
+        pull = 'docker pull --quiet "${img%:*}@$d"'
+        self.assertEqual(self.text.count(pull), 1)
+        text = self.text.replace(pull, "")
         for name in ("alpine", "busybox", "docker run", "docker pull", "ghcr.io", "docker push"):
-            self.assertNotIn(name, self.text)
+            self.assertNotIn(name, text)
 
     def test_executable(self):
         self.assertTrue(os.access(SETUP, os.X_OK))

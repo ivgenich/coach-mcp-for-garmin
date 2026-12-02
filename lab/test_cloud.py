@@ -16,10 +16,10 @@ import prompting
 from test_support import tiny, write_tiny
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "cloud"))
-import common   # noqa: E402
-import paraphrase   # noqa: E402
-import train_grpo   # noqa: E402
-import train_sft   # noqa: E402
+import common
+import paraphrase
+import train_grpo
+import train_sft
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

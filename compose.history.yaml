@@ -38,6 +38,13 @@
 # equal to ext/version.py and to compose.yaml's.
 x-history-image: &history-image ${COACH_HISTORY_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.2}
 
+# worker and scheduler start through the same entrypoint.sh as the app (root
+# only to give app its /data, then setpriv to app), so they keep the app's
+# capabilities (compose.yaml says what each is for) minus the two only the app
+# needs: NET_BIND_SERVICE (Caddy never runs here) and FOWNER (no Garmin login
+# is run in them).
+x-history-caps: &history-caps [CHOWN, DAC_OVERRIDE, KILL, SETGID, SETUID]
+
 x-history-logging: &history-logging
   driver: json-file
   options:
@@ -82,6 +89,12 @@ services:
       start_period: 30s
     security_opt:
       - no-new-privileges:true
+    # The image's entrypoint starts as root, gives the data folder and
+    # /var/run/postgresql to the user postgres (CHOWN; DAC_OVERRIDE and FOWNER
+    # for folders postgres already owns), then becomes postgres (SETGID,
+    # SETUID). Postgres itself needs none.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     logging: *history-logging
 
   worker:
@@ -115,6 +128,8 @@ services:
     stop_grace_period: 30s
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: *history-caps
     logging: *history-logging
 
   scheduler:
@@ -153,6 +168,8 @@ services:
         condition: service_healthy
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: *history-caps
     logging: *history-logging
 
 networks:

@@ -181,6 +181,11 @@ the week before the taper, a blocked date takes only the run of its own day).
   `#`, `?`, `/`, `\`) is one WARNING line at start-up that says which, never the name.
 - Dependencies: `scripts/lock.sh` regenerates every hash-pinned requirements file, and
   `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
+- Tooling: `scripts/ci-local.sh --changed[=<base>]` runs only the test modules a change touches
+  (`scripts/ci-changed.py`), then ruff and mypy; `.git-blame-ignore-revs` lists the comment-only commits;
+  ruff also fails a `# noqa` that silences nothing (RUF100) and a small set of security rules (listed with
+  reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
+  to what the server does.
 
 ### Fixed
 
@@ -315,6 +320,25 @@ Fixes from a code review of 1.2.0.
 - Dependencies: garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
   by other users of the machine; fixed upstream in 0.3.5), which releases up to 1.2.1 contained with
   owner-only folders. CI's audit skips no advisory any more.
+- Docker path: every service of `compose.yaml` and `compose.history.yaml` drops all capabilities and adds
+  back only the ones its start needs (`cap_drop: [ALL]`, as the Caddy edge already did); the Cloudflare
+  tunnel keeps none and runs on a read-only file system. `scripts/ci-checks.py compose` holds each list,
+  and the compose test checks the app's as Docker runs it. Nothing to do on an update:
+  `docker compose up -d` recreates the containers.
+- The image holds no pip any more (nor ensurepip's bundled copy): the build removes it after the last
+  install. It was the one package in the image that CI's audit did not read; the smoke test now lists the
+  image's packages from their installed metadata and fails if pip, setuptools or wheel is among them
+  (`scripts/ci-checks.py verify-env --freeze`), so the audited files are everything the image runs.
+- `scripts/setup.sh` pulls the published image by its digest once the release has recorded one:
+  `config/image-digests.txt` holds one `<image>:X.Y.Z@sha256:<digest>` line per published image, added on
+  `main` after each release (docs/maintenance.md). With a line for the image the compose file names,
+  `setup.sh` and `--upgrade` pull by that digest and stop if the registry does not have it; with no line
+  (today: the file has none) they pull by the tag, as before. An image line of your own in `.env` is
+  left alone.
+- CI's Docker path test upgrades from the previous release: its `compose.yaml` and published image start
+  first, then this checkout's files take the same project and volume over and must come up healthy with
+  the sign-ins and files kept. It is skipped, with a line saying so, while the previous release is one
+  that published no image (before 1.2.2).
 
 ## [1.2.1] - 2026-12-01
 

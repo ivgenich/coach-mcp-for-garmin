@@ -33,7 +33,7 @@ import sys
 from typing import Optional, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import common   # noqa: E402
+import common
 
 
 def hard_rows(rows, cases, preds_path: str, keep_solved: float, seed: int = 0, min_rows: int = 16):

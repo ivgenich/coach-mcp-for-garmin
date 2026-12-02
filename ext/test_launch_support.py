@@ -27,9 +27,9 @@ import types
 import unittest
 from unittest import mock
 
-import mcp2_compat  # noqa: E402
-import tool_errors  # noqa: E402
-import status_common  # noqa: E402
+import mcp2_compat
+import tool_errors
+import status_common
 
 # On mcp 2.x, serve garmin_mcp's `from mcp.server.fastmcp import FastMCP` from
 # the adapter, as the image's .pth file does; a no-op on mcp 1.x.

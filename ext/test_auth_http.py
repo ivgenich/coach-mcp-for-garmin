@@ -17,9 +17,9 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import auth_config  # noqa: E402
-import auth_http  # noqa: E402
-from auth_http import Rule, SignInRateLimit  # noqa: E402
+import auth_config
+import auth_http
+from auth_http import Rule, SignInRateLimit
 
 CALLER = "203.0.113.9"  # documentation addresses (RFC 5737)
 OTHER = "198.51.100.7"

@@ -168,8 +168,9 @@ def read_tree(repo, dest):
         if hasattr(tarfile, "data_filter"):
             tar.extractall(dest, members=members, filter="data")
         else:  # pragma: no cover - Python without the extraction filters
-            tar.extractall(dest, members=[m for m in members if not m.name.startswith(("/", "..")) and
-                                          ".." not in m.name.split("/")])
+            # S202: files and folders only (above), and no name that leaves dest.
+            tar.extractall(dest, members=[m for m in members  # noqa: S202
+                                          if not m.name.startswith(("/", "..")) and ".." not in m.name.split("/")])
         names = [m.name for m in members if m.isfile()]
     return names
 

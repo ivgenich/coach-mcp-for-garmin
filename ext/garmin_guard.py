@@ -684,7 +684,7 @@ def _fresh_pool_enter(session) -> None:
         if stale:
             try:
                 session.close()
-            except Exception:  # noqa: BLE001 - a session that cannot close keeps the library's behaviour
+            except Exception:  # a session that cannot close keeps the library's behaviour
                 log.debug("garmin guard: the idle API session did not close", exc_info=True)
 
 
@@ -820,7 +820,7 @@ def check_retry_hooks() -> None:
             raise RuntimeError(problem.format(what="Client._run_request"))
     except RuntimeError:
         raise
-    except Exception as exc:  # noqa: BLE001 - a missing name or unreadable source is the same finding
+    except Exception as exc:  # a missing name or unreadable source is the same finding
         raise RuntimeError(problem.format(what=type(exc).__name__)) from exc
 
 

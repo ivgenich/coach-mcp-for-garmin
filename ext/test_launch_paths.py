@@ -15,9 +15,9 @@ import socket
 import unittest
 from unittest import mock
 
-import garmin_paths  # noqa: E402
-import mcp2_compat  # noqa: E402
-import tool_errors  # noqa: E402
+import garmin_paths
+import mcp2_compat
+import tool_errors
 
 from test_launch_support import (call_tools, captured_records, ERAS, fake_garmin_session, fake_secret, HAVE_UPSTREAM,
     keep_own_attr, keep_tracing_hooks, LINE_RE, load_launch, quiet, RealServerCase, Stubs, tool_error_records,

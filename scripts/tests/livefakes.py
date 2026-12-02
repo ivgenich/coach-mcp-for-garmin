@@ -145,7 +145,7 @@ class StubServer:
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):  # noqa: N802 - http.server's name
+            def do_GET(self):  # http.server's name
                 stub.requests.append((self.path, dict(self.headers.items())))
                 if paths_file:
                     with open(paths_file, "a", encoding="utf-8") as f:

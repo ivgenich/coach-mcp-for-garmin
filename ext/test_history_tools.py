@@ -27,7 +27,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO not in sys.path:
     sys.path.insert(0, REPO)
 
-from evals.history import athlete as A  # noqa: E402
+from evals.history import athlete as A
 
 HAVE_LC = all(importlib.util.find_spec(m) is not None
               for m in ("langchain_core", "langchain_classic", "langsmith", "numpy"))

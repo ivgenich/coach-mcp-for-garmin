@@ -128,7 +128,10 @@ Details a report may depend on:
   Railway variable named `GARMIN_MCP_REF` or `GARMIN_MCP_SHA256` is set.
 - **The container.** The Python server runs as the unprivileged user `app` and Caddy as the user
   `caddy`; only the start script runs as root, to give `app` the files on `/data`
-  ([How it works](docs/how-it-works.md#what-runs-where)). The Docker HTTPS edge
+  ([How it works](docs/how-it-works.md#what-runs-where)). On the Docker path every service drops
+  all capabilities and adds back only the ones its start needs (`cap_drop: [ALL]` in `compose.yaml`
+  and `compose.history.yaml`, which list them and why); the Cloudflare tunnel keeps none and has a
+  read-only file system. The Docker HTTPS edge
   (`compose.caddy.yaml`) runs the official Caddy image as root with every capability dropped
   but `NET_BIND_SERVICE`, a read-only file system and no-new-privileges. It reads its config
   from a 0444 copy that the one-shot `edge-config` container (same image, no network, every

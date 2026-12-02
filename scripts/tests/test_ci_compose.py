@@ -303,6 +303,42 @@ class HistoryCompose(unittest.TestCase):
         self.assertEqual(blocks(section(self.text, "networks"), 2)["history"], ["    internal: true"])
 
 
+class UpgradeLeg(unittest.TestCase):
+    """Leg 7: the previous release's compose setup with its published image, then this checkout's files."""
+
+    def setUp(self):
+        self.script = read(SCRIPT)
+        self.leg = self.script[self.script.index("# --- 7. upgrade"):]
+
+    def test_the_old_release_runs_its_own_files_and_its_published_image(self):
+        self.assertIn('git archive "v$PREV" compose.yaml', self.leg)
+        self.assertIn('-f "$WORK/prev/compose.yaml" -f "$WORK/prev/$OVERRIDE" "$@"; }', self.leg)
+        self.assertNotIn("build", self.leg[self.leg.index("du_old()"):self.leg.index("uid_app()")])
+        self.assertIn('[ "$got" = "$prev_image" ] || ok=no', self.leg)
+
+    def test_this_checkout_takes_the_same_project_over(self):
+        self.assertIn('du_new() { docker compose -p "$CPU" --project-directory "$ROOT" --env-file '
+                      '"$WORK/compose-vars.env" \\\n\t-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }',
+                      self.script)
+        self.assertIn('du_old() { docker compose -p "$CPU" --project-directory "$WORK/prev"', self.leg)
+        self.assertEqual(self.script.count('-p "$CPU"'), 2)  # old and new: one project, one volume
+        self.assertIn("du_new down --volumes --rmi local --remove-orphans --timeout 5", self.script)  # cleanup()
+        for name in ("old-up", "new-up", "signins", "files", "log-secrets", "down"):
+            with self.subTest(check=name):
+                self.assertIn(f"check upgrade/{name} ", self.leg)
+        self.assertIn("signin upgrade config/enabled-tools.txt", self.leg)
+
+    def test_a_release_without_a_published_image_is_skipped_aloud_and_ci_requires_a_tag(self):
+        self.assertIn('upgrade_skip="v$PREV published no image (it built from its checkout)"', self.leg)
+        self.assertIn('echo "SKIP  upgrade: $upgrade_skip"', self.leg)
+        self.assertIn('[ "${COMPOSE_TEST_UPGRADE:-}" != require ] || check upgrade/previous no "$upgrade_skip"', self.leg)
+        job = "\n".join(blocks(section(read(WORKFLOW), "jobs"), 2)["compose"])
+        self.assertIn("COMPOSE_TEST_UPGRADE: require", job)
+
+    def test_an_image_that_was_here_before_stays(self):
+        self.assertIn('[ "$prev_here" = yes ] || docker image rm "$prev_image"', self.leg)
+
+
 class Workflow(unittest.TestCase):
     def setUp(self):
         self.text = read(WORKFLOW)

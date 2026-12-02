@@ -21,13 +21,13 @@ import types
 import unittest
 from unittest import mock
 
-import auth_config  # noqa: E402
-import auth_http  # noqa: E402
-import auth_store  # noqa: E402
-import mcp2_compat  # noqa: E402
-import server_instructions  # noqa: E402
-import version  # noqa: E402
-import tool_errors  # noqa: E402
+import auth_config
+import auth_http
+import auth_store
+import mcp2_compat
+import server_instructions
+import version
+import tool_errors
 
 from test_launch_support import (A2, A3, A5, A8, fake_secret, FULL, HAVE_UPSTREAM, KEY_VARS, load_launch,
     sign_in_env, Stubs, temp_dir, UPSTREAM_MODULES, UpstreamCase)

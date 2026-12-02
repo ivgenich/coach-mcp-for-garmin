@@ -50,7 +50,7 @@ import urllib.request
 
 # toolsfile.py sits beside this script: found also when the script is loaded by path (the tests do).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import toolsfile  # noqa: E402
+import toolsfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECTS_ENV = "LIVE_CHECK_PROJECTS"  # the throwaway projects this script may touch

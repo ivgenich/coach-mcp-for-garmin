@@ -427,7 +427,7 @@ class ErrorGroups(unittest.TestCase):
                          lambda g: g.get_stats("2026-11-01")):
                 garmin, session = real_garmin(self)
                 session.script = [Response(status, {"message": said})]
-                with self.subTest(status=status, said=said), self.assertRaises(Exception) as cm:  # noqa: B017
+                with self.subTest(status=status, said=said), self.assertRaises(Exception) as cm:
                     call(garmin)
                 self.assertEqual(tool_errors.classify_exception(cm.exception)[0], group)
                 self.assertEqual(tool_errors.classify_text(f"Error retrieving stats: {cm.exception}")[0], group)
@@ -447,7 +447,7 @@ class ErrorGroups(unittest.TestCase):
                          lambda g: g.connectapi("/course-service/course/1")):
                 garmin, session = real_garmin(self)
                 session.script = [failure]
-                with self.subTest(failure=type(failure).__name__), self.assertRaises(Exception) as cm:  # noqa: B017
+                with self.subTest(failure=type(failure).__name__), self.assertRaises(Exception) as cm:
                     call(garmin)
                 self.assertEqual(tool_errors.classify_exception(cm.exception)[0], tool_errors.UNAVAILABLE)
                 self.assertEqual(len(session.sent), 1)
@@ -459,7 +459,7 @@ class ErrorGroups(unittest.TestCase):
             garmin, session = real_garmin(self)
             garmin.client._refresh_session = lambda: None    # a 401 is sent again once after a refresh
             session.script = [Response(status, {"message": "Garmin says no"})] * 2
-            with self.subTest(status=status), self.assertRaises(Exception) as cm:  # noqa: B017 - typed below
+            with self.subTest(status=status), self.assertRaises(Exception) as cm:  # typed below
                 garmin.connectapi("/course-service/course/1")
             self.assertIsInstance(cm.exception, (garminconnect.GarminConnectConnectionError,
                                                  garminconnect.GarminConnectAuthenticationError,
