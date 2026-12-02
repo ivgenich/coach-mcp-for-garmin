@@ -255,6 +255,10 @@ Fixes from a code review of 1.2.0.
   it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
   warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy
   run whose day the moved session takes.
+- `blocked_run_dropped` quotes a lost run's km before the load cap. Where the cap would cut that run in the
+  plan without the blocked date, the warning now says so ("the 4.7 km strides run on 2027-12-07 (the load cap
+  would hold it at 4.0 km without the blocked date)", or "would drop it"), so the number no longer differs
+  from that plan's without a word. No session changes.
 - A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
   deload whose blocked swim day left the week under the shortest swim had no swim and no warning. No session
   changes.

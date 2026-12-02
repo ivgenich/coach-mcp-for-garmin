@@ -66,6 +66,43 @@ class BlockedQualityDayKeepsTheEasyRuns(unittest.TestCase):
         self.assertEqual(warnings_of(blocked, "blocked_run_dropped")[0]["dates"], ["2028-01-22"])
 
 
+class BlockedRunKmWithTheLoadCap(unittest.TestCase):
+    """Finding b: blocked_run_dropped quotes the lost run's km as the week without blocked dates is filled,
+    before the load cap. Where the cap cuts that run in the plan without the blocked date, the two plans
+    showed different km for the same run and nothing said why."""
+
+    INPUTS = pe.PlanInputs(race_date=D(2028, 4, 30), race_distance="half", run_days=(1, 2, 3, 5, 6),
+                           rest_days=(0, 4))
+
+    def snapshot(self):   # four small weeks, then four bigger ones: the load cap acts in weeks 2 and 3
+        return pm.sample_snapshot(TODAY, [12.0] * 4 + [30.0] * 4, [], [], lt_pace_s=300.0)
+
+    def test_a_run_the_cap_would_cut_says_both_numbers(self):
+        free = build(self.INPUTS, self.snapshot())
+        self.assertIn(("tue", "strides", 4.0), run_sessions(free, 2))   # 4.7 km before the cap's cut
+        self.assertIn("strides run 2027-12-07 4.7 -> 4.0 km", warnings_of(free, "acwr_cut")[0]["detail"])
+        blocked = build(dataclasses.replace(self.INPUTS, blocked_dates=(D(2027, 12, 7),)), self.snapshot())
+        self.assertEqual(warnings_of(blocked, "blocked_run_dropped")[0]["detail"], (
+            "1 week(s) lose a run to a blocked date (week 2: the 4.7 km strides run on 2027-12-07 (the load cap "
+            "would hold it at 4.0 km without the blocked date)): a blocked date drops the run of its day and no "
+            "other day makes up its km"))
+        self.assertEqual(run_sessions(blocked, 2), [("wed", "easy", 4.7), ("thu", "easy", 4.7),
+                                                    ("sat", "easy", 4.7), ("sun", "long", 16.0)])
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+
+    def test_a_run_the_cap_leaves_alone_keeps_its_text(self):
+        blocked = build(dataclasses.replace(self.INPUTS, blocked_dates=(D(2027, 12, 8),)), self.snapshot())
+        self.assertEqual(warnings_of(blocked, "blocked_run_dropped")[0]["detail"], (
+            "1 week(s) lose a run to a blocked date (week 2: the 4.7 km run on 2027-12-08): a blocked date drops "
+            "the run of its day and no other day makes up its km"))
+
+    def test_the_text_for_a_run_the_cap_would_drop(self):
+        week = pe.Week(3, D(2027, 12, 13), "base", "normal", blocked_lost=[(D(2027, 12, 15), "easy", 5000.0)],
+                       blocked_capped={D(2027, 12, 15): 0.0})
+        self.assertIn("the 5.0 km run on 2027-12-15 (the load cap would drop it without the blocked date)",
+                      pe.blocked_run_warning([week])[0]["detail"])
+
+
 class ZeroSwimDeloadIsSaid(unittest.TestCase):
     """Finding c: a fitness plan's deload whose blocked swim day leaves the week's metres under the shortest
     swim planned no swim, and no warning named the week (volume_capped said it of normal weeks only)."""

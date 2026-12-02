@@ -240,6 +240,18 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
   blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
   counts as that run kept). No golden has a blocked date on a run's day.
+- **The lost run's km and the load cap (rule 11, 1.2.3).** `blocked_run_dropped` quotes a lost run's km as
+  the week without blocked dates is filled, before the load cap (item 12) acts on it. That week holds more km
+  than the blocked one, so the cap may cut there what it leaves alone here: the plan without the blocked date
+  then shows the run shorter, or not at all, and the warning's km differed from it with no word (in a fuzzed
+  set of 1,369 plans of runs, 106 of 645 runs named; every one of them a week the cap cuts without the blocked
+  date, none otherwise). For such a run the warning now gives both: "week 2: the 4.7 km strides run on
+  2027-12-07 (the load cap would hold it at 4.0 km without the blocked date)", or "(the load cap would drop it
+  without the blocked date)". The second number is found by the cap's own cuts on the week without blocked
+  dates in the blocked week's place, as the plan stands when that week is placed
+  (`plan_engine._lost_after_cap`); a cut a later pass makes (after a moved session, an override) is not in it.
+  In a plan of runs only: a plan of several sports caps the load of all its sports together and keeps the
+  plain text. Report only: no session changes.
 - **A deload without a swim says so (1.2.3).** `volume_capped` named a normal week that swims under its
   target with no other warning; a deload was not checked, so a fitness plan's deload of 1700 m on three swim
   days, one of them blocked, planned no swim (the 1133 m left are under the shortest swim) and nothing named
