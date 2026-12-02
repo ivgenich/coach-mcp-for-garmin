@@ -4683,18 +4683,24 @@ def _acwr_cuts(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
     return out
 
 
-def acwr_held(weeks: Sequence[Week], ctx: Context) -> Tuple[List[Tuple[dt.date, float, Week]], List[str]]:
+def acwr_held(weeks: Sequence[Week], ctx: Context, *,
+              cap_days: Optional[Callable[[], List[Tuple[dt.date, float, Week]]]] = None,
+              cuts_left: Optional[Callable[[dt.date, Week], Any]] = None
+              ) -> Tuple[List[Tuple[dt.date, float, Week]], List[str]]:
     """([(day, ratio, owner)] of the days the cap acts on that stay above the limit with no cut left (held),
-    [problems]: such days that still have a cut). Nothing while the ratio is not enforced."""
+    [problems]: such days that still have a cut). Nothing while the ratio is not enforced. For every sport's
+    planner: the runs' cap days and cuts (acwr_cap_days, _cut_options) unless a sport gives its own, cap_days()
+    for the (day, ratio, owner) series and cuts_left(day, owner) for what is still there to cut (the rides'
+    plan_multi._cuts, the swims' plan_swim._cap_days and week_cuts); it was written out once per sport."""
     model = ctx.load
     if model is None or not model.enforced:
         return [], []
     limit = float(ctx.rules["acwr"]["max"])
     held, bad = [], []
-    for d, r, owner in acwr_cap_days(weeks, ctx):
+    for d, r, owner in (cap_days() if cap_days is not None else acwr_cap_days(weeks, ctx)):
         if r <= limit + 1e-9:
             continue
-        if _cut_options(weeks, ctx, d, owner):
+        if (cuts_left(d, owner) if cuts_left is not None else _cut_options(weeks, ctx, d, owner)):
             bad.append(f"{d.isoformat()}: ratio {round(r, 2)}")
         else:
             held.append((d, r, owner))

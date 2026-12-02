@@ -1389,19 +1389,9 @@ def enforce(w: pe.Week, ctx: pe.Context, built: bool = False) -> None:
 
 
 def acwr_held(weeks: Sequence[pe.Week], ctx: pe.Context) -> Tuple[List[Tuple[dt.date, float, pe.Week]], List[str]]:
-    model = ctx.load
-    if model is None or not model.enforced:
-        return [], []
-    limit = float(ctx.rules["acwr"]["max"])
-    held, bad = [], []
-    for d, r, owner in _cap_days(weeks, ctx):
-        if r <= limit + 1e-9:
-            continue
-        if week_cuts(weeks, ctx, d, owner, False):
-            bad.append(f"{d.isoformat()}: ratio {round(r, 2)}")
-        else:
-            held.append((d, r, owner))
-    return held, bad
+    """plan_engine.acwr_held with the swims' cap days and cuts."""
+    return pe.acwr_held(weeks, ctx, cap_days=lambda: _cap_days(weeks, ctx),
+                        cuts_left=lambda d, owner: week_cuts(weeks, ctx, d, owner, False))
 
 
 def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:

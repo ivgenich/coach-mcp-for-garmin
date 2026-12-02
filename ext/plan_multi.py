@@ -1072,20 +1072,9 @@ def enforce_acwr(bp: BikePlan, w: pe.Week) -> bool:
 
 
 def acwr_held(bp: BikePlan, weeks: Sequence[pe.Week]) -> Tuple[List[Tuple[dt.date, float, pe.Week]], List[str]]:
-    """([(day, ratio, owner)] above the limit with no cut left, [problems]: such days that still have a cut)."""
-    model = bp.ctx.load
-    if model is None or not model.enforced:
-        return [], []
-    limit = float(bp.ctx.rules["acwr"]["max"])
-    held, bad = [], []
-    for d, r, owner in pe.acwr_cap_days(weeks, bp.ctx):
-        if r <= limit + 1e-9:
-            continue
-        if _cuts(bp, owner, d):
-            bad.append(f"{d.isoformat()}: ratio {round(r, 2)}")
-        else:
-            held.append((d, r, owner))
-    return held, bad
+    """plan_engine.acwr_held with the rides' cuts: ([(day, ratio, owner)] above the limit with no cut left,
+    [problems]: such days that still have a cut)."""
+    return pe.acwr_held(weeks, bp.ctx, cuts_left=lambda d, owner: _cuts(bp, owner, d))
 
 
 def acwr_answer(bp: BikePlan, weeks: Sequence[pe.Week]) -> Dict[str, Any]:
