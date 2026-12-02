@@ -1009,6 +1009,22 @@ class DockerfileFeatures(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(f"COPY config/{name} /tmp/{name}", text)
 
+    def test_pip_leaves_the_image_after_the_last_install(self):
+        text = read(os.path.join(ROOT, "Dockerfile"))
+        joined = text.replace("\\\n", " ")
+        runs = [" ".join(line.split()) for line in joined.splitlines() if line.startswith("RUN ")]
+        (gone,) = [i for i, run in enumerate(runs) if "pip uninstall --yes pip" in run]
+        # `python -m pip`: ci-checks.py install-full replays only the steps that start with `pip`.
+        self.assertTrue(runs[gone].startswith("RUN python -m pip uninstall --yes pip setuptools wheel && rm -rf "),
+                        runs[gone])
+        self.assertIn("/ensurepip", runs[gone])
+        self.assertIn("if python -c 'import pip' 2>/dev/null; then", runs[gone])
+        self.assertFalse([run for run in runs[gone + 1:] if re.search(r"\bpip (install|uninstall)\b", run)])
+        self.assertTrue([run for run in runs[:gone] if "requirements-telemetry.txt" in run])
+        smoke = read(os.path.join(ROOT, "scripts", "ci-smoke.sh"))
+        self.assertNotIn("-m pip", smoke)
+        self.assertIn('verify-env --freeze "$WORK/freeze.txt" >', smoke)
+
     def test_core_packages_install_by_hash_then_the_list_is_checked_offline(self):
         text = read(os.path.join(ROOT, "Dockerfile"))
         self.assertIn("COPY config/requirements-core.txt /tmp/requirements-core.txt", text)

@@ -167,6 +167,43 @@ class TestPins(unittest.TestCase):
             code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check=None))
         return code, out.getvalue()
 
+    def image_env(self, freeze_lines):
+        """cmd_verify_env on an image's package list (--freeze alone: the image has no pip to run pip check)."""
+        ref = "r" * 40
+        path = self.write("freeze.txt", "\n".join(
+            [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"] + freeze_lines) + "\n")
+        out = io.StringIO()
+        with mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}), \
+                mock.patch.object(self.cc, "read", lambda p, real=self.cc.read: real(p) if p == path else ""), \
+                mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
+                redirect_stdout(out):
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=path, pip_check=None))
+        return code, out.getvalue()
+
+    def test_an_image_list_passes_without_pip_check(self):
+        code, out = self.image_env([])
+        self.assertEqual(code, 0, out)
+        self.assertIn("no pip check (the image has no pip)", out)
+        self.assertNotIn("NOTE", out)
+
+    def test_an_image_must_not_hold_pip_setuptools_or_wheel(self):
+        for name in ("pip", "setuptools", "wheel"):
+            with self.subTest(name=name):
+                code, out = self.image_env([f"{name}==26.0"])
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"{name}==26.0 is in the image: the Dockerfile must remove it", out)
+
+    def test_a_live_environment_keeps_its_pip(self):
+        code, out = self.verify_env(["pip==26.0"])
+        self.assertEqual(code, 0, out)
+
+    def test_pip_check_alone_is_refused(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check="x"))
+        self.assertEqual(code, 1)
+        self.assertIn("--pip-check needs --freeze", out.getvalue())
+
     def test_verify_env_accepts_a_test_package_at_its_pin(self):
         code, out = self.verify_env(["cov==1.0"])
         self.assertEqual(code, 0, out)

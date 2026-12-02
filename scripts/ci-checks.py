@@ -13,15 +13,19 @@
         PIP_NO_INDEX=1, which installs nothing. So every package comes in by
         hash, as in the image. All are read from the Dockerfile, so the full
         test leg can never drift from the image.
-    python -B scripts/ci-checks.py verify-env [--freeze FILE --pip-check FILE]
+    python -B scripts/ci-checks.py verify-env [--freeze FILE [--pip-check FILE]]
         The installed packages are exactly constraints.txt (plus upstream at
         the Dockerfile's GARMIN_MCP_REF, and pip itself), and `pip check`
         reports only the deliberate conflicts in EXPECTED_CONFLICTS. Without
-        options it checks this Python; with them, the output of
-        `pip freeze --all` and `pip check` saved from the image. A live check
+        options it checks this Python; with --freeze, the image's package
+        list in `pip freeze --all` form (and with --pip-check a saved
+        `pip check` output; without it that part is skipped: the image has
+        no pip, and the live check covers the same packages). A live check
         (no options) also accepts the test-only packages of
         config/requirements-test.txt at exactly their pins (the test legs
-        install them after this check); a saved image freeze does not.
+        install them after this check); an image's list does not, and it
+        must not hold pip, setuptools or wheel either: the Dockerfile
+        removes pip, and the audit reads only the pinned files.
     python -B scripts/ci-checks.py text-scan
         No hidden characters (bidirectional controls, zero-width characters,
         other control characters except tab and newline) in any file git
@@ -580,11 +584,12 @@ def cmd_verify_env(args) -> int:
         ref = dockerfile_ref(read(DOCKERFILE))
     except (OSError, ValueError) as e:
         return finish("verify-env", [str(e)])
-    if bool(args.freeze) != bool(args.pip_check):
-        return finish("verify-env", ["pass --freeze and --pip-check together"])
+    if args.pip_check and not args.freeze:
+        return finish("verify-env", ["--pip-check needs --freeze"])
+    check: list[str] | None
     if args.freeze:
         freeze = read(args.freeze).splitlines()
-        check = read(args.pip_check).splitlines()
+        check = read(args.pip_check).splitlines() if args.pip_check else None
     else:
         freeze = pip_output("freeze", "--all")
         check = pip_output("check")
@@ -617,6 +622,9 @@ def cmd_verify_env(args) -> int:
         problems.append(f"upstream {UPSTREAM} is {upstream_url or 'not installed'}; want {want_url}")
     for name, version in sorted(seen.items()):
         if name in BOOTSTRAP:
+            if args.freeze:
+                problems.append(f"{name}=={version} is in the image: the Dockerfile must remove it "
+                                "(no audit covers it)")
             continue
         if name not in pins and test_pins.get(name) == version:
             test_seen += 1
@@ -628,16 +636,16 @@ def cmd_verify_env(args) -> int:
     for name in sorted(set(pins) - set(seen)):
         problems.append(f"constraints.txt pins {name}=={pins[name]}, which is not installed (a stale pin?)")
 
-    lines = [x.strip() for x in check if x.strip() and not x.startswith("No broken requirements")]
+    lines = [x.strip() for x in check or [] if x.strip() and not x.startswith("No broken requirements")]
     for line in lines:
         if not any(p.match(line) for p in EXPECTED_CONFLICTS):
             problems.append(f"pip check: unexpected: {line}")
-    for p in EXPECTED_CONFLICTS:
+    for p in EXPECTED_CONFLICTS if check is not None else ():
         if not any(p.match(line) for line in lines):
             say(f"verify-env: NOTE: the deliberate conflict {p.pattern!r} is gone; update constraints.txt's comment "
                 "and EXPECTED_CONFLICTS")
     say(f"verify-env: {len(seen)} packages ({test_seen} test-only), {len(pins)} pins, upstream at {ref[:12]}, "
-        f"{len(lines)} pip check lines")
+        + (f"{len(lines)} pip check lines" if check is not None else "no pip check (the image has no pip)"))
     return finish("verify-env", problems)
 
 
@@ -1456,8 +1464,8 @@ def main() -> int:
     s = sub.add_parser("install-full")
     s.add_argument("--dry-run", action="store_true", help="print the pip commands only")
     s = sub.add_parser("verify-env")
-    s.add_argument("--freeze", help="a saved `pip freeze --all` output (from the image)")
-    s.add_argument("--pip-check", help="a saved `pip check` output (from the image)")
+    s.add_argument("--freeze", help="the image's packages, one `name==version` or `name @ url` a line")
+    s.add_argument("--pip-check", help="a saved `pip check` output for the same packages (optional)")
     sub.add_parser("text-scan")
     sub.add_parser("pin-drift")
     s = sub.add_parser("version")

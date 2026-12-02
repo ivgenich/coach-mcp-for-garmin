@@ -282,6 +282,10 @@ Fixes from a code review of 1.2.0.
   tunnel keeps none and runs on a read-only file system. `scripts/ci-checks.py compose` holds each list,
   and the compose test checks the app's as Docker runs it. Nothing to do on an update:
   `docker compose up -d` recreates the containers.
+- The image holds no pip any more (nor ensurepip's bundled copy): the build removes it after the last
+  install. It was the one package in the image that CI's audit did not read; the smoke test now lists the
+  image's packages from their installed metadata and fails if pip, setuptools or wheel is among them
+  (`scripts/ci-checks.py verify-env --freeze`), so the audited files are everything the image runs.
 
 ## [1.2.1] - 2026-12-01
 

@@ -125,9 +125,14 @@ if [ "${SMOKE_BUILD:-1}" != 0 ]; then
 fi
 
 # --- 2. the image's packages are exactly constraints.txt --------------------------
-docker run --rm --entrypoint python "$IMAGE" -m pip freeze --all >"$WORK/freeze.txt"
-docker run --rm --entrypoint python "$IMAGE" -m pip check >"$WORK/pipcheck.txt" || true # exits 1 on the deliberate conflict
-if "$PY" -B scripts/ci-checks.py verify-env --freeze "$WORK/freeze.txt" --pip-check "$WORK/pipcheck.txt" >"$WORK/verify.txt" 2>&1; then
+# The image has no pip (the Dockerfile removes it), so the list comes from the installed metadata, in
+# `pip freeze --all` form; verify-env fails if pip, setuptools or wheel is on it. `pip check` runs where
+# pip is: the full test leg's venv, which holds the same packages (verify-env there).
+docker run --rm --entrypoint python "$IMAGE" -c 'import importlib.metadata as m, json
+for d in m.distributions():
+    u = d.read_text("direct_url.json")
+    print(d.metadata["Name"] + (" @ " + json.loads(u)["url"] if u else "==" + d.version))' >"$WORK/freeze.txt"
+if "$PY" -B scripts/ci-checks.py verify-env --freeze "$WORK/freeze.txt" >"$WORK/verify.txt" 2>&1; then
 	check image-pins yes "$(tail -n 2 "$WORK/verify.txt" | head -n 1 | sed 's/^ci-checks: //')"
 else
 	check image-pins no "the image's packages differ from constraints.txt:"
