@@ -131,7 +131,9 @@ ENV GARMIN_MCP_TRANSPORT=streamable-http \
 # send each call once, retry_attempts 0), config/enabled-tools.txt names a tool
 # that is not read-only (allowed_tools), the built-in sign-in no longer fits
 # the installed mcp (owner_auth.selfcheck() builds a throwaway sign-in on a
-# temporary database and checks that every sign-in path is served), Garmin's
+# temporary database and checks that every sign-in path is served), the setup
+# page's routes are not all served or a key no longer seals and opens
+# (setup_page.selfcheck(); patch() checks upstream's login state it reads), Garmin's
 # Personal API client no longer has the classes, constants and errors key
 # mode uses, or upstream no longer logs in through init_api(email, password)
 # (key_mode.selfcheck()), or the status tools' time zone data is missing (any
@@ -151,7 +153,7 @@ COPY config/enabled-tools.txt /opt/config/enabled-tools.txt
 RUN printf '%s\n' "import sys; sys.path.insert(0, '/opt/garmin-ext'); import mcp2_compat; sys.path.remove('/opt/garmin-ext'); mcp2_compat.register_finder()" \
         > "$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/garmin_mcp2_compat.pth" \
     && garmin-mcp-auth --help >/dev/null \
-    && python -c "import sys, zoneinfo; sys.path.insert(0, '/opt/garmin-ext'); import launch, owner_auth, key_mode, version, worker_garmin; launch.patch(); launch.gate(launch.allowed_tools({})); owner_auth.selfcheck(); key_mode.selfcheck(); worker_garmin.selfcheck(); zoneinfo.ZoneInfo('Europe/London'); print('coach-mcp-for-garmin', version.VERSION)" \
+    && python -c "import sys, zoneinfo; sys.path.insert(0, '/opt/garmin-ext'); import launch, owner_auth, setup_page, key_mode, version, worker_garmin; launch.patch(); launch.gate(launch.allowed_tools({})); owner_auth.selfcheck(); setup_page.selfcheck(); key_mode.selfcheck(); worker_garmin.selfcheck(); zoneinfo.ZoneInfo('Europe/London'); print('coach-mcp-for-garmin', version.VERSION)" \
     && python -c "import sys, threading; sys.path.insert(0, '/opt/garmin-ext'); import garminconnect, garmin_guard, launch; launch.patch(); garminconnect.Garmin().retry_attempts == 0 or sys.exit('garminconnect: its own retries are still on'); (garmin_guard.install_refresh_lock(threading.Lock()) and garmin_guard.install_atomic_token_dump()) or sys.exit('garminconnect: a token hook no longer fits')" \
     && python -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import telemetry, feature_config, garmin_guard; from opentelemetry.sdk.trace import TracerProvider; from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter" \
     && if [ "$HISTORY" = 1 ]; then python -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import psycopg, langchain_postgres, history_store, history_tools, garmin_guard_pg, jobqueue, worker, enqueue, plan_store, plan_tools, plan_writes, plan_review, plan_review_tools, plan_activate; plan_tools.selfcheck()"; fi \

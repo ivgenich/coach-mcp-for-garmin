@@ -13,6 +13,19 @@ It limits the sign-in endpoints per client IP:
                           Anthropic's published egress ranges, which claude.ai's
                           backend registers from and every claude.ai user shares
 
+The browser setup page (setup_page.py), per IP as well:
+
+    POST /setup/signin    10 per 10 minutes (the owner secret is typed here too)
+    POST /setup/garmin    5 per 15 minutes (each one may ask Garmin for a login)
+    POST /setup/mfa       10 per 10 minutes
+    POST /setup/key       10 per 10 minutes
+    POST /setup/cancel, /setup/signout, /setup/signout-all   30 per 10 minutes
+    GET  /setup, /setup/done, /setup/connector   120 per 10 minutes
+
+These buckets live in memory, so every restart empties them, the setup page's
+own restart after a Garmin login included. What survives a restart is the
+per-server cap on Garmin logins in the sign-in database (setup_garmin.py).
+
 There is no total (global) budget: any stranger could spend it and lock the
 owner out. /token and /revoke have no limit: tokens and codes are 256-bit, and
 every claude.ai refresh comes from Anthropic's addresses. Neither has /mcp: an
@@ -83,6 +96,17 @@ DEFAULT_RULES = (
     Rule(frozenset({"POST"}), "/consent", 20, 600.0, True),
     Rule(frozenset({"GET", "POST"}), "/authorize", 30, 600.0, True),
     Rule(frozenset({"POST"}), "/register", 20, 3600.0, True, wide_limit=300, wide_nets=ANTHROPIC_EGRESS),
+    # The browser setup page (the paths are auth_config.SETUP_PATHS; a test keeps the two lists equal).
+    Rule(frozenset({"POST"}), "/setup/signin", 10, 600.0, True),
+    Rule(frozenset({"POST"}), "/setup/garmin", 5, 900.0, True),
+    Rule(frozenset({"POST"}), "/setup/mfa", 10, 600.0, True),
+    Rule(frozenset({"POST"}), "/setup/key", 10, 600.0, True),
+    Rule(frozenset({"POST"}), "/setup/cancel", 30, 600.0, True),
+    Rule(frozenset({"POST"}), "/setup/signout", 30, 600.0, True),
+    Rule(frozenset({"POST"}), "/setup/signout-all", 30, 600.0, True),
+    Rule(frozenset({"GET", "HEAD"}), "/setup", 120, 600.0, True),
+    Rule(frozenset({"GET", "HEAD"}), "/setup/done", 120, 600.0, True),
+    Rule(frozenset({"GET", "HEAD"}), "/setup/connector", 120, 600.0, True),
 )
 
 _UNKNOWN = "unknown"
