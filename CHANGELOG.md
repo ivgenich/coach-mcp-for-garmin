@@ -277,6 +277,11 @@ Fixes from a code review of 1.2.0.
 - Dependencies: garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
   by other users of the machine; fixed upstream in 0.3.5), which releases up to 1.2.1 contained with
   owner-only folders. CI's audit skips no advisory any more.
+- Docker path: every service of `compose.yaml` and `compose.history.yaml` drops all capabilities and adds
+  back only the ones its start needs (`cap_drop: [ALL]`, as the Caddy edge already did); the Cloudflare
+  tunnel keeps none and runs on a read-only file system. `scripts/ci-checks.py compose` holds each list,
+  and the compose test checks the app's as Docker runs it. Nothing to do on an update:
+  `docker compose up -d` recreates the containers.
 
 ## [1.2.1] - 2026-12-01
 

@@ -306,6 +306,12 @@ got=$(inspect '{{.HostConfig.RestartPolicy.Name}}|{{json .HostConfig.SecurityOpt
 ok=no
 case "$got" in unless-stopped\|*'"no-new-privileges:true"'*\|*'/healthz'*) ok=yes ;; esac
 check settings/app "$ok" "restart policy, security options, health check: $got"
+# Root in the start script only, with the capabilities compose.yaml lists (Docker may spell them CAP_...).
+# shellcheck disable=SC2016 # a Go template, not a shell expansion
+got=$(inspect '{{json .HostConfig.CapDrop}}|{{range .HostConfig.CapAdd}}{{.}} {{end}}' | sed 's/CAP_//g')
+got="${got%%|*}|$(printf '%s' "${got#*|}" | tr ' ' '\n' | sed '/^$/d' | sort | tr '\n' ' ' | sed 's/ *$//')"
+want='["ALL"]|CHOWN DAC_OVERRIDE FOWNER KILL NET_BIND_SERVICE SETGID SETUID'
+check settings/app-caps "$(yes_if test "$got" = "$want")" "the app's dropped and added capabilities: $got (want $want)"
 got=$(inspect '{{range .Mounts}}{{.Type}}:{{.Name}}:{{.Destination}} {{end}}' | sed 's/ *$//')
 check settings/volume "$(yes_if test "$got" = "volume:${CP}_coach-data:/data")" "mounts: $got (want volume:${CP}_coach-data:/data)"
 before=$(clients)

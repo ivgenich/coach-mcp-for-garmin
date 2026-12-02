@@ -81,7 +81,8 @@
         daemon) and stub settings, and the resolved services keep its rules:
         no published port, PORT and EDGE_CLIENT_IP_HEADER fixed whatever .env
         says, tunnel.env only for the tunnel, .env only for the app, a volume
-        at /data, the app from the published image at one exact version
+        at /data, every capability dropped but the ones the start script
+        uses (the tunnel: none, and a read-only file system), the app from the published image at one exact version
         (no build, no "latest"). Then again with the .env lines scripts/setup.sh writes for a
         domain on the server (COMPOSE_FILE=compose.yaml:compose.caddy.yaml,
         DOMAIN, ACME_EMAIL) and no tunnel.env: app, edge and edge-config
@@ -97,7 +98,8 @@
         but DAC_OVERRIDE, no environment and no restart.
         Then both modes again with compose.history.yaml in COMPOSE_FILE
         (history search): db, worker and scheduler publish no port, restart
-        unless stopped, have no-new-privileges and rotated logs; app, worker
+        unless stopped, have no-new-privileges, rotated logs and every
+        capability dropped but the ones their start needs; app, worker
         and scheduler run the published history image; db runs a digest-pinned
         pgvector image with a named volume, only on internal networks that
         neither the tunnel nor the edge joins; worker and scheduler get none
@@ -171,6 +173,12 @@ STABLE_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 # Settings of .env that only the app may get.
 APP_ONLY_ENV = ("OWNER_SECRET", "MCP_BEARER_TOKEN", "PUBLIC_URL", "TUNNEL_TOKEN", "PLAN_TOOLS", "PLAN_WRITES",
                 "PLAN_TRACKING", "COMPOSE_FILE", "DOMAIN")
+# What each service keeps of Docker's capabilities after cap_drop: [ALL] (compose.yaml and
+# compose.history.yaml say what each one is for). A wider or narrower list fails: change both together.
+_START_CAPS = {"CHOWN", "DAC_OVERRIDE", "KILL", "SETGID", "SETUID"}
+COMPOSE_CAPS = {"app": _START_CAPS | {"FOWNER", "NET_BIND_SERVICE"}, "tunnel": set(),
+                "worker": _START_CAPS, "scheduler": _START_CAPS,
+                "db": {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"}}
 PGVECTOR_IMAGE = re.compile(r"^pgvector/pgvector:(\S+)@sha256:[0-9a-f]{64}$")
 CI_SMOKE = os.path.join(ROOT, "scripts", "ci-smoke.sh")
 
@@ -1056,6 +1064,15 @@ def compose_resolve(docker: str, files: dict[str, str], env_text: str, tunnel_en
     return services, ""
 
 
+def caps_problems(svc: dict, name: str, label: str) -> list[str]:
+    """NAME drops every capability and adds back exactly COMPOSE_CAPS[NAME]."""
+    want = COMPOSE_CAPS[name]
+    if svc.get("cap_drop") == ["ALL"] and set(svc.get("cap_add") or []) == want:
+        return []
+    return [f"{label}: {name}: must drop every capability but {', '.join(sorted(want)) or 'none'} "
+            f"(cap_drop {svc.get('cap_drop')!r}, cap_add {svc.get('cap_add')!r})"]
+
+
 def compose_problems(services: dict, mode: str, edge_image: str | None = None) -> list[str]:
     """The rules of the resolved services. mode "tunnel": compose.yaml alone, app and the Cloudflare tunnel,
     no published port. mode "domain": compose.yaml with compose.caddy.yaml (COMPOSE_FILE in .env), app and
@@ -1084,7 +1101,11 @@ def compose_problems(services: dict, mode: str, edge_image: str | None = None) -
         problems.append(f"{label}: app: gets TUNNEL_TOKEN; tunnel.env must reach the tunnel only")
     if not any(v.get("type") == "volume" and v.get("target") == "/data" for v in app.get("volumes") or []):
         problems.append(f"{label}: app: no named volume mounted at /data")
+    problems += caps_problems(app, "app", label)
     if mode == "tunnel":
+        problems += caps_problems(services["tunnel"], "tunnel", label)
+        if not services["tunnel"].get("read_only"):
+            problems.append(f"{label}: tunnel: its file system is not read-only")
         tunnel_env = services["tunnel"].get("environment") or {}
         if "TUNNEL_TOKEN" not in tunnel_env:
             problems.append(f"{label}: tunnel: gets no TUNNEL_TOKEN from tunnel.env")
@@ -1206,6 +1227,7 @@ def history_problems(config: dict, mode: str) -> list[str]:
             problems.append(f"{label}: {name}: no security_opt no-new-privileges:true")
         if not _rotated(svc):
             problems.append(f"{label}: {name}: logs are not rotated (logging: json-file with max-size, like app)")
+        problems += caps_problems(svc, name, label)
         if any(v.get("source") == "coach-data" for v in svc.get("volumes") or []):
             problems.append(f"{label}: {name}: mounts the app's coach-data volume")
         if name != "db":

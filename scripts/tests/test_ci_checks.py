@@ -521,9 +521,12 @@ CADDY = "caddy:2.11.9@sha256:" + "b" * 64
 def resolved_services(mode):
     """What `docker compose config` resolves for the stub settings, in the shape compose_problems reads."""
     app = {"environment": {"GARMIN_AUTH": "full", "PORT": "8080", "EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"},
+           "cap_drop": ["ALL"],
+           "cap_add": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID", "SETUID"],
            "volumes": [{"type": "volume", "source": "coach-data", "target": "/data"}]}
     if mode == "tunnel":
-        return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}}}
+        return {"app": app, "tunnel": {"environment": {"TUNNEL_TOKEN": "ci-placeholder"}, "cap_drop": ["ALL"],
+                                       "read_only": True}}
     edge = {"image": CADDY, "restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
             "cap_drop": ["ALL"], "cap_add": ["NET_BIND_SERVICE"],
             "command": ["caddy", "run", "--config", "/etc/caddy-edge/Caddyfile", "--adapter", "caddyfile"],
@@ -570,6 +573,27 @@ class ComposeRules(unittest.TestCase):
                 problems = self.problems(services, mode)
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(f"{name}: publishes a port", problems[0])
+
+    def test_app_and_tunnel_keep_only_their_capabilities(self):
+        cases = (
+            ("tunnel", "app", "cap_drop", None), ("tunnel", "app", "cap_drop", ["NET_RAW"]),
+            ("tunnel", "app", "cap_add", ["CHOWN", "SETGID", "SETUID"]),
+            ("domain", "app", "cap_add", ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_BIND_SERVICE", "SETGID",
+                                          "SETUID", "NET_RAW"]),
+            ("tunnel", "tunnel", "cap_drop", []), ("tunnel", "tunnel", "cap_add", ["NET_RAW"]),
+        )
+        for mode, name, key, value in cases:
+            with self.subTest(mode=mode, service=name, key=key, value=value):
+                services = resolved_services(mode)
+                services[name][key] = value
+                problems = self.problems(services, mode)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"{name}: must drop every capability but", problems[0])
+        services = resolved_services("tunnel")
+        services["tunnel"]["read_only"] = False
+        problems = self.problems(services, "tunnel")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("tunnel: its file system is not read-only", problems[0])
 
     def test_the_edge_publishes_exactly_80_and_443(self):
         bad = (
@@ -701,11 +725,13 @@ def resolved_history(mode):
     services = resolved_services(mode)
     build = {"context": "/x", "dockerfile": "Dockerfile", "args": {"HISTORY": "1"}}
     url = "postgresql://coach:stub@db:5432/coach"
-    common = {"restart": "unless-stopped", "security_opt": ["no-new-privileges:true"],
+    common = {"restart": "unless-stopped", "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"],
+              "cap_add": ["CHOWN", "DAC_OVERRIDE", "KILL", "SETGID", "SETUID"],
               "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}}
     services["app"].update(build=dict(build), networks={"default": None, "history": None})
     services["app"]["environment"].update(DATABASE_URL=url, POSTGRES_PASSWORD="")
     services["db"] = dict(common, image=PGVECTOR, networks={"history": None},
+                          cap_add=["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
                           environment={"POSTGRES_USER": "coach", "POSTGRES_DB": "coach", "POSTGRES_PASSWORD": "stub"},
                           volumes=[{"type": "volume", "source": "history-db", "target": "/var/lib/postgresql/data"}])
     services["worker"] = dict(common, build=dict(build), networks={"default": None, "history": None},
@@ -739,6 +765,9 @@ class HistoryComposeRules(unittest.TestCase):
             ("ports", [{"target": 5432, "published": "5432", "protocol": "tcp"}], "publishes a port"),
             ("restart", "always", "restart is 'always'"),
             ("security_opt", [], "no-new-privileges"),
+            ("cap_drop", None, "must drop every capability but"),
+            ("cap_add", ["CHOWN", "DAC_OVERRIDE", "FOWNER", "KILL", "NET_RAW", "SETGID", "SETUID"],
+             "must drop every capability but"),
             ("logging", {"driver": "local"}, "logs are not rotated"),
             ("network_mode", "host", "network_mode"),
             ("volumes", [{"type": "volume", "source": "coach-data", "target": "/data"}], "coach-data"),
