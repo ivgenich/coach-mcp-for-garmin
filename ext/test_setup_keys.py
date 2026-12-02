@@ -209,6 +209,31 @@ class SealedKey(Case):
             self.assertFalse(setup_keys.has_stored_key(self.folder))
         self.assertIsNone(keys.unseal("not sealed"))
 
+    def test_a_file_that_cannot_be_read_is_kept(self):
+        keys = self.keys()
+        setup_keys.store_key(keys, self.folder, self.key, 365)
+        path = os.path.join(self.folder, setup_keys.SEALED_NAME)
+        for error in (PermissionError(13, "Permission denied", path), OSError(5, "Input/output error")):
+            with self.subTest(error=type(error).__name__):
+                with mock.patch.object(setup_keys, "open", create=True, side_effect=error), \
+                        self.assertLogs("garmin_ext.setup", "WARNING") as logs:
+                    self.assertIsNone(setup_keys.load_key(keys, self.folder))
+                self.assertEqual(logs.output, ["WARNING:garmin_ext.setup:"
+                                               + setup_keys.LOG_READ_FAILED % type(error).__name__])
+                self.assertNotIn(path, logs.output[0])
+                self.assertTrue(setup_keys.has_stored_key(self.folder))
+        self.assertEqual(setup_keys.load_key(keys, self.folder), self.key)     # readable again: still there
+
+    def test_a_file_that_is_not_ascii_is_deleted(self):
+        keys = self.keys()
+        os.makedirs(self.folder)
+        with open(os.path.join(self.folder, setup_keys.SEALED_NAME), "wb") as handle:
+            handle.write(b"v1:\xff\xfe")
+        with self.assertLogs("garmin_ext.setup", "WARNING") as logs:
+            self.assertIsNone(setup_keys.load_key(keys, self.folder))
+        self.assertEqual(logs.output, ["WARNING:garmin_ext.setup:" + setup_keys.LOG_UNREADABLE])
+        self.assertFalse(setup_keys.has_stored_key(self.folder))
+
     def test_a_symlinked_file_or_folder_is_refused(self):
         keys = self.keys()
         target = os.path.join(self.tmp, "elsewhere")
@@ -216,8 +241,10 @@ class SealedKey(Case):
             handle.write(keys.seal(self.key))
         os.makedirs(self.folder)
         os.symlink(target, os.path.join(self.folder, setup_keys.SEALED_NAME))
-        with self.assertLogs("garmin_ext.setup", "WARNING"):
+        with self.assertLogs("garmin_ext.setup", "WARNING") as logs:
             self.assertIsNone(setup_keys.load_key(keys, self.folder))
+        self.assertEqual(logs.output, ["WARNING:garmin_ext.setup:" + setup_keys.LOG_UNREADABLE])
+        self.assertFalse(os.path.lexists(os.path.join(self.folder, setup_keys.SEALED_NAME)))
         os.rmdir(self.folder)
         os.mkdir(os.path.join(self.tmp, "real"))
         os.symlink(os.path.join(self.tmp, "real"), self.folder)
