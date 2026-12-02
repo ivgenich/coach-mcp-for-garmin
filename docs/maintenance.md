@@ -58,6 +58,12 @@ Garmin Connect.
 
 ## Rotate the owner secret
 
+Lost it? It is stored in your server's settings, so you can read it there again: on Railway, in
+the service's **Variables** (`OWNER_SECRET`; with the CLI,
+`railway variable list --kv | grep ^OWNER_SECRET=`); with Docker, in the `.env` file in your
+project folder (`grep '^OWNER_SECRET=' .env`). Set a new one when you can't read it, or when it may have
+leaked.
+
 Do it right away if the secret may have leaked. It also signs everyone out, ends every setup-page
 session, and makes a Personal API key you entered on the setup page unreadable (enter the key
 again on the page afterwards):
@@ -123,6 +129,40 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 
 `GARMIN_AUTH` is required (`full` or `key`, no default). Copies from before 1.0.0: set
 `GARMIN_AUTH=full` before you update, or the server does not start.
+
+## Uninstall and revoke
+
+1. **Remove the connector from Claude.** On claude.ai: **Customize → Connectors**, select the
+   connector, and click **Remove** (or find it in the three-dot menu). On Team and Enterprise, an Owner
+   removes it in **Organization settings → Connectors**. If you added the server to Claude Code
+   with `claude mcp add`, run `claude mcp logout garmin`, then `claude mcp remove garmin`.
+2. **Delete the server and its volume.** That deletes the Garmin login or key, the owner secret
+   and every sign-in.
+   - Railway: open the volume's **Settings** tab and click **Wipe Volume**: Railway deletes its
+     data and its backups and restarts the service. Then delete the volume
+     (`railway volume delete --volume <name>` in your clone, or from the project canvas), and
+     then the project: its **Settings**, **Danger** tab, **Delete Project**, or
+     `railway delete --project <name>`, which asks you to confirm (with 2FA on, have your code
+     ready). Railway keeps a deleted volume for up to 48 hours and emails you a link to restore
+     it; the wipe has already emptied it.
+   - Docker: in the project folder, run `docker compose down --volumes --rmi all`. It removes
+     the containers, the `coach-data` volume (the Garmin login or key cache, and every sign-in)
+     and the images. Then run `rm .env tunnel.env`. In the Cloudflare dashboard, delete the
+     tunnel (**Networking → Tunnels**) and the DNS record of its hostname if one is left.
+   - Render, Fly.io and Coolify: the **Remove** part of each guide
+     ([Render](deploy-render.md#remove), [Fly.io](deploy-fly.md#remove)); in Coolify, delete the
+     resource with its volumes.
+3. **Revoke Garmin access.** `key` mode: delete the key on the Garmin Connect website (the
+   Personal API Key page); Garmin says a deleted key and its access tokens stop working. `full`
+   mode: deleting the volume deleted the server's Garmin tokens. If you think they leaked, also
+   change your Garmin password; Garmin does not document whether that ends sessions that already
+   exist.
+4. **Optional features.** History search: delete the Postgres, worker and cron services with the
+   project; Postgres backups can still hold copies, so check your Railway backup settings
+   ([History search](history-search.md#forgetting)). Tracing: delete the tracing project or stack
+   at your tracing service and revoke its token.
+5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
+   the morning report recipe, and the owner secret in your password manager.
 
 ## Upstream update (for maintainers)
 

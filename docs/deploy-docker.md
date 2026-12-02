@@ -547,7 +547,7 @@ Remove everything: `docker compose down --volumes --rmi all` deletes the contain
 and the volumes, with the Garmin login or key cache, every sign-in, the stored history and, for
 choice 2, the certificate. Then run `rm .env tunnel.env`, delete `backups/` if you made backups, and delete the
 tunnel and its DNS record in Cloudflare, or your domain's DNS record
-([Uninstall and revoke](../README.md#uninstall-and-revoke)). Do this only to remove the server for
+([Uninstall and revoke](maintenance.md#uninstall-and-revoke)). Do this only to remove the server for
 good: a plain `docker compose down` keeps the volumes.
 
 ## Manual setup

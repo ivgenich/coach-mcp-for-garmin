@@ -5,6 +5,13 @@ mobile apps, and in Claude Code signed in with the same Claude account. Steps ch
 2026 against Anthropic's
 [Add a connector that isn't in the directory](https://claude.com/docs/connectors/custom/add-unlisted.md).
 
+## Claude plans
+
+Any Claude plan can add this server as a custom connector: Free, Pro, Max, Ultra, Team and
+Enterprise. On the Free plan you can add one custom connector, so this server uses your one slot.
+On Team and Enterprise only an Owner adds it, for the whole organization
+([below](#team-and-enterprise-plans)).
+
 ## claude.ai (Free, Pro, Max and Ultra plans)
 
 In a browser; the mobile apps pick the connector up by themselves.
@@ -98,6 +105,12 @@ To disconnect Claude Code later, run `claude mcp logout garmin`, then
 - "How did I sleep last night?"
 - "Compare my last two runs"
 
+## Other MCP clients
+
+The server is a remote MCP server over streamable HTTP, with an OAuth sign-in (and an optional
+static bearer token). It is tested with Claude only. Other clients that support remote MCP
+servers with OAuth should work, but are untested.
+
 ## Disconnect or remove
 
 On claude.ai or in the desktop app, open **Customize → Connectors** and select the connector:
@@ -109,4 +122,4 @@ On claude.ai or in the desktop app, open **Customize → Connectors** and select
 
 To keep Claude from using the server in one chat only, turn it off under **+ → Connectors** in
 that chat. Removing the connector does not delete your server: see
-[Uninstall and revoke](../README.md#uninstall-and-revoke).
+[Uninstall and revoke](maintenance.md#uninstall-and-revoke).
