@@ -1120,7 +1120,10 @@ def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_da
     if n_days == 0 and ctx.opens_after is not None and w.start <= ctx.opens_after <= w.end:
         # verifier of final7 (V2-F1): a rebuild's current week whose swim days are all up to today
         why.append("no swim this week after today: the week's swim days are up to today")
-    elif n_swims >= n_days and not slack > EPS:
+    elif n_days == 0 and lost > EPS:
+        # 1.2.3 review: with every swim day blocked this said "the week's 0 open swim day(s) each hold a swim"
+        why.append("every swim day of the week is blocked")
+    elif n_days and n_swims >= n_days and not slack > EPS:
         why.append(f"the week's {n_days} open swim day(s) each hold a swim already (one swim a day)")
     if target <= EPS:   # a deload of weeks that swam nothing
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (

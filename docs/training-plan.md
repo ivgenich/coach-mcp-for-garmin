@@ -272,8 +272,9 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   date(s) 2027-12-25 take their share (567 m); the 1133 m left is under the shortest swim (1200 m), so the week
   ends below its target"), and a deload after normal weeks that planned no swim says "week 4: no swim this
   week: a deload swims a share of the normal weeks before it, and they planned no swim"
-  (`plan_swim.fill_week`, in every plan with swims). Report only: no session changes, and no golden has such a
-  deload.
+  (`plan_swim.fill_week`, in every plan with swims). A week whose swim days are all blocked says "every swim
+  day of the week is blocked" (it said "the week's 0 open swim day(s) each hold a swim already"). Report only:
+  no session changes, and no golden has such a deload.
 - **Calendar sessions near a race (V2-F6).** Two new warnings, in every kind of plan
   (`plan_engine.calendar_race_warnings`), for long or hard sessions on the Garmin calendar that are not the
   plan's own: `calendar_in_taper` for those in the A race's taper and race weeks ("on the calendar, the long run
@@ -969,8 +970,8 @@ byte for byte the same).
   week whose other sessions take some of its swim days (at most two sessions a day, one of each sport) and that
   ends below its swim target says so too: `volume_capped` names the swim days taken ("swims on 1 of the week's 2
   swim days"). Any other normal week that swims under its target with no warning that says why gets
-  `volume_capped` with the reason: a blocked date's share, a leftover under the shortest swim, or open swim days
-  that each hold a swim already ("week 1: swims 0 of 2000 m: the blocked date(s) 2026-11-30 take their share
+  `volume_capped` with the reason: a blocked date's share, a leftover under the shortest swim, every swim day
+  blocked, or open swim days that each hold a swim already ("week 1: swims 0 of 2000 m: the blocked date(s) 2026-11-30 take their share
   (1000 m); the 1000 m left is under the shortest swim (1200 m), ..."). Before the 1.2.0 release review such
   weeks said nothing, and the swim `growth_cap` check failed a plan whose weeks never reached the start (no
   commit token). The `volume_capped` text gives the week's metres against its target and how many swims it holds

@@ -284,8 +284,9 @@ Fixes from a code review of 1.2.0.
   at the first week that did not hold them all. The race's own count is kept, and `quality_reduced` names the
   weeks with one quality ride fewer. A week that cannot hold the race's own given count still fails.
 - A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
-  deload whose blocked swim day left the week under the shortest swim had no swim and no warning. No session
-  changes.
+  deload whose blocked swim day left the week under the shortest swim had no swim and no warning. A week whose
+  swim days are all blocked says "every swim day of the week is blocked" (it said "the week's 0 open swim
+  day(s) each hold a swim already"). No session changes.
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
 - New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on
