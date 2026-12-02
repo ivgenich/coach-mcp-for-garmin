@@ -1,7 +1,9 @@
 # Training plans (preview)
 
-With `PLAN_TOOLS=on` the server builds a running plan for a race from 3 km to the marathon (5K, 10K, half,
-marathon or a custom distance) from your own Garmin numbers by fixed, versioned rules, and shows it: weeks, sessions, pace bands, warnings and the checks that every rule holds.
+With `PLAN_TOOLS=on` the server builds a plan for a race from your own Garmin numbers by fixed, versioned rules,
+and shows it: weeks, sessions, pace bands, warnings and the checks that every rule holds. A race can be a run from
+3 km to the marathon (5K, 10K, half, marathon or a custom distance), a bike event, a swim event or a triathlon,
+and a plan can hold several sports ([Plan rules v5](#plan-rules-v5)).
 The read tools only preview. With `PLAN_WRITES=on` too, `plan_commit` and `plan_cancel` write the plan's own
 workouts to the Garmin calendar after the user approved (see [How plan writes behave](#how-plan-writes-behave)).
 With `PLAN_TRACKING=on` the server also tracks the active plan's sessions against your activities (`plan_activate`

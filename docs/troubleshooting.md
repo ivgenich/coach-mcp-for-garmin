@@ -65,3 +65,53 @@ or `railway environment config --json` into an issue or a chat: they show your s
 Each failed tool call writes one line to the server log:
 `tool error: tool=<name> group=<group>: <original error>`, with `ref=<ref>` and a traceback
 for internal errors. A missing record answers `No data: ...`, which is not an error.
+
+## By platform
+
+The four problems a new deploy meets most often, on each platform. The server log is the first
+place to look on all of them.
+
+### Railway
+
+- **The health check fails, and the deploy never turns Active.** The health check path must be
+  `/healthz`, never `/readyz` (in `full` mode `/readyz` answers 503 until the Garmin login). If the
+  server log shows `launch: config error:` lines, fix the variable each line names
+  ([Health check](deploy-railway.md#health-check), [Settings](deploy-railway.md#settings)).
+- **The Garmin login or the sign-ins are gone after a redeploy.** The service has no volume at
+  `/data`; the server log said `entrypoint: WARNING: no volume is mounted at /data`. Attach a
+  volume with mount path `/data` (right-click the service on the project canvas), then log in to
+  Garmin again on the setup page and reconnect Claude.
+- **The log shows `EDGE_CLIENT_IP_HEADER=... cannot be trusted on Railway`.** Delete
+  `EDGE_CLIENT_IP_HEADER`: on Railway the server reads `X-Real-IP` by itself.
+- **A custom domain.** Set `PUBLIC_URL` to `https://<your domain>` before you add the connector.
+  Without it the server names its `*.up.railway.app` address and claude.ai refuses the connector
+  on your domain.
+
+### Docker
+
+- **The health check fails.** `docker compose ps` shows whether `app` is healthy, and
+  `docker compose logs app` shows the `launch: config error:` lines. Fix `.env`, then
+  `docker compose up -d --force-recreate app`. `./scripts/setup.sh --check` names what is wrong.
+- **Data lost.** The `coach-data` volume keeps the Garmin login and the sign-ins across restarts
+  and upgrades. Only `docker compose down --volumes` deletes it: use a plain `docker compose down`
+  ([Backup and restore](deploy-docker.md#backup-and-restore)).
+- **The edge header error at start.** Keep `EDGE_CLIENT_IP_HEADER` as `compose.yaml` sets it.
+- **The host name.** The tunnel's route (or your DNS record), `PUBLIC_URL` in `.env` and the
+  connector URL must name the same host, with `https://` (see the table above).
+
+### Render, Fly.io and Coolify
+
+These guides are not yet tested on a real service.
+
+- **The health check fails.** The template checks `/healthz`. Read the log (Render: the service's
+  **Logs**; Fly.io: `fly logs`; Coolify: the resource's logs) for `launch: config error:` lines,
+  most often a missing `REPORT_TZ`.
+- **Data lost.** Render needs a paid instance for its disk, and the Blueprint makes one at
+  `/data`. On Fly.io, `fly launch` must keep the `[mounts]` volume and `--ha=false` (one machine,
+  one volume). In Coolify, the compose file's `coach-data` volume holds the data.
+- **The edge header error at start.** Delete `EDGE_CLIENT_IP_HEADER` on Render and Fly.io: the
+  server reads `CF-Connecting-IP` on Render and `Fly-Client-IP` on Fly.io by itself. In Coolify,
+  keep the compose file's `X-Real-IP` ([A CDN in front](deploy-vps.md#a-cdn-in-front)).
+- **A custom domain.** Set `PUBLIC_URL` to `https://<your domain>` before you add the connector
+  ([Render](deploy-render.md#settings), [Fly.io](deploy-fly.md#settings)). In Coolify the domain
+  you set on the service becomes `PUBLIC_URL`; write it with `https://`.

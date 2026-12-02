@@ -52,13 +52,13 @@ VERSION_PY = os.path.join(HERE, "version.py")
 KEY_MODE_PY = os.path.join(HERE, "key_mode.py")
 TOOLS_FULL = os.path.join(ROOT, "config", "enabled-tools.txt")
 TOOLS_KEY = os.path.join(ROOT, "config", "enabled-tools-key.txt")
-# The seventeen pages of docs/ (with evals and the optional features); README links each.
-DOC_PAGES = ("deploy-railway", "deploy-docker", "garmin-login", "connect-claude", "tools", "daily-status",
+# The pages of docs/ (with evals, the optional features and the index, docs/README.md); README links each.
+DOC_PAGES = ("README", "deploy-railway", "deploy-docker", "garmin-login", "connect-claude", "tools", "daily-status",
              "weekly-status", "maintenance", "updates", "protocol", "how-it-works", "troubleshooting", "evals",
              "tracing", "history-search", "history-worker", "training-plan")
 # The platform guides of 1.2.3. The README links a platform's guide only once scripts/test-edge-ip.sh has passed on
 # that platform (the plan's live check L17): until then each carries a "Not yet tested" note, and the docs reach
-# them from deploy-railway.md and deploy-docker.md only.
+# them from other pages of docs/ only (the index, deploy-railway.md, deploy-docker.md).
 PENDING_PAGES = ("deploy-render", "deploy-fly", "deploy-vps")
 
 BASH = shutil.which("bash") or "/bin/bash"

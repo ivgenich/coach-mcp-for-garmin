@@ -204,9 +204,10 @@ the owner only.
   embedding service ([History search](history-search.md)).
 
 On the server, `/data` holds the Garmin login tokens (`full` mode) and the sign-in database. In
-`key` mode the key itself is in your server's settings (`GARMIN_PERSONAL_API_KEY`), and a
+`key` mode the key itself is in your server's settings (`GARMIN_PERSONAL_API_KEY`), or sealed on
+`/data/setup` when you entered it on the setup page, and a
 24-hour access token made from it is cached in `/data/garmin-key/token.json`, with owner-only
 file modes (folder 0700, file 0600). Anyone who can
 read the volume can use that token until it expires. Delete the volume and all of these are gone,
 except the key, which you delete in Garmin Connect:
-[Uninstall and revoke](../README.md#uninstall-and-revoke).
+[Uninstall and revoke](maintenance.md#uninstall-and-revoke).

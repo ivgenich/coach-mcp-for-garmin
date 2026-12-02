@@ -134,6 +134,16 @@ the week before the taper, a blocked date takes only the run of its own day).
 
 ### Changed
 
+- **README and docs (for 1.2.3).** The README is a short landing page: what the server is, the "Read this
+  first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
+  steps (deploy from the Railway template, open `/setup` and sign in to Garmin, add the connector in Claude),
+  the Garmin modes, the cost and links. The two template links are placeholders until the templates are
+  published; until then the Quickstart points to deploy.sh. The README does not link Render, Fly.io or
+  Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
+  [Maintenance](docs/maintenance.md#uninstall-and-revoke), the Claude plans and other MCP clients to
+  [Connect Claude](docs/connect-claude.md). New [docs/README.md](docs/README.md) lists every page, grouped by
+  Deploy, Use, Operate and Develop, and [Troubleshooting](docs/troubleshooting.md#by-platform) has the common
+  problems of a new deploy on each platform. The anchors that other pages and older releases link to stay.
 - Key mode starts without `GARMIN_PERSONAL_API_KEY` when the server is on the network and the setup page is
   on (or already stored a key): `/readyz` answers 503 and every tool says the Garmin login is missing until the
   owner enters the key on the page. Before, such a server did not start. With `SETUP_PAGE=off` and no stored
