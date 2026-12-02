@@ -22,6 +22,10 @@
 # file, run `python -B scripts/ci-checks.py complexity --update` and commit
 # the table: a number goes down, never up. When a file fits the limits, take
 # it off the list and update the table.
+# py310 is the oldest Python the code must run on, not the image's (3.12): CI's
+# stdlib test leg runs 3.10 (STDLIB_PYTHON in .github/workflows/ci.yml), and the
+# owner's scripts (live-check.py, test-signin.py) run on any python3 from 3.10.
+# Raise it only together with STDLIB_PYTHON, mypy.ini and CONTRIBUTING.md.
 target-version = "py310"
 line-length = 120
 
