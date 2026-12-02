@@ -24,8 +24,8 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import auth_store  # noqa: E402
-import setup_keys  # noqa: E402
+import auth_store
+import setup_keys
 
 HAVE_CRYPTOGRAPHY = importlib.util.find_spec("cryptography") is not None
 ROUNDS = 1000

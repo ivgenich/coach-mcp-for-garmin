@@ -33,12 +33,12 @@ from urllib.parse import quote, urlencode
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import auth_config  # noqa: E402
-import auth_store  # noqa: E402
-import garmin_guard  # noqa: E402
-import setup_garmin  # noqa: E402
-import setup_keys  # noqa: E402
-from test_setup_garmin import (FakeClock, GarminConnectAuthenticationError, Logs, World,  # noqa: E402
+import auth_config
+import auth_store
+import garmin_guard
+import setup_garmin
+import setup_keys
+from test_setup_garmin import (FakeClock, GarminConnectAuthenticationError, Logs, World,
                                secret_forms)
 
 
@@ -52,11 +52,11 @@ def _mcp_major():
 HAVE_MCP2 = _mcp_major() == "2"
 
 if HAVE_MCP2:  # the pages need Starlette and the SDK; the standard-library leg skips every test
-    import owner_auth  # noqa: E402
-    import secure_form  # noqa: E402
-    import setup_page  # noqa: E402
-    from mcp.server.mcpserver import MCPServer  # noqa: E402
-    from starlette.testclient import TestClient  # noqa: E402
+    import owner_auth
+    import secure_form
+    import setup_page
+    from mcp.server.mcpserver import MCPServer
+    from starlette.testclient import TestClient
 
 PUBLIC = "https://coach.example.com"
 LOCAL = "http://localhost:8080"

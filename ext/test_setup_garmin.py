@@ -26,11 +26,11 @@ from urllib.parse import quote
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import auth_store  # noqa: E402
-import garmin_guard  # noqa: E402
-import setup_garmin  # noqa: E402
-import tool_errors  # noqa: E402
-from setup_garmin import GarminLogin  # noqa: E402
+import auth_store
+import garmin_guard
+import setup_garmin
+import tool_errors
+from setup_garmin import GarminLogin
 
 
 class GarminConnectAuthenticationError(Exception):

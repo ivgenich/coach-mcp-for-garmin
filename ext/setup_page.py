@@ -935,7 +935,7 @@ def selfcheck() -> None:
                 store.close()
     except RuntimeError as exc:
         raise RuntimeError(f"setup_page selfcheck: {exc}") from exc
-    except Exception as exc:  # noqa: BLE001 - the build must fail with one clear line
+    except Exception as exc:  # the build must fail with one clear line
         raise RuntimeError(f"setup_page selfcheck: {type(exc).__name__}: {exc}") from exc
 
 
