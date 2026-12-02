@@ -636,6 +636,39 @@ def _one_send(session) -> None:
     session.request = request
 
 
+STALE_AFTER_S = 60.0             # an API session idle this long gets new connections for its next call
+_POOL_LOCK = threading.Lock()
+_POOL_USE: dict = {}             # id(session) -> [calls in flight, monotonic time of the last use]
+_pool_clock = time.monotonic
+
+
+def _fresh_pool_enter(session) -> None:
+    """Before a call on `session`: when no other call is using it and it has been idle for STALE_AFTER_S,
+    close its pooled connections, so the call opens a new one. garminconnect keeps one session for every API
+    call and relies on its own retries to get past a keep-alive connection the other side dropped while the
+    process was idle; with those retries off (install_no_retries()) such a call would wait out the read
+    timeout and fail. Closing sends nothing: the session opens a connection again when it needs one."""
+    now = _pool_clock()
+    with _POOL_LOCK:
+        use = _POOL_USE.setdefault(id(session), [0, now])
+        stale = use[0] == 0 and now - use[1] >= STALE_AFTER_S
+        use[0] += 1
+        use[1] = now
+        if stale:
+            try:
+                session.close()
+            except Exception:  # noqa: BLE001 - a session that cannot close keeps the library's behaviour
+                log.debug("garmin guard: the idle API session did not close", exc_info=True)
+
+
+def _fresh_pool_exit(session) -> None:
+    with _POOL_LOCK:
+        use = _POOL_USE.get(id(session))
+        if use is not None:
+            use[0] = max(0, use[0] - 1)
+            use[1] = _pool_clock()
+
+
 def _install_one_send(gc_client) -> bool:
     """Client._run_request with _one_send() on the client's API session (set on Client itself, like the path
     guard; either order). False when the library has no such method."""
@@ -654,12 +687,15 @@ def _install_one_send(gc_client) -> bool:
                 _one_send(session)
             except Exception:  # noqa: BLE001 - a session that takes no attribute keeps the library's behaviour
                 pass
+            _fresh_pool_enter(session)
         previous = getattr(_SEND, "state", None)
         _SEND.state = {}
         try:
             return original(self, *args, **kwargs)
         finally:
             _SEND.state = previous
+            if session is not None:
+                _fresh_pool_exit(session)
 
     _run_request._coach_one_send = True
     cls._run_request = _run_request

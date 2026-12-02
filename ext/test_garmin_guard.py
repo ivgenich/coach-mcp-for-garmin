@@ -834,5 +834,91 @@ class OneRequest(unittest.TestCase):
             gg.check_retry_hooks()
 
 
+class FreshPoolAfterIdle(unittest.TestCase):
+    """An API session idle for STALE_AFTER_S gets its pooled connections closed before the next call."""
+
+    def setUp(self):
+        self.now = [1000.0]
+        saved_clock, saved_use = gg._pool_clock, dict(gg._POOL_USE)
+        gg._pool_clock = lambda: self.now[0]
+        gg._POOL_USE.clear()
+        self.addCleanup(lambda: (setattr(gg, "_pool_clock", saved_clock), gg._POOL_USE.clear(),
+                                 gg._POOL_USE.update(saved_use)))
+        test = self
+        self.closed = 0
+
+        class Session:
+            def close(self):
+                test.closed += 1
+
+        self.session = Session()
+
+    def call(self):
+        gg._fresh_pool_enter(self.session)
+        gg._fresh_pool_exit(self.session)
+
+    def test_first_call_and_recent_use_keep_the_pool(self):
+        self.call()
+        self.now[0] += gg.STALE_AFTER_S - 1
+        self.call()
+        self.assertEqual(self.closed, 0)
+
+    def test_idle_session_is_closed_once(self):
+        self.call()
+        self.now[0] += gg.STALE_AFTER_S
+        self.call()
+        self.call()
+        self.assertEqual(self.closed, 1)
+
+    def test_idle_is_counted_from_the_end_of_the_last_call(self):
+        gg._fresh_pool_enter(self.session)
+        self.now[0] += gg.STALE_AFTER_S * 2
+        gg._fresh_pool_exit(self.session)
+        self.now[0] += gg.STALE_AFTER_S - 1
+        self.call()
+        self.assertEqual(self.closed, 0)
+
+    def test_a_call_in_flight_keeps_the_pool(self):
+        gg._fresh_pool_enter(self.session)
+        self.now[0] += gg.STALE_AFTER_S * 2
+        gg._fresh_pool_enter(self.session)
+        self.assertEqual(self.closed, 0)
+        gg._fresh_pool_exit(self.session)
+        gg._fresh_pool_exit(self.session)
+        self.now[0] += gg.STALE_AFTER_S
+        self.call()
+        self.assertEqual(self.closed, 1)
+
+    def test_a_session_that_cannot_close_still_sends(self):
+        self.session.close = lambda: (_ for _ in ()).throw(OSError("no"))
+        self.call()
+        self.now[0] += gg.STALE_AFTER_S
+        self.call()
+
+    def test_run_request_closes_an_idle_session_and_releases_it_on_error(self):
+        test = self
+
+        class Client:
+            def __init__(self):
+                self._api_session, self.fail = test.session, False
+
+            def _run_request(self):
+                if self.fail:
+                    raise ConnectionError("x")
+                return "ok"
+
+        module = types.SimpleNamespace(Client=Client)
+        self.assertTrue(gg._install_one_send(module))
+        client = Client()
+        client.fail = True
+        with self.assertRaises(ConnectionError):
+            client._run_request()
+        self.assertEqual(gg._POOL_USE[id(self.session)][0], 0)
+        client.fail = False
+        self.now[0] += gg.STALE_AFTER_S
+        self.assertEqual(client._run_request(), "ok")
+        self.assertEqual(self.closed, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
