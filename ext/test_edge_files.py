@@ -957,6 +957,58 @@ class EntrypointEdgeHeader(unittest.TestCase):
         self.assertNotIn("-u EDGE_CLIENT_IP_HEADER", self.text)
 
 
+class DeployTemplates(unittest.TestCase):
+    """render.yaml, fly.toml and deploy/coolify/compose.yaml: what each platform needs right (the forbidden
+    settings and the image tag are scripts/release-check.py's R12)."""
+
+    def code(self, rel):
+        return [line.strip() for line in code_lines(read(os.path.join(ROOT, rel)))]
+
+    def test_render(self):
+        code = self.code("render.yaml")
+        for needed in ("runtime: image", "healthCheckPath: /healthz", "numInstances: 1", 'autoDeployTrigger: "off"',
+                       "mountPath: /data", "- key: OWNER_SECRET", "generateValue: true", "- key: REPORT_TZ",
+                       "sync: false", "- key: PORT", 'value: "8080"'):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, code)
+        for absent in ("PUBLIC_URL", "previews", "readyz", "autoDeploy:"):
+            with self.subTest(absent=absent):
+                self.assertNotIn(absent, "\n".join(code))
+
+    def test_fly(self):
+        code = self.code("fly.toml")
+        for needed in ("internal_port = 8080", "force_https = true", 'auto_stop_machines = "off"',
+                       "min_machines_running = 1", 'path = "/healthz"', 'destination = "/data"', 'PORT = "8080"'):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, code)
+        for absent in ("PUBLIC_URL", "OWNER_SECRET", "app =", "readyz"):
+            with self.subTest(absent=absent):
+                self.assertNotIn(absent, "\n".join(code))
+        try:
+            import tomllib
+        except ImportError:  # Python 3.10: the text checks above stand
+            return
+        with open(os.path.join(ROOT, "fly.toml"), "rb") as f:
+            config = tomllib.load(f)
+        self.assertEqual(config["mounts"]["destination"], "/data")
+        self.assertEqual([c["path"] for c in config["http_service"]["checks"]], ["/healthz"])
+
+    def test_coolify(self):
+        code = self.code("deploy/coolify/compose.yaml")
+        for needed in ("PUBLIC_URL: ${SERVICE_URL_APP_8080}", "OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}",
+                       "REPORT_TZ: ${REPORT_TZ:?}", 'PORT: "8080"', "EDGE_CLIENT_IP_HEADER: X-Real-IP",
+                       "- coach-data:/data", "- no-new-privileges:true", "cap_drop: [ALL]"):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, code)
+        # The same capabilities and health check as compose.yaml's app.
+        compose = [line.strip() for line in code_lines(read(COMPOSE))]
+        for line in code:
+            if line.startswith(("cap_add:", "test: [")):
+                with self.subTest(line=line):
+                    self.assertIn(line, compose)
+        self.assertNotIn("ports:", code)
+
+
 @unittest.skipUnless(SHELLS, "needs sh on PATH")
 class EntrypointUsers(unittest.TestCase):
     """The server runs as app and Caddy as caddy; the script stays root only to give app the /data volume."""

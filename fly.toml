@@ -1,0 +1,57 @@
+# fly.toml: run coach-mcp-for-garmin on Fly.io from the image each release
+# publishes (docs/deploy-fly.md). `fly launch --from <this repository>
+# --copy-config --no-deploy --ha=false` copies it and asks for the app's name
+# and region, which it writes here as `app` and `primary_region`.
+#
+# Not here on purpose:
+# - OWNER_SECRET: a secret, set with `fly secrets import` (docs/deploy-fly.md),
+#   never in this file.
+# - REPORT_TZ: yours to set (`fly secrets set REPORT_TZ=Europe/London`, or a
+#   line under [env]).
+# - PUBLIC_URL: the server takes https://<app>.fly.dev from FLY_APP_NAME
+#   (ext/auth_config.py). A custom domain needs PUBLIC_URL.
+# - EDGE_CLIENT_IP_HEADER: on Fly.io the server reads Fly-Client-IP, which Fly
+#   Proxy sets.
+# - SETUP_PAGE, GARMIN_PERSONAL_API_KEY: the setup page is on, and a key is
+#   pasted there (https://<app>.fly.dev/setup).
+
+[build]
+  # The release's own image by its exact version (the release checks keep it
+  # equal to compose.yaml's): Fly pulls it, nothing is built.
+  image = "ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2"
+
+[env]
+  # full: the Garmin password and MFA code, once, on the setup page.
+  # key: a Garmin Personal API key, pasted on the setup page.
+  GARMIN_AUTH = "full"
+  # Caddy listens here; Fly Proxy routes HTTPS to it.
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Always on: a stopped machine needs a cold start that Claude's connector
+  # does not wait for, and the server keeps the Garmin login fresh in the
+  # background.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    # /healthz, never /readyz: /readyz stays 503 until the Garmin login.
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+# One volume, so one machine: two would mean two sign-in databases and two
+# Garmin logins (hence --ha=false). Fly snapshots it daily and keeps 5 days.
+[mounts]
+  source = "coach_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

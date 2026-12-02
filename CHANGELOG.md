@@ -113,6 +113,16 @@ the week before the taper, a blocked date takes only the run of its own day).
   `EDGE_CLIENT_IP_HEADER` takes `Fly-Client-IP` too, and when unset the server reads the platform's own
   header: `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io, `X-Real-IP` on Railway and with no
   platform (as before). New `launch.py --check-config --print-edge-header`, which `entrypoint.sh` runs.
+- **Deploy templates (for 1.2.3).** `render.yaml` (a Render Blueprint: one web service from the published
+  image, a 1 GB disk at `/data`, a generated `OWNER_SECRET`, `REPORT_TZ` asked once), `fly.toml` (for
+  `fly launch --from`: the published image, a volume at `/data`, always on, one machine) and
+  `deploy/coolify/compose.yaml` (Coolify's magic variables for the domain and the owner secret), and
+  `deploy/railway/TEMPLATES.md`, the spec of the two Railway templates (basic; history and plans), which the
+  owner creates in Railway's template composer. Each pins the release's image, checks `/healthz`, and leaves
+  `PUBLIC_URL`, the client-IP header, `SETUP_PAGE` and the Garmin key to the server and the setup page.
+  `scripts/release-check.py` has a new check, R12: the templates name the release's own image and set none of
+  `MCP_BEARER_TOKEN`, `ALLOWED_*`, `ORIGIN_CHECK`, `PLAN_WRITES`, Garmin credentials or key, `SETUP_PAGE` or
+  a client-IP header (Coolify's `X-Real-IP` aside), and no literal owner secret or token key.
 - `HISTORY_TOKEN_KEY` also takes the 32 bytes as 64 hex digits (`openssl rand -hex 32`, or Railway's
   `${{secret(64, "0123456789abcdef")}}` in a template), in one case; the log redaction knows both spellings.
 

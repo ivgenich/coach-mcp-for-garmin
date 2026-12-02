@@ -1,0 +1,57 @@
+# render.yaml: the Render Blueprint behind the "Deploy to Render" button
+# (docs/deploy-render.md). One web service from the image each release
+# publishes, with a disk for /data. Field names: https://render.com/docs/blueprint-spec
+#
+# What it leaves out on purpose:
+# - PUBLIC_URL: the server takes RENDER_EXTERNAL_URL, which Render sets
+#   (ext/auth_config.py). A custom domain needs PUBLIC_URL set by hand.
+# - EDGE_CLIENT_IP_HEADER: on Render the server reads CF-Connecting-IP, the
+#   one header Render's edge (Cloudflare) writes and a caller cannot forge.
+# - SETUP_PAGE and GARMIN_PERSONAL_API_KEY: the setup page is on, and a key
+#   is pasted there (https://<your host>/setup), never kept in this file.
+# - MCP_BEARER_TOKEN, ALLOWED_*, ORIGIN_CHECK, PLAN_WRITES: off by default;
+#   scripts/release-check.py refuses a template that sets them.
+# - previews: a preview would be a second server with its own owner secret.
+# - History search and training plans: they need a worker, a cron job and
+#   Postgres with pgvector, which this Blueprint does not make (use Railway or
+#   Docker for them).
+services:
+  - type: web
+    name: garmin-coach
+    runtime: image
+    image:
+      # The release's own image by its exact version (the release checks keep
+      # it equal to compose.yaml's). Render does not update an image service by
+      # itself: change the tag in the dashboard after reading the CHANGELOG.
+      url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2
+    # 0.5 CPU and 512 MB. If the logs show the server restarting out of memory,
+    # move it to standard (2 GB) in the dashboard.
+    plan: starter
+    # A service with a disk runs one instance and cannot scale.
+    numInstances: 1
+    # /healthz, never /readyz: /readyz stays 503 until the Garmin login.
+    healthCheckPath: /healthz
+    # Nothing redeploys by itself; a new version is your click.
+    autoDeployTrigger: "off"
+    disk:
+      name: coach-data
+      mountPath: /data
+      # The Garmin login and the sign-ins take a few kilobytes; a disk can grow
+      # later but never shrink. Render snapshots it daily and keeps 7 days.
+      sizeGB: 1
+    envVars:
+      # full: the Garmin password and MFA code, once, on the setup page. key: a
+      # Garmin Personal API key, pasted on the setup page.
+      - key: GARMIN_AUTH
+        value: full
+      # Your IANA time zone, e.g. Europe/London. Render asks for it once.
+      - key: REPORT_TZ
+        sync: false
+      # Typed on the setup page and on every sign-in. Render generates a random
+      # value; read it in the dashboard (Environment) and keep it in a password
+      # manager.
+      - key: OWNER_SECRET
+        generateValue: true
+      # Caddy listens here; Render routes the public HTTPS port to it.
+      - key: PORT
+        value: "8080"

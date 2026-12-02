@@ -1,0 +1,60 @@
+# deploy/coolify/compose.yaml: coach-mcp-for-garmin as a Coolify "Docker
+# Compose" resource (docs/deploy-vps.md#coolify). Coolify's own proxy
+# (Traefik) ends HTTPS, so there is no Caddy edge and no tunnel here. The
+# ${SERVICE_...} values are Coolify's magic variables, filled in when the
+# resource is created (https://coolify.io/docs/knowledge-base/docker/compose):
+#   SERVICE_URL_APP_8080              routes the domain to port 8080 and is the
+#                                     https:// address of that domain
+#   SERVICE_PASSWORD_64_OWNERSECRET   a random 64-character password, made once
+# Plain `docker compose` does not know them: on a server without Coolify use
+# compose.yaml with scripts/setup.sh instead (docs/deploy-vps.md).
+services:
+  app:
+    # The release's own image by its exact version (the release checks keep it
+    # equal to compose.yaml's). To update: change the tag here, in Coolify's
+    # compose editor, after reading the CHANGELOG, and redeploy.
+    image: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2
+    restart: unless-stopped
+    environment:
+      # Naming SERVICE_URL_APP_8080 makes Coolify route the domain to this
+      # port, and the server's address is that domain. Set the domain as
+      # https:// in Coolify: an http:// address is refused at startup.
+      PUBLIC_URL: ${SERVICE_URL_APP_8080}
+      PORT: "8080"
+      # Typed on the setup page and on every sign-in. Read it in Coolify's
+      # environment editor and keep it in a password manager.
+      OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}
+      # Your IANA time zone, e.g. Europe/London: Coolify asks for it before
+      # the first deploy.
+      REPORT_TZ: ${REPORT_TZ:?}
+      # full (the Garmin password and MFA code, once, on the setup page) or
+      # key (a Garmin Personal API key, pasted on the setup page).
+      GARMIN_AUTH: ${GARMIN_AUTH:-full}
+      # Traefik names the caller in X-Real-IP; the sign-in rate limits key on
+      # it. With a CDN in front of Coolify, set the CDN's header instead and
+      # accept traffic only from the CDN (docs/deploy-vps.md).
+      EDGE_CLIENT_IP_HEADER: X-Real-IP
+    volumes:
+      # All the server keeps: the Garmin login, the key's token cache and the
+      # sign-ins.
+      - coach-data:/data
+    security_opt:
+      - no-new-privileges:true
+    # The same capabilities as compose.yaml's app (see there for each one).
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, NET_BIND_SERVICE, SETGID, SETUID]
+    healthcheck:
+      # /healthz, never /readyz: /readyz stays 503 until the Garmin login.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  coach-data:
