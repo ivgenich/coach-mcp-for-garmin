@@ -1218,5 +1218,55 @@ class UpstreamTexts(unittest.TestCase):
                 self.assertEqual(te.classify_text(text)[0], group)
 
 
+class SecretScope(unittest.TestCase):
+    """secret_scope(): values hidden only while a block runs (the setup page's Garmin email and password)."""
+
+    def setUp(self):
+        saved = (te._SECRETS, dict(te._SCOPED))
+        self.addCleanup(lambda: (setattr(te, "_SECRETS", saved[0]), te._SCOPED.clear(), te._SCOPED.update(saved[1])))
+
+    def test_hidden_inside_forgotten_after(self):
+        email, password = f"runner-{secrets.token_hex(4)}@example.com", "pw_" + secrets.token_urlsafe(12)
+        line = f"login failed for {email} with {password}"
+        with te.secret_scope(email, password):
+            self.assertEqual(te.redact(line), "login failed for <redacted> with <redacted>")
+        self.assertNotIn(email, te._SECRETS)
+        self.assertNotIn(password, te._SECRETS)
+        self.assertEqual(te._SCOPED, {})
+
+    def test_forgotten_after_an_error_too(self):
+        value = "pw_" + secrets.token_urlsafe(12)
+        with self.assertRaises(RuntimeError):
+            with te.secret_scope(value):
+                raise RuntimeError("x")
+        self.assertNotIn(value, te._SECRETS)
+
+    def test_short_and_non_text_values_are_ignored(self):
+        with te.secret_scope("123456", None, 5, "short"):
+            self.assertEqual(te.redact("code 123456 short"), "code 123456 short")
+        self.assertEqual(te._SCOPED, {})
+
+    def test_nested_blocks_count(self):
+        value = "pw_" + secrets.token_urlsafe(12)
+        with te.secret_scope(value, value):
+            with te.secret_scope(value):
+                self.assertIn(value, te._SECRETS)
+            self.assertIn(value, te._SECRETS)
+        self.assertNotIn(value, te._SECRETS)
+
+    def test_a_value_registered_for_good_stays(self):
+        kept = "own_" + secrets.token_urlsafe(24)
+        te.register_secret(kept)
+        with te.secret_scope(kept):
+            pass
+        self.assertIn(kept, te._SECRETS)
+        # ... also when it is registered while a block holds it.
+        later = "key_" + secrets.token_urlsafe(24)
+        with te.secret_scope(later):
+            te.register_secret(later)
+        self.assertIn(later, te._SECRETS)
+        self.assertEqual(te._SCOPED, {})
+
+
 if __name__ == "__main__":
     unittest.main()
