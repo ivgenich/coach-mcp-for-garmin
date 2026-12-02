@@ -113,6 +113,8 @@ the week before the taper, a blocked date takes only the run of its own day).
   `EDGE_CLIENT_IP_HEADER` takes `Fly-Client-IP` too, and when unset the server reads the platform's own
   header: `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io, `X-Real-IP` on Railway and with no
   platform (as before). New `launch.py --check-config --print-edge-header`, which `entrypoint.sh` runs.
+- `HISTORY_TOKEN_KEY` also takes the 32 bytes as 64 hex digits (`openssl rand -hex 32`, or Railway's
+  `${{secret(64, "0123456789abcdef")}}` in a template), in one case; the log redaction knows both spellings.
 
 ### Changed
 

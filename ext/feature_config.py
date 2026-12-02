@@ -17,7 +17,8 @@ server does.
                                  any other value is checked only with HISTORY_SEARCH=on)
     HISTORY_FORGET               yes: delete the stored history at startup (unset to keep it; a value other
                                  than yes is checked only with HISTORY_SEARCH=on)
-    HISTORY_TOKEN_KEY            secret: 32 random bytes in base64; required with HISTORY_SEARCH=on in full mode
+    HISTORY_TOKEN_KEY            secret: 32 random bytes in base64 or in hex (64 characters, as Railway's template
+                                 makes it); required with HISTORY_SEARCH=on in full mode
     WORKER_CONCURRENCY           1 (default) to 4: job threads in one worker
     PLAN_TOOLS                   off (default) | on: the training-plan read tools (plan_assess, plan_preview,
                                  plan_get); needs HISTORY_SEARCH=on and GARMIN_AUTH=full, ROLE=app only
@@ -108,7 +109,8 @@ ERR_H3 = ("DATABASE_URL must be a postgresql:// or postgres:// URL with a host a
 ERR_H4 = "ROLE must be app, worker or enqueue (the default is app)"
 ERR_H5 = "ROLE={role} runs the history jobs and needs HISTORY_SEARCH=on"
 ERR_H6 = "HISTORY_FORGET must be yes, or unset to keep the stored history"
-ERR_H7 = ("HISTORY_TOKEN_KEY must be 32 random bytes in base64 (44 characters; the value is not shown); "
+ERR_H7 = ("HISTORY_TOKEN_KEY must be 32 random bytes in base64 (44 characters) or in hex (64 characters; the "
+          "value is not shown); "
           "make one with: python3 -c \"import base64, secrets; "
           "print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())\"")
 ERR_H8 = ("HISTORY_SEARCH=on with GARMIN_AUTH=full needs HISTORY_TOKEN_KEY, the same value on the app and the "
@@ -269,10 +271,18 @@ def _database_url_ok(raw: str) -> bool:
     return parts.path.strip("/") != ""
 
 
+# One case throughout, so the log redaction (secret_values) knows every spelling a hex key can have.
+TOKEN_KEY_HEX_RE = re.compile(r"[0-9a-f]{64}|[0-9A-F]{64}")
+
+
 def _decode_key_bytes(raw: str) -> Optional[bytes]:
-    """32 bytes from standard or URL-safe base64 (padding optional), else None."""
+    """32 bytes from 64 hex digits (Railway's template: secret(64, "0123456789abcdef"); `openssl rand -hex 32`) or
+    from standard or URL-safe base64 (padding optional), else None. 64 base64 characters would be 48 bytes, so
+    the two never overlap."""
     if not raw or len(raw) > 64:
         return None
+    if TOKEN_KEY_HEX_RE.fullmatch(raw):
+        return bytes.fromhex(raw)
     text = raw.replace("-", "+").replace("_", "/")
     text += "=" * (-len(text) % 4)
     try:
@@ -474,7 +484,8 @@ def secret_values(cfg: FeatureConfig) -> List[str]:
     """Every secret value of `cfg`, in the forms a log line could carry it, for tool_errors.register_secret():
     DATABASE_URL whole, its password and its password URL-decoded; each OTLP header value as written,
     URL-decoded, and for an "Authorization=Basic <b64>" header the decoded user:token and the token;
-    HISTORY_TOKEN_KEY as base64. Short values are left out by register_secret() itself."""
+    HISTORY_TOKEN_KEY as base64 and as hex (either may be how it was given). Short values are left out by
+    register_secret() itself."""
     out: List[str] = []
 
     def add(value):
@@ -512,6 +523,8 @@ def secret_values(cfg: FeatureConfig) -> List[str]:
     if cfg.history_token_key:
         add(base64.urlsafe_b64encode(cfg.history_token_key).decode())
         add(base64.b64encode(cfg.history_token_key).decode())
+        add(cfg.history_token_key.hex())
+        add(cfg.history_token_key.hex().upper())
     return out
 
 

@@ -332,7 +332,7 @@ setup.sh writes these lines to `.env` (mode 600) and never shows a secret:
   database URL from it for `app`, `worker` and `scheduler`. setup.sh never makes a new one while
   the line is there, and refuses to run if the database volume exists but `.env` has no password
   for it: the old data could not be opened. Keep this `.env`;
-- in `full` mode, `HISTORY_TOKEN_KEY` (32 random bytes in base64): the app stores your Garmin login
+- in `full` mode, `HISTORY_TOKEN_KEY` (32 random bytes in base64 or hex): the app stores your Garmin login
   in the database sealed with it, and the worker opens it there;
 - in `full` mode, `PLAN_TOOLS=on`. Plans are previews only: nothing is written to your Garmin
   calendar. `PLAN_WRITES` stays off; setup.sh never turns it on
