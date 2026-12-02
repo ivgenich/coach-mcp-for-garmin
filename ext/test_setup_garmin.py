@@ -98,9 +98,11 @@ class FakeClient:
 
 
 class FakeGarmin:
-    def __init__(self, world):
+    def __init__(self, world, email=None, password=None):
         self.world = world
         self.client = FakeClient(world)
+        self.username, self.password = email, password       # as garminconnect's Garmin.__init__ keeps them
+        world.garmins.append(self)
 
     def resume_login(self, state, code):
         # garminconnect's Garmin.resume_login: the client's, then the profile load, whose failure propagates
@@ -115,6 +117,7 @@ class World:
     def __init__(self):
         self.calls = []
         self.states = []
+        self.garmins = []
         self.locks_at_dump = []
         self.login_error = None
         self.code_errors = []
@@ -129,7 +132,7 @@ class World:
 
     def make(self, email, password):
         self.calls.append(("make", email, password))
-        return FakeGarmin(self)
+        return FakeGarmin(self, email, password)
 
 
 class Logs(logging.Handler):
@@ -175,11 +178,13 @@ class Case(unittest.TestCase):
         self.login = self.make_login()
 
     def make_login(self, store=None):
-        return GarminLogin(attempts=store or self.store, token_path=self.tokens, make_client=self.world.make,
-                           is_owner_secret=lambda text: text == self.owner_secret,
-                           refresh_lock=self.world.refresh_lock,
-                           on_tokens=lambda: self.events.append("tokens"),
-                           on_rate_limit=lambda: self.events.append("rate_limit"), clock=self.clock)
+        login = GarminLogin(attempts=store or self.store, token_path=self.tokens, make_client=self.world.make,
+                            is_owner_secret=lambda text: text == self.owner_secret,
+                            refresh_lock=self.world.refresh_lock,
+                            on_tokens=lambda: self.events.append("tokens"),
+                            on_rate_limit=lambda: self.events.append("rate_limit"), clock=self.clock)
+        self.addCleanup(login.cancel)       # a waiting login's timer thread ends with the test
+        return login
 
     def garmin_calls(self):
         return [call[0] for call in self.world.calls if call[0] != "make"]
@@ -379,6 +384,32 @@ class Mfa(Case):
         out = self.login.submit_code("s1", self.code)
         self.assertEqual(out.kind, setup_garmin.NO_LOGIN)
         self.assertEqual(self.garmin_calls(), ["login"])
+
+    def test_the_waiting_login_keeps_no_email_or_password(self):
+        self.start()
+        (garmin,) = self.world.garmins
+        self.assertEqual((garmin.username, garmin.password), (None, None))
+        self.assertIs(self.login._pending.garmin, garmin)
+        self.assertEqual(self.login.submit_code("s1", self.code).kind, setup_garmin.DONE)
+
+    def test_a_timer_drops_the_waiting_login_without_another_request(self):
+        with mock.patch.object(setup_garmin, "MFA_TTL", 0.05):
+            self.start()
+        timer = self.login._pending.timer
+        self.assertTrue(timer.daemon)
+        timer.join(5)
+        self.assertIsNone(self.login._pending)      # no purge(), codes_left() or submit ran meanwhile
+        self.assertEqual(self.login.submit_code("s1", self.code).kind, setup_garmin.NO_LOGIN)
+        self.assertEqual(self.garmin_calls(), ["login"])
+
+    def test_the_timer_ends_with_the_login(self):
+        for end in (lambda: self.login.cancel("s1"), lambda: self.login.submit_code("s1", self.code)):
+            self.start()
+            timer = self.login._pending.timer
+            end()
+            self.assertIsNone(self.login._pending)
+            timer.join(5)
+            self.assertFalse(timer.is_alive())
 
     def test_cancel_drops_only_the_sessions_own_login(self):
         self.start()

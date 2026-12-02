@@ -172,8 +172,9 @@ Personal API key in a browser. It is served only with the built-in sign-in (neve
   the page for 1 hour (24 hours after a second one within a day). One Garmin login runs at a time.
 - **The Garmin login.** The email, password and code are used for one login and never stored,
   logged or shown back; a log line names the error's type only. The half-finished login between the
-  password and the code (it holds Garmin's session cookies) stays in process memory for at most 10
-  minutes and is never written to disk, a cookie or a form. A failed login never replaces working
+  password and the code (it holds Garmin's session cookies, no longer the email or password) stays
+  in process memory for at most 10 minutes, dropped by a timer then, and is never written to disk, a
+  cookie or a form. A failed login never replaces working
   tokens: the token file is written only after Garmin accepted the login, atomically and 0600. The
   page refuses a Garmin password equal to the owner secret before anything is sent to Garmin, since
   a password manager can fill the owner secret into that field. Python cannot wipe a string from

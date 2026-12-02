@@ -158,6 +158,8 @@ class PageCase(unittest.TestCase):
             refresh_lock=self.world.refresh_lock, key_from_env=self.key_from_env, probe_key=self.probe,
             key_ok=lambda key: key.startswith("gk_") and len(key) >= 20, key_cache=os.path.join(self.tmp, "t.json"),
             login_state=lambda: "failed", restarter=self.restarter, clock=self.clock)
+        if page.login is not None:
+            self.addCleanup(page.login.cancel)      # a waiting login's timer thread ends with the test
         return auth, page
 
     def new_client(self, auth=None, page=None):
