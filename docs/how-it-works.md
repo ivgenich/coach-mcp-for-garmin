@@ -28,7 +28,7 @@ Claude Code, cloud routine ------+  HTTPS + OAuth access token
 | Piece | Runs | Secrets it sees | Does |
 |---|---|---|---|
 | Caddy | container, PID 1, public `$PORT`, user `caddy` | none | Proxies every request to garmin-mcp, passing tokens through; answers `410` for the removed token-in-URL form; caps sign-in request bodies; access log without query strings or credentials |
-| garmin-mcp (`ext/launch.py`) | container, `127.0.0.1:8000`, user `app` | `OWNER_SECRET`, the optional `MCP_BEARER_TOKEN`; sign-ins in `/data/auth.sqlite`; Garmin tokens on `/data/tokens`; in `key` mode `GARMIN_PERSONAL_API_KEY` and its access token on `/data/garmin-key` | The sign-in (OAuth 2.1 for one owner) and the token check on `/mcp`; upstream's tools plus this repo's |
+| garmin-mcp (`ext/launch.py`) | container, `127.0.0.1:8000`, user `app` | `OWNER_SECRET`, the optional `MCP_BEARER_TOKEN`; sign-ins in `/data/auth.sqlite`; Garmin tokens on `/data/tokens`; in `key` mode `GARMIN_PERSONAL_API_KEY` (or the key entered on the setup page, encrypted in `/data/setup`) and its access token on `/data/garmin-key`; during a login on the setup page, your Garmin email and password, in memory only | The sign-in (OAuth 2.1 for one owner) and the token check on `/mcp`; the setup page at `/setup`; upstream's tools plus this repo's |
 | Edge, optional (Docker HTTPS choice 2: `compose.caddy.yaml`, `config/edge.Caddyfile`) | its own container, the official Caddy image, public 80 and 443, root with only the capability to bind them (`cap_drop: [ALL]`, `cap_add: [NET_BIND_SERVICE]`), read-only, no-new-privileges; its config is a 0444 copy the one-shot `edge-config` container (no network, only `DAC_OVERRIDE`) makes on each `docker compose up`, so a restrictive umask on the host cannot hide it | none (only `DOMAIN` and `ACME_EMAIL`) | Gets and renews the certificate, ends HTTPS, sends HSTS, redirects port 80 to https (no `Server` banner), proxies to Caddy in the app container; no access log |
 | Cloud routine, optional (`recipes/claude-ai-morning-report/`) | claude.ai's cloud, on a schedule | your claude.ai connectors | Stores the report in the report page's database |
 
@@ -50,6 +50,11 @@ row it stops the container (exit status 2), so Railway or Docker restarts it, an
 shows why.
 
 ## Security
+
+The setup page (`/setup`) is behind the owner secret too. With it, whoever has the secret can also
+replace the server's Garmin login or key, though never read a password, key or token back.
+`SETUP_PAGE=off` turns the page off once Garmin works. Its rules are in
+[SECURITY.md](../SECURITY.md#how-the-setup-page-behaves).
 
 The owner secret gives full access to this server: whoever has it can approve a sign-in
 and read all your Garmin data through the read-only tools it exposes (see [Tools](tools.md)), and

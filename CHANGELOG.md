@@ -96,8 +96,23 @@ the week before the taper, a blocked date takes only the run of its own day).
   again after the approval, and runs for tags never overlap. A tag with a leading zero (`v01.02.03`) is not a
   release. The BuildKit image and the SBOM scanner are pinned by version and digest.
 
+- **Browser setup page (for 1.2.3).** `https://<your-host>/setup` lets the owner finish the setup without a
+  terminal: type the owner secret, log in to Garmin with email, password and MFA code (`GARMIN_AUTH=full`) or
+  paste a Personal API key (`GARMIN_AUTH=key`), then copy the connector URL into Claude. The Garmin email,
+  password and code are used for one login and never stored or logged; the server keeps only Garmin's tokens,
+  and restarts itself to load them. A key entered on the page is checked with Garmin once and stored encrypted
+  on `/data/setup`; `GARMIN_PERSONAL_API_KEY`, when set, still wins. Replacing a login or key that already
+  works asks for the owner secret again. The page shows the day a key expires and when the stored login was
+  last renewed, lists the open setup sessions, and has "Sign out everywhere". New setting `SETUP_PAGE` (`on`
+  by default; `off` answers 404 on every `/setup` address). The terminal login (`garmin-mcp-auth`) works as
+  before. ([The setup page](docs/garmin-login.md#the-setup-page))
+
 ### Changed
 
+- Key mode starts without `GARMIN_PERSONAL_API_KEY` when the server is on the network and the setup page is
+  on (or already stored a key): `/readyz` answers 503 and every tool says the Garmin login is missing until the
+  owner enters the key on the page. Before, such a server did not start. With `SETUP_PAGE=off` and no stored
+  key, and on stdio, the variable is still required.
 - Image and Docker: the Docker setup runs the published image and no longer builds one.
   `compose.yaml` names `ghcr.io/ivgenich/coach-mcp-for-garmin` at the release's exact version (never
   `latest`), and `compose.history.yaml` the history image for the app, the worker and the scheduler; neither
@@ -274,6 +289,14 @@ Fixes from a code review of 1.2.0.
 
 ### Security
 
+- Setup page: it sits behind `OWNER_SECRET` (constant-time compare, no first-visit claim). Sessions are a
+  `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 30 minutes, at most 3, only a hash stored);
+  every form carries a CSRF token and must come from the page's own origin (`Sec-Fetch-Site`, else `Origin`);
+  the pages allow no script but one hashed Copy button, no third-party asset and no framing. Rate limits per
+  address on every `/setup` route, and a per-server cap on Garmin logins that survives restarts (3 per 15
+  minutes, 6 per day, closed for an hour after a Garmin rate limit). The owner secret typed as a Garmin
+  password is refused before anything reaches Garmin. A stolen owner secret can now also replace the server's
+  Garmin login or key, though never read one back. ([How the setup page behaves](SECURITY.md#how-the-setup-page-behaves))
 - Dependencies: garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
   by other users of the machine; fixed upstream in 0.3.5), which releases up to 1.2.1 contained with
   owner-only folders. CI's audit skips no advisory any more.
