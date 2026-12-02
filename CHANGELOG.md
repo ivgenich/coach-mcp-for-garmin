@@ -171,6 +171,10 @@ the week before the taper, a blocked date takes only the run of its own day).
 
 Fixes from a code review of 1.2.0.
 
+- The first Garmin request after the server sat idle no longer times out. garminconnect 0.3.21 keeps one
+  connection pool for every call, and a connection Garmin dropped while idle made the next call wait
+  15 seconds and fail (seen as "Garmin Connect did not answer" on the morning's first status). A
+  session idle for a minute now opens new connections for its next call; no request is sent twice.
 - An accepted ride change (`plan_review_week` with `accept`) on a triathlon or multisport plan now updates the
   week's `sports.bike.planned` and `long`. Before, they kept the old minutes and the week gained stray
   `planned_min` and `long_min` keys (the bike-only shape). Bike-only and swim plans were right already.
