@@ -8,6 +8,7 @@ import datetime as dt
 import unittest
 
 import plan_engine as pe
+import plan_fitness as pf
 import plan_multi as pm
 
 D = dt.date
@@ -63,6 +64,37 @@ class BlockedQualityDayKeepsTheEasyRuns(unittest.TestCase):
         self.assertEqual(run_sessions(blocked, 8), [("thu", "long", 18.5), ("sat", "threshold", 7.7),
                                                     ("sun", "easy", 5.4)])
         self.assertEqual(warnings_of(blocked, "blocked_run_dropped")[0]["dates"], ["2028-01-22"])
+
+
+class ZeroSwimDeloadIsSaid(unittest.TestCase):
+    """Finding c: a fitness plan's deload whose blocked swim day leaves the week's metres under the shortest
+    swim planned no swim, and no warning named the week (volume_capped said it of normal weeks only)."""
+
+    def plan(self, blocked):
+        snap = pm.sample_snapshot(TODAY, [], [5.0] * 8, [2000.0] * 4 + [0.0] * 4, swim_pace_s=160.0)
+        inputs = pf.make_inputs(pf.end_for(TODAY, 5), ("bike", "swim"), sport_hours=(("bike", 5.0), ("swim", 1.0)),
+                                run_days=(1, 5, 6), rest_days=(0, 2, 3, 4), swim_days=(1, 5, 6),
+                                bike_days=(1, 5, 6), long_ride_day=1, blocked_dates=blocked)
+        return build(inputs, snap)
+
+    def swims(self, plan, week):
+        w = next(w for w in pe.plan_answer(plan)["weeks"] if w["week"] == week)
+        return w["kind"], w["sports"]["swim"]["target"], w["sports"]["swim"]["planned"]
+
+    def test_the_deload_without_a_swim_says_why(self):
+        plan = self.plan((D(2027, 12, 25),))   # the deload's Saturday, one of its three swim days
+        self.assertEqual(self.swims(plan, 4), ("deload", 1700, 0))
+        said = [x["detail"] for x in warnings_of(plan, "volume_capped") if x["dates"] == ["2027-12-20"]
+                and "swim" in x["detail"]]
+        self.assertEqual(said, [
+            "week 4: swims 0 of 1700 m: the blocked date(s) 2027-12-25 take their share (567 m); the 1133 m left "
+            "is under the shortest swim (1200 m), so the week ends below its target"])
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+
+    def test_a_deload_with_its_swim_says_nothing_new(self):
+        plan = self.plan(())
+        self.assertEqual(self.swims(plan, 4)[2], 1500)
+        self.assertEqual([x for x in warnings_of(plan, "volume_capped") if "swims 0 of" in x["detail"]], [])
 
 
 if __name__ == "__main__":

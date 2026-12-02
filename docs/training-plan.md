@@ -240,6 +240,15 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
   blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
   counts as that run kept). No golden has a blocked date on a run's day.
+- **A deload without a swim says so (1.2.3).** `volume_capped` named a normal week that swims under its
+  target with no other warning; a deload was not checked, so a fitness plan's deload of 1700 m on three swim
+  days, one of them blocked, planned no swim (the 1133 m left are under the shortest swim) and nothing named
+  the week. A deload that plans no swim now gets the same warning ("week 4: swims 0 of 1700 m: the blocked
+  date(s) 2027-12-25 take their share (567 m); the 1133 m left is under the shortest swim (1200 m), so the week
+  ends below its target"), and a deload after normal weeks that planned no swim says "week 4: no swim this
+  week: a deload swims a share of the normal weeks before it, and they planned no swim"
+  (`plan_swim.fill_week`, in every plan with swims). Report only: no session changes, and no golden has such a
+  deload.
 - **Calendar sessions near a race (V2-F6).** Two new warnings, in every kind of plan
   (`plan_engine.calendar_race_warnings`), for long or hard sessions on the Garmin calendar that are not the
   plan's own: `calendar_in_taper` for those in the A race's taper and race weeks ("on the calendar, the long run

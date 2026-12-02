@@ -1030,6 +1030,11 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         _say_days_taken(w, ctx, nominal)
     if w.kind == "normal" and got - lost < float(sw.target) - 100.0 * max(1, n_got):
         _say_short_week(w, ctx, lost, slack, len(days), len(plan), got - lost - cal_credit)
+    elif w.kind == "deload" and n_got == 0 and not w.sessions and cal_credit <= EPS:
+        # 1.2.3: a deload that swims nothing says so as a normal week does (a blocked date's share left the
+        # deload's smaller target under the shortest swim, or the weeks before it swam nothing: the week had
+        # no swim and no warning named it)
+        _say_short_week(w, ctx, lost, slack or max(0.0, others), len(days), len(plan), 0.0)
     if cal_credit > long_credit + EPS:
         ctx.warnings.append(pe.calendar_volume_warning(
             SPORT, cal_counted, cal_vol, float(sw.target), long_gone))
@@ -1108,6 +1113,11 @@ def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_da
         why.append("no swim this week after today: the week's swim days are up to today")
     elif n_swims >= n_days and not slack > EPS:
         why.append(f"the week's {n_days} open swim day(s) each hold a swim already (one swim a day)")
+    if target <= EPS:   # a deload of weeks that swam nothing
+        ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
+            f"week {w.number}: no swim this week: a deload swims a share of the normal weeks before it, and they "
+            f"planned no swim")})
+        return
     if not why:
         why.append("its swims are at their sizes")
     ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (

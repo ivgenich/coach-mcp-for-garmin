@@ -255,6 +255,9 @@ Fixes from a code review of 1.2.0.
   it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
   warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy
   run whose day the moved session takes.
+- A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
+  deload whose blocked swim day left the week under the shortest swim had no swim and no warning. No session
+  changes.
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
 - New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on
