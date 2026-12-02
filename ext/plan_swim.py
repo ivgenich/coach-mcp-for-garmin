@@ -1028,8 +1028,7 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
         _say_days_taken(w, ctx, nominal)
-    if w.kind == "normal" and got - lost < float(sw.target) - 100.0 * max(1, n_got):
-        _say_short_week(w, ctx, lost, slack, len(days), len(plan), got - lost - cal_credit)
+    _check_short_week(w, ctx, lost, slack, others, (len(days), len(plan)), got, cal_credit)
     if cal_credit > long_credit + EPS:
         ctx.warnings.append(pe.calendar_volume_warning(
             SPORT, cal_counted, cal_vol, float(sw.target), long_gone))
@@ -1085,6 +1084,21 @@ def _window_sizes(weight: Mapping[dt.date, float], others: float, session_min: f
             fixed[d] = min(session_min, left / len(free))
 
 
+def _check_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, others: float,
+                      counts: Tuple[int, int], got: float, cal_credit: float) -> None:
+    """fill_week's last check: a normal week that swims under its target beyond the rounding says why
+    (_say_short_week). 1.2.3: so does a deload that swims nothing (a blocked date's share left the deload's
+    smaller target under the shortest swim, or the weeks before it swam nothing: the week had no swim and no
+    warning named it). counts: the week's swim days that are not blocked and the swims laid on them; got: the
+    metres counted as placed, the blocked days' share and the calendar's (cal_credit) included."""
+    target = float(w.volumes[SPORT].target)
+    n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
+    if w.kind == "normal" and got - lost < target - 100.0 * max(1, n_got):
+        _say_short_week(w, ctx, lost, slack, counts[0], counts[1], got - lost - cal_credit)
+    elif w.kind == "deload" and n_got == 0 and not w.sessions and cal_credit <= EPS:
+        _say_short_week(w, ctx, lost, slack or max(0.0, others), counts[0], counts[1], 0.0)
+
+
 def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_days: int, n_swims: int,
                     swum: float) -> None:
     """volume_capped for a normal week that swims under its target with no other warning that says why (none of
@@ -1108,6 +1122,11 @@ def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_da
         why.append("no swim this week after today: the week's swim days are up to today")
     elif n_swims >= n_days and not slack > EPS:
         why.append(f"the week's {n_days} open swim day(s) each hold a swim already (one swim a day)")
+    if target <= EPS:   # a deload of weeks that swam nothing
+        ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
+            f"week {w.number}: no swim this week: a deload swims a share of the normal weeks before it, and they "
+            f"planned no swim")})
+        return
     if not why:
         why.append("its swims are at their sizes")
     ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
@@ -1370,19 +1389,9 @@ def enforce(w: pe.Week, ctx: pe.Context, built: bool = False) -> None:
 
 
 def acwr_held(weeks: Sequence[pe.Week], ctx: pe.Context) -> Tuple[List[Tuple[dt.date, float, pe.Week]], List[str]]:
-    model = ctx.load
-    if model is None or not model.enforced:
-        return [], []
-    limit = float(ctx.rules["acwr"]["max"])
-    held, bad = [], []
-    for d, r, owner in _cap_days(weeks, ctx):
-        if r <= limit + 1e-9:
-            continue
-        if week_cuts(weeks, ctx, d, owner, False):
-            bad.append(f"{d.isoformat()}: ratio {round(r, 2)}")
-        else:
-            held.append((d, r, owner))
-    return held, bad
+    """plan_engine.acwr_held with the swims' cap days and cuts."""
+    return pe.acwr_held(weeks, ctx, cap_days=lambda: _cap_days(weeks, ctx),
+                        cuts_left=lambda d, owner: week_cuts(weeks, ctx, d, owner, False))
 
 
 def acwr_answer(weeks: Sequence[pe.Week], ctx: pe.Context) -> Dict[str, Any]:
