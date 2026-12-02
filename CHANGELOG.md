@@ -274,7 +274,9 @@ Fixes from a code review of 1.2.0.
 - A blocked date on the day of the long run or a quality run no longer takes the week's other easy runs with
   it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
   warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy
-  run whose day the moved session takes. In a plan of several sports the warning compares with the week laid
+  run whose day the moved session takes (only a day whose session sat on a blocked date in the week without
+  them; a day the new layout gives to a session from an open day is "whose day the week's new layout gives to
+  another session"). In a plan of several sports the warning compares with the week laid
   out with no blocked dates (it named the blocked date itself); its sessions do not change.
 - `blocked_run_dropped` quotes a lost run's km before the load cap. Where the cap would cut that run in the
   plan without the blocked date, the warning now says so ("the 4.7 km strides run on 2027-12-07 (the load cap

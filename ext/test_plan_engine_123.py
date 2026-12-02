@@ -66,6 +66,38 @@ class BlockedQualityDayKeepsTheEasyRuns(unittest.TestCase):
         self.assertEqual(warnings_of(blocked, "blocked_run_dropped")[0]["dates"], ["2028-01-22"])
 
 
+class BlockedRunWhoseDayAMovedSessionTakes(unittest.TestCase):
+    """1.2.3 review (E1): "whose day a session moved off a blocked date takes" named a day whose session came
+    from an open day (the threshold run moved from Tuesday to Friday when the long run left the blocked
+    Thursday for Wednesday). A day is said so only when the week without blocked dates has its session's role
+    on a blocked date, and such a day is named first; a day another session took says so plainly."""
+
+    def test_the_day_the_moved_long_run_takes_is_named(self):
+        snap = pm.sample_snapshot(TODAY, [45.0] * 8, [], [], lt_pace_s=300.0)
+        blocked = build(dataclasses.replace(HALF_THU, blocked_dates=(D(2027, 12, 30),)), snap)   # week 5's Thursday
+        self.assertEqual(run_sessions(blocked, 5), [("tue", "easy", 6.6), ("wed", "long", 24.0),
+                                                    ("fri", "threshold", 10.7), ("sat", "easy", 6.6),
+                                                    ("sun", "easy", 6.6)])
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual([x["dates"] for x in said], [["2027-12-29"]])   # Wednesday, not Friday
+        self.assertIn("week 5: the 6.6 km run on 2027-12-29, whose day a session moved off a blocked date takes",
+                      said[0]["detail"])
+
+    def test_a_day_another_session_takes_says_so(self):
+        inputs = pe.PlanInputs(race_date=D(2028, 4, 30), race_distance="half", run_days=(1, 2, 4, 5, 6),
+                               rest_days=(0, 3), long_run_day=5, quality_per_week=2)
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [], [], lt_pace_s=300.0)
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2028, 1, 29),)), snap)   # week 9's Saturday
+        self.assertEqual(run_sessions(blocked, 9), [("tue", "threshold", 8.4), ("wed", "easy", 4.5),
+                                                    ("fri", "long", 24.0), ("sun", "mp", 11.0)])
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual(said[0]["detail"], (
+            "1 week(s) lose a run to a blocked date (week 9: the 5.1 km run on 2028-01-28, whose day a session "
+            "moved off a blocked date takes; week 9: the 5.1 km run on 2028-01-30, whose day the week's new "
+            "layout gives to another session): a blocked date drops the run of its day and no other day makes up "
+            "its km"))
+
+
 class BlockedRunInAPlanOfSeveralSports(unittest.TestCase):
     """1.2.3 review (E4): in a plan with rides the week without blocked dates kept the layout laid out around the
     blocked date, so blocked_run_dropped named the blocked date itself (an easy run there in that week) and not

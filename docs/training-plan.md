@@ -239,7 +239,11 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   stay as they are. The easy run whose day the moved session takes is still lost, and `blocked_run_dropped`
   names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
   blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
-  counts as that run kept). In a plan of several sports the week without blocked dates is filled on the week's
+  counts as that run kept). A day is said so only when the week without blocked dates has the session now on
+  it (its role or key) on a blocked date, and such a day is named first; a day the new layout gives to a
+  session from an open day says "whose day the week's new layout gives to another session" (it said the
+  moved session took it: a threshold run moved from an open Tuesday to Friday when the long run left the
+  blocked Thursday for Wednesday). In a plan of several sports the week without blocked dates is filled on the week's
   layout searched with no blocked dates (`plan_multi.MultiLayout.without_blocked`): it kept the layout laid out
   around the blocked date, so the warning named the blocked date itself and not the run the moved session
   took. Only the warning reads that week there; the sessions are laid out around the blocked date as before
