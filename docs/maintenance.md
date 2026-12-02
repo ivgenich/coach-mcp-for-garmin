@@ -3,7 +3,14 @@
 ## Garmin login expired (full mode)
 
 The Garmin login tokens last about 6 months. When they expire, tool calls answer `Error: Garmin login missing or
-expired. ...`, while `/readyz` can still say 200. Run `railway ssh`, then
+expired. ...`, while `/readyz` can still say 200.
+
+On the setup page: open `https://<your-host>/setup`, type the owner secret, and under **Garmin
+login** type your Garmin email and password. Because a login is already stored, the form asks for
+the owner secret once more. After **Garmin connected** the server restarts by itself and loads the
+new tokens. ([The setup page](garmin-login.md#the-setup-page).)
+
+In a terminal instead: run `railway ssh`, then
 `garmin-mcp-auth --token-path /data/tokens --force-reauth`, then
 `kill "$(cat /tmp/garmin-mcp.pid)"` (the server restarts with the new tokens within a few
 seconds, and first makes the files the login wrote as root its own), then `exit`.
@@ -12,6 +19,14 @@ With Docker: in the project folder, run
 `docker compose exec app garmin-mcp-auth --token-path /data/tokens --force-reauth`, then
 `docker compose restart app`. The server loads the new tokens in a few seconds. It does not
 notice them by itself, because old tokens were already there when it started.
+
+## Turn the setup page off
+
+Once Garmin works you can turn the browser setup page off: set `SETUP_PAGE=off` in the server's
+settings and deploy the change. Every `/setup` address then answers 404. The terminal login
+(`garmin-mcp-auth`) and `GARMIN_PERSONAL_API_KEY` keep working, and in `key` mode the server keeps
+using a key you entered on the page. Set `SETUP_PAGE=on` (or delete the setting) when you need the
+page again, for example to enter a new key.
 
 ## Renew the Garmin key (key mode)
 
@@ -24,6 +39,11 @@ owner makes a new Personal API key in Garmin Connect and sets it on the server.`
 Create a new key ([Key mode: create a key](garmin-login.md#key-mode-create-a-key)) and put it in
 place of the old one, without typing it on a command line:
 
+- On the setup page (when the key is not set as `GARMIN_PERSONAL_API_KEY`): open
+  `https://<your-host>/setup`, type the owner secret, paste the new key, choose its expiration
+  period and type the owner secret once more. The server checks the key with Garmin, stores it and
+  restarts. The page then shows the day you said the key expires, and the server log warns from 7
+  days before.
 - Railway, with deploy.sh: `./scripts/deploy.sh --set-garmin-key` in your clone. It asks for the
   key at a prompt that does not show it, and deploys.
 - Railway, with the CLI only: the `read -rs` line in [Settings](deploy-railway.md#settings), with
@@ -38,7 +58,9 @@ Garmin Connect.
 
 ## Rotate the owner secret
 
-Do it right away if the secret may have leaked. It also signs everyone out:
+Do it right away if the secret may have leaked. It also signs everyone out, ends every setup-page
+session, and makes a Personal API key you entered on the setup page unreadable (enter the key
+again on the page afterwards):
 `./scripts/deploy.sh --rotate-secret`. Every sign-in is revoked when the
 new deployment starts, so every client signs in again with the new secret: in claude.ai,
 **Reconnect** the Garmin connector (Customize → Connectors); in Claude Code, `/mcp`. The

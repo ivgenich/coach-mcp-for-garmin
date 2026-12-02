@@ -852,5 +852,98 @@ class OwnerSecretFingerprint(StoreCase):
             self.iterations.start()
 
 
+class SetupSessions(StoreCase):
+    """The setup page's sessions, attempts and salt (additive tables: schema version 1)."""
+
+    def test_a_session_lasts_30_minutes_and_only_its_hash_is_kept(self):
+        store = self.open()
+        session_id = fresh("sid")
+        self.assertEqual(store.create_setup_session(hash_secret(session_id), ip="203.0.113.7"), (1, []))
+        row = store.get_setup_session(hash_secret(session_id))
+        self.assertEqual((row["ip"], row["expires_at"] - row["created_at"]), ("203.0.113.7", 1800))
+        self.assertIsNone(store.get_setup_session(session_id))            # the raw id is no key
+        with open(self.path, "rb") as fh:
+            self.assertNotIn(session_id.encode(), fh.read())
+        self.clock.advance(1799)
+        self.assertIsNotNone(store.get_setup_session(hash_secret(session_id)))
+        self.clock.advance(1)
+        self.assertIsNone(store.get_setup_session(hash_secret(session_id)))
+        self.assertEqual(store.list_setup_sessions(), [])
+
+    def test_a_fourth_session_ends_the_oldest(self):
+        store = self.open()
+        hashes = [hash_secret(fresh("sid")) for _ in range(5)]
+        for n, id_hash in enumerate(hashes[:3], 1):
+            self.assertEqual(store.create_setup_session(id_hash, ip="a"), (n, []))
+            self.clock.advance(1)
+        self.assertEqual(store.create_setup_session(hashes[3], ip="a"), (3, [hashes[0]]))
+        self.assertEqual([row["id_hash"] for row in store.list_setup_sessions()], hashes[1:4])
+        # Expired rows make room first: nobody live is ended for them.
+        self.clock.advance(1799)
+        self.assertEqual(store.create_setup_session(hashes[4], ip="a"), (2, []))
+
+    def test_delete_one_and_all(self):
+        store = self.open()
+        first, second = hash_secret(fresh("sid")), hash_secret(fresh("sid"))
+        store.create_setup_session(first, ip="a")
+        store.create_setup_session(second, ip="b")
+        self.assertTrue(store.delete_setup_session(first))
+        self.assertFalse(store.delete_setup_session(first))
+        self.assertEqual(store.delete_setup_sessions(), 1)
+        self.assertEqual(store.list_setup_sessions(), [])
+
+    def test_a_changed_owner_secret_ends_the_sessions_and_makes_a_new_salt(self):
+        store = self.open()
+        store.owner_secret_changed(fresh("owner"))
+        salt = store.setup_kdf_salt()
+        store.create_setup_session(hash_secret(fresh("sid")), ip="a")
+        store.add_setup_attempt("garmin_login", "submit")
+        self.assertTrue(store.owner_secret_changed(fresh("owner")))
+        self.assertEqual(store.list_setup_sessions(), [])
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM meta WHERE key = 'setup_kdf_salt'")[0][0], 0)
+        self.assertNotEqual(store.setup_kdf_salt(), salt)
+        # The attempts stay: they protect the Garmin account, whoever holds the secret.
+        self.assertEqual(len(store.setup_attempt_times("garmin_login", 0)), 1)
+
+    def test_attempts_are_counted_by_kind_window_and_outcome_and_purged_after_a_day(self):
+        store = self.open()
+        start = self.clock()
+        store.add_setup_attempt("garmin_login", "submit")
+        self.clock.advance(100)
+        store.add_setup_attempt("garmin_login", "rate_limited")
+        store.add_setup_attempt("garmin_key", "submit")
+        self.assertEqual(store.setup_attempt_times("garmin_login", 0), [start, start + 100])
+        self.assertEqual(store.setup_attempt_times("garmin_login", start), [start + 100])
+        self.assertEqual(store.setup_attempt_times("garmin_login", 0, "rate_limited"), [start + 100])
+        self.assertEqual(store.setup_attempt_times("garmin_key", 0, "rate_limited"), [])
+        store.close()
+        again = self.open()                                  # the cap survives a restart
+        self.assertEqual(len(again.setup_attempt_times("garmin_login", 0)), 2)
+        self.clock.advance(86400 - 100)
+        again.purge()
+        self.assertEqual(again.setup_attempt_times("garmin_login", 0), [start + 100])
+
+    def test_purge_drops_expired_sessions(self):
+        store = self.open()
+        store.create_setup_session(hash_secret(fresh("sid")), ip="a")
+        self.clock.advance(1800)
+        store.purge()
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM setup_sessions")[0][0], 0)
+
+    def test_a_session_of_another_database_is_not_found(self):
+        id_hash = hash_secret(fresh("sid"))
+        self.open().create_setup_session(id_hash, ip="a")
+        self.assertIsNone(self.open(os.path.join(self.dir, "other.sqlite")).get_setup_session(id_hash))
+
+    def test_the_tables_are_additive_so_the_schema_version_stays_1(self):
+        self.open().create_setup_session(hash_secret(fresh("sid")), ip="a")
+        self.assertEqual(auth_store.SCHEMA_VERSION, 1)
+        self.assertEqual(self.sql("SELECT value FROM meta WHERE key = 'schema_version'")[0][0], "1")
+        # A server from before the setup page (its schema without the new tables) opens the file as it is.
+        old_schema = tuple(s for s in auth_store.SCHEMA if "setup_" not in s)
+        with mock.patch.object(auth_store, "SCHEMA", old_schema):
+            self.assertEqual(check_writable(self.path), [])
+
+
 if __name__ == "__main__":
     unittest.main()

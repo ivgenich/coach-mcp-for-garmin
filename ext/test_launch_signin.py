@@ -21,6 +21,7 @@ import types
 import unittest
 from unittest import mock
 
+import auth_config  # noqa: E402
 import auth_http  # noqa: E402
 import auth_store  # noqa: E402
 import mcp2_compat  # noqa: E402
@@ -190,6 +191,7 @@ class SignInMain(UpstreamCase):
 
     def forget_auth(self):
         auth, self.launch._AUTH = self.launch._AUTH, None
+        self.launch._SETUP = None
         store = getattr(getattr(auth, "provider", None), "store", None)
         if store is not None:  # the real owner_auth keeps its database open
             store.close()
@@ -201,6 +203,9 @@ class SignInMain(UpstreamCase):
 
         if owner_auth is not None:
             sys.modules["owner_auth"] = owner_auth
+            # A fake sign-in has no database for the setup page: these tests run without the page, as with
+            # SETUP_PAGE=off (the real one is built in test_main_with_the_real_owner_auth).
+            env = {"SETUP_PAGE": "off", **env}
         self.addCleanup(setattr, sys, "stdout", sys.stdout)  # upstream's main() wraps it
         for name in UPSTREAM_MODULES:  # and configures each module's client
             mod = getattr(garmin_mcp, name)
@@ -312,6 +317,12 @@ class SignInMain(UpstreamCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.db).st_mode), 0o600)
         app = server.streamable_http_app()
         self.assertLessEqual(set(SIGN_IN_PATHS), {getattr(route, "path", None) for route in app.routes})
+        # The browser setup page is served beside the sign-in, and a 429 on its paths carries HSTS too.
+        self.assertLessEqual(set(auth_config.SETUP_PATHS), {getattr(route, "path", None) for route in app.routes})
+        self.assertEqual(app.user_middleware[0].kwargs,
+                         {"hsts_paths": ("/consent",) + auth_config.SETUP_PATHS})
+        self.assertEqual(self.launch._SETUP.mode, "full")
+        self.assertIn("setup page: on at https://coach.example.com/setup", logs)
         # The adapter's hook: the rate limit outermost, then owner_auth's
         # registration filter, Origin check and iss parameter, all outside the
         # SDK's own authentication.
@@ -337,6 +348,75 @@ class SignInMain(UpstreamCase):
         self.assertRegex(limited[0], r"^rate limit: GET /authorize \(per-ip\) from 203\.0\.113\.9, retry in \d+s$")
         self.assertIn("sign-in: on, issuer https://coach.example.com, static bearer off", logs)
         self.assertNotIn(env["OWNER_SECRET"], err + "\n".join(logs))
+
+    def test_setup_page_off_serves_no_setup_route(self):
+        env = sign_in_env(self.db, SETUP_PAGE="off")
+        with mock.patch.object(auth_store, "SECRET_FP_ITERATIONS", 1000):
+            server, err, code, logs = self.serve(env)
+        self.assertIsNone(code, err)
+        self.assertIsNone(self.launch._SETUP)
+        app = server.streamable_http_app()
+        paths = {getattr(route, "path", None) for route in app.routes}
+        self.assertLessEqual(set(SIGN_IN_PATHS), paths)
+        self.assertEqual({path for path in paths if path and path.startswith("/setup")}, set())
+        for path in auth_config.SETUP_PATHS:           # every one answers 404 (through the rate limit)
+            for method in ("GET", "POST"):
+                self.assertEqual(asgi_request(app, method, path, "203.0.113.9")[0], 404, (method, path))
+        self.assertEqual(app.user_middleware[0].kwargs, {"hsts_paths": ("/consent",)})
+        self.assertIn("setup page: off (SETUP_PAGE=off)", logs)
+        # Anything but on or off stops the start.
+        server, err, code, _ = self.serve(sign_in_env(self.db, SETUP_PAGE="maybe"))
+        self.assertEqual((server, code), (None, 1))
+        self.assertIn("launch: config error: SETUP_PAGE must be on or off (unset means on)", err)
+
+    def test_key_mode_starts_without_a_key_then_loads_the_one_the_page_stored(self):
+        import garmin_mcp
+        import key_mode
+        import setup_keys
+
+        self.addCleanup(setattr, garmin_mcp, "init_api", garmin_mcp.init_api)
+        self.addCleanup(setup_keys._MASTERS.clear)
+        cache = os.path.join(temp_dir(self), "garmin-key", "token.json")
+        env = sign_in_env(self.db, GARMIN_AUTH="key", GARMIN_KEY_TOKEN_CACHE=cache)
+        with mock.patch.object(auth_store, "SECRET_FP_ITERATIONS", 1000), \
+                mock.patch.object(key_mode, "install") as install:
+            server, err, code, logs = self.serve(env)
+            self.assertIsNone(code, err)
+            install.assert_not_called()
+            # Upstream's login gives no client: /readyz says failed until the owner enters a key.
+            self.assertIsNone(garmin_mcp.init_api("ignored@example.invalid", "ignored"))
+            page = self.launch._SETUP
+            self.assertEqual((page.mode, page.key_from_env, page.key_cache), ("key", False, cache))
+            self.assertIs(page.probe_key, key_mode.probe_key)
+            self.assertTrue(any("no Personal API key yet" in line for line in logs))
+            # The page stores a key (sealed beside the sign-in database); the next start installs it.
+            key = "gk_" + fake_secret()
+            setup_keys.store_key(page.keys, page.key_folder, key, 90)
+            self.assertEqual(page.key_folder, os.path.join(os.path.dirname(self.db), "setup"))
+            self.forget_auth()
+            server, err, code, logs = self.serve(env)
+            self.assertIsNone(code, err)
+            install.assert_called_once_with(key, cache)
+            self.assertIn(key, tool_errors._SECRETS)
+            self.assertFalse(self.launch._SETUP.key_from_env)
+            self.assertNotIn(key, err + "\n".join(logs))
+            # A key in the variable wins, and the page's form is then read-only.
+            self.forget_auth()
+            env_key = "gk_" + fake_secret()
+            server, err, code, _ = self.serve(dict(env, GARMIN_PERSONAL_API_KEY=env_key))
+            self.assertIsNone(code, err)
+            self.assertEqual(install.call_args.args, (env_key, cache))
+            self.assertTrue(self.launch._SETUP.key_from_env)
+            # A changed owner secret: the stored key no longer opens, is deleted, and the server starts without.
+            self.forget_auth()
+            install.reset_mock()
+            setup_keys._MASTERS.clear()
+            server, err, code, logs = self.serve(dict(env, OWNER_SECRET=fake_secret()))
+            self.assertIsNone(code, err)
+            install.assert_not_called()
+            self.assertEqual(os.listdir(page.key_folder), [])
+            self.assertTrue(any("can no longer be opened" in line for line in logs))
+            self.assertNotIn(key, err + "\n".join(logs))
 
     def real_app(self):
         """main() with the real owner_auth: the app the SDK would serve."""

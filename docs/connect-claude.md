@@ -9,6 +9,12 @@ mobile apps, and in Claude Code signed in with the same Claude account. Steps ch
 
 In a browser; the mobile apps pick the connector up by themselves.
 
+The quickest way: your server's setup page has the URL ready. Open `https://<your-host>/setup`,
+type the owner secret and choose **the connector URL and the steps**. The page shows the connector
+URL with a **Copy** button and a link that opens claude.ai's **Add custom connector** dialog with
+the name and URL filled in; in that dialog choose **Sign in now**, add the connector and approve
+the sign-in, as the steps below describe. By hand:
+
 1. **Customize → Connectors → Add → Add custom connector**
 2. Name: `Garmin`. URL: the **connector URL** your deploy printed
    (`https://<your-host>/mcp`), exactly as printed, with no trailing slash.

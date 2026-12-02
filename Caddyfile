@@ -117,6 +117,11 @@ http://:{$PORT:8080} {
 	}
 	# Sign-in requests are small: bound what a stranger can send, and so
 	# what they can make the server store.
+	# The setup page's forms (the owner secret, the Garmin login, a key) are
+	# tiny too; the server's own cap is 8 KB.
+	request_body /setup* {
+		max_size 16KB
+	}
 	request_body /authorize {
 		max_size 16KB
 	}
@@ -136,6 +141,19 @@ http://:{$PORT:8080} {
 		# so the banners are removed here too.
 		header -Server
 		header -Via
+		# The setup page restarts the server after a Garmin login or a new key,
+		# and its "connected" page reloads meanwhile: say what is happening
+		# and try again in a few seconds, instead of an empty 502. Fixed text.
+		@setup_restarting {
+			method GET
+			path /setup /setup/*
+			expression `{err.status_code} == 502`
+		}
+		handle @setup_restarting {
+			header Cache-Control no-store
+			header Refresh 5
+			respond "The server is restarting. This page reloads in a few seconds." 502
+		}
 		respond "" {err.status_code}
 	}
 }

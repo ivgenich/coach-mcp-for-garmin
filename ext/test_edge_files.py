@@ -66,6 +66,8 @@ REAL_ROUTES = (
     "/mcp", "/mcp/", "/healthz", "/readyz", "/authorize", "/consent", "/register", "/token", "/revoke",
     "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
     "/.well-known/oauth-authorization-server",
+    "/setup", "/setup/signin", "/setup/signout", "/setup/signout-all", "/setup/garmin", "/setup/mfa",
+    "/setup/cancel", "/setup/key", "/setup/done", "/setup/connector",
 )
 
 
@@ -187,8 +189,17 @@ class Caddyfile(unittest.TestCase):
     def test_error_answers_carry_no_banner(self):
         # The site's `header -Server` does not reach error routes: without these
         # lines a 502 (server restarting) or Caddy's own 413 says "Server: Caddy".
-        self.assertEqual(caddy_block(self.code, "handle_errors"),
-                         ["header -Server", "header -Via", 'respond "" {err.status_code}'])
+        block = caddy_block(self.code, "handle_errors")
+        self.assertEqual(block[:2] + block[-1:], ["header -Server", "header -Via", 'respond "" {err.status_code}'])
+
+    def test_a_setup_page_reload_during_the_restart_gets_a_fixed_line(self):
+        # The setup page restarts the server after a login; its "connected" page reloads meanwhile. Only a
+        # GET of a setup path, only for a 502, a fixed text, never cached; every other error stays empty.
+        block = caddy_block(self.code, "handle_errors")
+        self.assertEqual(block[2:-1], [
+            "@setup_restarting {", "method GET", "path /setup /setup/*", "expression `{err.status_code} == 502`",
+            "}", "handle @setup_restarting {", "header Cache-Control no-store", "header Refresh 5",
+            'respond "The server is restarting. This page reloads in a few seconds." 502', "}"])
 
 
 @unittest.skipUnless(CADDY, "no caddy binary found")
@@ -237,6 +248,7 @@ class CaddyBinary(unittest.TestCase):
         caps = {tuple(route["match"][0]["path"]): route["handle"][0] for route in server["routes"]
                 if route["handle"][0].get("handler") == "request_body"}
         self.assertEqual(caps, {("/consent",): {"handler": "request_body", "max_size": 16000},
+                                ("/setup*",): {"handler": "request_body", "max_size": 16000},
                                 ("/authorize",): {"handler": "request_body", "max_size": 16000},
                                 ("/register",): {"handler": "request_body", "max_size": 64000}})
         # The access log: every request header deleted, the query string masked.
@@ -303,8 +315,10 @@ class EdgeCaddyfile(unittest.TestCase):
         self.assertEqual(caddy_block(self.lines, "handle_errors"),
                          ["header -Server", "header -Via", 'respond "" {err.status_code}'])
         self.assertIn("handle_errors {", site)
-        self.assertEqual(caddy_block(code_lines(read(CADDYFILE)), "handle_errors"),
-                         caddy_block(self.lines, "handle_errors"))
+        # ... plus its fixed line for a setup page reloaded while the server restarts, which this edge
+        # passes through as any other answer of the app container.
+        image = caddy_block(code_lines(read(CADDYFILE)), "handle_errors")
+        self.assertEqual(image[:2] + image[-1:], caddy_block(self.lines, "handle_errors"))
         # No software banners on proxied answers either, and no access log in this container.
         before_proxy = site[:site.index("reverse_proxy app:8080 {")]
         self.assertIn("header -Server", before_proxy)

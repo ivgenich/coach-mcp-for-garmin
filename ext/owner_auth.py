@@ -63,7 +63,7 @@ from collections import OrderedDict, deque
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, Deque, Dict, Iterator, List, Optional, Tuple
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import quote, urlsplit
 
 from mcp.server.auth.json_response import PydanticJSONResponse
 from mcp.server.auth.provider import (
@@ -80,12 +80,13 @@ from mcp.server.auth.provider import (
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.shared.auth import InvalidRedirectUriError, OAuthClientInformationFull, OAuthToken, ProtectedResourceMetadata
 from pydantic import AnyHttpUrl, AnyUrl, PrivateAttr, ValidationError
-from starlette.requests import ClientDisconnect, Request
+from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 
 import auth_config
 import auth_store
 import feature_config
+import secure_form
 from auth_config import AuthConfig
 from auth_store import AuthStore, hash_secret
 from plan_confirm import WRITE_SCOPE
@@ -105,7 +106,7 @@ LOOPBACK_URL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]"})   # as pydan
 REDIRECT_HELP = ("allowed: the claude.ai or claude.com callback, ALLOWED_REDIRECT_URIS, "
                  "or http://127.0.0.1|localhost|[::1] on any port")
 REDIRECT_NO_LONGER_ALLOWED = "redirect_uri is registered but no longer allowed; " + REDIRECT_HELP
-CONSENT_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"   # no form-action
+CONSENT_CSP = secure_form.CONSENT_CSP   # no form-action: the approval redirects to the app's callback
 SELFCHECK_PATHS = (
     "/authorize", "/token", "/register", "/revoke",
     "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource/mcp",
@@ -600,34 +601,11 @@ def _root_resource_metadata(auth: OwnerAuth) -> Callable:
 
 # --- the consent page -------------------------------------------------------------------
 
-_PAGE_HEADERS = {
-    "Cache-Control": "no-store",
-    "Pragma": "no-cache",
-    "X-Frame-Options": "DENY",
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": CONSENT_CSP,
-}
+# The page itself, its headers and the form reader are secure_form's, shared with the setup page.
+_PAGE_HEADERS = secure_form.PAGE_HEADERS
 _REDIRECT_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache", "Referrer-Policy": "no-referrer"}
-# HSTS on the page where the owner secret is typed, when PUBLIC_URL is https (Railway, a tunnel, the
-# Docker HTTPS edge): a browser that saw it never sends a plain-http request to this host again, so an
-# on-path attacker cannot keep it on http and serve a copy of the page. One year, no includeSubDomains
-# and no preload: the host may be a subdomain of a domain the owner uses for other things. A loopback
-# http PUBLIC_URL (a local run) gets none; browsers ignore it over http anyway.
-HSTS_VALUE = "max-age=31536000"
-
-_STYLE = (
-    "body{font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;max-width:34rem;margin:2rem auto;"
-    "padding:0 1rem;color:#1b1b1b;background:#fff}"
-    "h1{font-size:1.4rem;margin:0 0 1rem}"
-    ".warn{background:#fff4cc;border:1px solid #d9b84a;padding:.6rem .8rem;border-radius:.4rem}"
-    ".error{color:#a30000;font-weight:600}.small{color:#555;font-size:.9rem}"
-    "label{display:block;margin:.9rem 0 .25rem;font-weight:600}"
-    "input{width:100%;box-sizing:border-box;padding:.55rem;font-size:1rem}"
-    "button{padding:.6rem 1.3rem;margin:1.1rem .6rem 0 0;font-size:1rem;cursor:pointer}"
-    "@media (prefers-color-scheme:dark){body{color:#eee;background:#151515}"
-    ".warn{background:#3a3214;border-color:#7d6a28}.error{color:#ff8a8a}.small{color:#aaa}}"
-)
+HSTS_VALUE = secure_form.HSTS_VALUE   # HSTS on the page where the owner secret is typed (see secure_form)
+_STYLE = secure_form.STYLE
 
 
 _WRITE_STYLE = (
@@ -638,13 +616,7 @@ WRITE_FIELD = "plan_write"
 
 
 def _page(title: str, body: str, status: int, extra_style: str = "") -> HTMLResponse:
-    doc = (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f"<title>{html.escape(title)}</title><style>{_STYLE}{extra_style}</style></head>"
-        f"<body><main><h1>{html.escape(title)}</h1>{body}</main></body></html>"
-    )
-    return HTMLResponse(doc, status_code=status, headers=dict(_PAGE_HEADERS))
+    return secure_form.page(title, body, status, extra_style)
 
 
 def _expired_page() -> HTMLResponse:
@@ -763,37 +735,27 @@ def _consent_get(auth: OwnerAuth, store: AuthStore, request: Request) -> Respons
 
 async def _consent_post(auth: OwnerAuth, store: AuthStore, request: Request) -> Response:
     # 1. Size: custom routes get no SDK body limit (Caddy also caps /consent at 16 KB).
-    declared = request.headers.get("content-length")
-    if declared is not None and declared.strip().isdigit() and int(declared) > CONSENT_MAX_BODY:
-        return _message_page(413, "Request too large", "The form was too large.")
-    body = bytearray()
     try:
-        async for chunk in request.stream():
-            body.extend(chunk)
-            if len(body) > CONSENT_MAX_BODY:
-                return _message_page(413, "Request too large", "The form was too large.")
-    except ClientDisconnect:
-        # The browser went away mid-form: nobody reads this answer, and a
-        # traceback in the log would help no one.
+        body = await secure_form.read_body(request, CONSENT_MAX_BODY)
+    except secure_form.FormError as exc:
+        if exc.kind == secure_form.TOO_LARGE:
+            return _message_page(413, "Request too large", "The form was too large.")
         return _message_page(400, "Bad request", "The form did not arrive in full.")
     # 2. Only a plain HTML form post.
-    media_type = (request.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
-    if media_type != "application/x-www-form-urlencoded":
+    if not secure_form.form_media_ok(request):
         return _message_page(400, "Bad request", "Send the sign-in form from the page.")
     # 3. A browser marks a form posted from another site.
-    site = request.headers.get("sec-fetch-site")
-    if site is not None and site.strip().lower() not in ("same-origin", "none"):
+    if not secure_form.fetch_site_ok(request.headers.get("sec-fetch-site"), None, auth.config.public_url,
+                                     allow_none=True, origin_fallback=False):
         return _message_page(403, "Refused", "A sign-in form posted from another site is refused.")
     # 4. Parse.
     try:
-        fields = parse_qs(bytes(body).decode("utf-8", "surrogateescape"), keep_blank_values=True,
-                          max_num_fields=CONSENT_MAX_FIELDS)
-    except ValueError:
+        fields = secure_form.parse_fields(body, CONSENT_MAX_FIELDS)
+    except secure_form.FormError:
         return _message_page(400, "Bad request", "Send the sign-in form from the page.")
 
     def first(name: str) -> Optional[str]:
-        values = fields.get(name)
-        return values[0] if values else None
+        return secure_form.first(fields, name)
 
     pending_id, action, secret = first("req") or "", first("action"), first("secret") or ""
     pending_hash = hash_secret(pending_id)

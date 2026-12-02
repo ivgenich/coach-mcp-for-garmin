@@ -139,6 +139,7 @@ uses it, and sets it itself.
 | `ALLOWED_REDIRECT_URIS` | no | Extra exact https redirect URIs a client may register, comma-separated, at most 10. claude.ai's and Claude Code's (`http://localhost:<port>/...`) are always allowed. |
 | `ALLOWED_ORIGINS` | no | Extra browser origins allowed to call `/mcp`, comma-separated, at most 10, each `https://` (for example `https://app.example.com`; `http://` only for a loopback host when running locally). This server's own origin, `https://claude.ai` and `https://claude.com` are always allowed; requests without an `Origin` header are not checked. |
 | `ORIGIN_CHECK` | no, default `on` | `off` turns the `/mcp` Origin check off. |
+| `SETUP_PAGE` | no, default `on` | `off` turns the browser setup page (`https://<your-app>.up.railway.app/setup`) off. On it you log in to Garmin, or enter the Personal API key, after typing the owner secret ([The setup page](garmin-login.md#the-setup-page)). |
 
 The optional features are off until you set their switch; see
 [Optional: tracing and history search](#optional-tracing-and-history-search). A wrong value

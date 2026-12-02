@@ -89,19 +89,20 @@ esac
 # --- Garmin credentials never live in the environment ------------------------
 # With them set, upstream would attempt a password login on every start.
 [ -z "${GARMIN_EMAIL:-}${GARMIN_PASSWORD:-}${GARMIN_EMAIL_FILE:-}${GARMIN_PASSWORD_FILE:-}" ] ||
-	die "GARMIN_EMAIL/GARMIN_PASSWORD (or a *_FILE variant) is set. Delete it; in full mode, log in once with garmin-mcp-auth inside the container instead (docs/garmin-login.md)."
+	die "GARMIN_EMAIL/GARMIN_PASSWORD (or a *_FILE variant) is set. Delete it; in full mode, log in once on the server's setup page (https://<your host>/setup) or with garmin-mcp-auth inside the container instead (docs/garmin-login.md)."
 
 # --- Config checks: fail closed, before anything starts ----------------------
 # The tool policy (config/enabled-tools.txt, narrowed only by
 # GARMIN_ENABLED_TOOLS; no write tool, no unknown name, no
 # GARMIN_DISABLED_TOOLS; in key mode only the tools key mode has; the plan
 # write tools only from PLAN_WRITES=on, which needs PLAN_TOOLS and full mode),
-# GARMIN_AUTH (required: full or key) and, for key, GARMIN_PERSONAL_API_KEY,
-# REPORT_TZ (required, a valid IANA zone), EDGE_CLIENT_IP_HEADER (unset,
-# X-Real-IP or CF-Connecting-IP) and the sign-in: OWNER_SECRET (required),
-# PUBLIC_URL (or Railway's public domain), the optional MCP_BEARER_TOKEN and
-# ALLOWED_REDIRECT_URIS, and AUTH_DB, which the check creates and opens as the
-# server would. launch.py prints one line per problem, never a secret value.
+# GARMIN_AUTH (required: full or key) and, for key, GARMIN_PERSONAL_API_KEY
+# (with SETUP_PAGE=off it is required; else the owner may enter the key on the
+# setup page instead), REPORT_TZ (required, a valid IANA zone),
+# EDGE_CLIENT_IP_HEADER (unset, X-Real-IP or CF-Connecting-IP) and the sign-in:
+# OWNER_SECRET (required), PUBLIC_URL (or Railway's public domain), the optional
+# MCP_BEARER_TOKEN and ALLOWED_REDIRECT_URIS, SETUP_PAGE (on or off), and
+# AUTH_DB, which the check creates and opens as the server would. launch.py prints one line per problem, never a secret value.
 # This runs here, not only inside the supervisor loop below: there a bad
 # setting would make launch.py exit and be restarted forever while Caddy keeps
 # serving.
@@ -161,12 +162,15 @@ else
 	{ (run_as app mkdir -p -- "$GARMINTOKENS" </dev/null) && (run_as app chmod -- 700 "$GARMINTOKENS" </dev/null); } ||
 		die "the user app could not create $GARMINTOKENS with mode 700. Use a folder under /data (the default is /data/tokens) or give it to app (uid 10001)."
 	has_tokens ||
-		log "No Garmin tokens in $GARMINTOKENS yet. One-time login inside this container: garmin-mcp-auth --token-path $GARMINTOKENS (Railway: railway ssh first; Docker: docker compose exec app garmin-mcp-auth --token-path $GARMINTOKENS). garmin-mcp restarts by itself once the tokens are written."
+		log "No Garmin tokens in $GARMINTOKENS yet. Log in once on this server's setup page (https://<your host>/setup, unless SETUP_PAGE=off), or inside this container: garmin-mcp-auth --token-path $GARMINTOKENS (Railway: railway ssh first; Docker: docker compose exec app garmin-mcp-auth --token-path $GARMINTOKENS). garmin-mcp restarts by itself once the tokens are written."
 fi
 
 # --- garmin-mcp, supervised in the background --------------------------------
 # To reload tokens later (e.g. after garmin-mcp-auth --force-reauth), run
 # inside the container:  kill "$(cat /tmp/garmin-mcp.pid)"
+# The setup page does this by itself after a new login or key: the server sends
+# itself SIGTERM (ext/setup_page.py), and it knows it runs under this loop
+# because the pid file names its own pid.
 pidfile="${TMPDIR:-/tmp}/garmin-mcp.pid"
 
 # Restart backoff. after_exit STATUS SECONDS_RUN sets `delay`, the seconds to

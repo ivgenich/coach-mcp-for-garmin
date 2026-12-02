@@ -17,6 +17,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import auth_config  # noqa: E402
 import auth_http  # noqa: E402
 from auth_http import Rule, SignInRateLimit  # noqa: E402
 
@@ -161,7 +162,18 @@ class BucketKey(unittest.TestCase):
 class DefaultRules(Case):
     def test_the_numbers(self):
         rules = {(tuple(sorted(r.methods)), r.path): r for r in auth_http.DEFAULT_RULES}
+        setup = {key: rule for key, rule in rules.items() if key[1].startswith("/setup")}
+        rules = {key: rule for key, rule in rules.items() if key not in setup}
         self.assertEqual(set(rules), {(("POST",), "/consent"), (("GET", "POST"), "/authorize"), (("POST",), "/register")})
+        # The browser setup page: every path it serves has a rule, per IP, with no wider limit for anyone.
+        self.assertEqual({key: (rule.limit, rule.window_s) for key, rule in setup.items()}, {
+            (("POST",), "/setup/signin"): (10, 600.0), (("POST",), "/setup/garmin"): (5, 900.0),
+            (("POST",), "/setup/mfa"): (10, 600.0), (("POST",), "/setup/key"): (10, 600.0),
+            (("POST",), "/setup/cancel"): (30, 600.0), (("POST",), "/setup/signout"): (30, 600.0),
+            (("POST",), "/setup/signout-all"): (30, 600.0), (("GET", "HEAD"), "/setup"): (120, 600.0),
+            (("GET", "HEAD"), "/setup/done"): (120, 600.0), (("GET", "HEAD"), "/setup/connector"): (120, 600.0)})
+        self.assertEqual({path for _, path in setup}, set(auth_config.SETUP_PATHS))
+        self.assertTrue(all(rule.wide_limit is None and rule.per_ip for rule in setup.values()))
         consent, authorize, register = (rules[(("POST",), "/consent")], rules[(("GET", "POST"), "/authorize")],
                                         rules[(("POST",), "/register")])
         self.assertEqual((consent.limit, consent.window_s, consent.wide_limit), (20, 600.0, None))

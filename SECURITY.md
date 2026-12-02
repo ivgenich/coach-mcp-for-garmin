@@ -31,6 +31,9 @@ In scope, this repository's code and configuration:
 
 - The owner's sign-in (OAuth 2.1): the owner-secret page, client registration, codes, access and
   refresh tokens, revocation, and the optional static bearer token.
+- The setup page (`/setup`): its sign-in, sessions, CSRF checks and step-up, the Garmin login it
+  runs, and the Personal API key it keeps sealed on `/data/setup`.
+  [How the setup page behaves](#how-the-setup-page-behaves).
 - The tool policy. With the write switches off (the default), any way to make the server expose
   or run a tool that changes Garmin data. With `PLAN_WRITES=on`: any Garmin write outside the ops
   a token was issued for; any change to a workout that is not the server's own (one without its
@@ -69,7 +72,10 @@ Out of scope:
 - Prompt injection through text from Garmin that only changes what the model writes, while the
   filter and the tool policy hold (with plan writes on: no write outside a token's ops). [How it works](docs/how-it-works.md) explains the limits.
 - Attacks that start with the owner secret, the static token, the Garmin key, the tunnel token,
-  or access to the host account or to the server's `/data` volume already in hand.
+  or access to the host account or to the server's `/data` volume already in hand. The owner
+  secret approves sign-ins and, on the setup page, replaces the Garmin login or key. A report that
+  it reads back a Garmin password, a key or a token through the setup page is in scope: the page
+  never shows one.
 - Denial of service by traffic volume, and reports from automated scanners with no demonstrated
   impact.
 
@@ -129,6 +135,73 @@ Details a report may depend on:
   capability dropped but `DAC_OVERRIDE`, read-only, no-new-privileges) makes on each start, so a
   restrictive host umask never leaves it a file it cannot read. Its answers on port 80 (the
   redirect to https) carry no `Server` banner either.
+
+## How the setup page behaves
+
+The setup page (`https://<your-host>/setup`) is where the owner logs in to Garmin or enters a
+Personal API key in a browser. It is served only with the built-in sign-in (never on stdio), and
+`SETUP_PAGE=off` turns every `/setup` route off (404). Details a report may depend on:
+
+- **The gate is the owner secret.** There is no first-visit claim: a stranger who finds a fresh
+  server sees only the owner-secret form. Secrets are compared in constant time. A wrong secret is
+  logged (the address, never the value), with a summary line an hour; there is no lockout a
+  stranger could trip against the owner.
+- **The session.** After the secret, a random 256-bit id in the cookie `__Host-coach_setup`
+  (`Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`). The server stores only its SHA-256 hash. A
+  session ends 30 minutes after the sign-in and is never extended; at most 3 are live, and a new
+  sign-in ends the oldest. A changed `OWNER_SECRET` ends them all at the next start. No other route
+  reads the cookie: it never approves an OAuth sign-in and never opens `/mcp`. On a loopback
+  `http://` `PUBLIC_URL` (a local run) the cookie is named `coach_setup` and has no `Secure`.
+- **Step-up.** Replacing a Garmin login or a stored key that already exists needs the owner secret
+  typed again in the same form. A session alone can view the status and the connector URL, start a
+  first login, and sign out.
+- **CSRF.** Every form but the sign-in carries a token: HMAC-SHA256 over the session id's hash,
+  under a server key. Every POST must also carry `Sec-Fetch-Site: same-origin`; when the browser
+  sends no such header, its `Origin` must equal `PUBLIC_URL`'s origin. `same-site`, `none`,
+  `Origin: null` and neither header are refused. Nothing is decided from the `Host` or
+  `X-Forwarded-*` headers.
+- **Limits.** Per address: 10 sign-ins per 10 minutes, 5 Garmin logins per 15 minutes, 10 codes and
+  10 key checks per 10 minutes. These live in memory, so a restart resets them, and they are only as
+  good as the client address the edge reports (`EDGE_CLIENT_IP_HEADER`): behind an edge that lets a
+  caller write that header, the page is protected by the owner secret's strength alone. Per server,
+  kept in the sign-in database so a restart does not reset it: 3 Garmin password logins per 15
+  minutes and 6 per 24 hours, 3 codes per login, and after a Garmin rate limit no Garmin login from
+  the page for 1 hour (24 hours after a second one within a day). One Garmin login runs at a time.
+- **The Garmin login.** The email, password and code are used for one login and never stored,
+  logged or shown back; a log line names the error's type only. The half-finished login between the
+  password and the code (it holds Garmin's session cookies) stays in process memory for at most 10
+  minutes and is never written to disk, a cookie or a form. A failed login never replaces working
+  tokens: the token file is written only after Garmin accepted the login, atomically and 0600. The
+  page refuses a Garmin password equal to the owner secret before anything is sent to Garmin, since
+  a password manager can fill the owner secret into that field. Python cannot wipe a string from
+  memory; the values live for the length of one request.
+- **The stored key.** A Personal API key entered on the page is checked once with Garmin's official
+  API host, then stored with AES-256-GCM in `/data/setup/garmin-key.sealed` (0600, in a 0700
+  folder). The sealing key comes from `OWNER_SECRET` through PBKDF2-SHA256 at the cost of the
+  stored owner-secret fingerprint (600,000 rounds) with a salt of its own, so a copy of the volume
+  gives no cheaper way to guess a hand-picked secret than before. A changed `OWNER_SECRET` makes the
+  stored key unreadable; the server deletes it and the page asks again. `GARMIN_PERSONAL_API_KEY`,
+  when set, wins, and the page's key form is read-only.
+- **The pages.** No third-party asset. `Content-Security-Policy: default-src 'none'` with only the
+  page's own inline style, `form-action 'self'`, `frame-ancestors 'none'`; `X-Frame-Options: DENY`,
+  `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, `no-store`, and
+  HSTS when `PUBLIC_URL` is https. One page has a script: the connector page's Copy button, a fixed
+  inline block allowed by its hash. No setup value travels in a URL.
+- **The mode.** The page cannot change `GARMIN_AUTH`, the tool list or any other setting.
+
+What remains, by design:
+
+- **A look-alike page.** Someone who hosts a copy of the page on a similar name and gets the owner
+  to type both the owner secret and the Garmin password there has both. The page shows the host in
+  large type, and the docs say to open it from the platform's dashboard or a bookmark. Garmin's MFA
+  still stands between a phisher and a new Garmin login, unless the phisher relays the code at once.
+- **A stolen owner secret** could already approve sign-ins. On the setup page it can also replace
+  the Garmin login with another account, or use up the Garmin login cap. It cannot read the
+  password, the key, the tokens or health data through the page. The dashboard lists the live
+  setup sessions with their address, and every sign-in is logged. To recover, change
+  `OWNER_SECRET`.
+- **The platform's edge.** HTTPS ends at the platform's edge (Railway's, Cloudflare's, your own
+  Caddy), which forwards the form to the container: the same trust as for every other request.
 
 ## How plan writes behave
 
