@@ -80,7 +80,8 @@ PROTOCOL = os.path.join(HERE, "test-protocol.py")
 PREFIX = "launch: config error: "
 # What --check-config prints for the bad environment below.
 BAD_ENV_LINES = (
-    ("A2", "PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], and never on Railway)"),
+    ("A2", "PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], and never on Railway, "
+           "Render or Fly.io)"),
     ("A3", "PUBLIC_URL must be an origin only (scheme, host, optional port): no path, query, fragment or user info"),
     ("A5", "OWNER_SECRET must be 32 to 256 printable ASCII characters, with no space at the start or end"),
     ("A8", "MCP_BEARER_TOKEN (optional) must be 32 to 512 characters of A-Z a-z 0-9 . _ ~ -, "
