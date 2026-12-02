@@ -14,6 +14,7 @@ serves streamable-http). The variables:
     ALLOWED_REDIRECT_URIS  extra exact https:// redirect URIs, comma-separated
     ALLOWED_ORIGINS        extra browser origins allowed to call /mcp, comma-separated
     ORIGIN_CHECK           on (default) or off: the Origin check on /mcp
+    SETUP_PAGE             on (default) or off: the browser setup page at /setup
 
 config_from_environ() never prints or returns a secret in an error line.
 """
@@ -33,6 +34,14 @@ from urllib.parse import urlsplit
 CONSENT_PATH = "/consent"
 ROOT_PRM_PATH = "/.well-known/oauth-protected-resource"
 MCP_PATH = "/mcp"
+# The browser setup page (setup_page.py): every path it serves. No path holds an id (Caddy answers 410 to a
+# first segment of 32+ token characters), and no setup value ever travels in a query string.
+SETUP_PATH = "/setup"
+SETUP_POST_PATHS = ("/setup/signin", "/setup/signout", "/setup/signout-all", "/setup/garmin", "/setup/mfa",
+                    "/setup/cancel", "/setup/key")
+SETUP_GET_PATHS = (SETUP_PATH, "/setup/done", "/setup/connector")
+SETUP_PATHS = SETUP_GET_PATHS + SETUP_POST_PATHS
+SETUP_ENV = "SETUP_PAGE"
 CLAUDE_CALLBACKS = ("https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback")
 # Browser origins always allowed on /mcp besides PUBLIC_URL's (Claude's web apps).
 CLAUDE_ORIGINS = ("https://claude.ai", "https://claude.com")
@@ -113,6 +122,7 @@ ERR_A13 = ("ALLOWED_ORIGINS: entry {n} must be an origin only: https:// (http://
            "or [::1], and never on Railway), a host and an optional port, e.g. https://app.example.com")
 ERR_A14 = "ALLOWED_ORIGINS: at most 10 entries"
 ERR_A15 = "ORIGIN_CHECK must be on or off (unset means on)"
+ERR_A16 = "SETUP_PAGE must be on or off (unset means on)"
 
 # EDGE_CLIENT_IP_HEADER: the header Caddy reads the caller's address from (the Caddyfile's client_ip_headers),
 # which keys the sign-in rate limits. Unset means X-Real-IP (Railway's edge sets it); CF-Connecting-IP is for
@@ -146,6 +156,7 @@ class AuthConfig:
     db_path: str = DEFAULT_AUTH_DB
     extra_origins: Tuple[str, ...] = ()               # ALLOWED_ORIGINS, normalized by normal_origin()
     origin_check: bool = True                         # ORIGIN_CHECK; False turns the /mcp Origin check off
+    setup_page: bool = True                           # SETUP_PAGE; False: every /setup route answers 404
 
     @property
     def resource_url(self) -> str:
@@ -165,6 +176,12 @@ class AuthConfig:
     def host(self) -> str:
         """host[:port] of the public origin, shown on the consent page."""
         return urlsplit(self.public_url).netloc
+
+
+def setup_page_on(environ: Mapping[str, str]) -> bool:
+    """True unless SETUP_PAGE is off (spaces and case ignored). An invalid value counts as on here;
+    config_from_environ() refuses it (ERR_A16)."""
+    return (environ.get(SETUP_ENV) or "").strip().lower() != "off"
 
 
 def _set(environ: Mapping[str, str], name: str) -> str:
@@ -344,7 +361,7 @@ def static_bearer_ok(token: str) -> bool:
 def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig], List[str]]:
     """Pure: no file system, no network, never raises for a bad value. (config, []) or (None, errors).
 
-    Error order: A12, A1-A3, A4-A7, A8, A9, A10-A11, A13-A14, A15. No error line contains
+    Error order: A12, A1-A3, A4-A7, A8, A9, A10-A11, A13-A14, A15, A16. No error line contains
     the text of OWNER_SECRET or MCP_BEARER_TOKEN.
     """
     errors: List[str] = []
@@ -406,6 +423,9 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     if check not in ("", "on", "off"):
         errors.append(ERR_A15)
 
+    if _set(environ, SETUP_ENV).strip().lower() not in ("", "on", "off"):
+        errors.append(ERR_A16)
+
     if errors:
         return None, errors
     return AuthConfig(
@@ -416,4 +436,5 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
         db_path=db_path,
         extra_origins=tuple(origins),
         origin_check=check != "off",
+        setup_page=setup_page_on(environ),
     ), []

@@ -593,5 +593,30 @@ class EdgeHeader(unittest.TestCase):
         self.assertNotIn("template", ERR_A4.lower())
 
 
+class SetupPageSwitch(unittest.TestCase):
+    def test_on_by_default_off_only_when_said(self):
+        for value, expected in ((None, True), ("", True), ("on", True), (" ON ", True), ("off", False),
+                                (" Off ", False)):
+            with self.subTest(value=value):
+                config, errors = ac.config_from_environ(good_env(SETUP_PAGE=value))
+                self.assertEqual(errors, [])
+                self.assertIs(config.setup_page, expected)
+                self.assertIs(ac.setup_page_on(good_env(SETUP_PAGE=value)), expected)
+
+    def test_any_other_value_is_refused_last(self):
+        for value in ("yes", "0", "false", "on off"):
+            self.assertEqual(ac.config_from_environ(good_env(SETUP_PAGE=value))[1], [ac.ERR_A16])
+        self.assertEqual(ac.config_from_environ(good_env(SETUP_PAGE="no", ORIGIN_CHECK="no"))[1],
+                         [ac.ERR_A15, ac.ERR_A16])
+
+    def test_the_paths(self):
+        self.assertEqual(ac.SETUP_PATHS, ac.SETUP_GET_PATHS + ac.SETUP_POST_PATHS)
+        self.assertEqual(len(set(ac.SETUP_PATHS)), 10)
+        for path in ac.SETUP_PATHS:
+            self.assertTrue(path == "/setup" or path.startswith("/setup/"), path)
+            # No id in a path: Caddy answers 410 to a first segment of 32+ token characters.
+            self.assertTrue(all(len(part) < 32 for part in path.split("/")), path)
+
+
 if __name__ == "__main__":
     unittest.main()
