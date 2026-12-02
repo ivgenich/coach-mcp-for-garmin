@@ -66,6 +66,27 @@ class BlockedQualityDayKeepsTheEasyRuns(unittest.TestCase):
         self.assertEqual(warnings_of(blocked, "blocked_run_dropped")[0]["dates"], ["2028-01-22"])
 
 
+class BlockedRunInAPlanOfSeveralSports(unittest.TestCase):
+    """1.2.3 review (E4): in a plan with rides the week without blocked dates kept the layout laid out around the
+    blocked date, so blocked_run_dropped named the blocked date itself (an easy run there in that week) and not
+    the easy run the moved long run took. It now reads the week on a layout searched with no blocked dates."""
+
+    def test_the_run_named_is_the_one_the_moved_long_run_takes(self):
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [4.0] * 8, [], lt_pace_s=300.0)
+        inputs = dataclasses.replace(HALF_THU, plan_sports=("bike", "run"))
+        free = build(inputs, snap)
+        self.assertIn(("thu", "long", 14.0), run_sessions(free, 1))
+        blocked = build(dataclasses.replace(inputs, blocked_dates=(D(2027, 12, 2),)), snap)   # week 1's Thursday
+        self.assertIn(("sun", "long", 14.0), run_sessions(blocked, 1))
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual([x["dates"] for x in said], [["2027-12-05"]])
+        self.assertIn("week 1: the 4.6 km run on 2027-12-05, whose day", said[0]["detail"])
+        # the sessions are the same as before the fix: only the warning reads that week
+        self.assertEqual(run_sessions(blocked, 1), [("tue", "strides", 4.6), ("wed", "easy", 4.6),
+                                                    ("fri", "easy", 4.6), ("sun", "long", 14.0)])
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+
+
 class BlockedRunKmWithTheLoadCap(unittest.TestCase):
     """Finding b: blocked_run_dropped quotes the lost run's km as the week without blocked dates is filled,
     before the load cap. Where the cap cuts that run in the plan without the blocked date, the two plans

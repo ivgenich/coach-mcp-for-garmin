@@ -2191,6 +2191,9 @@ class MultiLayout:
         self.opens_after = opens_after
         self.sports = tuple(s for s in plan_tri.TRI_SPORTS if s in inputs.sports)
         self.layouts: Dict[dt.date, plan_tri.WeekLayout] = {}
+        # 1.2.3 review (E4): each week with blocked dates laid out as if nothing were blocked (_free_layout), for
+        # the run planner's dry week of blocked_run_dropped (without_blocked); never a placed session's layout
+        self.free_layouts: Dict[dt.date, Optional[plan_tri.WeekLayout]] = {}
         # each laid-out week's (brick, the hard sessions of the Sunday before) as its search had them
         # (counterfactual_slots)
         self.searched: Dict[dt.date, Tuple[bool, Tuple[plan_tri.FixedSession, ...]]] = {}
@@ -2276,6 +2279,8 @@ class MultiLayout:
             brick = self._brick_of(w, phase_index)
             self.searched[w.start] = (brick > 0, prev_hard)   # the counterfactual check re-runs the search
             self._hold_deload(w)
+            if any(d in self.inputs.blocked_dates for d in w.days()):
+                self.free_layouts[w.start] = self._free_layout(w, brick > 0, prev_hard)
             try:
                 layout, q = self._search(w, brick > 0, prev_hard)
             except pe.PlanError as e:
@@ -2829,6 +2834,42 @@ class MultiLayout:
             yield
         finally:
             self.cal = saved
+
+    def _free_layout(self, w: pe.Week, brick: bool, prev_hard: Tuple[plan_tri.FixedSession, ...]
+                     ) -> Optional[plan_tri.WeekLayout]:
+        """Week w's layout with no blocked dates, searched as the week is (the same state: the weeks before it,
+        their turns and holds) on a copy whose books the search may write (reduced, given_reduced, ...): this
+        layout plans nothing and says nothing. None when no layout fits."""
+        clone = copy.copy(self)
+        for name, value in vars(self).items():
+            if isinstance(value, (dict, list, set)) and name not in ("sport_weeks", "grid", "free_layouts"):
+                setattr(clone, name, copy.deepcopy(value))
+        clone.inputs = dataclasses.replace(self.inputs, blocked_dates=())
+        try:
+            return clone._search(w, brick, prev_hard)[0]
+        except pe.PlanError:
+            return None
+
+    @contextlib.contextmanager
+    def without_blocked(self, w: pe.Week) -> Iterator[None]:
+        """Week w's layout as if nothing were blocked (free_layouts), for the run planner's dry week of
+        blocked_run_dropped (plan_engine.fill_week): 1.2.3 review (E4), the dry week kept the layout laid out
+        around the blocked dates, so the warning named the blocked date itself (it held an easy run in that dry
+        week) and missed the easy run the moved session took. Outside it, the layout the week is planned on."""
+        saved, free = self.layouts.get(w.start), self.free_layouts.get(w.start)
+        reserved = {d: self.reserved.pop(d) for d in w.days() if d in self.reserved}
+        if free is not None:
+            self.layouts[w.start] = free
+            for wd, slot, _kind in free.sessions():
+                self.reserved.setdefault(w.start + dt.timedelta(days=wd), set()).add("run" if slot == "brick" else slot)
+        try:
+            yield
+        finally:
+            for d in w.days():
+                self.reserved.pop(d, None)
+            self.reserved.update(reserved)
+            if saved is not None:
+                self.layouts[w.start] = saved
 
     def easy_ok(self, sport: str, day: dt.date) -> bool:
         """A day still free for a session of `sport` (an easy one, or its own layout slot). On a run_keep day an

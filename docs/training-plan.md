@@ -239,7 +239,12 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   stay as they are. The easy run whose day the moved session takes is still lost, and `blocked_run_dropped`
   names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
   blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
-  counts as that run kept). No golden has a blocked date on a run's day.
+  counts as that run kept). In a plan of several sports the week without blocked dates is filled on the week's
+  layout searched with no blocked dates (`plan_multi.MultiLayout.without_blocked`): it kept the layout laid out
+  around the blocked date, so the warning named the blocked date itself and not the run the moved session
+  took. Only the warning reads that week there; the sessions are laid out around the blocked date as before
+  (the blocked easy day that keeps the week, above, is for plans of runs). No golden has a blocked date on a
+  run's day.
 - **The lost run's km and the load cap (rule 11, 1.2.3).** `blocked_run_dropped` quotes a lost run's km as
   the week without blocked dates is filled, before the load cap (item 12) acts on it. That week holds more km
   than the blocked one, so the cap may cut there what it leaves alone here: the plan without the blocked date

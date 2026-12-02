@@ -2485,7 +2485,9 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         # date holding no run took an easy run off another day.)
         blocked = {d for d in w.days() if d in ctx.inputs.blocked_dates}
         ours = [s for s in dry.sessions if s.date in blocked and all(s is not c for c in carried or ())]
-        lost = [(s.date, s.role, float(s.distance)) for s in ours if s.role in EASY_ROLES]
+        free = _free_dry(w, ctx, dry, dry_ctx, hard_before, index, carried, past_m)
+        lost = [(s.date, s.role, float(s.distance)) for s in free.sessions
+                if s.date in blocked and s.role in EASY_ROLES and all(s is not c for c in carried or ())]
         if ctx.layout is None and {s.role for s in ours} <= set(EASY_ROLES):
             kept = list(dry.sessions)
             _week_less_blocked(w, dry, ctx, dry_ctx, blocked, list(carried or ()), hard_before)
@@ -2732,10 +2734,26 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         w.b_cut += min(b_rest, max(0.0, float(w.target) - w.b_cut - _planned(w)))
     _q1_said(w, ctx, n_warn, {id(s) for s in fixed})
     if dry is not None:
-        w.blocked_lost = w.blocked_lost + _runs_displaced(w, dry, fixed, set(ctx.inputs.blocked_dates))
+        w.blocked_lost = w.blocked_lost + _runs_displaced(w, free, fixed, set(ctx.inputs.blocked_dates))
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
+
+
+def _free_dry(w: Week, ctx: Context, dry: Week, dry_ctx: Context, hard_before: Set[dt.date],
+              index: Dict[str, int], carried: Optional[Sequence[Session]], past_m: float) -> Week:
+    """blocked_run_dropped's week without blocked dates: `dry` in a plan of runs; in a plan of several sports
+    the same week filled on the week's layout searched with no blocked dates (plan_multi.MultiLayout.
+    without_blocked). 1.2.3 review (E4): `dry` keeps the layout laid out around the blocked dates, so the
+    warning named the blocked date itself and missed the run the moved session took. Only the warning reads
+    it; rule 11's ceiling stays `dry`'s."""
+    hook = getattr(ctx.layout, "without_blocked", None)
+    if hook is None:
+        return dry
+    free = dataclasses.replace(w, sessions=[])
+    with hook(w):
+        fill_week(free, dataclasses.replace(dry_ctx, warnings=[]), set(hard_before), dict(index), carried, past_m)
+    return free
 
 
 def _runs_displaced(w: Week, dry: Week, fixed: Sequence[Session],
