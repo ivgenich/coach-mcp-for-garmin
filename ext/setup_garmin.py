@@ -145,6 +145,19 @@ def closed_until(attempts: Attempts, now: float) -> Optional[float]:
     return until if until > now else None
 
 
+def rate_limited(attempts: Attempts, now: float, on_rate_limit: Optional[Callable[[], None]] = None,
+                 what: str = "Garmin rate limit") -> Outcome:
+    """Garmin answered a login or a key check with its rate limit: record it (closed_until starts the stop),
+    run `on_rate_limit` (the call guard's cooldown) and return the CLOSED outcome."""
+    attempts.add_setup_attempt(KIND_LOGIN, OUT_RATE_LIMITED)
+    until = closed_until(attempts, now) or now + STOP_FIRST
+    log.warning("setup: %s; page logins closed until %s", what, when_text(until))
+    if on_rate_limit is not None:
+        with contextlib.suppress(Exception):
+            on_rate_limit()
+    return Outcome(CLOSED, TEXT_CLOSED.format(when=when_text(until)), until=until)
+
+
 def cap_until(attempts: Attempts, kind: str, caps: Tuple[Tuple[float, int], ...], now: float) -> Optional[float]:
     """When the next attempt of `kind` is allowed, or None when one is allowed now."""
     latest: Optional[float] = None
@@ -433,13 +446,7 @@ class GarminLogin:
     # --- the end of a login -----------------------------------------------------------------------------
 
     def _rate_limited(self) -> Outcome:
-        self._attempts.add_setup_attempt(KIND_LOGIN, OUT_RATE_LIMITED)
-        until = closed_until(self._attempts, self._clock()) or self._clock() + STOP_FIRST
-        log.warning("setup: Garmin rate limit; page logins closed until %s", when_text(until))
-        if self._on_rate_limit is not None:
-            with contextlib.suppress(Exception):
-                self._on_rate_limit()
-        return Outcome(CLOSED, TEXT_CLOSED.format(when=when_text(until)), until=until)
+        return rate_limited(self._attempts, self._clock(), self._on_rate_limit)
 
     def _failed(self, exc: BaseException, credentials_text: str) -> Outcome:
         group = classify(exc)

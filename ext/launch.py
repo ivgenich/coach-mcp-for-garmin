@@ -1452,7 +1452,8 @@ def _build_setup_page(config, environ):
     if _KEY_MODE:
         page = setup_page.build(config, store, mode="key", key_from_env=_KEY_FROM_ENV,
                                 probe_key=key_mode.probe_key, key_ok=key_mode.key_ok,
-                                key_cache=key_mode.cache_path(environ), login_state=_garmin_login_state)
+                                key_cache=key_mode.cache_path(environ), on_rate_limit=_setup_rate_limited,
+                                login_state=_garmin_login_state)
     else:
         guard = _GUARD
         page = setup_page.build(

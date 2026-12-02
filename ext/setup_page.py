@@ -270,6 +270,7 @@ class SetupPage:
     wrong: WrongSecrets = field(default_factory=WrongSecrets)
     key_lock: threading.Lock = field(default_factory=threading.Lock)
     key_last: Optional[Tuple[float, setup_garmin.Outcome]] = None   # how the last key check ended, and when
+    on_rate_limit: Optional[Callable[[], None]] = None    # key mode: after Garmin's rate limit (the call guard's)
     _limiter: Optional[anyio.CapacityLimiter] = None
 
     @property
@@ -764,9 +765,16 @@ async def _post_cancel(page: SetupPage, request: Request) -> Response:
     return _redirect(auth_config.SETUP_PATH)
 
 
-def _key_error(exc: BaseException) -> str:
+def _key_failed(page: SetupPage, exc: BaseException) -> setup_garmin.Outcome:
+    """The outcome of a key check that raised. Garmin's rate limit stops the page's Garmin logins and key
+    checks as a login's does (setup_garmin.rate_limited); the rest is a fixed line."""
     names = [cls.__name__ for cls in type(exc).__mro__]
-    return TEXT_KEY_REFUSED if "KeyModeLoginError" in names else TEXT_KEY_NO_ANSWER
+    if "KeyModeRateLimited" in names:
+        return setup_garmin.rate_limited(page.store, page.clock(), page.on_rate_limit,
+                                         "Garmin rate limit at the key check")
+    log.warning("setup: the key check failed (%s)", type(exc).__name__)
+    return setup_garmin.Outcome(setup_garmin.FAILED,
+                                TEXT_KEY_REFUSED if "KeyModeLoginError" in names else TEXT_KEY_NO_ANSWER)
 
 
 def store_key(page: SetupPage, key: str, lifetime: int) -> setup_garmin.Outcome:
@@ -800,8 +808,7 @@ def _check_and_store_key(page: SetupPage, key: str, lifetime: int) -> setup_garm
             if page.probe_key is not None:
                 page.probe_key(key)
         except Exception as exc:  # noqa: BLE001 - a fixed page line; the class name only in the log
-            log.warning("setup: the key check failed (%s)", type(exc).__name__)
-            return setup_garmin.Outcome(setup_garmin.FAILED, _key_error(exc))
+            return _key_failed(page, exc)
         try:
             setup_keys.store_key(page.keys, page.key_folder, key, lifetime,
                                  datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date())
@@ -937,6 +944,7 @@ def build(config: AuthConfig, store: AuthStore, *, mode: str, token_path: str = 
         page.key_from_env = key_from_env
         page.probe_key = probe_key
         page.key_cache = key_cache
+        page.on_rate_limit = on_rate_limit
         if key_ok is not None:
             page.key_ok = key_ok
         _warn_key_expiry(page)

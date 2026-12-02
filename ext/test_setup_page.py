@@ -82,6 +82,10 @@ class KeyModeLoginError(Exception):
     pass
 
 
+class KeyModeRateLimited(Exception):
+    pass
+
+
 class FakeRestarter:
     def __init__(self):
         self.how = "manual"
@@ -741,9 +745,21 @@ class KeyMode(PageCase):
         self.assertEqual([self.store_key(cookie).status_code for _ in range(6)], [400] * 5 + [429])
         self.assertEqual(len(self.probed), 5)
         self.clock.advance(1000)
-        self.store.add_setup_attempt(setup_garmin.KIND_LOGIN, setup_garmin.OUT_RATE_LIMITED)
-        self.assertEqual(self.store_key(cookie).status_code, 429)
-        self.assertEqual(len(self.probed), 5)
+        events = []
+        self.page.on_rate_limit = lambda: events.append("rate_limit")
+        self.probe_error = KeyModeRateLimited("429")
+        closed = self.store_key(cookie)
+        self.assertEqual(closed.status_code, 429)
+        self.assertIn("Garmin is limiting logins for this account.", closed.text)
+        self.assertEqual(len(self.store.setup_attempt_times(setup_garmin.KIND_LOGIN, 0,
+                                                            setup_garmin.OUT_RATE_LIMITED)), 1)
+        self.assertEqual(events, ["rate_limit"])
+        self.assertIn("WARNING setup: Garmin rate limit at the key check; page logins closed until",
+                      self.logs.text())
+        self.assertEqual((len(self.probed), self.store_key(cookie).status_code), (6, 429))
+        self.assertEqual(len(self.probed), 6)                       # the stop holds: no second check
+        self.assertIn("The last key check from this page: Garmin is limiting logins",
+                      self.get("/setup", cookie).text)
 
     def test_a_key_check_that_outlives_the_request_shows_on_the_dashboard(self):
         gate, started = threading.Event(), threading.Event()
