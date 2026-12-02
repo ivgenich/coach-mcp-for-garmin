@@ -8,6 +8,37 @@
 # mutable defaults or unused loop variables) and ASYNC (blocking calls in async
 # code). B905 (zip() without strict=) is left out: most zips here pair lists
 # of one length by construction. Formatting is not enforced yet.
+# RUF100: a `# noqa` that silences nothing (the rule does not fire there, or is
+# not selected) fails, so a suppression cannot outlive its reason.
+#
+# Security rules (flake8-bandit, S), the few that guard what this server does;
+# all but four had no finding when they came in (1.2.3), so they cost nothing
+# and stop a regression:
+#   S102, S307          exec() and eval(): no text from Garmin, a tool argument
+#                       or a page ever becomes code.
+#   S301, S302, S506    pickle, marshal, yaml.load: stored tokens, plans and
+#                       sign-ins are JSON and SQL rows, never an object format
+#                       that runs code when read.
+#   S602, S604, S605, S609  a shell command line (shell=True, os.system, a
+#                       wildcard): every subprocess here takes a list.
+#   S113                an HTTP request without a timeout hangs a tool call.
+#   S323, S501-S504, S507  certificate checks turned off, or old TLS: every
+#                       call to Garmin and every probe of the server verifies.
+#   S306, S202          mktemp's race and an unfiltered tarfile.extractall.
+#   S103                chmod to a mode others can write or run: the token
+#                       files, .env and /data are owner-only.
+#   S324                MD5 or SHA-1: the sign-in's hashes (PKCE, stored token
+#                       digests) are SHA-256.
+#   S311                random for a value that must be unguessable: secrets,
+#                       codes and tokens come from `secrets`.
+# Left out on purpose: S101 (assert: the tests, and invariants), S105-S107
+# (names that look like passwords: token_path, "secret" in a message; gitleaks
+# scans for real ones), S603 and S607 (every subprocess call, whatever its
+# arguments), S608 (SQL built with an f-string: here the pieces are constants
+# such as table names, the values are always parameters; 92 hits, none a
+# finding), S110 and S112 (try/except/pass: BLE001 already asks for a reason),
+# S310 (urlopen: the URLs are built from an https origin checked before), S108
+# and S104 (paths and addresses inside the container).
 #
 # Size limits (C901: branches in one function, mccabe; PLR0915: statements in
 # one function) are a ratchet, not a style target: 25 and 80 are what every
@@ -30,7 +61,11 @@ target-version = "py310"
 line-length = 120
 
 [lint]
-select = ["E4", "E7", "E9", "F", "W", "PLE", "PGH", "YTT", "EXE", "BLE", "B", "ASYNC", "C901", "PLR0915"]
+select = [
+    "E4", "E7", "E9", "F", "W", "PLE", "PGH", "YTT", "EXE", "BLE", "B", "ASYNC", "C901", "PLR0915", "RUF100",
+    "S102", "S103", "S113", "S202", "S301", "S302", "S306", "S307", "S311", "S323", "S324",
+    "S501", "S502", "S503", "S504", "S506", "S507", "S602", "S604", "S605", "S609",
+]
 ignore = ["B905"]
 
 [lint.mccabe]
@@ -43,12 +78,20 @@ max-statements = 80
 # The tests put their folder on sys.path before they import the modules under
 # test, and some use short names such as `l` in comprehensions. Tests define
 # closures in loops that run at once (B023) and sleep or open files inside
-# async test helpers on purpose (ASYNC251 and kin).
-"ext/test_*.py" = ["E402", "E741", "B023", "ASYNC"]
-"scripts/tests/*.py" = ["E402", "E741", "B023", "ASYNC"]
-"evals/tests/*.py" = ["B023", "ASYNC"]
+# async test helpers on purpose (ASYNC251 and kin). Of the security rules they
+# skip three: they write executable fakes of docker and git (S103), draw test
+# data from a seeded random (S311) and hash with MD5 or SHA-1 where the thing
+# under test does (a Postgres lock key, a git object id; S324).
+"ext/test_*.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324"]
+"scripts/tests/*.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324"]
+"evals/tests/*.py" = ["B023", "ASYNC", "S311"]
+# The lab and the evals shuffle and sample data with a seeded random: nothing there is a secret.
+"lab/*.py" = ["S311"]
+"lab/agent/*.py" = ["S311"]
+"lab/cloud/*.py" = ["S311"]
+"evals/history/*.py" = ["S311"]
 # The lab notebooks import in later cells, after a cell set sys.path or installed the packages.
-"lab/cloud/*.ipynb" = ["E402"]
+"lab/cloud/*.ipynb" = ["E402", "S311"]
 # Over the size limits when they came in, measured 1 Dec 2026 with ruff 0.17.4
 # (the file's largest C901 / PLR0915 then; ruff-ratchet.json has today's).
 # Only the rule a file is over is lifted; ruff-ceiling.toml still caps it at
@@ -64,7 +107,7 @@ max-statements = 80
 "ext/launch.py" = ["C901"]                           # 30
 "ext/plan_review.py" = ["PLR0915"]                   # 85
 "ext/daily_status.py" = ["PLR0915"]                  # 82
-"ext/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "C901", "PLR0915"]  # 81 / 178 (check_plan)
+"ext/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]  # 81 / 178 (check_plan)
 "scripts/release-check.py" = ["C901", "PLR0915"]     # 63 / 224
 "scripts/live-check.py" = ["C901", "PLR0915"]        # 54 / 189
 "scripts/ci-checks.py" = ["C901"]                    # 28
