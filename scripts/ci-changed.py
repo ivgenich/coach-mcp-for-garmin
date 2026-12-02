@@ -11,15 +11,16 @@ and HEAD: commits, uncommitted edits and new files that git does not ignore.
 A quick check before a commit, not CI: the whole set runs with scripts/ci-local.sh and on GitHub.
 
 - a changed test module is itself, and every test that loads it (for its fixtures);
-- a changed Python module of ext/ or scripts/tests/ is every test that loads it itself, and the tests
-  named after it (test_<module>*.py). What a file loads is its imports and the names it gives
+- a changed Python module of ext/ or scripts/tests/ (also a deleted one) is every test that loads it
+  itself, the tests named after it (test_<module>*.py) and the tests that name its file (<module>.py:
+  the tests that read modules as text, such as test_plan_text_lint and test_launch). What a file loads is its imports and the names it gives
   importlib.import_module or __import__. Only direct loads count: ext/ is closely tied, and following
   them through other modules selects four tests in five for most changes, slower than the whole run
   in parallel. So a test that reaches the change only through another module is left to the full run;
 - any other changed file is every test that names it (its file name; the tests read the scripts, the
   compose files, the Dockerfile, the workflows and the docs by path), else, for a file in a folder
   of a folder (ext/fixtures/...), every test that names that folder;
-- a file no test names selects nothing and is listed as such.
+- a file no test loads or names selects nothing and is listed as such.
 
 Standard library only; Python 3.10 or newer. Exit status 0, also when nothing is selected; 2 when git
 cannot name the change.
@@ -81,22 +82,26 @@ def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list
     """(the test modules to run, a note per changed file). SOURCES: {path: text} of every .py file of the
     suites' folders (ext/ and scripts/tests/)."""
     tests = sorted(p for p in sources if os.path.basename(p).startswith("test") and os.path.dirname(p) in SUITES)
-    names = {os.path.basename(p)[:-3] for p in sources}
+    # A deleted module of a suite folder is still a module: the tests that load or name it now fail.
+    gone = {p for p in changed if p.endswith(".py") and os.path.dirname(p) in SUITES and p not in sources}
+    names = {os.path.basename(p)[:-3] for p in [*sources, *gone]}
     direct = {t: loads(sources[t], names) | {os.path.basename(t)[:-3]} for t in tests}
     chosen: set[str] = set()
     notes = []
     for path in changed:
-        if path in sources:
+        module = path in sources or path in gone
+        if module:
             name = os.path.basename(path)[:-3]
             hit = {t for t in tests if name in direct[t] or named(f"test_{name}", os.path.basename(t)[:-3])
-                   or os.path.basename(t).startswith(f"test_{name}_")}
+                   or os.path.basename(t).startswith(f"test_{name}_") or named(f"{name}.py", sources[t])}
         else:
             base, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
             hit = {t for t in tests if base in sources[t]}
             if not hit and os.path.dirname(os.path.dirname(path)):  # a folder inside a folder: fixtures, not ext
                 hit = {t for t in tests if named(folder, sources[t])}
         chosen |= hit
-        notes.append(f"{path}: {len(hit)} test module(s)" if hit else f"{path}: no test names it")
+        notes.append(f"{path}: {len(hit)} test module(s)" if hit else
+                     f"{path}: no test loads or names it" if module else f"{path}: no test names it")
     return sorted(chosen), notes
 
 
