@@ -307,19 +307,22 @@ class UpgradeLeg(unittest.TestCase):
     """Leg 7: the previous release's compose setup with its published image, then this checkout's files."""
 
     def setUp(self):
-        script = read(SCRIPT)
-        self.leg = script[script.index("# --- 7. upgrade"):]
+        self.script = read(SCRIPT)
+        self.leg = self.script[self.script.index("# --- 7. upgrade"):]
 
     def test_the_old_release_runs_its_own_files_and_its_published_image(self):
         self.assertIn('git archive "v$PREV" compose.yaml', self.leg)
         self.assertIn('-f "$WORK/prev/compose.yaml" -f "$WORK/prev/$OVERRIDE" "$@"; }', self.leg)
-        self.assertNotIn("build", self.leg[self.leg.index("du_old()"):self.leg.index("du_new()")])
+        self.assertNotIn("build", self.leg[self.leg.index("du_old()"):self.leg.index("uid_app()")])
         self.assertIn('[ "$got" = "$prev_image" ] || ok=no', self.leg)
 
     def test_this_checkout_takes_the_same_project_over(self):
-        self.assertIn('du_new() { docker compose -p "$CPU" --project-directory "$ROOT"', self.leg)
-        self.assertIn('-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }', self.leg)
-        self.assertEqual(self.leg.count('-p "$CPU"'), 3)  # old, new and the log: one project, one volume
+        self.assertIn('du_new() { docker compose -p "$CPU" --project-directory "$ROOT" --env-file '
+                      '"$WORK/compose-vars.env" \\\n\t-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }',
+                      self.script)
+        self.assertIn('du_old() { docker compose -p "$CPU" --project-directory "$WORK/prev"', self.leg)
+        self.assertEqual(self.script.count('-p "$CPU"'), 2)  # old and new: one project, one volume
+        self.assertIn("du_new down --volumes --rmi local --remove-orphans --timeout 5", self.script)  # cleanup()
         for name in ("old-up", "new-up", "signins", "files", "log-secrets", "down"):
             with self.subTest(check=name):
                 self.assertIn(f"check upgrade/{name} ", self.leg)

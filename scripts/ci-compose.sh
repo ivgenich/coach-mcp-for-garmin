@@ -90,6 +90,11 @@ dd() { docker compose -p "$CP" --project-directory "$ROOT" --env-file "$WORK/com
 # dh: leg 5's own project, with compose.history.yaml and its own compose variables.
 dh() { docker compose -p "$CPH" --project-directory "$ROOT" --env-file "$WORK/history-vars.env" \
 	-f compose.yaml -f "$OVERRIDE" -f compose.history.yaml -f "$HISTORY_OVERRIDE" -f compose.history-build.yaml "$@"; }
+# du_new: leg 7's project (an upgrade) with this checkout's files; the leg starts it with the previous
+# release's files first (du_old, defined there).
+CPU="$CP-upgrade"
+du_new() { docker compose -p "$CPU" --project-directory "$ROOT" --env-file "$WORK/compose-vars.env" \
+	-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }
 STARTED_H=no
 STARTED_U=no
 cleanup() {
@@ -100,8 +105,8 @@ cleanup() {
 	if [ "$STARTED_H" = yes ]; then
 		dh down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
 	fi
-	if [ "$STARTED_U" = yes ]; then # leg 7's project, whichever release's files it runs
-		docker compose -p "$CP-upgrade" down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
+	if [ "$STARTED_U" = yes ]; then # leg 7's project, whichever release's files started it
+		du_new down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
 	fi
 	rm -rf "$WORK"
 }
@@ -658,7 +663,6 @@ check history/down "$(yes_if test "$left$vols$nets$imgs" = 0000)" \
 # 1.2.2 published no image and built from its checkout: the leg then says SKIP and checks nothing, since
 # building old source would double this test's time. COMPOSE_TEST_UPGRADE: "require" (CI) fails when no
 # previous release can be read; "off" skips the leg; not set, it skips with a line saying why.
-CPU="$CP-upgrade"
 PREV=""
 prev_image=""
 upgrade_skip=""
@@ -694,8 +698,6 @@ if [ -n "$upgrade_skip" ]; then
 else
 	du_old() { docker compose -p "$CPU" --project-directory "$WORK/prev" --env-file "$WORK/compose-vars.env" \
 		-f "$WORK/prev/compose.yaml" -f "$WORK/prev/$OVERRIDE" "$@"; }
-	du_new() { docker compose -p "$CPU" --project-directory "$ROOT" --env-file "$WORK/compose-vars.env" \
-		-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }
 	uid_app() { docker ps -q --filter "label=com.docker.compose.project=$CPU" --filter "label=com.docker.compose.service=app" | head -n 1; }
 	uinspect() { docker inspect -f "$1" "$(uid_app)" 2>/dev/null || echo "inspect failed"; }
 	uwait_up() {
@@ -743,10 +745,10 @@ print(sqlite3.connect("file:/data/auth.sqlite?mode=ro", uri=True).execute("selec
 	ok=no
 	[ "$before" != none ] && [ "$after" = "$before" ] && ok=yes
 	check upgrade/signins "$ok" "/data/auth.sqlite holds $after OAuth clients after the upgrade (want $before, as before it)"
-	got=$(docker exec "$(uid_app)" sh -c 'cat /data/ci-upgrade-app /data/ci-upgrade-root; stat -c %U /data/ci-upgrade-app /data/ci-upgrade-root' 2>&1 | tr '\n' ' ' | sed 's/ *$//')
+	got=$(docker exec "$(uid_app)" sh -c 'cat /data/ci-upgrade-app /data/ci-upgrade-root; stat -c %U /data/ci-upgrade-app /data/ci-upgrade-root' 2>&1 | tr '\n' ' ' | sed 's/ *$//' || true)
 	check upgrade/files "$(yes_if test "$got" = "kept kept app app")" "the two files written before the upgrade, and their owners: $got (want kept kept app app: the start gave app root's file)"
 	signin upgrade config/enabled-tools.txt
-	docker compose -p "$CPU" logs --no-color >"$WORK/upgrade.log" 2>&1 || true
+	du_new logs --no-color >"$WORK/upgrade.log" 2>&1 || true
 	check upgrade/log-secrets "$(yes_if test "$(log_hits "$WORK/upgrade.log")" = 0)" \
 		"no secret value in $(wc -l <"$WORK/upgrade.log" | tr -d ' ') log lines after the upgrade"
 	du_new down --volumes --rmi local --remove-orphans --timeout 10 >/dev/null 2>&1 || true
