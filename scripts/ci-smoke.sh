@@ -163,8 +163,12 @@ start_fails garmin-password "GARMIN_EMAIL/GARMIN_PASSWORD (or a *_FILE variant) 
 	"${SECRETS[@]}" "${ok_env[@]}" -e GARMIN_PASSWORD=not-a-real-password
 start_fails no-garmin-auth "launch: config error: GARMIN_AUTH is not set" \
 	"${SECRETS[@]}" -e "PUBLIC_URL=$BASE" -e REPORT_TZ=UTC
+# With the setup page on (the default) a key-mode server starts without a key: the owner enters it at /setup.
+# With the page off, the variable is the only way, so a start without it must still fail.
 start_fails key-without-key "launch: config error: GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY" \
-	"${SECRETS[@]}" -e "PUBLIC_URL=$BASE" -e REPORT_TZ=UTC -e GARMIN_AUTH=key
+	"${SECRETS[@]}" -e "PUBLIC_URL=$BASE" -e REPORT_TZ=UTC -e GARMIN_AUTH=key -e SETUP_PAGE=off
+start_fails setup-page-invalid "launch: config error: SETUP_PAGE must be on or off" \
+	"${SECRETS[@]}" "${ok_env[@]}" -e SETUP_PAGE=maybe
 # Empty, Caddy would fall back to X-Forwarded-For, which the caller writes.
 start_fails edge-header-empty "launch: config error: EDGE_CLIENT_IP_HEADER is set but empty" \
 	"${SECRETS[@]}" "${ok_env[@]}" -e 'EDGE_CLIENT_IP_HEADER='

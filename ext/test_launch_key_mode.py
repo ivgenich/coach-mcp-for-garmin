@@ -137,10 +137,15 @@ class KeyModeCheckConfig(unittest.TestCase):
         self.assertTrue(errors[2].startswith("REPORT_TZ is not set"), errors)
         self.assertEqual(errors[3:], [E1, A2, A3])
         # The same order in key mode.
-        env = dict(env, GARMIN_AUTH="key", EDGE_CLIENT_IP_HEADER="X-Forwarded-For")
+        # The same order in key mode (with the setup page off: with it on, a server on the network may start
+        # without a key, which the owner then enters on the page).
+        env = dict(env, GARMIN_AUTH="key", EDGE_CLIENT_IP_HEADER="X-Forwarded-For", SETUP_PAGE="off")
         errors = self.launch.check_config(env)[1]
         self.assertEqual(errors[:2], ["a tool problem", KEY_MISSING])
         self.assertEqual(errors[3:], [E2, A2, A3])
+        errors = self.launch.check_config(dict(env, SETUP_PAGE="on"))[1]
+        self.assertNotIn(KEY_MISSING, errors)
+        self.assertEqual(errors[2:], [E2, A2, A3])
 
     def test_edge_header_in_both_modes(self):
         sentinel = "TEST-ONLY-" + secrets.token_hex(6)

@@ -1488,5 +1488,92 @@ class Parity(unittest.TestCase):
                 self.assertFalse(str(keyed[name]).startswith("Error"), keyed[name])
 
 
+class KeyFromTheSetupPage(TempDir, unittest.TestCase):
+    """Key mode without GARMIN_PERSONAL_API_KEY: allowed only where the browser setup page can take the key."""
+
+    def env(self, **changes):
+        env = {"GARMIN_AUTH": "key", "GARMIN_KEY_TOKEN_CACHE": self.cache, "GARMIN_MCP_TRANSPORT": "streamable-http"}
+        env.update(changes)
+        return {k: v for k, v in env.items() if v is not None}
+
+    def test_a_network_server_with_the_page_on_starts_without_a_key(self):
+        for changes in ({}, {"SETUP_PAGE": "on"}, {"SETUP_PAGE": ""}, {"GARMIN_PERSONAL_API_KEY": "  "}):
+            with self.subTest(changes=changes):
+                self.assertEqual(km.check(self.env(**changes)), [])
+                self.assertTrue(km.key_from_page(self.env(**changes)))
+
+    def test_stdio_or_the_page_off_still_needs_the_variable(self):
+        for changes in ({"GARMIN_MCP_TRANSPORT": "stdio"}, {"GARMIN_MCP_TRANSPORT": None}, {"SETUP_PAGE": "off"},
+                        {"SETUP_PAGE": " OFF "}):
+            with self.subTest(changes=changes):
+                self.assertEqual(km.check(self.env(**changes)), [km.ERR_KEY_MISSING])
+                self.assertFalse(km.key_from_page(self.env(**changes)))
+
+    def test_a_key_the_page_stored_keeps_the_server_starting_with_the_page_off(self):
+        db = os.path.join(self.tmp, "data", "auth.sqlite")
+        env = self.env(SETUP_PAGE="off", AUTH_DB=db)
+        self.assertEqual(km.check(env), [km.ERR_KEY_MISSING])
+        os.makedirs(os.path.join(self.tmp, "data", "setup"))
+        with open(os.path.join(self.tmp, "data", "setup", "garmin-key.sealed"), "w", encoding="ascii") as fh:
+            fh.write("v1:sealed")
+        self.assertEqual(km.check(env), [])
+        self.assertEqual(km.check(dict(env, GARMIN_MCP_TRANSPORT="stdio")), [km.ERR_KEY_MISSING])
+
+    def test_a_bad_key_in_the_variable_is_still_refused(self):
+        self.assertEqual(km.check(self.env(GARMIN_PERSONAL_API_KEY="short")), [km.ERR_KEY_SHORT])
+        self.assertEqual(km.check(self.env(GARMIN_PERSONAL_API_BASE_URL="https://example.invalid")),
+                         [km.ERR_BASE_URL])
+
+    def test_without_a_key_upstreams_login_gives_no_client(self):
+        module = types.ModuleType("garmin_mcp")
+        module.main = _hooked_main
+        module.init_api = lambda email, password: "upstream's login"
+        with mock.patch.dict(sys.modules, {"garmin_mcp": module}), captured("garmin_ext.key_mode") as lines:
+            km.install_without_key("https://coach.example.com/setup")
+        self.assertIsNone(module.init_api("ignored@example.invalid", "ignored"))
+        self.assertIsNone(module.init_api())
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith("WARNING garmin_ext.key_mode garmin key mode: no Personal API key yet"))
+        self.assertIn("https://coach.example.com/setup", lines[0])
+        moved = types.ModuleType("garmin_mcp")
+        moved.main = lambda: None
+        with mock.patch.dict(sys.modules, {"garmin_mcp": moved}), self.assertRaises(RuntimeError):
+            km.install_without_key()
+
+    def test_probe_asks_garmin_once_with_a_cache_of_its_own(self):
+        key, clock = fake_key(), Clock()
+        made = []
+
+        def authenticator(cache_file):
+            made.append(FakeAuth(cache_file, clock))
+            return made[-1]
+
+        # A cached token of the key in use must not answer for the new key.
+        FakeAuth(self.cache, clock).obtain_token(fake_key())
+        self.assertIsNone(km.probe_key(key, authenticator=authenticator, clock=clock))
+        (auth,) = made
+        self.assertEqual(auth.posts, 1)
+        self.assertNotEqual(auth.cache, self.cache)
+        self.assertEqual(os.path.basename(os.path.dirname(auth.cache)), "garmin-key")
+        self.assertFalse(os.path.exists(os.path.dirname(auth.cache)))       # the temporary folder is gone
+
+    def test_probe_raises_what_garmin_said_without_the_key(self):
+        key, clock = fake_key(), Clock()
+        body = "BODY-" + secrets.token_hex(8)
+        for answer, error in ((HttpError(status_code=401, method="POST", url="u", response_text=body),
+                               km.KeyModeLoginError),
+                              (HttpError(status_code=429, method="POST", url="u", response_text=body),
+                               km.KeyModeRateLimited),
+                              (HttpError(status_code=503, method="POST", url="u", response_text=body),
+                               km.KeyModeGarminError)):
+            with self.subTest(error=error.__name__), self.assertRaises(error) as caught:
+                km.probe_key(key, authenticator=lambda cache: FakeAuth(cache, clock, [answer]), clock=clock)
+            self.assertNotIn(key, str(caught.exception))
+            self.assertNotIn(body, str(caught.exception))
+        with self.assertRaises(ValueError) as caught:
+            km.probe_key("short", authenticator=lambda cache: self.fail("no request for a value that is no key"))
+        self.assertNotIn("short", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
