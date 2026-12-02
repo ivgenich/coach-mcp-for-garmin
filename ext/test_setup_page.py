@@ -595,13 +595,15 @@ class GarminLoginFromThePage(PageCase):
         self.addCleanup(self.world.gate.set)
         self.page.step_timeout = 0.05
         cookie = self.sign_in()
+        # 303 to the dashboard, never an answer to the POST: a reload must not send the form again.
         response = self.garmin(cookie)
-        self.assertEqual(response.status_code, 202)
-        self.assertIn("The login is still running. Reload this page in a minute.", response.text)
+        self.assertEqual((response.status_code, response.headers["location"]), (303, "/setup"))
         self.assertTrue(self.page.login.running())
-        self.assertIn("A Garmin login is already running.", self.get("/setup", cookie).text)
+        dashboard = self.get("/setup", cookie).text
+        self.assertIn("A Garmin login is already running.", dashboard)
+        self.assertNotIn('name="garmin_password"', dashboard)
         busy = self.garmin(cookie)
-        self.assertEqual(busy.status_code, 409)
+        self.assertEqual((busy.status_code, busy.headers["location"]), (303, "/setup"))
         self.assertEqual(self.garmin_calls(), ["login"])            # no second Garmin call
         self.world.gate.set()
         for _ in range(200):
@@ -612,6 +614,17 @@ class GarminLoginFromThePage(PageCase):
         # The thread finished the login by itself: tokens written, restart asked for once.
         self.assertTrue(os.path.exists(os.path.join(self.tokens, garmin_guard.TOKEN_FILE_NAME)))
         self.assertEqual(self.restarter.calls, ["login"])
+
+    def test_a_login_waiting_for_another_sessions_code_is_answered_without_a_reload_hint(self):
+        self.world.mfa = True
+        first = self.sign_in()
+        self.garmin(first)
+        other = self.sign_in()
+        response = self.garmin(other)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn(setup_garmin.TEXT_BUSY_OTHER, response.text.replace("&#x27;", "'"))
+        self.assertNotIn("reload", response.text.lower())
+        self.assertEqual(self.garmin_calls(), ["login"])
 
     def test_done_and_connector_need_a_session(self):
         for path in ("/setup/done", "/setup/connector"):
@@ -708,6 +721,40 @@ class KeyMode(PageCase):
         self.store.add_setup_attempt(setup_garmin.KIND_LOGIN, setup_garmin.OUT_RATE_LIMITED)
         self.assertEqual(self.store_key(cookie).status_code, 429)
         self.assertEqual(len(self.probed), 5)
+
+    def test_a_key_check_that_outlives_the_request_shows_on_the_dashboard(self):
+        gate, started = threading.Event(), threading.Event()
+        self.addCleanup(gate.set)
+        self.probe_error = ConnectionError("down")
+        probe = self.page.probe_key
+
+        def slow(key):
+            started.set()
+            gate.wait(10)
+            probe(key)
+
+        self.page.probe_key = slow
+        self.page.step_timeout = 0.05
+        cookie = self.sign_in()
+        response = self.store_key(cookie)
+        self.assertEqual((response.status_code, response.headers["location"]), (303, "/setup"))
+        self.assertTrue(started.wait(5))
+        dashboard = self.get("/setup", cookie).text
+        self.assertIn(setup_page.TEXT_KEY_BUSY, dashboard)
+        self.assertNotIn('name="garmin_key"', dashboard)
+        busy = self.store_key(cookie)
+        self.assertEqual((busy.status_code, busy.headers["location"]), (303, "/setup"))
+        gate.set()
+        for _ in range(200):
+            if not self.page.key_lock.locked():
+                break
+            threading.Event().wait(0.01)
+        self.assertFalse(self.page.key_lock.locked())
+        self.assertEqual(self.probed, [self.key])                   # one check, no second
+        dashboard = self.get("/setup", cookie).text
+        self.assertIn("The last key check from this page: Garmin did not answer", dashboard)
+        self.assertIn('name="garmin_key"', dashboard)
+        self.assert_nothing_leaked(cookie)
 
     def test_the_garmin_login_routes_are_not_for_key_mode(self):
         cookie = self.sign_in()

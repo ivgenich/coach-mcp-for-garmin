@@ -79,8 +79,9 @@ DONE, NEEDS_MFA, REFUSED, BUSY, CLOSED, CAPPED, FAILED, NO_LOGIN = (
 TEXT_OWNER_SECRET = "This looks like the owner secret, not your Garmin password. Nothing was sent to Garmin."
 TEXT_BAD_INPUT = "Type your Garmin email address and your Garmin password. Nothing was sent to Garmin."
 TEXT_BUSY = "A Garmin login is already running. Reload this page in a minute."
-TEXT_BUSY_OTHER = ("Another setup session started a Garmin login and has not typed its code yet. Wait ten minutes, "
-                   "or press Sign out everywhere and sign in again.")
+TEXT_BUSY_OTHER = ("Another setup session started a Garmin login and has not typed its code yet. Nothing was sent "
+                   "to Garmin. That login ends ten minutes after its password; then log in with the form below. "
+                   "To end it now, press Sign out everywhere and sign in again.")
 TEXT_CLOSED = ("Garmin is limiting logins for this account. This page is closed for Garmin logins until {when}. "
                "More tries now make the limit longer.")
 TEXT_CAPPED = ("Too many Garmin login tries from this page. To protect your Garmin account, the next one is "
