@@ -6,7 +6,7 @@ Railway volumes attach to one service, so the worker cannot read the app's /data
   from the environment and registers it for redaction) and gets its own 24-hour access token. Its token cache is
   GARMIN_KEY_TOKEN_CACHE when that folder is writable, else <tmp>/garmin-key/token.json (the worker has no volume).
 - Full mode (GARMIN_AUTH=full): the app publishes its Garmin token file (GARMINTOKENS/garmin_tokens.json) to
-  Postgres, sealed with AES-256-GCM under HISTORY_TOKEN_KEY (32 random bytes, base64, set on both services):
+  Postgres, sealed with AES-256-GCM under HISTORY_TOKEN_KEY (32 random bytes, base64 or hex, set on both services):
   TokenPublisher, started by the app. The worker opens it (StoredTokenGarmin) and never refreshes it: refresh stays
   with the app, under its refresh lock, so the login has one owner. A missing, unreadable or nearly expired stored
   token raises TokenStale (a jobqueue.Defer): the job waits 15 minutes without using an attempt, and the queue
@@ -57,7 +57,7 @@ TOKEN_STALE = "token_stale"
 PUBLISH_EVERY_S = 300.0
 TOKEN_MAX = 64 * 1024
 
-ERR_TOKEN_KEY = ("HISTORY_TOKEN_KEY must be 32 random bytes in base64 (make one with: "
+ERR_TOKEN_KEY = ("HISTORY_TOKEN_KEY must be 32 random bytes in base64 or in hex (make one with: "
                  "python3 -c \"import os,base64;print(base64.b64encode(os.urandom(32)).decode())\"); "
                  "the value set is not that (it is not shown)")
 
@@ -128,6 +128,11 @@ def parse_token_key(text) -> bytes:
     if not isinstance(text, str) or not text.strip():
         raise ValueError(ERR_TOKEN_KEY)
     raw = text.strip()
+    if feature_config.TOKEN_KEY_HEX_RE.fullmatch(raw):   # 64 hex digits (Railway's template makes these)
+        key = bytes.fromhex(raw)
+        if feature_config.weak_key(key):
+            raise ValueError(ERR_TOKEN_KEY)
+        return key
     for decode in (base64.b64decode, base64.urlsafe_b64decode):
         try:
             key = decode(raw + "=" * (-len(raw) % 4))

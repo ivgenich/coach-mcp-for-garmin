@@ -17,7 +17,8 @@ server does.
                                  any other value is checked only with HISTORY_SEARCH=on)
     HISTORY_FORGET               yes: delete the stored history at startup (unset to keep it; a value other
                                  than yes is checked only with HISTORY_SEARCH=on)
-    HISTORY_TOKEN_KEY            secret: 32 random bytes in base64; required with HISTORY_SEARCH=on in full mode
+    HISTORY_TOKEN_KEY            secret: 32 random bytes in base64 or in hex (64 characters, as Railway's template
+                                 makes it); required with HISTORY_SEARCH=on in full mode
     WORKER_CONCURRENCY           1 (default) to 4: job threads in one worker
     PLAN_TOOLS                   off (default) | on: the training-plan read tools (plan_assess, plan_preview,
                                  plan_get); needs HISTORY_SEARCH=on and GARMIN_AUTH=full, ROLE=app only
@@ -45,6 +46,8 @@ import re
 import urllib.parse
 from dataclasses import dataclass, field
 from typing import List, Mapping, Optional, Tuple
+
+import auth_config
 
 TRACING_ENV = "TRACING"
 HISTORY_ENV = "HISTORY_SEARCH"
@@ -82,7 +85,7 @@ TOKEN_KEY_MAX_PERIOD = 16     # a key made of one block repeated, the block this
 # An OTLP header name: an HTTP token (RFC 9110 tchar), at most 64 characters, after URL-decoding.
 HEADER_NAME_RE = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}")
 CONCURRENCY_MAX = 4
-RAILWAY_DEPLOYMENT_VARS = ("RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_SERVICE_ID", "RAILWAY_DEPLOYMENT_ID")
+RAILWAY_DEPLOYMENT_VARS = auth_config.RAILWAY_DEPLOYMENT_VARS
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 
 # --- the --check-config lines (launch.py prefixes "launch: config error: ") -------
@@ -91,7 +94,7 @@ ERR_T1 = "TRACING must be off or on (the default is off)"
 ERR_T2 = ("TRACING=on needs OTEL_EXPORTER_OTLP_ENDPOINT: set it to your tracing service's OTLP https URL, "
           "or set TRACING=off")
 ERR_T3 = ("OTEL_EXPORTER_OTLP_ENDPOINT must be an https:// URL with a host and no user info, query or fragment "
-          "(http:// only for 127.0.0.1, localhost or [::1], and never on Railway)")
+          "(http:// only for 127.0.0.1, localhost or [::1], and never on Railway, Render or Fly.io)")
 ERR_T4 = ("OTEL_EXPORTER_OTLP_HEADERS must be name=value pairs separated by commas, printable ASCII, "
           "each name an HTTP header name (letters, digits and !#$%&'*+-.^_`|~), "
           "at most 2048 characters (the value is not shown)")
@@ -106,7 +109,8 @@ ERR_H3 = ("DATABASE_URL must be a postgresql:// or postgres:// URL with a host a
 ERR_H4 = "ROLE must be app, worker or enqueue (the default is app)"
 ERR_H5 = "ROLE={role} runs the history jobs and needs HISTORY_SEARCH=on"
 ERR_H6 = "HISTORY_FORGET must be yes, or unset to keep the stored history"
-ERR_H7 = ("HISTORY_TOKEN_KEY must be 32 random bytes in base64 (44 characters; the value is not shown); "
+ERR_H7 = ("HISTORY_TOKEN_KEY must be 32 random bytes in base64 (44 characters) or in hex (64 characters; the "
+          "value is not shown); "
           "make one with: python3 -c \"import base64, secrets; "
           "print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())\"")
 ERR_H8 = ("HISTORY_SEARCH=on with GARMIN_AUTH=full needs HISTORY_TOKEN_KEY, the same value on the app and the "
@@ -201,8 +205,9 @@ def _switch(env: Mapping[str, str], name: str) -> Optional[bool]:
     return None
 
 
-def _on_railway(env: Mapping[str, str]) -> bool:
-    return any(_value(env, name) for name in RAILWAY_DEPLOYMENT_VARS)
+def _on_platform(env: Mapping[str, str]) -> bool:
+    """Railway, Render or Fly.io (auth_config.platform_matches, the same rule as PUBLIC_URL's)."""
+    return auth_config.on_platform(env)
 
 
 def _endpoint_ok(raw: str, env: Mapping[str, str]) -> bool:
@@ -218,7 +223,7 @@ def _endpoint_ok(raw: str, env: Mapping[str, str]) -> bool:
         return False
     if parts.scheme == "https":
         return True
-    return parts.scheme == "http" and host in LOOPBACK_HOSTS and not _on_railway(env)
+    return parts.scheme == "http" and host in LOOPBACK_HOSTS and not _on_platform(env)
 
 
 def parse_header_pairs(raw) -> Optional[dict]:
@@ -266,10 +271,18 @@ def _database_url_ok(raw: str) -> bool:
     return parts.path.strip("/") != ""
 
 
+# One case throughout, so the log redaction (secret_values) knows every spelling a hex key can have.
+TOKEN_KEY_HEX_RE = re.compile(r"[0-9a-f]{64}|[0-9A-F]{64}")
+
+
 def _decode_key_bytes(raw: str) -> Optional[bytes]:
-    """32 bytes from standard or URL-safe base64 (padding optional), else None."""
+    """32 bytes from 64 hex digits (Railway's template: secret(64, "0123456789abcdef"); `openssl rand -hex 32`) or
+    from standard or URL-safe base64 (padding optional), else None. 64 base64 characters would be 48 bytes, so
+    the two never overlap."""
     if not raw or len(raw) > 64:
         return None
+    if TOKEN_KEY_HEX_RE.fullmatch(raw):
+        return bytes.fromhex(raw)
     text = raw.replace("-", "+").replace("_", "/")
     text += "=" * (-len(text) % 4)
     try:
@@ -471,7 +484,8 @@ def secret_values(cfg: FeatureConfig) -> List[str]:
     """Every secret value of `cfg`, in the forms a log line could carry it, for tool_errors.register_secret():
     DATABASE_URL whole, its password and its password URL-decoded; each OTLP header value as written,
     URL-decoded, and for an "Authorization=Basic <b64>" header the decoded user:token and the token;
-    HISTORY_TOKEN_KEY as base64. Short values are left out by register_secret() itself."""
+    HISTORY_TOKEN_KEY as base64 and as hex (either may be how it was given). Short values are left out by
+    register_secret() itself."""
     out: List[str] = []
 
     def add(value):
@@ -509,6 +523,8 @@ def secret_values(cfg: FeatureConfig) -> List[str]:
     if cfg.history_token_key:
         add(base64.urlsafe_b64encode(cfg.history_token_key).decode())
         add(base64.b64encode(cfg.history_token_key).decode())
+        add(cfg.history_token_key.hex())
+        add(cfg.history_token_key.hex().upper())
     return out
 
 

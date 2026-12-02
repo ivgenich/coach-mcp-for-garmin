@@ -18,6 +18,9 @@ Cloudflare's and Caddy's documentation and were not yet tested end to end. Histo
 training plans (preview only) are one setup.sh question away:
 [History search and training plans](#history-search-and-training-plans).
 
+On a rented server (a VPS, or one that runs Coolify), [Deploy on a VPS or Coolify](deploy-vps.md)
+is a short walk-through of choice 2 and of Coolify.
+
 `scripts/setup.sh` does the setup for you: it asks a few questions, writes the two settings files,
 pulls the release's image, starts the server, and prints the connector URL. If you'd rather type each step
 yourself, follow [Manual setup](#manual-setup) instead.
@@ -332,7 +335,7 @@ setup.sh writes these lines to `.env` (mode 600) and never shows a secret:
   database URL from it for `app`, `worker` and `scheduler`. setup.sh never makes a new one while
   the line is there, and refuses to run if the database volume exists but `.env` has no password
   for it: the old data could not be opened. Keep this `.env`;
-- in `full` mode, `HISTORY_TOKEN_KEY` (32 random bytes in base64): the app stores your Garmin login
+- in `full` mode, `HISTORY_TOKEN_KEY` (32 random bytes in base64 or hex): the app stores your Garmin login
   in the database sealed with it, and the worker opens it there;
 - in `full` mode, `PLAN_TOOLS=on`. Plans are previews only: nothing is written to your Garmin
   calendar. `PLAN_WRITES` stays off; setup.sh never turns it on

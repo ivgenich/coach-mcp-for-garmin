@@ -166,7 +166,11 @@ Personal API key in a browser. It is served only with the built-in sign-in (neve
 - **Limits.** Per address: 10 sign-ins per 10 minutes, 5 Garmin logins per 15 minutes, 10 codes and
   10 key checks per 10 minutes. These live in memory, so a restart resets them, and they are only as
   good as the client address the edge reports (`EDGE_CLIENT_IP_HEADER`): behind an edge that lets a
-  caller write that header, the page is protected by the owner secret's strength alone. Per server,
+  caller write that header, the page is protected by the owner secret's strength alone. On Railway,
+  Render and Fly.io the server accepts only the header that platform's edge writes (`X-Real-IP`,
+  `CF-Connecting-IP`, `Fly-Client-IP`) and refuses any other one at startup;
+  `scripts/test-edge-ip.sh` checks on a real deployment that a forged value does not split the
+  limit. Per server,
   kept in the sign-in database so a restart does not reset it: 3 Garmin password logins per 15
   minutes and 6 per 24 hours, 3 codes per login, and after a Garmin rate limit no Garmin login from
   the page for 1 hour (24 hours after a second one within a day). One Garmin login runs at a time.

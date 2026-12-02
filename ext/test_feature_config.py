@@ -228,6 +228,24 @@ class History(unittest.TestCase):
                 self.assertEqual(lines, [fc.ERR_H7])
                 self.assertNotIn(bad, "".join(lines))
 
+    def test_token_key_in_hex(self):
+        # Railway's template makes secret(64, "0123456789abcdef"); `openssl rand -hex 32` gives the same shape.
+        raw = secrets.token_bytes(32)
+        for good in (raw.hex(), raw.hex().upper()):
+            with self.subTest(good=good[:4]):
+                self.assertEqual(fc.problems(history_env(HISTORY_TOKEN_KEY=good)), [])
+                self.assertEqual(fc.load(history_env(HISTORY_TOKEN_KEY=good)).history_token_key, raw)
+        mixed = raw.hex()[:32] + raw.hex()[32:].upper()
+        for bad in (raw.hex()[:62], raw.hex() + "00", "g" + raw.hex()[1:], mixed if mixed != raw.hex() else "x"):
+            with self.subTest(bad=bad[:4]):
+                lines = fc.problems(history_env(HISTORY_TOKEN_KEY=bad))
+                self.assertEqual(lines, [fc.ERR_H7])
+                self.assertNotIn(bad, "".join(lines))
+        for weak in (bytes(32).hex(), (b"ab" * 16).hex(), bytes(range(32)).hex()):
+            with self.subTest(weak=weak[:4]):
+                self.assertEqual(fc.problems(history_env(HISTORY_TOKEN_KEY=weak)), [fc.ERR_H12])
+        self.assertIn("or in hex (64 characters", fc.ERR_H7)
+
     def test_a_weak_token_key_is_refused_without_showing_it(self):
         for raw in (bytes(32), b"a" * 32, bytes(range(8)) * 4, bytes(range(15)) + bytes(17)):
             bad = base64.b64encode(raw).decode()
@@ -348,6 +366,27 @@ class Secrets(unittest.TestCase):
             with self.subTest(needed=needed[:12]):
                 self.assertIn(needed, values)
         self.assertTrue(any(v.rstrip("=") == key.rstrip("=") for v in values))
+
+    def test_a_hex_key_is_redacted_from_log_lines_in_either_case(self):
+        import logging
+
+        import log_privacy
+        import tool_errors
+
+        raw = secrets.token_bytes(32)
+        for given in (raw.hex(), raw.hex().upper(), base64.b64encode(raw).decode()):
+            with self.subTest(given=given[:4]):
+                saved = tool_errors._SECRETS
+                self.addCleanup(setattr, tool_errors, "_SECRETS", saved)
+                for value in fc.secret_values(fc.load(history_env(HISTORY_TOKEN_KEY=given))):
+                    tool_errors.register_secret(value)
+                for shown in (raw.hex(), raw.hex().upper(), base64.b64encode(raw).decode(),
+                              base64.urlsafe_b64encode(raw).decode()):
+                    record = logging.LogRecord("t", logging.INFO, __file__, 1, "key %s here", (shown,), None)
+                    log_privacy.SecretFilter().filter(record)
+                    self.assertNotIn(shown, record.getMessage())
+                    self.assertIn("<redacted>", record.getMessage())
+                tool_errors._SECRETS = saved
 
     def test_nothing_set_has_no_secret(self):
         self.assertEqual(fc.secret_values(fc.load({})), [])

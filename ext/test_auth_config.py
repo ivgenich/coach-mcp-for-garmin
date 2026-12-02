@@ -164,6 +164,44 @@ class PublicUrl(unittest.TestCase):
         self.check("https://coach.example.com", "https://coach.example.com",
                    RAILWAY_PUBLIC_DOMAIN="your-app.up.railway.app")
 
+    def test_platform_address_fallback(self):
+        self.check(None, "https://garmin-coach.onrender.com", **RENDER_ENV)
+        self.check(None, "https://garmin-coach.onrender.com",
+                   **{**RENDER_ENV, "RENDER_EXTERNAL_URL": " https://Garmin-Coach.onrender.com/ "})
+        self.check(None, "https://garmin-coach.fly.dev", **FLY_ENV)
+        self.check(None, "https://garmin-coach.up.railway.app", **RAILWAY_ENV)
+        # PUBLIC_URL wins on every platform (a custom domain).
+        for env in (RAILWAY_ENV, RENDER_ENV, FLY_ENV):
+            with self.subTest(env=env):
+                self.check("https://coach.example.com", "https://coach.example.com", **env)
+        # Each platform reads only its own variable: a Railway domain copied onto Render or Fly.io is not used.
+        _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, RENDER="true", RENDER_SERVICE_ID="srv",
+                                                    RAILWAY_PUBLIC_DOMAIN="x.up.railway.app"))
+        self.assertEqual(errors, [ERR_A1])
+        config, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, RAILWAY_PUBLIC_DOMAIN="x.up.railway.app",
+                                                         **FLY_ENV))
+        self.assertEqual((config.public_url, errors), ("https://garmin-coach.fly.dev", []))
+
+    def test_platform_address_must_pass_a2_and_a3(self):
+        for url, expected in (("http://garmin-coach.onrender.com", [ERR_A2]), ("http://127.0.0.1:10000", [ERR_A2]),
+                              ("https://garmin-coach.onrender.com/path", [ERR_A3]), ("garmin-coach", [ERR_A2, ERR_A3])):
+            with self.subTest(url=url):
+                _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, **{**RENDER_ENV,
+                                                                                "RENDER_EXTERNAL_URL": url}))
+                self.assertEqual(errors, expected)
+        for name, expected in (("bad name", [ERR_A3]), ("x/y", [ERR_A3]), ("user@x", [ERR_A3])):
+            with self.subTest(fly=name):
+                _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, **{**FLY_ENV, "FLY_APP_NAME": name}))
+                self.assertEqual(errors, expected)
+
+    def test_render_without_its_address_is_a1(self):
+        _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, **{**RENDER_ENV, "RENDER_EXTERNAL_URL": " "}))
+        self.assertEqual(errors, [ERR_A1])
+
+    def test_a1_names_every_source(self):
+        for name in ("PUBLIC_URL", "RAILWAY_PUBLIC_DOMAIN", "RENDER_EXTERNAL_URL", "FLY_APP_NAME"):
+            self.assertIn(name, ERR_A1)
+
     def test_railway_domain_must_pass_a3(self):
         _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, RAILWAY_PUBLIC_DOMAIN="x.example/path"))
         self.assertEqual(errors, [ERR_A3])
@@ -185,6 +223,12 @@ class PublicUrl(unittest.TestCase):
             with self.subTest(var=name):
                 _, errors = ac.config_from_environ(good_env(PUBLIC_URL="http://127.0.0.1:8334", **{name: "x"}))
                 self.assertEqual(errors, [ERR_A2])
+        for env in (RENDER_ENV, FLY_ENV):
+            with self.subTest(env=env):
+                _, errors = ac.config_from_environ(good_env(PUBLIC_URL="http://127.0.0.1:8334", **env))
+                self.assertEqual(errors, [ERR_A2])
+                env = good_env(ALLOWED_ORIGINS="http://localhost:6274", **env)
+                self.assertEqual(ac.config_from_environ(env)[1], [ac.ERR_A13.format(n=1)])
         # Present but blank does not count; https is fine on Railway.
         _, errors = ac.config_from_environ(good_env(PUBLIC_URL="http://127.0.0.1:8334", RAILWAY_PROJECT_ID=" "))
         self.assertEqual(errors, [])
@@ -540,20 +584,64 @@ class NoSecretInErrors(unittest.TestCase):
 
 
 
+RENDER_ENV = {"RENDER": "true", "RENDER_SERVICE_ID": "srv-test", "RENDER_EXTERNAL_URL": "https://garmin-coach.onrender.com"}
+FLY_ENV = {"FLY_APP_NAME": "garmin-coach", "FLY_MACHINE_ID": "machine-test"}
+RAILWAY_ENV = {"RAILWAY_SERVICE_ID": "svc", "RAILWAY_PUBLIC_DOMAIN": "garmin-coach.up.railway.app"}
+PLATFORM_ENVS = {"railway": RAILWAY_ENV, "render": RENDER_ENV, "fly": FLY_ENV, None: {}}
+
+
 class EdgeHeader(unittest.TestCase):
-    """EDGE_CLIENT_IP_HEADER (the three lines the deploy docs quote, word for word)."""
+    """EDGE_CLIENT_IP_HEADER (the lines the deploy docs quote, word for word)."""
 
     def test_texts(self):
         self.assertEqual(ac.EDGE_ENV, "EDGE_CLIENT_IP_HEADER")
-        self.assertEqual(ac.EDGE_HEADERS, ("X-Real-IP", "CF-Connecting-IP"))
-        self.assertEqual(ac.ERR_E1, "EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (Railway) or set "
-                                    "CF-Connecting-IP (Docker Compose behind a Cloudflare Tunnel)")
-        self.assertEqual(ac.ERR_E2, "EDGE_CLIENT_IP_HEADER must be X-Real-IP or CF-Connecting-IP; the value set is "
-                                    "neither")
-        self.assertEqual(ac.ERR_E3, "EDGE_CLIENT_IP_HEADER=CF-Connecting-IP is only for Docker Compose behind a "
-                                    "Cloudflare Tunnel: on Railway, delete the variable")
-        for text in (ac.ERR_E1, ac.ERR_E2, ac.ERR_E3, ERR_A1, ERR_A4):
+        self.assertEqual(ac.EDGE_HEADERS, ("X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP"))
+        self.assertEqual(ac.ERR_E1, "EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render "
+                                    "and Fly.io the server picks the platform's header) or set CF-Connecting-IP "
+                                    "(Docker Compose behind a Cloudflare Tunnel)")
+        self.assertEqual(ac.ERR_E2, "EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the "
+                                    "value set is none of them")
+        self.assertEqual(ac.ERR_E3.format(header="CF-Connecting-IP", platform="Railway", default="X-Real-IP"),
+                         "EDGE_CLIENT_IP_HEADER=CF-Connecting-IP cannot be trusted on Railway: its edge does not "
+                         "overwrite that header, so a caller could forge it and get past the sign-in rate limits. "
+                         "Delete the variable (the server then reads X-Real-IP)")
+        self.assertTrue(ac.ERR_E4.startswith("EDGE_CLIENT_IP_HEADER=Fly-Client-IP is only for Fly.io"))
+        for text in (ac.ERR_E1, ac.ERR_E2, ac.ERR_E3, ac.ERR_E4, ac.ERR_P1, ERR_A1, ERR_A4):
             self.assertTrue(text.isascii() and text.isprintable(), text)
+
+    def test_the_matrix(self):
+        # Every platform times every header: only the platform's own edge header passes there.
+        allowed = {"railway": {"X-Real-IP"}, "render": {"CF-Connecting-IP"}, "fly": {"Fly-Client-IP"},
+                   None: {"X-Real-IP", "CF-Connecting-IP"}}
+        for where, env in PLATFORM_ENVS.items():
+            for header in ac.EDGE_HEADERS:
+                with self.subTest(platform=where, header=header):
+                    errors = ac.edge_header_errors({**env, "EDGE_CLIENT_IP_HEADER": f" {header} "})
+                    if header in allowed[where]:
+                        self.assertEqual(errors, [])
+                        self.assertEqual(ac.effective_edge_header({**env, "EDGE_CLIENT_IP_HEADER": header}), header)
+                    elif where is None:
+                        self.assertEqual(errors, [ac.ERR_E4])
+                    else:
+                        self.assertEqual(errors, [ac.ERR_E3.format(header=header, platform=ac.PLATFORM_NAMES[where],
+                                                                   default=ac.EDGE_DEFAULTS[where])])
+
+    def test_defaults_per_platform(self):
+        expected = {"railway": "X-Real-IP", "render": "CF-Connecting-IP", "fly": "Fly-Client-IP", None: "X-Real-IP"}
+        for where, env in PLATFORM_ENVS.items():
+            with self.subTest(platform=where):
+                self.assertEqual(ac.edge_header_errors(env), [])
+                self.assertEqual(ac.effective_edge_header(env), expected[where])
+                # Each default is a header that platform allows.
+                self.assertIn(ac.effective_edge_header(env), ac.EDGE_ALLOWED[where])
+
+    def test_effective_is_always_a_known_name(self):
+        sentinel = "TEST-ONLY-" + secrets.token_hex(8)
+        for value in ("", "  ", "x-real-ip", "X-Forwarded-For", "X-Real-IP\nfoo", "{bad}", sentinel):
+            for where, env in PLATFORM_ENVS.items():
+                with self.subTest(value=value, platform=where):
+                    header = ac.effective_edge_header({**env, "EDGE_CLIENT_IP_HEADER": value})
+                    self.assertEqual(header, ac.EDGE_DEFAULTS[where])
 
     def test_accepted(self):
         for env in ({}, {"EDGE_CLIENT_IP_HEADER": "X-Real-IP"}, {"EDGE_CLIENT_IP_HEADER": " CF-Connecting-IP "},
@@ -565,16 +653,53 @@ class EdgeHeader(unittest.TestCase):
     def test_refused(self):
         sentinel = "TEST-ONLY-" + secrets.token_hex(8)
         cases = [("", ac.ERR_E1), ("   ", ac.ERR_E1), ("x-real-ip", ac.ERR_E2), ("X-Forwarded-For", ac.ERR_E2),
+                 ("fly-client-ip", ac.ERR_E2), ("True-Client-IP", ac.ERR_E2),
                  ("X-Real-IP CF-Connecting-IP", ac.ERR_E2), (sentinel, ac.ERR_E2)]
         for value, expected in cases:
-            with self.subTest(value=value):
-                errors = ac.edge_header_errors({"EDGE_CLIENT_IP_HEADER": value})
-                self.assertEqual(errors, [expected])
-                self.assertNotIn(sentinel, "".join(errors))
+            for where, env in PLATFORM_ENVS.items():
+                with self.subTest(value=value, platform=where):
+                    errors = ac.edge_header_errors({**env, "EDGE_CLIENT_IP_HEADER": value})
+                    self.assertEqual(errors, [expected])
+                    self.assertNotIn(sentinel, "".join(errors))
         for name in ac.RAILWAY_DEPLOYMENT_VARS:
             with self.subTest(railway=name):
                 env = {"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP", name: "x"}
-                self.assertEqual(ac.edge_header_errors(env), [ac.ERR_E3])
+                self.assertEqual(ac.edge_header_errors(env), [ac.ERR_E3.format(
+                    header="CF-Connecting-IP", platform="Railway", default="X-Real-IP")])
+
+    def test_more_than_one_platform_is_refused_never_guessed(self):
+        for names, env in (("Railway, Render", {**RAILWAY_ENV, **RENDER_ENV}),
+                           ("Railway, Fly.io", {**RAILWAY_ENV, **FLY_ENV}),
+                           ("Render, Fly.io", {**RENDER_ENV, **FLY_ENV}),
+                           ("Railway, Render, Fly.io", {**RAILWAY_ENV, **RENDER_ENV, **FLY_ENV})):
+            for header in (None,) + ac.EDGE_HEADERS:
+                with self.subTest(names=names, header=header):
+                    full = dict(env) if header is None else {**env, "EDGE_CLIENT_IP_HEADER": header}
+                    self.assertIsNone(ac.platform(full))
+                    self.assertTrue(ac.on_platform(full))
+                    self.assertEqual(ac.edge_header_errors(full), [ac.ERR_P1.format(names=names)])
+                    self.assertEqual(ac.platform_public_url(full), "")
+                    # The sign-in has no address of its own either, and plain http stays refused.
+                    _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, **full))
+                    self.assertEqual(errors, [ERR_A1])
+                    _, errors = ac.config_from_environ(good_env(PUBLIC_URL="http://127.0.0.1:8080", **full))
+                    self.assertEqual(errors, [ERR_A2])
+
+    def test_platform_detection(self):
+        self.assertIsNone(ac.platform({}))
+        self.assertEqual(ac.platform(RAILWAY_ENV), "railway")
+        self.assertEqual(ac.platform(RENDER_ENV), "render")
+        self.assertEqual(ac.platform(FLY_ENV), "fly")
+        # Each platform needs all of its own variables, with the exact value where one is fixed.
+        for env in ({"RENDER": "true"}, {"RENDER_SERVICE_ID": "srv"}, {"RENDER": "false", "RENDER_SERVICE_ID": "srv"},
+                    {"RENDER": "1", "RENDER_SERVICE_ID": "srv"}, {"RENDER": "true", "RENDER_SERVICE_ID": " "},
+                    {"FLY_APP_NAME": "x"}, {"FLY_MACHINE_ID": "m"}, {"FLY_APP_NAME": " ", "FLY_MACHINE_ID": "m"},
+                    {"RENDER_EXTERNAL_URL": "https://x.onrender.com"}, {"RAILWAY_PUBLIC_DOMAIN": "x.up.railway.app"},
+                    {"FLY_REGION": "ams"}):
+            with self.subTest(env=env):
+                self.assertIsNone(ac.platform(env))
+                self.assertFalse(ac.on_platform(env))
+                self.assertEqual(ac.effective_edge_header(env), "X-Real-IP")
 
     def test_on_railway_is_public(self):
         self.assertFalse(ac.on_railway({}))

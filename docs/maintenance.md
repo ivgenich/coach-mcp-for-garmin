@@ -219,7 +219,11 @@ notes.
 Before the tag, set the image version in `compose.yaml` and `compose.history.yaml` to the new
 version as well (`...coach-mcp-for-garmin:X.Y.Z` and `...-history:X.Y.Z`): a release names its own
 images. `scripts/ci-checks.py version` on the tag and the release workflow both refuse a tag whose
-compose files name another version.
+compose files name another version. The deploy templates move with them: `render.yaml`, `fly.toml`,
+`deploy/coolify/compose.yaml` and `deploy/railway/TEMPLATES.md` (release check R12, and a unit test
+that keeps them equal to `compose.yaml`). After the images are published, edit both Railway
+templates in Railway's template composer to the new tag (the steps are in
+`deploy/railway/TEMPLATES.md`).
 
 ### Releasing the images
 
