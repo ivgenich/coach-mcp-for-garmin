@@ -86,6 +86,7 @@ class FakeRestarter:
     def __init__(self):
         self.how = "manual"
         self.calls = []
+        self.pending = False        # the dashboard as a fresh process shows it; the Restarting test sets it
 
     def after_login(self):
         self.calls.append("login")
@@ -633,6 +634,26 @@ class GarminLoginFromThePage(PageCase):
         response = self.get("/setup/done", secrets.token_urlsafe(32))
         self.assertEqual(response.status_code, 303)
 
+    def test_the_old_process_says_restarting_until_the_new_one_answers(self):
+        # A first login: entrypoint.sh's watcher restarts the server up to 15 s after the token write, so the
+        # "connected" page's reload can land on the old process, which never loads the new tokens.
+        self.restarter.how, self.restarter.pending = "watcher", True
+        cookie = self.sign_in()
+        done = self.get("/setup/done", cookie).text
+        self.assertIn('<meta http-equiv="refresh" content="20;url=/setup">', done)
+        self.assertIn("that takes about 30 seconds", done)
+        page = self.get("/setup", cookie).text
+        self.assertIn("The server is restarting to load the new Garmin credentials", page)
+        self.assertIn('<meta http-equiv="refresh" content="5;url=/setup">', page)
+        self.assertNotIn("<form", page)
+        self.assertNotIn("Log in again", page)
+        self.page.login_state = lambda: "ready"     # the new process would not be pending; a ready one is done
+        self.assertIn("Garmin login", self.get("/setup", cookie).text)
+        self.restarter.how = "self"
+        self.page.login_state = lambda: "failed"
+        self.assertIn("that takes a few seconds", self.get("/setup", cookie).text)
+        self.assertIn('content="8;url=/setup"', self.get("/setup/done", cookie).text)
+
     def test_the_done_page_without_a_supervisor_says_restart_by_hand(self):
         cookie = self.sign_in()
         done = self.get("/setup/done", cookie)
@@ -882,15 +903,16 @@ class Restart(unittest.TestCase):
 
     def test_a_first_login_is_left_to_entrypoints_watcher(self):
         restarter, calls = self.restarter(supervised=True, tokens_at_start=False)
+        self.assertFalse(restarter.pending)
         restarter.after_login()
-        self.assertEqual((restarter.how, calls), ("watcher", []))
+        self.assertEqual((restarter.how, calls, restarter.pending), ("watcher", [], True))
 
     def test_without_a_supervisor_nothing_is_stopped(self):
         for tokens in (True, False):
             restarter, calls = self.restarter(supervised=False, tokens_at_start=tokens)
             restarter.after_login()
             restarter.after_key()
-            self.assertEqual((restarter.how, calls), ("manual", []))
+            self.assertEqual((restarter.how, calls, restarter.pending), ("manual", [], False))
 
     def test_a_stored_key_restarts_under_the_supervisor(self):
         restarter, calls = self.restarter(supervised=True, tokens_at_start=False)

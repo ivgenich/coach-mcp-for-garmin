@@ -94,6 +94,9 @@ MAX_FIELDS = 10
 STEP_TIMEOUT = 120.0                    # seconds a request waits for one Garmin step
 RESTART_DELAY = 1.5                     # seconds between the answer and the server's own SIGTERM
 DONE_REFRESH = 8                        # seconds the "connected" page waits before the dashboard
+DONE_REFRESH_WATCHER = 20               # ... when entrypoint.sh's watcher restarts the server (it polls every 5 s,
+                                        # then gives the token write 10 s; the new process takes a few more)
+RESTARTING_REFRESH = 5                  # seconds between reloads while the old process still answers
 KEY_BANNER_DAYS = 14
 KEY_LOG_DAYS = 7
 WRONG_WINDOW = 3600.0
@@ -176,6 +179,12 @@ class Restarter:
         self._tokens_at_start = tokens_at_start
         self._terminate = terminate
         self.how = RESTART_MANUAL
+
+    @property
+    def pending(self) -> bool:
+        """True once this process asked for a restart that a supervisor carries out: from then on it is the
+        old process, and what it shows of the login is about to change."""
+        return self.how in (RESTART_SELF, RESTART_WATCHER)
 
     def after_login(self) -> None:
         if not self._supervised:
@@ -571,6 +580,14 @@ def _dashboard(page: SetupPage, session: Mapping[str, Any], *, alert: Optional[s
                  f"{_host_line(page)}{note}{garmin}{connect}{_sessions_section(page, session)}", status)
 
 
+def _restart_wait(how: str) -> str:
+    return "a few seconds" if how == RESTART_SELF else "about 30 seconds"
+
+
+def _refresh(seconds: int) -> str:
+    return f'<meta http-equiv="refresh" content="{seconds};url={auth_config.SETUP_PATH}">'
+
+
 def _done_page(page: SetupPage) -> Response:
     how = page.restarter.how
     if how == RESTART_MANUAL:
@@ -578,14 +595,24 @@ def _done_page(page: SetupPage) -> Response:
                 "restarts it by itself here).")
         head = ""
     else:
-        wait = "a few seconds" if how == RESTART_SELF else "about 20 seconds"
-        text = (f"The server restarts now to load the new credentials; that takes {wait}. This page goes back "
-                "to the dashboard by itself.")
-        head = f'<meta http-equiv="refresh" content="{DONE_REFRESH};url={auth_config.SETUP_PATH}">'
+        text = (f"The server restarts now to load the new credentials; that takes {_restart_wait(how)}. This page "
+                "goes back to the dashboard by itself.")
+        head = _refresh(DONE_REFRESH if how == RESTART_SELF else DONE_REFRESH_WATCHER)
     body = (f'<p class="ok">{html.escape(text)}</p>'
             '<p>Next: <a href="/setup/connector">connect Claude</a>.</p>'
             f'<p><a href="{auth_config.SETUP_PATH}">Back to the setup page</a></p>')
     return _page("Garmin connected", body, head=head)
+
+
+def _restarting_page(page: SetupPage) -> Response:
+    """The dashboard of the old process while its restart is pending: it has not loaded the new credentials
+    and never will, so its login status ("log in again") would be wrong. It reloads until the new process
+    answers (Caddy's own "restarting" page covers the moment between the two)."""
+    text = (f"The server is restarting to load the new Garmin credentials; that takes "
+            f"{_restart_wait(page.restarter.how)}. This page reloads by itself.")
+    body = (f'<p class="ok" role="status">{html.escape(text)}</p>'
+            '<p>Meanwhile: <a href="/setup/connector">connect Claude</a>.</p>')
+    return _page("Restarting", body, head=_refresh(RESTARTING_REFRESH))
 
 
 def connector_link(resource_url: str) -> str:
@@ -621,6 +648,8 @@ async def _get_setup(page: SetupPage, request: Request) -> Response:
     session = _session(page, request)
     if session is None:
         return _signin_page(page)
+    if page.restarter.pending and page.login_state() != "ready":
+        return _restarting_page(page)
     alert = None
     if page.login is not None:
         last = page.login.last_outcome()
