@@ -36,7 +36,9 @@ What it guarantees:
   tokens back before the restart.
 - The half-finished login (garminconnect's client object, which holds
   Garmin's SSO session cookies) lives in memory only, at most one per server,
-  for MFA_TTL seconds. Nothing of it is written to disk, a page or a log.
+  for MFA_TTL seconds: a timer drops it then, whether or not another request
+  comes. The email and password are dropped from it right after step 1 (the
+  code step needs neither). Nothing of it is written to disk, a page or a log.
 - Nothing here logs or returns the email, the password, the code or an
   exception's text (a library message can quote the email or a URL): the log
   gets the exception's class name, the page one of the fixed texts below.
@@ -79,8 +81,9 @@ DONE, NEEDS_MFA, REFUSED, BUSY, CLOSED, CAPPED, FAILED, NO_LOGIN = (
 TEXT_OWNER_SECRET = "This looks like the owner secret, not your Garmin password. Nothing was sent to Garmin."
 TEXT_BAD_INPUT = "Type your Garmin email address and your Garmin password. Nothing was sent to Garmin."
 TEXT_BUSY = "A Garmin login is already running. Reload this page in a minute."
-TEXT_BUSY_OTHER = ("Another setup session started a Garmin login and has not typed its code yet. Wait ten minutes, "
-                   "or press Sign out everywhere and sign in again.")
+TEXT_BUSY_OTHER = ("Another setup session started a Garmin login and has not typed its code yet. Nothing was sent "
+                   "to Garmin. That login ends ten minutes after its password; then log in with the form below. "
+                   "To end it now, press Sign out everywhere and sign in again.")
 TEXT_CLOSED = ("Garmin is limiting logins for this account. This page is closed for Garmin logins until {when}. "
                "More tries now make the limit longer.")
 TEXT_CAPPED = ("Too many Garmin login tries from this page. To protect your Garmin account, the next one is "
@@ -122,6 +125,7 @@ class _Pending:
     state: Any
     created_at: float
     codes_left: int
+    timer: Any = None       # the threading.Timer that drops it after MFA_TTL
 
 
 def when_text(epoch: float) -> str:
@@ -139,6 +143,19 @@ def closed_until(attempts: Attempts, now: float) -> Optional[float]:
         return None
     until = times[-1] + (STOP_SECOND if len(times) >= 2 else STOP_FIRST)
     return until if until > now else None
+
+
+def rate_limited(attempts: Attempts, now: float, on_rate_limit: Optional[Callable[[], None]] = None,
+                 what: str = "Garmin rate limit") -> Outcome:
+    """Garmin answered a login or a key check with its rate limit: record it (closed_until starts the stop),
+    run `on_rate_limit` (the call guard's cooldown) and return the CLOSED outcome."""
+    attempts.add_setup_attempt(KIND_LOGIN, OUT_RATE_LIMITED)
+    until = closed_until(attempts, now) or now + STOP_FIRST
+    log.warning("setup: %s; page logins closed until %s", what, when_text(until))
+    if on_rate_limit is not None:
+        with contextlib.suppress(Exception):
+            on_rate_limit()
+    return Outcome(CLOSED, TEXT_CLOSED.format(when=when_text(until)), until=until)
 
 
 def cap_until(attempts: Attempts, kind: str, caps: Tuple[Tuple[float, int], ...], now: float) -> Optional[float]:
@@ -201,6 +218,15 @@ def token_time(token_path: str) -> Optional[float]:
         return None
 
 
+def _forget_credentials(garmin: Any) -> None:
+    """Drop the email and password garminconnect's Garmin object keeps (Garmin.__init__ stores them; its own
+    login() clears only the password, and only on success). The client's resume_login() needs neither."""
+    for name in ("password", "username"):
+        with contextlib.suppress(Exception):
+            if getattr(garmin, name, None) is not None:
+                setattr(garmin, name, None)
+
+
 def _secure_token_dir(token_path: str) -> None:
     """The token folder 0700 and its files 0600 (upstream's token_utils.secure_token_dir), and no copy of an
     older login beside the new one: garmin-mcp-auth's garmin_tokens.base64 is deleted."""
@@ -249,10 +275,22 @@ class GarminLogin:
         return self._lock.locked()
 
     def purge(self) -> None:
-        """Drop a half-finished login older than MFA_TTL (called on every setup request)."""
+        """Drop a half-finished login older than MFA_TTL (called on every setup request; the login's timer
+        does it without one)."""
         with self._state_lock:
             if self._pending is not None and self._clock() - self._pending.created_at >= MFA_TTL:
-                self._pending = None
+                self._drop_pending()
+
+    def _drop_pending(self) -> None:
+        """Under _state_lock."""
+        pending, self._pending = self._pending, None
+        if pending is not None and pending.timer is not None:
+            pending.timer.cancel()
+
+    def _expire(self, pending: _Pending) -> None:
+        with self._state_lock:
+            if self._pending is pending:
+                self._drop_pending()
 
     def codes_left(self, session: str) -> Optional[int]:
         """The MFA tries left of the login this session started, or None when none is waiting."""
@@ -266,7 +304,7 @@ class GarminLogin:
         """Drop the half-finished login of `session` (None: whoever started it). True when one was dropped."""
         with self._state_lock:
             if self._pending is not None and (session is None or self._pending.session == session):
-                self._pending = None
+                self._drop_pending()
                 return True
         return False
 
@@ -335,6 +373,7 @@ class GarminLogin:
         return None
 
     def _password_step(self, session: str, email: str, password: str) -> Outcome:
+        garmin = None
         try:
             garmin = self._make_client(email, password)
             # On the client, not Garmin.login(): that one reads $GARMINTOKENS first and, when old tokens
@@ -342,10 +381,16 @@ class GarminLogin:
             result = garmin.client.login(email, password, return_on_mfa=True)
         except Exception as exc:  # noqa: BLE001 - mapped to a fixed text
             return self._failed(exc, TEXT_WRONG_PASSWORD)
+        finally:
+            _forget_credentials(garmin)
         status, state = (result[0], result[1]) if isinstance(result, tuple) and len(result) == 2 else (None, None)
         if status == "needs_mfa":
+            pending = _Pending(session, garmin, state, self._clock(), MFA_TRIES)
+            pending.timer = threading.Timer(MFA_TTL, self._expire, (pending,))
+            pending.timer.daemon = True
             with self._state_lock:
-                self._pending = _Pending(session, garmin, state, self._clock(), MFA_TRIES)
+                self._pending = pending
+            pending.timer.start()
             log.info("setup: Garmin login needs an MFA code")
             return Outcome(NEEDS_MFA, TEXT_NEEDS_MFA, codes_left=MFA_TRIES)
         return self._save(garmin)
@@ -380,7 +425,10 @@ class GarminLogin:
 
     def _code_step(self, session: str, pending: _Pending, code: str, left: int) -> Outcome:
         try:
-            pending.garmin.resume_login(pending.state, code)
+            # On the client, as step 1's client.login: Garmin.resume_login() also loads the profile after the
+            # code was accepted, and a failure there would be taken for a wrong code while the good session
+            # is lost (garminconnect clears its pending MFA state on success). _save checks the session.
+            pending.garmin.client.resume_login(pending.state, code)
         except Exception as exc:  # noqa: BLE001 - mapped to a fixed text
             group = classify(exc)
             if group == "rate_limited" or left <= 0:
@@ -398,13 +446,7 @@ class GarminLogin:
     # --- the end of a login -----------------------------------------------------------------------------
 
     def _rate_limited(self) -> Outcome:
-        self._attempts.add_setup_attempt(KIND_LOGIN, OUT_RATE_LIMITED)
-        until = closed_until(self._attempts, self._clock()) or self._clock() + STOP_FIRST
-        log.warning("setup: Garmin rate limit; page logins closed until %s", when_text(until))
-        if self._on_rate_limit is not None:
-            with contextlib.suppress(Exception):
-                self._on_rate_limit()
-        return Outcome(CLOSED, TEXT_CLOSED.format(when=when_text(until)), until=until)
+        return rate_limited(self._attempts, self._clock(), self._on_rate_limit)
 
     def _failed(self, exc: BaseException, credentials_text: str) -> Outcome:
         group = classify(exc)
@@ -433,11 +475,13 @@ class GarminLogin:
         try:
             with token_lock if token_lock is not None else contextlib.nullcontext():
                 with refresh_lock if refresh_lock is not None else contextlib.nullcontext():
-                    garmin_guard.supersede_dumps(client)
+                    previous = garmin_guard.supersede_dumps(client)
                     try:
                         client.dump(self._token_path)
                     except BaseException:
-                        garmin_guard.supersede_dumps(None)   # nothing new on disk: the old login may still write
+                        # Nothing new on disk: whoever owned the dump before owns it again (an earlier page
+                        # login that wrote its tokens, or None, when the server's own login may still write).
+                        garmin_guard.supersede_dumps(previous)
                         raise
             _secure_token_dir(self._token_path)
         except Exception as exc:  # noqa: BLE001

@@ -94,6 +94,9 @@ MAX_FIELDS = 10
 STEP_TIMEOUT = 120.0                    # seconds a request waits for one Garmin step
 RESTART_DELAY = 1.5                     # seconds between the answer and the server's own SIGTERM
 DONE_REFRESH = 8                        # seconds the "connected" page waits before the dashboard
+DONE_REFRESH_WATCHER = 20               # ... when entrypoint.sh's watcher restarts the server (it polls every 5 s,
+                                        # then gives the token write 10 s; the new process takes a few more)
+RESTARTING_REFRESH = 5                  # seconds between reloads while the old process still answers
 KEY_BANNER_DAYS = 14
 KEY_LOG_DAYS = 7
 WRONG_WINDOW = 3600.0
@@ -129,7 +132,6 @@ TEXT_WRONG_SECRET = "Wrong secret."
 TEXT_SESSION_ENDED = "Your setup session ended. Sign in again."
 TEXT_REFUSED = "A setup form posted from another site, or from an old copy of this page, is refused."
 TEXT_STEP_UP = "Wrong owner secret. Replacing a working Garmin login or key needs the owner secret again."
-TEXT_STILL_RUNNING = "The login is still running. Reload this page in a minute."
 TEXT_WRONG_MODE_FULL = "This server uses a Personal API key (GARMIN_AUTH=key): there is no Garmin login here."
 TEXT_WRONG_MODE_KEY = "This server logs in to Garmin with a password (GARMIN_AUTH=full): it uses no key."
 TEXT_KEY_FROM_ENV = ("The key comes from the server's variables (GARMIN_PERSONAL_API_KEY). Change it there, or "
@@ -177,6 +179,12 @@ class Restarter:
         self._tokens_at_start = tokens_at_start
         self._terminate = terminate
         self.how = RESTART_MANUAL
+
+    @property
+    def pending(self) -> bool:
+        """True once this process asked for a restart that a supervisor carries out: from then on it is the
+        old process, and what it shows of the login is about to change."""
+        return self.how in (RESTART_SELF, RESTART_WATCHER)
 
     def after_login(self) -> None:
         if not self._supervised:
@@ -261,6 +269,8 @@ class SetupPage:
     step_timeout: float = STEP_TIMEOUT
     wrong: WrongSecrets = field(default_factory=WrongSecrets)
     key_lock: threading.Lock = field(default_factory=threading.Lock)
+    key_last: Optional[Tuple[float, setup_garmin.Outcome]] = None   # how the last key check ended, and when
+    on_rate_limit: Optional[Callable[[], None]] = None    # key mode: after Garmin's rate limit (the call guard's)
     _limiter: Optional[anyio.CapacityLimiter] = None
 
     @property
@@ -529,6 +539,8 @@ def _key_section(page: SetupPage, session: Mapping[str, Any]) -> str:
             '<p class="small">The server checks the key with Garmin once, then stores it encrypted on its volume. '
             "The page never shows it again.</p>"
         )
+        if page.key_lock.locked():
+            form = f"<p>{html.escape(TEXT_KEY_BUSY)}</p>"
     other = (
         "<h2>Log in with your Garmin password instead</h2>"
         '<p class="small">A full Garmin login serves every tool. To switch, set GARMIN_AUTH=full in the server\'s '
@@ -569,6 +581,14 @@ def _dashboard(page: SetupPage, session: Mapping[str, Any], *, alert: Optional[s
                  f"{_host_line(page)}{note}{garmin}{connect}{_sessions_section(page, session)}", status)
 
 
+def _restart_wait(how: str) -> str:
+    return "a few seconds" if how == RESTART_SELF else "about 30 seconds"
+
+
+def _refresh(seconds: int) -> str:
+    return f'<meta http-equiv="refresh" content="{seconds};url={auth_config.SETUP_PATH}">'
+
+
 def _done_page(page: SetupPage) -> Response:
     how = page.restarter.how
     if how == RESTART_MANUAL:
@@ -576,14 +596,24 @@ def _done_page(page: SetupPage) -> Response:
                 "restarts it by itself here).")
         head = ""
     else:
-        wait = "a few seconds" if how == RESTART_SELF else "about 20 seconds"
-        text = (f"The server restarts now to load the new credentials; that takes {wait}. This page goes back "
-                "to the dashboard by itself.")
-        head = f'<meta http-equiv="refresh" content="{DONE_REFRESH};url={auth_config.SETUP_PATH}">'
+        text = (f"The server restarts now to load the new credentials; that takes {_restart_wait(how)}. This page "
+                "goes back to the dashboard by itself.")
+        head = _refresh(DONE_REFRESH if how == RESTART_SELF else DONE_REFRESH_WATCHER)
     body = (f'<p class="ok">{html.escape(text)}</p>'
             '<p>Next: <a href="/setup/connector">connect Claude</a>.</p>'
             f'<p><a href="{auth_config.SETUP_PATH}">Back to the setup page</a></p>')
     return _page("Garmin connected", body, head=head)
+
+
+def _restarting_page(page: SetupPage) -> Response:
+    """The dashboard of the old process while its restart is pending: it has not loaded the new credentials
+    and never will, so its login status ("log in again") would be wrong. It reloads until the new process
+    answers (Caddy's own "restarting" page covers the moment between the two)."""
+    text = (f"The server is restarting to load the new Garmin credentials; that takes "
+            f"{_restart_wait(page.restarter.how)}. This page reloads by itself.")
+    body = (f'<p class="ok" role="status">{html.escape(text)}</p>'
+            '<p>Meanwhile: <a href="/setup/connector">connect Claude</a>.</p>')
+    return _page("Restarting", body, head=_refresh(RESTARTING_REFRESH))
 
 
 def connector_link(resource_url: str) -> str:
@@ -619,11 +649,16 @@ async def _get_setup(page: SetupPage, request: Request) -> Response:
     session = _session(page, request)
     if session is None:
         return _signin_page(page)
+    if page.restarter.pending and page.login_state() != "ready":
+        return _restarting_page(page)
     alert = None
     if page.login is not None:
         last = page.login.last_outcome()
         if last is not None and last.kind in (setup_garmin.FAILED, setup_garmin.CLOSED):
             alert = "The last Garmin login from this page: " + last.text
+    elif page.key_last is not None and page.clock() - page.key_last[0] < setup_garmin.MFA_TTL:
+        if page.key_last[1].kind in (setup_garmin.FAILED, setup_garmin.CLOSED):
+            alert = "The last key check from this page: " + page.key_last[1].text
     return _dashboard(page, session, alert=alert)
 
 
@@ -678,8 +713,11 @@ _OUTCOME_STATUS = {setup_garmin.NEEDS_MFA: 200, setup_garmin.REFUSED: 400, setup
 
 
 def _login_answer(page: SetupPage, session: Mapping[str, Any], outcome: Optional[setup_garmin.Outcome]) -> Response:
-    if outcome is None:
-        return _dashboard(page, session, alert=TEXT_STILL_RUNNING, status=202)
+    if outcome is None or (outcome.kind == setup_garmin.BUSY and outcome.text != setup_garmin.TEXT_BUSY_OTHER):
+        # The step is still running (this request stopped waiting), or an earlier one is: a 303 to the
+        # dashboard, which shows the running step, then the code form or the outcome. An answer to the POST
+        # itself would send the form again on a reload.
+        return _redirect(auth_config.SETUP_PATH)
     if outcome.kind == setup_garmin.DONE:
         return _redirect("/setup/done")
     waiting = outcome.kind == setup_garmin.NEEDS_MFA and outcome.text == setup_garmin.TEXT_NEEDS_MFA
@@ -727,9 +765,16 @@ async def _post_cancel(page: SetupPage, request: Request) -> Response:
     return _redirect(auth_config.SETUP_PATH)
 
 
-def _key_error(exc: BaseException) -> str:
+def _key_failed(page: SetupPage, exc: BaseException) -> setup_garmin.Outcome:
+    """The outcome of a key check that raised. Garmin's rate limit stops the page's Garmin logins and key
+    checks as a login's does (setup_garmin.rate_limited); the rest is a fixed line."""
     names = [cls.__name__ for cls in type(exc).__mro__]
-    return TEXT_KEY_REFUSED if "KeyModeLoginError" in names else TEXT_KEY_NO_ANSWER
+    if "KeyModeRateLimited" in names:
+        return setup_garmin.rate_limited(page.store, page.clock(), page.on_rate_limit,
+                                         "Garmin rate limit at the key check")
+    log.warning("setup: the key check failed (%s)", type(exc).__name__)
+    return setup_garmin.Outcome(setup_garmin.FAILED,
+                                TEXT_KEY_REFUSED if "KeyModeLoginError" in names else TEXT_KEY_NO_ANSWER)
 
 
 def store_key(page: SetupPage, key: str, lifetime: int) -> setup_garmin.Outcome:
@@ -739,37 +784,43 @@ def store_key(page: SetupPage, key: str, lifetime: int) -> setup_garmin.Outcome:
     if not page.key_lock.acquire(blocking=False):
         return setup_garmin.Outcome(setup_garmin.BUSY, TEXT_KEY_BUSY)
     try:
-        now = page.clock()
-        until = setup_garmin.closed_until(page.store, now)
-        if until is not None:
-            return setup_garmin.Outcome(
-                setup_garmin.CLOSED, setup_garmin.TEXT_CLOSED.format(when=setup_garmin.when_text(until)), until=until)
-        until = setup_garmin.cap_until(page.store, setup_garmin.KIND_KEY, setup_garmin.KEY_CAPS, now)
-        if until is not None:
-            return setup_garmin.Outcome(
-                setup_garmin.CAPPED, TEXT_KEY_CAPPED.format(when=setup_garmin.when_text(until)), until=until)
-        page.store.add_setup_attempt(setup_garmin.KIND_KEY, setup_garmin.OUT_SUBMIT)
-        with tool_errors.secret_scope(key):
-            try:
-                if page.probe_key is not None:
-                    page.probe_key(key)
-            except Exception as exc:  # noqa: BLE001 - a fixed page line; the class name only in the log
-                log.warning("setup: the key check failed (%s)", type(exc).__name__)
-                return setup_garmin.Outcome(setup_garmin.FAILED, _key_error(exc))
-            try:
-                setup_keys.store_key(page.keys, page.key_folder, key, lifetime,
-                                     datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date())
-                if page.key_cache:
-                    with contextlib.suppress(OSError):
-                        os.unlink(page.key_cache)       # the old key's access token
-            except Exception as exc:  # noqa: BLE001
-                ref = secrets.token_hex(4)
-                log.warning("setup: the key was not stored (%s, ref %s)", type(exc).__name__, ref)
-                return setup_garmin.Outcome(setup_garmin.FAILED, TEXT_KEY_NOT_SAVED.format(ref=ref))
-        page.restarter.after_key()
-        return setup_garmin.Outcome(setup_garmin.DONE, setup_garmin.TEXT_DONE)
+        outcome = _check_and_store_key(page, key, lifetime)
+        page.key_last = (page.clock(), outcome)     # for the dashboard, when the request stopped waiting
+        return outcome
     finally:
         page.key_lock.release()
+
+
+def _check_and_store_key(page: SetupPage, key: str, lifetime: int) -> setup_garmin.Outcome:
+    """store_key's work, under its lock."""
+    now = page.clock()
+    until = setup_garmin.closed_until(page.store, now)
+    if until is not None:
+        return setup_garmin.Outcome(
+            setup_garmin.CLOSED, setup_garmin.TEXT_CLOSED.format(when=setup_garmin.when_text(until)), until=until)
+    until = setup_garmin.cap_until(page.store, setup_garmin.KIND_KEY, setup_garmin.KEY_CAPS, now)
+    if until is not None:
+        return setup_garmin.Outcome(
+            setup_garmin.CAPPED, TEXT_KEY_CAPPED.format(when=setup_garmin.when_text(until)), until=until)
+    page.store.add_setup_attempt(setup_garmin.KIND_KEY, setup_garmin.OUT_SUBMIT)
+    with tool_errors.secret_scope(key):
+        try:
+            if page.probe_key is not None:
+                page.probe_key(key)
+        except Exception as exc:  # noqa: BLE001 - a fixed page line; the class name only in the log
+            return _key_failed(page, exc)
+        try:
+            setup_keys.store_key(page.keys, page.key_folder, key, lifetime,
+                                 datetime.datetime.fromtimestamp(now, datetime.timezone.utc).date())
+            if page.key_cache:
+                with contextlib.suppress(OSError):
+                    os.unlink(page.key_cache)       # the old key's access token
+        except Exception as exc:  # noqa: BLE001
+            ref = secrets.token_hex(4)
+            log.warning("setup: the key was not stored (%s, ref %s)", type(exc).__name__, ref)
+            return setup_garmin.Outcome(setup_garmin.FAILED, TEXT_KEY_NOT_SAVED.format(ref=ref))
+    page.restarter.after_key()
+    return setup_garmin.Outcome(setup_garmin.DONE, setup_garmin.TEXT_DONE)
 
 
 async def _post_key(page: SetupPage, request: Request) -> Response:
@@ -893,6 +944,7 @@ def build(config: AuthConfig, store: AuthStore, *, mode: str, token_path: str = 
         page.key_from_env = key_from_env
         page.probe_key = probe_key
         page.key_cache = key_cache
+        page.on_rate_limit = on_rate_limit
         if key_ok is not None:
             page.key_ok = key_ok
         _warn_key_expiry(page)

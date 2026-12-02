@@ -82,10 +82,15 @@ class KeyModeLoginError(Exception):
     pass
 
 
+class KeyModeRateLimited(Exception):
+    pass
+
+
 class FakeRestarter:
     def __init__(self):
         self.how = "manual"
         self.calls = []
+        self.pending = False        # the dashboard as a fresh process shows it; the Restarting test sets it
 
     def after_login(self):
         self.calls.append("login")
@@ -157,6 +162,8 @@ class PageCase(unittest.TestCase):
             refresh_lock=self.world.refresh_lock, key_from_env=self.key_from_env, probe_key=self.probe,
             key_ok=lambda key: key.startswith("gk_") and len(key) >= 20, key_cache=os.path.join(self.tmp, "t.json"),
             login_state=lambda: "failed", restarter=self.restarter, clock=self.clock)
+        if page.login is not None:
+            self.addCleanup(page.login.cancel)      # a waiting login's timer thread ends with the test
         return auth, page
 
     def new_client(self, auth=None, page=None):
@@ -595,13 +602,15 @@ class GarminLoginFromThePage(PageCase):
         self.addCleanup(self.world.gate.set)
         self.page.step_timeout = 0.05
         cookie = self.sign_in()
+        # 303 to the dashboard, never an answer to the POST: a reload must not send the form again.
         response = self.garmin(cookie)
-        self.assertEqual(response.status_code, 202)
-        self.assertIn("The login is still running. Reload this page in a minute.", response.text)
+        self.assertEqual((response.status_code, response.headers["location"]), (303, "/setup"))
         self.assertTrue(self.page.login.running())
-        self.assertIn("A Garmin login is already running.", self.get("/setup", cookie).text)
+        dashboard = self.get("/setup", cookie).text
+        self.assertIn("A Garmin login is already running.", dashboard)
+        self.assertNotIn('name="garmin_password"', dashboard)
         busy = self.garmin(cookie)
-        self.assertEqual(busy.status_code, 409)
+        self.assertEqual((busy.status_code, busy.headers["location"]), (303, "/setup"))
         self.assertEqual(self.garmin_calls(), ["login"])            # no second Garmin call
         self.world.gate.set()
         for _ in range(200):
@@ -613,12 +622,43 @@ class GarminLoginFromThePage(PageCase):
         self.assertTrue(os.path.exists(os.path.join(self.tokens, garmin_guard.TOKEN_FILE_NAME)))
         self.assertEqual(self.restarter.calls, ["login"])
 
+    def test_a_login_waiting_for_another_sessions_code_is_answered_without_a_reload_hint(self):
+        self.world.mfa = True
+        first = self.sign_in()
+        self.garmin(first)
+        other = self.sign_in()
+        response = self.garmin(other)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn(setup_garmin.TEXT_BUSY_OTHER, response.text.replace("&#x27;", "'"))
+        self.assertNotIn("reload", response.text.lower())
+        self.assertEqual(self.garmin_calls(), ["login"])
+
     def test_done_and_connector_need_a_session(self):
         for path in ("/setup/done", "/setup/connector"):
             response = self.get(path)
             self.assertEqual((response.status_code, response.headers["location"]), (303, "/setup"))
         response = self.get("/setup/done", secrets.token_urlsafe(32))
         self.assertEqual(response.status_code, 303)
+
+    def test_the_old_process_says_restarting_until_the_new_one_answers(self):
+        # A first login: entrypoint.sh's watcher restarts the server up to 15 s after the token write, so the
+        # "connected" page's reload can land on the old process, which never loads the new tokens.
+        self.restarter.how, self.restarter.pending = "watcher", True
+        cookie = self.sign_in()
+        done = self.get("/setup/done", cookie).text
+        self.assertIn('<meta http-equiv="refresh" content="20;url=/setup">', done)
+        self.assertIn("that takes about 30 seconds", done)
+        page = self.get("/setup", cookie).text
+        self.assertIn("The server is restarting to load the new Garmin credentials", page)
+        self.assertIn('<meta http-equiv="refresh" content="5;url=/setup">', page)
+        self.assertNotIn("<form", page)
+        self.assertNotIn("Log in again", page)
+        self.page.login_state = lambda: "ready"     # the new process would not be pending; a ready one is done
+        self.assertIn("Garmin login", self.get("/setup", cookie).text)
+        self.restarter.how = "self"
+        self.page.login_state = lambda: "failed"
+        self.assertIn("that takes a few seconds", self.get("/setup", cookie).text)
+        self.assertIn('content="8;url=/setup"', self.get("/setup/done", cookie).text)
 
     def test_the_done_page_without_a_supervisor_says_restart_by_hand(self):
         cookie = self.sign_in()
@@ -705,9 +745,55 @@ class KeyMode(PageCase):
         self.assertEqual([self.store_key(cookie).status_code for _ in range(6)], [400] * 5 + [429])
         self.assertEqual(len(self.probed), 5)
         self.clock.advance(1000)
-        self.store.add_setup_attempt(setup_garmin.KIND_LOGIN, setup_garmin.OUT_RATE_LIMITED)
-        self.assertEqual(self.store_key(cookie).status_code, 429)
-        self.assertEqual(len(self.probed), 5)
+        events = []
+        self.page.on_rate_limit = lambda: events.append("rate_limit")
+        self.probe_error = KeyModeRateLimited("429")
+        closed = self.store_key(cookie)
+        self.assertEqual(closed.status_code, 429)
+        self.assertIn("Garmin is limiting logins for this account.", closed.text)
+        self.assertEqual(len(self.store.setup_attempt_times(setup_garmin.KIND_LOGIN, 0,
+                                                            setup_garmin.OUT_RATE_LIMITED)), 1)
+        self.assertEqual(events, ["rate_limit"])
+        self.assertIn("WARNING setup: Garmin rate limit at the key check; page logins closed until",
+                      self.logs.text())
+        self.assertEqual((len(self.probed), self.store_key(cookie).status_code), (6, 429))
+        self.assertEqual(len(self.probed), 6)                       # the stop holds: no second check
+        self.assertIn("The last key check from this page: Garmin is limiting logins",
+                      self.get("/setup", cookie).text)
+
+    def test_a_key_check_that_outlives_the_request_shows_on_the_dashboard(self):
+        gate, started = threading.Event(), threading.Event()
+        self.addCleanup(gate.set)
+        self.probe_error = ConnectionError("down")
+        probe = self.page.probe_key
+
+        def slow(key):
+            started.set()
+            gate.wait(10)
+            probe(key)
+
+        self.page.probe_key = slow
+        self.page.step_timeout = 0.05
+        cookie = self.sign_in()
+        response = self.store_key(cookie)
+        self.assertEqual((response.status_code, response.headers["location"]), (303, "/setup"))
+        self.assertTrue(started.wait(5))
+        dashboard = self.get("/setup", cookie).text
+        self.assertIn(setup_page.TEXT_KEY_BUSY, dashboard)
+        self.assertNotIn('name="garmin_key"', dashboard)
+        busy = self.store_key(cookie)
+        self.assertEqual((busy.status_code, busy.headers["location"]), (303, "/setup"))
+        gate.set()
+        for _ in range(200):
+            if not self.page.key_lock.locked():
+                break
+            threading.Event().wait(0.01)
+        self.assertFalse(self.page.key_lock.locked())
+        self.assertEqual(self.probed, [self.key])                   # one check, no second
+        dashboard = self.get("/setup", cookie).text
+        self.assertIn("The last key check from this page: Garmin did not answer", dashboard)
+        self.assertIn('name="garmin_key"', dashboard)
+        self.assert_nothing_leaked(cookie)
 
     def test_the_garmin_login_routes_are_not_for_key_mode(self):
         cookie = self.sign_in()
@@ -835,15 +921,16 @@ class Restart(unittest.TestCase):
 
     def test_a_first_login_is_left_to_entrypoints_watcher(self):
         restarter, calls = self.restarter(supervised=True, tokens_at_start=False)
+        self.assertFalse(restarter.pending)
         restarter.after_login()
-        self.assertEqual((restarter.how, calls), ("watcher", []))
+        self.assertEqual((restarter.how, calls, restarter.pending), ("watcher", [], True))
 
     def test_without_a_supervisor_nothing_is_stopped(self):
         for tokens in (True, False):
             restarter, calls = self.restarter(supervised=False, tokens_at_start=tokens)
             restarter.after_login()
             restarter.after_key()
-            self.assertEqual((restarter.how, calls), ("manual", []))
+            self.assertEqual((restarter.how, calls, restarter.pending), ("manual", [], False))
 
     def test_a_stored_key_restarts_under_the_supervisor(self):
         restarter, calls = self.restarter(supervised=True, tokens_at_start=False)

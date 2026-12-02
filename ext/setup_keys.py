@@ -67,6 +67,7 @@ LIFETIMES = (30, 90, 180, 365)       # the lifetimes Garmin offers for a Persona
 
 LOG_UNREADABLE = ("setup: the stored Personal API key can no longer be opened (the owner secret changed, or the "
                   "file is damaged); it was deleted. Enter the key again on the setup page.")
+LOG_READ_FAILED = "setup: the stored Personal API key could not be read (%s); the file was kept."
 
 
 class _SaltStore(Protocol):
@@ -194,8 +195,10 @@ def delete_key(folder: str) -> None:
 
 
 def load_key(keys: SetupKeys, folder: str) -> Optional[str]:
-    """The stored key, or None when there is none. A file that no longer opens is deleted, with one WARNING
-    line (never its content)."""
+    """The stored key, or None when there is none. A file that was read but no longer opens (or is no sealed
+    key file: a symlink, too large, not ASCII) is deleted, with one WARNING line (never its content). A file
+    that could not be read (permissions, an I/O error) may still be good: it is kept, and the WARNING line
+    names the error's class only."""
     path = os.path.join(folder, SEALED_NAME)
     try:
         if os.path.islink(path) or os.path.getsize(path) > SEALED_MAX:
@@ -204,8 +207,11 @@ def load_key(keys: SetupKeys, folder: str) -> Optional[str]:
             text = handle.read()
     except FileNotFoundError:
         return None
-    except (OSError, ValueError):
+    except ValueError:              # also UnicodeDecodeError: read, and no sealed key
         text = ""
+    except OSError as exc:
+        log.warning(LOG_READ_FAILED, type(exc).__name__)
+        return None
     key = keys.unseal(text) if text else None
     if key is None:
         delete_key(folder)
