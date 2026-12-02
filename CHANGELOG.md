@@ -286,6 +286,16 @@ Fixes from a code review of 1.2.0.
   install. It was the one package in the image that CI's audit did not read; the smoke test now lists the
   image's packages from their installed metadata and fails if pip, setuptools or wheel is among them
   (`scripts/ci-checks.py verify-env --freeze`), so the audited files are everything the image runs.
+- `scripts/setup.sh` pulls the published image by its digest once the release has recorded one:
+  `config/image-digests.txt` holds one `<image>:X.Y.Z@sha256:<digest>` line per published image, added on
+  `main` after each release (docs/maintenance.md). With a line for the image the compose file names,
+  `setup.sh` and `--upgrade` pull by that digest and stop if the registry does not have it; with no line
+  (today: the file has none) they pull by the tag, as before. An image line of your own in `.env` is
+  left alone.
+- CI's Docker path test upgrades from the previous release: its `compose.yaml` and published image start
+  first, then this checkout's files take the same project and volume over and must come up healthy with
+  the sign-ins and files kept. It is skipped, with a line saying so, while the previous release is one
+  that published no image (before 1.2.2).
 
 ## [1.2.1] - 2026-12-01
 

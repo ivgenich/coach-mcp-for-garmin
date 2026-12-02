@@ -40,6 +40,12 @@
 #      forced run, the database tables and the queued jobs, what each service
 #      gets in its environment, that a down and up
 #      keeps the data, and that no secret reaches a log.
+#   6. An upgrade: the previous release's compose.yaml (from its tag) with the
+#      image it published, then this checkout's files on the same project and
+#      volume: healthy, the sign-ins and files kept, a sign-in end to end.
+#      Skipped, with a line saying so, when the previous release published no
+#      image (before 1.2.2). COMPOSE_TEST_UPGRADE=require (CI) fails when the
+#      previous release's tag cannot be read; =off skips the leg.
 # Needs docker with Compose 2.24.4 or newer, curl, openssl, a system that
 # resolves *.localhost names to 127.0.0.1 (macOS, systemd-resolved), and a Python with
 # the mcp client for scripts/test-protocol.py (COMPOSE_TEST_PYTHON, else
@@ -85,6 +91,7 @@ dd() { docker compose -p "$CP" --project-directory "$ROOT" --env-file "$WORK/com
 dh() { docker compose -p "$CPH" --project-directory "$ROOT" --env-file "$WORK/history-vars.env" \
 	-f compose.yaml -f "$OVERRIDE" -f compose.history.yaml -f "$HISTORY_OVERRIDE" -f compose.history-build.yaml "$@"; }
 STARTED_H=no
+STARTED_U=no
 cleanup() {
 	if [ "$STARTED" = yes ]; then
 		dd down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
@@ -92,6 +99,9 @@ cleanup() {
 	fi
 	if [ "$STARTED_H" = yes ]; then
 		dh down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
+	fi
+	if [ "$STARTED_U" = yes ]; then # leg 7's project, whichever release's files it runs
+		docker compose -p "$CP-upgrade" down --volumes --rmi local --remove-orphans --timeout 5 >/dev/null 2>&1 || true
 	fi
 	rm -rf "$WORK"
 }
@@ -638,6 +648,114 @@ nets=$(docker network ls -q --filter "label=com.docker.compose.project=$CPH" | w
 imgs=$(docker images -q --filter "label=com.docker.compose.project=$CPH" | wc -l | tr -d ' ')
 check history/down "$(yes_if test "$left$vols$nets$imgs" = 0000)" \
 	"docker compose down --volumes --rmi local left $left containers, $vols volumes, $nets networks, $imgs images (want 0 each)"
+
+# --- 7. upgrade: the previous release's compose setup, then this checkout's -----------
+# The previous release is the newest one in CHANGELOG.md whose tag is not this commit. Its compose.yaml and
+# test edge come from its tag and start the image it published (a pull: seconds, where a build takes minutes)
+# in a project of its own. Then this checkout's files take the same project over, as scripts/setup.sh
+# --upgrade does (git checkout, docker compose up -d): the app must come up healthy on the volume the old
+# release wrote, keep what was there, own a file the old release's root left, and sign in. A release before
+# 1.2.2 published no image and built from its checkout: the leg then says SKIP and checks nothing, since
+# building old source would double this test's time. COMPOSE_TEST_UPGRADE: "require" (CI) fails when no
+# previous release can be read; "off" skips the leg; not set, it skips with a line saying why.
+CPU="$CP-upgrade"
+PREV=""
+prev_image=""
+upgrade_skip=""
+if [ "${COMPOSE_TEST_UPGRADE:-}" = off ]; then
+	upgrade_skip="COMPOSE_TEST_UPGRADE=off"
+else
+	head_commit=$(git rev-parse HEAD 2>/dev/null || true)
+	for v in $(sed -n 's/^## \[\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)\].*/\1/p' CHANGELOG.md | head -n 3); do
+		git rev-parse -q --verify "refs/tags/v$v^{commit}" >/dev/null 2>&1 ||
+			git fetch --quiet --depth=1 origin "refs/tags/v$v:refs/tags/v$v" >/dev/null 2>&1 || continue
+		[ "$(git rev-parse "refs/tags/v$v^{commit}" 2>/dev/null)" != "$head_commit" ] || continue
+		PREV=$v
+		break
+	done
+	mkdir -p "$WORK/prev"
+	if [ -z "$PREV" ]; then
+		upgrade_skip="no release tag of CHANGELOG.md's newest versions is in this clone or on origin"
+		[ "${COMPOSE_TEST_UPGRADE:-}" != require ] || check upgrade/previous no "$upgrade_skip"
+	elif ! git archive "v$PREV" compose.yaml 2>/dev/null | tar -x -C "$WORK/prev" 2>/dev/null; then
+		upgrade_skip="v$PREV has no compose.yaml"
+	else
+		# shellcheck disable=SC2016 # compose.yaml's own ${COACH_IMAGE:-...}, not a shell expansion
+		prev_image=$(sed -n 's/.*\${COACH_IMAGE:-\([^}]*\)}.*/\1/p' "$WORK/prev/compose.yaml" | head -n 1 || true)
+		if [ -z "$prev_image" ]; then
+			upgrade_skip="v$PREV published no image (it built from its checkout)"
+		elif ! git archive "v$PREV" "$OVERRIDE" scripts/tests/compose-edge.Caddyfile 2>/dev/null | tar -x -C "$WORK/prev" 2>/dev/null; then
+			upgrade_skip="v$PREV has no $OVERRIDE"
+		fi
+	fi
+fi
+if [ -n "$upgrade_skip" ]; then
+	echo "SKIP  upgrade: $upgrade_skip"
+else
+	du_old() { docker compose -p "$CPU" --project-directory "$WORK/prev" --env-file "$WORK/compose-vars.env" \
+		-f "$WORK/prev/compose.yaml" -f "$WORK/prev/$OVERRIDE" "$@"; }
+	du_new() { docker compose -p "$CPU" --project-directory "$ROOT" --env-file "$WORK/compose-vars.env" \
+		-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }
+	uid_app() { docker ps -q --filter "label=com.docker.compose.project=$CPU" --filter "label=com.docker.compose.service=app" | head -n 1; }
+	uinspect() { docker inspect -f "$1" "$(uid_app)" 2>/dev/null || echo "inspect failed"; }
+	uwait_up() {
+		local i health=none code=000
+		for i in $(seq 1 150); do
+			health=$(uinspect '{{.State.Health.Status}}')
+			code=$(http_code "$BASE/healthz")
+			[ "$health" = healthy ] && [ "$code" = 200 ] && break
+			sleep 1
+		done
+		echo "app health $health, GET /healthz through the edge $code after ${i}s"
+		[ "$health" = healthy ] && [ "$code" = 200 ]
+	}
+	uclients() {
+		docker exec "$(uid_app)" python -c 'import sqlite3
+print(sqlite3.connect("file:/data/auth.sqlite?mode=ro", uri=True).execute("select count(*) from clients").fetchone()[0])' \
+			2>/dev/null || echo none
+	}
+	write_env full
+	# An image that was here before the test (a maintainer's own server) stays; one the test pulled goes.
+	if docker image inspect "$prev_image" >/dev/null 2>&1; then prev_here=yes; else prev_here=no; fi
+	STARTED_U=yes
+	du_old up -d app edge >"$WORK/up-old.log" 2>&1 || indent "$WORK/up-old.log"
+	detail=$(uwait_up) && ok=yes || ok=no
+	got=$(uinspect '{{.Config.Image}}')
+	[ "$got" = "$prev_image" ] || ok=no
+	check upgrade/old-up "$ok" "v$PREV's compose.yaml with its published image $got: $detail"
+	# What an upgrade must keep: sign-ins (this checkout's sign-in test against the old server only fills
+	# the table: its result is the old release's business), a file of app's, and a file root wrote, as a
+	# Garmin login over docker compose exec does.
+	"$PY" -B scripts/test-signin.py --live --base "$BASE" >"$WORK/upgrade-old-signin.txt" 2>&1 || true
+	docker exec --user app "$(uid_app)" sh -c 'echo kept >/data/ci-upgrade-app' >/dev/null 2>&1 || true
+	docker exec "$(uid_app)" sh -c 'echo kept >/data/ci-upgrade-root' >/dev/null 2>&1 || true
+	before=$(uclients)
+	if du_new build app >"$WORK/build-upgrade.log" 2>&1; then
+		du_new up -d --no-build app edge >"$WORK/up-new.log" 2>&1 || indent "$WORK/up-new.log"
+	else
+		tail -n 40 "$WORK/build-upgrade.log"
+	fi
+	detail=$(uwait_up) && ok=yes || ok=no
+	got=$(uinspect '{{.Config.Image}}')
+	[ "$got" != "$prev_image" ] && [ "$got" != "inspect failed" ] || ok=no
+	check upgrade/new-up "$ok" "this checkout's compose files on the same project and volume (image $got): $detail"
+	after=$(uclients)
+	ok=no
+	[ "$before" != none ] && [ "$after" = "$before" ] && ok=yes
+	check upgrade/signins "$ok" "/data/auth.sqlite holds $after OAuth clients after the upgrade (want $before, as before it)"
+	got=$(docker exec "$(uid_app)" sh -c 'cat /data/ci-upgrade-app /data/ci-upgrade-root; stat -c %U /data/ci-upgrade-app /data/ci-upgrade-root' 2>&1 | tr '\n' ' ' | sed 's/ *$//')
+	check upgrade/files "$(yes_if test "$got" = "kept kept app app")" "the two files written before the upgrade, and their owners: $got (want kept kept app app: the start gave app root's file)"
+	signin upgrade config/enabled-tools.txt
+	docker compose -p "$CPU" logs --no-color >"$WORK/upgrade.log" 2>&1 || true
+	check upgrade/log-secrets "$(yes_if test "$(log_hits "$WORK/upgrade.log")" = 0)" \
+		"no secret value in $(wc -l <"$WORK/upgrade.log" | tr -d ' ') log lines after the upgrade"
+	du_new down --volumes --rmi local --remove-orphans --timeout 10 >/dev/null 2>&1 || true
+	[ "$prev_here" = yes ] || docker image rm "$prev_image" >/dev/null 2>&1 || true
+	STARTED_U=no
+	left=$(docker ps -aq --filter "label=com.docker.compose.project=$CPU" | wc -l | tr -d ' ')
+	vols=$(docker volume ls -q --filter "label=com.docker.compose.project=$CPU" | wc -l | tr -d ' ')
+	check upgrade/down "$(yes_if test "$left$vols" = 00)" "docker compose down --volumes left $left containers, $vols volumes (want 0 each)"
+fi
 
 if [ ${#FAILED[@]} -ne 0 ]; then
 	echo "ci-compose: $((CHECKS - ${#FAILED[@]}))/$CHECKS checks passed; FAILED: ${FAILED[*]}"

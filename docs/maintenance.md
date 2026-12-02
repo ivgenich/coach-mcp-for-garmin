@@ -265,7 +265,11 @@ that is the reminder):
 2. Approve the waiting `owner approval` job (the `release` environment). Until then no job that can
    write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
-   digest of each image) into the GitHub Release notes.
+   digest of each image) into the GitHub Release notes, and add the same two values to
+   `config/image-digests.txt` on `main`, one a line as `<name>:X.Y.Z@sha256:<digest>` (a commit of
+   its own, after the tag: a digest exists only once the image does). `scripts/setup.sh` then
+   pulls that release's image by this digest, not by its tag alone; until the lines are there it
+   pulls by the tag.
 4. Try it as a user on a machine with no registry login:
    `docker pull ghcr.io/ivgenich/coach-mcp-for-garmin:X.Y.Z`, then the commands in
    [Verify the image](deploy-docker.md#verify-the-image).
