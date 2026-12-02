@@ -91,7 +91,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 # toolsfile.py sits beside this script: found also when the script is loaded by path (the tests do).
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import toolsfile  # noqa: E402
+import toolsfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENABLED_TOOLS_FILE = os.path.normpath(os.path.join(HERE, os.pardir, "config", "enabled-tools.txt"))

@@ -23,9 +23,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import auth_config  # noqa: E402
-import auth_store  # noqa: E402
-from auth_store import AuthStore, check_writable, hash_secret  # noqa: E402
+import auth_config
+import auth_store
+from auth_store import AuthStore, check_writable, hash_secret
 
 DAY = 86400.0
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0

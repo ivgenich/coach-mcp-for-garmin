@@ -39,7 +39,7 @@ GIT = shutil.which("git")
 HAVE_PTY = pty is not None and os.name == "posix" and BASH is not None
 
 sys.path.insert(0, HERE)
-import auth_config  # noqa: E402
+import auth_config
 
 # The fake docker, a python3 script. FAKE_COMPOSE_VERSION (default 2.29.7),
 # FAKE_NO_COMPOSE=1 (no compose plugin), FAKE_DOCKER_DOWN=1 (no daemon),

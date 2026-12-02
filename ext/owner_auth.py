@@ -1176,7 +1176,7 @@ def selfcheck() -> None:
         if str(exc).startswith("owner_auth selfcheck:"):
             raise
         raise RuntimeError(f"owner_auth selfcheck: {type(exc).__name__}: {exc}") from exc
-    except Exception as exc:  # noqa: BLE001 - the build must fail with one clear line
+    except Exception as exc:  # the build must fail with one clear line
         raise RuntimeError(f"owner_auth selfcheck: {type(exc).__name__}: {exc}") from exc
 
 
