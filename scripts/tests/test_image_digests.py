@@ -11,7 +11,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "ext"))
-import test_setup_script as setup  # noqa: E402
+import test_setup_script as setup
 
 IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
 LINE = re.compile(r"(" + re.escape(IMAGE) + r"(?:-history)?):(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}")

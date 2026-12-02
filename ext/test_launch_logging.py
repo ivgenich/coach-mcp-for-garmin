@@ -19,8 +19,8 @@ import types
 import unittest
 from unittest import mock
 
-import tool_errors  # noqa: E402
-import feature_config  # noqa: E402
+import tool_errors
+import feature_config
 
 from test_launch_support import (fake_db_url, fake_modules, keep_uvicorn_log_config, load_launch, Stubs)
 

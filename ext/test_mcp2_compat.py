@@ -30,7 +30,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import mcp2_compat  # noqa: E402
+import mcp2_compat
 
 TARGET = "mcp.server.fastmcp"
 

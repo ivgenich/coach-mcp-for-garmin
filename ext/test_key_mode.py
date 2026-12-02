@@ -1096,7 +1096,7 @@ class Leaks(TempDir, unittest.TestCase):
             result = sc.fetch_sync(lambda: call(g))
             try:
                 call(g)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 group, detail, _root, original = te.classify_exception(exc)
                 logging.getLogger("garmin_ext.tools").warning("tool error: tool=get_stats group=%s: %s", group,
                                                               te.redact(original), exc_info=exc)

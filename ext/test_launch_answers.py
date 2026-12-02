@@ -13,9 +13,9 @@ import json
 import unittest
 from unittest import mock
 
-import mcp2_compat  # noqa: E402
-import server_instructions  # noqa: E402
-import tool_errors  # noqa: E402
+import mcp2_compat
+import server_instructions
+import tool_errors
 
 from test_launch_support import (answers, call_tools, ERAS, FakeServer, HAVE_UPSTREAM, load_launch, quiet, RATE_TEXT,
     Stubs)

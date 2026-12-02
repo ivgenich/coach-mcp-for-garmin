@@ -12,7 +12,7 @@ import copy
 import datetime as dt
 import unittest
 
-import test_daily_status as tds   # noqa: E402 - its fixtures and fake client (and mcp2_compat's finder)
+import test_daily_status as tds   # its fixtures and fake client (and mcp2_compat's finder)
 
 import daily_status as ds
 import plan_tools as pt

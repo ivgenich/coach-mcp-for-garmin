@@ -54,11 +54,11 @@ import unittest
 import zoneinfo
 from unittest import mock
 
-import mcp2_compat  # noqa: E402
-import server_instructions  # noqa: E402
-import version  # noqa: E402
-import text_hygiene  # noqa: E402
-import tool_errors  # noqa: E402
+import mcp2_compat
+import server_instructions
+import version
+import text_hygiene
+import tool_errors
 
 from test_launch_support import (A2, A3, A5, A8, ACTIVITY, answers, call_tools, captured_records,
     ConfigCommandRunner, DOCKERFILE_FILE, enabled_tools, ENABLED_TOOLS_FILE, ENTRYPOINT_FILE, ERAS, fake_secret,

@@ -27,12 +27,12 @@ import mcp2_compat
 
 mcp2_compat.register_finder()
 
-import daily_status as ds  # noqa: E402
-import plan_store as ps  # noqa: E402
-import plan_tracking as tr  # noqa: E402
-import status_common as sc  # noqa: E402
-import test_weekly_status as tws  # noqa: E402
-import weekly_status as ws  # noqa: E402
+import daily_status as ds
+import plan_store as ps
+import plan_tracking as tr
+import status_common as sc
+import test_weekly_status as tws
+import weekly_status as ws
 
 UTC = dt.timezone.utc
 TZ_NAME = "Asia/Jerusalem"

@@ -220,7 +220,7 @@ def leaked_threads(before, grace: float = GRACE_SECONDS) -> list:
     for thread in threading.enumerate():
         if thread in before or thread is threading.current_thread() or ignored_thread(thread):
             continue
-        if isinstance(thread, threading._DummyThread):  # noqa: SLF001 - started outside threading
+        if isinstance(thread, threading._DummyThread):  # started outside threading
             # A raw _thread thread that called current_thread(): threading can neither join it nor tell
             # when it ends (the dummy entry outlives it), so it is skipped instead of crashing the run.
             continue

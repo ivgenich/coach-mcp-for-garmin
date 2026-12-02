@@ -165,7 +165,7 @@ class _Calls:
     def call(self, fn: Callable[..., Any]) -> Any:
         try:
             return fn()
-        except Exception as exc:  # noqa: BLE001 - grouped below; the text is never logged
+        except Exception as exc:  # grouped below; the text is never logged
             if _passthrough(exc):
                 raise
             group, _detail, _root, chain_text = tool_errors.classify_exception(exc)

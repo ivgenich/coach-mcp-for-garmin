@@ -21,8 +21,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "ext"))
 
-import test_ci_compose as text  # noqa: E402
-import test_setup_script as setup  # noqa: E402
+import test_ci_compose as text
+import test_setup_script as setup
 
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 RELEASE = os.path.join(WORKFLOWS, "release-image.yml")
