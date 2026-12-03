@@ -178,6 +178,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `blocked_run_dropped`, for a quality run a blocked date leaves no day for, also says how the week changed
   around it: "(the threshold run moves to Wednesday ..., taking that day's 7.6 km easy run, and Thursday holds an
   easy run of 9.4 km in place of the mp run)". Before, only the lost mp run was named. No session changes.
+- A deload whose long ride leaves a second under one easy ride (44.99 of 184.99 min beside a 140-min long ride)
+  gives way to it as well, with rides recorded with a distance too: the long ride 135 min and a 45-minute easy
+  ride, as the base deload rode. It held the long ride alone with no word (a leftover inside the plan's 1-second
+  slack was neither an easy ride nor short of one). Sessions change in such deloads.
 
 ### Security
 

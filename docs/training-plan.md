@@ -143,7 +143,7 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 below, the plan-engine findings the 1.2.2 review left open. A plan stored under v5 says `rules_changed` until it is
 previewed again. The first item changes sessions in weeks with a blocked date on the long run's or a quality
 run's day, the third builds plans that v5 refused, the one on a blocked swim day beside the long swim changes swims
-in such weeks, and the one on a deload's easy ride with no event duration changes rides in such deloads; the
+in such weeks, and the one on a deload's easy ride changes rides in such deloads; the
 others change warnings only. G1-G19 change only in
 `rules_version` and `content_hash`: no golden has a blocked date on a run's day or two given quality counts.
 
@@ -255,7 +255,13 @@ others change warnings only. G1-G19 change only in
   and quality rides all take says "the long ride (140 min) and 1 quality ride (59 min) take every ride day, so
   the deload has no easy ride". In 744 synthetic fitness and bike plans the sessions change only in 21, each
   in the deloads of that shape (in one, a plan of three sports, the easy ride takes a run's day and that
-  week's three easy runs become two); no golden has one.
+  week's three easy runs become two); no golden has one. With an event duration (rides recorded with a
+  distance) a deload of 184.99 min still held its 140-min long ride alone and said nothing: the 44.99 min left
+  were a second under the easy ride (no easy ride) but inside the plan's 1-second slack (no yield, no
+  `volume_capped`). A leftover under one easy ride by any amount now yields: the long ride 135 min and a
+  45-minute easy ride, as the base deload. In 996 synthetic plans (the 744 and 252 at that edge) the sessions
+  change only in 42, each in its build deloads of that shape (in two three-sport plans the easy ride takes a
+  run's day).
 
 ## Plan rules v5
 
