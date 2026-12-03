@@ -67,9 +67,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   owner enters the key on the page. Before, such a server did not start. With `SETUP_PAGE=off` and no stored
   key, and on stdio, the variable is still required.
 - Tooling: `scripts/ci-local.sh --changed[=<base>]` runs only the test modules a change touches
-  (`scripts/ci-changed.py`), then ruff and mypy; `.git-blame-ignore-revs` lists the comment-only commits;
-  ruff also fails a `# noqa` that silences nothing (RUF100) and a small set of security rules (listed with
-  reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
+  (`scripts/ci-changed.py`), then ruff and mypy; ruff also fails a `# noqa` that silences nothing (RUF100)
+  and a small set of security rules (listed with reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
   to what the server does.
 - [Tracing](docs/tracing.md#create-the-four-alerts): the "Tool error rate" alert query leaves out refused
   inputs (`coach_error_group="bad_input"`, the client's mistakes), which made it fire during testing.
@@ -79,6 +78,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - [Maintenance](docs/maintenance.md#history-and-the-merge-rule) states the history model: each release lands
   on main as one squash commit made with `gh pr merge --squash` from a noreply command line, never the web
   merge button, and no file names a branch commit id.
+- `.git-blame-ignore-revs` is gone (added earlier in this release): it named branch commits, which a squash
+  release onto main does not keep.
 
 ### Fixed
 
