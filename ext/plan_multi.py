@@ -6057,7 +6057,8 @@ def sport_history(mp: MultiPlan, sport: str) -> Dict[str, Any]:
     """plan_assess' per_sport numbers of one planned sport beside the plan's own (1.2.0 live test A1, B5: a
     multisport assess gave only the plan's peaks): the recorded weeks, the 4-week average and the longest
     session as the sport's own assess gives them; the run's lactate threshold pace (and Garmin's prediction for
-    a run A race), the ride speed, FTP and the event's minutes, the swim threshold."""
+    a run A race), the ride speed, FTP and the event's minutes (a bike race's or a triathlon's bike leg's only), the
+    swim threshold."""
     p, snap = mp.planners[sport], mp.snap
     if isinstance(p, RunPlanner):
         rules = p.run_ctx.rules
@@ -6075,11 +6076,14 @@ def sport_history(mp: MultiPlan, sport: str) -> Dict[str, Any]:
         bp = p.bp
         rides = list(snap.bike_week_rides) + [0] * max(0, len(snap.bike_week_s) - len(snap.bike_week_rides))
         speed = pb.ride_speed(snap)
-        return {"history": [{"minutes": pb.minutes(x), "rides": k} for x, k in zip(snap.bike_week_s, rides)],
-                "avg_min_4w": pb.minutes(bp.v0_recorded) if snap.bike_week_s else None,
-                "longest_ride_8w_min": pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
-                "ride_speed_kmh": round(speed * 3.6, 1) if speed else None, "ftp_w": snap.ftp_w,
-                "event_minutes": pb.minutes(bp.event_s) if bp.event_s else None}
+        bike: Dict[str, Any] = {
+            "history": [{"minutes": pb.minutes(x), "rides": k} for x, k in zip(snap.bike_week_s, rides)],
+            "avg_min_4w": pb.minutes(bp.v0_recorded) if snap.bike_week_s else None,
+            "longest_ride_8w_min": pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
+            "ride_speed_kmh": round(speed * 3.6, 1) if speed else None, "ftp_w": snap.ftp_w}
+        if mp.inputs.sport in (pb.SPORT, "tri"):   # a supporting ride's event is the made-up ride, not the race
+            bike["event_minutes"] = pb.minutes(bp.event_s) if bp.event_s else None
+        return bike
     assert isinstance(p, SwimPlanner)
     week_m, longest, _n = plan_swim.swim_history(snap, p.parts.ctx.rules)
     setup = p.parts.setup

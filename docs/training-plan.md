@@ -1659,7 +1659,8 @@ rest_days` (a list not given says the default it fell back to).
   longest swim about half the leg was `feasible`. `plan_assess` answers `per_sport` for every planned sport: the plan's
   sessions and peaks, and the sport's recorded weeks (`history`), its 4-week average and longest session as its
   own assess gives them, plus the run's lactate threshold pace (and Garmin's prediction for a run race), the ride
-  speed, FTP and event minutes, and the swim threshold. A race of one sport
+  speed, FTP and event minutes (a bike race's or the triathlon's bike leg's; a supporting ride has none), and
+  the swim threshold. A race of one sport
   with other sports planned (`plan_sports`): that sport's own planner feasibility, as in a plan of that sport
   alone: a run race's weeks, start, peak week, longest long run and goal against the threshold and Garmin's
   prediction (`goal_vs_threshold`, `goal_vs_prediction`, `goal_unrealistic`), with its verdict and corrected goal

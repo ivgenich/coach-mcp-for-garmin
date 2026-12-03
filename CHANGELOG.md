@@ -182,6 +182,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   gives way to it as well, with rides recorded with a distance too: the long ride 135 min and a 45-minute easy
   ride, as the base deload rode. It held the long ride alone with no word (a leftover inside the plan's 1-second
   slack was neither an easy ride nor short of one). Sessions change in such deloads.
+- `plan_assess` for a run or swim race with rides leaves `event_minutes` out of `per_sport.bike`: it was the
+  made-up 60 km supporting ride at the recorded ride speed (133 min for a half), read as the race's duration.
+  A bike race and a triathlon's bike leg keep it. No session changes.
 
 ### Security
 

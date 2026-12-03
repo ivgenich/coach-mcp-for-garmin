@@ -235,6 +235,20 @@ class Inputs(unittest.TestCase):
                 planned = {s.get("sport", "run") for s in sessions(plan) if s["role"] != "race"}
                 self.assertEqual(planned, set(inputs.sports))
 
+    def test_assess_gives_a_supporting_rides_event_minutes_only_for_a_bike_race_or_a_triathlon(self):
+        # 1.2.3: a run race with rides showed per_sport.bike.event_minutes 133, the made-up 60 km supporting ride
+        # at the recorded ride speed, read as the race's duration
+        snap = GOLDEN["G13"]["snapshot"]
+        run = pm.assess_combined(pe.PlanInputs(race_date=D(2028, 4, 23), race_distance="half",
+                                               plan_sports=("bike", "run")), snap)
+        self.assertNotIn("event_minutes", run["per_sport"]["bike"])
+        self.assertIn("ftp_w", run["per_sport"]["bike"])
+        bike = pm.assess_combined(pe.PlanInputs(race_date=D(2028, 4, 15), sport="bike", race_distance="custom",
+                                                distance_m=100000.0, plan_sports=("bike", "run")), snap)
+        self.assertEqual(bike["per_sport"]["bike"]["event_minutes"], 222)
+        tri = pm.assess_combined(GOLDEN["G14"]["inputs"], snap)
+        self.assertEqual(tri["per_sport"]["bike"]["event_minutes"], 200)
+
     def test_explicit_quality_that_never_fits_fails_plainly(self):
         # Tuesday and Thursday are the only land days left beside the weekend's long ride and long run (Monday and
         # Friday rest): two quality rides and a quality run never fit
