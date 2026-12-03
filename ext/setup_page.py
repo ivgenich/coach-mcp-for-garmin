@@ -82,6 +82,7 @@ import secure_form
 import setup_garmin
 import setup_keys
 import tool_errors
+import version
 from auth_config import AuthConfig
 from auth_store import SETUP_MAX_SESSIONS, SETUP_SESSION_TTL, AuthStore, hash_secret
 
@@ -125,8 +126,9 @@ COPY_SCRIPT = (
 )
 COPY_SCRIPT_HASH = base64.b64encode(hashlib.sha256(COPY_SCRIPT.encode("utf-8")).digest()).decode("ascii")
 CONNECTOR_CSP = secure_form.SETUP_CSP + f"; script-src 'sha256-{COPY_SCRIPT_HASH}'"
+PRODUCT_NAME = "Coach MCP for Garmin"
 CLAUDE_ADD_URL = ("https://claude.ai/customize/connectors?modal=add-custom-connector"
-                  "&connectorName=Garmin%20coach&connectorUrl=")
+                  "&connectorName=Garmin&connectorUrl=")
 
 TEXT_WRONG_SECRET = "Wrong secret."
 TEXT_SESSION_ENDED = "Your setup session ended. Sign in again."
@@ -292,7 +294,9 @@ class SetupPage:
 
 
 def _page(title: str, body: str, status: int = 200, *, csp: str = secure_form.SETUP_CSP, head: str = "") -> Response:
-    return secure_form.page(title, body, status, STYLE, csp=csp, extra_headers=EXTRA_HEADERS, head=head)
+    # Every page ends with the server's version (ext/version.py, as in serverInfo), for bug reports.
+    footer = f'<p class="small">{html.escape(PRODUCT_NAME)} {html.escape(version.VERSION)}</p>'
+    return secure_form.page(title, body + footer, status, STYLE, csp=csp, extra_headers=EXTRA_HEADERS, head=head)
 
 
 def _redirect(path: str) -> Response:
@@ -426,7 +430,7 @@ def _signin_page(page: SetupPage, error: Optional[str] = None, status: int = 200
         '<p class="small">The owner secret is set on the server as OWNER_SECRET (your deploy made it: look in '
         "the service's variables).</p>"
     )
-    return _page("Set up Garmin coach", body, status)
+    return _page(f"Set up {PRODUCT_NAME}", body, status)
 
 
 def _csrf(page: SetupPage, session: Mapping[str, Any]) -> str:
@@ -577,7 +581,7 @@ def _dashboard(page: SetupPage, session: Mapping[str, Any], *, alert: Optional[s
     garmin = _garmin_section(page, session) if page.mode == FULL else _key_section(page, session)
     connect = ('<h2>Connect Claude</h2><p>When Garmin is connected, add this server to Claude: '
                '<a href="/setup/connector">the connector URL and the steps</a>.</p>')
-    return _page("Set up Garmin coach",
+    return _page(f"Set up {PRODUCT_NAME}",
                  f"{_host_line(page)}{note}{garmin}{connect}{_sessions_section(page, session)}", status)
 
 
@@ -632,7 +636,7 @@ def _connector_page(page: SetupPage) -> Response:
         f'<p><a href="{html.escape(connector_link(url))}" target="_blank" rel="noopener noreferrer">'
         "Open Claude's Add custom connector dialog with this URL filled in</a>, or do it by hand:</p>"
         "<ol><li>In Claude, open Settings, then Connectors, and choose Add custom connector.</li>"
-        "<li>Name it Garmin coach and paste the URL above. Leave the advanced settings empty.</li>"
+        "<li>Name it Garmin and paste the URL above. Leave the advanced settings empty.</li>"
         "<li>Press Connect. Claude opens this server's sign-in page.</li>"
         f"<li>On that page, check that the address bar shows <b>{host}</b>, then type the owner secret and "
         "press Approve.</li></ol>"

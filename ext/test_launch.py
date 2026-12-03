@@ -289,6 +289,14 @@ class MainServesOnlyReadOnlyTools(UpstreamCase):
 
         self.assertEqual(self.server.version, version.VERSION)
 
+    def test_startup_log_names_the_version(self):
+        # The version a template user can read in the platform's log, the same as serverInfo's.
+        import version
+
+        _, err, code = self.serve()
+        self.assertIsNone(code)
+        self.assertIn("launch: starting coach-mcp-for-garmin %s (GARMIN_AUTH=full)\n" % version.VERSION, err)
+
     def test_env_narrows_the_list(self):
         tools, _, code = self.serve({"GARMIN_ENABLED_TOOLS": "get_stats,get_daily_status"})
         self.assertIsNone(code)

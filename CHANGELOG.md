@@ -48,6 +48,24 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- **Product name (for 1.2.3).** The project is called "Coach MCP for Garmin" where users read it: the image
+  title label, the Railway template names, the README, the Railway guide and the setup page's title, which
+  is now "Set up Coach MCP for Garmin" (the old name clashed with Garmin's own Garmin Coach feature). The
+  setup page and `setup.sh` name the connector `Garmin`, as the Connect Claude guide does. Tool names,
+  variables, the image path and Render's service name stay.
+- **README step 1 is deploy.sh for now (for 1.2.3).** Until the Railway templates are published, the
+  Quickstart deploys with `scripts/deploy.sh` and says it needs a terminal and the Railway CLI; the Railway
+  guide shows the template names without placeholder links. The deploy guides check out `v1.2.3`, not
+  `v1.1.1`.
+- **Plan rules version in the docs (for 1.2.3).** The texts that name the current plan rules say version 6
+  (`docs/training-plan.md`, the docstrings of `plan_engine.py` and `plan_multi.py`, `ext/README.md`), and
+  [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
+- **Bug reports and pull requests (for 1.2.3).** The bug form asks for the image tag the platform shows (or
+  `git describe --tags`) and offers Railway (template), Railway (deploy.sh), Render, Fly.io, Coolify/VPS,
+  Docker Compose and Other; a new pull request template asks for the why, the linked issue and the checks.
+- **The server's version where you can read it (for 1.2.3).** Each setup page ends with "Coach MCP for
+  Garmin X.Y.Z", and the server logs `launch: starting coach-mcp-for-garmin X.Y.Z (GARMIN_AUTH=...)` when it
+  starts: the same version as the MCP `serverInfo` (`ext/version.py`). The bug form points to both.
 - CI runs on every push to a release-candidate branch (`rc-*`), not only on main, pull requests and tags.
   The image release waits for CI to pass on exactly the tagged commit before it asks for the owner's
   approval, and stops if CI failed there: a release is no longer published from a commit whose tests

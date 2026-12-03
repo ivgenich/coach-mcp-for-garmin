@@ -3,7 +3,7 @@
 With `PLAN_TOOLS=on` the server builds a plan for a race from your own Garmin numbers by fixed, versioned rules,
 and shows it: weeks, sessions, pace bands, warnings and the checks that every rule holds. A race can be a run from
 3 km to the marathon (5K, 10K, half, marathon or a custom distance), a bike event, a swim event or a triathlon,
-and a plan can hold several sports ([Plan rules v5](#plan-rules-v5)).
+and a plan can hold several sports ([Plan rules v6](#plan-rules-v6)).
 The read tools only preview. With `PLAN_WRITES=on` too, `plan_commit` and `plan_cancel` write the plan's own
 workouts to the Garmin calendar after the user approved (see [How plan writes behave](#how-plan-writes-behave)).
 With `PLAN_TRACKING=on` the server also tracks the active plan's sessions against your activities (`plan_activate`
@@ -1970,8 +1970,9 @@ plan without recorded load (`missing: training_load`) has v1's weeks.
 ## Plan rules v1
 
 Plans stored with `rules_version` 1 were built by these rules alone. The current rules,
-`RULES_VERSION = 4` in `ext/plan_engine.py`, keep every rule below and add the ACWR cap ([Plan rules
-v3](#plan-rules-v3)) and any race distance ([Plan rules v4](#plan-rules-v4)); every number below is in its
+`RULES_VERSION = 6` in `ext/plan_engine.py`, keep every rule below and add the ACWR cap ([Plan rules
+v3](#plan-rules-v3)), any race distance and sport ([Plan rules v4](#plan-rules-v4)) and the review fixes of
+[Plan rules v5](#plan-rules-v5) and [Plan rules v6](#plan-rules-v6); every number below is in its
 `RULES` (a 5K, 10K or custom race's own numbers in `RULES["by_distance"]`).
 
 1. Weeks run Monday to Sunday. A new plan's week 1 starts next Monday (today when today is a Monday); the

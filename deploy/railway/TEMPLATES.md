@@ -8,7 +8,7 @@ set (see "Rules" at the end), or when the image tags here are not the release's 
 
 Guide for the person deploying: [Deploy on Railway](../../docs/deploy-railway.md#deploy-with-the-railway-template).
 
-## Template 1: Garmin Coach MCP
+## Template 1: Coach MCP for Garmin
 
 One service, `app`.
 
@@ -36,7 +36,7 @@ Left out on purpose: `PUBLIC_URL` (the server takes `RAILWAY_PUBLIC_DOMAIN`), `E
 (the server reads `X-Real-IP` on Railway), `SETUP_PAGE` (on by default) and
 `GARMIN_PERSONAL_API_KEY` (a key is pasted on the setup page, never kept in a variable).
 
-## Template 2: Garmin Coach MCP with history and plans
+## Template 2: Coach MCP for Garmin with history and plans
 
 Four services. Full mode only: the training-plan tools need `GARMIN_AUTH=full`, and the worker
 reads the app's Garmin login from Postgres with `HISTORY_TOKEN_KEY`.
@@ -105,14 +105,15 @@ Railway account that publishes them. For each template:
 6. Template 2 only: add the `worker` and `scheduler` services from the history image with their
    tables (the scheduler's **Cron Schedule** `17 4 * * *`), and a Postgres database with pgvector
    from Railway's templates. Check that the database has no TCP proxy.
-7. Name the template ("Garmin Coach MCP", or "Garmin Coach MCP with history and plans"), add a
-   short description and the repository's URL, then **Create Template**, then **Publish**.
+7. Name the template ("Coach MCP for Garmin", or "Coach MCP for Garmin with history and plans"),
+   add a short description and the repository's URL, then **Create Template**, then **Publish**.
 8. Deploy it once from a clean project and run the checks in `docs/deploy-railway.md` (the
    `/healthz` answer, the setup page, the connector) and `scripts/test-edge-ip.sh`.
-9. Copy the template's button URL (`https://railway.com/deploy/<code>` on the template's page,
-   **Share**) into `docs/deploy-railway.md` and `README.md` in place of `RAILWAY_TEMPLATE_URL`,
-   and the history one in place of `RAILWAY_HISTORY_TEMPLATE_URL`. Each file names each
-   placeholder once.
+9. Copy each template's button URL (`https://railway.com/deploy/<code>` on the template's page,
+   **Share**) and put the template buttons back: into README step 1 (deploy from the Railway
+   template, no terminal; deploy.sh stays as the other way) and into the two template names in
+   `docs/deploy-railway.md` ("Deploy with the Railway template", which then stops saying the
+   templates are not published).
 10. Turn image auto-updates on for the deployed service if the composer does not carry the
     setting (service settings, **Source**, **Auto Updates**: patches only, Night window).
 

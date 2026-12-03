@@ -253,6 +253,19 @@ class SignIn(PageCase):
         for absent in ("<script", "garmin_password", "http://", "src="):
             self.assertNotIn(absent, response.text)
 
+    def test_every_page_names_the_product_and_its_version(self):
+        # The version a template user can read for a bug report: serverInfo's (ext/version.py).
+        import version
+
+        footer = '<p class="small">Coach MCP for Garmin %s</p>' % version.VERSION
+        signin = self.get("/setup")
+        self.assertIn("<title>Set up Coach MCP for Garmin</title>", signin.text)
+        self.assertIn(footer, signin.text)
+        cookie = self.sign_in()
+        for path in ("/setup", "/setup/connector"):
+            with self.subTest(path=path):
+                self.assertIn(footer, self.get(path, cookie).text)
+
     def test_wrong_secret_is_403_with_one_warning_and_no_cookie(self):
         wrong = "WRONG-" + secrets.token_urlsafe(24)
         response = self.post("/setup/signin", {"username": "owner", "secret": wrong})
@@ -856,7 +869,7 @@ class Connector(PageCase):
     def test_the_claude_link_carries_the_url_percent_encoded(self):
         self.assertEqual(setup_page.connector_link("https://coach.example.com/mcp"),
                          "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName="
-                         "Garmin%20coach&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
+                         "Garmin&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
         cookie = self.sign_in()
         text = self.get("/setup/connector", cookie).text
         self.assertIn("connectorUrl=" + quote(PUBLIC + "/mcp", safe=""), text)

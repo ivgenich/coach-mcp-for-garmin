@@ -1333,7 +1333,7 @@ install_rest() {
 	say "Connect Claude"
 	info "Connector URL (exactly, no trailing slash): $url"
 	info "Add it in claude.ai with one click:"
-	info "  https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin%20coach&connectorUrl=$(pct "$url")"
+	info "  https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin&connectorUrl=$(pct "$url")"
 	info "Then Connect, check the address bar shows https://$HOST, type the owner secret and Approve (docs/connect-claude.md)."
 	if [[ $HTTPS == domain ]]; then
 		info "Keep ports 80 and 443 open to this machine: Caddy renews the certificate by itself through them."
