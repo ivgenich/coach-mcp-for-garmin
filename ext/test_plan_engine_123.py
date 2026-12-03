@@ -323,5 +323,45 @@ class BlockedSwimDayBesideTheLongSwim(unittest.TestCase):
         self.assertEqual(plan_swim.blocked_share(5800.0, 1600.0, 3, 2), 5800.0 / 3)   # long swim under a third
 
 
+class BlockedDateThatDropsTheSecondQualityRun(unittest.TestCase):
+    """1.2.3 app test: a half marathon on Tuesday to Thursday and the weekend, the threshold Tuesday of week 11
+    blocked. The threshold run moved to Wednesday, the mp run of Thursday had no day left without two hard days
+    in a row (q2_dropped), and the week lost 11 km; blocked_run_dropped said nothing, since the new Thursday easy
+    run stood in for the Wednesday one the threshold run took, and q2_dropped did not name the blocked date."""
+
+    INPUTS = pe.PlanInputs(race_date=D(2027, 4, 11), race_distance="half", run_days=(1, 2, 3, 5, 6),
+                           rest_days=(0, 4), long_run_day=6)
+
+    def snapshot(self):
+        return pm.sample_snapshot(D(2026, 12, 3), [45.0] * 8, [], [], lt_pace_s=290.0)
+
+    def test_the_lost_mp_run_is_named(self):
+        free = build(self.INPUTS, self.snapshot())
+        self.assertEqual(run_sessions(free, 11), [("tue", "threshold", 10.7), ("wed", "easy", 7.6),
+                                                  ("thu", "mp", 13.0), ("sat", "easy", 7.6), ("sun", "long", 24.0)])
+        blocked = build(dataclasses.replace(self.INPUTS, blocked_dates=(D(2027, 2, 16),)), self.snapshot())
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+        # the sessions are those of before the fix: only the warning is new
+        self.assertEqual(run_sessions(blocked, 11), [("wed", "threshold", 10.7), ("thu", "easy", 9.4),
+                                                     ("sat", "easy", 7.6), ("sun", "long", 24.0)])
+        self.assertTrue(warnings_of(blocked, "q2_dropped"))
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual([x["dates"] for x in said], [["2027-02-18"]])
+        self.assertEqual(said[0]["detail"], (
+            "1 week(s) lose a run to a blocked date (week 11: the 13.0 km mp run on 2027-02-18, the week's second "
+            "quality run: around the blocked date no day holds it without two hard days in a row): a blocked date "
+            "drops the run of its day and no other day makes up its km"))
+
+    def test_only_a_quality_run_the_blocked_week_lost_with_q2_dropped(self):
+        mp = pe.Session("thu", D(2027, 2, 18), "mp", pe.Meters(13000.0), ())
+        free = pe.Week(11, D(2027, 2, 15), "build", "normal", sessions=[mp])
+        week = pe.Week(11, D(2027, 2, 15), "build", "normal", sessions=[])
+        said = [{"id": "q2_dropped", "dates": ["2027-02-15", "2027-02-21"], "detail": ""}]
+        self.assertEqual(pe._quality_displaced(week, free, [], said), [(D(2027, 2, 18), "mp_q2", 13000.0)])
+        self.assertEqual(pe._quality_displaced(week, free, [], []), [])   # no q2_dropped in the week: nothing
+        week.sessions = [dataclasses.replace(mp, date=D(2027, 2, 19))]   # the mp run kept on another day
+        self.assertEqual(pe._quality_displaced(week, free, [], said), [])
+
+
 if __name__ == "__main__":
     unittest.main()
