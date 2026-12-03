@@ -6,7 +6,7 @@ swims on the Garmin calendar stay fixed sessions, as today); step C hands a swim
 plan_swim, which builds it whole; the triathlon steps extend this module. Pure and standard library only, like
 plan_engine; plan_bike holds the bike rules and the ride library, plan_swim the swim planner.
 
-A bike plan, by the same fixed rules as a run plan where they apply (docs/training-plan.md, "Plan rules v4"):
+A bike plan, by the same fixed rules as a run plan where they apply (docs/training-plan.md, "Plan rules v6"):
  1. the run planner's weeks, phases and deloads (plan_engine.skeleton; week 0, the rest of this week, easy rides);
  2. weekly ride time: s0 = the mean of the last 4 full weeks; +8% per normal week at most on the last normal week
     as placed, never above max(1.3 x the biggest week of the last 8, s0 + 3 h); deload x0.78, taper x0.70 and race

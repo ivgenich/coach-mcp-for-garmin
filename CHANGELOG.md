@@ -57,6 +57,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   Quickstart deploys with `scripts/deploy.sh` and says it needs a terminal and the Railway CLI; the Railway
   guide shows the template names without placeholder links. The deploy guides check out `v1.2.3`, not
   `v1.1.1`.
+- **Plan rules version in the docs (for 1.2.3).** The texts that name the current plan rules say version 6
+  (`docs/training-plan.md`, the docstrings of `plan_engine.py` and `plan_multi.py`, `ext/README.md`), and
+  [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
 - CI runs on every push to a release-candidate branch (`rc-*`), not only on main, pull requests and tags.
   The image release waits for CI to pass on exactly the tagged commit before it asks for the owner's
   approval, and stops if CI failed there: a release is no longer published from a commit whose tests

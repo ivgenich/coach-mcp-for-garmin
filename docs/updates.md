@@ -5,6 +5,42 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.3: a setup page in the browser, and fixes to plan warnings
+
+1.2.3 lets the owner finish the setup in a browser: no terminal login to Garmin any more. It adds
+guides for Render, Fly.io and a VPS or Coolify, and brings plan rules version 6 with the fixes that
+testing the plans in the Claude app found. The project is now called Coach MCP for Garmin.
+
+**New**
+
+- **The setup page.** Open `https://<your-host>/setup`, type the owner secret, then log in to
+  Garmin with your email, password and code (`full` mode) or paste your Personal API key (`key`
+  mode). The password is used once and never stored. The page then shows the connector URL, with a
+  link that opens Claude's **Add custom connector** dialog with it filled in. It also shows when a
+  key expires, lists the open setup sessions and can sign them all out. `SETUP_PAGE=off` turns it
+  off ([The setup page](garmin-login.md#the-setup-page)).
+- **Key mode starts without a key.** A new `key` server starts and waits for the key on the setup
+  page; until then every tool says the Garmin login is missing.
+- **More places to run it,** as previews: [Render](deploy-render.md), [Fly.io](deploy-fly.md) and
+  a [VPS or Coolify](deploy-vps.md). Each says "not yet tested" until it has been checked on a real
+  deployment. The server reads each platform's own address and client-IP header by itself.
+
+**What changes for plans you already have**
+
+- Plan rules version 6 (old: 5). A plan stored by 1.2.2 says `rules_changed` until you preview it
+  again. Most changes are in warnings: the plan now says what it could not keep, where before it
+  said nothing. Sessions change only in these cases:
+  - A blocked date on the day of the long run or a quality run moves that session as before, but
+    no longer takes the week's other easy runs with it.
+  - A plan that gives a quality count for the race's own sport and for a supporting sport (such as
+    one quality run and two quality rides a week) no longer fails when a week cannot hold them all:
+    the supporting sport steps down first, and the plan says in which weeks.
+  - A blocked swim day beside the long swim keeps a swim on another open day when the week's other
+    swims can hold one.
+- New or clearer warnings: a blocked date that leaves the second quality run no day, a supporting
+  sport's long session off its usual day, a deload with no easy ride or no swim, and a fitness plan
+  whose swim target is over the 12,000 m a week a plan holds.
+
 ### 1.2.2: a fitness plan with no race, and a published Docker image
 
 1.2.2 adds a training plan for people who have no race: you say which sports and how many hours a
