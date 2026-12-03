@@ -26,6 +26,14 @@
         install them after this check); an image's list does not, and it
         must not hold pip, setuptools or wheel either: the Dockerfile
         removes pip, and the audit reads only the pinned files.
+    python -B scripts/ci-checks.py pip-check
+        `pip check` in this Python reports nothing but the deliberate
+        conflicts: EXPECTED_CONFLICTS and EXTRA_EXPECTED_CONFLICTS (tokenizers
+        without huggingface-hub, see config/requirements-history.txt). For
+        the venvs that add the history, test or eval packages with --no-deps
+        on top of the image's: verify-env checks only the image's set, and a
+        dependency one of those packages caps (langsmith's uuid-utils<1.0)
+        would otherwise pass unseen.
     python -B scripts/ci-checks.py text-scan
         No hidden characters (bidirectional controls, zero-width characters,
         other control characters except tab and newline) in any file git
@@ -205,6 +213,11 @@ EXPECTED_CONFLICTS = (
     # PYSEC-2026-3467 is closed), pinned apart from upstream since 1.2.2.
     re.compile(r"^garmin-mcp \S+ has requirement garminconnect==0\.3\.2, "
                r"but you have garminconnect 0\.3\.(?:[5-9]|[1-9]\d+)\.$"),
+)
+# `pip check` lines that are deliberate in the venvs with the extra packages (pip-check), beside
+# EXPECTED_CONFLICTS: config/requirements-history.txt installs tokenizers without huggingface-hub.
+EXTRA_EXPECTED_CONFLICTS = (
+    re.compile(r"^tokenizers \S+ requires huggingface-hub, which is not installed\.$"),
 )
 # Advisories pip-audit may skip: (id, review-by date, reason). After the date
 # the audit fails until someone reviews the entry and moves the date. None now: PYSEC-2026-3467
@@ -647,6 +660,21 @@ def cmd_verify_env(args) -> int:
     say(f"verify-env: {len(seen)} packages ({test_seen} test-only), {len(pins)} pins, upstream at {ref[:12]}, "
         + (f"{len(lines)} pip check lines" if check is not None else "no pip check (the image has no pip)"))
     return finish("verify-env", problems)
+
+
+def cmd_pip_check(args) -> int:
+    proc = subprocess.run([sys.executable, "-m", "pip", "check", "--disable-pip-version-check"],
+                          capture_output=True, text=True, check=False)
+    lines = [x.strip() for x in proc.stdout.splitlines() if x.strip()]
+    if proc.returncode == 0 and lines == ["No broken requirements found."]:
+        lines = []
+    elif proc.returncode != 1 or not lines:
+        return finish("pip-check", [f"pip check exited with status {proc.returncode} and no report: "
+                                    + (proc.stderr.strip().splitlines() or ["no output"])[-1][:200]])
+    expected = EXPECTED_CONFLICTS + EXTRA_EXPECTED_CONFLICTS
+    problems = [f"pip check: unexpected: {line}" for line in lines if not any(p.match(line) for p in expected)]
+    say(f"pip-check: {len(lines)} pip check lines, {len(lines) - len(problems)} of them deliberate")
+    return finish("pip-check", problems)
 
 
 def git_files() -> list[str]:
@@ -1466,6 +1494,7 @@ def main() -> int:
     s = sub.add_parser("verify-env")
     s.add_argument("--freeze", help="the image's packages, one `name==version` or `name @ url` a line")
     s.add_argument("--pip-check", help="a saved `pip check` output for the same packages (optional)")
+    sub.add_parser("pip-check")
     sub.add_parser("text-scan")
     sub.add_parser("pin-drift")
     s = sub.add_parser("version")
@@ -1480,7 +1509,8 @@ def main() -> int:
     sub.add_parser("audit")
     sub.add_parser("licenses")
     args = p.parse_args()
-    return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "text-scan": cmd_text_scan,
+    return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "pip-check": cmd_pip_check,
+            "text-scan": cmd_text_scan,
             "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
             "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses,
             "complexity": cmd_complexity}[args.cmd](args)

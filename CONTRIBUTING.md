@@ -41,10 +41,6 @@ differs from `origin/main`, or from another base with `--changed=<ref>`), then r
 is not the full set: a test that reaches your change only through another module runs with
 `scripts/ci-local.sh` and in CI.
 
-`git blame` skips the commits that only tidied comments or layout once you run
-`git config blame.ignoreRevsFile .git-blame-ignore-revs` (GitHub's blame view reads the file by
-itself).
-
 ## Style
 
 - Plain, short English in docs, comments and messages. Say what the code does.

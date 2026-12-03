@@ -48,6 +48,14 @@ FORBIDDEN_DIRS = ("tokens", "garmin-key", "__pycache__")
 # exists, only the commits after the newest tag. A repository without this
 # commit (a fork with new history, the tests) is checked in full.
 BASELINE = "7b9c03e68a509715a04cc4ddc49b3d0c9179ff74"
+# Commits R6 lets carry an email that is not a GitHub noreply address. The one
+# entry is the "Release 1.2.0" squash commit on main, made with GitHub's web
+# merge button, which stamped the account's personal address on it. Rewriting
+# main to fix it is not worth it; the owner decided on 2026-12-03 to keep the
+# history and exempt exactly this commit. Full commit ids only, never a pattern
+# or an address: any other commit with that address still fails. Releases are
+# merged with `gh pr merge --squash` from a noreply CLI (docs/maintenance.md).
+KNOWN_WEB_MERGES = frozenset({"61e69215e49dc451c275cfd652b9dfca521cc0b8"})
 
 
 class GitError(Exception):
@@ -318,6 +326,18 @@ def run_gitleaks(exe, args, report_dir, tree_dir=None):
     return False, findings, f"exit {proc.returncode}"
 
 
+def count_bad_mail(rows):
+    """Count `%H NUL %ae NUL %ce` log rows with a non-noreply email, skipping KNOWN_WEB_MERGES."""
+    bad = 0
+    for row in rows:
+        sha, _, mails = row.partition("\0")
+        if sha.strip() in KNOWN_WEB_MERGES:
+            continue
+        if not all(e.strip().lower().endswith(NOREPLY) for e in mails.split("\0")):
+            bad += 1
+    return bad
+
+
 def offset_scope(repo, tag, since):
     """(revision range, words for the output) of the commits whose offsets R6 checks."""
     if since is None:
@@ -486,8 +506,9 @@ def main(argv=None):
             problems.append("repo-local user.email is not a GitHub noreply address")
         # Local branches and tags only: remote-tracking branches hold Dependabot's commits, which
         # GitHub signs with its own committer address and which are never released as they are.
-        rows = [x for x in repo.out("log", "--branches", "--tags", "--format=%ae%x00%ce").splitlines() if x]
-        bad_mail = sum(1 for r in rows if not all(e.strip().lower().endswith(NOREPLY) for e in r.split("\0")))
+        # KNOWN_WEB_MERGES rows are skipped by their full commit id.
+        rows = [x for x in repo.out("log", "--branches", "--tags", "--format=%H%x00%ae%x00%ce").splitlines() if x]
+        bad_mail = count_bad_mail(rows)
         span, scope = offset_scope(repo, tag, args.since)
         offsets = [x for x in repo.out("log", "--format=%ad %cd", "--date=format:%z", span, "--").splitlines() if x]
         bad_zone = sum(1 for r in offsets if any(o != "+0000" for o in r.split()))

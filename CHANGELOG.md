@@ -67,12 +67,25 @@ and so what a MAJOR, MINOR or PATCH release may change:
   owner enters the key on the page. Before, such a server did not start. With `SETUP_PAGE=off` and no stored
   key, and on stdio, the variable is still required.
 - Tooling: `scripts/ci-local.sh --changed[=<base>]` runs only the test modules a change touches
-  (`scripts/ci-changed.py`), then ruff and mypy; `.git-blame-ignore-revs` lists the comment-only commits;
-  ruff also fails a `# noqa` that silences nothing (RUF100) and a small set of security rules (listed with
-  reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
+  (`scripts/ci-changed.py`), then ruff and mypy; ruff also fails a `# noqa` that silences nothing (RUF100)
+  and a small set of security rules (listed with reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
   to what the server does.
 - [Tracing](docs/tracing.md#create-the-four-alerts): the "Tool error rate" alert query leaves out refused
   inputs (`coach_error_group="bad_input"`, the client's mistakes), which made it fire during testing.
+- `scripts/release-check.py` R6 exempts by full commit id the one squash commit on main made with GitHub's web
+  merge button ("Release 1.2.0", `KNOWN_WEB_MERGES`); any other commit with an email that is not a GitHub
+  noreply address still fails.
+- [Maintenance](docs/maintenance.md#history-and-the-merge-rule) states the history model: each release lands
+  on main as one squash commit made with `gh pr merge --squash` from a noreply command line, never the web
+  merge button, and no file names a branch commit id.
+- `.git-blame-ignore-revs` is gone (added earlier in this release): it named branch commits, which a squash
+  release onto main does not keep.
+- CI runs `pip check` in the venvs with the history, test and eval packages too (`scripts/ci-checks.py
+  pip-check`), not only on the image's set: a dependency they cap (langsmith's `uuid-utils<1.0`) now fails CI.
+- Dependabot proposes no uuid-utils 1.x (langsmith caps it below 1.0) and opens each config/ update once (the
+  "/" entry already reads config/; a "/config" entry made a duplicate pull request).
+- History search's database image: pgvector 0.8.7 (was 0.8.0), still Postgres 17, pinned by digest in
+  `compose.history.yaml` and used by CI's Postgres tests and the smoke test.
 
 ### Fixed
 

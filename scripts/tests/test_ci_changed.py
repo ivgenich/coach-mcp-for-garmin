@@ -1,12 +1,9 @@
-"""Tests for scripts/ci-changed.py (the test modules a change touches), ci-local.sh's --changed mode, and
-.git-blame-ignore-revs (every commit it lists changes no code).
+"""Tests for scripts/ci-changed.py (the test modules a change touches) and ci-local.sh's --changed mode.
 
 Standard library only. select() and loads() run on made-up sources; one test reads the repository's own.
 """
-import ast
 import importlib.util
 import os
-import re
 import subprocess
 import sys
 import unittest
@@ -124,55 +121,6 @@ class CommandLine(unittest.TestCase):
         self.assertLess(mode.index("tests-changed scripts/tests"), mode.index("\tlint_steps\n"))
         self.assertIn("exit 0\nfi\n", mode)  # nothing of the full run follows
         self.assertEqual(text.count("\nlint_steps\n"), 1)  # the full run still lints, once
-
-
-def git(*args):
-    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=False)
-
-
-class BlameIgnoreRevs(unittest.TestCase):
-    """Each listed commit is formatting only: Python files with the same syntax tree, or white space alone."""
-
-    def setUp(self):
-        with open(os.path.join(ROOT, ".git-blame-ignore-revs"), encoding="utf-8") as f:
-            self.revs = [line.strip() for line in f if line.strip() and not line.startswith("#")]
-
-    def formatting_only(self, rev):
-        if git("diff", "-w", "--quiet", f"{rev}^", rev).returncode == 0:
-            return True
-        for line in git("diff-tree", "--no-commit-id", "-r", "--name-status", rev).stdout.splitlines():
-            status, path = line.split("\t", 1)
-            if status != "M" or not path.endswith(".py"):
-                return False
-            before, after = (git("show", f"{r}:{path}").stdout for r in (f"{rev}^", rev))
-            if ast.dump(ast.parse(before)) != ast.dump(ast.parse(after)):
-                return False
-        return True
-
-    def test_full_ids_one_a_line_and_none_twice(self):
-        self.assertTrue(self.revs)
-        for rev in self.revs:
-            self.assertTrue(re.fullmatch(r"[0-9a-f]{40}", rev), rev)
-        self.assertEqual(len(set(self.revs)), len(self.revs))
-
-    def test_every_listed_commit_changes_no_code(self):
-        # A shallow clone (CI's checkout) or an export without .git holds no history: there the listed
-        # commits cannot be read, and only the ones that are present are checked.
-        whole = git("rev-parse", "--is-shallow-repository").stdout.strip() == "false"
-        for rev in self.revs:
-            with self.subTest(rev=rev):
-                present = git("cat-file", "-e", f"{rev}^{{commit}}").returncode == 0
-                if whole:
-                    self.assertTrue(present, "not a commit of this repository (rebased or squashed away?): remove it")
-                if present:
-                    self.assertTrue(self.formatting_only(rev), "this commit changes code")
-
-    def test_the_check_tells_a_code_change_from_a_comment(self):
-        if git("rev-parse", "-q", "--verify", "HEAD^").returncode != 0:
-            return  # one commit only: nothing to compare
-        code = [r for r in git("rev-list", "--no-merges", "-n", "40", "HEAD").stdout.split()
-                if r not in self.revs and git("rev-parse", "-q", "--verify", f"{r}^").returncode == 0]
-        self.assertTrue(any(not self.formatting_only(r) for r in code[:10]) or not code)
 
 
 if __name__ == "__main__":

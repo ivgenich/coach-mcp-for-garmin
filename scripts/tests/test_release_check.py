@@ -4,11 +4,14 @@ A fake gitleaks is put first on PATH unless a test needs the real one. git
 runs with the user's and the system's git config ignored. Fake data only.
 """
 
+import contextlib
+import io
 import os
 import re
 import shutil
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import livefakes
@@ -276,6 +279,60 @@ class FailureTest(Base):
         code, out = self.rc()
         self.assertIn("FAIL R10 modes: 1 scripts are not executable in the index: scripts/new.sh", out)
         self.assertOnlyFails(out, "R10")
+
+
+class KnownWebMergeTest(Base):
+    """R6 exempts exactly the commits in KNOWN_WEB_MERGES, by full id, and nothing else."""
+
+    WEB_MERGE = "61e69215e49dc451c275cfd652b9dfca521cc0b8"
+
+    def setUp(self):
+        super().setUp()
+        self.mod = load_release_check()
+
+    def test_set_holds_only_the_release_1_2_0_merge(self):
+        self.assertEqual(self.mod.KNOWN_WEB_MERGES, frozenset({self.WEB_MERGE}))
+
+    def test_count_bad_mail(self):
+        ok = "a@users.noreply.github.com"
+        person = "person@example.net"
+        other = "f" * 40
+        count = self.mod.count_bad_mail
+        self.assertEqual(count([f"{self.WEB_MERGE}\0{person}\0{person}"]), 0)
+        self.assertEqual(count([f"{other}\0{person}\0{ok}"]), 1)
+        self.assertEqual(count([f"{other}\0{ok}\0{person}"]), 1)
+        self.assertEqual(count([f"{other}\0{ok}\0{ok}"]), 0)
+        # A short id or a prefix of the exempt id is not the exempt commit.
+        self.assertEqual(count([f"{self.WEB_MERGE[:7]}\0{person}\0{person}"]), 1)
+        self.assertEqual(count([f"{self.WEB_MERGE}\0{person}\0{person}", f"{other}\0{person}\0{person}"]), 1)
+
+    def r6_in_process(self, known):
+        args = ["--version", "1.0.0", "--repo", self.repo.path, "--denylist", self.deny]
+        buf = io.StringIO()
+        with mock.patch.dict(os.environ, self.env(), clear=True), \
+                mock.patch.object(self.mod, "KNOWN_WEB_MERGES", frozenset(known)), \
+                contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                self.mod.main(args)
+            except SystemExit:
+                pass
+        return buf.getvalue()
+
+    def test_exempt_commit_passes_and_others_fail(self):
+        self.repo.write("web.txt", "w\n")
+        self.repo.commit("web merge", env={"GIT_AUTHOR_EMAIL": "person@example.net",
+                                           "GIT_COMMITTER_EMAIL": "person@example.net"})
+        web = self.repo.git("rev-parse", "HEAD").strip()
+        out = self.r6_in_process({web})
+        self.assertEqual(self.status(out, "R6"), "PASS", out)
+        out = self.r6_in_process(set())
+        self.assertIn("FAIL R6 identity: 1 of 3 commits carry an email", out)
+        # The same address on another commit still fails while the first one stays exempt.
+        self.repo.write("again.txt", "a\n")
+        self.repo.commit("again", env={"GIT_AUTHOR_EMAIL": "person@example.net"})
+        out = self.r6_in_process({web})
+        self.assertIn("FAIL R6 identity: 1 of 4 commits carry an email", out)
+        self.assertNotIn("person@example.net", out)
 
 
 class DateTest(Base):
