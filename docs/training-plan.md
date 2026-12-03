@@ -142,7 +142,8 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 `RULES_VERSION = 6` in `ext/plan_engine.py` (release 1.2.3). Rules v6 are [v5](#plan-rules-v5) with the fixes
 below, the plan-engine findings the 1.2.2 review left open. A plan stored under v5 says `rules_changed` until it is
 previewed again. The first item changes sessions in weeks with a blocked date on the long run's or a quality
-run's day, and the third builds plans that v5 refused; the others change warnings only. G1-G19 change only in
+run's day, the third builds plans that v5 refused, and the last changes swims in weeks with a blocked swim day
+beside the long swim; the others change warnings only. G1-G19 change only in
 `rules_version` and `content_hash`: no golden has a blocked date on a run's day or two given quality counts.
 
 - **A blocked quality or long-run day keeps the week's easy runs (rule 11).** A blocked date that
@@ -201,6 +202,19 @@ run's day, and the third builds plans that v5 refused; the others change warning
   (`plan_swim.fill_week`, in every plan with swims). A week whose swim days are all blocked says "every swim
   day of the week is blocked" (it said "the week's 0 open swim day(s) each hold a swim already"). Report only:
   no session changes, and no golden has such a deload.
+- **A blocked swim day's share beside the long swim.** A blocked swim day takes its share of the week's
+  metres, which the open days do not make up. That share was an even one of the whole target, though the
+  week's long swim, on an open day, holds more than an even share: a 70.3 week of 4500 m on three swim days
+  (Tuesday's 2000 m long swim, Thursday and Sunday) with Thursday blocked gave Thursday 1500 m, the 1000 m left
+  was under the shortest swim (1200 m), and the week kept its long swim alone, the open Sunday without a swim.
+  Where the long swim holds more than an even share, a blocked day's share is now of what the other swims hold,
+  the target less the long swim over the other swim days: (4500 - 2000) / 2 = 1250 m, and Sunday keeps a
+  1200 m swim (`plan_swim.blocked_share`), as a blocked run day's share is of the easy km. A long swim under an
+  even share keeps the even share. `volume_capped` names only the blocked days that held a swim day of the
+  week, not a blocked rest day beside them: "week 5: swims 3200 of 4500 m: the blocked date(s) 2027-01-07 take
+  their share (1250 m); ..." (it named the blocked Monday rest day too and said 1500 m). In every plan with
+  swims; the weeks after such a week change too, since the volume chain counts the blocked share as swum.
+  No golden has a blocked swim day.
 
 ## Plan rules v5
 

@@ -11,6 +11,7 @@ import unittest.mock
 import plan_engine as pe
 import plan_fitness as pf
 import plan_multi as pm
+import plan_swim
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -280,6 +281,46 @@ class GivenSupportingCountYieldsToAGivenRaceCount(unittest.TestCase):
         plan = self.plan(0)   # no quality run: the two quality rides fit, and nothing is said
         self.assertEqual([x for x in warnings_of(plan, "quality_reduced") if "bike_quality" in x["detail"]], [])
         self.assertEqual(len(self.hard(plan, 5, "bike")), 2)
+
+
+class BlockedSwimDayBesideTheLongSwim(unittest.TestCase):
+    """1.2.3 app test: a 70.3 with three swim days in week 5 (Tuesday's long swim, Thursday, Sunday), the Monday
+    rest day and Thursday blocked. The blocked Thursday took a third of the whole 4500 m target (1500 m) though
+    the long swim, on an open day, held 2000 m of it: the 1000 m left was under the shortest swim, so the week
+    kept its long swim alone, the open Sunday without a swim, and the warning named the rest day too. The share
+    is now of what the other swims hold: (4500 - 2000) / 2."""
+
+    SNAP_DAY = D(2026, 12, 3)
+
+    def plan(self, blocked):
+        snap = pm.sample_snapshot(self.SNAP_DAY, [30.0] * 8, [5.0] * 8, [4400.0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 6, 6), race_distance="70.3", sport="tri", tri_preset="70.3",
+                               blocked_dates=blocked)
+        return pe.build_plan(inputs, snap, what_if_runs=False)
+
+    def swims(self, plan, week):
+        w = next(w for w in pe.plan_answer(plan)["weeks"] if w["week"] == week)
+        return [(s["weekday"], s["role"], s["km"]) for s in w["sessions"] if s.get("sport") == "swim"]
+
+    def test_the_open_sunday_keeps_a_swim(self):
+        plan = self.plan((D(2027, 1, 4), D(2027, 1, 7)))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(self.swims(plan, 5), [("tue", "long", 2.0), ("sun", "technique", 1.2)])
+        said = [x["detail"] for x in warnings_of(plan, "volume_capped") if x["dates"] == ["2027-01-04"]]
+        self.assertEqual(said, [
+            "week 5: swims 3200 of 4500 m: the blocked date(s) 2027-01-07 take their share (1250 m); the week's 2 "
+            "open swim day(s) each hold a swim already (one swim a day), so the week ends below its target"])
+
+    def test_the_week_without_blocked_dates_is_as_it_was(self):
+        self.assertEqual(self.swims(self.plan(()), 5), [("tue", "long", 2.0), ("thu", "technique", 1.2),
+                                                        ("sun", "easy", 1.2)])
+
+    def test_the_share_without_a_long_swim_is_even(self):
+        self.assertEqual(plan_swim.blocked_share(4500.0, 2000.0, 3, 2), 1250.0)
+        self.assertEqual(plan_swim.blocked_share(4500.0, 0.0, 3, 2), 1500.0)
+        self.assertEqual(plan_swim.blocked_share(4500.0, 2000.0, 3, 3), 0.0)
+        self.assertEqual(plan_swim.blocked_share(1500.0, 2000.0, 2, 1), 0.0)
+        self.assertEqual(plan_swim.blocked_share(5800.0, 1600.0, 3, 2), 5800.0 / 3)   # long swim under a third
 
 
 if __name__ == "__main__":

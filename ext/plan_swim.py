@@ -775,8 +775,6 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
         ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
             f"week {w.number}: no swim this week: the week's other sessions take its swim days (one session "
             f"of each kind a day, the hard-day spacing); another swim day leaves room")})
-    lost = target * (len(nominal) - len(days)) / len(nominal) if nominal else 0.0
-    room = target - lost
     long_day: Optional[dt.date] = None
     long_gone = False
     if cal_credit > long_credit and not long_credit and long_m > target - EPS:
@@ -810,6 +808,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if long_day is not None:
         plan[long_day] = "long"
         hard.add(long_day)
+    lost = blocked_share(target, long_m if long_day is not None else 0.0, len(nominal), len(days))
+    room = target - lost
     race_gap = int(sr["last_quality_days_before_race"])
     # live test A9: the race week's swims go on the days nearest the race (latest first), each at least the race
     # week's shorter minimum, so a 2000 m race week holds two openers, the last one or two days before the race,
@@ -1028,7 +1028,8 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if (ctx.layout is not None and w.kind == "normal" and not capped and nominal
             and got + withheld + sw.credit < float(sw.target) - 100.0 * max(1, n_got)):
         _say_days_taken(w, ctx, nominal)
-    _check_short_week(w, ctx, lost, slack, others, (len(days), len(plan)), got, cal_credit)
+    _check_short_week(w, ctx, (lost, [d for d in nominal if d not in days]), slack, others, (len(days), len(plan)),
+                      got, cal_credit)
     if cal_credit > long_credit + EPS:
         ctx.warnings.append(pe.calendar_volume_warning(
             SPORT, cal_counted, cal_vol, float(sw.target), long_gone))
@@ -1084,23 +1085,40 @@ def _window_sizes(weight: Mapping[dt.date, float], others: float, session_min: f
             fixed[d] = min(session_min, left / len(free))
 
 
-def _check_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, others: float,
-                      counts: Tuple[int, int], got: float, cal_credit: float) -> None:
+def blocked_share(target: float, long_m: float, n_nominal: int, n_open: int) -> float:
+    """The metres of a week's swim target its blocked swim days take: n_nominal swim days, n_open of them not
+    blocked, each an even share. 1.2.3 app test: a long swim (long_m) on an open day that holds more than an even
+    share leaves the other days less, so a blocked day's share is then of what the other swims hold (the target
+    less the long swim, over the other days), as a blocked run day's share is of the easy km (plan_engine): a
+    third of a 70.3 week's 4500 m took more than the other swims had beside a 2000 m long swim, and the week kept
+    its long swim alone. A long swim under an even share keeps the even share (never a larger one)."""
+    if not n_nominal or n_open >= n_nominal:
+        return 0.0
+    each = target / n_nominal
+    if long_m > 0 and n_nominal > 1:
+        each = min(each, max(0.0, target - long_m) / (n_nominal - 1))
+    return each * (n_nominal - n_open)
+
+
+def _check_short_week(w: pe.Week, ctx: pe.Context, blocked: Tuple[float, Sequence[dt.date]], slack: float,
+                      others: float, counts: Tuple[int, int], got: float, cal_credit: float) -> None:
     """fill_week's last check: a normal week that swims under its target beyond the rounding says why
     (_say_short_week). 1.2.3: so does a deload that swims nothing (a blocked date's share left the deload's
     smaller target under the shortest swim, or the weeks before it swam nothing: the week had no swim and no
     warning named it). counts: the week's swim days that are not blocked and the swims laid on them; got: the
-    metres counted as placed, the blocked days' share and the calendar's (cal_credit) included."""
+    metres counted as placed, the blocked days' share and the calendar's (cal_credit) included; blocked: that
+    share (blocked_share) and the blocked days that held a swim day of the week (not a rest day)."""
+    lost = blocked[0]
     target = float(w.volumes[SPORT].target)
     n_got = sum(1 for s in w.sessions if s.counts and s.sport == SPORT)
     if w.kind == "normal" and got - lost < target - 100.0 * max(1, n_got):
-        _say_short_week(w, ctx, lost, slack, counts[0], counts[1], got - lost - cal_credit)
+        _say_short_week(w, ctx, blocked, slack, counts[0], counts[1], got - lost - cal_credit)
     elif w.kind == "deload" and n_got == 0 and not w.sessions and cal_credit <= EPS:
-        _say_short_week(w, ctx, lost, slack or max(0.0, others), counts[0], counts[1], 0.0)
+        _say_short_week(w, ctx, blocked, slack or max(0.0, others), counts[0], counts[1], 0.0)
 
 
-def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_days: int, n_swims: int,
-                    swum: float) -> None:
+def _say_short_week(w: pe.Week, ctx: pe.Context, blocked: Tuple[float, Sequence[dt.date]], slack: float,
+                    n_days: int, n_swims: int, swum: float) -> None:
     """volume_capped for a normal week that swims under its target with no other warning that says why (none of
     pe.HOLD_WARNINGS dated in the week). The Hypothesis properties found two (1.2.0 release review checks): a
     blocked swim day whose share left the week's other day under the shortest swim (a week of no swims), and a
@@ -1112,9 +1130,10 @@ def _say_short_week(w: pe.Week, ctx: pe.Context, lost: float, slack: float, n_da
     sr = swim_rules(ctx.rules)
     target = float((w.volumes.get(SPORT) or pe.SportWeek()).target)
     why: List[str] = []
-    if lost > EPS:
-        blocked = sorted(d.isoformat() for d in w.days() if d in ctx.inputs.blocked_dates)
-        why.append(f"the blocked date(s) {', '.join(blocked)} take their share ({int(round(lost))} m)")
+    lost = blocked[0]
+    if lost > EPS:   # 1.2.3 app test: the blocked swim days, not a blocked rest day beside them
+        named = sorted(d.isoformat() for d in blocked[1])
+        why.append(f"the blocked date(s) {', '.join(named)} take their share ({int(round(lost))} m)")
     if slack > EPS:
         why.append(f"the {int(round(slack))} m left is under the shortest swim ({int(float(sr['session_min_m']))} m)")
     if n_days == 0 and ctx.opens_after is not None and w.start <= ctx.opens_after <= w.end:

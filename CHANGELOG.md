@@ -98,6 +98,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   deload whose blocked swim day left the week under the shortest swim had no swim and no warning. A week whose
   swim days are all blocked says "every swim day of the week is blocked" (it said "the week's 0 open swim
   day(s) each hold a swim already"). No session changes.
+- A blocked swim day beside a long swim on an open day takes its share of what the week's other swims hold
+  (the target less the long swim), not an even share of the whole target: a 70.3 week of three swim days,
+  Thursday blocked, kept only its 2000 m long swim (the 1000 m left was under the shortest swim) and now keeps
+  a 1200 m swim on the open Sunday. `volume_capped` names only the blocked swim days (not a blocked rest day)
+  and the metres they take (1250 m, not 1500 m). Sessions change in such weeks and, through the volume chain,
+  the weeks after them.
 
 ### Security
 
