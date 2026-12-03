@@ -53,6 +53,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   is now "Set up Coach MCP for Garmin" (the old name clashed with Garmin's own Garmin Coach feature). The
   setup page and `setup.sh` name the connector `Garmin`, as the Connect Claude guide does. Tool names,
   variables, the image path and Render's service name stay.
+- **README step 1 is deploy.sh for now (for 1.2.3).** Until the Railway templates are published, the
+  Quickstart deploys with `scripts/deploy.sh` and says it needs a terminal and the Railway CLI; the Railway
+  guide shows the template names without placeholder links. The deploy guides check out `v1.2.3`, not
+  `v1.1.1`.
 - CI runs on every push to a release-candidate branch (`rc-*`), not only on main, pull requests and tags.
   The image release waits for CI to pass on exactly the tagged commit before it asks for the owner's
   approval, and stops if CI failed there: a release is no longer published from a commit whose tests

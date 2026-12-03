@@ -109,10 +109,11 @@ Railway account that publishes them. For each template:
    add a short description and the repository's URL, then **Create Template**, then **Publish**.
 8. Deploy it once from a clean project and run the checks in `docs/deploy-railway.md` (the
    `/healthz` answer, the setup page, the connector) and `scripts/test-edge-ip.sh`.
-9. Copy the template's button URL (`https://railway.com/deploy/<code>` on the template's page,
-   **Share**) into `docs/deploy-railway.md` and `README.md` in place of `RAILWAY_TEMPLATE_URL`,
-   and the history one in place of `RAILWAY_HISTORY_TEMPLATE_URL`. Each file names each
-   placeholder once.
+9. Copy each template's button URL (`https://railway.com/deploy/<code>` on the template's page,
+   **Share**) and put the template buttons back: into README step 1 (deploy from the Railway
+   template, no terminal; deploy.sh stays as the other way) and into the two template names in
+   `docs/deploy-railway.md` ("Deploy with the Railway template", which then stops saying the
+   templates are not published).
 10. Turn image auto-updates on for the deployed service if the composer does not carry the
     setting (service settings, **Source**, **Auto Updates**: patches only, Night window).
 

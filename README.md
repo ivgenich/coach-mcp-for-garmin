@@ -23,21 +23,16 @@ only reads.
 
 You need a Garmin Connect account, a Claude account ([any plan](#claude-plans-and-apps)), a
 Railway account ([what it costs](#what-it-costs)) and your time zone as an IANA name, such as
-`Europe/London`. No terminal. Turn on two-factor authentication for Railway first: anyone with
-your Railway account can read your owner secret. Three steps:
+`Europe/London`. For now you also need a terminal and the Railway CLI; a one-click Railway template
+comes in a later release. Turn on two-factor authentication for Railway first: anyone with your
+Railway account can read your owner secret. Three steps:
 
-1. **Deploy from the Railway template.** Open one of the two template links below, sign in to
-   Railway, type your time zone in `REPORT_TZ` and press **Deploy**. Keep `GARMIN_AUTH` at
-   `full`, or change it to `key` ([Garmin modes](#garmin-modes)). When the service shows
-   **Active**, open its **Variables**, copy `OWNER_SECRET` and save it in your password manager.
-   This owner secret is the password of your server.
-   - Coach MCP for Garmin (one service with a volume): `RAILWAY_TEMPLATE_URL`
-   - Coach MCP for Garmin with history and plans (`full` mode only; adds a worker, a daily scheduler
-     and Postgres, about $4-8 a month more): `RAILWAY_HISTORY_TEMPLATE_URL`
-
-   Until the two links above are filled in, deploy with
-   [deploy.sh](docs/deploy-railway.md#deploy-with-deploysh) from a clone instead (it needs a
-   terminal and the Railway CLI).
+1. **Deploy with deploy.sh.** In a clone of the repository, run
+   `GARMIN_AUTH=full REPORT_TZ=Europe/London ./scripts/deploy.sh` with your own zone; `GARMIN_AUTH`
+   can also be `key` ([Garmin modes](#garmin-modes); details:
+   [Deploy with deploy.sh](docs/deploy-railway.md#deploy-with-deploysh)). Then open the service's
+   **Variables** in Railway, copy `OWNER_SECRET` and save it in your password manager. This owner
+   secret is the password of your server.
 2. **Open `/setup` and sign in to Garmin.** Open `https://<your-app>.up.railway.app/setup` (the
    service's **Settings → Networking** shows the domain) and type the owner secret. In `full`
    mode, log in with your Garmin email, password and the code Garmin sends; the password is used

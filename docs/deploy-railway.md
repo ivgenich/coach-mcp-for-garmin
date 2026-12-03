@@ -3,9 +3,9 @@
 Below, `<your-app>.up.railway.app` stands for your service's domain: the deploy prints it, and
 with a custom domain it is the host in your `PUBLIC_URL`.
 
-Two ways: the **button** (a Railway template, no terminal at all), or **deploy.sh** from a clone
-of the repository ([Deploy with deploy.sh](#deploy-with-deploysh)), which also builds the image
-from source. Other platforms, as previews: [Render](deploy-render.md), [Fly.io](deploy-fly.md),
+Two ways: **deploy.sh** from a clone of the repository ([Deploy with deploy.sh](#deploy-with-deploysh)),
+which also builds the image from source, or, from a later release on, the **button** (a Railway
+template, no terminal at all). Other platforms, as previews: [Render](deploy-render.md), [Fly.io](deploy-fly.md),
 and a [VPS or Coolify](deploy-vps.md).
 
 ## Deploy with the Railway template
@@ -14,14 +14,13 @@ The template runs the image each release publishes, with a volume at `/data`, th
 `/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
 zone.
 
-- **Coach MCP for Garmin:** `RAILWAY_TEMPLATE_URL`
+- **Coach MCP for Garmin**
 - **Coach MCP for Garmin with history and plans** (`full` mode only; adds a worker, a daily scheduler
   and Postgres with pgvector, for [History search](history-search.md) and the
-  [training plans](training-plan.md)): `RAILWAY_HISTORY_TEMPLATE_URL`
+  [training plans](training-plan.md))
 
-(The two names above are placeholders until the templates are published from the project's
-Railway account; until then use deploy.sh below. `deploy/railway/TEMPLATES.md` is the templates'
-spec.)
+The two templates are not published yet: their buttons come in a later release. Until then use
+[deploy.sh](#deploy-with-deploysh). `deploy/railway/TEMPLATES.md` is the templates' spec.
 
 1. Read the plan and 2FA notes in [Before you start](#before-you-start): they apply here too
    (the CLI, bash and python3 do not).
@@ -90,10 +89,10 @@ Get the files, in a terminal:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.1.1
+git checkout v1.2.3
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.1.1`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.2.3`.
 
 ```bash
 GARMIN_AUTH=full REPORT_TZ=Area/City ./scripts/deploy.sh    # your IANA zone, e.g. REPORT_TZ=Europe/London
