@@ -73,6 +73,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   to what the server does.
 - [Tracing](docs/tracing.md#create-the-four-alerts): the "Tool error rate" alert query leaves out refused
   inputs (`coach_error_group="bad_input"`, the client's mistakes), which made it fire during testing.
+- `scripts/release-check.py` R6 exempts by full commit id the one squash commit on main made with GitHub's web
+  merge button ("Release 1.2.0", `KNOWN_WEB_MERGES`); any other commit with an email that is not a GitHub
+  noreply address still fails.
 
 ### Fixed
 
