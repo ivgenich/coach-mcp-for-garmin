@@ -2058,6 +2058,7 @@
     "verdict": "feasible",
     "warnings_added": [
      "quality_dropped",
+     "quality_reduced",
      "quality_shortened"
     ],
     "warnings_removed": [

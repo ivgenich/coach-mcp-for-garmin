@@ -250,8 +250,8 @@ others change warnings only. G1-G19 change only in
   that long ride alone in its build deloads (140 of 185 min) while its base deload rode 135 min and an easy
   ride. Without an event duration a deload whose leftover is one easy ride at the whole minute now yields the
   same way: the long ride 135 min and a 45-minute easy ride (`plan_multi._event_long_yields`). A deload that
-  still holds no easy ride says so whenever it ends more than the rides' 5-minute rounding under its target
-  (the tenth of the week a normal week's small leftover needs does not apply), and one whose ride days its long
+  still holds no easy ride says so when it ends 15 min or more under its target (under the tenth of the week
+  a normal week's small leftover needs too), and one whose ride days its long
   and quality rides all take says "the long ride (140 min) and 1 quality ride (59 min) take every ride day, so
   the deload has no easy ride". In 744 synthetic fitness and bike plans the sessions change only in 21, each
   in the deloads of that shape (in one, a plan of three sports, the easy ride takes a run's day and that
