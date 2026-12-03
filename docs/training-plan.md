@@ -142,7 +142,8 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 `RULES_VERSION = 6` in `ext/plan_engine.py` (release 1.2.3). Rules v6 are [v5](#plan-rules-v5) with the fixes
 below, the plan-engine findings the 1.2.2 review left open. A plan stored under v5 says `rules_changed` until it is
 previewed again. The first item changes sessions in weeks with a blocked date on the long run's or a quality
-run's day, and the third builds plans that v5 refused; the others change warnings only. G1-G19 change only in
+run's day, the third builds plans that v5 refused, and the last changes swims in weeks with a blocked swim day
+beside the long swim; the others change warnings only. G1-G19 change only in
 `rules_version` and `content_hash`: no golden has a blocked date on a run's day or two given quality counts.
 
 - **A blocked quality or long-run day keeps the week's easy runs (rule 11).** A blocked date that
@@ -201,6 +202,21 @@ run's day, and the third builds plans that v5 refused; the others change warning
   (`plan_swim.fill_week`, in every plan with swims). A week whose swim days are all blocked says "every swim
   day of the week is blocked" (it said "the week's 0 open swim day(s) each hold a swim already"). Report only:
   no session changes, and no golden has such a deload.
+- **A blocked swim day's share beside the long swim.** A blocked swim day takes its share of the week's
+  metres, which the open days do not make up. That share was an even one of the whole target, though the
+  week's long swim, on an open day, holds more than an even share: a 70.3 week of 4500 m on three swim days
+  (Tuesday's 2000 m long swim, Thursday and Sunday) with Thursday blocked gave Thursday 1500 m, the 1000 m left
+  was under the shortest swim (1200 m), and the week kept its long swim alone, the open Sunday without a swim.
+  Where the long swim holds more than an even share, a blocked day's share is now of what the other swims hold,
+  the target less the long swim over the other swim days: (4500 - 2000) / 2 = 1250 m, and Sunday keeps a
+  1200 m swim (`plan_swim.blocked_share`), as a blocked run day's share is of the easy km. A long swim under an
+  even share keeps the even share. `volume_capped` names only the blocked days that held a swim day of the
+  week, not a blocked rest day beside them: "week 5: swims 3200 of 4500 m: the blocked date(s) 2027-01-07 take
+  their share (1250 m); ..." (it named the blocked Monday rest day too and said 1500 m). In every plan with
+  swims. The volume chain still counts a blocked day at an even share of the target (`plan_swim._close_week`),
+  the metres the week would have swum there, so the weeks after grow as they did; they change only where the
+  blocked week now swims more than before (the load cap's ratio and the long swim's step see it).
+  No golden has a blocked swim day.
 
 ## Plan rules v5
 
@@ -566,7 +582,8 @@ sports. It gives the coordinator:
   over it before the block; null: not in this block) and then `block_planned` (the most a week of the block
   plans, what its sessions add up to) and one of `weeks_more` (the fewest weeks more the growth cap and the
   deloads need), `held` (true: the sport's days hold no more, so its last normal week planned less than its
-  target and more weeks alone do not reach it) or `capped_at` (the swims' weekly limit).
+  target and more weeks alone do not reach it) or `capped_at` (the swims' weekly limit; with `weeks_more` or
+  `held` beside it, counted against that limit, when the block ends under it too).
 - `inputs` has `goal`, `end_date`, `target_hours` and `sport_hours` (when given) and no `race_date`,
   `race_distance`, `goal_time_s`, `b_races`, `sport` or `distance_m`. `acwr` has no `b_races`. With runs,
   `quality_per_week` and `max_long_km` are the numbers the plan uses: 1 quality run a week unless you gave a
@@ -599,7 +616,10 @@ sports. It gives the coordinator:
 - Warnings of its own: `target_beyond_block` (a sport ends the block short of its target: what the biggest week
   plans, at least how many weeks more, and "preview the plan again when the block ends"; for a `held` sport
   instead "the swim days of the last weeks hold no more than they plan (volume_capped names the weeks and what
-  holds them), so more weeks alone do not reach the target: another swim day a week leaves room"), `target_capped`,
+  holds them), so more weeks alone do not reach the target: another swim day a week leaves room"), `target_capped`
+  (beside `target_beyond_block` against the 12,000 m limit when the block ends under that too: "the swims do not
+  reach 12000 m a week, the most a fitness plan plans of them, in this block: its biggest week plans 7300 m;
+  ...; at least 9 more week(s) after it. ..."; `feasibility`'s `limit` is then the limit, not the target),
   `target_at_start` and the run's `sport_new`. Every other warning is the coordinator's.
 - `plan_assess` answers `fitness`, `weeks`, `per_sport` (the recorded weeks beside the plan's peaks),
   `assumptions`, `acwr` and `feasibility`, and no `race` or `weeks_to_race`.

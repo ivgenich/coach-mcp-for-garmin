@@ -11,6 +11,7 @@ import unittest.mock
 import plan_engine as pe
 import plan_fitness as pf
 import plan_multi as pm
+import plan_swim
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -280,6 +281,101 @@ class GivenSupportingCountYieldsToAGivenRaceCount(unittest.TestCase):
         plan = self.plan(0)   # no quality run: the two quality rides fit, and nothing is said
         self.assertEqual([x for x in warnings_of(plan, "quality_reduced") if "bike_quality" in x["detail"]], [])
         self.assertEqual(len(self.hard(plan, 5, "bike")), 2)
+
+
+class BlockedSwimDayBesideTheLongSwim(unittest.TestCase):
+    """1.2.3 app test: a 70.3 with three swim days in week 5 (Tuesday's long swim, Thursday, Sunday), the Monday
+    rest day and Thursday blocked. The blocked Thursday took a third of the whole 4500 m target (1500 m) though
+    the long swim, on an open day, held 2000 m of it: the 1000 m left was under the shortest swim, so the week
+    kept its long swim alone, the open Sunday without a swim, and the warning named the rest day too. The share
+    is now of what the other swims hold: (4500 - 2000) / 2."""
+
+    SNAP_DAY = D(2026, 12, 3)
+
+    def plan(self, blocked):
+        snap = pm.sample_snapshot(self.SNAP_DAY, [30.0] * 8, [5.0] * 8, [4400.0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 6, 6), race_distance="70.3", sport="tri", tri_preset="70.3",
+                               blocked_dates=blocked)
+        return pe.build_plan(inputs, snap, what_if_runs=False)
+
+    def swims(self, plan, week):
+        w = next(w for w in pe.plan_answer(plan)["weeks"] if w["week"] == week)
+        return [(s["weekday"], s["role"], s["km"]) for s in w["sessions"] if s.get("sport") == "swim"]
+
+    def test_the_open_sunday_keeps_a_swim(self):
+        plan = self.plan((D(2027, 1, 4), D(2027, 1, 7)))
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(self.swims(plan, 5), [("tue", "long", 2.0), ("sun", "technique", 1.2)])
+        said = [x["detail"] for x in warnings_of(plan, "volume_capped") if x["dates"] == ["2027-01-04"]]
+        self.assertEqual(said, [
+            "week 5: swims 3200 of 4500 m: the blocked date(s) 2027-01-07 take their share (1250 m); the week's 2 "
+            "open swim day(s) each hold a swim already (one swim a day), so the week ends below its target"])
+
+    def test_the_week_without_blocked_dates_is_as_it_was(self):
+        self.assertEqual(self.swims(self.plan(()), 5), [("tue", "long", 2.0), ("thu", "technique", 1.2),
+                                                        ("sun", "easy", 1.2)])
+
+    def test_the_weeks_after_grow_as_before(self):
+        """The smaller share sizes the blocked week's other swims only: the volume chain still counts the blocked
+        day at an even share. A 1500 m swim race on Tuesday, Thursday and Saturday, week 2's Thursday blocked: that
+        week keeps its long swim alone either way (the 950 m left is under the shortest swim), and counting 950 m
+        instead of 1133 m for Thursday lowered week 3 to 2600 m, which lost its technique swim."""
+        snap = pm.sample_snapshot(self.SNAP_DAY, [], [], [3000.0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 3, 7), race_distance="custom", distance_m=1500.0, sport="swim",
+                               swim_days=(1, 3, 5), long_swim_day=5,
+                               blocked_dates=(D(2026, 12, 17), D(2026, 12, 23), D(2027, 1, 2)))
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(self.swims(plan, 2), [("sat", "long", 1.5)])
+        self.assertEqual(self.swims(plan, 3), [("tue", "technique", 1.3), ("sat", "long", 1.5)])
+        self.assertEqual(self.swims(plan, 4), [("tue", "technique", 1.4)])
+
+    def test_the_share_without_a_long_swim_is_even(self):
+        self.assertEqual(plan_swim.blocked_share(4500.0, 2000.0, 3, 2), 1250.0)
+        self.assertEqual(plan_swim.blocked_share(4500.0, 0.0, 3, 2), 1500.0)
+        self.assertEqual(plan_swim.blocked_share(4500.0, 2000.0, 3, 3), 0.0)
+        self.assertEqual(plan_swim.blocked_share(1500.0, 2000.0, 2, 1), 0.0)
+        self.assertEqual(plan_swim.blocked_share(5800.0, 1600.0, 3, 2), 5800.0 / 3)   # long swim under a third
+
+
+class BlockedDateThatDropsTheSecondQualityRun(unittest.TestCase):
+    """1.2.3 app test: a half marathon on Tuesday to Thursday and the weekend, the threshold Tuesday of week 11
+    blocked. The threshold run moved to Wednesday, the mp run of Thursday had no day left without two hard days
+    in a row (q2_dropped), and the week lost 11 km; blocked_run_dropped said nothing, since the new Thursday easy
+    run stood in for the Wednesday one the threshold run took, and q2_dropped did not name the blocked date."""
+
+    INPUTS = pe.PlanInputs(race_date=D(2027, 4, 11), race_distance="half", run_days=(1, 2, 3, 5, 6),
+                           rest_days=(0, 4), long_run_day=6)
+
+    def snapshot(self):
+        return pm.sample_snapshot(D(2026, 12, 3), [45.0] * 8, [], [], lt_pace_s=290.0)
+
+    def test_the_lost_mp_run_is_named(self):
+        free = build(self.INPUTS, self.snapshot())
+        self.assertEqual(run_sessions(free, 11), [("tue", "threshold", 10.7), ("wed", "easy", 7.6),
+                                                  ("thu", "mp", 13.0), ("sat", "easy", 7.6), ("sun", "long", 24.0)])
+        blocked = build(dataclasses.replace(self.INPUTS, blocked_dates=(D(2027, 2, 16),)), self.snapshot())
+        self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+        # the sessions are those of before the fix: only the warning is new
+        self.assertEqual(run_sessions(blocked, 11), [("wed", "threshold", 10.7), ("thu", "easy", 9.4),
+                                                     ("sat", "easy", 7.6), ("sun", "long", 24.0)])
+        self.assertTrue(warnings_of(blocked, "q2_dropped"))
+        said = warnings_of(blocked, "blocked_run_dropped")
+        self.assertEqual([x["dates"] for x in said], [["2027-02-18"]])
+        self.assertEqual(said[0]["detail"], (
+            "1 week(s) lose a run to a blocked date (week 11: the 13.0 km mp run on 2027-02-18, the week's second "
+            "quality run: around the blocked date no day holds it without two hard days in a row): a blocked date "
+            "drops the run of its day and no other day makes up its km"))
+
+    def test_only_a_quality_run_the_blocked_week_lost_with_q2_dropped(self):
+        mp = pe.Session("thu", D(2027, 2, 18), "mp", pe.Meters(13000.0), ())
+        free = pe.Week(11, D(2027, 2, 15), "build", "normal", sessions=[mp])
+        week = pe.Week(11, D(2027, 2, 15), "build", "normal", sessions=[])
+        said = [{"id": "q2_dropped", "dates": ["2027-02-15", "2027-02-21"], "detail": ""}]
+        self.assertEqual(pe._quality_displaced(week, free, [], said), [(D(2027, 2, 18), "mp_q2", 13000.0)])
+        self.assertEqual(pe._quality_displaced(week, free, [], []), [])   # no q2_dropped in the week: nothing
+        week.sessions = [dataclasses.replace(mp, date=D(2027, 2, 19))]   # the mp run kept on another day
+        self.assertEqual(pe._quality_displaced(week, free, [], said), [])
 
 
 if __name__ == "__main__":

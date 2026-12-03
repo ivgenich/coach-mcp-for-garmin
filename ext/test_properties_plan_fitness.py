@@ -176,7 +176,14 @@ class FitnessPlanProperties(unittest.TestCase):
             self.assertLessEqual(entry["block_peak"], top + SLACK[sport])
             if entry["reached_week"] is None:   # said one of three ways: how many weeks more, a fixed cap, or
                 # (1.2.2 review) `held`: the sport's days hold no more, so no number of weeks reaches the target
-                self.assertEqual(sum(k in entry for k in ("weeks_more", "capped_at", "held")), 1, entry)
+                # 1.2.3 app test: a fixed cap the block ends under says it too, against the cap (weeks_more or held)
+                more = sum(k in entry for k in ("weeks_more", "held"))
+                if "capped_at" in entry:
+                    short = 0 < entry["block_peak"] < entry["capped_at"] - SLACK[sport] - 1e-6 and float(
+                        entry["start"]) < entry["capped_at"] - SLACK[sport] - 1e-6
+                    self.assertEqual(more, int(short), entry)
+                else:
+                    self.assertEqual(more, 1, entry)
 
     @settings(**PROPS)
     @given(fitness_case())

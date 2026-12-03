@@ -2734,7 +2734,8 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         w.b_cut += min(b_rest, max(0.0, float(w.target) - w.b_cut - _planned(w)))
     _q1_said(w, ctx, n_warn, {id(s) for s in fixed})
     if dry is not None:
-        w.blocked_lost = w.blocked_lost + _runs_displaced(w, free, fixed, set(ctx.inputs.blocked_dates))
+        w.blocked_lost = (w.blocked_lost + _runs_displaced(w, free, fixed, set(ctx.inputs.blocked_dates))
+                          + _quality_displaced(w, free, fixed, ctx.warnings[n_warn:]))
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
@@ -2781,6 +2782,23 @@ def _runs_displaced(w: Week, dry: Week, fixed: Sequence[Session],
     return sorted((s.date, s.role + tag(s.date), float(s.distance)) for s in gone[len(easy_now - set(easy_was)):])
 
 
+def _quality_displaced(w: Week, dry: Week, fixed: Sequence[Session],
+                       said: Sequence[Mapping[str, Any]]) -> List[Tuple[dt.date, str, float]]:
+    """Rule 11 said for a quality run (1.2.3 app test): a blocked date that moves a quality run can leave the
+    week's second one no day without two hard days in a row. q2_dropped said only that, and blocked_run_dropped
+    nothing (an easy run on the day the moved session left offset the easy run it took), so a half marathon week
+    lost its 13.0 km mp run and 11 km with no word of the blocked date. When the week's own warnings (`said`)
+    have q2_dropped, the quality runs of the same week without blocked dates (`dry`) whose role week w no longer
+    has: (date, role + "_q2", metres) for blocked_run_warning. A week without blocked dates that drops its second
+    quality run too has none of them to name."""
+    if not any(x.get("id") == "q2_dropped" for x in said):
+        return []
+    carried = {id(s) for s in fixed}
+    have = {s.role for s in w.sessions if id(s) not in carried}
+    return [(s.date, s.role + "_q2", float(s.distance)) for s in dry.sessions
+            if hard_quality(s.role) and s.role not in have and id(s) not in carried]
+
+
 def _capped_text(left: Optional[float]) -> str:
     """blocked_run_dropped: what the load cap would leave of a lost run in the week without blocked dates."""
     if left is None:
@@ -2792,7 +2810,17 @@ def _capped_text(left: Optional[float]) -> str:
 BLOCKED_RUNS_NAMED = 6   # blocked_run_dropped names up to this many weeks, then counts the rest
 # blocked_run_dropped: what took a lost run's day (_runs_displaced's role suffix)
 _LOST_HOW = {"_moved": ", whose day a session moved off a blocked date takes",
-             "_taken": ", whose day the week's new layout gives to another session"}
+             "_taken": ", whose day the week's new layout gives to another session",
+             "_q2": ", the week's second quality run: around the blocked date no day holds it without two hard "
+                    "days in a row"}
+
+
+def _lost_role(role: str, w: Week) -> str:
+    """blocked_run_dropped: the kind a lost run is named by ("strides " for the week's only strides run, "mp "
+    for a quality run, nothing for an easy run)."""
+    if role.endswith("_q2"):
+        return role[:-len("_q2")] + " "
+    return "strides " if role.startswith("strides") and not any(s.role == "strides" for s in w.sessions) else ""
 
 
 def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
@@ -2805,7 +2833,7 @@ def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
     if not hit:
         return []
     said = [f"week {w.number}: the {km(m)} km "
-            f"{'strides ' if role.startswith('strides') and not any(s.role == 'strides' for s in w.sessions) else ''}"
+            f"{_lost_role(role, w)}"
             f"run on {d.isoformat()}"
             f"{next((text for tag, text in _LOST_HOW.items() if role.endswith(tag)), '')}"
             f"{_capped_text(w.blocked_capped.get(d))}"
@@ -4667,7 +4695,7 @@ def _lost_after_cap(w: Week, ctx: Context) -> None:
     w.sessions, w.acwr_from, w.acwr_ops, w.acwr_first = list(w.blocked_dry), (0.0, 0), {}, None
     try:
         if enforce_acwr(w, ctx):
-            left = {s.date: float(s.distance) for s in w.sessions if s.role in EASY_ROLES}
+            left = {s.date: float(s.distance) for s in w.sessions if s.counts}   # a quality run lost too
             w.blocked_capped = {d: left.get(d, 0.0) for d, _role, m in w.blocked_lost
                                 if left.get(d, 0.0) < m - EPS_M}
     finally:
