@@ -3303,6 +3303,29 @@ class SwimPlanner(SportPlanner):
                             and x is not s and x.role != "long"])
 
 
+def _say_full_run_days(layout: MultiLayout, weeks: Sequence[pe.Week], ctx: pe.Context) -> None:
+    """The easy-cap volume_capped of a week whose runs miss run days that already hold two sessions of the other
+    sports (at most two a day) names them, in place. Owner's 1.2.3 rerun (B): a fitness plan of three sports ran
+    3 times on its 5 run days in weeks 5-11, Thursday and Saturday each holding a ride and a swim, and the warning
+    said only "easy runs stop at the easy cap (12.9 km)", as if the cap were the reason."""
+    i = ctx.inputs
+    by_week = {w.start.isoformat(): w for w in weeks}
+    for x in ctx.warnings:
+        w = by_week.get(str((x.get("dates") or [""])[0]))
+        if x["id"] != "volume_capped" or w is None or not str(x["detail"]).startswith("easy runs stop at the easy cap"):
+            continue
+        days = [d for d in w.days() if d.weekday() in i.run_days and d.weekday() not in i.rest_days
+                and (ctx.opens_after or ctx.snapshot.today) < d < i.race_date and d not in i.blocked_dates]
+        ran = {s.date for s in w.sessions if s.sport == "run" and s.counts}
+        full = [d for d in days if d not in ran and layout._used(d, "run") >= 2]
+        if not full:
+            continue
+        held = " and ".join(d.isoformat() for d in full)
+        x["detail"] = (f"{held} already hold{'s' if len(full) == 1 else ''} two sessions of the other sports (at "
+                       f"most two a day), so the runs have {len(ran & set(days))} of the week's {len(days)} run days: "
+                       f"{x['detail']}")
+
+
 class RunPlanner(SportPlanner):
     sport = "run"
     run_ctx: pe.Context
@@ -3311,6 +3334,7 @@ class RunPlanner(SportPlanner):
         rules = _run_rules(self.rules)
         self.weeks, self.run_ctx = pe._build_core(self.inputs, snap, rules, born, None, layout=layout)
         self.ctx = self.run_ctx
+        _say_full_run_days(layout, self.weeks, self.run_ctx)
         if layout.inputs.sport != "run":   # a triathlon's run leg, or runs beside another sport's race
             label = pe.leg_pace_label(self.inputs)
             self.run_ctx.paces.mp_label = label

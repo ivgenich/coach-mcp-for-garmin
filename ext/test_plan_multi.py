@@ -1896,5 +1896,35 @@ class RerunDeloadWithNoEasyRideSaysWhy(unittest.TestCase):
         self.assertTrue(said)
 
 
+class RerunFullRunDaysAreNamed(unittest.TestCase):
+    """Owner's 1.2.3 rerun (B): a three-sport fitness plan whose runs miss a run day that already holds a ride and
+    a swim said only "easy runs stop at the easy cap", as if the cap were why the week had fewer runs."""
+
+    def test_the_full_day_is_named(self):
+        inputs = pt.plan_inputs(RERUN_DAY, goal="fitness", plan_sports="swim,bike,run", target_hours=8,
+                                run_days="tue,wed,thu,sat,sun", rest_days="mon,fri")
+        plan = pe.build_plan(inputs, _indoor_rider(60.0, 3.95, [3000.0] * 8), what_if_runs=False)
+        capped = [x for x in plan["warnings"] if x["id"] == "volume_capped" and "easy cap" in x["detail"]]
+        self.assertTrue(capped)
+        named = 0
+        for w in pe.plan_answer(plan)["weeks"]:
+            said = [x["detail"] for x in capped if x["dates"] == [w["start"]]]
+            if not said:
+                continue
+            runs = {s["date"] for s in w["sessions"] if (s.get("sport") or "run") == "run"}
+            full = [d for d in sorted({s["date"] for s in w["sessions"]}) if d not in runs
+                    and dt.date.fromisoformat(d).weekday() in (1, 2, 3, 5, 6)
+                    and sum(1 for s in w["sessions"] if s["date"] == d) == 2]
+            if not full:
+                self.assertTrue(said[0].startswith("easy runs stop at the easy cap"), said[0])
+                continue
+            self.assertEqual(said[0], (
+                f"{' and '.join(full)} already hold{'s' if len(full) == 1 else ''} two sessions of the other sports "
+                f"(at most two a day), so the runs have {len(runs)} of the week's 5 run days: easy runs stop at the "
+                f"easy cap") + said[0].split("easy runs stop at the easy cap", 1)[1])
+            named += 1
+        self.assertTrue(named)
+
+
 if __name__ == "__main__":
     unittest.main()

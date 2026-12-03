@@ -134,6 +134,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ride 135 min and a 45-minute easy ride, as the base deload of the same plan rode; it held the long ride alone.
   A deload with no easy ride says so (`volume_capped`) whenever it ends more than 5 min under its target, and
   says "take every ride day" when its long and quality rides take them all. Sessions change in such deloads.
+- `volume_capped`'s "easy runs stop at the easy cap" names the run days that already hold two sessions of the
+  other sports when the runs miss them: "2027-01-14 already holds two sessions of the other sports (at most two
+  a day), so the runs have 4 of the week's 5 run days: easy runs stop at the easy cap (11.1 km), ..." (a
+  three-sport fitness plan read as if the cap were why its weeks had fewer runs). No session changes.
 
 ### Security
 
