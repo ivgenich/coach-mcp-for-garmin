@@ -134,8 +134,11 @@ below, evaluated every 5 minutes, sent to the email contact point):
 |---|---|---|
 | Garmin rate limited | `sum(increase(coach_garmin_requests_total{coach_error_group="rate_limited"}[1h])) or sum(increase(coach_tool_calls_total{coach_error_group="rate_limited"}[1h]))` | above 0 |
 | Garmin login expired | `sum(increase(coach_garmin_requests_total{coach_error_group="login"}[1h])) or sum(increase(coach_tool_calls_total{coach_error_group="login"}[1h]))` | above 0 |
-| Tool error rate | `sum(increase(coach_tool_calls_total{coach_outcome="error"}[1h])) / sum(increase(coach_tool_calls_total[1h]))` | above 0.2 for 30 minutes |
+| Tool error rate | `(sum(increase(coach_tool_calls_total{coach_outcome="error", coach_error_group!="bad_input"}[1h])) or vector(0)) / sum(increase(coach_tool_calls_total[1h]))` | above 0.2 for 30 minutes |
 | History lag | `max(coach_history_lag_days)` | above 3 (only with history search on) |
+
+The tool error rate leaves out refused inputs (`bad_input`, the client's mistakes, not the server's): they
+made the alert fire during testing.
 
 To test an alert, temporarily lower its threshold to below the current value, wait for the
 email, then set it back.

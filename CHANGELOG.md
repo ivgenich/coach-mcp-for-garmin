@@ -71,6 +71,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ruff also fails a `# noqa` that silences nothing (RUF100) and a small set of security rules (listed with
   reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
   to what the server does.
+- [Tracing](docs/tracing.md#create-the-four-alerts): the "Tool error rate" alert query leaves out refused
+  inputs (`coach_error_group="bad_input"`, the client's mistakes), which made it fire during testing.
 
 ### Fixed
 
