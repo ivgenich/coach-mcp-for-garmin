@@ -1102,6 +1102,9 @@ class Week:
     # of blocked_lost there when it would cut it: its metres, 0.0 for a run it would drop (_lost_after_cap)
     blocked_dry: Optional[List["Session"]] = None
     blocked_capped: Dict[dt.date, float] = dataclasses.field(default_factory=dict)
+    # rule 11: how the week's layout changed around a quality run of blocked_lost dropped with q2_dropped, by that
+    # run's date (_quality_moves), said after it in blocked_run_dropped
+    blocked_moves: Dict[dt.date, str] = dataclasses.field(default_factory=dict)
     review_cut: float = 0.0
     # v4: the other sports' volumes (plan_multi), sport -> SportWeek; written as "sports" only when not empty
     volumes: Dict[str, "SportWeek"] = dataclasses.field(default_factory=dict)
@@ -2469,7 +2472,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     # it leaves without a run: a blocked date that keeps the long run off its day moves no km to a free one)
     ceiling: Optional[Dict[dt.date, float]] = None
     dry: Optional[Week] = None
-    w.blocked_lost, w.blocked_dry, w.blocked_capped = [], None, {}
+    w.blocked_lost, w.blocked_dry, w.blocked_capped, w.blocked_moves = [], None, {}, {}
     if any(d in ctx.inputs.blocked_dates for d in w.days()):
         dry_ctx = dataclasses.replace(ctx, inputs=dataclasses.replace(ctx.inputs, blocked_dates=()), warnings=[])
         dry = dataclasses.replace(w, sessions=[])
@@ -2736,6 +2739,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
     if dry is not None:
         w.blocked_lost = (w.blocked_lost + _runs_displaced(w, free, fixed, set(ctx.inputs.blocked_dates))
                           + _quality_displaced(w, free, fixed, ctx.warnings[n_warn:]))
+        w.blocked_moves = _quality_moves(w, free, fixed)
     for s in w.sessions:
         if s.hard_or_long:
             hard_before.add(s.date)
@@ -2799,6 +2803,41 @@ def _quality_displaced(w: Week, dry: Week, fixed: Sequence[Session],
             if hard_quality(s.role) and s.role not in have and id(s) not in carried]
 
 
+_DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _quality_moves(w: Week, dry: Week, fixed: Sequence[Session]) -> Dict[dt.date, str]:
+    """Rule 11 said for a quality run (1.2.3 live rerun): blocked_run_dropped named the mp run a blocked date
+    left no day for (_quality_displaced), but not the rest of the week's new layout: the threshold run moved off
+    the blocked Tuesday to Wednesday, taking that day's easy run, and Thursday held an easy run in place of the
+    mp run, the week 11 km under its target. By the date of each such lost quality run of week w: the quality
+    runs of w on another day than in the same week without blocked dates (`dry`) and that day's easy run there
+    they took (or the lost run's day), and the easy run w has on the lost run's day (no entry: nothing to say)."""
+    carried = {id(s) for s in fixed}
+    now = [s for s in w.sessions if s.counts and id(s) not in carried]
+    was = [s for s in dry.sessions if s.counts and id(s) not in carried]
+    named = {d for d, _role, _m in w.blocked_lost}
+    moves: List[Tuple[dt.date, str]] = []
+    for s in now:
+        before = next((o for o in was if o.role == s.role), None)
+        if not hard_quality(s.role) or before is None or before.date == s.date:
+            continue
+        took = next((o for o in was if o.date == s.date and o.role in EASY_ROLES and o.date not in named), None)
+        moves.append((s.date, f"the {s.role} run moves to {_DAY_NAMES[s.date.weekday()]} {s.date.isoformat()}"
+                      + (f", taking that day's {km(float(took.distance))} km easy run" if took else "")))
+    out: Dict[dt.date, str] = {}
+    for d, role, _m in w.blocked_lost:
+        if not role.endswith("_q2"):
+            continue
+        lost = role[:-len("_q2")]
+        held = next((s for s in now if s.date == d and s.role in EASY_ROLES), None)
+        said = [text + (f", the {lost} run's day" if day == d else "") for day, text in moves] + ([f"{_DAY_NAMES[d.weekday()]} holds an easy run of {km(float(held.distance))} km in place "
+                         f"of the {lost} run"] if held else [])
+        if said:
+            out[d] = " (" + ", and ".join(said) + ")"
+    return out
+
+
 def _capped_text(left: Optional[float]) -> str:
     """blocked_run_dropped: what the load cap would leave of a lost run in the week without blocked dates."""
     if left is None:
@@ -2836,6 +2875,7 @@ def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
             f"{_lost_role(role, w)}"
             f"run on {d.isoformat()}"
             f"{next((text for tag, text in _LOST_HOW.items() if role.endswith(tag)), '')}"
+            f"{w.blocked_moves.get(d, '') if role.endswith('_q2') else ''}"
             f"{_capped_text(w.blocked_capped.get(d))}"
             for w in hit[:BLOCKED_RUNS_NAMED] for d, role, m in w.blocked_lost]
     more = len(hit) - BLOCKED_RUNS_NAMED

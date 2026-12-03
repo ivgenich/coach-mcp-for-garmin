@@ -175,6 +175,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the count), and a week of that count that leaves a ride day empty says its leftover under one easy ride
   (`volume_capped`) past the 5-minute rounding: a gran fondo's base weeks ended 12 and 27 min short, Thursday
   empty, with no word. No session changes.
+- `blocked_run_dropped`, for a quality run a blocked date leaves no day for, also says how the week changed
+  around it: "(the threshold run moves to Wednesday ..., taking that day's 7.6 km easy run, and Thursday holds an
+  easy run of 9.4 km in place of the mp run)". Before, only the lost mp run was named. No session changes.
 
 ### Security
 
