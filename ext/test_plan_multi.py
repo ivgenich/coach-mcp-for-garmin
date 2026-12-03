@@ -14,9 +14,11 @@ import datetime as dt
 import json
 import os
 import unittest
+import unittest.mock
 
 import plan_bike as pb
 import plan_engine as pe
+import plan_fitness as pf
 import plan_multi as pm
 import plan_swim
 import plan_tools as pt
@@ -1808,6 +1810,182 @@ class TriathlonLegFeasibility(unittest.TestCase):
         self.assertEqual((per["swim"]["avg_m_4w"], per["swim"]["longest_swim_8w_m"]), (2000, 1000))
         self.assertEqual((per["run"]["avg_km_4w"], per["run"]["lt_pace"]), (28.5, "5:00"))
         self.assertIn("peak", per["run"])
+
+
+# --- the owner's 1.2.3 rerun (fictional riders of the same shape) ------------------------------------------------
+
+RERUN_DAY = D(2026, 12, 3)
+
+
+def _indoor_rider(run_km, ride_h, swim_m=(), longest_min=205.0):
+    """plan_multi's sample athlete whose rides carry no distance (no speed, so no event duration)."""
+    snap = pm.sample_snapshot(RERUN_DAY, [run_km] * 8, [ride_h] * 8, list(swim_m))
+    acts = tuple(dataclasses.replace(a, meters=pe.Meters(0.0)) if a.sport == "bike" else a
+                 for a in snap.activity_load)
+    return dataclasses.replace(snap, activity_load=acts, longest_ride_8w_s=pe.Seconds(longest_min * 60.0))
+
+
+class RerunDeloadGetsItsEasyRide(unittest.TestCase):
+    """Owner's 1.2.3 rerun (A): a fitness deload whose ride target is not rounded (237 min of rides a week, the
+    deload 184.86 min) held its 140-min long ride alone: the 44.86 min left read as 45 but were under the
+    45-minute easy ride, and with no event duration the long ride did not yield; the base deload rode 135 min
+    and an easy ride. Now the build deloads do the same."""
+
+    def plan(self, sports, hours, swim_m=()):
+        inputs = pt.plan_inputs(RERUN_DAY, goal="fitness", plan_sports=sports, target_hours=hours,
+                                run_days="tue,wed,thu,sat,sun", rest_days="mon,fri")
+        return pe.build_plan(inputs, _indoor_rider(35.0, 3.95, swim_m), what_if_runs=False)
+
+    def check(self, plan):
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
+        deloads = [w for w in pe.plan_answer(plan)["weeks"] if w["kind"] == "deload"]
+        self.assertEqual([w["week"] for w in deloads], [4, 8, 12])
+        for w in deloads:
+            rides = sorted((s["role"], s["minutes"]) for s in w["sessions"] if s.get("sport") == "bike")
+            self.assertEqual(rides, [("easy", 45), ("long", 135)], w["week"])
+            self.assertFalse([x for x in plan["warnings"] if x["id"] == "volume_capped"
+                              and x["dates"] == [w["start"]]])
+
+    def test_run_and_bike(self):
+        self.check(self.plan("run,bike", 6))
+
+    def test_three_sports(self):
+        self.check(self.plan("swim,bike,run", 8, [3000.0] * 8))
+
+
+class RerunDeloadWithNoEasyRideSaysWhy(unittest.TestCase):
+    """Owner's 1.2.3 rerun (A): a deload that holds no easy ride says why when it ends 15 min or more short (under
+    a tenth of the week too) or with every ride day taken by its long and quality rides."""
+
+    def plan(self, ride_h, bike_days):
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [ride_h] * 8, [])
+        return pe.build_plan(pf.make_inputs(pf.end_for(TODAY, 12), ("run", "bike"), 5.0, bike_days=bike_days),
+                             snap, what_if_runs=False)
+
+    def deload_rides(self, plan):
+        for w in pe.plan_answer(plan)["weeks"]:
+            if w["kind"] == "deload":
+                yield w, [s for s in w["sessions"] if s.get("sport") == "bike"]
+
+    def test_every_ride_day_taken(self):
+        plan = self.plan(8.0, (1, 5))
+        said = 0
+        for w, rides in self.deload_rides(plan):
+            if any(s["role"] == "easy" for s in rides):
+                continue
+            b = w["sports"]["bike"]
+            self.assertLessEqual(b["planned"] + 45, b["target"])
+            detail = [x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                      and x["dates"] == [w["start"]]]
+            self.assertEqual(len(detail), 1)
+            self.assertIn("take every ride day, so the deload has no easy ride", detail[0])
+            said += 1
+        self.assertTrue(said)
+
+    def test_a_leftover_under_a_tenth_of_the_week(self):
+        # a bike race's deload 19 of 233 min short (a tenth is 23 min) said nothing
+        inputs = pt.plan_inputs(RERUN_DAY, sport="bike", race_date="2027-05-02", race_distance="custom",
+                                distance_km=60, bike_days="tue,thu,sat", long_ride_day="sat")
+        plan = pe.build_plan(inputs, _indoor_rider(0.0, 3.95), what_if_runs=False)
+        said = 0
+        for w, rides in self.deload_rides(plan):
+            b = w["sports"]["bike"]
+            short = b["target_min"] - b["planned_min"]
+            if any(s["role"] == "easy" for s in rides) or short < 16:
+                continue
+            self.assertLess(short, b["target_min"] / 10)
+            self.assertTrue([x for x in plan["warnings"] if x["id"] == "volume_capped"
+                             and x["dates"] == [w["start"]] and "so the deload has no easy ride" in x["detail"]])
+            said += 1
+        self.assertTrue(said)
+
+
+class RerunFullRunDaysAreNamed(unittest.TestCase):
+    """Owner's 1.2.3 rerun (B): a three-sport fitness plan whose runs miss a run day that already holds a ride and
+    a swim said only "easy runs stop at the easy cap", as if the cap were why the week had fewer runs."""
+
+    def test_the_full_day_is_named(self):
+        inputs = pt.plan_inputs(RERUN_DAY, goal="fitness", plan_sports="swim,bike,run", target_hours=8,
+                                run_days="tue,wed,thu,sat,sun", rest_days="mon,fri")
+        plan = pe.build_plan(inputs, _indoor_rider(60.0, 3.95, [3000.0] * 8), what_if_runs=False)
+        capped = [x for x in plan["warnings"] if x["id"] == "volume_capped" and "easy cap" in x["detail"]]
+        self.assertTrue(capped)
+        named = 0
+        for w in pe.plan_answer(plan)["weeks"]:
+            said = [x["detail"] for x in capped if x["dates"] == [w["start"]]]
+            if not said:
+                continue
+            runs = {s["date"] for s in w["sessions"] if (s.get("sport") or "run") == "run"}
+            full = [d for d in sorted({s["date"] for s in w["sessions"]}) if d not in runs
+                    and dt.date.fromisoformat(d).weekday() in (1, 2, 3, 5, 6)
+                    and sum(1 for s in w["sessions"] if s["date"] == d) == 2]
+            if not full:
+                self.assertTrue(said[0].startswith("easy runs stop at the easy cap"), said[0])
+                continue
+            self.assertEqual(said[0], (
+                f"{' and '.join(full)} already hold{'s' if len(full) == 1 else ''} two sessions of the other sports "
+                f"(at most two a day), so the runs have {len(runs)} of the week's 5 run days: easy runs stop at the "
+                f"easy cap") + said[0].split("easy runs stop at the easy cap", 1)[1])
+            named += 1
+        self.assertTrue(named)
+
+
+class RerunBaseMixAndGivenCountAreSaid(unittest.TestCase):
+    """Owner's 1.2.3 rerun (C): with bike_quality 2 the first base weeks ride one quality ride (the base mix, by
+    design) and nothing said so; and a week of that given count left Thursday empty, under its target by less
+    than a tenth of the week, with no word."""
+
+    def rider(self, run_km=0.0):
+        snap = pm.sample_snapshot(RERUN_DAY, [run_km] * 8 if run_km else [], [3.95] * 8, [])
+        return dataclasses.replace(snap, longest_ride_8w_s=pe.Seconds(205 * 60.0))
+
+    def gran_fondo(self, **extra):
+        inputs = pt.plan_inputs(RERUN_DAY, sport="bike", race_date="2027-05-02", race_distance="custom",
+                                distance_km=120, bike_days="tue,thu,sat", long_ride_day="sat", **extra)
+        return pe.build_plan(inputs, self.rider(), what_if_runs=False)
+
+    def base_mix(self, plan):
+        return [x for x in plan["warnings"] if x["id"] == "quality_reduced" and "base mix" in x["detail"]]
+
+    def test_the_gran_fondo_names_its_base_weeks(self):
+        plan = self.gran_fondo(bike_quality=2)
+        weeks = {w["week"]: w["start"] for w in pe.plan_answer(plan)["weeks"]}
+        self.assertEqual(self.base_mix(plan), [{"id": "quality_reduced", "dates": [weeks[1], weeks[2], weeks[3]],
+                                                "detail": (
+            "3 week(s) plan fewer bike quality sessions than the 2 asked: the base mix plans 1 quality "
+            "ride a week (sweetspot) in the first base weeks (weeks 1, 2 and 3)")}])
+        self.assertEqual(self.base_mix(self.gran_fondo()), [])   # the default count says nothing
+
+    def test_a_week_under_target_with_an_empty_ride_day_says_why(self):
+        plan = self.gran_fondo(bike_quality=2)
+        said = 0
+        for w in pe.plan_answer(plan)["weeks"]:
+            b = w["sports"]["bike"]
+            rides = {s["weekday"] for s in w["sessions"] if s.get("sport") == "bike"}
+            if w["kind"] != "normal" or w["phase"] != "base" or "thu" in rides \
+                    or b["target_min"] - b["planned_min"] <= 5:
+                continue
+            self.assertTrue([x for x in plan["warnings"] if x["id"] == "volume_capped" and x["dates"] == [w["start"]]
+                             and "under one 45-minute easy ride, so the week has no easy ride" in x["detail"]],
+                            w["week"])
+            said += 1
+        self.assertGreaterEqual(said, 2)
+
+    def test_a_half_marathon_with_rides_names_its_base_weeks(self):
+        inputs = pt.plan_inputs(RERUN_DAY, race_date="2027-04-11", race_distance="half", plan_sports="run,bike",
+                                bike_quality=2)
+        plan = pe.build_plan(inputs, self.rider(35.0), what_if_runs=False)
+        said = self.base_mix(plan)
+        self.assertEqual(len(said), 1)
+        self.assertIn("in the first base weeks (weeks 1, 2 and 3)", said[0]["detail"])
+
+    def test_the_sessions_do_not_change(self):
+        plan = self.gran_fondo(bike_quality=2)
+        with unittest.mock.patch.object(pm, "_say_base_mix"), unittest.mock.patch.object(pm, "count_given",
+                                                                                        return_value=False):
+            bare = self.gran_fondo(bike_quality=2)
+        self.assertEqual([w["sessions"] for w in pe.plan_answer(plan)["weeks"]],
+                         [w["sessions"] for w in pe.plan_answer(bare)["weeks"]])
 
 
 if __name__ == "__main__":

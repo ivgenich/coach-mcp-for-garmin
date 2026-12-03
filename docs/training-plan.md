@@ -142,8 +142,9 @@ The Claude project instructions repeat this ([recipes/coach-project/instructions
 `RULES_VERSION = 6` in `ext/plan_engine.py` (release 1.2.3). Rules v6 are [v5](#plan-rules-v5) with the fixes
 below, the plan-engine findings the 1.2.2 review left open. A plan stored under v5 says `rules_changed` until it is
 previewed again. The first item changes sessions in weeks with a blocked date on the long run's or a quality
-run's day, the third builds plans that v5 refused, and the last changes swims in weeks with a blocked swim day
-beside the long swim; the others change warnings only. G1-G19 change only in
+run's day, the third builds plans that v5 refused, the one on a blocked swim day beside the long swim changes swims
+in such weeks, and the one on a deload's easy ride with no event duration changes rides in such deloads; the
+others change warnings only. G1-G19 change only in
 `rules_version` and `content_hash`: no golden has a blocked date on a run's day or two given quality counts.
 
 - **A blocked quality or long-run day keeps the week's easy runs (rule 11).** A blocked date that
@@ -241,6 +242,20 @@ beside the long swim; the others change warnings only. G1-G19 change only in
   take one). It now says "week 4: the rides stop at 100 of 115 min: the long ride (100 min) leave 15 min, under
   one 45-minute easy ride, so the deload has no easy ride" (`plan_multi._say_small_leftover`). Report only; no
   golden has such a deload.
+- **A deload's easy ride with no event duration.** A ride target is not rounded: 237 min of rides a week make
+  a deload of 184.86 min, and its 140-min long ride left 44.86 min, which the plan shows as 45 but is under the
+  45-minute easy ride. A deload whose leftover is under one easy ride gives way to one (the long ride shorter by
+  what the easy ride needs, while it stays longer than any easy ride) only with the event's duration, which
+  needs the rides' speed; rides recorded without a distance give none, so a fitness plan of run and bike held
+  that long ride alone in its build deloads (140 of 185 min) while its base deload rode 135 min and an easy
+  ride. Without an event duration a deload whose leftover is one easy ride at the whole minute now yields the
+  same way: the long ride 135 min and a 45-minute easy ride (`plan_multi._event_long_yields`). A deload that
+  still holds no easy ride says so when it ends 15 min or more under its target (under the tenth of the week
+  a normal week's small leftover needs too), and one whose ride days its long
+  and quality rides all take says "the long ride (140 min) and 1 quality ride (59 min) take every ride day, so
+  the deload has no easy ride". In 744 synthetic fitness and bike plans the sessions change only in 21, each
+  in the deloads of that shape (in one, a plan of three sports, the easy ride takes a run's day and that
+  week's three easy runs become two); no golden has one.
 
 ## Plan rules v5
 

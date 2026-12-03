@@ -160,6 +160,21 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - A deload whose long ride leaves under one easy ride and no day for one says so (`volume_capped`: "... so the
   deload has no easy ride"), as a normal week does: a fitness deload with one ride day ended under its target
   with no word. No session changes.
+- A deload whose leftover reads as one easy ride (a ride target is not rounded: 44.86 of 184.86 min beside a
+  140-min long ride) gives way to it with no event duration too (rides recorded without a distance): the long
+  ride 135 min and a 45-minute easy ride, as the base deload of the same plan rode; it held the long ride alone.
+  A deload with no easy ride says so (`volume_capped`) when it ends 15 min or more under its target, and
+  says "take every ride day" when its long and quality rides take them all. Sessions change in such deloads.
+- `volume_capped`'s "easy runs stop at the easy cap" names the run days that already hold two sessions of the
+  other sports when the runs miss them: "2027-01-14 already holds two sessions of the other sports (at most two
+  a day), so the runs have 4 of the week's 5 run days: easy runs stop at the easy cap (11.1 km), ..." (a
+  three-sport fitness plan read as if the cap were why its weeks had fewer runs). No session changes.
+- With `bike_quality` given, `quality_reduced` names the first base weeks whose quality mix plans
+  fewer rides ("3 week(s) plan fewer bike quality sessions than the 2 asked: the base mix plans 1
+  quality ride a week (sweetspot) in the first base weeks (weeks 1, 2 and 3)"; not with too few ride days for
+  the count), and a week of that count that leaves a ride day empty says its leftover under one easy ride
+  (`volume_capped`) past the 5-minute rounding: a gran fondo's base weeks ended 12 and 27 min short, Thursday
+  empty, with no word. No session changes.
 
 ### Security
 
