@@ -1033,8 +1033,18 @@ def fill_week(w: pe.Week, ctx: pe.Context, hard: Set[dt.date], carried: Sequence
     if cal_credit > long_credit + EPS:
         ctx.warnings.append(pe.calendar_volume_warning(
             SPORT, cal_counted, cal_vol, float(sw.target), long_gone))
-    sw.withheld = float(withheld)
+    _close_week(sw, blocked_share(target, 0.0, len(nominal), len(days)) - lost, got, withheld)
     return got + withheld + sw.credit, n_got, placed_long
+
+
+def _close_week(sw: pe.SportWeek, more: float, got: float, withheld: float) -> None:
+    """fill_week's last step: SportWeek.withheld, and SportWeek.credit with the blocked days counted at an even
+    share of the target (`more`: that share less blocked_share's), the metres the week would have swum there,
+    up to its target. The smaller share beside a long swim sizes this week's other swims only, so the weeks
+    after grow as before (1.2.3: counted at the smaller share, a blocked week whose swims stayed as they were
+    lowered the next ones, and a week after it lost a swim it held)."""
+    sw.credit += float(max(0.0, min(more, float(sw.target) - got - withheld - sw.credit)))
+    sw.withheld = float(withheld)
 
 
 def last_long_m(w: pe.Week, ctx: pe.Context) -> Optional[float]:

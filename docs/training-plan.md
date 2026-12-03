@@ -213,7 +213,9 @@ beside the long swim; the others change warnings only. G1-G19 change only in
   even share keeps the even share. `volume_capped` names only the blocked days that held a swim day of the
   week, not a blocked rest day beside them: "week 5: swims 3200 of 4500 m: the blocked date(s) 2027-01-07 take
   their share (1250 m); ..." (it named the blocked Monday rest day too and said 1500 m). In every plan with
-  swims; the weeks after such a week change too, since the volume chain counts the blocked share as swum.
+  swims. The volume chain still counts a blocked day at an even share of the target (`plan_swim._close_week`),
+  the metres the week would have swum there, so the weeks after grow as they did; they change only where the
+  blocked week now swims more than before (the load cap's ratio and the long swim's step see it).
   No golden has a blocked swim day.
 
 ## Plan rules v5

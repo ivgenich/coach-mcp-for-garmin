@@ -102,8 +102,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (the target less the long swim), not an even share of the whole target: a 70.3 week of three swim days,
   Thursday blocked, kept only its 2000 m long swim (the 1000 m left was under the shortest swim) and now keeps
   a 1200 m swim on the open Sunday. `volume_capped` names only the blocked swim days (not a blocked rest day)
-  and the metres they take (1250 m, not 1500 m). Sessions change in such weeks and, through the volume chain,
-  the weeks after them.
+  and the metres they take (1250 m, not 1500 m). Sessions change in such weeks; the volume chain still counts
+  the blocked day at an even share, so the weeks after grow as before.
 - A blocked date that leaves the week's second quality run no day without two hard days in a row
   (`q2_dropped`) is named in `blocked_run_dropped` with that run: "week 11: the 13.0 km mp run on 2027-02-18,
   the week's second quality run: around the blocked date no day holds it without two hard days in a row" (a

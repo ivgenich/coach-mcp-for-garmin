@@ -315,6 +315,21 @@ class BlockedSwimDayBesideTheLongSwim(unittest.TestCase):
         self.assertEqual(self.swims(self.plan(()), 5), [("tue", "long", 2.0), ("thu", "technique", 1.2),
                                                         ("sun", "easy", 1.2)])
 
+    def test_the_weeks_after_grow_as_before(self):
+        """The smaller share sizes the blocked week's other swims only: the volume chain still counts the blocked
+        day at an even share. A 1500 m swim race on Tuesday, Thursday and Saturday, week 2's Thursday blocked: that
+        week keeps its long swim alone either way (the 950 m left is under the shortest swim), and counting 950 m
+        instead of 1133 m for Thursday lowered week 3 to 2600 m, which lost its technique swim."""
+        snap = pm.sample_snapshot(self.SNAP_DAY, [], [], [3000.0] * 8)
+        inputs = pe.PlanInputs(race_date=D(2027, 3, 7), race_distance="custom", distance_m=1500.0, sport="swim",
+                               swim_days=(1, 3, 5), long_swim_day=5,
+                               blocked_dates=(D(2026, 12, 17), D(2026, 12, 23), D(2027, 1, 2)))
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        self.assertEqual(self.swims(plan, 2), [("sat", "long", 1.5)])
+        self.assertEqual(self.swims(plan, 3), [("tue", "technique", 1.3), ("sat", "long", 1.5)])
+        self.assertEqual(self.swims(plan, 4), [("tue", "technique", 1.4)])
+
     def test_the_share_without_a_long_swim_is_even(self):
         self.assertEqual(plan_swim.blocked_share(4500.0, 2000.0, 3, 2), 1250.0)
         self.assertEqual(plan_swim.blocked_share(4500.0, 0.0, 3, 2), 1500.0)
