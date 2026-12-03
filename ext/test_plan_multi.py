@@ -17,6 +17,7 @@ import unittest
 
 import plan_bike as pb
 import plan_engine as pe
+import plan_fitness as pf
 import plan_multi as pm
 import plan_swim
 import plan_tools as pt
@@ -1808,6 +1809,91 @@ class TriathlonLegFeasibility(unittest.TestCase):
         self.assertEqual((per["swim"]["avg_m_4w"], per["swim"]["longest_swim_8w_m"]), (2000, 1000))
         self.assertEqual((per["run"]["avg_km_4w"], per["run"]["lt_pace"]), (28.5, "5:00"))
         self.assertIn("peak", per["run"])
+
+
+# --- the owner's 1.2.3 rerun (fictional riders of the same shape) ------------------------------------------------
+
+RERUN_DAY = D(2026, 12, 3)
+
+
+def _indoor_rider(run_km, ride_h, swim_m=(), longest_min=205.0):
+    """plan_multi's sample athlete whose rides carry no distance (no speed, so no event duration)."""
+    snap = pm.sample_snapshot(RERUN_DAY, [run_km] * 8, [ride_h] * 8, list(swim_m))
+    acts = tuple(dataclasses.replace(a, meters=pe.Meters(0.0)) if a.sport == "bike" else a
+                 for a in snap.activity_load)
+    return dataclasses.replace(snap, activity_load=acts, longest_ride_8w_s=pe.Seconds(longest_min * 60.0))
+
+
+class RerunDeloadGetsItsEasyRide(unittest.TestCase):
+    """Owner's 1.2.3 rerun (A): a fitness deload whose ride target is not rounded (237 min of rides a week, the
+    deload 184.86 min) held its 140-min long ride alone: the 44.86 min left read as 45 but were under the
+    45-minute easy ride, and with no event duration the long ride did not yield; the base deload rode 135 min
+    and an easy ride. Now the build deloads do the same."""
+
+    def plan(self, sports, hours, swim_m=()):
+        inputs = pt.plan_inputs(RERUN_DAY, goal="fitness", plan_sports=sports, target_hours=hours,
+                                run_days="tue,wed,thu,sat,sun", rest_days="mon,fri")
+        return pe.build_plan(inputs, _indoor_rider(35.0, 3.95, swim_m), what_if_runs=False)
+
+    def check(self, plan):
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
+        deloads = [w for w in pe.plan_answer(plan)["weeks"] if w["kind"] == "deload"]
+        self.assertEqual([w["week"] for w in deloads], [4, 8, 12])
+        for w in deloads:
+            rides = sorted((s["role"], s["minutes"]) for s in w["sessions"] if s.get("sport") == "bike")
+            self.assertEqual(rides, [("easy", 45), ("long", 135)], w["week"])
+            self.assertFalse([x for x in plan["warnings"] if x["id"] == "volume_capped"
+                              and x["dates"] == [w["start"]]])
+
+    def test_run_and_bike(self):
+        self.check(self.plan("run,bike", 6))
+
+    def test_three_sports(self):
+        self.check(self.plan("swim,bike,run", 8, [3000.0] * 8))
+
+
+class RerunDeloadWithNoEasyRideSaysWhy(unittest.TestCase):
+    """Owner's 1.2.3 rerun (A): every deload that holds no easy ride says why, a few minutes short (past the
+    rides' 5-minute rounding) or with every ride day taken by its long and quality rides."""
+
+    def plan(self, ride_h, bike_days):
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [ride_h] * 8, [])
+        return pe.build_plan(pf.make_inputs(pf.end_for(TODAY, 12), ("run", "bike"), 5.0, bike_days=bike_days),
+                             snap, what_if_runs=False)
+
+    def deload_rides(self, plan):
+        for w in pe.plan_answer(plan)["weeks"]:
+            if w["kind"] == "deload":
+                yield w, [s for s in w["sessions"] if s.get("sport") == "bike"]
+
+    def test_every_ride_day_taken(self):
+        plan = self.plan(8.0, (1, 5))
+        said = 0
+        for w, rides in self.deload_rides(plan):
+            if any(s["role"] == "easy" for s in rides):
+                continue
+            b = w["sports"]["bike"]
+            self.assertLessEqual(b["planned"] + 45, b["target"])
+            detail = [x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped"
+                      and x["dates"] == [w["start"]]]
+            self.assertEqual(len(detail), 1)
+            self.assertIn("take every ride day, so the deload has no easy ride", detail[0])
+            said += 1
+        self.assertTrue(said)
+
+    def test_a_small_leftover(self):
+        plan = pe.build_plan(pt.plan_inputs(RERUN_DAY, goal="fitness", plan_sports="run,bike", target_hours=4,
+                                            run_days="tue,wed,thu,sat,sun", rest_days="mon,fri"),
+                             _indoor_rider(25.0, 3.95, longest_min=150.0), what_if_runs=False)
+        said = 0
+        for w, rides in self.deload_rides(plan):
+            b = w["sports"]["bike"]
+            if any(s["role"] == "easy" for s in rides) or b["target"] - b["planned"] <= 5:
+                continue
+            self.assertTrue([x for x in plan["warnings"] if x["id"] == "volume_capped"
+                             and x["dates"] == [w["start"]] and "so the deload has no easy ride" in x["detail"]])
+            said += 1
+        self.assertTrue(said)
 
 
 if __name__ == "__main__":

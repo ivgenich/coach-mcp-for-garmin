@@ -129,6 +129,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - A deload whose long ride leaves under one easy ride and no day for one says so (`volume_capped`: "... so the
   deload has no easy ride"), as a normal week does: a fitness deload with one ride day ended under its target
   with no word. No session changes.
+- A deload whose leftover reads as one easy ride (a ride target is not rounded: 44.86 of 184.86 min beside a
+  140-min long ride) gives way to it with no event duration too (rides recorded without a distance): the long
+  ride 135 min and a 45-minute easy ride, as the base deload of the same plan rode; it held the long ride alone.
+  A deload with no easy ride says so (`volume_capped`) whenever it ends more than 5 min under its target, and
+  says "take every ride day" when its long and quality rides take them all. Sessions change in such deloads.
 
 ### Security
 

@@ -762,13 +762,18 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
     leftover as ridden, so the week said nothing, while a triathlon's ramped build weeks rode up to 14% under
     their target week after week (only the quality and long rides fit, the long ride at the preset's longest
     ride). A week a few minutes short says nothing, as before. A deload too (1.2.3 app test: a fitness deload whose
-    long ride took the week, no day left for an easy ride, ended under its target with no word)."""
+    long ride took the week, no day left for an easy ride, ended under its target with no word). A deload says
+    any leftover past the rides' rounding (round_s), and one whose ride days its long and quality rides all take
+    says that (owner's 1.2.3 rerun: every deload with no easy ride says why)."""
     if w.kind not in ("normal", "deload") or w.history or easy:
         return
     br = pb.RULES
     planned = sum(pb.ride_seconds(s) for s in rides if s.counts)
     left = target - planned - target * calendar_share(bp, w)
-    if not (float(MULTI_RULES["cut_long_yield_share"]) * target < left < float(br["easy_min_s"]) - EPS_S):
+    deload = w.kind == "deload"
+    low = float(br["round_s"]) if deload else float(MULTI_RULES["cut_long_yield_share"]) * target
+    full = deload and left >= float(br["easy_min_s"]) - EPS_S and not _free_ride_day(bp, w, rides)
+    if not (low < left < float(br["easy_min_s"]) - EPS_S or full):
         return
     longs = [pb.ride_seconds(s) for s in rides if s.role == "long"]
     quality = [pb.ride_seconds(s) for s in rides if s.role in pb.QUALITY_ROLES]
@@ -787,10 +792,17 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
     held = (f"the long ride ({pb.minutes(max(longs))} min{kept})" if longs else "no long ride") + (
         f" and {len(quality)} quality ride{'s' if len(quality) > 1 else ''} ({pb.minutes(sum(quality))} min)"
         if quality else "")
+    why = ("take every ride day" if full else
+           f"leave {pb.minutes(left)} min, under one {pb.minutes(float(br['easy_min_s']))}-minute easy ride")
     bp.ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
-        f"week {w.number}: the rides stop at {pb.minutes(planned)} of {pb.minutes(target)} min: {held} leave "
-        f"{pb.minutes(left)} min, under one {pb.minutes(float(br['easy_min_s']))}-minute easy ride, so the "
-        f"{'deload' if w.kind == 'deload' else 'week'} has no easy ride")})
+        f"week {w.number}: the rides stop at {pb.minutes(planned)} of {pb.minutes(target)} min: {held} {why}, so "
+        f"the {'deload' if deload else 'week'} has no easy ride")})
+
+
+def _free_ride_day(bp: BikePlan, w: pe.Week, rides: Sequence[pe.Session]) -> bool:
+    """Whether week w has a ride day its rides (and the rides carried into it) leave free."""
+    used = {s.date for s in rides} | {s.date for s in w.sessions if s.history}
+    return any(bp.rideable(d) and d not in used for d in w.days())
 
 
 def tri_leg_need_s(bp: BikePlan) -> float:
@@ -840,9 +852,19 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
     if at_floor and yields:
         own = max(own, min(tri_leg_need_s(bp), hist))
     raised = pb.ride_seconds(long_ride) > pb.floor_s(own) + EPS_S
-    if not bp.event_s or (not raised and w.kind == "normal"):
-        return easy
     cut = pb.floor_s(pb.ride_seconds(long_ride) - (easy_min - left))
+    if not bp.event_s:
+        # owner's 1.2.3 rerun (A): with no event duration (rides recorded without a distance give no speed) a
+        # deload whose leftover is one easy ride at the whole minute the plan shows (a ride target is not rounded:
+        # 44.86 of 184.86 min beside a 140-min long ride) held its long ride alone, under target by what reads as
+        # an easy ride, while the base deload beside it rode 135 min and an easy ride; it yields as the deload
+        # below does, the long ride shorter by what the easy ride needs while it stays longer than any easy ride
+        if w.kind != "deload" or round(left / 60.0) * 60.0 < easy_min or cut < float(br["easy_max_s"]) - EPS_S:
+            return easy
+        rides[rides.index(long_ride)] = pb.make_ride(long_ride.key, long_ride.date, "long", cut)
+        return _easy_rides(bp, w, rides, carried, target)
+    if not raised and w.kind == "normal":
+        return easy
     if raised and cut >= max(pb.floor_s(own), easy_min):
         rides[rides.index(long_ride)] = pb.make_ride(long_ride.key, long_ride.date, "long", cut)
         if at_floor and yields and w.kind == "normal" and cut < bp.longest - EPS_S:
