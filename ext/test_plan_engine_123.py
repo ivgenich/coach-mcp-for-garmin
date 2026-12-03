@@ -364,8 +364,30 @@ class BlockedDateThatDropsTheSecondQualityRun(unittest.TestCase):
         self.assertEqual([x["dates"] for x in said], [["2027-02-18"]])
         self.assertEqual(said[0]["detail"], (
             "1 week(s) lose a run to a blocked date (week 11: the 13.0 km mp run on 2027-02-18, the week's second "
-            "quality run: around the blocked date no day holds it without two hard days in a row): a blocked date "
-            "drops the run of its day and no other day makes up its km"))
+            "quality run: around the blocked date no day holds it without two hard days in a row (the threshold run "
+            "moves to Wednesday 2027-02-17, taking that day's 7.6 km easy run, and Thursday holds an easy run of 9.4 "
+            "km in place of the mp run)): a blocked date drops the run of its day and no other day makes up its km"))
+
+    def test_the_new_layout_is_said(self):
+        """1.2.3 live rerun: the warning named the lost mp run but not the rest of the week's new layout (the
+        threshold run on Wednesday in place of its easy run, an easy run on the mp run's Thursday)."""
+        mp = pe.Session("thu", D(2027, 2, 18), "mp", pe.Meters(13000.0), ())
+        thr = pe.Session("tue", D(2027, 2, 16), "threshold", pe.Meters(10700.0), ())
+        wed = pe.Session("wed", D(2027, 2, 17), "easy", pe.Meters(7600.0), ())
+        free = pe.Week(11, D(2027, 2, 15), "build", "normal", sessions=[thr, wed, mp])
+        week = pe.Week(11, D(2027, 2, 15), "build", "normal", sessions=[
+            dataclasses.replace(thr, key="wed", date=D(2027, 2, 17)),
+            pe.Session("thu", D(2027, 2, 18), "easy", pe.Meters(9400.0), ())])
+        week.blocked_lost = [(D(2027, 2, 18), "mp_q2", 13000.0)]
+        self.assertEqual(pe._quality_moves(week, free, []), {D(2027, 2, 18): (
+            " (the threshold run moves to Wednesday 2027-02-17, taking that day's 7.6 km easy run, and Thursday "
+            "holds an easy run of 9.4 km in place of the mp run)")})
+        week.blocked_lost = [(D(2027, 2, 17), "easy_moved", 7600.0), (D(2027, 2, 18), "mp_q2", 13000.0)]
+        self.assertEqual(pe._quality_moves(week, free, [])[D(2027, 2, 18)], (   # the easy run named on its own
+            " (the threshold run moves to Wednesday 2027-02-17, and Thursday holds an easy run of 9.4 km in place "
+            "of the mp run)"))
+        week.blocked_lost = [(D(2027, 2, 17), "easy_moved", 7600.0)]   # no quality run lost: nothing to say
+        self.assertEqual(pe._quality_moves(week, free, []), {})
 
     def test_only_a_quality_run_the_blocked_week_lost_with_q2_dropped(self):
         mp = pe.Session("thu", D(2027, 2, 18), "mp", pe.Meters(13000.0), ())

@@ -129,6 +129,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - A deload whose long ride leaves under one easy ride and no day for one says so (`volume_capped`: "... so the
   deload has no easy ride"), as a normal week does: a fitness deload with one ride day ended under its target
   with no word. No session changes.
+- `blocked_run_dropped`, for a quality run a blocked date leaves no day for, also says how the week changed
+  around it: "(the threshold run moves to Wednesday ..., taking that day's 7.6 km easy run, and Thursday holds an
+  easy run of 9.4 km in place of the mp run)". Before, only the lost mp run was named. No session changes.
 
 ### Security
 
