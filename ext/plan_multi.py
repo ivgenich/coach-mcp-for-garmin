@@ -2207,6 +2207,9 @@ class MultiLayout:
         # stepped down so the race's own sport kept one quality session (rules v5, _search)
         self.reduced_by: Dict[str, Dict[str, Tuple[int, int]]] = {}
         self.given_reduced: Dict[str, List[str]] = {}
+        # the quality_reduced warnings given_reduced said, per sport: build_combined recounts them from the
+        # sessions placed (_recount_given_reduced)
+        self.given_said: Dict[str, Dict[str, Any]] = {}
         self.long_dropped: Dict[str, List[str]] = {}
         self.b_long_dropped: Dict[str, List[str]] = {}   # 1.2: the same in a B race's weeks
         self.support_long_dropped: Dict[str, List[str]] = {}   # a supporting sport's long session yielded
@@ -3853,12 +3856,16 @@ def _run_room(layout: MultiLayout, grid: Sequence[pe.Week], run_inputs: pe.PlanI
                          ctx.rules)
 
 
-def _fewer_text(layout: "MultiLayout", sport: str, days: Sequence[str]) -> str:
+def _fewer_text(layout: "MultiLayout", sport: str, days: Sequence[str],
+                placed: Optional[Mapping[str, int]] = None) -> str:
     """ "7 week(s) plan one run quality session fewer" for the weeks `days` of quality_reduced, with the numbers
-    the layout booked (MultiLayout.reduced_by). 1.2.2 review: it said "one ... fewer" of weeks that plan none of
-    the two asked; those are counted apart ("7 week(s) plan fewer run quality sessions (2 of them one fewer, 5
-    none of the 2 asked)")."""
+    the layout booked (MultiLayout.reduced_by), or with `placed` (week start -> the sport's quality sessions
+    placed) those the planner placed. 1.2.2 review: it said "one ... fewer" of weeks that plan none of the two
+    asked; those are counted apart ("7 week(s) plan fewer run quality sessions (2 of them one fewer, 5 none of
+    the 2 asked)")."""
     cuts = [layout.reduced_by.get(sport, {}).get(d, (1, 1)) for d in days]
+    if placed is not None:   # 1.2.3 app test: a quality ride too small for the week is an easy ride
+        cuts = [(a, a - min(a, int(placed.get(d, a - n)))) for (a, n), d in zip(cuts, days)]
     if all(n == 1 for _a, n in cuts):
         return f"{len(days)} week(s) plan one {sport} quality session fewer"
     one = sum(1 for _a, n in cuts if n == 1)
@@ -3887,23 +3894,44 @@ def _own_kept_text(layout: "MultiLayout", own: str, days: Sequence[str], asked: 
     return f"the race's own sport keeps its {own} quality sessions ({split}), and no week layout fit {asked} beside them"
 
 
+def _given_reduced_warning(layout: "MultiLayout", sport: str, days: Sequence[str],
+                           placed: Optional[Mapping[str, int]] = None) -> Dict[str, Any]:
+    """quality_reduced for the weeks `days` whose given `sport` count stepped down (MultiLayout.given_reduced),
+    counted from the layout or, with `placed`, from the sessions the planner placed (_fewer_text)."""
+    own = layout.inputs.sport
+    asked = max(a for a, _n in (layout.reduced_by[sport][d] for d in days))
+    if _defaulted(layout.inputs).get(own):
+        # rules v5 (owner's decision): the race's own sport keeps one quality session a week
+        why = (f"the race's own sport keeps one quality session a week, and no week layout fit {asked} "
+               f"{QUALITY_NOUN[sport]} beside it")
+    else:   # 1.2.3: the race's own count is given too and kept, so the supporting sport's count yields
+        why = _own_kept_text(layout, own, days, f"{asked} {QUALITY_NOUN[sport]}")
+    return {"id": "quality_reduced", "dates": list(days), "detail": (
+        f"{_fewer_text(layout, sport, days, placed)} than the {asked} {QUALITY_FIELDS[sport]} gives: {why} "
+        f"(one hard session a day and the hard-day spacing)")}
+
+
+def _recount_given_reduced(layout: "MultiLayout", planners: Mapping[str, "SportPlanner"]) -> None:
+    """The given_reduced quality_reduced warnings (MultiLayout.given_said) recounted from the sessions placed, in
+    place. 1.2.3 app test: with a small ride volume the bike planner makes a quality ride too small for the week
+    an easy ride (quality_too_small), and the warning said "one fewer" of weeks holding no quality ride."""
+    for sport, said in layout.given_said.items():
+        p = planners.get(sport)
+        if p is None:
+            continue
+        placed = {w.start.isoformat(): sum(1 for s in w.sessions if s.sport == sport and s.role in QUALITY_OF[sport])
+                  for w in p.weeks}
+        said.update(_given_reduced_warning(layout, sport, said["dates"], placed))
+
+
 def _quality_reduced_warnings(layout: "MultiLayout") -> List[Dict[str, Any]]:
     """build_combined's quality_reduced warnings, read from the week layout: per sport the weeks that plan one
     quality session fewer than the default, then (rules v5, C6) its deloads that plan none because the normal
     weeks before them had room for none (MultiLayout.deload_hold), those of them the layout laid out."""
     out: List[Dict[str, Any]] = []
-    own = layout.inputs.sport
     for sport, days in sorted(layout.given_reduced.items()):
-        asked = max(a for a, _n in (layout.reduced_by[sport][d] for d in days))
-        if _defaulted(layout.inputs).get(own):
-            # rules v5 (owner's decision): the race's own sport keeps one quality session a week
-            why = (f"the race's own sport keeps one quality session a week, and no week layout fit one beside "
-                   f"{asked} {QUALITY_NOUN[sport]}")
-        else:   # 1.2.3: the race's own count is given too and kept, so the supporting sport's count yields
-            why = _own_kept_text(layout, own, days, f"{asked} {QUALITY_NOUN[sport]}")
-        out.append({"id": "quality_reduced", "dates": days, "detail": (
-            f"{_fewer_text(layout, sport, days)} than the {asked} {QUALITY_FIELDS[sport]} gives: {why} "
-            f"(one hard session a day and the hard-day spacing)")})
+        layout.given_said[sport] = _given_reduced_warning(layout, sport, days)
+        out.append(layout.given_said[sport])
     for sport, days in sorted(layout.reduced.items()):
         small = [d for d in days if dt.date.fromisoformat(d) in layout.soft_quality.get(sport, ())]
         out.append({"id": "quality_reduced", "dates": days, "detail": (
@@ -4337,24 +4365,8 @@ def _build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str
                 layout.taken.setdefault(b.date, {})["run"] = 1
             own += _own_fixed(mp.bricks, lambda s: float(pb.ride_seconds(s)) / 60.0)
         _check_grid(grid, p.weeks)
-    # the race: the race sport's own session; a triathlon's one session of every leg
-    for sport, p in planners.items():
-        for w in p.weeks:
-            races = [s for s in w.sessions if s.role == "race"]
-            for s in races:
-                if inputs.sport == "tri" or sport != inputs.sport:
-                    w.sessions.remove(s)
-                else:
-                    mp.race = s
-    if inputs.sport == "tri":
-        legs = tri_legs(inputs)
-        d = inputs.race_date
-        steps = (pe.Step("interval", "distance", float(legs.swim_m), "race"),
-                 pe.Step("interval", "distance", float(legs.bike_m), "race"),
-                 pe.Step("interval", "distance", float(legs.run_m), "race"))
-        mp.race = pe.Session(pe.session_key(d, "race"), d, "race",
-                             pe.Meters(float(legs.swim_m) + float(legs.bike_m) + float(legs.run_m)), steps,
-                             sport="tri")
+    _recount_given_reduced(layout, planners)
+    _take_race(mp)
     # 1.2: one session per B race (each planner it shapes placed its own; the merged weeks show this one)
     week_days = {d for p in planners.values() for w in p.weeks if not w.history for d in w.days()}
     mp.b_sessions = [pe.Session(pe.session_key(bw.race.date, "b"), bw.race.date, "b_race", pe.Meters(0.0), (),
@@ -4391,6 +4403,29 @@ def _build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str
         if _caps_cost_volume(answer, plain):
             return plain
     return answer
+
+
+def _take_race(mp: "MultiPlan") -> None:
+    """The race (mp.race): the race sport's own session; a triathlon's one session of every leg. The other
+    planners' race sessions leave their weeks."""
+    inputs = mp.inputs
+    for sport, p in mp.planners.items():
+        for w in p.weeks:
+            races = [s for s in w.sessions if s.role == "race"]
+            for s in races:
+                if inputs.sport == "tri" or sport != inputs.sport:
+                    w.sessions.remove(s)
+                else:
+                    mp.race = s
+    if inputs.sport == "tri":
+        legs = tri_legs(inputs)
+        d = inputs.race_date
+        steps = (pe.Step("interval", "distance", float(legs.swim_m), "race"),
+                 pe.Step("interval", "distance", float(legs.bike_m), "race"),
+                 pe.Step("interval", "distance", float(legs.run_m), "race"))
+        mp.race = pe.Session(pe.session_key(d, "race"), d, "race",
+                             pe.Meters(float(legs.swim_m) + float(legs.bike_m) + float(legs.run_m)), steps,
+                             sport="tri")
 
 
 def brick_pace_assumption() -> Dict[str, Any]:

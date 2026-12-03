@@ -282,5 +282,42 @@ class GivenSupportingCountYieldsToAGivenRaceCount(unittest.TestCase):
         self.assertEqual(len(self.hard(plan, 5, "bike")), 2)
 
 
+class GivenReducedCountsTheRidesPlaced(unittest.TestCase):
+    """1.2.3 app test: with about 2 h of riding a week the bike planner makes a quality ride too small for the
+    week an easy ride (quality_too_small), and quality_reduced, counting the week layout's slots, said "one
+    fewer" of weeks that hold no quality ride. It counts the rides placed now."""
+
+    def plan(self, runs=None):
+        snap = pm.sample_snapshot(D(2026, 12, 3), [45.0] * 8, [2.0] * 8, [], lt_pace_s=290.0)
+        kw = {} if runs is None else {"quality_per_week": runs, "quality_given": ("run", "bike")}
+        inputs = pe.PlanInputs(race_date=D(2027, 4, 11), race_distance="half", plan_sports=("run", "bike"),
+                               run_days=(1, 2, 3, 5, 6), rest_days=(0, 4), long_run_day=6, bike_quality=2,
+                               **({"quality_given": ("bike",)} | kw))
+        return build(inputs, snap)
+
+    def check(self, plan):
+        said = [x for x in warnings_of(plan, "quality_reduced") if "bike_quality gives" in x["detail"]]
+        self.assertEqual(len(said), 1, said)
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        held = [sum(1 for s in weeks[d]["sessions"] if s.get("sport") == "bike" and s["role"] in pm.QUALITY_OF["bike"])
+                for d in said[0]["dates"]]
+        return said[0], held
+
+    def test_the_race_count_defaulted(self):
+        said, held = self.check(self.plan())
+        self.assertEqual(sorted(held), [0, 0] + [1] * 7)
+        self.assertTrue(said["detail"].startswith(
+            "9 week(s) plan fewer bike quality sessions (7 of them one fewer, 2 none of the 2 asked) than the 2 "
+            "bike_quality gives: the race's own sport keeps one quality session a week, and no week layout fit 2 "
+            "quality rides beside it"), said["detail"])
+
+    def test_both_counts_given(self):
+        said, held = self.check(self.plan(2))
+        self.assertEqual(held, [0] * 10)
+        self.assertTrue(said["detail"].startswith(
+            "10 week(s) plan fewer bike quality sessions (10 none of the 2 asked) than the 2 bike_quality gives"),
+            said["detail"])
+
+
 if __name__ == "__main__":
     unittest.main()

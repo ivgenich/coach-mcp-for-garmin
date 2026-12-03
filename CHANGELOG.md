@@ -98,6 +98,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   deload whose blocked swim day left the week under the shortest swim had no swim and no warning. A week whose
   swim days are all blocked says "every swim day of the week is blocked" (it said "the week's 0 open swim
   day(s) each hold a swim already"). No session changes.
+- `quality_reduced` for a supporting sport's given count counts the sessions placed, not the week layout's
+  slots: with about 2 h of riding a week the bike planner makes a quality ride too small for the week an easy
+  ride (`quality_too_small`), and the warning said "one bike quality session fewer" of weeks holding none (in
+  36 of 144 such warnings over 216 synthetic run-and-bike plans). The reason now reads "no week layout fit 2
+  quality rides beside it" (it said "fit one beside 2 quality rides"). No session changes.
 
 ### Security
 

@@ -201,6 +201,13 @@ run's day, and the third builds plans that v5 refused; the others change warning
   (`plan_swim.fill_week`, in every plan with swims). A week whose swim days are all blocked says "every swim
   day of the week is blocked" (it said "the week's 0 open swim day(s) each hold a swim already"). Report only:
   no session changes, and no golden has such a deload.
+- **A given supporting count's `quality_reduced` counts the sessions placed.** The warning counted the slots
+  the week layout gave, but with a small ride volume (about 2 h a week) the bike planner makes a quality ride
+  too small for the week an easy ride (`quality_too_small`), so it said "one bike quality session fewer" of
+  weeks holding none. It now counts the quality rides (or swims) placed: "9 week(s) plan fewer bike quality
+  sessions (7 of them one fewer, 2 none of the 2 asked) than the 2 bike_quality gives: the race's own sport
+  keeps one quality session a week, and no week layout fit 2 quality rides beside it (...)"
+  (`plan_multi._recount_given_reduced`; it said "fit one beside 2 quality rides"). Report only.
 
 ## Plan rules v5
 
@@ -347,7 +354,7 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   marathon above plans one threshold run, one quality ride and the long run in each of those weeks, and no
   long ride there. `quality_reduced` says it with the count given: "7 week(s) plan one bike quality session
   fewer than the 2 bike_quality gives: the race's own sport keeps one quality session a week, and no week
-  layout fit one beside 2 quality rides (one hard session a day and the hard-day spacing)". A count given for
+  layout fit 2 quality rides beside it (one hard session a day and the hard-day spacing)". A count given for
   the race's own sport is kept as before (a week that cannot hold it fails with `no_week_layout`), and a week
   the race's own planner finds too small for its session says so itself (`quality_too_small`). The same
   warning's numbers are the layout's in every case: weeks that plan none of two asked are counted apart ("7
