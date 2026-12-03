@@ -8,6 +8,129 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- **Browser setup page (for 1.2.3).** `https://<your-host>/setup` lets the owner finish the setup without a
+  terminal: type the owner secret, log in to Garmin with email, password and MFA code (`GARMIN_AUTH=full`) or
+  paste a Personal API key (`GARMIN_AUTH=key`), then copy the connector URL into Claude. The Garmin email,
+  password and code are used for one login and never stored or logged; the server keeps only Garmin's tokens,
+  and restarts itself to load them. A key entered on the page is checked with Garmin once and stored encrypted
+  on `/data/setup`; `GARMIN_PERSONAL_API_KEY`, when set, still wins. Replacing a login or key that already
+  works asks for the owner secret again. The page shows the day a key expires and when the stored login was
+  last renewed, lists the open setup sessions, and has "Sign out everywhere". New setting `SETUP_PAGE` (`on`
+  by default; `off` answers 404 on every `/setup` address). The terminal login (`garmin-mcp-auth`) works as
+  before. ([The setup page](docs/garmin-login.md#the-setup-page))
+- **Render and Fly.io (for 1.2.3).** The server knows Render (`RENDER=true` and `RENDER_SERVICE_ID`) and
+  Fly.io (`FLY_APP_NAME` and `FLY_MACHINE_ID`) by their own variables, as it knew Railway. With `PUBLIC_URL`
+  unset it takes the platform's address: `RENDER_EXTERNAL_URL` on Render, `https://<FLY_APP_NAME>.fly.dev` on
+  Fly.io (Railway's `RAILWAY_PUBLIC_DOMAIN` as before). A custom domain still needs `PUBLIC_URL`.
+  `EDGE_CLIENT_IP_HEADER` takes `Fly-Client-IP` too, and when unset the server reads the platform's own
+  header: `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io, `X-Real-IP` on Railway and with no
+  platform (as before). New `launch.py --check-config --print-edge-header`, which `entrypoint.sh` runs.
+- **Deploy templates (for 1.2.3).** `render.yaml` (a Render Blueprint: one web service from the published
+  image, a 1 GB disk at `/data`, a generated `OWNER_SECRET`, `REPORT_TZ` asked once), `fly.toml` (for
+  `fly launch --from`: the published image, a volume at `/data`, always on, one machine) and
+  `deploy/coolify/compose.yaml` (Coolify's magic variables for the domain and the owner secret), and
+  `deploy/railway/TEMPLATES.md`, the spec of the two Railway templates (basic; history and plans), which the
+  owner creates in Railway's template composer. Each pins the release's image, checks `/healthz`, and leaves
+  `PUBLIC_URL`, the client-IP header, `SETUP_PAGE` and the Garmin key to the server and the setup page.
+  `scripts/release-check.py` has a new check, R12: the templates name the release's own image and set none of
+  `MCP_BEARER_TOKEN`, `ALLOWED_*`, `ORIGIN_CHECK`, `PLAN_WRITES`, Garmin credentials or key, `SETUP_PAGE` or
+  a client-IP header (Coolify's `X-Real-IP` aside), and no literal owner secret or token key.
+- **Platform guides (for 1.2.3).** New [Deploy on Render](docs/deploy-render.md), [Deploy on Fly.io](docs/deploy-fly.md)
+  and [Deploy on a VPS or Coolify](docs/deploy-vps.md) (with a DigitalOcean Droplet note: App Platform has no
+  volumes and cannot run the server), and a "Deploy with the Railway template" section in
+  [Deploy on Railway](docs/deploy-railway.md#deploy-with-the-railway-template). Each ends on the setup page
+  and the connector URL. Render, Fly.io and Coolify say "not yet tested" until `scripts/test-edge-ip.sh`
+  passes there, and the README does not link them yet.
+- `HISTORY_TOKEN_KEY` also takes the 32 bytes as 64 hex digits (`openssl rand -hex 32`, or Railway's
+  `${{secret(64, "0123456789abcdef")}}` in a template), in one case; the log redaction knows both spellings.
+
+### Changed
+
+- **README and docs (for 1.2.3).** The README is a short landing page: what the server is, the "Read this
+  first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
+  steps (deploy from the Railway template, open `/setup` and sign in to Garmin, add the connector in Claude),
+  the Garmin modes, the cost and links. The two template links are placeholders until the templates are
+  published; until then the Quickstart points to deploy.sh. The README does not link Render, Fly.io or
+  Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
+  [Maintenance](docs/maintenance.md#uninstall-and-revoke), the Claude plans and other MCP clients to
+  [Connect Claude](docs/connect-claude.md). New [docs/README.md](docs/README.md) lists every page, grouped by
+  Deploy, Use, Operate and Develop, and [Troubleshooting](docs/troubleshooting.md#by-platform) has the common
+  problems of a new deploy on each platform. The anchors that other pages and older releases link to stay.
+- Key mode starts without `GARMIN_PERSONAL_API_KEY` when the server is on the network and the setup page is
+  on (or already stored a key): `/readyz` answers 503 and every tool says the Garmin login is missing until the
+  owner enters the key on the page. Before, such a server did not start. With `SETUP_PAGE=off` and no stored
+  key, and on stdio, the variable is still required.
+- Tooling: `scripts/ci-local.sh --changed[=<base>]` runs only the test modules a change touches
+  (`scripts/ci-changed.py`), then ruff and mypy; `.git-blame-ignore-revs` lists the comment-only commits;
+  ruff also fails a `# noqa` that silences nothing (RUF100) and a small set of security rules (listed with
+  reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
+  to what the server does.
+
+### Fixed
+
+#### Plan engine
+
+- A blocked date on the day of the long run or a quality run no longer takes the week's other easy runs with
+  it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
+  warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy
+  run whose day the moved session takes (only a day whose session sat on a blocked date in the week without
+  them; a day the new layout gives to a session from an open day is "whose day the week's new layout gives to
+  another session"). In a plan of several sports the warning compares with the week laid
+  out with no blocked dates (it named the blocked date itself); its sessions do not change.
+- `blocked_run_dropped` quotes a lost run's km before the load cap. Where the cap would cut that run in the
+  plan without the blocked date, the warning now says so ("the 4.7 km strides run on 2027-12-07 (the load cap
+  would hold it at 4.0 km without the blocked date)", or "would drop it"), so the number no longer differs
+  from that plan's without a word. No session changes.
+- A quality count given for a supporting sport steps down when the race's own count is given too
+  (`quality_per_week` 1 with `bike_quality` 2 beside a half marathon): the plan failed with `no_week_layout`
+  at the first week that did not hold them all. The race's own count is kept, and `quality_reduced` names the
+  weeks with one quality ride fewer and the race's own quality sessions those weeks hold (split by count where
+  they differ, as in a base week that holds one of two). A week that cannot hold the race's own given count still fails.
+- A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
+  deload whose blocked swim day left the week under the shortest swim had no swim and no warning. A week whose
+  swim days are all blocked says "every swim day of the week is blocked" (it said "the week's 0 open swim
+  day(s) each hold a swim already"). No session changes.
+
+### Security
+
+- Client address for the rate limits: on each platform only the header its own edge writes is accepted
+  (`X-Real-IP` on Railway, `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io; with no platform
+  `X-Real-IP` or `CF-Connecting-IP`, never `Fly-Client-IP`). Any other header there is the caller's to write,
+  and a forged value per request would give a fresh rate-limit bucket on the sign-in and the setup page; the
+  config check refuses it, and an environment with the variables of two platforms, instead of guessing.
+  `entrypoint.sh` hands Caddy only one of the three fixed header names. Plain `http://` in `PUBLIC_URL`,
+  `ALLOWED_ORIGINS` and the tracing endpoint is refused on Render and Fly.io too, not only on Railway.
+  `scripts/test-edge-ip.sh` checks on a real deployment that a forged header does not split the bucket.
+- Setup page: it sits behind `OWNER_SECRET` (constant-time compare, no first-visit claim). Sessions are a
+  `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 30 minutes, at most 3, only a hash stored);
+  every form carries a CSRF token and must come from the page's own origin (`Sec-Fetch-Site`, else `Origin`);
+  the pages allow no script but one hashed Copy button, no third-party asset and no framing. Rate limits per
+  address on every `/setup` route, and a per-server cap on Garmin logins that survives restarts (3 per 15
+  minutes, 6 per day, closed for an hour after a Garmin rate limit). The owner secret typed as a Garmin
+  password is refused before anything reaches Garmin. A stolen owner secret can now also replace the server's
+  Garmin login or key, though never read one back. ([How the setup page behaves](SECURITY.md#how-the-setup-page-behaves))
+- Docker path: every service of `compose.yaml` and `compose.history.yaml` drops all capabilities and adds
+  back only the ones its start needs (`cap_drop: [ALL]`, as the Caddy edge already did); the Cloudflare
+  tunnel keeps none and runs on a read-only file system. `scripts/ci-checks.py compose` holds each list,
+  and the compose test checks the app's as Docker runs it. Nothing to do on an update:
+  `docker compose up -d` recreates the containers.
+- The image holds no pip any more (nor ensurepip's bundled copy): the build removes it after the last
+  install. It was the one package in the image that CI's audit did not read; the smoke test now lists the
+  image's packages from their installed metadata and fails if pip, setuptools or wheel is among them
+  (`scripts/ci-checks.py verify-env --freeze`), so the audited files are everything the image runs.
+- `scripts/setup.sh` pulls the published image by its digest once the release has recorded one:
+  `config/image-digests.txt` holds one `<image>:X.Y.Z@sha256:<digest>` line per published image, added on
+  `main` after each release (docs/maintenance.md). With a line for the image the compose file names,
+  `setup.sh` and `--upgrade` pull by that digest and stop if the registry does not have it; with no line
+  (today: the file has none) they pull by the tag, as before. An image line of your own in `.env` is
+  left alone.
+- CI's Docker path test upgrades from the previous release: its `compose.yaml` and published image start
+  first, then this checkout's files take the same project and volume over and must come up healthy with
+  the sign-ins and files kept. It is skipped, with a line saying so, while the previous release is one
+  that published no image (before 1.2.2).
+
 ## [1.2.2] - 2026-12-03
 
 A fitness plan, a training plan with no race (`goal` `fitness`); garminconnect 0.3.21; each
@@ -98,58 +221,8 @@ the week before the taper, a blocked date takes only the run of its own day).
   again after the approval, and runs for tags never overlap. A tag with a leading zero (`v01.02.03`) is not a
   release. The BuildKit image and the SBOM scanner are pinned by version and digest.
 
-- **Browser setup page (for 1.2.3).** `https://<your-host>/setup` lets the owner finish the setup without a
-  terminal: type the owner secret, log in to Garmin with email, password and MFA code (`GARMIN_AUTH=full`) or
-  paste a Personal API key (`GARMIN_AUTH=key`), then copy the connector URL into Claude. The Garmin email,
-  password and code are used for one login and never stored or logged; the server keeps only Garmin's tokens,
-  and restarts itself to load them. A key entered on the page is checked with Garmin once and stored encrypted
-  on `/data/setup`; `GARMIN_PERSONAL_API_KEY`, when set, still wins. Replacing a login or key that already
-  works asks for the owner secret again. The page shows the day a key expires and when the stored login was
-  last renewed, lists the open setup sessions, and has "Sign out everywhere". New setting `SETUP_PAGE` (`on`
-  by default; `off` answers 404 on every `/setup` address). The terminal login (`garmin-mcp-auth`) works as
-  before. ([The setup page](docs/garmin-login.md#the-setup-page))
-- **Render and Fly.io (for 1.2.3).** The server knows Render (`RENDER=true` and `RENDER_SERVICE_ID`) and
-  Fly.io (`FLY_APP_NAME` and `FLY_MACHINE_ID`) by their own variables, as it knew Railway. With `PUBLIC_URL`
-  unset it takes the platform's address: `RENDER_EXTERNAL_URL` on Render, `https://<FLY_APP_NAME>.fly.dev` on
-  Fly.io (Railway's `RAILWAY_PUBLIC_DOMAIN` as before). A custom domain still needs `PUBLIC_URL`.
-  `EDGE_CLIENT_IP_HEADER` takes `Fly-Client-IP` too, and when unset the server reads the platform's own
-  header: `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io, `X-Real-IP` on Railway and with no
-  platform (as before). New `launch.py --check-config --print-edge-header`, which `entrypoint.sh` runs.
-- **Deploy templates (for 1.2.3).** `render.yaml` (a Render Blueprint: one web service from the published
-  image, a 1 GB disk at `/data`, a generated `OWNER_SECRET`, `REPORT_TZ` asked once), `fly.toml` (for
-  `fly launch --from`: the published image, a volume at `/data`, always on, one machine) and
-  `deploy/coolify/compose.yaml` (Coolify's magic variables for the domain and the owner secret), and
-  `deploy/railway/TEMPLATES.md`, the spec of the two Railway templates (basic; history and plans), which the
-  owner creates in Railway's template composer. Each pins the release's image, checks `/healthz`, and leaves
-  `PUBLIC_URL`, the client-IP header, `SETUP_PAGE` and the Garmin key to the server and the setup page.
-  `scripts/release-check.py` has a new check, R12: the templates name the release's own image and set none of
-  `MCP_BEARER_TOKEN`, `ALLOWED_*`, `ORIGIN_CHECK`, `PLAN_WRITES`, Garmin credentials or key, `SETUP_PAGE` or
-  a client-IP header (Coolify's `X-Real-IP` aside), and no literal owner secret or token key.
-- **Platform guides (for 1.2.3).** New [Deploy on Render](docs/deploy-render.md), [Deploy on Fly.io](docs/deploy-fly.md)
-  and [Deploy on a VPS or Coolify](docs/deploy-vps.md) (with a DigitalOcean Droplet note: App Platform has no
-  volumes and cannot run the server), and a "Deploy with the Railway template" section in
-  [Deploy on Railway](docs/deploy-railway.md#deploy-with-the-railway-template). Each ends on the setup page
-  and the connector URL. Render, Fly.io and Coolify say "not yet tested" until `scripts/test-edge-ip.sh`
-  passes there, and the README does not link them yet.
-- `HISTORY_TOKEN_KEY` also takes the 32 bytes as 64 hex digits (`openssl rand -hex 32`, or Railway's
-  `${{secret(64, "0123456789abcdef")}}` in a template), in one case; the log redaction knows both spellings.
-
 ### Changed
 
-- **README and docs (for 1.2.3).** The README is a short landing page: what the server is, the "Read this
-  first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
-  steps (deploy from the Railway template, open `/setup` and sign in to Garmin, add the connector in Claude),
-  the Garmin modes, the cost and links. The two template links are placeholders until the templates are
-  published; until then the Quickstart points to deploy.sh. The README does not link Render, Fly.io or
-  Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
-  [Maintenance](docs/maintenance.md#uninstall-and-revoke), the Claude plans and other MCP clients to
-  [Connect Claude](docs/connect-claude.md). New [docs/README.md](docs/README.md) lists every page, grouped by
-  Deploy, Use, Operate and Develop, and [Troubleshooting](docs/troubleshooting.md#by-platform) has the common
-  problems of a new deploy on each platform. The anchors that other pages and older releases link to stay.
-- Key mode starts without `GARMIN_PERSONAL_API_KEY` when the server is on the network and the setup page is
-  on (or already stored a key): `/readyz` answers 503 and every tool says the Garmin login is missing until the
-  owner enters the key on the page. Before, such a server did not start. With `SETUP_PAGE=off` and no stored
-  key, and on stdio, the variable is still required.
 - Image and Docker: the Docker setup runs the published image and no longer builds one.
   `compose.yaml` names `ghcr.io/ivgenich/coach-mcp-for-garmin` at the release's exact version (never
   `latest`), and `compose.history.yaml` the history image for the app, the worker and the scheduler; neither
@@ -218,11 +291,6 @@ the week before the taper, a blocked date takes only the run of its own day).
   `#`, `?`, `/`, `\`) is one WARNING line at start-up that says which, never the name.
 - Dependencies: `scripts/lock.sh` regenerates every hash-pinned requirements file, and
   `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
-- Tooling: `scripts/ci-local.sh --changed[=<base>]` runs only the test modules a change touches
-  (`scripts/ci-changed.py`), then ruff and mypy; `.git-blame-ignore-revs` lists the comment-only commits;
-  ruff also fails a `# noqa` that silences nothing (RUF100) and a small set of security rules (listed with
-  reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
-  to what the server does.
 
 ### Fixed
 
@@ -308,26 +376,6 @@ Fixes from a code review of 1.2.0.
 - New warning `blocked_run_dropped`: one warning names every week that loses an easy or strides run to a
   blocked date, with the run's km (a blocked strides day dropped the week's strides with no word). No session
   changes.
-- A blocked date on the day of the long run or a quality run no longer takes the week's other easy runs with
-  it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
-  warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy
-  run whose day the moved session takes (only a day whose session sat on a blocked date in the week without
-  them; a day the new layout gives to a session from an open day is "whose day the week's new layout gives to
-  another session"). In a plan of several sports the warning compares with the week laid
-  out with no blocked dates (it named the blocked date itself); its sessions do not change.
-- `blocked_run_dropped` quotes a lost run's km before the load cap. Where the cap would cut that run in the
-  plan without the blocked date, the warning now says so ("the 4.7 km strides run on 2027-12-07 (the load cap
-  would hold it at 4.0 km without the blocked date)", or "would drop it"), so the number no longer differs
-  from that plan's without a word. No session changes.
-- A quality count given for a supporting sport steps down when the race's own count is given too
-  (`quality_per_week` 1 with `bike_quality` 2 beside a half marathon): the plan failed with `no_week_layout`
-  at the first week that did not hold them all. The race's own count is kept, and `quality_reduced` names the
-  weeks with one quality ride fewer and the race's own quality sessions those weeks hold (split by count where
-  they differ, as in a base week that holds one of two). A week that cannot hold the race's own given count still fails.
-- A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
-  deload whose blocked swim day left the week under the shortest swim had no swim and no warning. A week whose
-  swim days are all blocked says "every swim day of the week is blocked" (it said "the week's 0 open swim
-  day(s) each hold a swim already"). No session changes.
 - New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
   race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
 - New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on
@@ -351,44 +399,9 @@ Fixes from a code review of 1.2.0.
 
 ### Security
 
-- Client address for the rate limits: on each platform only the header its own edge writes is accepted
-  (`X-Real-IP` on Railway, `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io; with no platform
-  `X-Real-IP` or `CF-Connecting-IP`, never `Fly-Client-IP`). Any other header there is the caller's to write,
-  and a forged value per request would give a fresh rate-limit bucket on the sign-in and the setup page; the
-  config check refuses it, and an environment with the variables of two platforms, instead of guessing.
-  `entrypoint.sh` hands Caddy only one of the three fixed header names. Plain `http://` in `PUBLIC_URL`,
-  `ALLOWED_ORIGINS` and the tracing endpoint is refused on Render and Fly.io too, not only on Railway.
-  `scripts/test-edge-ip.sh` checks on a real deployment that a forged header does not split the bucket.
-- Setup page: it sits behind `OWNER_SECRET` (constant-time compare, no first-visit claim). Sessions are a
-  `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 30 minutes, at most 3, only a hash stored);
-  every form carries a CSRF token and must come from the page's own origin (`Sec-Fetch-Site`, else `Origin`);
-  the pages allow no script but one hashed Copy button, no third-party asset and no framing. Rate limits per
-  address on every `/setup` route, and a per-server cap on Garmin logins that survives restarts (3 per 15
-  minutes, 6 per day, closed for an hour after a Garmin rate limit). The owner secret typed as a Garmin
-  password is refused before anything reaches Garmin. A stolen owner secret can now also replace the server's
-  Garmin login or key, though never read one back. ([How the setup page behaves](SECURITY.md#how-the-setup-page-behaves))
 - Dependencies: garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
   by other users of the machine; fixed upstream in 0.3.5), which releases up to 1.2.1 contained with
   owner-only folders. CI's audit skips no advisory any more.
-- Docker path: every service of `compose.yaml` and `compose.history.yaml` drops all capabilities and adds
-  back only the ones its start needs (`cap_drop: [ALL]`, as the Caddy edge already did); the Cloudflare
-  tunnel keeps none and runs on a read-only file system. `scripts/ci-checks.py compose` holds each list,
-  and the compose test checks the app's as Docker runs it. Nothing to do on an update:
-  `docker compose up -d` recreates the containers.
-- The image holds no pip any more (nor ensurepip's bundled copy): the build removes it after the last
-  install. It was the one package in the image that CI's audit did not read; the smoke test now lists the
-  image's packages from their installed metadata and fails if pip, setuptools or wheel is among them
-  (`scripts/ci-checks.py verify-env --freeze`), so the audited files are everything the image runs.
-- `scripts/setup.sh` pulls the published image by its digest once the release has recorded one:
-  `config/image-digests.txt` holds one `<image>:X.Y.Z@sha256:<digest>` line per published image, added on
-  `main` after each release (docs/maintenance.md). With a line for the image the compose file names,
-  `setup.sh` and `--upgrade` pull by that digest and stop if the registry does not have it; with no line
-  (today: the file has none) they pull by the tag, as before. An image line of your own in `.env` is
-  left alone.
-- CI's Docker path test upgrades from the previous release: its `compose.yaml` and published image start
-  first, then this checkout's files take the same project and volume over and must come up healthy with
-  the sign-ins and files kept. It is skipped, with a line saying so, while the previous release is one
-  that published no image (before 1.2.2).
 
 ## [1.2.1] - 2026-12-01
 
