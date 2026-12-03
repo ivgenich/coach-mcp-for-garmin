@@ -38,7 +38,15 @@ page.
    owner secret (`OWNER_SECRET`) itself.
 3. Press **Deploy Blueprint** (or **Apply**). Render pulls the image and starts it; the first
    deploy takes a few minutes and is done when the health check (`/healthz`) passes.
-4. Read the owner secret: the service's page, **Environment**, `OWNER_SECRET`, the eye icon. Copy
+4. Turn the Blueprint's sync off: in the dashboard open **Blueprints**, the Blueprint the button
+   made, its **Settings**, and set **Auto Sync** to **No**. Or delete the Blueprint and keep the
+   service. Render syncs a Blueprint by default: it updates the resources every time the Blueprint
+   file changes in the repository and overwrites the dashboard changes that conflict with it. While
+   this Blueprint stays linked to the repository, a change to `render.yaml` (each release changes
+   its image tag) can redeploy your service and put back the file's values over yours, such as
+   `GARMIN_AUTH` or the image tag. Render does not document whether a Blueprint made by the
+   **Deploy to Render** button stays linked to the repository, so turn it off either way.
+5. Read the owner secret: the service's page, **Environment**, `OWNER_SECRET`, the eye icon. Copy
    it into your password manager now. The setup page asks for it, and so does the sign-in page
    every time a Claude app connects.
 
@@ -47,7 +55,8 @@ default. To use another region, pick it on the Blueprint page if Render offers i
 create the service again.
 
 To use `key` mode, change `GARMIN_AUTH` to `key` on the Blueprint page (or later under
-**Environment**, then redeploy). The key itself is pasted on the setup page, never in a variable.
+**Environment**, then redeploy; with the Blueprint's Auto Sync off, so that no sync puts `full`
+back). The key itself is pasted on the setup page, never in a variable.
 
 ## Log in to Garmin on the setup page
 
@@ -83,7 +92,9 @@ CDN or proxy put in front of Render makes every caller share a few addresses.
 
 ## Updates
 
-Render does not update an image service by itself (`render.yaml` turns automatic deploys off).
+A new version is your click: `render.yaml` turns the service's automatic deploys off, and the
+deploy steps turn the Blueprint's Auto Sync off. If you skipped that, a release that changes
+`render.yaml` can redeploy your service and reset its settings: set **Auto Sync** to **No** now.
 After reading the [CHANGELOG](../CHANGELOG.md), change the image tag: the service's **Settings**,
 **Image URL**, `ghcr.io/ivgenich/coach-mcp-for-garmin:<new version>`, save, then **Manual
 Deploy**. The disk keeps the Garmin login and the sign-ins, so Claude stays connected.

@@ -21,8 +21,8 @@ services:
     runtime: image
     image:
       # The release's own image by its exact version (the release checks keep
-      # it equal to compose.yaml's). Render does not update an image service by
-      # itself: change the tag in the dashboard after reading the CHANGELOG.
+      # it equal to compose.yaml's). To update, change the tag in the dashboard
+      # after reading the CHANGELOG (docs/deploy-render.md, Updates).
       url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2
     # 0.5 CPU and 512 MB. If the logs show the server restarting out of memory,
     # move it to standard (2 GB) in the dashboard.
@@ -31,7 +31,13 @@ services:
     numInstances: 1
     # /healthz, never /readyz: /readyz stays 503 until the Garmin login.
     healthCheckPath: /healthz
-    # Nothing redeploys by itself; a new version is your click.
+    # The service's own automatic deploys are off. The Blueprint can still
+    # redeploy it: Blueprints sync by default, so while this one stays linked to
+    # the repository a change to this file (each release changes the image tag)
+    # can update and redeploy the service and reset what the dashboard changed,
+    # such as GARMIN_AUTH. Render does not document whether a Deploy to Render
+    # Blueprint stays linked; the guide sets its Auto Sync to No right after the
+    # deploy (docs/deploy-render.md).
     autoDeployTrigger: "off"
     disk:
       name: coach-data
