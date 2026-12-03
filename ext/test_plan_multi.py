@@ -1987,10 +1987,13 @@ class RerunBaseMixAndGivenCountAreSaid(unittest.TestCase):
     def test_the_gran_fondo_names_its_base_weeks(self):
         plan = self.gran_fondo(bike_quality=2)
         weeks = {w["week"]: w["start"] for w in pe.plan_answer(plan)["weeks"]}
-        self.assertEqual(self.base_mix(plan), [{"id": "quality_reduced", "dates": [weeks[1], weeks[2], weeks[3]],
+        # owner's 1.2.3 rerun 2: week 1 rides no quality ride at all (too small, quality_too_small says so), so
+        # the base mix names weeks 2 and 3 only
+        self.assertFalse([s for s in pe.plan_answer(plan)["weeks"][1]["sessions"] if s["role"] == "sweetspot"])
+        self.assertEqual(self.base_mix(plan), [{"id": "quality_reduced", "dates": [weeks[2], weeks[3]],
                                                 "detail": (
-            "3 week(s) plan fewer bike quality sessions than the 2 asked: the base mix plans 1 quality "
-            "ride a week (sweetspot) in the first base weeks (weeks 1, 2 and 3)")}])
+            "2 week(s) plan fewer bike quality sessions than the 2 asked: the base mix plans 1 quality "
+            "ride a week (sweetspot) in the first base weeks (weeks 2 and 3)")}])
         self.assertEqual(self.base_mix(self.gran_fondo()), [])   # the default count says nothing
 
     def test_a_week_under_target_with_an_empty_ride_day_says_why(self):

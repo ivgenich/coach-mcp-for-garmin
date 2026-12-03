@@ -485,12 +485,17 @@ def _say_base_mix(bp: BikePlan, weeks: Sequence[pe.Week]) -> None:
     n = bike_quality(bp.inputs)
     if not count_given(bp) or len(ride_days(bp.inputs)) < n + 1:
         return
+    def rode(w: pe.Week) -> List[str]:
+        return [s.role for s in w.sessions if s.sport == pb.SPORT and s.role in pb.QUALITY_ROLES]
+
+    # owner's 1.2.3 rerun 2: a week whose one ride was dropped too (quality_too_small says why) rides none, so the
+    # base mix is not why it rides fewer: only the weeks that do ride a quality ride are named
     fewer = [w for w in weeks if w.kind == "normal" and w.phase == "base" and w.end > bp.today
-             and len(w.quality) < n]
+             and len(w.quality) < n and rode(w)]
     if not fewer:
         return
-    held = max(len(w.quality) for w in fewer)
-    kinds = " or ".join(sorted({k.split("_short")[0] for w in fewer for k in w.quality}))
+    held = max(len(rode(w)) for w in fewer)
+    kinds = " or ".join(sorted({r for w in fewer for r in rode(w)}))
     nums = [str(w.number) for w in fewer]
     bp.ctx.warnings.append({"id": "quality_reduced", "dates": [w.start.isoformat() for w in fewer], "detail": (
         f"{len(fewer)} week(s) plan fewer bike quality sessions than the {n} asked: the base mix "

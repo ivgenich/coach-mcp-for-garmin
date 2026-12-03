@@ -170,9 +170,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   a day), so the runs have 4 of the week's 5 run days: easy runs stop at the easy cap (11.1 km), ..." (a
   three-sport fitness plan read as if the cap were why its weeks had fewer runs). No session changes.
 - With `bike_quality` given, `quality_reduced` names the first base weeks whose quality mix plans
-  fewer rides ("3 week(s) plan fewer bike quality sessions than the 2 asked: the base mix plans 1
-  quality ride a week (sweetspot) in the first base weeks (weeks 1, 2 and 3)"; not with too few ride days for
-  the count), and a week of that count that leaves a ride day empty says its leftover under one easy ride
+  fewer rides ("2 week(s) plan fewer bike quality sessions than the 2 asked: the base mix plans 1
+  quality ride a week (sweetspot) in the first base weeks (weeks 2 and 3)"; not with too few ride days for
+  the count, and not a week that rides no quality ride at all, which `quality_too_small` already explains), and a week of that count that leaves a ride day empty says its leftover under one easy ride
   (`volume_capped`) past the 5-minute rounding: a gran fondo's base weeks ended 12 and 27 min short, Thursday
   empty, with no word. No session changes.
 - `blocked_run_dropped`, for a quality run a blocked date leaves no day for, also says how the week changed
