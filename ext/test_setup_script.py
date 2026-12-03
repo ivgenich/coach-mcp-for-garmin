@@ -144,7 +144,7 @@ else:
 
 ZONES = ("Europe/London", "Europe/Paris", "America/New_York", "Asia/Tokyo", "UTC")
 HOST = "coach.example.com"
-WANT_PREFILL = ("https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin%20coach"
+WANT_PREFILL = ("https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin"
                 "&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
 
 

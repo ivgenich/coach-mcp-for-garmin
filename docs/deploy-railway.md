@@ -14,8 +14,8 @@ The template runs the image each release publishes, with a volume at `/data`, th
 `/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
 zone.
 
-- **Garmin Coach MCP:** `RAILWAY_TEMPLATE_URL`
-- **Garmin Coach MCP with history and plans** (`full` mode only; adds a worker, a daily scheduler
+- **Coach MCP for Garmin:** `RAILWAY_TEMPLATE_URL`
+- **Coach MCP for Garmin with history and plans** (`full` mode only; adds a worker, a daily scheduler
   and Postgres with pgvector, for [History search](history-search.md) and the
   [training plans](training-plan.md)): `RAILWAY_HISTORY_TEMPLATE_URL`
 

@@ -48,6 +48,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- **Product name (for 1.2.3).** The project is called "Coach MCP for Garmin" where users read it: the image
+  title label, the Railway template names, the README, the Railway guide and the setup page's title, which
+  is now "Set up Coach MCP for Garmin" (the old name clashed with Garmin's own Garmin Coach feature). The
+  setup page and `setup.sh` name the connector `Garmin`, as the Connect Claude guide does. Tool names,
+  variables, the image path and Render's service name stay.
 - CI runs on every push to a release-candidate branch (`rc-*`), not only on main, pull requests and tags.
   The image release waits for CI to pass on exactly the tagged commit before it asks for the owner's
   approval, and stops if CI failed there: a release is no longer published from a commit whose tests

@@ -31,8 +31,8 @@ your Railway account can read your owner secret. Three steps:
    `full`, or change it to `key` ([Garmin modes](#garmin-modes)). When the service shows
    **Active**, open its **Variables**, copy `OWNER_SECRET` and save it in your password manager.
    This owner secret is the password of your server.
-   - Garmin Coach MCP (one service with a volume): `RAILWAY_TEMPLATE_URL`
-   - Garmin Coach MCP with history and plans (`full` mode only; adds a worker, a daily scheduler
+   - Coach MCP for Garmin (one service with a volume): `RAILWAY_TEMPLATE_URL`
+   - Coach MCP for Garmin with history and plans (`full` mode only; adds a worker, a daily scheduler
      and Postgres, about $4-8 a month more): `RAILWAY_HISTORY_TEMPLATE_URL`
 
    Until the two links above are filled in, deploy with
