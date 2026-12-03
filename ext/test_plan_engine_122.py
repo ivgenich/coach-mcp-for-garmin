@@ -613,7 +613,7 @@ class RaceSportKeepsOneQualitySession(unittest.TestCase):
         noun = pm.QUALITY_NOUN[support]
         self.assertEqual(said[0]["detail"], (
             f"{len(said[0]['dates'])} week(s) plan one {support} quality session fewer than the 2 {field} gives: "
-            f"the race's own sport keeps one quality session a week, and no week layout fit one beside 2 {noun} "
+            f"the race's own sport keeps one quality session a week, and no week layout fit 2 {noun} beside it "
             f"(one hard session a day and the hard-day spacing)"))
         self.assertGreaterEqual(len(said[0]["dates"]), 5)
         for start in said[0]["dates"]:   # the count in the text is the plan's: each such week plans one of the two

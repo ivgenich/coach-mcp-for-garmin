@@ -378,5 +378,104 @@ class BlockedDateThatDropsTheSecondQualityRun(unittest.TestCase):
         self.assertEqual(pe._quality_displaced(week, free, [], said), [])
 
 
+class GivenReducedCountsTheRidesPlaced(unittest.TestCase):
+    """1.2.3 app test: with about 2 h of riding a week the bike planner makes a quality ride too small for the
+    week an easy ride (quality_too_small), and quality_reduced, counting the week layout's slots, said "one
+    fewer" of weeks that hold no quality ride. It counts the rides placed now."""
+
+    def plan(self, runs=None):
+        snap = pm.sample_snapshot(D(2026, 12, 3), [45.0] * 8, [2.0] * 8, [], lt_pace_s=290.0)
+        kw = {} if runs is None else {"quality_per_week": runs, "quality_given": ("run", "bike")}
+        inputs = pe.PlanInputs(race_date=D(2027, 4, 11), race_distance="half", plan_sports=("run", "bike"),
+                               run_days=(1, 2, 3, 5, 6), rest_days=(0, 4), long_run_day=6, bike_quality=2,
+                               **({"quality_given": ("bike",)} | kw))
+        return build(inputs, snap)
+
+    def check(self, plan):
+        said = [x for x in warnings_of(plan, "quality_reduced") if "bike_quality gives" in x["detail"]]
+        self.assertEqual(len(said), 1, said)
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        held = [sum(1 for s in weeks[d]["sessions"] if s.get("sport") == "bike" and s["role"] in pm.QUALITY_OF["bike"])
+                for d in said[0]["dates"]]
+        return said[0], held
+
+    def test_the_race_count_defaulted(self):
+        said, held = self.check(self.plan())
+        self.assertEqual(sorted(held), [0, 0] + [1] * 7)
+        self.assertTrue(said["detail"].startswith(
+            "9 week(s) plan fewer bike quality sessions (7 of them one fewer, 2 none of the 2 asked) than the 2 "
+            "bike_quality gives: the race's own sport keeps one quality session a week, and no week layout fit 2 "
+            "quality rides beside it"), said["detail"])
+
+    def test_both_counts_given(self):
+        said, held = self.check(self.plan(2))
+        self.assertEqual(held, [0] * 10)
+        self.assertTrue(said["detail"].startswith(
+            "10 week(s) plan fewer bike quality sessions (10 none of the 2 asked) than the 2 bike_quality gives"),
+            said["detail"])
+
+
+class SupportingLongDayMovedIsSaid(unittest.TestCase):
+    """1.2.3 app test: in a half marathon with rides the long ride is on Tuesday or Thursday, as a race plan keeps
+    its long sessions a day apart and Saturday is next to Sunday's long run, and nothing said so
+    (long_day_moved spoke only for a triathlon)."""
+
+    def plan(self, **kw):
+        snap = pm.sample_snapshot(D(2026, 12, 3), [45.0] * 8, [4.0] * 8, [3000.0] * 8, lt_pace_s=290.0)
+        inputs = pe.PlanInputs(race_date=D(2027, 4, 11), race_distance="half", run_days=(1, 2, 3, 5, 6),
+                               rest_days=(0, 4), long_run_day=6, **kw)
+        return build(inputs, snap)
+
+    def test_the_long_ride_off_saturday_says_why(self):
+        plan = self.plan(plan_sports=("run", "bike"))
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        moved = sorted(d for d, w in weeks.items() for s in w["sessions"]
+                       if s.get("sport") == "bike" and s["role"] == "long" and s["weekday"] != "sat")
+        self.assertGreater(len(moved), 0)
+        said = warnings_of(plan, "long_day_moved")
+        self.assertEqual(said, [{"id": "long_day_moved", "dates": moved, "detail": (
+            f"{len(moved)} week(s) have the long ride on another day than its usual one (sat): a race plan keeps "
+            f"its long sessions a day apart, and that day is next to the week's long run")}])
+
+    def test_the_sessions_do_not_change(self):
+        plan = self.plan(plan_sports=("run", "bike"))
+        with unittest.mock.patch.object(pm, "_support_long_day_moved", return_value=[]):
+            bare = self.plan(plan_sports=("run", "bike"))
+        self.assertEqual(pe.plan_answer(plan)["weeks"], pe.plan_answer(bare)["weeks"])
+
+    def test_a_long_swim_whose_usual_day_is_the_long_runs_says_nothing(self):
+        # Sunday is the long run's: the long swim never takes it
+        self.assertEqual(warnings_of(self.plan(plan_sports=("run", "swim")), "long_day_moved"), [])
+
+
+class DeloadSmallLeftoverIsSaid(unittest.TestCase):
+    """1.2.3 app test: a fitness deload whose long ride takes the week with no day left for an easy ride (one ride
+    day) ended under its target and nothing said so: volume_capped's small leftover spoke of normal weeks only."""
+
+    def plan(self):
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [4.0] * 8, [])
+        return build(pf.make_inputs(pf.end_for(TODAY, 12), ("run", "bike"), 5.0, bike_days=(5,)), snap)
+
+    def test_the_deload_says_it(self):
+        plan = self.plan()
+        deloads = [w for w in pe.plan_answer(plan)["weeks"] if w["kind"] == "deload"]
+        self.assertTrue(deloads)
+        for w in deloads:
+            rides = [s["role"] for s in w["sessions"] if s.get("sport") == "bike"]
+            self.assertEqual(rides, ["long"])
+            b = w["sports"]["bike"]
+            said = [x["detail"] for x in warnings_of(plan, "volume_capped") if x["dates"] == [w["start"]]]
+            self.assertEqual(said, [
+                f"week {w['week']}: the rides stop at {b['planned']} of {b['target']} min: the long ride "
+                f"({b['long']} min) leave {b['target'] - b['planned']} min, under one 45-minute easy ride, so the "
+                f"deload has no easy ride"])
+
+    def test_the_sessions_do_not_change(self):
+        plan = self.plan()
+        with unittest.mock.patch.object(pm, "_say_small_leftover"):
+            bare = self.plan()
+        self.assertEqual(pe.plan_answer(plan)["weeks"], pe.plan_answer(bare)["weeks"])
+
+
 if __name__ == "__main__":
     unittest.main()

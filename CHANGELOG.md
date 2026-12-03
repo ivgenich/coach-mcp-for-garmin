@@ -71,6 +71,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ruff also fails a `# noqa` that silences nothing (RUF100) and a small set of security rules (listed with
   reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
   to what the server does.
+- [Tracing](docs/tracing.md#create-the-four-alerts): the "Tool error rate" alert query leaves out refused
+  inputs (`coach_error_group="bad_input"`, the client's mistakes), which made it fire during testing.
 
 ### Fixed
 
@@ -115,6 +117,18 @@ and so what a MAJOR, MINOR or PATCH release may change:
   least 9 more week(s) after it") and `weeks_more` (or `held`) beside `capped_at`; `feasibility`'s limit is the
   12,000 m, not the 18,000 m target (6 h of swimming from 4000 m a week said only `target_capped`). No session
   changes.
+- `quality_reduced` for a supporting sport's given count counts the sessions placed, not the week layout's
+  slots: with about 2 h of riding a week the bike planner makes a quality ride too small for the week an easy
+  ride (`quality_too_small`), and the warning said "one bike quality session fewer" of weeks holding none (in
+  36 of 144 such warnings over 216 synthetic run-and-bike plans). The reason now reads "no week layout fit 2
+  quality rides beside it" (it said "fit one beside 2 quality rides"). No session changes.
+- `long_day_moved` also names a supporting sport's long session off its usual day when no day was given for
+  it, with the reason: in a half marathon with rides the long ride sat on Tuesday or Thursday ("a race plan
+  keeps its long sessions a day apart, and that day is next to the week's long run") with no warning, which
+  only a triathlon had. No session changes.
+- A deload whose long ride leaves under one easy ride and no day for one says so (`volume_capped`: "... so the
+  deload has no easy ride"), as a normal week does: a fitness deload with one ride day ended under its target
+  with no word. No session changes.
 
 ### Security
 

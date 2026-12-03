@@ -217,6 +217,30 @@ beside the long swim; the others change warnings only. G1-G19 change only in
   the metres the week would have swum there, so the weeks after grow as they did; they change only where the
   blocked week now swims more than before (the load cap's ratio and the long swim's step see it).
   No golden has a blocked swim day.
+- **A given supporting count's `quality_reduced` counts the sessions placed.** The warning counted the slots
+  the week layout gave, but with a small ride volume (about 2 h a week) the bike planner makes a quality ride
+  too small for the week an easy ride (`quality_too_small`), so it said "one bike quality session fewer" of
+  weeks holding none. It now counts the quality rides (or swims) placed: "9 week(s) plan fewer bike quality
+  sessions (7 of them one fewer, 2 none of the 2 asked) than the 2 bike_quality gives: the race's own sport
+  keeps one quality session a week, and no week layout fit 2 quality rides beside it (...)"
+  (`plan_multi._recount_given_reduced`; it said "fit one beside 2 quality rides"). Report only.
+- **A supporting sport's long session off its usual day is said.** `long_day_moved` named a default long day
+  that moved only in a triathlon. In a race plan with a supporting sport the long sessions stay a day apart, so a
+  half marathon's long ride sits on Tuesday or Thursday, Saturday being next to Sunday's long run, and nothing
+  said so. A supporting sport's long session with no day given (the long ride's usual day Saturday, the long
+  run's and the long swim's Sunday) on another day now says it: "9 week(s) have the long ride on another day
+  than its usual one (sat): a race plan keeps its long sessions a day apart, and that day is next to the week's
+  long run" (weeks where something else kept it off say "no week layout fit it there ..., or the day is not
+  open that week"; `plan_multi._support_long_day_moved`). Not a sport whose usual day is the race's (or a
+  fitness plan's lead) sport's own long day, nor a week whose usual day is not one of that sport's days. Report
+  only; G17-G19 keep their long rides on Saturday and are unchanged.
+- **A deload whose long ride leaves no easy ride says so.** `volume_capped`'s small leftover (the long and
+  quality rides leave under one 45-minute easy ride, over a tenth of the week) spoke of normal weeks only. A
+  fitness deload with one ride day, or whose other ride days each hold two sessions already, held its long ride
+  only and ended under its target with no word (the long ride gives way to an easy ride only where a day can
+  take one). It now says "week 4: the rides stop at 100 of 115 min: the long ride (100 min) leave 15 min, under
+  one 45-minute easy ride, so the deload has no easy ride" (`plan_multi._say_small_leftover`). Report only; no
+  golden has such a deload.
 
 ## Plan rules v5
 
@@ -363,7 +387,7 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   marathon above plans one threshold run, one quality ride and the long run in each of those weeks, and no
   long ride there. `quality_reduced` says it with the count given: "7 week(s) plan one bike quality session
   fewer than the 2 bike_quality gives: the race's own sport keeps one quality session a week, and no week
-  layout fit one beside 2 quality rides (one hard session a day and the hard-day spacing)". A count given for
+  layout fit 2 quality rides beside it (one hard session a day and the hard-day spacing)". A count given for
   the race's own sport is kept as before (a week that cannot hold it fails with `no_week_layout`), and a week
   the race's own planner finds too small for its session says so itself (`quality_too_small`). The same
   warning's numbers are the layout's in every case: weeks that plan none of two asked are counted apart ("7

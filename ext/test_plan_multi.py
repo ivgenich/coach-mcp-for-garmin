@@ -936,7 +936,8 @@ class ReReviewRepros120(unittest.TestCase):
         self.assertEqual(len(week1), 1)
         self.assertNotIn(longs[week1[0]], ("mon", "sun"))
         self.assertEqual({d for day, d in longs.items() if day > "2026-12-06"}, {"mon"})
-        moved = [w for w in plan["warnings"] if w["id"] == "long_day_moved"]
+        # the run's (1.2.3: the supporting long ride off its usual Saturday is said apart)
+        moved = [w for w in plan["warnings"] if w["id"] == "long_day_moved" and "long run" in w["detail"]]
         self.assertEqual([w["dates"] for w in moved], [["2026-11-30"]])
 
     def test_a_three_day_triathlon_with_a_saturday_brick_builds(self):
