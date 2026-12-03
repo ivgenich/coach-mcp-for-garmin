@@ -8,7 +8,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
-1.2.2 so far: a fitness plan, a training plan with no race (`goal` `fitness`); garminconnect 0.3.21; each
+## [1.2.2] - 2026-12-03
+
+A fitness plan, a training plan with no race (`goal` `fitness`); garminconnect 0.3.21; each
 release publishes a container image, and the Docker setup runs it instead of building one; the tests run side by
 side and take a fraction of the time; plan rules version 5 (old: 4), with the plan-engine fixes the 1.2.0 review
 left open and the owner's rule decisions (the race's own sport keeps one quality session a week, no deload in
