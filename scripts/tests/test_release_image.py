@@ -150,13 +150,14 @@ class Permissions(unittest.TestCase):
         self.jobs = jobs(RELEASE)
 
     def test_the_jobs(self):
-        self.assertEqual(list(self.jobs), ["check", "gate", "build-test", "build-push", "merge", "verify"])
+        self.assertEqual(list(self.jobs), ["check", "ci-passed", "gate", "build-test", "build-push", "merge", "verify"])
 
     def test_read_only_by_default(self):
         self.assertRegex(read(RELEASE), r"(?m)^permissions:\n  contents: read\n\n")
 
     def test_least_privilege_per_job(self):
-        want = {"check": {"contents": "read", "actions": "read"}, "gate": {}, "build-test": {"contents": "read"},
+        want = {"check": {"contents": "read", "actions": "read"}, "ci-passed": {"contents": "read", "actions": "read"},
+                "gate": {}, "build-test": {"contents": "read"},
                 "build-push": {"contents": "read", "packages": "write"},
                 "merge": {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"},
                 "verify": {"contents": "read", "attestations": "read"}}
@@ -323,18 +324,27 @@ class ReleaseChecks(unittest.TestCase):
         self.assertIn('environment "$RUNNER_TEMP/environment.json" --warn-only', step)
         self.assertNotIn("continue-on-error", "\n".join(self.jobs["check"]))
         # The gate, and with it every job that can write, needs the check job.
-        self.assertIn("    needs: check", self.jobs["gate"])
+        self.assertIn("    needs: [check, ci-passed]", self.jobs["gate"])
 
     def test_the_tagged_commit_must_be_on_main(self):
         self.assertIn("fetch-depth: 0", self.check)
         self.assertIn('git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || {', self.check)
         self.assertIn("        " + ON_TAG, self.check)
 
+    def test_the_owner_is_asked_only_after_ci_passed_on_the_tagged_commit(self):
+        job = "\n".join(self.jobs["ci-passed"])
+        self.assertIn("    needs: check", self.jobs["ci-passed"])
+        self.assertIn('actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA', job)
+        self.assertIn('release-image.py ci-status --sha "$GITHUB_SHA"', job)
+        self.assertNotIn("continue-on-error", job)
+        # Only "still running" (3) waits; a failed CI (1) or anything else stops the release.
+        self.assertIn('if [ "$rc" != 3 ]; then exit 1; fi', job)
+
     def test_only_the_gate_is_in_the_release_environment(self):
         for name, lines in self.jobs.items():
             with self.subTest(job=name):
                 self.assertEqual("    environment: release" in lines, name == "gate")
-        self.assertIn("    needs: check", self.jobs["gate"])
+        self.assertIn("    needs: [check, ci-passed]", self.jobs["gate"])
 
     def test_nothing_that_can_write_a_package_starts_before_the_gate(self):
         writers = [name for name, lines in self.jobs.items() if permissions(lines).get("packages") == "write"]
@@ -1047,6 +1057,47 @@ class SetupSource(unittest.TestCase):
         rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
         self.check(rc == 0 and "\n==> Build and start\n" in out and "Pull the image" not in out, out, log)
         self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.build.yaml")
+
+
+class CiStatus(unittest.TestCase):
+    SHA = "a" * 40
+
+    def setUp(self):
+        self.ri = load_release_image()
+
+    def status(self, runs):
+        return self.ri.ci_status(json.dumps({"total_count": len(runs), "workflow_runs": runs}), self.SHA)[0]
+
+    def run_(self, status, conclusion=None, sha=None):
+        return {"id": 1, "head_sha": sha or self.SHA, "status": status, "conclusion": conclusion}
+
+    def test_a_passed_run_on_the_commit_passes(self):
+        self.assertEqual(self.status([self.run_("completed", "failure"), self.run_("completed", "success")]), 0)
+
+    def test_a_running_run_waits_and_none_yet_waits(self):
+        self.assertEqual(self.status([self.run_("completed", "failure"), self.run_("in_progress")]), 3)
+        self.assertEqual(self.status([self.run_("queued")]), 3)
+        self.assertEqual(self.status([]), 3)
+
+    def test_ended_without_passing_fails(self):
+        self.assertEqual(self.status([self.run_("completed", "failure"), self.run_("completed", "cancelled")]), 1)
+
+    def test_a_run_on_another_commit_never_counts(self):
+        self.assertEqual(self.status([self.run_("completed", "success", sha="b" * 40)]), 3)
+
+    def test_an_unreadable_answer_waits(self):
+        self.assertEqual(self.ri.ci_status("not json", self.SHA)[0], 3)
+        self.assertEqual(self.ri.ci_status('{"message": "Bad credentials"}', self.SHA)[0], 3)
+
+    def test_the_command_checks_the_sha_and_returns_the_code(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "runs.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"workflow_runs": [self.run_("completed", "failure")]}, f)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(self.ri.main(["ci-status", path, "--sha", self.SHA]), 1)
+                self.assertEqual(self.ri.main(["ci-status", path, "--sha", "not-a-sha"]), 1)
+            self.assertIn("::error::CI did not pass", out.getvalue())
 
 
 if __name__ == "__main__":

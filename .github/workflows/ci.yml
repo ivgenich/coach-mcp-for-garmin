@@ -9,7 +9,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # rc-*: a release candidate is tested on every push, before its pull request exists.
+    branches: [main, "rc-*"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:

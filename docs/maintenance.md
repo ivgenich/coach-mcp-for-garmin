@@ -325,11 +325,12 @@ that is the reminder):
 
 **Each release:**
 
-1. Wait until CI is green on the tagged commit. The tag starts CI and the release workflow side by
-   side; the release workflow's own checks cover the version, the build and the smoke test, not the
-   unit tests.
-2. Approve the waiting `owner approval` job (the `release` environment). Until then no job that can
-   write a package has started.
+1. Wait for the `CI passed on the tagged commit` job. The tag starts CI and the release workflow
+   side by side; that job waits (at most 70 minutes) until a CI run on exactly the tagged commit has
+   passed, and fails the release if every CI run on it ended without passing. The release workflow's
+   own checks cover the version, the build and the smoke test, not the unit tests.
+2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
+   CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
    digest of each image) into the GitHub Release notes, and add the same two values to
    `config/image-digests.txt` on `main`, one a line as `<name>:X.Y.Z@sha256:<digest>` (a commit of

@@ -48,6 +48,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- CI runs on every push to a release-candidate branch (`rc-*`), not only on main, pull requests and tags.
+  The image release waits for CI to pass on exactly the tagged commit before it asks for the owner's
+  approval, and stops if CI failed there: a release is no longer published from a commit whose tests
+  did not pass (`release-image.yml`, job `ci-passed`; `scripts/release-image.py ci-status`).
 - **README and docs (for 1.2.3).** The README is a short landing page: what the server is, the "Read this
   first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
   steps (deploy from the Railway template, open `/setup` and sign in to Garmin, add the connector in Claude),
