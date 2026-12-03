@@ -8,6 +8,278 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-03
+
+A fitness plan, a training plan with no race (`goal` `fitness`); garminconnect 0.3.21; each
+release publishes a container image, and the Docker setup runs it instead of building one; the tests run side by
+side and take a fraction of the time; plan rules version 5 (old: 4), with the plan-engine fixes the 1.2.0 review
+left open and the owner's rule decisions (the race's own sport keeps one quality session a week, no deload in
+the week before the taper, a blocked date takes only the run of its own day).
+
+### Added
+
+- **Fitness plan.** `plan_assess` and `plan_preview` take `goal` `fitness`: a training plan with no
+  race, for someone who wants to get fitter or train more. You give the sports (`plan_sports`: any of run,
+  bike, swim) and the hours a week to reach (`target_hours` 1 to 14, or your own split as `sport_hours`), and
+  `weeks` for the block's length (4 to 24, default 12). Each sport grows from your recent weeks toward its share
+  of the hours under the race plans' rules (growth cap, a deload every 4th week, long-session caps and steps,
+  hard-day spacing, at most two sessions a day, the load cap, rest days), then holds there; there is no taper,
+  peak, race week or race session. One quality session a week per sport at most, none at or above threshold in
+  the first 4 weeks. The answer has `fitness` (the target, `end_date`, the hours each week plans, and per sport
+  its target, start and the week it is reached) in place of `race`; a block that ends short of the target says
+  so (`target_beyond_block`), and `plan_preview` with the same `plan_id` plans the next block on the same week
+  grid from the weeks you did. It is training only: hours, km, minutes and metres. Tracking, the status
+  reports, the weekly review and the Garmin writes follow a fitness plan as any plan of several sports
+  ([Fitness plan](docs/training-plan.md#fitness-plan)).
+- **Fitness plan.** Golden plans G17-G19 (`ext/test_plan_fitness.py`), built under plan rules version
+  5. The fitness plan itself changes no race plan and nothing in G1-G16: the fitness rules have their own
+  version (`fitness.rules` 1, hashed into a fitness plan's `content_hash`).
+- **Fitness plan.** A fitness plan that is over can be continued: for 28 days after the block's last
+  day, `plan_preview` with its `plan_id` builds the next block on the same week grid, stores it as the plan's
+  next version and makes the plan a draft again (`stored.continued`), which `plan_activate` starts. Before, the
+  active plan was finished the day after its last day and the preview answered "there is no open plan with
+  this plan_id", though the plan's own warning says to preview it again when the block ends. After the 28 days
+  the answer says to start a new plan; a finished race plan is unchanged.
+- **Fitness plan.** In the last 7 days of an active fitness plan's block, `get_daily_status`
+  (`plan.block_ends`) and `get_weekly_status` (`training_plan.block_ends`) say in one sentence that the block
+  ends and that `plan_preview` with the plan's `plan_id` plans the next one; the text's plan line ends with it.
+  No other plan has the field, and it feeds no flag, level or recommendation. [What's new](docs/updates.md)
+  has an entry for 1.2.2.
+- **Fitness plan.** No text of a fitness plan names a race: `long_dropped`, `swim_quality_dropped`,
+  `long_swim_dropped`, `long_held`, `long_ride_dropped`, `volume_capped` and `acwr_unplanned` have a fitness
+  plan's own words ("the runs are laid out first ... so the long bike session yields" for "the race's own
+  sport keeps its long session"), `missing` no longer lists `marathon_pace`, and the `inputs` echo shows the
+  runs' numbers the plan uses (`quality_per_week` 1 unless given, `max_long_km` at most 20; it showed 2 and
+  32.0). A fuzzed set of 90 plans is tested for it. G17-G19: `inputs` and `missing` only.
+- **Fitness plan.** A fitness plan's swims may reach 12,000 m a week (`FITNESS_RULES`
+  `swim_week_max_m`), not the 6000 m of a swim planned beside a race: 3 hours of swimming a week no longer
+  stop at 6000 m with `target_capped`, which stays for a share over 12,000 m. The long swim's cap (1.1 x the
+  longest recent swim, 1500 to 4200 m) and the weekly growth cap are as before.
+- **Fitness plan.** A fitness plan with runs and rides may place the long ride the day before the
+  long run, as a triathlon does, so the default long ride is on Saturday before Sunday's long run (it was
+  midweek). Every other hard-day rule holds, a `long_ride_day` given is kept, and Saturday is taken only when
+  it costs no session. Golden plans G18 and G19 change: the long rides move to Saturday, and the build weeks
+  have a day for the quality ride.
+- Image and Docker: each release tag `vX.Y.Z` publishes two container images for amd64 and arm64,
+  `ghcr.io/ivgenich/coach-mcp-for-garmin` (the server) and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`
+  (with the history packages), tagged `X.Y.Z`, `X.Y` and, for the newest release, `latest`
+  (`.github/workflows/release-image.yml`). Before anything is pushed the workflow checks that the tag equals
+  `ext/version.py` and the version the compose files name, waits for the owner's approval, builds both images
+  on both platforms and runs the container smoke test on them (unprivileged processes, `/healthz`, the
+  sign-in). A published `X.Y.Z` is never replaced. Each image carries its build provenance and an SBOM, a
+  GitHub attestation and a keyless signature, and labels for the repository, version, commit and licence
+  ([The image](docs/deploy-docker.md#the-image), [Verify the image](docs/deploy-docker.md#verify-the-image)).
+  Started by hand, the workflow is a dry run: it builds and tests and cannot push.
+- Image and Docker: `SETUP_SOURCE=build ./scripts/setup.sh` builds the server from your checkout
+  instead, as before 1.2.2, through the new `compose.build.yaml` (with history search:
+  `compose.history-build.yaml`) in `COMPOSE_FILE`; `SETUP_SOURCE=image` goes back. `setup.sh --check` says
+  which of the two runs ([Build from source](docs/deploy-docker.md#build-from-source)). Needs Docker Compose
+  2.24 or newer.
+- Image and Docker: two optional `.env` settings for Docker, `COACH_IMAGE` and `COACH_HISTORY_IMAGE`,
+  name the image in place of the compose files' default, to pin the version by digest as well.
+  Only one is in effect (`COACH_HISTORY_IMAGE` with history search, else `COACH_IMAGE`), and `setup.sh`
+  reports that one: `--upgrade` ends with "Not upgraded" and a non-zero exit status while the line in effect
+  names another image than the new release's; a `COACH_IMAGE` line that history search leaves without effect
+  and a `COACH_HISTORY_IMAGE` that names the image without the history packages get a warning. `setup.sh`
+  refuses a `COMPOSE_FILE` line of your own that has a build file before `compose.yaml` or
+  `compose.history.yaml` (the build would be tagged with the published image's name). A roll back to a release
+  without published images says that it builds from the checkout.
+- Image and Docker, for maintainers: `scripts/release-check.py` check R11 and
+  `scripts/ci-checks.py version` on a tag refuse a release whose compose files name another image version;
+  [Releasing the images](docs/maintenance.md#releasing-the-images) lists the one-time GitHub settings (the
+  `release` environment, the tag ruleset, making the two packages public).
+- Image and Docker, for maintainers: the release workflow's registry checks are in
+  `scripts/release-image.py`. The never-overwrite check compares platform images, so running the `merge` job
+  again after a failed attestation or signature goes on (before, it was always refused), and it stops when the
+  registry gives no clear answer (before, a registry error let the run replace a published `X.Y.Z`). The first
+  job stops a tag run unless the `release` environment exists with a required reviewer. Each platform's pushed
+  image must have the layers of the image the smoke test ran. The index is published under `X.Y.Z` alone,
+  attested, signed and verified; only then `X.Y` and `latest` are set on the same digest, from tags worked out
+  again after the approval, and runs for tags never overlap. A tag with a leading zero (`v01.02.03`) is not a
+  release. The BuildKit image and the SBOM scanner are pinned by version and digest.
+
+### Changed
+
+- Image and Docker: the Docker setup runs the published image and no longer builds one.
+  `compose.yaml` names `ghcr.io/ivgenich/coach-mcp-for-garmin` at the release's exact version (never
+  `latest`), and `compose.history.yaml` the history image for the app, the worker and the scheduler; neither
+  has a `build:` any more. **Upgrading from 1.2.1 or older:** run `./scripts/setup.sh --upgrade v1.2.2` as
+  usual. It backs up, checks out the tag and starts the published image; `.env`, the volumes, the Garmin
+  login and the sign-ins stay, and nothing in `.env` needs a change. To keep building from the checkout, run
+  `SETUP_SOURCE=build ./scripts/setup.sh` afterwards. By hand an upgrade is now `git checkout vX.Y.Z`,
+  `docker compose pull`, `docker compose up -d`; the server updates its own data at start, and a roll back
+  is the same with the previous tag ([Upgrade and roll back](docs/deploy-docker.md#upgrade-and-roll-back)).
+  If a Compose file of your own adds `build:` to `app`, put `image: !reset null` beside it, as
+  `compose.build.yaml` does: without it Compose gives your build the published image's name.
+- **Fitness plan.** `plan_assess` and `plan_preview` accept an empty `race_date` at the argument check
+  (a fitness plan has none); a race plan without one still answers `Invalid input: race_date must be a date
+  written YYYY-MM-DD`. `plan_activate`'s text for a plan that is over names a fitness plan's last day too.
+- Tests and CI: `scripts/ci-unittest.py` runs the test modules side by side in worker
+  processes, one per CPU by default (`--jobs N`; `--jobs 1` is the old run, one process per suite). Each
+  module runs in exactly one worker, dealt by the seconds recorded in `scripts/ci-unittest-timings.json`; a
+  module recorded over 30 seconds is cut into parts. A worker has a temporary folder of its own; one that
+  crashes, or whose module runs over `--module-timeout` (10 minutes), fails the run and is named. The skip
+  rules of each leg are unchanged and count every worker's skips. On a 10-CPU computer the stdlib leg went
+  from about 8.5 minutes to a little over 1; the full leg under coverage with four workers from 29 minutes to 4
+  ([Run the tests](CONTRIBUTING.md#run-the-tests)).
+- Tests and CI: the three test jobs run with one worker per CPU; coverage measures with
+  `sys.monitoring` and every worker's data is combined before the floor is checked. The floor in `.coveragerc`
+  is 91% (old: 86%, measured before the plan engine existed; now 92.26%). Time limits: stdlib 15 minutes
+  (old: 20), full 30 (old: 60), Postgres 20 as before.
+- Tests and CI: ruff also checks function size (C901, at most 25 branches; PLR0915, at most
+  80 statements). The 19 files with a larger function are listed in `ruff.toml`, and `ruff-ceiling.toml` caps
+  them at the largest values today (70 and 227), so no function can grow past those.
+  `scripts/ci-checks.py complexity` also holds each of the 19 files to its own largest values, recorded in
+  `ruff-ratchet.json` (`--update` rewrites the table after a function shrank).
+- Tests and CI: `scripts/ci-unittest.py` keeps, prints and counts what failed in a worker
+  before it crashed or timed out; fails a run in which a loaded test never started, the parts of a module do
+  not add up to it, a suite has no test module (with `--shard` too, where a part that holds no module of a
+  suite now says so), or, under coverage, a worker left no coverage data file. The stdlib and Postgres jobs
+  kill a hanging module after 5 minutes (old: 10), so the job's own limit cannot cancel it first.
+- Dependencies: **garminconnect 0.3.2 to 0.3.21** (the library that logs in to Garmin and sends every
+  request in full mode; [its release notes](https://github.com/cyberjunky/python-garminconnect/releases)), now
+  pinned apart from upstream garmin_mcp, which still requires 0.3.2. No new Garmin login is needed: the token
+  file has the same format, also when going back to 1.2.1. The tools answer as before, with the same error
+  texts. The library's own retries are turned off (one Garmin request per call, as before); the token file is
+  still written atomically, owner-only and synced to disk, and a token write that fails is now one WARNING
+  line. The request path guard reads a percent-escape as its character (the library now percent-encodes the
+  display name in a path) and refuses any `?` in a path. Different, from the library: the lactate-threshold
+  lookups (`get_lactate_threshold`, `get_daily_status`, the plan tools) ask for "today" in the Garmin
+  profile's time zone and make one extra request for it after a login, and `get_weekly_status` reads a shoe
+  or bike whose statistics Garmin answers with 404 as no kilometres, not as a failed source. To go back,
+  redeploy 1.2.1 ([garminconnect update](docs/maintenance.md#garminconnect-update-for-maintainers)).
+- Dependencies: "one Garmin request per call" now also holds where the library loops by itself. A
+  request Garmin answers with 401 is no longer sent a second time with the same token (the library re-sends
+  after a token refresh, also when the refresh failed); after a refresh that worked it still goes out once
+  more, with the new token. A profile load (at the login, and behind a missing display name) is one request
+  per address, not up to three with a second between them. The image build and the start-up check now also
+  fail when a function of the library sends a request outside the one hook the path guard wraps, or when one
+  of these loops moves.
+- Dependencies: a failed Garmin request is grouped by its HTTP status before any word of Garmin's
+  answer: 400 "Invalid input", 401 the login text, 403 and 5xx "did not answer", 404 "No data", 427 and 429 the
+  rate limit, any other 4xx "Internal server error". Before, an answer whose text said "Unauthorized" was a
+  login failure whatever its status, and one that said "rate limit" started the rate-limit pause (15 minutes
+  for the tools, 6 hours for the history worker). A broken or cut answer, a TLS failure and an answer that is
+  no JSON are "did not answer" on every path (before: "Internal server error" where the plan's writes and the
+  course read call Garmin).
+- Dependencies: a Garmin display name with `..` inside it (`first..last`) works again; since the
+  garminconnect update the path guard refused every request that held it. A path segment that is only dots
+  is still refused, also with `;` and more after it. A display name that does hold a refused character (`%`,
+  `#`, `?`, `/`, `\`) is one WARNING line at start-up that says which, never the name.
+- Dependencies: `scripts/lock.sh` regenerates every hash-pinned requirements file, and
+  `scripts/lock.sh --check` reports a stale one. Before, each file's header listed commands to run by hand.
+
+### Fixed
+
+Fixes from a code review of 1.2.0.
+
+- The first Garmin request after the server sat idle no longer times out. garminconnect 0.3.21 keeps one
+  connection pool for every call, and a connection Garmin dropped while idle made the next call wait
+  15 seconds and fail (seen as "Garmin Connect did not answer" on the morning's first status). A
+  session idle for a minute now opens new connections for its next call; no request is sent twice.
+- An accepted ride change (`plan_review_week` with `accept`) on a triathlon or multisport plan now updates the
+  week's `sports.bike.planned` and `long`. Before, they kept the old minutes and the week gained stray
+  `planned_min` and `long_min` keys (the bike-only shape). Bike-only and swim plans were right already.
+- A database error's log line now says which error it was: the five-character SQLSTATE and the driver's
+  error class, for example `plans: database error (StoreError 57014 QueryCanceled)`. Before, every failure
+  logged only `StoreError`. The message, the SQL and the values still never reach a log or a tool answer.
+- When the plan section of a status report is left out because of a programming error (not a database that
+  did not answer), the log now has an ERROR line with the error class and the file, line and function, for
+  example `(KeyError at plan_tracking.py:602 day_sessions)`. Before, it was one warning like a database
+  outage's. The report itself answers as before, and no value reaches the line.
+- A weekday argument of the plan tools (`run_days`, `rest_days`, `long_run_day`, an edit's `weekday` and the
+  like) is now a real weekday name: three letters, the full English name, or `tues`, `weds`, `thur`, `thurs`,
+  in any case. Before, only the first three letters were read, so `sunny` was taken as Sunday and `monthly` as
+  Monday; such a word is now "Invalid input". The same holds for an edit's `weekday` in `plan_preview`'s
+  `overrides`, which is refused before the call guard counts a call.
+- The history worker (`ROLE=worker`) no longer ends with a raw traceback when the database is not up yet or
+  a migration fails at start-up. It logs one line, `worker: start-up failed (...)`, with the error class
+  (and a database error's SQLSTATE), shuts tracing down and exits with status 1, as `enqueue` already did.
+- Plan writes (`PLAN_WRITES=on`): a write request that ended could, in a rare timing with two plans writing
+  at once, drop another request's still-running Garmin call from the list of running writes, so that write's
+  `unknown` row could be settled while the call was still under way. The list is now kept by thread, not by
+  the thread id the system reuses.
+- `scripts/deploy.sh` now makes a new `OWNER_SECRET` of 40 characters in 8 groups of 5, the same as
+  `scripts/setup.sh`. It made 30 characters in 6 groups (also far beyond guessing). A secret already set is
+  not changed.
+
+#### Plan engine, rules version 5
+
+- Plan rules version 5 (old: 4): a plan stored by 1.2.0 or 1.2.1 says `rules_changed` until it is previewed
+  again. What changed is listed below and in [Plan rules v5](docs/training-plan.md#plan-rules-v5).
+- Accepting a weekly review's changes on a plan stored under older rules keeps its rules version, so `plan_get`
+  still says `rules_changed`: the patched version was stamped with the server's rules version though its weeks
+  are the old rules'.
+- A full triathlon's `long_short_of_race` names the cap that holds the long run (0.55 of its week), not
+  `long_share` "or your longest recent run".
+- The long rides after a B race step from the long ride before the race's hold, not from the held one (a
+  70.3 with an olympic B race rebuilt them 20 minutes a week with no warning).
+- A plan of several sports: a deload plans no quality session of a sport whose normal weeks before it had
+  room for none (a 10K with swims swam its only threshold swims in its deloads); `quality_reduced` names them,
+  and a week that is such a deload for the supporting sport only (the plan shows it as a B race week) is said
+  apart, not counted among the "deload week(s)".
+- New warning `support_ramp`: a sport planned beside another sport's race that grows to 1.25 x its start or
+  more says how far (a half marathon with rides grew the rides to about 1.6 x the rider's weekly time with no
+  word). The weeks do not change.
+- Warning texts: `b_race_capped` for a B race's mini-taper runs names the race and the days it holds (it said
+  "race-week runs", beside a longer run earlier that week), and a swim week's `volume_capped` without a long
+  swim of its own reads plainly.
+- A week the athlete's edits emptied no longer opens its `volume_capped` with the reason of the week as built
+  ("every ride day holds a long or quality ride ..."): it says what the week was planned at, then the edits.
+- A weekly run history under 4 km no longer builds a plan of 0 km run weeks that fails `growth_cap`: a plan of
+  several sports starts the runs at 15 km a week (`sport_new`), a plan of runs is refused in plain words.
+- A triathlon's long ride off Saturday or long run off Sunday says `long_day_moved` also when the athlete gave
+  no day (week 1's long ride went to Sunday with no warning).
+- `volume_capped` "easy runs stop at the easy cap" names the cap's km.
+- A blocked date that takes only an easy run no longer lays the week out again (the long run could move to a
+  day the week without the block leaves free; the known expected failure in `test_plan_engine_edges` is gone).
+  The week is the one without blocked dates, less the runs on them: a blocked date that holds no run changes
+  nothing, and one that holds an easy or strides run removes that run alone.
+- Swims no longer stay at one swim of 1500 m (or two) for a whole plan: a swimmer of 2000 to 2299 m a week was
+  planned 1 x 1500 m every week, in a fitness plan and beside a race, while the answer said how many more weeks
+  the target needed. A week short only by a leftover under the shortest swim, with a swim day free, now counts
+  at its target for the weeks after, so the swims reach the next swim (1500, 2400, 2400, ... 3600 m). A fitness
+  plan's `target_beyond_block` names what the biggest week plans (`block_planned`), and a sport its days hold
+  (`held`) is told so instead of a number of weeks. Golden G18: the swims reach their 3600 m in week 9 (old:
+  3000 of 3400 m at the end), so its verdict is `feasible`.
+- The race's own sport keeps one quality session a week (the owner's decision): a supporting sport's quality
+  count the athlete gave (`bike_quality` 2 beside a half marathon) now steps down before the race's own sport
+  has none (old: weeks 5 to 13 of that half planned no threshold or interval run). `quality_reduced` says it
+  with the count given, and counts the weeks that plan none of two asked apart from those one short (it said
+  "one ... fewer" of all of them). A triathlon and a count given for the race's own sport are unchanged.
+- A plan of several sports (a fitness plan too) rebuilt on or after a sport's last day of the current week no
+  longer fails `quality_said` (no commit token): `quality_reduced` says "this week plans no run quality
+  session: no run day of the week is left after today", as `long_dropped` did for the long session.
+- New warning `blocked_run_dropped`: one warning names every week that loses an easy or strides run to a
+  blocked date, with the run's km (a blocked strides day dropped the week's strides with no word). No session
+  changes.
+- New warnings `calendar_in_taper` and `calendar_in_b_window`: a long or hard calendar session in the taper or
+  race week, or on a B race's mini-taper or recovery days, is said (the plan cannot shorten it).
+- New warning `calendar_on_rest_day`, in fitness plans too: a calendar session of a sport the plan schedules on
+  one of the plan's rest days is named (the plan keeps it, so that day is no rest day). No session changes.
+- A plan of runs: a long run that moves onto the day of a hard or long calendar session says so (it said "to
+  keep hard days apart"), and a day without one is tried first.
+- A swim plan says `acwr_marginal`, as run and bike plans do.
+- No deload in the week before the taper: a deload the cadence put there is a normal week now (old: a deload,
+  then the taper, two or three reduced weeks in a row before the race). `deload_cadence` allows the 4th normal
+  week there, as before a B week. Fitness plans are unchanged.
+- A triathlon's normal and deload weeks no longer split their easy running into runs under 6 km when fewer,
+  longer easy runs hold the same km (a full's base weeks ran five runs of 4.1 km; now three of 6.9 km). The
+  week's run km do not drop, the long run, quality runs, brick run, rides and swims stay, and the new warning
+  `fewer_run_days` names the weeks. A week the easy cap or the load cap would hold keeps its shorter runs.
+  Other plans keep the 4 km minimum.
+- A triathlon's easy or strides run is no longer than the week's long run (a deload ran 5.8 km of strides
+  beside a 5.6 km long run): the split of a small week is held to the long run, as the fewer, longer runs are.
+- A bike race on three ride days or fewer plans one quality ride a week when `bike_quality` is not given
+  (old: two, which with the long ride left no easy ride and every week short of its target). A count given is
+  kept.
+
+### Security
+
+- Dependencies: garminconnect 0.3.21 closes PYSEC-2026-3467 (CVE-2026-54447, the token file readable
+  by other users of the machine; fixed upstream in 0.3.5), which releases up to 1.2.1 contained with
+  owner-only folders. CI's audit skips no advisory any more.
+
 ## [1.2.1] - 2026-12-01
 
 Logged pain reaches the daily advice, and a model-training lab. Daily status rules
@@ -34,6 +306,19 @@ are as in v2; only the pain cap is new.
   except `rules_version` ([Pain cap](docs/daily-status.md#pain-cap)).
 
 ## [1.2.0] - 2026-11-30
+
+In short (the full list follows):
+
+- Running plans at any distance from 3 km to the marathon (`5k`, `10k`, `custom`), not only the half and the
+  marathon.
+- Bike plans, swim plans and triathlon plans (sprint, Olympic, 70.3, full or your own distances), and any race
+  with other sports scheduled beside its own (`plan_sports`).
+- B races, overrides, what-if, tracking, the weekly review and Garmin writes work in every sport.
+- `get_daily_status` and `get_weekly_status` report a day with two plan sessions and a multisport plan's counts
+  per sport.
+- Docker: history search and training plans with one `scripts/setup.sh` question.
+- Plan rules version 4 (old: 3): a plan stored by 1.1.x says `rules_changed` until it is previewed again.
+- 47 fixes and 18 security changes, listed under Fixed and Security below.
 
 Training plans for any sport and any distance. Plan rules version 4 (old: 3), once
 for the whole release, so a plan stored by 1.1.x says `rules_changed` until it is previewed again; a

@@ -96,8 +96,13 @@ def _write_golden():
             fh.write("\n")
 
 
-if os.environ.get("PLAN_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step
-    _write_golden()
+def setUpModule():  # noqa: N802 - unittest's name
+    """PLAN_GOLDEN_WRITE=1 rewrites this module's own goldens before its tests run. unittest calls this only
+    when this module's tests run: a module that only imports this one (for GOLDEN or a helper) writes nothing
+    here. Until 1.2.1 the goldens were written at import, so any test run that imported this module rewrote
+    them too."""
+    if os.environ.get("PLAN_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step
+        _write_golden()
 
 
 def sessions(plan, week0=True):
@@ -569,10 +574,12 @@ class MultisportOverrides(unittest.TestCase):
             (O("easy", date=D(2027, 12, 14)), "applied", None),   # the day's hard session: the sweet-spot ride
             (O("cap_week_km", week_start=D(2027, 12, 13), m=2500), "applied", None),   # m: the swims
             (O("cap_long", date=D(2027, 12, 19), km=6.0), "applied", None),   # Sunday's long run
-            (O("cap_km", date=D(2027, 12, 18)), "sport_required", None),   # a run and a ride that day
+            # a run and a ride that day (Wednesday; until rules v5's fewer, longer easy runs in a triathlon's week,
+            # decision 4, Saturday the 18th had an easy run beside the long ride too)
+            (O("cap_km", date=D(2027, 12, 15)), "sport_required", None),
             (O("cap_week_km", week_start=D(2027, 12, 13)), "sport_required", None),
             (O("rest", date=D(2027, 12, 18), sport="swim"), "no_session_that_day", None),
-            (O("move", key="20271219-run", date=D(2027, 12, 18)), "one_run_per_day", None),
+            (O("move", key="20271219-run", date=D(2027, 12, 15)), "one_run_per_day", None),
             (O("cap_km", key="20271215-bike", km=3.0), "unit", None),
             (O("rest", date=D(2027, 12, 16), sport="row"), None, None),
         ]
@@ -674,15 +681,22 @@ class MultisportWhatIf(unittest.TestCase):
         self.assertEqual(names[:2], ["goal_minus_5min", "goal_plus_5min"])
         self.assertIn("bike_quality_0", names)
         self.assertIn("quality_per_week_1", names)
-        # 2 quality runs, 2 quality rides and 2 long sessions fit no week (one hard day apart): the given count
-        # stays, the supporting ride's long session yields, then the race's defaulted quality runs step down
+        # 2 quality runs, 2 quality rides and 2 long sessions fit no week (one hard day apart): the supporting
+        # ride's long session yields and the race's second quality run steps down; then (rules v5, the owner's
+        # decision) one of the two quality rides given, so the race's own sport keeps one quality run a week.
+        # Before v5 the given count stayed and the build weeks had no quality run at all
         self.assertIn("bike_quality_2", names)
         two = _build(dataclasses.replace(RUN_BIKE, bike_quality=2))
         self.assertTrue(two["invariants"]["ok"], two["invariants"]["failed"])
         dropped = {(w["id"], w["detail"].split(" session")[0].split()[-1]) for w in two["warnings"]
                    if w["id"] in ("long_dropped", "quality_reduced")}
         self.assertEqual(dropped, {("long_dropped", "bike"), ("quality_reduced", "quality")})
-        self.assertIn("one run quality", next(w["detail"] for w in two["warnings"] if w["id"] == "quality_reduced"))
+        said = [w["detail"] for w in two["warnings"] if w["id"] == "quality_reduced"]
+        self.assertTrue(any("one run quality" in d for d in said), said)
+        self.assertTrue(any("one bike quality session fewer than the 2 bike_quality gives" in d for d in said), said)
+        for w in two["weeks"]:
+            if w["kind"] == "normal" and w["phase"] in ("build", "peak"):
+                self.assertTrue(_quality(w, "run"), w["start"])
         self.assertTrue(all(v["invariants_ok"] for v in plan["what_if"]))
         self.assertEqual(plan["what_if"][0]["goal_time"], "1:40:00")
 
@@ -1065,7 +1079,8 @@ class AppTest120(unittest.TestCase):
         self.assertIn("long_dropped", dated)
 
     def test_three_ride_days_full_of_hard_rides_say_so(self):
-        plan = self.bike_plan()
+        # two quality rides are given here: since rules v5 three ride days default to one (test_plan_engine_122)
+        plan = self.bike_plan(bike_quality=2)
         capped = [w for w in plan["warnings"] if w["id"] == "volume_capped" and "every ride day" in w["detail"]]
         self.assertTrue(capped)
         self.assertIn("quality_shortened", {w["id"] for w in plan["warnings"]})
@@ -1518,11 +1533,18 @@ class QualityTurns(unittest.TestCase):
             self.assertTrue(any(s.role in plan_swim.QUALITY_SWIMS for s in swims[D.fromisoformat(d)].sessions), d)
         build = [w for w in plan["weeks"] if w["kind"] == "normal" and w["phase"] in ("build", "peak")]
         self.assertGreaterEqual(len(build), 6)
-        for w in build:
-            self.assertTrue(_quality(w, "run"), w["start"])
+        # (1.2.2 review: the swims grow past two swims now, 3200 to 4200 m, so in the last build weeks, with a
+        # third swim, the set fits and the swim takes its turn and swims it; they stayed at 3200 m)
+        lost = [w for w in build if not _quality(w, "run")]
+        self.assertLessEqual(len(lost), 2)
+        for w in lost:   # a week the run gives its turn away, the swim swims hard
+            self.assertTrue(_quality(w, "swim"), w["start"])
+            self.assertGreaterEqual(len([s for s in w["sessions"] if s.get("sport") == "swim"]), 3)
+        self.assertGreaterEqual(len(build) - len(lost), 6)
         self.assertFalse(any(w["id"] == "swim_quality_downgraded" for w in plan["warnings"]))
-        self.assertNotIn("gave it to the swim", " ".join(w["detail"] for w in plan["warnings"]))
-        # a rebuild ten weeks in keeps it (its stored weeks with no hard swim are soft in the turns' replay)
+        self.assertEqual("gave it to the swim" in " ".join(w["detail"] for w in plan["warnings"]), bool(lost))
+        # a rebuild ten weeks in keeps it (its stored weeks with no hard swim are soft in the turns' replay): the
+        # rebuilt swims start again from that day's weeks (3300 m), stay at two swims, and take no turn at all
         prior = json.loads(json.dumps(pe.plan_answer(plan), default=str))
         today = self.SNAP.today + dt.timedelta(days=70)
         again = pt.build_rebuilt(inputs, pm.sample_snapshot(today, *hist), prior)
@@ -1530,7 +1552,10 @@ class QualityTurns(unittest.TestCase):
         was, now = mp.layout.week_quality, again["_check"]["multi"].layout.week_quality
         later = [d for d in now if d > today]
         self.assertGreaterEqual(len(later), 8)
-        self.assertEqual({d: now[d] for d in later}, {d: was[d] for d in later})
+        kept = [d for d in later if not was[d].get("swim")]
+        self.assertGreaterEqual(len(kept), 6)
+        self.assertEqual({d: now[d] for d in kept}, {d: was[d] for d in kept})
+        self.assertFalse([d for d in later if now[d].get("swim")])
 
     def test_a_week_that_keeps_its_technique_swim_is_not_said_as_fewer(self):
         # V1-3: a base week's quality swim is a technique swim, which the swim planner places on a free swim day

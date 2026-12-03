@@ -878,8 +878,22 @@ def _set_garmin_span(span, status, group):
         pass
 
 
+def _tracing_installed(fn):
+    """True when `fn` or any function it wraps (__wrapped__, as the path guard wraps) is the tracing wrapper."""
+    for _ in range(8):
+        if fn is None:
+            return False
+        if getattr(fn, "_coach_traced", False):
+            return True
+        fn = getattr(fn, "__wrapped__", None)
+    return False
+
+
 def _trace_garmin_requests():
-    """Wrap garminconnect's Client._run_request (full mode; idempotent). False when it is missing."""
+    """Wrap garminconnect's Client._run_request (full mode; idempotent, also under the path guard's wrapper,
+    whichever of the two was installed first). The wrapper is set on Client itself, as the path guard's is:
+    garminconnect 0.3.19 and later define the method on a mixin, which stays untouched. False when it is
+    missing."""
     try:
         from garminconnect import client as gc_client
     except Exception:  # noqa: BLE001
@@ -888,7 +902,7 @@ def _trace_garmin_requests():
     original = getattr(cls, "_run_request", None) if cls is not None else None
     if original is None:
         return False
-    if not getattr(original, "_coach_traced", False):
+    if not _tracing_installed(original):
         cls._run_request = _traced_run_request(original)
     return True
 
@@ -1135,6 +1149,8 @@ def patch(garmin_auth="full"):
     # The Garmin path guard's hook (garminconnect's Client._run_request), checked in both modes so the
     # Dockerfile's patch() fails the build when a garminconnect bump moves it.
     _check_path_guard_hook()
+    # ... and the places garminconnect retries a request, which install_no_retries() bounds.
+    garmin_guard.check_retry_hooks()
     # The SDK keeps the first tool registered under a name: an upstream tool
     # named like one of this repo's, registered before it, would be served in
     # its place, labelled read-only by the READ_ONLY_TOOLS merge below.
@@ -1184,8 +1200,10 @@ def patch(garmin_auth="full"):
         tool_annotations.LOCAL_ONLY_TOOLS = tool_annotations.LOCAL_ONLY_TOOLS | tracking
     courses.register_tools = register_tools
     if not keyed:
-        # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own).
+        # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own),
+        # and garminconnect sends each call once (its own retries off: the call guard decides about another).
         _install_path_guard()
+        garmin_guard.install_no_retries()
 
 
 # --- The optional features' startup (feature_startup.py) -----------------------------------------------------
@@ -1271,17 +1289,23 @@ def _refresh_app_token():
     """TokenPublisher's refresh hook: under the guard's refresh lock, refresh the app's Garmin login when its
     token expires within garminconnect's margin, so garminconnect rewrites garmin_tokens.json even while no
     tool call comes in. Calls the unwrapped _refresh_session (install_refresh_lock's wrapper takes the same
-    lock, which is not reentrant). Never raises; a failure is one WARNING line with the class name."""
+    lock, which is not reentrant). Lock order: garminconnect 0.3.10 and later refresh inside their own
+    Client._token_lock and call the wrapped _refresh_session from there (a tool call's request, a login), so
+    a tool thread holds _token_lock and then waits for the refresh lock; this thread takes them in the same
+    order, _token_lock first, or the two could wait for each other for ever. Never raises; a failure is one
+    WARNING line with the class name."""
     guard = _GUARD
     client = _app_garmin_client()
     if guard is None or client is None:
         return
     method = type(client)._refresh_session
     refresh = getattr(method, "__wrapped__", method)
+    token_lock = getattr(client, "_token_lock", None)   # an RLock; garminconnect 0.3.2 has none
     try:
-        with guard.refresh_lock:
-            if getattr(client, "is_authenticated", True) and client._token_expires_soon():
-                refresh(client)
+        with token_lock if token_lock is not None else contextlib.nullcontext():
+            with guard.refresh_lock:
+                if getattr(client, "is_authenticated", True) and client._token_expires_soon():
+                    refresh(client)
     except Exception as exc:  # noqa: BLE001
         log.warning("history token publish: the token refresh failed (%s)", type(exc).__name__)
 

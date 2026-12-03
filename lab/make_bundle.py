@@ -30,9 +30,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 ENGINE_FILES = (
     "course_profile.py", "daily_status.py", "mcp2_compat.py", "plan_bike.py", "plan_dto.py", "plan_engine.py",
-    "plan_sport_overrides.py", "plan_sports.py", "plan_store.py", "plan_swim.py", "plan_tools.py",
-    "plan_tracking.py", "plan_tri.py", "status_common.py", "test_plan_engine.py", "text_hygiene.py",
-    "tool_errors.py",
+    "plan_fitness.py", "plan_sport_overrides.py", "plan_sports.py", "plan_store.py", "plan_swim.py",
+    "plan_tools.py", "plan_tracking.py", "plan_tri.py", "status_common.py", "test_plan_engine.py",
+    "text_hygiene.py", "tool_errors.py",
 )
 DATA_FILES = ("cases.jsonl", "train.jsonl", "val.jsonl", "test.jsonl")
 OPTIONAL_DATA = ("episodes.jsonl", "train_para.jsonl", "persona.jsonl", "real.jsonl")

@@ -1830,8 +1830,8 @@ def plan_tracking_store() -> Tuple[Any, Any]:
         module = importlib.import_module("plan_tracking")
         store = module.configured_store()
     except Exception as exc:  # noqa: BLE001 - no plan section, never a failed report
-        if not isinstance(exc, ImportError):
-            log.warning("plans: the plan store is not available (%s)", type(exc).__name__)
+        if not isinstance(exc, ImportError):   # configured_store() never raises: anything here is a bug
+            sc.log_soft_failure(log, "plans: the plan store is not available", exc)
         return None, None
     return (module, store) if store is not None else (None, None)
 
@@ -1865,7 +1865,8 @@ async def plan_call(work: Callable[[], _T], timeout_s: float) -> Optional[_T]:
         try:
             value = work()
         except Exception as exc:  # noqa: BLE001 - no plan section, never a failed report
-            log.warning("plans: the plan lookup failed (%s)", type(exc).__name__)
+            # plan_tracking's readers answer around a database failure themselves: what reaches here is a bug
+            sc.log_soft_failure(log, "plans: the plan lookup failed", exc)
         try:
             loop.call_soon_threadsafe(settle, value)
         except RuntimeError:  # the loop has closed: nobody waits any more
@@ -1893,6 +1894,8 @@ def today_plan_out(value: Any) -> Optional[Dict[str, Any]]:
     plans = [{key: p.get(key) for key in _PLAN_SESSION_KEYS} for p in value.get("plans") or [] if isinstance(p, dict)]
     if len(plans) > 1:   # v4: only on a day with more than one session (a run plan's answer is as before)
         out["plans"] = plans
+    if isinstance(value.get("block_ends"), str):   # 1.2.2: a fitness plan's block that ends within 7 days
+        out["block_ends"] = value["block_ends"]
     return out
 
 
@@ -2148,13 +2151,20 @@ def _plan_session_txt(plan: Dict[str, Any]) -> str:
 def _plan_txt(plan: Dict[str, Any]) -> str:
     """The "Plan" line: today's plan session, how it went and whether feedback is due."""
     if plan.get("role") == "rest" and not plan.get("workout_key"):
-        return "Plan: rest day" + ("; feedback due (effort and pain)" if plan.get("feedback_due") else "")
+        return ("Plan: rest day" + ("; feedback due (effort and pain)" if plan.get("feedback_due") else "")
+                + _block_ends_txt(plan))
     plans = plan.get("plans")
     sessions = [p for p in plans if isinstance(p, dict)] if isinstance(plans, list) and len(plans) > 1 else [plan]
     text = "Plan: " + "; ".join(_plan_session_txt(p) for p in sessions)
     if plan.get("feedback_due"):
         text += "; feedback due (effort and pain)"
-    return text
+    return text + _block_ends_txt(plan)
+
+
+def _block_ends_txt(plan: Mapping[str, Any]) -> str:
+    """The plan line's last clause for a fitness plan whose block ends soon (plan.block_ends)."""
+    hint = plan.get("block_ends")
+    return f". {hint}" if isinstance(hint, str) and hint else ""
 
 
 def _pain_txt(pain: Dict[str, Any], short: bool = False) -> str:

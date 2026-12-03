@@ -65,12 +65,20 @@ class DeloadLongSession(unittest.TestCase):
     def test_a_deload_without_room_says_why(self):
         plan = ten_k_with_swims([3000] * 8)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
-        for w in weeks_of(plan, "deload"):
+        deloads = weeks_of(plan, "deload")
+        # (1.2.2 review: the swims grow past two 1500 m swims now, so the later deloads have room for the long
+        # swim; they stayed at 2400 m, each week growing from the two swims the long swim's cap had cut)
+        self.assertEqual([w["sports"]["swim"]["target"] for w in deloads], [2800, 3400, 3800])
+        for w in deloads[:1]:
             with self.subTest(week=w["week"]):
                 self.assertFalse(any(s.get("sport") == "swim" and s["role"] == "long" for s in w["sessions"]))
                 text = next(x["detail"] for x in plan["warnings"] if x["id"] == "long_swim_dropped"
                             and w["start"] in x["dates"])
                 self.assertIn("under the 1500 m long-swim minimum", text)
+        for w in deloads[1:]:
+            with self.subTest(week=w["week"]):
+                self.assertEqual([s["m"] for s in w["sessions"] if s.get("sport") == "swim" and s["role"] == "long"],
+                                 [1500])
 
     def test_a_supporting_swims_long_swim_cap_comes_from_the_longest_recent_swim(self):
         """L2 (1.2.0 decision): a run race's swims took their long-swim cap from a fixed 1500 m "race" (1650 m:
@@ -248,6 +256,30 @@ def week1_run_km(plan):
     return next(w for w in plan["weeks"] if w["week"] == 1)["planned_km"]
 
 
+def week1_parity_problem(plan, alone_km):
+    """Why the run's week 1 beside another sport breaks parity with the same runner's plan of runs (`alone_km`, its
+    week 1), or None: more than a tenth over it with no word of the load cap, or (verifier of final7, V2-F8) with
+    the cap's "nothing left to cut" (acwr_floor) beside a run it could still cut: an easy or strides run over the
+    easy minimum in a held day's 7 days. That escape alone was the symptom of the bug the check was written for
+    (the cap never cut a strides run), so the check passed on the code that had it."""
+    km1 = week1_run_km(plan)
+    if km1 <= alone_km + 0.05:
+        return None
+    said = {x["id"] for x in plan["warnings"]} & {"acwr_floor", "acwr_unplanned"}
+    if not said:   # the cap is silent: a tenth over is the two plans' own rounding and load mix
+        return (None if km1 <= 1.10 * alone_km + 0.05 else
+                f"week 1 runs {km1} km against {alone_km} km alone and the load cap says nothing")
+    for h in plan["acwr"]["held"]:
+        day = D.fromisoformat(h["date"])
+        # the held day's own week: the cap cuts the sessions of the week that owns the day
+        uncut = [s for w in plan["weeks"] if w["week"] == 1 for s in w["sessions"] if s["role"] in ("easy", "strides")
+                 and not s.get("sport") and 0 <= (day - D.fromisoformat(s["date"])).days < 7 and s["km"] > 4.05]
+        if uncut:
+            return (f"week 1 runs {km1} km against {alone_km} km alone, held on {h['date']} with "
+                    f"{uncut[0]['role']} run {uncut[0]['date']} ({uncut[0]['km']} km) uncut")
+    return None
+
+
 class StridesRunCut(unittest.TestCase):
     """4: the combined load cap never cut a strides run, though its body is easy km and a plan of runs only cuts
     it. With the calendar taking a run day, the week's easy km went into one strides run the cap could not touch
@@ -273,8 +305,21 @@ class StridesRunCut(unittest.TestCase):
                 for sports in (("run", "bike"), ("run", "swim")):
                     plan = ten_k_beside(sports, run_km, days, rest)
                     with self.subTest(run_km=run_km, days=days, sports=sports):
-                        said = {x["id"] for x in plan["warnings"]} & {"acwr_floor", "acwr_unplanned"}
-                        self.assertTrue(week1_run_km(plan) <= 1.10 * alone + 0.05 or said)
+                        self.assertIsNone(week1_parity_problem(plan, alone))
+
+    def test_the_parity_check_fails_on_the_bug_it_was_written_for(self):
+        # V2-F8: the symptom of item 4 as an answer: week 1 well over the runs-only plan, the cap's acwr_floor
+        # ("nothing left to cut") on a day whose window holds a 12.6 km strides run
+        def answer(strides_km, warnings):
+            return {"weeks": [{"week": 1, "planned_km": 30.0, "sessions": [
+                        {"date": "2027-12-02", "role": "strides", "km": strides_km},
+                        {"date": "2027-12-05", "role": "long", "km": 17.4}]}],
+                    "warnings": [{"id": x} for x in warnings], "acwr": {"held": [{"date": "2027-12-03", "ratio": 1.35}]}}
+        self.assertIn("strides run 2027-12-02 (12.6 km) uncut", week1_parity_problem(answer(12.6, ["acwr_floor"]), 20.0))
+        self.assertIn("the load cap says nothing", week1_parity_problem(answer(12.6, []), 20.0))
+        self.assertIsNone(week1_parity_problem(answer(4.0, ["acwr_floor"]), 20.0))   # truly nothing left to cut
+        self.assertIsNone(week1_parity_problem(answer(12.6, []), 28.0))             # within a tenth, the cap silent
+        self.assertIsNone(week1_parity_problem(answer(12.6, ["acwr_floor"]), 30.0))   # no more than alone
 
 
 LONG_CHECK_SPORT = {"long_run_km": "run", "long_ride_min": "bike", "long_swim_m": "swim"}

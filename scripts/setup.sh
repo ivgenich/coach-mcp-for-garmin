@@ -3,15 +3,16 @@
 # (docs/deploy-docker.md), with HTTPS from a Cloudflare Tunnel (choice 1) or
 # from a domain pointed at this server, where Caddy gets the certificate
 # (choice 2, compose.caddy.yaml). Run it from a clone of this repository,
-# checked out at a release tag. Nothing is pulled from a registry but the
-# pinned images compose.yaml, compose.caddy.yaml and the Dockerfile name: the
-# server is built from this checkout.
+# checked out at a release tag. The server runs the image that release
+# published, by its exact version (compose.yaml names it); SETUP_SOURCE=build
+# builds it from this checkout instead (compose.build.yaml). Nothing else is
+# pulled from a registry but the pinned images the compose files name.
 #
 #   scripts/setup.sh                    install, or re-run to start again (keeps .env and tunnel.env)
 #   scripts/setup.sh --check            read-only: settings by name, containers, /readyz, the public URL
 #   scripts/setup.sh --backup [dir]     back up the coach-data volume and the history database (default dir: backups)
 #   scripts/setup.sh --restore <file>   put a backup back (asks first): a coach-data .tar.gz, or a history-db .dump
-#   scripts/setup.sh --upgrade <tag>    back up, check out the release tag, rebuild, start
+#   scripts/setup.sh --upgrade <tag>    back up, check out the release tag, pull its image (or rebuild), start
 #
 # Without a terminal (tests, CI) set SETUP_NONINTERACTIVE=1 and the answers as
 # environment variables, never as arguments: SETUP_HTTPS (tunnel, the default,
@@ -23,6 +24,9 @@
 # the history lines, when SETUP_HISTORY is set) and never starts the Garmin
 # login. SETUP_WAIT_S (default 240) bounds the wait for a healthy app,
 # SETUP_EDGE_WAIT_S (default 60) the wait for the certificate.
+# SETUP_SOURCE (image or build; with or without a terminal) chooses the
+# published image or a build from this checkout, and changes only the
+# COMPOSE_FILE line of .env; not set, a re-run keeps what .env has.
 #
 # Secrets (the owner secret, the Garmin key, the tunnel token) are read with
 # read -s, written to .env and tunnel.env (mode 600) with shell builtins, and
@@ -55,6 +59,11 @@ EDGE_WAIT_S="${SETUP_EDGE_WAIT_S:-60}"
 CADDY_COMPOSE_FILE="compose.yaml:compose.caddy.yaml"
 # History search and training plans: compose.history.yaml goes last in COMPOSE_FILE.
 HISTORY_FILE="compose.history.yaml"
+# Built from this checkout instead of the published image: one of these goes last in COMPOSE_FILE,
+# compose.build.yaml without history, compose.history-build.yaml (it builds the app too) with it.
+BUILD_FILE="compose.build.yaml"
+HISTORY_BUILD_FILE="compose.history-build.yaml"
+SOURCE=image
 HISTORY=no
 HTTPS=tunnel
 COMPOSE_MAJOR=0
@@ -79,7 +88,7 @@ die() {
 	exit 1
 }
 usage() {
-	sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 trim() {
 	local s=$1
@@ -208,8 +217,9 @@ token_ok() { ((${#1} >= 20 && ${#1} <= 4096)) && [[ $1 =~ ^[A-Za-z0-9+/=_-]+$ ]]
 email_ok() { ((${#1} <= 254)) && [[ $1 =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$ ]]; }
 
 # A new owner secret: 40 characters from $ALPHABET (31 symbols, no 0, 1, i, l
-# or o; about 198 bits) in 8 groups of 5 joined by '-'. Prints it on stdout:
-# call it only as S="$(new_owner_secret)".
+# or o; about 198 bits) in 8 groups of 5 joined by '-', the same length and
+# shape as scripts/deploy.sh makes (ext/test_edge_files.py holds the two
+# together). Prints it on stdout: call it only as S="$(new_owner_secret)".
 new_owner_secret() {
 	local raw seen c i
 	for _ in 1 2 3 4 5; do
@@ -290,32 +300,46 @@ env_ensure() {
 }
 
 # --- history search and training plans (compose.history.yaml) -------------------
-# compose_file_for HTTPS HISTORY: the COMPOSE_FILE line for that choice ("" for the tunnel without history).
+# build_file_for HISTORY [SOURCE]: the build file that choice adds to COMPOSE_FILE ("" for the published image).
+build_file_for() {
+	[[ ${2:-$SOURCE} == build ]] || return 0
+	if [[ $1 == yes ]]; then printf '%s' "$HISTORY_BUILD_FILE"; else printf '%s' "$BUILD_FILE"; fi
+}
+# compose_file_for HTTPS HISTORY [SOURCE]: the COMPOSE_FILE line for that choice ("" for the tunnel
+# without history, from the published image). SOURCE defaults to this run's.
 compose_file_for() {
-	local f=""
+	local f="" b
 	[[ $1 == domain ]] && f=$CADDY_COMPOSE_FILE
 	if [[ $2 == yes ]]; then f="${f:-compose.yaml}:$HISTORY_FILE"; fi
+	b="$(build_file_for "$2" "${3:-$SOURCE}")"
+	[[ -z $b ]] || f="${f:-compose.yaml}:$b"
 	printf '%s' "$f"
 }
 # compose_file_ours VALUE: true when VALUE is a COMPOSE_FILE line setup.sh writes (or none).
 compose_file_ours() {
-	case "$1" in
-	"" | "compose.yaml:$HISTORY_FILE" | "$CADDY_COMPOSE_FILE" | "$CADDY_COMPOSE_FILE:$HISTORY_FILE") return 0 ;;
-	esac
+	local h m src
+	for src in image build; do
+		for m in tunnel domain; do
+			for h in no yes; do
+				[[ $1 == "$(compose_file_for "$m" "$h" "$src")" ]] && return 0
+			done
+		done
+	done
 	return 1
 }
 # compose_file_line CURRENT HTTPS HISTORY: the COMPOSE_FILE line that choice needs. For a line of
 # setup.sh's own, compose_file_for; for one of your own, the same files with compose.caddy.yaml
-# second (domain only) and compose.history.yaml last (history only).
+# second (domain only), then compose.history.yaml (history only), and the build file last (built
+# from this checkout only).
 compose_file_line() {
-	local f out="" parts=() rest=() IFS=:
+	local f b out="" parts=() rest=() IFS=:
 	if compose_file_ours "$1"; then
 		compose_file_for "$2" "$3"
 		return 0
 	fi
 	read -ra parts <<<"$1"
 	for f in ${parts[@]+"${parts[@]}"}; do
-		[[ -z $f || $f == compose.caddy.yaml || $f == "$HISTORY_FILE" ]] || rest+=("$f")
+		[[ -z $f || $f == compose.caddy.yaml || $f == "$HISTORY_FILE" || $f == "$BUILD_FILE" || $f == "$HISTORY_BUILD_FILE" ]] || rest+=("$f")
 	done
 	if ((${#rest[@]} > 0)); then
 		out=${rest[0]}
@@ -325,23 +349,101 @@ compose_file_line() {
 		out=compose.caddy.yaml
 	fi
 	if [[ $3 == yes ]]; then out="${out:+$out:}$HISTORY_FILE"; fi
+	b="$(build_file_for "$3")"
+	[[ -z $b ]] || out="${out:+$out:}$b"
 	printf '%s' "$out"
 }
-# compose_file_fits LINE HTTPS HISTORY: true when LINE adds compose.caddy.yaml for a domain only and
-# compose.history.yaml for history only (the order of the files is yours).
+# compose_file_fits LINE HTTPS HISTORY: true when LINE adds compose.caddy.yaml for a domain only,
+# compose.history.yaml for history only, and this run's build file and no other. The order of the
+# files is yours, but for the build file: compose_file_order.
 compose_file_fits() {
-	local caddy=no hist=no want_caddy=no
-	[[ $1 == *compose.caddy.yaml* ]] && caddy=yes
-	[[ $1 == *"$HISTORY_FILE"* ]] && hist=yes
+	local caddy=no hist=no want_caddy=no b="" want_b f parts=() IFS=:
+	read -ra parts <<<"$1"
+	for f in ${parts[@]+"${parts[@]}"}; do
+		case "$f" in
+		compose.caddy.yaml) caddy=yes ;;
+		"$HISTORY_FILE") hist=yes ;;
+		"$BUILD_FILE" | "$HISTORY_BUILD_FILE") b="${b:+$b:}$f" ;;
+		esac
+	done
 	[[ $2 == domain ]] && want_caddy=yes
-	[[ $caddy == "$want_caddy" && $hist == "$3" ]]
+	want_b="$(build_file_for "$3")"
+	[[ $caddy == "$want_caddy" && $hist == "$3" && $b == "$want_b" ]]
+}
+# env_source FILE: "build" when FILE's COMPOSE_FILE adds a build file, else "image".
+env_source() {
+	local cf
+	cf="$(trim "$(env_get "$1" COMPOSE_FILE 2>/dev/null || true)")"
+	if [[ :$cf: == *:"$BUILD_FILE":* || :$cf: == *:"$HISTORY_BUILD_FILE":* ]]; then echo build; else echo image; fi
+}
+# compose_file_order LINE: prints the build file of LINE that stands before a file it overrides
+# (compose.yaml or compose.history.yaml), and nothing when the order is right. A build file takes the
+# published image's name off the app (image: !reset null); a file after it that names the image puts the
+# name back, and the build would then be tagged as the published image.
+compose_file_order() {
+	local f seen="" parts=() IFS=:
+	read -ra parts <<<"$1"
+	for f in ${parts[@]+"${parts[@]}"}; do
+		case "$f" in
+		"$BUILD_FILE" | "$HISTORY_BUILD_FILE") seen=${seen:-$f} ;;
+		compose.yaml | "$HISTORY_FILE") if [[ -n $seen ]]; then
+			printf '%s before %s' "$seen" "$f"
+			return 0
+		fi ;;
+		esac
+	done
+}
+# image_var HISTORY: the .env setting that names the image in effect: with history search every service
+# runs COACH_HISTORY_IMAGE (compose.history.yaml) and COACH_IMAGE has no effect.
+image_var() { if [[ $1 == yes ]]; then echo COACH_HISTORY_IMAGE; else echo COACH_IMAGE; fi; }
+# default_image HISTORY: the image the compose file here runs when that setting is not in .env (the text
+# after ":-" in ${COACH_IMAGE:-...}), or nothing: a release before 1.2.2 has no published image and builds.
+default_image() {
+	local file=compose.yaml
+	[[ $1 == yes ]] && file=$HISTORY_FILE
+	sed -n 's/.*\${'"$(image_var "$1")"':-\([^}]*\)}.*/\1/p' "$file" 2>/dev/null | head -n 1
+}
+# image_overrides HISTORY SAY(info|warn): what COACH_IMAGE and COACH_HISTORY_IMAGE of .env do here, said
+# with SAY when it is as the owner meant and with warn when a line has no effect or names the wrong image.
+# Sets IMAGE_OVERRIDE to the value in effect ("" when the compose file's own image runs).
+IMAGE_OVERRIDE=""
+image_overrides() {
+	local var other img unused
+	var="$(image_var "$1")"
+	if [[ $var == COACH_IMAGE ]]; then other=COACH_HISTORY_IMAGE; else other=COACH_IMAGE; fi
+	img="$(trim "$(env_get .env "$var" 2>/dev/null || true)")"
+	unused="$(trim "$(env_get .env "$other" 2>/dev/null || true)")"
+	IMAGE_OVERRIDE=$img
+	[[ -z $img ]] || "$2" "$var in .env names the image instead: $img"
+	if [[ $1 == yes && -n $unused && -z $img ]]; then
+		warn "COACH_IMAGE in .env has no effect with history search on: the app, the worker and the scheduler run the history image, which COACH_HISTORY_IMAGE names (not set: the compose file's own). Set COACH_HISTORY_IMAGE instead, or remove the COACH_IMAGE line."
+	elif [[ -n $unused ]]; then
+		info "$other in .env has no effect $(if [[ $1 == yes ]]; then echo "with history search on"; else echo "without history search"; fi)."
+	fi
+	if [[ $1 == yes && $img =~ ^[^@]*/coach-mcp-for-garmin([:@]|$) ]]; then
+		warn "COACH_HISTORY_IMAGE in .env names the image without the history packages ($img): history search and the worker need the -history image. Change the line, or remove it."
+	fi
+}
+# source_wanted: SETUP_SOURCE as image, build or "" (not set); fails on anything else.
+source_wanted() {
+	case "$(lower "$(trim "${SETUP_SOURCE:-}")")" in
+	"") ;;
+	image) echo image ;;
+	build) echo build ;;
+	*) return 1 ;;
+	esac
 }
 # compose_file_precheck HTTPS HISTORY: refuses when .env has a COMPOSE_FILE line of your own that does
-# not fit the choice. setup.sh never rewrites such a line; it names the one to use.
+# not fit the choice, or that has a build file before a file it overrides. setup.sh never rewrites such
+# a line; it names the one to use.
 compose_file_precheck() {
-	local cur want
+	local cur want order
 	cur="$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
 	compose_file_ours "$cur" && return 0
+	order="$(compose_file_order "$cur")"
+	if [[ -n $order ]]; then
+		die "COMPOSE_FILE in .env is your own line ($cur) and has $order: the build file must come after the file it overrides, or the build is tagged with the published image's name. Move the build file to the end of the line in .env and run this again. Nothing was changed."
+	fi
 	compose_file_fits "$cur" "$1" "$2" && return 0
 	want="$(compose_file_line "$cur" "$1" "$2")"
 	if [[ -z $want ]]; then
@@ -786,13 +888,24 @@ write_new_env() {
 
 do_install() {
 	local e_secret="" e_auth="" e_tz="" e_url="" e_key="" e_host="" missing=() keep_env=0 change=0 t_token="" def_tz=""
-	local e_mode="" e_domain="" e_cf="" e_email="" h_want="" cf_own=0
+	local e_mode="" e_domain="" e_cf="" e_email="" h_want="" cf_own=0 s_want=""
 	say "Checks"
 	check_docker
 	info "docker compose: OK"
+	s_want="$(source_wanted)" || die "SETUP_SOURCE must be image or build. Nothing was changed."
+	SOURCE="${s_want:-$(env_source .env)}"
+	if [[ $SOURCE == build ]] && ((COMPOSE_MAJOR == 2 && COMPOSE_MINOR < 24)); then
+		die "Building from this checkout needs Docker Compose 2.24 or newer (this is $COMPOSE_MAJOR.$COMPOSE_MINOR). Update Docker, or run the published image (SETUP_SOURCE=image). Nothing was changed."
+	fi
 	if in_git; then
 		[[ -n $(current_tag) ]] || warn "This checkout is not at a release tag. Use one: git fetch --tags && git checkout vX.Y.Z (the newest on the Releases page)."
-		[[ -z $(local_changes) ]] || warn "This checkout has local changes (git status). The build uses them as they are."
+		if [[ -n $(local_changes) ]]; then
+			if [[ $SOURCE == build ]]; then
+				warn "This checkout has local changes (git status). The build uses them as they are."
+			else
+				warn "This checkout has local changes (git status). The server runs the published image, not this code (SETUP_SOURCE=build builds it)."
+			fi
+		fi
 	else
 		warn "This folder is not a git clone: --upgrade will not work. Clone the repository instead (docs/deploy-docker.md)."
 	fi
@@ -841,7 +954,7 @@ do_install() {
 		# A COMPOSE_FILE line of your own is never rewritten: compose_file_precheck (below) names the one to use.
 		if compose_file_ours "$e_cf"; then cf_own=0; else cf_own=1; fi
 		if [[ $HTTPS == domain ]]; then
-			[[ $cf_own == 1 || $e_cf == "$CADDY_COMPOSE_FILE" || $e_cf == "$CADDY_COMPOSE_FILE:$HISTORY_FILE" ]] || missing+=(COMPOSE_FILE)
+			[[ $cf_own == 1 || $e_cf == "$CADDY_COMPOSE_FILE" || $e_cf == "$CADDY_COMPOSE_FILE":* ]] || missing+=(COMPOSE_FILE)
 			[[ -n $e_host && $e_domain == "$e_host" ]] || missing+=("DOMAIN (the host name in PUBLIC_URL)")
 			[[ -z $e_email ]] || email_ok "$e_email" || { e_email=""; missing+=(ACME_EMAIL); }
 		elif [[ $e_mode == domain && $cf_own == 0 ]]; then
@@ -932,6 +1045,7 @@ do_install() {
 		KEY=""
 	fi
 	do_history "$h_want" "$keep_env" "$cf_own"
+	do_source "$cf_own"
 
 	if [[ $HTTPS == domain ]]; then
 		say "DNS and ports"
@@ -944,9 +1058,18 @@ do_install() {
 		do_tunnel_env
 	fi
 
-	say "Build and start (docker compose up -d --build; the first build takes a few minutes)"
+	# One command for both sources: --build builds what compose.build.yaml (or compose.history-build.yaml)
+	# names, and nothing when no file of COMPOSE_FILE has a build; a missing image is pulled.
+	if [[ $SOURCE == build ]]; then
+		say "Build and start (docker compose up -d --build; the first build takes a few minutes)"
+	else
+		say "Pull the published image and start (docker compose up -d --build)"
+	fi
 	if ! docker compose up -d --build --remove-orphans; then
-		die "docker compose up failed. If app is unhealthy, docker compose logs app names the setting to fix in .env; then run this again."
+		if [[ $SOURCE == build ]]; then
+			die "docker compose up failed. If app is unhealthy, docker compose logs app names the setting to fix in .env; then run this again."
+		fi
+		die "docker compose up failed. If the image could not be pulled, check the network and that this checkout is at a release tag (git describe --tags), or build it here instead: SETUP_SOURCE=build scripts/setup.sh. If app is unhealthy, docker compose logs app names the setting to fix in .env; then run this again."
 	fi
 	if [[ $HTTPS == domain ]]; then
 		# A tunnel started before the switch to a domain would keep running: compose.caddy.yaml only stops new ones.
@@ -1082,6 +1205,27 @@ do_history() {
 	fi
 }
 
+# do_source OWN(1: COMPOSE_FILE is your own line, never rewritten): says where the server's image comes
+# from and makes the COMPOSE_FILE line of .env fit it. do_install has refused an own line that does not
+# fit (compose_file_precheck) before any write.
+do_source() {
+	local cf
+	say "Image"
+	if [[ $SOURCE == build ]]; then
+		info "Built from this checkout (COMPOSE_FILE adds $(build_file_for "$HISTORY")). The published image: SETUP_SOURCE=image scripts/setup.sh"
+	else
+		info "The image this release published, by its exact version (compose.yaml). To build from this checkout: SETUP_SOURCE=build scripts/setup.sh"
+		image_overrides "$HISTORY" info
+	fi
+	[[ $1 == 1 ]] && return 0
+	cf="$(compose_file_for "$HTTPS" "$HISTORY")"
+	if [[ -n $cf ]]; then
+		env_ensure .env COMPOSE_FILE "$cf"
+	elif env_has .env COMPOSE_FILE; then
+		env_unset .env COMPOSE_FILE
+	fi
+}
+
 # check_history_services: after a start, the database, the worker and the scheduler (problems, never fatal).
 check_history_services() {
 	local s name
@@ -1184,6 +1328,39 @@ install_rest() {
 }
 
 # --- check --------------------------------------------------------------------
+# check_source: --check's look at where the image comes from (SOURCE and HISTORY are set).
+check_source() {
+	local cf name img want other order
+	cf="$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
+	order="$(compose_file_order "$cf")"
+	[[ -z $order ]] || problem "COMPOSE_FILE has $order: a build file must come after the file it overrides, or the build is tagged with the published image's name." "Move the build file to the end of the COMPOSE_FILE line in .env; then docker compose up -d --build."
+	if [[ $SOURCE == build ]]; then
+		want="$(build_file_for "$HISTORY" build)"
+		if [[ $want == "$BUILD_FILE" ]]; then other=$HISTORY_BUILD_FILE; else other=$BUILD_FILE; fi
+		if [[ :$cf: == *:"$want":* && :$cf: != *:"$other":* ]]; then
+			info "Image: built from this checkout (COMPOSE_FILE adds $want)"
+		elif [[ $HISTORY == yes ]]; then
+			problem "COMPOSE_FILE builds with $BUILD_FILE, but history search needs $HISTORY_BUILD_FILE instead (it builds the app with the history packages)." "SETUP_SOURCE=build scripts/setup.sh, or change the line in .env; then docker compose up -d --build."
+		else
+			problem "COMPOSE_FILE builds with $HISTORY_BUILD_FILE, which is for history search; without it the build file is $BUILD_FILE." "SETUP_SOURCE=build scripts/setup.sh, or change the line in .env; then docker compose up -d --build."
+		fi
+		return 0
+	fi
+	info "Image: the one this release published, by its exact version (compose.yaml)"
+	# Only the setting in effect is judged: COACH_HISTORY_IMAGE with history search, else COACH_IMAGE.
+	name="$(image_var "$HISTORY")"
+	image_overrides "$HISTORY" :
+	img=$IMAGE_OVERRIDE
+	[[ -n $img ]] || return 0
+	if [[ $img == *@sha256:* ]]; then
+		info "$name: set in .env, pinned by digest; an upgrade does not change it"
+	elif [[ $img =~ :[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		info "$name: set in .env ($img); an upgrade does not change it"
+	else
+		warn "$name in .env ($img) names no exact version: the server can change without an upgrade. Use X.Y.Z, or remove the line."
+	fi
+}
+
 # check_history_settings AUTH: --check's look at the history lines of .env, by name only; sets HISTORY.
 check_history_settings() {
 	local auth=$1 cf v
@@ -1299,7 +1476,9 @@ do_check() {
 		url="$(trim "$(env_get .env PUBLIC_URL || true)")"
 		if [[ $url == https://* ]] && parse_host "$url"; then host=$PARSED_HOST; info "PUBLIC_URL: set"; else host=""; problem "PUBLIC_URL: missing or not https:// plus a host name." "Set PUBLIC_URL=https://<the server's host name> in .env."; fi
 		HTTPS="$(env_mode .env)"
+		SOURCE="$(env_source .env)"
 		check_history_settings "$auth"
+		check_source
 	fi
 	if [[ $HTTPS == domain ]]; then
 		info "HTTPS: a domain pointed at this server (COMPOSE_FILE adds compose.caddy.yaml)"
@@ -1579,6 +1758,9 @@ do_upgrade() {
 	in_git || die "This folder is not a git clone; --upgrade needs one."
 	[[ -z $(local_changes) ]] || die "This checkout has local changes (git status); --upgrade does not overwrite them. Commit, stash or undo them first."
 	check_docker
+	local order
+	order="$(compose_file_order "$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")")"
+	[[ -z $order ]] || die "COMPOSE_FILE in .env has $order: the build file must come after the file it overrides, or the build is tagged with the published image's name. Move the build file to the end of the line in .env and run this again. Nothing was changed."
 	prev="$(current_tag)"
 	prev_ref="${prev:-$(git rev-parse --short HEAD)}"
 	do_backup backups
@@ -1587,8 +1769,31 @@ do_upgrade() {
 	git rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || die "There is no tag $tag. Nothing was changed but the backup."
 	say "Check out $tag (from $prev_ref)"
 	git -c advice.detachedHead=false checkout --quiet "refs/tags/$tag" || die "git checkout $tag failed."
-	say "Build and start"
-	local ok=1
+	# The mode is the one in .env: the new tag's compose.yaml names the new image, a build file rebuilds.
+	local ok=1 f name img history=no stale="" files=()
+	SOURCE="$(env_source .env)"
+	history_on && history=yes
+	IFS=: read -ra files <<<"$(trim "$(env_get .env COMPOSE_FILE 2>/dev/null || true)")"
+	for f in ${files[@]+"${files[@]}"}; do
+		[[ -z $f || -f $f ]] || warn "COMPOSE_FILE in .env names $f, which $tag does not have. Remove it from that line (a release before 1.2.2 always builds from the checkout), then: docker compose up -d --build"
+	done
+	if [[ $SOURCE == build ]]; then
+		say "Build and start"
+	elif [[ -z $(default_image "$history") ]]; then
+		# A release before 1.2.2: its compose files build the image; no published one exists.
+		say "Build $tag from this checkout and start (it has no published image)"
+	else
+		say "Pull the image of $tag and start"
+		# The setting in effect names the image in place of the one $tag's compose file names: unless it is
+		# that same image (with or without a digest), this upgrade does not change what runs.
+		name="$(image_var "$history")"
+		image_overrides "$history" :
+		img="$(default_image "$history")"
+		if [[ -n $IMAGE_OVERRIDE && $IMAGE_OVERRIDE != "$img" && $IMAGE_OVERRIDE != "$img"@sha256:* ]]; then
+			stale="$name in .env still names $IMAGE_OVERRIDE, not the image of $tag ($img). Change the $name line in .env to that image (with its digest, if you pin one), or remove the line; then: docker compose up -d"
+			warn "$name in .env names the image ($IMAGE_OVERRIDE), so this upgrade does not change it."
+		fi
+	fi
 	docker compose up -d --build || ok=0
 	if ((ok)) && wait_healthy; then info "app: healthy"; else ok=0; warn "app is not healthy: docker compose logs app."; fi
 	say "Roll back, if you need to"
@@ -1611,6 +1816,11 @@ do_upgrade() {
 		info "tables when it starts; going back to an older release, restore it: scripts/setup.sh --restore $(db_file_for "$LAST_BACKUP")"
 	fi
 	((ok)) || return 1
+	if [[ -n $stale ]]; then
+		say "Not upgraded: the checkout is at $tag, but the server still runs the old image."
+		warn "$stale"
+		return 1
+	fi
 	info "If the CHANGELOG says tools were added or changed, choose Refresh tools list on the connector in claude.ai."
 	say "Done: now at $tag."
 }

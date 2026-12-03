@@ -14,6 +14,7 @@ import dataclasses
 import datetime as dt
 import json
 import os
+import sys
 import unittest
 
 import plan_bike as pb
@@ -68,12 +69,55 @@ def _write_golden():
             fh.write("\n")
 
 
-if os.environ.get("PLAN_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step
-    _write_golden()
+def setUpModule():  # noqa: N802 - unittest's name
+    """PLAN_GOLDEN_WRITE=1 rewrites this module's own goldens before its tests run. unittest calls this only
+    when this module's tests run: a module that only imports this one (for GOLDEN or a helper) writes nothing
+    here. Until 1.2.1 the goldens were written at import, so any test run that imported this module rewrote
+    them too."""
+    if os.environ.get("PLAN_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step
+        _write_golden()
 
 
 def rides(plan):
     return [s for w in plan["weeks"] for s in w["sessions"]]
+
+
+class GoldenWriting(unittest.TestCase):
+    def test_the_goldens_are_written_by_this_modules_test_run_only(self):
+        """PLAN_GOLDEN_WRITE=1 writes this module's goldens (the same bytes as the stored files) from
+        setUpModule, never at import. The five golden modules share the pattern (review R13; the fitness
+        plans' module, 1.2.2, on its own variable PLAN_FITNESS_GOLDEN_WRITE)."""
+        import ast
+        import tempfile
+        from unittest import mock
+
+        here = os.path.dirname(os.path.abspath(__file__))
+        for name in ("test_plan_engine", "test_plan_bike", "test_plan_multi", "test_plan_swim", "test_plan_fitness"):
+            with open(os.path.join(here, name + ".py"), encoding="utf-8") as fh:
+                tree = ast.parse(fh.read())
+            callers = [node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                       for sub in ast.walk(node)
+                       if isinstance(sub, ast.Call) and getattr(sub.func, "id", None) == "_write_golden"]
+            top = [node for node in tree.body if not isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                   for sub in ast.walk(node)
+                   if isinstance(sub, ast.Call) and getattr(sub.func, "id", None) == "_write_golden"]
+            self.assertEqual((name, callers, top), (name, ["setUpModule"], []))
+        with tempfile.TemporaryDirectory() as tmp:
+            module = sys.modules[__name__]
+            stored_dir = GOLDEN_DIR
+            with mock.patch.object(module, "GOLDEN_DIR", os.path.join(tmp, "plan")), \
+                    mock.patch.dict(os.environ, {"PLAN_GOLDEN_WRITE": "1"}):
+                setUpModule()
+                written = sorted(os.listdir(os.path.join(tmp, "plan")))
+                self.assertEqual(written, sorted(f"{name.lower()}.json" for name in GOLDEN))
+                for file_name in written:
+                    with open(os.path.join(tmp, "plan", file_name), "rb") as new, \
+                            open(os.path.join(stored_dir, file_name), "rb") as stored:
+                        self.assertEqual(new.read(), stored.read(), file_name)
+            with mock.patch.object(module, "GOLDEN_DIR", os.path.join(tmp, "off")), \
+                    mock.patch.dict(os.environ, {"PLAN_GOLDEN_WRITE": ""}):
+                setUpModule()
+            self.assertFalse(os.path.exists(os.path.join(tmp, "off")))
 
 
 class GoldenBikePlans(unittest.TestCase):
@@ -96,9 +140,9 @@ class GoldenBikePlans(unittest.TestCase):
                              "one_session_per_sport_per_day", "slot_matches_sport"):
                     self.assertIn(rule, ids)
 
-    def test_rules_version_stays_4(self):
-        self.assertEqual(pe.RULES_VERSION, 4)
-        self.assertEqual(build("G9")["rules_version"], 4)
+    def test_rules_version_is_the_engines(self):
+        self.assertEqual(pe.RULES_VERSION, 5)
+        self.assertEqual(build("G9")["rules_version"], 5)
 
     def test_every_session_is_a_timed_ride(self):
         for name in GOLDEN:
@@ -545,7 +589,9 @@ class BikeWhatIf(unittest.TestCase):
         # app test 6.5: a gran fondo answered bike_quality_1 with every delta 0 and no session changed. With one
         # ride day a week there is no quality ride to drop: that variant is the base plan again and is left out;
         # G9's bike_quality_1 (a quality ride fewer, the same volume) stays
-        one_day = dataclasses.replace(GOLDEN["G9"]["inputs"], bike_days=(5,), rest_days=(0, 1, 2, 3, 4, 6))
+        # (bike_quality 2 is given here: since rules v5 one ride day's default is 1, test_plan_engine_122)
+        one_day = dataclasses.replace(GOLDEN["G9"]["inputs"], bike_days=(5,), rest_days=(0, 1, 2, 3, 4, 6),
+                                      bike_quality=2)
         snap = GOLDEN["G9"]["snapshot"]
         base = pe.build_plan(one_day, snap)
         self.assertEqual(base["what_if"], [])

@@ -8,12 +8,32 @@
 # mutable defaults or unused loop variables) and ASYNC (blocking calls in async
 # code). B905 (zip() without strict=) is left out: most zips here pair lists
 # of one length by construction. Formatting is not enforced yet.
+#
+# Size limits (C901: branches in one function, mccabe; PLR0915: statements in
+# one function) are a ratchet, not a style target: 25 and 80 are what every
+# file but the ones listed below already keeps, so a new or growing function
+# over them fails. The listed files hold the functions that were larger when
+# the limits came in (1.2.2). Two checks keep those from growing:
+# ruff-ceiling.toml caps every function at the largest value in the
+# repository, and `scripts/ci-checks.py complexity` holds each listed file to
+# its own largest values, recorded in ruff-ratchet.json (the numbers of
+# record: the comments below only say which rule a file is over). To change a
+# listed function, split it. When one shrank, or a merge changed a listed
+# file, run `python -B scripts/ci-checks.py complexity --update` and commit
+# the table: a number goes down, never up. When a file fits the limits, take
+# it off the list and update the table.
 target-version = "py310"
 line-length = 120
 
 [lint]
-select = ["E4", "E7", "E9", "F", "W", "PLE", "PGH", "YTT", "EXE", "BLE", "B", "ASYNC"]
+select = ["E4", "E7", "E9", "F", "W", "PLE", "PGH", "YTT", "EXE", "BLE", "B", "ASYNC", "C901", "PLR0915"]
 ignore = ["B905"]
+
+[lint.mccabe]
+max-complexity = 25
+
+[lint.pylint]
+max-statements = 80
 
 [lint.per-file-ignores]
 # The tests put their folder on sys.path before they import the modules under
@@ -25,3 +45,26 @@ ignore = ["B905"]
 "evals/tests/*.py" = ["B023", "ASYNC"]
 # The lab notebooks import in later cells, after a cell set sys.path or installed the packages.
 "lab/cloud/*.ipynb" = ["E402"]
+# Over the size limits when they came in, measured 1 Dec 2026 with ruff 0.17.4
+# (the file's largest C901 / PLR0915 then; ruff-ratchet.json has today's).
+# Only the rule a file is over is lifted; ruff-ceiling.toml still caps it at
+# the repository's largest, and the ratchet at the file's own.
+"ext/plan_multi.py" = ["C901", "PLR0915"]            # 70 / 227 (build_combined; 73 / 233 on 1 Dec)
+"ext/plan_engine.py" = ["C901", "PLR0915"]           # 67 / 193
+"ext/plan_swim.py" = ["C901", "PLR0915"]             # 55 / 189
+"ext/weekly_status.py" = ["C901", "PLR0915"]         # 41 / 147
+"ext/feature_config.py" = ["C901", "PLR0915"]        # 34 / 94
+"ext/plan_sport_overrides.py" = ["C901"]             # 43
+"ext/telemetry.py" = ["C901"]                        # 36
+"ext/plan_tri.py" = ["C901"]                         # 33
+"ext/launch.py" = ["C901"]                           # 30
+"ext/plan_review.py" = ["PLR0915"]                   # 85
+"ext/daily_status.py" = ["PLR0915"]                  # 82
+"ext/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "C901", "PLR0915"]  # 81 / 178 (check_plan)
+"scripts/release-check.py" = ["C901", "PLR0915"]     # 63 / 224
+"scripts/live-check.py" = ["C901", "PLR0915"]        # 54 / 189
+"scripts/ci-checks.py" = ["C901"]                    # 28
+"scripts/ci-smoke-probe.py" = ["PLR0915"]            # 87
+"evals/cases.py" = ["C901", "PLR0915"]               # 34 / 88
+"evals/grading/numbers.py" = ["C901"]                # 32
+"lab/testsets/check_testset.py" = ["C901"]           # 30

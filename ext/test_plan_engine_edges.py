@@ -164,10 +164,9 @@ class BlockedDateEvenSplitRounding(unittest.TestCase):
 
 
 class BlockedDateRelayout(unittest.TestCase):
-    """5 (known): a blocked date drops its day's share and moves the long run to no day the week without it
-    leaves free."""
+    """5 (fixed in rules v5): a blocked date drops its day's share and moves the long run to no day the week without
+    it leaves free."""
 
-    @unittest.expectedFailure
     def test_blocking_the_quality_day_keeps_the_layout(self):
         inputs = pe.PlanInputs(race_date=D(2026, 12, 7), run_days=(0, 1, 2), rest_days=(3, 4, 5, 6),
                                long_run_day=1, quality_per_week=1, max_long_km=24.0, long_share=0.5)

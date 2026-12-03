@@ -35,7 +35,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "993be36f0aed3eb04515df997d482add35b9e69ab91c6b2b1f68bebfc65bc20f",
+  "content_hash": "a1e2f79dce5080e187290c1ecab8c02d0908b8f477f754484e4a7a2d6144d27e",
   "feasibility": {
    "checks": [
     {
@@ -141,7 +141,7 @@
    "goal_time": null,
    "marathon_pace": "5:55"
   },
-  "rules_version": 4,
+  "rules_version": 5,
   "start": {
    "km0": 15.5,
    "longest_run_8w_km": 7.0,
@@ -164,7 +164,7 @@
     "dates": [
      "2028-02-28"
     ],
-    "detail": "easy runs stop at the easy cap, so the week ends below its target",
+    "detail": "easy runs stop at the easy cap (10.2 km), so the week ends below its target",
     "id": "volume_capped"
    },
    {

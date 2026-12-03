@@ -177,6 +177,55 @@ class TestPins(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("cov==1.1 is installed but not pinned by constraints.txt", out)
 
+    def pip_check(self, lines):
+        """cmd_verify_env on a fitting freeze and these `pip check` lines, with the real EXPECTED_CONFLICTS."""
+        test = self.write("test.txt", f"cov==1.0 {HASH}\n")
+        ref = "r" * 40
+        freeze = [f"garmin-mcp @ {self.cc.UPSTREAM_URL.format(ref=ref)}", "alpha==1.0"]
+        out = io.StringIO()
+        with mock.patch.object(self.cc, "TEST_REQUIREMENTS", test), \
+                mock.patch.object(self.cc, "constraints", lambda: {"alpha": "1.0"}), \
+                mock.patch.object(self.cc, "read", lambda path, real=self.cc.read: real(path) if path == test else ""), \
+                mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
+                mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else lines), \
+                redirect_stdout(out):
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check=None))
+        return code, out.getvalue()
+
+    MCP_CONFLICT = "garmin-mcp 0.1.0 has requirement mcp<2,>=1.28.1, but you have mcp 2.3.0."
+    GARMINCONNECT_CONFLICT = "garmin-mcp 0.1.0 has requirement garminconnect==0.3.2, but you have garminconnect {}."
+
+    def test_the_two_deliberate_conflicts_pass(self):
+        """Upstream caps mcp<2 and requires garminconnect==0.3.2; the image runs mcp 2.x and a later
+        garminconnect on purpose (constraints.txt says why)."""
+        for version in ("0.3.21", "0.3.5", "0.3.9", "0.3.10", "0.3.100"):
+            with self.subTest(version=version):
+                code, out = self.pip_check([self.MCP_CONFLICT, self.GARMINCONNECT_CONFLICT.format(version)])
+                self.assertEqual(code, 0, out)
+                self.assertIn("2 pip check lines", out)
+                self.assertNotIn("NOTE", out)
+
+    def test_any_other_conflict_fails(self):
+        cases = (
+            self.GARMINCONNECT_CONFLICT.format("0.3.4"),     # still open to PYSEC-2026-3467 (fixed in 0.3.5)
+            self.GARMINCONNECT_CONFLICT.format("0.4.0"),     # a new minor line is a decision of its own
+            self.GARMINCONNECT_CONFLICT.format("0.3.21") + " extra",
+            "garmin-mcp 0.1.0 has requirement garminconnect==0.3.3, but you have garminconnect 0.3.21.",
+            "other 1.0 has requirement garminconnect==0.3.2, but you have garminconnect 0.3.21.",
+            "garmin-mcp 0.1.0 has requirement requests==2.33.0, but you have requests 2.34.0.",
+        )
+        for line in cases:
+            with self.subTest(line=line):
+                code, out = self.pip_check([self.MCP_CONFLICT, line])
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"pip check: unexpected: {line}", out)
+
+    def test_a_conflict_that_is_gone_is_a_note(self):
+        code, out = self.pip_check([self.MCP_CONFLICT])    # upstream moved to a newer garminconnect
+        self.assertEqual(code, 0, out)
+        self.assertIn("NOTE: the deliberate conflict", out)
+        self.assertIn("garminconnect", out)
+
 
 class Licenses(unittest.TestCase):
     def setUp(self):
@@ -253,6 +302,39 @@ class Audit(unittest.TestCase):
         self.assertEqual([[os.path.relpath(f, ROOT) for f in run] for run in files],
                          [["constraints.txt"], ["config/requirements-telemetry.txt"],
                           ["config/requirements-history.txt"], ["config/requirements-test.txt"]])
+
+    def test_no_advisory_is_skipped(self):
+        """PYSEC-2026-3467 (garminconnect 0.3.4 and older) was skipped until 1.2.1; the pin of 1.2.2 closes it,
+        so the audit has no exception left and that advisory would fail it like any other."""
+        cc = load()
+        self.assertEqual(tuple(cc.AUDIT_IGNORES), ())
+        vuln = {"id": "PYSEC-2026-3467", "aliases": ["CVE-2026-54447", "GHSA-wjhr-76vg-2hvc"], "fix_versions": ["0.3.5"]}
+        out = io.StringIO()
+        with mock.patch.object(cc.subprocess, "run", self.stub([], codes={0: 1}, vulns={0: [vuln]})), \
+                redirect_stdout(out):
+            code = cc.cmd_audit(None)
+        self.assertEqual(code, 1)
+        self.assertIn("known vulnerability: x0 1: PYSEC-2026-3467", out.getvalue())
+
+    def test_a_reviewed_exception_is_used_dated_and_removed_when_stale(self):
+        cc = load()
+        vuln = {"id": "PYSEC-0000-1", "aliases": ["CVE-0000-1"], "fix_versions": []}
+
+        def audit(ignores, vulns):
+            out = io.StringIO()
+            with mock.patch.object(cc.subprocess, "run", self.stub([], vulns=vulns)), \
+                    mock.patch.object(cc, "AUDIT_IGNORES", ignores), redirect_stdout(out):
+                return cc.cmd_audit(None), out.getvalue()
+
+        code, out = audit((("CVE-0000-1", "2999-01-01", "reviewed"),), {0: [vuln]})
+        self.assertEqual(code, 0, out)
+        self.assertIn("reviewed exception CVE-0000-1", out)
+        code, out = audit((("CVE-0000-1", "2000-01-01", "reviewed"),), {0: [vuln]})
+        self.assertEqual(code, 1, out)
+        self.assertIn("passed its review date 2000-01-01", out)
+        code, out = audit((("CVE-0000-1", "2999-01-01", "reviewed"),), {})
+        self.assertEqual(code, 1, out)
+        self.assertIn("matches no finding any more: remove it from AUDIT_IGNORES", out)
 
     def test_any_failed_run_or_finding_fails_the_step(self):
         cc = load()
@@ -707,10 +789,7 @@ class HistoryComposeRules(unittest.TestCase):
         config["services"]["scheduler"]["networks"] = {"default": None, "history": None}
         self.one(config, "tunnel", "scheduler: on default, which is not internal")
 
-    def test_build_roles_and_the_database_url(self):
-        config = resolved_history("tunnel")
-        config["services"]["worker"]["build"]["args"] = {}
-        self.one(config, "tunnel", "worker: not built with the build argument HISTORY=1")
+    def test_roles_and_the_database_url(self):
         config = resolved_history("tunnel")
         config["services"]["scheduler"]["environment"]["ROLE"] = "worker"
         self.one(config, "tunnel", "scheduler: ROLE is 'worker'")
@@ -742,6 +821,299 @@ class HistoryComposeRules(unittest.TestCase):
     def test_the_repository_pins_are_equal(self):
         self.assertEqual(self.cc.pgvector_pin_problems(self.cc.read(self.cc.COMPOSE_HISTORY),
                                                        self.cc.read(self.cc.WORKFLOW), self.cc.read(self.cc.CI_SMOKE)), [])
+
+
+IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
+
+
+class SourceRules(unittest.TestCase):
+    """source_problems: the published image at one exact version by default; a build only with a build file."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def image_mode(self, history):
+        services = resolved_history("tunnel")["services"] if history else resolved_services("tunnel")
+        for name in ("app", "worker", "scheduler") if history else ("app",):
+            services[name].pop("build", None)
+            services[name]["image"] = IMAGE + ("-history" if history else "") + ":1.2.2"
+        return services
+
+    def build_mode(self, history):
+        services = resolved_history("tunnel")["services"] if history else resolved_services("tunnel")
+        if not history:
+            services["app"]["build"] = {"context": "/x", "dockerfile": "Dockerfile"}
+        return services
+
+    def one(self, services, source, history, want):
+        problems = self.cc.source_problems(services, "tunnel mode", source, history)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(want, problems[0])
+
+    def test_the_good_shapes_pass(self):
+        for history in (False, True):
+            with self.subTest(history=history):
+                self.assertEqual(self.cc.source_problems(self.image_mode(history), "t", "image", history), [])
+                self.assertEqual(self.cc.source_problems(self.build_mode(history), "t", "build", history), [])
+
+    def test_the_image_is_the_published_one_at_an_exact_version(self):
+        for bad in (IMAGE + ":latest", IMAGE, IMAGE + ":1.2", IMAGE + ":1", "ghcr.io/someone/else:1.2.2",
+                    IMAGE + "-history:1.2.2", IMAGE + ":1.2.2-rc.1", "coach-mcp-for-garmin:1.2.2", None):
+            with self.subTest(image=bad):
+                services = self.image_mode(False)
+                services["app"]["image"] = bad
+                self.one(services, "image", False, "app: image " + repr(bad) + " is not " + IMAGE + ":X.Y.Z")
+        services = self.image_mode(True)
+        services["worker"]["image"] = IMAGE + ":1.2.2"  # the server image has no history packages
+        self.one(services, "image", True, "worker: image")
+
+    def test_image_mode_never_builds(self):
+        services = self.image_mode(False)
+        services["app"]["build"] = {"context": "/x"}
+        self.one(services, "image", False, "app: has a build; a failed pull would quietly build instead")
+
+    def test_build_mode_builds_and_names_no_image(self):
+        services = self.build_mode(False)
+        services["app"]["image"] = IMAGE + ":1.2.2"
+        self.one(services, "build", False, "app: still names the image")
+        services = self.build_mode(False)
+        del services["app"]["build"]
+        self.one(services, "build", False, "app: not built from the checkout")
+        services = self.build_mode(True)
+        services["scheduler"]["build"]["args"] = {}
+        self.one(services, "build", True, "scheduler: not built with the build argument HISTORY=1")
+        services = self.build_mode(False)
+        services["app"]["build"]["args"] = {"HISTORY": "1"}
+        self.one(services, "build", False, "app: built with HISTORY, without compose.history.yaml")
+
+    def test_the_compose_file_lines_are_setup_shs(self):
+        line = self.cc.compose_file_line
+        self.assertEqual(line("tunnel", False, "image"), "")
+        self.assertEqual(line("domain", True, "image"), "compose.yaml:compose.caddy.yaml:compose.history.yaml")
+        self.assertEqual(line("tunnel", False, "build"), "compose.yaml:compose.build.yaml")
+        self.assertEqual(line("domain", True, "build"),
+                         "compose.yaml:compose.caddy.yaml:compose.history.yaml:compose.history-build.yaml")
+        # scripts/setup.sh writes the same lines (compose_file_for), in the same order.
+        setup = self.cc.read(os.path.join(ROOT, "scripts", "setup.sh"))
+        for name in ('BUILD_FILE="compose.build.yaml"', 'HISTORY_BUILD_FILE="compose.history-build.yaml"'):
+            self.assertIn(name, setup)
+
+
+class ImagePins(unittest.TestCase):
+    """compose_image_pins: both compose files name the published images once, at one exact version."""
+
+    def setUp(self):
+        self.cc = load()
+        self.compose = "services:\n  app:\n    image: ${COACH_IMAGE:-" + IMAGE + ":1.2.2}\n"
+        self.history = "x-history-image: &history-image ${COACH_HISTORY_IMAGE:-" + IMAGE + "-history:1.2.2}\n"
+
+    def test_the_repository_files_pass(self):
+        version, problems = self.cc.repo_image_pins()
+        self.assertEqual(problems, [])
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+
+    def test_one_exact_version_in_both(self):
+        self.assertEqual(self.cc.compose_image_pins(self.compose, self.history), ("1.2.2", []))
+        version, problems = self.cc.compose_image_pins(self.compose, self.history.replace("1.2.2", "1.2.3"))
+        self.assertEqual(version, "")
+        self.assertIn("compose.yaml pins the image at 1.2.2 but compose.history.yaml at 1.2.3", problems[0])
+
+    def test_latest_a_floating_tag_a_bare_name_or_no_variable_fail(self):
+        for bad in (":latest}", ":1.2}", "}", ":1.2.2-rc.1}", ":1.2.2@sha256:" + "a" * 64 + "}"):
+            with self.subTest(tag=bad):
+                version, problems = self.cc.compose_image_pins(self.compose.replace(":1.2.2}", bad), self.history)
+                self.assertEqual(version, "")
+                self.assertIn("compose.yaml must name the published image once", problems[0])
+        fixed = "services:\n  app:\n    image: " + IMAGE + ":1.2.2\n"  # COACH_IMAGE could not pin a digest
+        self.assertTrue(self.cc.compose_image_pins(fixed, self.history)[1])
+        twice = self.compose + "  other:\n    image: ghcr.io/someone/else:1\n"
+        self.assertTrue(self.cc.compose_image_pins(twice, self.history)[1])
+        # A comment may name the registry; only the file's own lines count.
+        self.assertEqual(self.cc.compose_image_pins("# ghcr.io/x/y:latest\n" + self.compose, self.history),
+                         ("1.2.2", []))
+
+
+class Complexity(unittest.TestCase):
+    """The size ratchet: every file ruff.toml lets over its size limits is held to its own recorded values."""
+
+    def setUp(self):
+        self.cc = load()
+        self.exempt = {"ext/a.py": ["C901", "PLR0915"], "ext/b.py": ["C901"]}
+        self.recorded = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
+        self.limits = {"C901": 25, "PLR0915": 80}
+
+    def problems(self, measured, exempt=None, recorded=None):
+        return self.cc.ratchet_problems(exempt or self.exempt, self.recorded if recorded is None else recorded,
+                                        measured, self.limits)
+
+    def test_a_file_at_its_recorded_values_passes(self):
+        self.assertEqual(self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30, "PLR0915": 9}}),
+                         ([], []))
+
+    def test_a_listed_file_that_grew_fails_though_it_is_under_the_global_ceiling(self):
+        # ruff-ceiling.toml (the repository's largest, far above) would pass this: 31 against a recorded 30.
+        problems, notes = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 121}, "ext/b.py": {"C901": 31}})
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("ext/a.py: PLR0915 121, recorded 120: its largest function grew", problems[0])
+        self.assertIn("ext/b.py: C901 31, recorded 30", problems[1])
+        self.assertEqual(notes, [])
+
+    def test_a_file_that_shrank_is_a_note_to_lower_the_record_or_leave_the_list(self):
+        problems, notes = self.problems({"ext/a.py": {"C901": 39, "PLR0915": 80}, "ext/b.py": {"C901": 30}})
+        self.assertEqual(problems, [])
+        self.assertEqual(len(notes), 2, notes)
+        self.assertIn("ext/a.py: C901 39, recorded 40: lower the record", notes[0])
+        self.assertIn("ext/a.py: PLR0915 80 fits ruff.toml's limit (80): take the rule off", notes[1])
+
+    def test_the_table_and_ruff_tomls_list_must_agree(self):
+        measured = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}, "ext/c.py": {"C901": 50}}
+        for exempt, recorded, want in (
+                (dict(self.exempt, **{"ext/c.py": ["C901"]}), self.recorded, "ext/c.py: ruff.toml lifts C901 for it, "
+                 "but ruff-ratchet.json records nothing"),
+                (self.exempt, dict(self.recorded, **{"ext/c.py": {"C901": 50}}), "ext/c.py: ruff.toml lifts no size rule "
+                 "for it, but ruff-ratchet.json records C901"),
+                (self.exempt, dict(self.recorded, **{"ext/b.py": {"C901": 30, "PLR0915": 99}}), "ext/b.py: ruff.toml "
+                 "lifts C901 for it, but ruff-ratchet.json records C901, PLR0915"),
+                (self.exempt, dict(self.recorded, **{"ext/b.py": 30}), "ext/b.py:")):
+            with self.subTest(want=want):
+                (problem,) = self.problems(measured, exempt, recorded)[0]
+                self.assertIn(want, problem)
+
+    def test_a_listed_file_ruff_did_not_measure_and_a_record_that_is_no_number_fail(self):
+        (problem,) = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}})[0]
+        self.assertIn("ext/b.py: ruff measured no C901 value", problem)
+        for bad in ("30", None, True, 30.5):
+            with self.subTest(bad=bad):
+                (problem,) = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}},
+                                           recorded=dict(self.recorded, **{"ext/b.py": {"C901": bad}}))[0]
+                self.assertIn("ext/b.py: C901 30, recorded", problem)
+
+    def test_reading_ruff_toml_and_ruffs_output(self):
+        toml = ('[lint.mccabe]\nmax-complexity = 25\n\n[lint.pylint]\nmax-statements = 80\n\n[lint.per-file-ignores]\n'
+                '"ext/test_*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
+                '"ext/t.py" = ["E402", "E741", "PLR0915"]\n"lab/x.ipynb" = ["E402"]\n# "ext/no.py" = ["C901"]\n'
+                '\n[other]\n"ext/after.py" = ["C901"]\n')
+        self.assertEqual(self.cc.size_exempt(toml), {"ext/a.py": ["C901", "PLR0915"], "ext/t.py": ["PLR0915"]})
+        self.assertEqual(self.cc.size_limits(toml), {"C901": 25, "PLR0915": 80})
+        out = json.dumps([
+            {"code": "C901", "message": "`f` is too complex (6 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
+            {"code": "C901", "message": "`g` is too complex (41 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
+            {"code": "PLR0915", "message": "Too many statements (120 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
+            {"code": "PLR0915", "message": "Too many statements (7 > 0)", "filename": os.path.join(ROOT, "ext", "a.py")},
+            {"code": "E999", "message": "SyntaxError (9 > 0)", "filename": os.path.join(ROOT, "ext", "b.py")},
+            {"code": "C901", "message": "no number", "filename": os.path.join(ROOT, "ext", "b.py")}])
+        self.assertEqual(self.cc.size_measured(out, ROOT), {"ext/a.py": {"C901": 41, "PLR0915": 120}})
+
+    def test_the_checked_in_table_covers_exactly_the_files_ruff_toml_lists(self):
+        with open(os.path.join(ROOT, "ruff.toml"), encoding="utf-8") as f:
+            exempt = self.cc.size_exempt(f.read())
+        with open(os.path.join(ROOT, "ruff-ratchet.json"), encoding="utf-8") as f:
+            recorded = json.load(f)
+        self.assertGreater(len(exempt), 10)
+        self.assertEqual({rel: sorted(rules) for rel, rules in recorded.items()}, exempt)
+        with open(os.path.join(ROOT, "ruff-ceiling.toml"), encoding="utf-8") as f:
+            ceiling = self.cc.size_limits(f.read())
+        for rel, rules in recorded.items():
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)
+            for rule, value in rules.items():
+                with self.subTest(file=rel, rule=rule):
+                    self.assertIs(type(value), int)
+                    # Over ruff.toml's limit (or it would not be listed) and, but for the one test file
+                    # ruff-ceiling.toml leaves out, within the repository's ceiling.
+                    self.assertGreater(value, {"C901": 25, "PLR0915": 80}[rule])
+                    if (rel, rule) != ("ext/test_deep_engine_matrix.py", "C901"):
+                        self.assertLessEqual(value, ceiling[rule])
+
+    def test_ci_and_the_local_run_both_run_the_ratchet(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            self.assertIn("        run: python -B scripts/ci-checks.py complexity\n", f.read())
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            local = f.read()
+        self.assertEqual(local.count("-B scripts/ci-checks.py complexity"), 2)
+        self.assertIn('skip ruff-ratchet "no ruff (run --setup)"', local)
+
+    def test_without_ruff_the_command_fails_and_says_so(self):
+        r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
+                            "complexity", "--ruff", os.path.join(ROOT, "no-such-ruff")],
+                           capture_output=True, text=True, env=dict(os.environ, RUFF=""))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("complexity: FAIL", r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+
+
+class ImageTags(unittest.TestCase):
+    """image_tags and release_problems: what a release tag publishes, and when it must not."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_latest_only_for_the_newest_release(self):
+        tags = self.cc.image_tags
+        self.assertEqual(tags("1.2.2", []), ["1.2.2", "1.2", "latest"])
+        self.assertEqual(tags("1.2.2", ["v1.2.2", "v1.2.1", "v1.1.9", "v0.9.0"]), ["1.2.2", "1.2", "latest"])
+        # A patch for an older line: its X.Y moves, latest stays on the newer release.
+        self.assertEqual(tags("1.1.10", ["v1.1.9", "v1.2.2"]), ["1.1.10", "1.1"])
+        # An out-of-order patch below the line's newest: only its own tag.
+        self.assertEqual(tags("1.2.1", ["v1.2.2"]), ["1.2.1"])
+        # Numbers, not text: 1.10.0 is newer than 1.9.0.
+        self.assertEqual(tags("1.10.0", ["v1.9.0"]), ["1.10.0", "1.10", "latest"])
+        self.assertEqual(tags("1.9.1", ["v1.10.0"]), ["1.9.1", "1.9"])
+
+    def test_pre_release_and_foreign_tags_do_not_count(self):
+        self.assertEqual(self.cc.image_tags("1.2.2", ["v1.3.0-rc.1", "v2.0.0-beta", "release-9", "v9", "1.2.9"]),
+                         ["1.2.2", "1.2", "latest"])
+
+    def test_a_tag_with_a_leading_zero_is_no_release(self):
+        # v01.03.00 is not the release 1.3.0: it neither withholds latest nor may publish.
+        self.assertEqual(self.cc.image_tags("1.2.2", ["v01.03.00", "v1.02.9", "v1.2.09", "v2.00.0"]),
+                         ["1.2.2", "1.2", "latest"])
+        self.assertEqual(self.cc.image_tags("1.2.2", ["v1.2.10", "v0.0.0", "v10.0.0"]), ["1.2.2"])
+        for tag in ("v01.2.2", "v1.02.2", "v1.2.02", "v00.0.1"):
+            with self.subTest(tag=tag):
+                self.assertIn("is not vX.Y.Z", self.problems(tag, version=tag[1:], pinned=tag[1:])[0])
+        self.assertEqual(self.problems("v0.0.1", version="0.0.1", pinned="0.0.1",
+                                       changelog="## [0.0.1] - 2026-12-20\n"), [])
+
+    def problems(self, tag, version="1.2.2", pinned="1.2.2", pins=(), changelog="## [1.2.2] - 2026-12-20\n"):
+        return self.cc.release_problems(tag, version, pinned, list(pins), changelog)
+
+    def test_a_release_tag_that_fits_passes(self):
+        self.assertEqual(self.problems("v1.2.2"), [])
+
+    def test_only_a_plain_version_tag_publishes(self):
+        for tag in ("v1.2.2-rc.1", "v1.2", "1.2.2", "v1.2.2.1", "vlatest", "v1.2.2\n", ""):
+            with self.subTest(tag=tag):
+                problems = self.problems(tag)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("is not vX.Y.Z", problems[0])
+
+    def test_the_tag_must_be_the_version_everywhere(self):
+        self.assertIn("the tag v1.2.3 is not v1.2.2", self.problems("v1.2.3")[0])
+        self.assertIn("the compose files pin the images at 1.2.1, not 1.2.2", self.problems("v1.2.2", pinned="1.2.1")[0])
+        self.assertEqual(self.problems("v1.2.2", pinned="", pins=["compose.yaml must name ..."]),
+                         ["compose.yaml must name ..."])
+        for changelog in ("", "## [1.2.2] - Unreleased\n", "## [Unreleased]\n## [1.2.1] - 2026-12-01\n"):
+            with self.subTest(changelog=changelog):
+                self.assertIn('CHANGELOG.md has no heading "## [1.2.2] - YYYY-MM-DD"',
+                              self.problems("v1.2.2", changelog=changelog)[0])
+
+    def test_the_command_refuses_a_tag_that_is_not_this_version(self):
+        # The repository as it is: any tag but v<ext/version.py> fails before a single image tag is printed.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "output")
+            r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
+                                "image-tags", "--tag", "v0.0.1", "--output", out], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn("image-tags: FAIL", r.stdout)
+            self.assertFalse(os.path.exists(out))
+            # The dry run: the version only, no tag check, never "latest".
+            r = subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
+                                "image-tags", "--output", out], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            with open(out, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            self.assertRegex(lines[0], r"^version=\d+\.\d+\.\d+$")
+            self.assertEqual(lines[1], "tags=" + lines[0].split("=")[1])
 
 
 if __name__ == "__main__":

@@ -47,6 +47,10 @@ In scope, this repository's code and configuration:
 - The edge configuration (`Caddyfile`), the container image built from this repository
   (`Dockerfile`, `entrypoint.sh`), and the deploy files and scripts (`compose.yaml`,
   `compose.caddy.yaml` and its `config/edge.Caddyfile`, `scripts/deploy.sh`, `scripts/setup.sh`).
+- The published images (`ghcr.io/ivgenich/coach-mcp-for-garmin` and `-history`) and the workflow
+  that publishes them (`.github/workflows/release-image.yml`, `build-image.yml`): any way to publish
+  an image this repository's release did not build, to replace a published version, or to pass the
+  checks in [Verify the image](docs/deploy-docker.md#verify-the-image) with other bytes.
 - `key` mode: any way the Garmin Personal API key or its cached access token leaves the server,
   or reaches a host other than Garmin's.
 - The filter for text from Garmin, where it does less than
@@ -217,9 +221,7 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
 
 ## Known advisories
 
-- **PYSEC-2026-3467** (CVE-2026-54447): garminconnect 0.3.4 and older save the Garmin login
-  tokens in a file that other users of the same machine can read; 0.3.5 fixes it. This server
-  pins garminconnect 0.3.2, the exact version upstream garmin_mcp requires. Here the risk is
-  contained: the server runs alone in its container as its own user, `garmin-mcp-auth` makes
-  the token folder and its files owner-only after a login, and the server makes the folder
-  owner-only (0700) on every start. The pin is reviewed again by 15 February 2027, or sooner when upstream moves.
+None. The advisory listed here until 1.2.1 (garminconnect 0.3.4 and older save the Garmin login
+tokens in a file that other users of the same machine can read) is closed since 1.2.2, which
+pins garminconnect 0.3.21: the library writes the token file owner-only (0600) in an owner-only
+folder (0700) by itself, and CI's audit skips no advisory. The [changelog](CHANGELOG.md) names it.

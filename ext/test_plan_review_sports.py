@@ -309,6 +309,8 @@ def golden(name):
 
 
 GOLDENS = {"g9": "bike", "g10": "bike", "g11": "swim", "g12": "swim"}
+# The triathlon goldens: their weeks hold rides beside swims and runs, in the multisport entry shape.
+MULTI_GOLDENS = ("g13", "g14", "g15", "g16")
 
 
 def week_of(plan, start):
@@ -317,6 +319,11 @@ def week_of(plan, start):
 
 def total(week, sport):
     return sum(pr.amount_of(s, sport) for s in week["sessions"] if s.get("role") not in ("race", "b_race"))
+
+
+def bike_total(week):
+    return sum(pr.amount_of(s, "bike") for s in week["sessions"]
+               if s.get("role") not in ("race", "b_race") and pr.session_sport(s) == "bike")
 
 
 class SportAccept(unittest.TestCase):
@@ -365,6 +372,42 @@ class SportAccept(unittest.TestCase):
                 self.assertEqual(entry["planned_min" if sport == "bike" else "planned"], round(total(week, sport)))
                 self.assertNotEqual(new["content_hash"], plan["content_hash"])
                 self.assertEqual(new["review"]["applied"], applied)
+                self.assert_safe(plan, new, today)
+
+    def test_a_multisport_plans_ride_totals_keep_the_planners_keys(self):
+        """A triathlon or multisport plan stores a week's rides as {unit, target, planned, long} (a bike-only
+        plan as {target_min, planned_min, long_min}). An accepted ride change updates the keys the entry has
+        and adds none (1.2.0 left `planned` and `long` stale there and added `planned_min` and `long_min`)."""
+        for name in MULTI_GOLDENS:
+            plan = golden(name)
+            with self.subTest(plan=name):
+                normal = [w for w in plan["weeks"] if w["kind"] == "normal"][3:]
+                target = next(w for w in normal if any(
+                    s["role"] == "long" and pr.session_sport(s) == "bike" for s in w["sessions"]))
+                start = target["start"]
+                today = dt.date.fromisoformat(start) - dt.timedelta(days=1)
+                before = dict(target["sports"]["bike"])
+                self.assertEqual(sorted(before), ["long", "planned", "target", "unit"])
+                rides_before = bike_total(target)
+                long_ride = next(s for s in target["sessions"]
+                                 if s["role"] == "long" and pr.session_sport(s) == "bike")
+                new, accepted, refused, applied = self.apply(
+                    plan, today,
+                    {"op": "cap_week", "sport": "bike", "week_start": start, "amount": round(rides_before * 0.8)},
+                    {"op": "cap_long", "sport": "bike", "week_start": start,
+                     "amount": pr.amount_of(long_ride, "bike") - 15})
+                self.assertIn("c%016x" % 0, applied, refused)
+                week = week_of(new, start)
+                entry = week["sports"]["bike"]
+                self.assertEqual(sorted(entry), sorted(before))
+                self.assertLess(bike_total(week), rides_before)
+                self.assertEqual(entry["planned"], round(bike_total(week)))
+                longs = [pr.amount_of(s, "bike") for s in week["sessions"]
+                         if s["role"] == "long" and pr.session_sport(s) == "bike"]
+                self.assertEqual(entry["long"], round(max(longs)) if longs else None)
+                self.assertEqual((entry["unit"], entry["target"]), (before["unit"], before["target"]))
+                for sport in ("run", "swim"):   # the other sports' entries are not touched
+                    self.assertEqual(week["sports"].get(sport), target["sports"].get(sport))
                 self.assert_safe(plan, new, today)
 
     def test_cut_week_and_cap_long(self):

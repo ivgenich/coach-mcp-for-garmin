@@ -38,6 +38,7 @@ import daily_status as ds
 import plan_bike as pb
 import plan_dto
 import plan_engine as pe
+import plan_fitness
 import plan_sports as sp
 import plan_swim
 import plan_tri
@@ -67,6 +68,8 @@ TEXT_STARTING = "No data: the plan store is still starting (the database tables 
 TEXT_DB = ("No data: the plan database did not answer; try again in a few minutes. plan_assess and plan_preview "
            "still work without it.")
 TEXT_NO_PLAN = "No data: no plan is stored yet. Call plan_preview to build one."
+TEXT_GOAL_CHANGED = ("plan_id names a plan with another goal (a race plan or a fitness plan keeps its goal): leave "
+                     "plan_id out to start a new plan")
 TEXT_NOT_FOUND = "No data: there is no plan with this plan_id."
 # A draft is never tracked: log_feedback and plan_review_week refuse it with this fixed text (plan_get still shows it).
 TEXT_DRAFT = ("No data: this plan is a draft. Feedback, tracking, the status reports and the weekly review follow "
@@ -99,7 +102,9 @@ _INTAKE = (
     "sessions from their calendar), the days they can train, fixed rest days, the long-run, long-ride or long-swim "
     "day, and dates they "
     "cannot train. Never invent a value: leave an argument empty and the server uses its default or lists the "
-    "value as missing.")
+    "value as missing. With no race, when the athlete wants to get fitter or train more (goal fitness): ask "
+    "for the sports to plan (plan_sports), the hours a week they want to reach (target_hours, or their own split "
+    "as sport_hours) and the days they can train, and leave every race argument empty.")
 _CRITIC = (
     "Role: coach critic. After a preview, read the warnings, the feasibility and the invariants and say in plain "
     "words what is risky. You may propose edits only through the overrides argument: they can move a session "
@@ -118,7 +123,7 @@ _ARGS = (
     "(from 10; from 6 for a 5k, 8 for a 10k; the distance's own cap, 16/20/24/32 km, also holds). A bike race "
     "(sport bike): distance_km from 20 to 400 (or goal_time instead), plan_sports bike (the default), bike_days "
     "the ride days (empty: run_days), long_ride_day a weekday name (default sat), bike_quality 0, 1 or 2 quality "
-    "rides a week (default 2), max_long_ride_min 60 to 360 (empty: 4 h under 100 km, 5 h under 150 km, else 6 h); "
+    "rides a week (default 2; 1 on three ride days or fewer), max_long_ride_min 60 to 360 (empty: 4 h under 100 km, 5 h under 150 km, else 6 h); "
     "rides are timed, with % FTP targets (or the watch's cycling heart-rate zones without an FTP). A swim race "
     "(sport swim): distance_km from 0.4 to 10 (or in metres, 3800m); swim_days and long_swim_day weekday "
     "names; swim_quality 0, 1 or 2; max_long_swim_m 1500 to 4200; swim_threshold M:SS per 100 m (empty: estimated "
@@ -137,7 +142,18 @@ _ARGS = (
     "in a row hold a hard or long session of any sport. Workouts already on the Garmin calendar (not the plan's "
     "own) stay as they are and count: each toward its sport's weekly volume (calendar_volume), a long one as the "
     "week's long session (calendar_long), a hard one as a quality session (calendar_quality), and all of them in "
-    "the load cap, which never cuts them.")
+    "the load cap, which never cuts them. A fitness plan (goal fitness, no race): plan_sports any of run,bike,swim "
+    "(required); target_hours 1 to 14, the hours a week to reach over those sports (at least 1 for each), or "
+    "sport_hours 'run:2,bike:3' for the athlete's own split (run at most 8, bike 12, swim 6); weeks 4 to 24, the "
+    "block's length (default 12); the day, long-day and limit arguments of each sport apply, quality_per_week, "
+    "bike_quality and swim_quality are 0 or 1 (default 1), and race_date, race_distance, distance_km, goal_time, "
+    "b_races, course_id and the triathlon arguments are refused. Each sport grows from its recent weeks toward its "
+    "share of the hours under the same rules as a race plan (growth cap, deloads, long-session caps, hard-day "
+    "spacing, load cap) and then holds there; there is no taper, peak or race week. The answer has 'fitness' "
+    "(the target, end_date, planned_hours per week and per sport its target, start, block_peak and reached_week) "
+    "in place of 'race'. A block that ends short of the target says so (target_beyond_block): to go on, preview "
+    "again with the same plan_id; it keeps its weeks and plans the next block from the weeks done. It is "
+    "training only: it sets no body or diet target, and you add none.")
 
 ASSESS_DESCRIPTION = (
     "Assess a race goal before planning: the last 8 weeks of running (km and runs per week), the 4-week "
@@ -198,6 +214,12 @@ NOTE_PROPOSED = ("The plan is active and stays on version {current}: this previe
                  "{current} until the user agrees to the new one; then plan_activate(plan_id, version {version}, "
                  "action \"start\") makes it current (plan_commit with this preview's token, when in your tool list, "
                  "does too).")
+NOTE_CONTINUED = ("This fitness plan's block had ended, so the plan was finished: this preview continues it on "
+                  "the same week grid and is stored as version {version}; the plan is a draft again. "
+                  "plan_activate(plan_id, version {version}, action \"start\") starts the new block after the user "
+                  "agrees (plan_commit with this preview's token, when in your tool list, does too).")
+WHY_FITNESS_OVER = ("this fitness plan ended more than {days} days ago (on {end}): leave plan_id out to start a "
+                    "new plan")
 NOTE_CARRIED = ("It also holds the changes accepted earlier that the current version does not hold yet "
                 "(changes.carried: {ids}), so this latest proposal has every accepted change; the earlier "
                 "proposal is superseded.")
@@ -267,11 +289,22 @@ def _items(value: Any) -> List[str]:
     return [p.strip() for p in str(value or "").replace(";", ",").split(",") if p.strip()]
 
 
+# The weekday names taken: the three letters, the full English name, and the usual longer abbreviations. Any
+# case. Nothing else: until 1.2.1 only the first three letters were read, so "sunny" was Sunday.
+_WEEKDAY_NAMES: Dict[str, int] = {
+    name: day
+    for day, names in enumerate((("mon", "monday"), ("tue", "tues", "tuesday"), ("wed", "weds", "wednesday"),
+                                 ("thu", "thur", "thurs", "thursday"), ("fri", "friday"), ("sat", "saturday"),
+                                 ("sun", "sunday")))
+    for name in names
+}
+
+
 def parse_weekday(value: Any, name: str) -> int:
-    text = str(value or "").strip().lower()[:3]
-    if text not in pe.WEEKDAYS:
+    day = _WEEKDAY_NAMES.get(str(value or "").strip().lower())
+    if day is None:
         raise BadInput(f"{name} must be a weekday name: mon, tue, wed, thu, fri, sat or sun")
-    return pe.WEEKDAYS.index(text)
+    return day
 
 
 def parse_days(value: Any, name: str) -> Optional[Tuple[int, ...]]:
@@ -466,16 +499,33 @@ def _optional_number(value: Any, name: str, lo: float, hi: float, whole: bool = 
     return number
 
 
-def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon", goal_time: Any = "",
+def plan_inputs(today: dt.date, race_date: Any = "", race_distance: Any = "marathon", goal_time: Any = "",
                 b_races: Any = "", run_days: Any = "", rest_days: Any = "", long_run_day: Any = "sun",
                 quality_per_week: Any = None, max_long_km: Any = 32, blocked_dates: Any = "",
                 overrides: Any = "", course_id: Any = "", distance_km: Any = "", sport: Any = "run",
                 plan_sports: Any = "", bike_days: Any = "", long_ride_day: Any = "", bike_quality: Any = None,
                 max_long_ride_min: Any = None, tri_preset: Any = "", legs: Any = "", brick_day: Any = "",
+                goal: Any = "", target_hours: Any = None, sport_hours: Any = "", weeks: Any = None,
                 **swim: Any) -> pe.PlanInputs:
     """PlanInputs from the tool arguments, or BadInput. sport swim (v4) with swims only: swim_inputs, with the swim
     arguments in `swim` (SWIM_ARGS). A triathlon (sport tri: tri_preset or legs, brick_day) or a plan of several
-    sports (plan_sports) takes every sport's arguments here (step D)."""
+    sports (plan_sports) takes every sport's arguments here (step D). goal fitness (1.2.2): fitness_inputs."""
+    mode = str(goal or "").strip().lower()
+    if mode not in ("", "race", plan_fitness.GOAL):
+        raise BadInput("goal must be race (the default) or fitness")
+    if mode == plan_fitness.GOAL:
+        return fitness_inputs(
+            today, target_hours, sport_hours, weeks, plan_sports,
+            race={"race_date": race_date, "race_distance": race_distance, "goal_time": goal_time,
+                  "b_races": b_races, "course_id": course_id, "distance_km": distance_km, "sport": sport,
+                  "tri_preset": tri_preset, "legs": legs, "brick_day": brick_day},
+            common={"run_days": run_days, "rest_days": rest_days, "long_run_day": long_run_day,
+                    "quality_per_week": quality_per_week, "max_long_km": max_long_km,
+                    "blocked_dates": blocked_dates, "overrides": overrides, "bike_days": bike_days,
+                    "long_ride_day": long_ride_day, "bike_quality": bike_quality,
+                    "max_long_ride_min": max_long_ride_min, **swim})
+    if any(str(v if v is not None else "").strip() for v in (target_hours, sport_hours, weeks)):
+        raise BadInput("target_hours, sport_hours and weeks are for a fitness plan (goal fitness)")
     kind = parse_sport(sport)
     unknown = sorted(set(swim) - set(SWIM_ARGS))
     if unknown:
@@ -576,6 +626,79 @@ def plan_inputs(today: dt.date, race_date: Any, race_distance: Any = "marathon",
     except pe.PlanError as exc:
         raise BadInput(str(exc)) from None
     return inputs
+
+
+# --- a fitness plan's inputs (1.2.2, plan_fitness) ---------------------------------------------------------------
+
+def parse_sport_hours(value: Any) -> Tuple[Tuple[str, float], ...]:
+    """sport_hours ('run:2,bike:3.5': hours a week per planned sport) as (sport, hours) pairs, () when empty."""
+    out: List[Tuple[str, float]] = []
+    for item in _items(value):
+        name, sep, hours = item.partition(":")
+        try:
+            number = float(hours)
+        except ValueError:
+            number = math.nan
+        if not sep or name.strip().lower() not in ("run", "bike", "swim") or not math.isfinite(number):
+            raise BadInput("sport_hours is 'sport:hours' items separated by commas, for example run:2,bike:3.5")
+        out.append((name.strip().lower(), number))
+    return tuple(out)
+
+
+def fitness_inputs(today: dt.date, target_hours: Any, sport_hours: Any, weeks: Any, sports: Any,
+                   race: Mapping[str, Any], common: Mapping[str, Any]) -> pe.PlanInputs:
+    """A fitness plan's PlanInputs (goal fitness), or BadInput: the planned sports (required), target_hours or
+    sport_hours (the athlete's own split, whose sum is then the target), weeks (the block's length) and the day,
+    quality and limit arguments of a plan of several sports (`common`). The race arguments (`race`) are refused."""
+    fr = plan_fitness.FITNESS_RULES
+    defaults = {"race_distance": ("", "marathon"), "sport": ("", "run")}
+    if any(str(v if v is not None else "").strip().lower() not in defaults.get(k, ("",)) for k, v in race.items()):
+        raise BadInput(plan_fitness.TEXT_RACE_FIELDS + "; the sports go in plan_sports, not sport")
+    names = [x.lower() for x in _items(sports)]
+    if not names or any(x not in ("run", "bike", "swim") for x in names) or len(set(names)) != len(names):
+        raise BadInput(plan_fitness.TEXT_SPORTS)
+    lo, hi = (float(x) for x in fr["target_hours"])
+    total = _optional_number(target_hours, "target_hours", lo, hi)
+    split = parse_sport_hours(sport_hours)
+    if total is None and not split:
+        raise BadInput(plan_fitness.TEXT_HOURS.format(lo=lo, hi=hi))
+    w_lo, w_hi = (int(x) for x in fr["block_weeks_range"])
+    n = _optional_number(weeks, "weeks", w_lo, w_hi, whole=True)
+    counts = {"run": common.get("quality_per_week"), "bike": common.get("bike_quality"),
+              "swim": common.get("swim_quality")}
+    given = tuple(s for s in ("run", "bike", "swim") if str(counts[s] if counts[s] is not None else "").strip())
+    for s in given:
+        count = counts[s]
+        try:
+            over = count is not None and float(count) > int(fr["quality_max"])
+        except (TypeError, ValueError):
+            over = False   # not a number: the sport's own check below says so
+        if over:
+            raise BadInput(plan_fitness.TEXT_QUALITY.format(n=int(fr["quality_max"])))
+    end = plan_fitness.end_for(today, int(n) if n is not None else int(fr["block_weeks"]))
+    lead = plan_fitness.lead_fields(names)
+    # every other argument as a plan of several sports reads it (its checks and texts), on the block's horizon
+    base = plan_inputs(today, plan_fitness.horizon(end).isoformat(),
+                       race_distance=lead["race_distance"] if lead["sport"] == "run" else "",
+                       distance_km="" if lead["distance_m"] is None else f"{float(lead['distance_m']) / 1000.0:g}",
+                       sport=lead["sport"], plan_sports=",".join(names), **common)
+    inputs = dataclasses.replace(
+        base, goal=plan_fitness.GOAL, plan_sports=tuple(s for s in plan_fitness.ORDER if s in names),
+        target_hours=total if total is not None else round(math.fsum(h for _s, h in split), 2),
+        sport_hours=tuple(sorted(split, key=lambda x: plan_fitness.ORDER.index(x[0]))),
+        quality_given=tuple(s for s in given if s in names))
+    inputs = plan_fitness.run_numbers(inputs)   # the runs' numbers as the plan uses them (the echo shows them)
+    try:
+        pe.check_inputs(inputs)
+    except pe.PlanError as exc:
+        raise BadInput(str(exc)) from None
+    return inputs
+
+
+def stored_day(inputs: pe.PlanInputs) -> dt.date:
+    """The day a plan runs to, as the store keeps it (plans.race_date; an active plan is finished after it): the
+    A race's date, a fitness plan's last day."""
+    return plan_fitness.block_end(inputs) if inputs.goal != "race" else inputs.race_date
 
 
 def _days_text(days: Iterable[int]) -> str:
@@ -1082,7 +1205,7 @@ def _garmin_id(value: Any) -> Optional[int]:
     return n if 0 < n <= ps.MAX_GARMIN_ID else None
 
 
-def own_workout_ids(get_store: Callable[[], Any]) -> Optional[Set[int]]:
+def own_workout_ids(get_store: Callable[[], ps.PlanStore]) -> Optional[Set[int]]:
     """The Garmin workout ids this install wrote (plan_workouts, every plan), or None when the store cannot be
     read (fixed_sessions then falls back to the name)."""
     try:
@@ -1377,7 +1500,8 @@ def local_day(stamp: Any) -> str:
         zone: dt.tzinfo = sc.zone()
     except ValueError:
         zone = dt.timezone.utc
-    return stamp.astimezone(zone).date().isoformat()
+    day: str = stamp.astimezone(zone).date().isoformat()
+    return day
 
 
 def _all_sessions(body: Any) -> List[Dict[str, Any]]:
@@ -1496,14 +1620,16 @@ def _without_overrides(echo: Mapping[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in echo.items() if k not in ("overrides", "easy_band_slowdown")}
 
 
-def _store_error_text(store: Any) -> str:
+def _store_error_text(store: Optional[ps.PlanStore]) -> str:
+    if store is None:   # the store could not even be built
+        return TEXT_DB
     try:
         return TEXT_DB if store.ready() else TEXT_STARTING
     except Exception:  # noqa: BLE001 - the database is down: the generic text
         return TEXT_DB
 
 
-def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[str]:
+def _not_owner(store: ps.PlanStore, profile: Optional[str], account_fp: str) -> Optional[str]:
     """None when Garmin account `profile` owns the plan stored under `account_fp`, else the text to answer. A
     store call (the fingerprint's salt): run it in a worker thread, never on the event loop (review 4 L1)."""
     if profile is None:
@@ -1511,7 +1637,7 @@ def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[
     try:
         mine = store.account_fp(profile)
     except ps.StoreError as exc:
-        log.warning("plans: the account could not be checked (%s)", type(exc).__name__)
+        log.warning("plans: the account could not be checked (%s)", exc.label())
         return _store_error_text(store)
     except ValueError:
         return TEXT_NO_ACCOUNT
@@ -1521,7 +1647,7 @@ def _not_owner(store: Any, profile: Optional[str], account_fp: str) -> Optional[
 class PlanService:
     """The three tools' work, Garmin client and store passed in (tests use fakes)."""
 
-    def __init__(self, get_client: Callable[[], Any], store: Callable[[], Any],
+    def __init__(self, get_client: Callable[[], Any], store: Callable[[], ps.PlanStore],
                  today: Callable[[], dt.date]) -> None:
         self._client = get_client
         self._store = store
@@ -1572,7 +1698,10 @@ class PlanService:
                                                          await self._own_ids(), inputs.sports)
         except sc.SystemicFailure as exc:
             return f"Error: {exc}"
-        prior = await asyncio.to_thread(self._prior, pid, profile) if pid is not None else None
+        prior, ended = (await asyncio.to_thread(self._prior_state, pid, profile, today)) if pid is not None \
+            else (None, None)
+        if prior is not None and plan_fitness.is_fitness(prior) != (inputs.goal == plan_fitness.GOAL):
+            return bad_input_text(TEXT_GOAL_CHANGED)   # 1.2.2: a stored plan keeps its goal
         # Live test A4/B11: a new version of a stored plan built from the call's inputs alone lost the edits the
         # stored version had applied. With no overrides argument they are carried into the rebuild (the ones
         # that no longer apply are refused with CARRIED_REASON); given overrides replace them (overrides.dropped).
@@ -1597,7 +1726,7 @@ class PlanService:
         answer["window"] = window(answer, today)
         answer.update(_sources(failed))
         # a preview of an active plan is a proposal: the plan stays on the version the user agreed to
-        saved = await asyncio.to_thread(self._save, answer, inputs, pid, profile, False)
+        saved = await asyncio.to_thread(self._save, answer, inputs, pid, profile, False, ended, today)
         answer["stored"] = saved
         if self.commit_hook is not None:
             answer["commit"] = await asyncio.to_thread(self._commit, answer, snap, saved, today, days, profile)
@@ -1606,6 +1735,8 @@ class PlanService:
         answer["note"] = NOTE + (" " + NOTE_NOT_SAVED.format(why=saved["why"]) if saved.get("why") else "")
         if saved.get("proposed"):
             answer["note"] += " " + NOTE_PROPOSED.format(current=saved["current_version"], version=saved["version"])
+        if saved.get("continued"):
+            answer["note"] += " " + NOTE_CONTINUED.format(version=saved["version"])
         return sc.compact_json(answer)
 
     def _built(self, inputs: pe.PlanInputs, snap: pe.Snapshot, prior: Any, pid: Optional[str],
@@ -1644,18 +1775,37 @@ class PlanService:
     def _prior(self, pid: str, profile: Optional[str]) -> Optional[Dict[str, Any]]:
         """The stored body of open plan `pid` of this account (None: none, or the store did not answer; the
         save then says why)."""
+        return self._prior_state(pid, profile, None)[0]
+
+    def _prior_state(self, pid: str, profile: Optional[str], today: Optional[dt.date]
+                     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+        """(_prior's body, None) for an open plan. 1.2.2, a fitness plan's next block: a finished fitness plan
+        whose block ended at most plan_fitness.CONTINUE_DAYS before `today` gives (its body, "continued"), so
+        the preview goes on from it on its week grid and the save makes it a draft again; one that ended
+        earlier gives (None, the text that says so): the preview is a new plan's and is not stored. A finished
+        race plan, a cancelled plan and no plan give (None, None), as before."""
         if profile is None:
-            return None
+            return None, None
         try:
             store = self._store()
             row = store.get_plan(store.account_fp(profile), pid)
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: the stored plan could not be read (%s)", type(exc).__name__)
-            return None
-        if row is None or row.get("status") not in ps.OPEN_STATUSES or not row.get("version_row"):
-            return None
+            return None, None
+        if row is None or not row.get("version_row"):
+            return None, None
         body = row["version_row"].get("body")
-        return body if isinstance(body, dict) else None
+        if not isinstance(body, dict):
+            return None, None
+        if row.get("status") in ps.OPEN_STATUSES:
+            return body, None
+        end = row.get("race_date")
+        if row.get("status") != "finished" or today is None or not plan_fitness.is_fitness(body) \
+                or not isinstance(end, dt.date):
+            return None, None
+        if (today - end).days <= plan_fitness.CONTINUE_DAYS:
+            return body, "continued"
+        return None, WHY_FITNESS_OVER.format(days=plan_fitness.CONTINUE_DAYS, end=end.isoformat())
 
     async def _accept(self, plan_id: Any, commit_days: Any, accept_changes: Any, today: dt.date) -> str:
         """plan_preview(accept_changes=...): a new version of the stored plan with the approved changes."""
@@ -1819,12 +1969,18 @@ class PlanService:
                     n=len(kept), s="" if len(kept) == 1 else "s") if kept else "")}
 
     def _save(self, answer: Dict[str, Any], inputs: pe.PlanInputs, pid: Optional[str],
-              profile: Optional[str], adopt: bool = True) -> Dict[str, Any]:
+              profile: Optional[str], adopt: bool = True, ended: Optional[str] = None,
+              today: Optional[dt.date] = None) -> Dict[str, Any]:
         """Store the answer as the plan's next version. adopt False: on an active plan the version is a proposal
-        (stored.proposed, with the current_version the plan stays on)."""
+        (stored.proposed, with the current_version the plan stays on). ended (_prior_state): "continued" stores
+        a finished fitness plan's next block and makes the plan a draft again (stored.continued); any other
+        text is why this plan_id cannot be continued, and nothing is stored."""
         if profile is None:
             return {"plan_id": None, "version": None, "changed": False,
                     "why": "Garmin did not give the account id this time"}
+        if ended is not None and ended != "continued":
+            return {"plan_id": None, "version": None, "changed": False, "why": ended}
+        since = today - dt.timedelta(days=plan_fitness.CONTINUE_DAYS) if ended == "continued" and today else None
         crowded = ps.day_session_problems(answer)   # v4: the store refuses such a body (check_day_sessions)
         if crowded:
             return {"plan_id": None, "version": None, "changed": False,
@@ -1837,8 +1993,16 @@ class PlanService:
             if isinstance(body.get("overrides"), dict):   # refused and dropped edits are answered, never stored
                 body["overrides"] = {k: v for k, v in body["overrides"].items() if k != "dropped"}
                 body["overrides"]["refused"] = []
-            new_id, version, changed = store.save_preview(fp, pid, inputs.race_date, pe.RULES_VERSION,
-                                                          inputs.echo(), body, answer["content_hash"], adopt=adopt)
+            # the rules the body's weeks were built under: a preview's are the server's; an accepted review
+            # change patches the stored body, whose weeks keep the rules it was stored under (1.2.2 review: the
+            # patched body of a plan stored under rules 4 was stamped 5, so plan_get no longer said
+            # rules_changed; plan_writes._apply_version keeps the body's own, as here)
+            own = body.get("rules_version")
+            rules_version = own if isinstance(own, int) and not isinstance(own, bool) and own >= 1 \
+                else pe.RULES_VERSION
+            new_id, version, changed = store.save_preview(fp, pid, stored_day(inputs), rules_version,
+                                                          inputs.echo(), body, answer["content_hash"], adopt=adopt,
+                                                          reopen_since=since)
             row = store.get_plan(fp, new_id) if not adopt else None
         except ps.PlanNotFound:
             return {"plan_id": None, "version": None, "changed": False,
@@ -1851,6 +2015,8 @@ class PlanService:
         out = {"plan_id": new_id, "version": version, "changed": changed}
         if row is not None and int(row.get("current_version") or 0) != int(version):
             out.update(proposed=True, current_version=int(row["current_version"]))
+        if since is not None:
+            out["continued"] = True
         return out
 
     def get(self, plan_id: Any = "") -> str:
@@ -1985,7 +2151,9 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                           long_ride_day: str = "", bike_quality: Optional[int] = None,
                           max_long_ride_min: Optional[float] = None, swim_days: str = "", long_swim_day: str = "",
                           swim_quality: str = "", max_long_swim_m: str = "", swim_threshold: str = "",
-                          pool_length: str = "", tri_preset: str = "", legs: str = "", brick_day: str = "") -> str:
+                          pool_length: str = "", tri_preset: str = "", legs: str = "", brick_day: str = "",
+                          goal: str = "", target_hours: Optional[float] = None, sport_hours: str = "",
+                          weeks: Optional[int] = None) -> str:
         return await svc.assess(race_date=race_date, race_distance=race_distance, goal_time=goal_time,
                                 b_races=b_races, run_days=run_days, rest_days=rest_days, long_run_day=long_run_day,
                                 quality_per_week=quality_per_week, max_long_km=max_long_km,
@@ -1994,7 +2162,8 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                 bike_quality=bike_quality, max_long_ride_min=max_long_ride_min,
                                 swim_days=swim_days, long_swim_day=long_swim_day, swim_quality=swim_quality,
                                 max_long_swim_m=max_long_swim_m, swim_threshold=swim_threshold,
-                                pool_length=pool_length, tri_preset=tri_preset, legs=legs, brick_day=brick_day)
+                                pool_length=pool_length, tri_preset=tri_preset, legs=legs, brick_day=brick_day,
+                                goal=goal, target_hours=target_hours, sport_hours=sport_hours, weeks=weeks)
 
     @mcp2_compat.server_loop
     async def plan_preview(race_date: str = "", race_distance: str = "marathon", goal_time: str = "",
@@ -2006,7 +2175,9 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                            bike_quality: Optional[int] = None, max_long_ride_min: Optional[float] = None,
                            swim_days: str = "", long_swim_day: str = "", swim_quality: str = "",
                            max_long_swim_m: str = "", swim_threshold: str = "", pool_length: str = "",
-                           tri_preset: str = "", legs: str = "", brick_day: str = "") -> str:
+                           tri_preset: str = "", legs: str = "", brick_day: str = "", goal: str = "",
+                           target_hours: Optional[float] = None, sport_hours: str = "",
+                           weeks: Optional[int] = None) -> str:
         return await svc.preview(plan_id=plan_id, accept_changes=accept_changes, race_date=race_date,
                                  race_distance=race_distance,
                                  goal_time=goal_time, b_races=b_races, run_days=run_days, rest_days=rest_days,
@@ -2017,7 +2188,8 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                  max_long_ride_min=max_long_ride_min, swim_days=swim_days,
                                  long_swim_day=long_swim_day, swim_quality=swim_quality,
                                  max_long_swim_m=max_long_swim_m, swim_threshold=swim_threshold,
-                                 pool_length=pool_length, tri_preset=tri_preset, legs=legs, brick_day=brick_day)
+                                 pool_length=pool_length, tri_preset=tri_preset, legs=legs, brick_day=brick_day,
+                                 goal=goal, target_hours=target_hours, sport_hours=sport_hours, weeks=weeks)
 
     @mcp2_compat.server_loop
     async def plan_get(plan_id: str = "") -> str:
@@ -2043,7 +2215,8 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                  swim_days: str = "", long_swim_day: str = "", swim_quality: str = "",
                                  max_long_swim_m: str = "", swim_threshold: str = "",
                                  pool_length: str = "", tri_preset: str = "", legs: str = "",
-                                 brick_day: str = "") -> str:
+                                 brick_day: str = "", goal: str = "", target_hours: Optional[float] = None,
+                                 sport_hours: str = "", weeks: Optional[int] = None) -> str:
             return await svc.preview(plan_id=plan_id, commit_days=commit_days, accept_changes=accept_changes,
                                      race_date=race_date,
                                      race_distance=race_distance, goal_time=goal_time, b_races=b_races,
@@ -2056,7 +2229,8 @@ def register(adder: Callable[..., Any], cfg: Any, get_client: Callable[[], Any],
                                      long_swim_day=long_swim_day, swim_quality=swim_quality,
                                      max_long_swim_m=max_long_swim_m, swim_threshold=swim_threshold,
                                      pool_length=pool_length, tri_preset=tri_preset, legs=legs,
-                                     brick_day=brick_day)
+                                     brick_day=brick_day, goal=goal, target_hours=target_hours,
+                                     sport_hours=sport_hours, weeks=weeks)
 
         adder(plan_preview_w, name="plan_preview",
               description=PREVIEW_DESCRIPTION + "\n\n" + ACCEPT_NOTE + "\n\n" + plan_writes.PREVIEW_COMMIT_NOTE)

@@ -10,6 +10,7 @@ import json
 import unittest
 
 import plan_engine as pe
+import plan_fitness
 import plan_review as pr
 
 PID = "a" * 32
@@ -291,7 +292,12 @@ class Accept(unittest.TestCase):
             swim_threshold_s=105.0, pool_length_m=22.86, tri_preset="70.3", legs_m=(1500.0, 40000.0, 10000.0),
             brick_day=5, quality_given=("run", "swim"), long_swim_day_given=True)
         default = pe.PlanInputs(race_date=dt.date(2000, 1, 1))
+        # 1.2.2: a fitness plan's own fields stand in for the race fields (its echo has none), so they have their
+        # own case below instead of a place in EVERY
+        fitness_only = ("goal", "target_hours", "sport_hours")
         for f in dataclasses.fields(pe.PlanInputs):
+            if f.name in fitness_only:
+                continue
             self.assertIn(f.name, every, f"EVERY lacks the PlanInputs field {f.name}")
             self.assertNotEqual(every[f.name], getattr(default, f.name), f.name)
         cases = {
@@ -309,7 +315,14 @@ class Accept(unittest.TestCase):
             # F6 (verifier of final6): a long_swim_day of Sunday the athlete gave is listed and read back as given
             "swim, a given sun": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="swim", race_distance="custom",
                                                distance_m=1500.0, long_swim_day=6, long_swim_day_given=True),
+            "fitness": plan_fitness.make_inputs(dt.date(2028, 6, 4), ("run", "bike", "swim"),
+                                                sport_hours=(("swim", 1.5), ("bike", 4.0), ("run", 2.5)),
+                                                bike_days=(0, 2, 5), swim_days=(0, 3), quality_per_week=1,
+                                                quality_given=("run",), blocked_dates=(dt.date(2028, 2, 2),)),
+            "fitness, rides alone": plan_fitness.make_inputs(dt.date(2028, 6, 4), ("bike",), 5.0, bike_quality=0),
         }
+        for f in fitness_only:
+            self.assertNotEqual(getattr(cases["fitness"], f), getattr(default, f), f)
         for name, inputs in cases.items():
             with self.subTest(name):
                 stored = json.loads(json.dumps(inputs.echo()))

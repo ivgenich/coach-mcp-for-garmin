@@ -83,11 +83,18 @@ PAIN_CAP = 4
 
 _LOCK = threading.Lock()
 _STATE: Dict[str, Any] = {}
+# The failure a best-effort reader expects: the plan database did not answer. Anything else it catches is
+# logged as an ERROR with the place it was raised (status_common.log_soft_failure).
+_EXPECTED = (ps.StoreError,)
+
+
+def _soft(text: str, exc: BaseException, expected: Tuple[type, ...] = _EXPECTED) -> None:
+    sc.log_soft_failure(LOG, text, exc, expected)
 
 
 # --- configuration (plan_tools.register) ----------------------------------------------------------------------
 
-def configure(store_factory: Optional[Callable[[], Any]]) -> None:
+def configure(store_factory: Optional[Callable[[], Optional[ps.PlanStore]]]) -> None:
     """Turn tracking on (a function giving the PlanStore) or off (None). plan_tools.register calls it when
     PLAN_TRACKING=on; the status reports then add the plan through configured_store()."""
     with _LOCK:
@@ -97,27 +104,27 @@ def configure(store_factory: Optional[Callable[[], Any]]) -> None:
             _STATE["factory"] = store_factory
 
 
-def configured_store() -> Any:
+def configured_store() -> Optional[ps.PlanStore]:
     """The PlanStore when tracking is on, else None. Never raises."""
     with _LOCK:
-        factory = _STATE.get("factory")
+        factory: Optional[Callable[[], Optional[ps.PlanStore]]] = _STATE.get("factory")
     if factory is None:
         return None
     try:
         return factory()
-    except Exception as exc:  # noqa: BLE001 - tracking is best effort
-        LOG.warning("plans: the plan store is not available for tracking (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - tracking is best effort: the factory is the caller's
+        _soft("plans: the plan store is not available for tracking", exc)
         return None
 
 
-def account_fp(store: Any, profile_id: Any) -> Optional[str]:
+def account_fp(store: Optional[ps.PlanStore], profile_id: Any) -> Optional[str]:
     """The account fingerprint for a Garmin profile id, or None (no id, or the database did not answer)."""
     if store is None or profile_id is None or isinstance(profile_id, bool):
         return None
     try:
         return str(store.account_fp(profile_id))
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: no account for tracking (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - the report goes on without the plan; a bug is logged as an error
+        _soft("plans: no account for tracking", exc, (ps.StoreError, ValueError))
         return None
 
 
@@ -465,7 +472,7 @@ def whole_from(activities: Sequence[Mapping[str, Any]], cut: bool) -> Optional[d
     return oldest + dt.timedelta(days=1) if oldest is not None and oldest < dt.date.max else dt.date.max
 
 
-def refresh_plan(store: Any, plan: Mapping[str, Any], activities: Any, scheduled: Any, *, first: dt.date,
+def refresh_plan(store: ps.PlanStore, plan: Mapping[str, Any], activities: Any, scheduled: Any, *, first: dt.date,
                  last: dt.date, tz: Optional[dt.tzinfo] = None, today: Optional[dt.date] = None,
                  rows: Optional[List[Dict[str, Any]]] = None, cut: bool = False) -> List[Dict[str, Any]]:
     """Match one stored plan (tracked_plan's row) against Garmin activities covering first..last and store
@@ -489,7 +496,7 @@ def refresh_plan(store: Any, plan: Mapping[str, Any], activities: Any, scheduled
     return links
 
 
-def refresh_links(store: Any, account_fp: Optional[str], day: dt.date, activities: Any, scheduled: Any, *,
+def refresh_links(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, activities: Any, scheduled: Any, *,
                   first: Optional[dt.date] = None, last: Optional[dt.date] = None,
                   tz: Optional[dt.tzinfo] = None, today: Optional[dt.date] = None,
                   cut: bool = False) -> Optional[PlanState]:
@@ -511,12 +518,12 @@ def refresh_links(store: Any, account_fp: Optional[str], day: dt.date, activitie
             row = dict(state.rows.get(link["workout_key"]) or {"state": ps.LOCAL_STATE, "garmin_workout_id": None})
             row.update(link)
             state.rows[link["workout_key"]] = row
-    except Exception as exc:  # noqa: BLE001 - never fails the report
-        LOG.warning("plans: the plan links were not refreshed (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan links were not refreshed", exc)
     return state
 
 
-def _plan_state(store: Any, account_fp: Optional[str]) -> Optional[PlanState]:
+def _plan_state(store: Optional[ps.PlanStore], account_fp: Optional[str]) -> Optional[PlanState]:
     if store is None or not account_fp:
         return None
     plan = store.tracked_plan(account_fp)
@@ -527,16 +534,18 @@ def _plan_state(store: Any, account_fp: Optional[str]) -> Optional[PlanState]:
     return PlanState(plan, sessions, rows)
 
 
-def _state(store: Any, account_fp: Optional[str], state: Any) -> Optional[PlanState]:
+def _state(store: Optional[ps.PlanStore], account_fp: Optional[str], state: Any) -> Optional[PlanState]:
     """The state handed over (None: no plan), else read now."""
     if state is _READ:
         return _plan_state(store, account_fp)
     return state if isinstance(state, PlanState) else None
 
 
-def _feedback_rows(store: Any, state: PlanState) -> List[Dict[str, Any]]:
+def _feedback_rows(store: Optional[ps.PlanStore], state: PlanState) -> List[Dict[str, Any]]:
     """The plan's feedback rows, read from the store on the first call for this state and kept on it."""
     if state.feedback is None:
+        if store is None:   # a state handed over without its store: the reader answers as for a failed read
+            raise ps.StoreError("plans: no plan store")
         state.feedback = list(store.feedback(state.plan["plan_id"]))
     return state.feedback
 
@@ -558,7 +567,29 @@ def _session_view(s: Mapping[str, Any], rows: Mapping[str, Mapping[str, Any]]) -
             "link_status": (rows.get(s["key"]) or {}).get("link_status")}
 
 
-def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+# 1.2.2: a fitness plan's block that ends within this many days of the report's day is said (block_ends)
+BLOCK_ENDS_DAYS = 7
+BLOCK_ENDS_TEXT = ("The plan's block ends on {end}: plan_preview with its plan_id and the same arguments plans the "
+                   "next block.")
+
+
+def block_ends(body: Any, day: dt.date) -> Optional[str]:
+    """The hint for an active fitness plan (its stored body: inputs.goal fitness, fitness.end_date) whose block's
+    last day is `day` or within BLOCK_ENDS_DAYS days after it: BLOCK_ENDS_TEXT with the day. None for any other
+    plan, a block that ends later or is over, and a body that does not say."""
+    if not isinstance(body, Mapping):
+        return None
+    inputs, fitness = body.get("inputs"), body.get("fitness")
+    if not isinstance(inputs, Mapping) or inputs.get("goal") != "fitness" or not isinstance(fitness, Mapping):
+        return None
+    try:
+        end = dt.date.fromisoformat(str(fitness.get("end_date")))
+    except ValueError:
+        return None
+    return BLOCK_ENDS_TEXT.format(end=end.isoformat()) if 0 <= (end - day).days <= BLOCK_ENDS_DAYS else None
+
+
+def today_plan(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                ) -> Optional[Dict[str, Any]]:
     """Today's session of the tracked plan: {workout_key, date, role, sport, planned_km, planned_min,
     link_status, feedback_due, feedback_for}. A day of the plan without a run gives role "rest" and None
@@ -566,7 +597,8 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
     feedback yet (feedback_due: there is one). On a day with more than one session (v4: a swim and a run, a
     brick's ride and run) the session fields are main_session()'s and `plans` lists every session of the day
     ({workout_key, role, sport, planned_km, planned_min, link_status}, by key); a day with one session or none
-    has no `plans`. None without a plan, outside its weeks, or on a failure.
+    has no `plans`. A fitness plan whose block ends within BLOCK_ENDS_DAYS days adds block_ends (block_ends()).
+    None without a plan, outside its weeks, or on a failure.
     state: refresh_links()'s answer (None: no plan), else the plan is read here."""
     try:
         got = _state(store, account_fp, state)
@@ -592,13 +624,16 @@ def today_plan(store: Any, account_fp: Optional[str], day: dt.date, *, state: An
         out["feedback_for"] = due[-1] if due else None
         if len(todays) > 1:   # v4: only on a day with more than one session, so run plans keep their answers
             out["plans"] = [_session_view(s, rows) for s in todays]
+        hint = block_ends(body, day)
+        if hint is not None:   # 1.2.2: only then, so every other plan keeps its answer
+            out["block_ends"] = hint
         return out
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: today's plan session could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: today's plan session could not be read", exc)
         return None
 
 
-def day_sessions(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+def day_sessions(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                  ) -> List[Dict[str, Any]]:
     """Every session of the tracked plan on `day` for get_daily_status' recommendation (1.2.0 app test 9a):
     {workout_key, role, sport, hard_or_long, link_status, garmin_workout_id} (garmin_workout_id None while the
@@ -613,12 +648,12 @@ def day_sessions(store: Any, account_fp: Optional[str], day: dt.date, *, state: 
                  "link_status": (got.rows.get(s["key"]) or {}).get("link_status"),
                  "garmin_workout_id": _int_id((got.rows.get(s["key"]) or {}).get("garmin_workout_id"))}
                 for s in got.sessions if s["date"] == day and s["role"] not in UNTRACKED_ROLES]
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: the day's plan sessions could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the day's plan sessions could not be read", exc)
         return []
 
 
-def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterable[Any], *,
+def ours_by_garmin_id(store: Optional[ps.PlanStore], account_fp: Optional[str], workout_ids: Iterable[Any], *,
                       state: Any = _READ) -> Dict[int, Dict[str, Any]]:
     """Garmin workout id -> {workout_key, role} for the tracked plan's current workouts among workout_ids
     (a retired `key~hash` row, a replaced day's old workout, is not the plan's any more)."""
@@ -630,8 +665,8 @@ def ours_by_garmin_id(store: Any, account_fp: Optional[str], workout_ids: Iterab
         return {int(r["garmin_workout_id"]): {"workout_key": r["workout_key"], "role": r["role"]}
                 for r in got.rows.values()
                 if r.get("garmin_workout_id") in wanted and "~" not in str(r.get("workout_key"))}
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: the plan's Garmin workouts could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan's Garmin workouts could not be read", exc)
         return {}
 
 
@@ -647,7 +682,7 @@ def _hard_or_long(session: Mapping[str, Any]) -> bool:
     return bool(session.get("hard_or_long")) or session.get("role") in FIRST_ROLES
 
 
-def recent_pain(store: Any, account_fp: Optional[str], day: dt.date, *, state: Any = _READ
+def recent_pain(store: Optional[ps.PlanStore], account_fp: Optional[str], day: dt.date, *, state: Any = _READ
                 ) -> Optional[Dict[str, Any]]:
     """The feedback behind get_daily_status' pain cap (daily status rules v3): of the plan's sessions planned
     or done (a day early or late, by its link) on `day` or the day before, the one whose feedback has pain of
@@ -679,8 +714,8 @@ def recent_pain(store: Any, account_fp: Optional[str], day: dt.date, *, state: A
         return {"workout_key": s["key"], "date": s["date"].isoformat(), "role": s["role"],
                 "sport": s.get("sport", SPORT), "pain": int(pain) if pain >= 0 else None,
                 "pain_location": row.get("pain_location"), "sharp": sharp, "hard_left": hard_left}
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: the plan's feedback could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan's feedback could not be read", exc)
         return None
 
 
@@ -697,13 +732,14 @@ def _sport_order(sport: str) -> Tuple[int, str]:
     return (order.index(sport), "") if sport in order else (len(order), sport)
 
 
-def week_counts(store: Any, account_fp: Optional[str], week_start: dt.date, *, state: Any = _READ
+def week_counts(store: Optional[ps.PlanStore], account_fp: Optional[str], week_start: dt.date, *, state: Any = _READ
                 ) -> Optional[Dict[str, Any]]:
     """The tracked plan's sessions in the 7 days from week_start by stored link: planned, done, partial,
     replaced, missed, open (not settled yet) and moved (done or partial a day early or late). A multisport
     plan (v4: its sessions are of more than one sport) adds by_sport: the same counts per sport with sessions
-    that week (swim, bike, run, then a triathlon race as "tri"). None without a plan, without sessions that
-    week, or on a failure. state: as for today_plan."""
+    that week (swim, bike, run, then a triathlon race as "tri"). A fitness plan whose block ends in that week
+    or within BLOCK_ENDS_DAYS days after it adds block_ends (block_ends()). None without a plan, without
+    sessions that week, or on a failure. state: as for today_plan."""
     try:
         got = _state(store, account_fp, state)
         if got is None:
@@ -719,9 +755,13 @@ def week_counts(store: Any, account_fp: Optional[str], week_start: dt.date, *, s
             out["by_sport"] = {sport: _counts([(rows.get(s["key"]) or {}).get("link_status") for s in week
                                                if s.get("sport", SPORT) == sport])
                                for sport in sports if any(s.get("sport", SPORT) == sport for s in week)}
+        hint = block_ends((got.plan.get("version_row") or {}).get("body"), week_start) \
+            or block_ends((got.plan.get("version_row") or {}).get("body"), end)
+        if hint is not None:
+            out["block_ends"] = hint
         return out
-    except Exception as exc:  # noqa: BLE001
-        LOG.warning("plans: the plan's week could not be read (%s)", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the plan's week could not be read", exc)
         return None
 
 
@@ -740,7 +780,7 @@ def _as_of(value: Any, tz: dt.tzinfo) -> Optional[str]:
     return local.strftime("%Y-%m-%dT%H:%M")
 
 
-def stored_links(store: Any, plan_id: str, tz: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
+def stored_links(store: ps.PlanStore, plan_id: str, tz: Optional[dt.tzinfo] = None) -> Dict[str, Any]:
     """plan_get's view: {links: [{key, date, status, as_of}], feedback: [{key, rpe, pain, pain_location,
     sharp}]}, each list only when it has rows. Raises plan_store errors."""
     out: Dict[str, Any] = {}

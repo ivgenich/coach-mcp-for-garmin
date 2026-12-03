@@ -14,35 +14,8 @@ import uuid
 
 import status_common as sc
 
-try:
-    from hypothesis import HealthCheck, given, settings
-    from hypothesis import strategies as st
-    HAVE_HYPOTHESIS = True
-except ImportError:  # the classes below are skipped; the shim only lets the module load
-    HAVE_HYPOTHESIS = False
+from test_hyp_support import given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_HYPOTHESIS, settings, st
 
-    class _Absent:
-        """Stands in for hypothesis.strategies: every attribute, call and | is itself."""
-
-        def __getattr__(self, name):
-            return self
-
-        def __call__(self, *args, **kwargs):
-            return self
-
-        def __or__(self, other):
-            return self
-
-    st = HealthCheck = _Absent()
-
-    def given(*args, **kwargs):
-        def keep(fn):
-            return fn
-        return keep
-
-    settings = given
-
-NEEDS_HYPOTHESIS = "needs hypothesis"
 PROPS = dict(max_examples=200, deadline=None, derandomize=True, database=None,
              suppress_health_check=[HealthCheck.too_slow])
 

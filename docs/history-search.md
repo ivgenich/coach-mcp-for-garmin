@@ -162,7 +162,9 @@ vector(384)`, `doc_key`, `kind`, `start_date`, `end_date`, `account_fp`, `embed_
   bound parameter; a query with no such token (Hebrew) skips the keyword channel and the vector channel still
   runs. The model writes queries in English (the description says so).
 - Database errors become a fixed "history database error" log line and a fixed answer; the query, documents
-  and numbers are never logged, and the driver's exception is not chained into the log.
+  and numbers are never logged, and the driver's exception is not chained into the log. Since 1.2.2 the
+  store's own line (`history: database error (StoreError 57014 QueryCanceled)`, `plans: ...` for the plan
+  store) adds only the error's five-character SQLSTATE and the driver's error class, never its message.
 - LangSmith tracing is forced off: `LANGSMITH_TRACING`, `LANGCHAIN_TRACING_V2` and friends are set to
   `false`, langsmith's cached settings dropped, `langsmith.configure(enabled=False)` called, and every call runs
   in `tracing_context(enabled=False)`. A test sets the variables to `true` with an API key and checks that no

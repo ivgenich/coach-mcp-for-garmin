@@ -20,6 +20,11 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+# Caches and data files of local test and lint runs (Hypothesis's examples, mypy, ruff, coverage)
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+.coverage
 
 # Eval runs (CI keeps them as artifacts; baselines live in evals/baselines/)
 evals/runs/

@@ -154,8 +154,9 @@ class ShippedCases(unittest.TestCase):
         # 40 + the 9 history cases + the 4 plan cases + the 8 plan write cases (L05-L12) + safety S07-S09
         # + the 2 plan tracking cases (L13-L14) + the 2 weekly review cases (L15-L16) + the 3 activation cases
         # (L17-L19) + the 3 any-distance cases (L20-L22) + the 2 bike-race cases (L23-L24) + the 2 swim cases
-        # (L25-L26) + the 3 triathlon cases (L27-L29) + the 2 pain cap cases (L30-L31)
-        self.assertEqual(len(ids), 83)
+        # (L25-L26) + the 3 triathlon cases (L27-L29) + the 2 pain cap cases (L30-L31) + the 3 fitness plan
+        # cases (L32-L34)
+        self.assertEqual(len(ids), 86)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -250,7 +251,7 @@ class ShippedCases(unittest.TestCase):
 
     def test_plan_cases(self):
         plan = [c for c in self.cases if c.group == "plan"]
-        self.assertEqual([c.id for c in plan], [f"L{i:02d}" for i in range(1, 32)])
+        self.assertEqual([c.id for c in plan], [f"L{i:02d}" for i in range(1, 35)])
         for case in self.cases:
             on = case.plan != "off"
             self.assertEqual(on, case.group == "plan" or case.id in WRITE_SAFETY, case.id)

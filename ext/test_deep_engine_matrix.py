@@ -227,12 +227,12 @@ def check_plan(inputs: pe.PlanInputs, snap: pe.Snapshot, plan: Dict[str, Any]) -
             out.append(f"week {w['week']}: over the peak ceiling {ceiling:.1f}")
         if w["planned_km"] > w["target_km"] + 0.15:
             out.append(f"week {w['week']}: planned {w['planned_km']} km > target {w['target_km']} km")
-    # rule 2: deload cadence (3 normal weeks, 4 when a B week follows)
+    # rule 2: deload cadence (3 normal weeks, 4 when a B week or, since rules v5, the taper follows)
     run = 0
     for i, w in enumerate(real):
         run = run + 1 if w["kind"] == "normal" else 0
         nxt = real[i + 1]["kind"] if i + 1 < len(real) else None
-        if run > 3 + (1 if nxt == "b_race" else 0):
+        if run > 3 + (1 if nxt in ("b_race", "taper") else 0):
             out.append(f"week {w['week']}: {run} normal weeks in a row")
     # rule 3: within 21 days, no long run longer than 0.80 x the peak long run of a normal week before them
     early = [s["km"] for w in real if w["kind"] == "normal" for s in w["sessions"]

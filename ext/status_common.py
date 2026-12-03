@@ -60,10 +60,6 @@ PROCESS_CONCURRENCY = 6
 DEFAULT_DEADLINE_S = 45.0
 
 _ERROR_MAX = 200
-_URL_RE = re.compile(r"https?://\S+")
-# Garmin API paths ("/usersummary-service/usersummary/daily/<display name>"):
-# an error body can echo the request path without its host.
-_PATH_RE = re.compile(r"/[\w.-]+-service/[^\s'\"<>]*")
 # Failures of the serial first call that mean every other call would fail too
 # (login missing or expired, rate limit, network down, stall): skip the rest
 # instead of sending Garmin a burst of doomed requests. Data-specific failures
@@ -237,9 +233,32 @@ def parse_date(value: Optional[str], tz: ZoneInfo) -> dt.date:
     return report_date(day, "date", value)
 
 
-def iso_now(tz: ZoneInfo) -> str:
-    """Local wall-clock time with offset, seconds precision."""
-    return now_local(tz).replace(microsecond=0).isoformat()
+def failure_place(exc: BaseException) -> str:
+    """Where an exception was raised, for a log line: "plan_tracking.py:602 day_sessions" (the innermost
+    frame's file name without its folder, line and function). Never the exception's message or a value. ""
+    for an exception that was never raised."""
+    tb = exc.__traceback__
+    if tb is None:
+        return ""
+    while tb.tb_next is not None:
+        tb = tb.tb_next
+    code = tb.tb_frame.f_code
+    return f"{os.path.basename(code.co_filename)}:{tb.tb_lineno} {code.co_name}"
+
+
+def log_soft_failure(logger: logging.Logger, text: str, exc: BaseException,
+                     expected: Tuple[type, ...] = ()) -> None:
+    """One log line for a failure that a best-effort reader answers around (the report goes on without that
+    part). An `expected` class (a database that did not answer) is a warning with the class name, as before.
+    Anything else is most likely a programming error or a changed shape (a KeyError, a TypeError): an ERROR
+    with the class name and failure_place(), so it does not hide as one warning among outages. Neither line
+    holds the exception's message: it can hold a value from Garmin, the store or the caller."""
+    name = type(exc).__name__
+    if isinstance(exc, expected):
+        logger.warning("%s (%s)", text, name)
+        return
+    place = failure_place(exc)
+    logger.error("%s (%s%s): not a database failure, likely a bug", text, name, f" at {place}" if place else "")
 
 
 def en_date(d: dt.date) -> str:
@@ -823,13 +842,6 @@ def activities_call(client: Any) -> Callable[..., Any]:
 
     invoke.__name__ = "connectapi"
     return invoke
-
-
-def clean_error(exc: BaseException) -> str:
-    """Short error text without URLs or API paths: both carry the account's display name."""
-    text = f"{type(exc).__name__}: {exc}".strip()
-    text = _URL_RE.sub("<url>", text)
-    return _PATH_RE.sub("<path>", text)[:_ERROR_MAX]
 
 
 def _utc_stamp() -> str:

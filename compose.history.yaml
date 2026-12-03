@@ -9,10 +9,15 @@
 #   POSTGRES_PASSWORD=<random>     the database password, made once by setup.sh
 #   HISTORY_TOKEN_KEY=<random>     full mode only: 32 random bytes in base64
 # Without compose.history.yaml in COMPOSE_FILE nothing changes: no database,
-# no worker, and the app is built without the history packages.
+# no worker, and the app runs the image without the history packages.
+#
+# app, worker and scheduler run the history image each release publishes (the
+# same server with the history packages, the Dockerfile's HISTORY=1). To build
+# it from this checkout instead, add compose.history-build.yaml after this
+# file in COMPOSE_FILE.
 #
 # The services, as on Railway (docs/history-worker.md):
-#   app        the same server, built with HISTORY=1; it also joins "history"
+#   app        the same server, from the history image; it also joins "history"
 #   db         Postgres with pgvector; only app, worker and scheduler reach it
 #   worker     the job worker (ROLE=worker): it fills the index from Garmin
 #   scheduler  adds the day's jobs (ROLE=enqueue) at start, then every 24 h
@@ -26,11 +31,12 @@
 # .env, never the owner secret or the bearer token. DATABASE_URL is built here
 # from POSTGRES_PASSWORD, so the password lives in one line of .env.
 
-x-history-build: &history-build
-  context: .
-  args:
-    # The history packages (LangChain, Postgres, the embedding runtime).
-    HISTORY: "1"
+# The history image: the server with the history packages (LangChain, Postgres,
+# the embedding runtime), by its exact version, never "latest".
+# COACH_HISTORY_IMAGE in .env names another one, for example the same version
+# pinned by digest (docs/deploy-docker.md#verify-the-image). The release checks keep this tag
+# equal to ext/version.py and to compose.yaml's.
+x-history-image: &history-image ${COACH_HISTORY_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.2}
 
 x-history-logging: &history-logging
   driver: json-file
@@ -40,7 +46,7 @@ x-history-logging: &history-logging
 
 services:
   app:
-    build: *history-build
+    image: *history-image
     environment:
       DATABASE_URL: postgresql://coach:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (scripts/setup.sh makes it)}@db:5432/coach
       # The app does not need the password alone (DATABASE_URL holds it), and
@@ -79,7 +85,7 @@ services:
     logging: *history-logging
 
   worker:
-    build: *history-build
+    image: *history-image
     restart: unless-stopped
     environment:
       ROLE: worker
@@ -112,7 +118,7 @@ services:
     logging: *history-logging
 
   scheduler:
-    build: *history-build
+    image: *history-image
     restart: unless-stopped
     # Railway runs ROLE=enqueue as a daily cron job. Here a small loop runs the
     # image's own entrypoint (ROLE=enqueue: add the day's jobs, then exit) at

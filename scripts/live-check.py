@@ -48,6 +48,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# toolsfile.py sits beside this script: found also when the script is loaded by path (the tests do).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import toolsfile  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECTS_ENV = "LIVE_CHECK_PROJECTS"  # the throwaway projects this script may touch
 DEFAULT_PROJECTS = ("coach-mcp-test",)
@@ -485,16 +489,10 @@ def bump(counter, key, n=1):
 
 
 def load_tool_names():
-    names = set()
-    try:
-        with open(os.path.join(ROOT, "config", "enabled-tools.txt"), encoding="utf-8") as f:
-            for line in f:
-                line = line.split("#", 1)[0].strip()
-                if re.match(r"^[a-z_][a-z0-9_]{0,63}$", line):
-                    names.add(line)
-    except OSError:
-        pass
-    return names
+    """The names in config/enabled-tools.txt (toolsfile's rule, as the server reads it) that have a tool
+    name's shape: only these are looked for in the log lines. An empty set if the file is missing."""
+    names = toolsfile.names(os.path.join(ROOT, "config", "enabled-tools.txt")) or set()
+    return {name for name in names if re.match(r"^[a-z_][a-z0-9_]{0,63}$", name)}
 
 
 def _rx(body):

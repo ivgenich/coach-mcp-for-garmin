@@ -49,6 +49,7 @@ import hashlib
 from typing import Any, Dict, Iterable, List, Mapping, NewType, Optional, Sequence, Set, Tuple
 
 import plan_engine as pe
+import plan_fitness
 import plan_sport_overrides as pso
 import plan_sports
 
@@ -478,27 +479,34 @@ def inputs_from_echo(echo: Mapping[str, Any]) -> pe.PlanInputs:
         "tri_preset": str(echo["tri_preset"]) if echo.get("tri_preset") is not None else None,
         "legs_m": (float(legs[0]), float(legs[1]), float(legs[2])) if legs is not None else None,
         "brick_day": pe.WEEKDAYS.index(str(echo["brick_day"])) if echo.get("brick_day") is not None else None}
+    # 1.2.2: a fitness plan's echo has no race field (plan_fitness.echo): its own fields stand in for them
+    fit = plan_fitness.echo_fields(echo) if echo.get("goal") == plan_fitness.GOAL else {}
     return pe.PlanInputs(
-        race_date=dt.date.fromisoformat(str(echo["race_date"])), race_distance=str(echo["race_distance"]),
+        race_date=fit.pop("race_date") if fit else dt.date.fromisoformat(str(echo["race_date"])),
+        race_distance=str(fit.pop("race_distance") if fit else echo["race_distance"]),
         goal_time_s=int(goal) if goal is not None else None,
         b_races=tuple(pe.BRace(dt.date.fromisoformat(str(b["date"])), str(b["kind"])) for b in echo.get("b_races") or []),
         run_days=tuple(pe.WEEKDAYS.index(d) for d in echo["run_days"]),
         rest_days=tuple(pe.WEEKDAYS.index(d) for d in echo["rest_days"]),
-        long_run_day=pe.WEEKDAYS.index(str(echo["long_run_day"])), quality_per_week=int(echo["quality_per_week"]),
-        max_long_km=float(echo["max_long_km"]),
+        long_run_day=pe.WEEKDAYS.index(str(echo["long_run_day"])),
+        # (a fitness plan without runs echoes neither: plan_fitness.echo)
+        quality_per_week=plan_fitness.run_quality_from_echo(echo) if fit else int(echo["quality_per_week"]),
+        max_long_km=float(echo["max_long_km"] if "max_long_km" in echo or not fit
+                          else plan_fitness.RUN_LONG_MAX_KM),
         blocked_dates=tuple(dt.date.fromisoformat(str(d)) for d in echo.get("blocked_dates") or []),
         overrides=tuple(overrides), long_share=float(echo.get("long_share", 0.5)),
         course_id=int(course) if course is not None else None,
         easy_band_slowdown=float(echo.get("easy_band_slowdown") or 0.0),
-        sport=str(echo.get("sport") or "run"),
-        distance_m=float(echo["distance_m"]) if echo.get("distance_m") is not None else None,
+        sport=str(fit.pop("sport") if fit else echo.get("sport") or "run"),
+        distance_m=fit.pop("distance_m") if fit else (
+            float(echo["distance_m"]) if echo.get("distance_m") is not None else None),
         plan_sports=tuple(str(x) for x in echo.get("plan_sports") or ()),
         bike_days=tuple(pe.WEEKDAYS.index(d) for d in echo.get("bike_days") or ()),
         long_ride_day=pe.WEEKDAYS.index(str(echo["long_ride_day"])) if echo.get("long_ride_day") else None,
         bike_quality=int(echo["bike_quality"]) if echo.get("bike_quality") is not None else None,
         max_long_ride_min=float(echo["max_long_ride_min"]) if echo.get("max_long_ride_min") is not None else None,
         quality_given=tuple(str(x) for x in echo.get("quality_given") or ()),   # 1.2 (F5), only when given
-        **swim, **tri)
+        **swim, **tri, **fit)
 
 
 def _weeks(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -1489,19 +1497,19 @@ def _sport_sessions(week: Mapping[str, Any], sport: str) -> List[Dict[str, Any]]
 
 
 def _sport_totals(week: Dict[str, Any], sport: str) -> None:
-    """The week's sports.<sport> planned and long volume after a patch (the shape the planner wrote)."""
+    """The week's sports.<sport> planned and long volume after a patch, in the shape the planner wrote: a
+    bike-only plan's ride entry is {target_min, planned_min, long_min}; a triathlon or multisport plan's ride
+    entry, like every swim entry, is {unit, target, planned, long}. The keys the entry has are the ones
+    updated, and no key is added."""
     own = _sport_sessions(week, sport)
     total = sum(amount_of(s, sport) for s in own)
     longs = [amount_of(s, sport) for s in own if s.get("role") == "long"]
     sports = week.get("sports")
     entry = sports.get(sport) if isinstance(sports, dict) else None
     if isinstance(entry, dict):
-        if sport == "bike":
-            entry["planned_min"] = int(round(total))
-            entry["long_min"] = int(round(max(longs))) if longs else None
-        else:
-            entry["planned"] = int(round(total))
-            entry["long"] = int(round(max(longs))) if longs else None
+        planned_key, long_key = ("planned_min", "long_min") if "planned_min" in entry else ("planned", "long")
+        entry[planned_key] = int(round(total))
+        entry[long_key] = int(round(max(longs))) if longs else None
     week["sessions"] = sorted(week.get("sessions") or [], key=lambda s: (str(s.get("date")), str(s.get("key"))))
 
 

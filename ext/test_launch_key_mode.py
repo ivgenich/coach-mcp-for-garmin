@@ -427,7 +427,7 @@ class KeyModeFiles(unittest.TestCase):
         constraints = read(os.path.join(ROOT, "constraints.txt"))
         self.assertRegex(constraints, rf"(?m)^garmin-connect-personal-api-python=={re.escape(match.group(1))}$")
         self.assertRegex(constraints, r"(?m)^certifi==2026\.10\.23$")
-        self.assertRegex(constraints, r"(?m)^garminconnect==0\.3\.2$")
+        self.assertRegex(constraints, r"(?m)^garminconnect==0\.3\.21$")
 
 
 if __name__ == "__main__":

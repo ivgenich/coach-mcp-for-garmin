@@ -5,6 +5,70 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.2: a fitness plan with no race, and a published Docker image
+
+1.2.2 adds a training plan for people who have no race: you say which sports and how many hours a
+week, and the plan builds toward that. It also publishes the server as a Docker image, so a Docker
+setup no longer builds one, and it brings plan rules version 5 for race plans. As before, the plan
+tools are off until the owner turns them on, and a plan is a preview: nothing goes to your Garmin
+calendar unless Garmin writes are on and you approve each write ([Training plans](training-plan.md)).
+
+**New**
+
+- **A fitness plan.** `plan_assess` and `plan_preview` take `goal` `fitness`: the sports (run, bike
+  and swim, any of them) and the hours a week you want to reach (1 to 14, or your own split per
+  sport), in a block of 4 to 24 weeks (12 unless you say). Each sport grows from your recent weeks
+  toward its share of the hours, at most the weekly growth cap, with a deload every 4th week, and
+  then holds there. There is no race week and no race session. One quality session a week per
+  sport at most, none at or above threshold in the first 4 weeks. It is training only: hours, km,
+  minutes and metres ([Fitness plan](training-plan.md#fitness-plan)).
+- **The block goes on.** A block that ends short of your target says so and how many weeks more
+  it needs. Preview the plan again with its `plan_id` to plan the next block from the weeks you
+  did: it keeps its week numbers. You can do that on any day of the block and for 28 days after
+  its last day; later, start a new plan. In the block's last week `get_daily_status` and
+  `get_weekly_status` remind you that it ends.
+- **Tracking, reviews and Garmin writes** follow a fitness plan as they follow a plan of several
+  sports: sessions are matched per sport, `plan_review_week` reviews the week, and with
+  `PLAN_WRITES=on` the sessions of every planned sport can be written after you approve.
+- **A published image.** Each release publishes the server as a container image for amd64 and
+  arm64 (`ghcr.io/ivgenich/coach-mcp-for-garmin`, and one with the history packages), signed and
+  with its build provenance. `scripts/setup.sh` runs that image; `SETUP_SOURCE=build` builds from
+  your checkout as before ([The image](deploy-docker.md#the-image)).
+
+**What changes for plans you already have**
+
+- Plan rules version 5 (old: 4). A plan stored by 1.2.0 or 1.2.1 says `rules_changed` until you
+  preview it again. Plans of runs alone keep their weeks. In plans of several sports and bike or
+  swim plans, a plan built again can differ in these ways:
+  - A bike race on three ride days or fewer plans one quality ride a week unless you give
+    `bike_quality` (old: two, which left no easy ride).
+  - No deload in the week before the taper: that week is a normal week (old: a deload and then
+    the taper, two or three reduced weeks in a row).
+  - A triathlon's base weeks run fewer, longer easy runs when the split over every run day would
+    give runs under 6 km; the week's km stay.
+  - In a race plan with a supporting sport, the race's own sport keeps one quality session a week:
+    a supporting sport's quality count you gave steps down before the race's own sport has none.
+  - Swims no longer stay at one or two swims of 1500 m for a whole plan when your weekly metres
+    are between two swim counts; they grow to the next swim.
+- A blocked date removes the easy or strides run of its own day and nothing else, and one warning
+  (`blocked_run_dropped`) names the weeks that lose a run and its km.
+- New warnings say what the plan cannot change: a long or hard session on your calendar in the
+  taper, on a B race's days or on one of the plan's rest days, a supporting sport that grows to
+  1.25 times your recent weeks or more (`support_ramp`), and a long session that moved off its
+  usual day.
+- Docker: `./scripts/setup.sh --upgrade vX.Y.Z` now starts the published image where it used to
+  build one. Nothing in `.env` changes ([How to update](#how-to-update)).
+
+**How to try it**
+
+1. Update ([How to update](#how-to-update)), then in claude.ai open the connector and choose
+   **Refresh tools list**: `plan_assess` and `plan_preview` take new arguments.
+2. In a new chat, ask for example "I want to train about 6 hours a week, running and cycling.
+   Build me a plan" or "Plan 3 hours of swimming a week for the next 8 weeks". You get a preview;
+   nothing is written to Garmin.
+3. To follow it, the owner turns on `PLAN_TRACKING` and you start the plan with Claude. When the
+   block ends, ask Claude to plan the next block of the same plan.
+
 ### 1.2.0: training plans for any sport and distance
 
 Until now the plan builder made marathon and half-marathon plans only. 1.2.0 plans any running
@@ -107,7 +171,10 @@ newest first, in [CHANGELOG.md](../CHANGELOG.md). For a version MAJOR.MINOR.PATC
   says what to change.
 
 The server reports its version to clients as `serverInfo.version`. Each release has a
-`vX.Y.Z` tag and an entry on the repository's **Releases** page.
+`vX.Y.Z` tag and an entry on the repository's **Releases** page, and from 1.2.2 on two container
+images tagged with that version, `X.Y.Z` ([The image](deploy-docker.md#the-image)). The Compose
+files always name the exact version. The images' other tags, `X.Y` and `latest`, move with new
+releases: they are there for tools that follow a line, not for this setup.
 
 ## The public API
 
@@ -159,8 +226,17 @@ Your Garmin login or key and your Claude sign-ins stay, so you don't reconnect C
   you want), then `./scripts/deploy.sh`. With history search on, also redeploy the worker and the
   scheduler from the same checkout ([History worker](history-worker.md#stopping-redeploying-forgetting)).
 - Docker: in the project folder, `./scripts/setup.sh --upgrade vX.Y.Z` (the release you want).
-  It backs up the volume first, then fetches the tags, checks out the release and rebuilds. Your
-  settings and the volume stay ([Upgrade and roll back](deploy-docker.md#upgrade-and-roll-back)).
+  It backs up the volume first, then fetches the tags, checks out the release and starts that
+  release's published image (it rebuilds instead when you build from source). Your settings and
+  the volume stay ([Upgrade and roll back](deploy-docker.md#upgrade-and-roll-back)). By hand it is
+  the same three things: the new tag (`git checkout vX.Y.Z` changes the image version in
+  `compose.yaml`), `docker compose pull`, `docker compose up -d`. The server updates its own data
+  when it starts; there is no separate migration step.
+- Docker, from 1.2.1 or older to 1.2.2 or newer: run the same `--upgrade` command. The server
+  then runs the published image where it used to build one; nothing in `.env` changes. To keep
+  building from the checkout, run `SETUP_SOURCE=build ./scripts/setup.sh` after the upgrade
+  ([Build from source](deploy-docker.md#build-from-source)). The image of the old build stays on
+  the disk until you remove it (`docker image prune`).
 
 Updating a copy from before 1.0.0: set `GARMIN_AUTH=full` first
 ([Moving from the token-in-URL version](maintenance.md#moving-from-the-token-in-url-version)).
@@ -175,7 +251,9 @@ Railway: dashboard → the service → **Deployments** → the last deployment f
 change → **Redeploy**. The `/data` volume (Garmin login) is untouched.
 
 With Docker: `./scripts/setup.sh --upgrade <previous tag>`; the upgrade printed this command
-with the tag you came from. If a release changes the sign-in database, its CHANGELOG entry says
+with the tag you came from. It starts the previous release's image again: an exact version stays
+in the registry and is never replaced, so going back needs no build (a release before 1.2.2 is
+built from the checkout, as it always was). If a release changes the sign-in database, its CHANGELOG entry says
 whether rolling back is safe; if not, also put back the backup the upgrade made:
 `./scripts/setup.sh --restore backups/coach-data-<date>-<time>.tar.gz`
 ([Backup and restore](deploy-docker.md#backup-and-restore)).

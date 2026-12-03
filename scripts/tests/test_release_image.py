@@ -1,0 +1,1053 @@
+"""Tests for the published image: .github/workflows/release-image.yml and build-image.yml (what may publish, when,
+and with which rights), the compose files that run the image by default, the two files that build from source
+instead, and scripts/setup.sh's SETUP_SOURCE.
+
+Standard library only; no Docker, no network, no registry. The workflows are read as text, the way
+test_ci_compose.py reads ci.yml: nothing here runs them. setup.sh runs against test_setup_script.py's fake docker.
+"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "ext"))
+
+import test_ci_compose as text  # noqa: E402
+import test_setup_script as setup  # noqa: E402
+
+WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
+RELEASE = os.path.join(WORKFLOWS, "release-image.yml")
+BUILD = os.path.join(WORKFLOWS, "build-image.yml")
+IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
+ON_TAG = "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
+ON_DISPATCH = "if: github.event_name == 'workflow_dispatch'"
+PINNED = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$")
+LOCAL = "./.github/workflows/build-image.yml"
+
+
+def read(path):
+    return text.read(path)
+
+
+def load_release_image():
+    spec = importlib.util.spec_from_file_location("release_image", os.path.join(ROOT, "scripts", "release-image.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def jobs(path):
+    """{job: its lines} of a workflow."""
+    return text.blocks(text.section(read(path), "jobs"), 2)
+
+
+def permissions(lines):
+    """{scope: access} of a job's own permissions block."""
+    found = text.blocks("\n".join(lines), 4).get("permissions", [])
+    return dict(line.strip().split(": ", 1) for line in found)
+
+
+def steps(lines):
+    """A job's steps, each as its text."""
+    body = "\n".join(lines).split("\n    steps:\n", 1)
+    if len(body) < 2:
+        return []
+    return ["      - " + part for part in re.split(r"(?m)^      - ", body[1])[1:]]
+
+
+def uses(path):
+    """Every `uses:` of a workflow, with the comment after it."""
+    return re.findall(r"(?m)^\s+(?:- )?uses: (.+)$", "\n".join(text.code_lines(read(path))))
+
+
+class Triggers(unittest.TestCase):
+    def test_release_image_runs_on_version_tags_and_by_hand_only(self):
+        on = text.blocks(read(RELEASE), 0)["on"]
+        self.assertEqual(on, ["  push:", '    tags: ["v*.*.*"]', "  workflow_dispatch:"])
+
+    def test_build_image_is_only_called(self):
+        on = text.blocks(read(BUILD), 0)["on"]
+        self.assertEqual(on[0], "  workflow_call:")
+        self.assertEqual([line for line in on if re.match(r"^  \S", line)], ["  workflow_call:"])
+        callers = [name for name in sorted(os.listdir(WORKFLOWS)) if "build-image.yml" in
+                   "\n".join(text.code_lines(read(os.path.join(WORKFLOWS, name))))]
+        self.assertEqual(callers, ["release-image.yml"])
+
+    def test_no_trigger_that_runs_other_peoples_code_with_rights(self):
+        for path in (RELEASE, BUILD):
+            code = "\n".join(text.code_lines(read(path)))
+            for banned in ("pull_request", "workflow_run", "schedule:", "branches:", "issue_comment", "repository_dispatch"):
+                with self.subTest(file=os.path.basename(path), banned=banned):
+                    self.assertNotIn(banned, code)
+
+    def test_one_publishing_run_at_a_time_and_never_cancelled(self):
+        # A constant group for every tag: two releases never race for X.Y and latest. Only a dry run is per ref.
+        self.assertEqual(text.blocks(read(RELEASE), 0)["concurrency"],
+                         ["  group: ${{ github.event_name == 'push' && 'release-image-publish' || "
+                          "format('release-image-dry-run-{0}', github.ref) }}", "  cancel-in-progress: false"])
+        code = "\n".join(text.code_lines(read(RELEASE)))
+        self.assertEqual(code.count("concurrency:"), 1)
+        self.assertNotIn("cancel-in-progress: true", code)
+
+
+class Pins(unittest.TestCase):
+    def test_every_action_is_pinned_by_sha_with_its_version(self):
+        for path in (RELEASE, BUILD):
+            found = uses(path)
+            self.assertTrue(found)
+            for use in found:
+                with self.subTest(file=os.path.basename(path), uses=use):
+                    if use != LOCAL:
+                        self.assertRegex(use, PINNED)
+
+    def test_one_sha_per_action_across_the_workflows(self):
+        seen = {}
+        for name in sorted(os.listdir(WORKFLOWS)):
+            for use in uses(os.path.join(WORKFLOWS, name)):
+                if use != LOCAL:
+                    seen.setdefault(use.split("@")[0], set()).add(use)
+        for action, pins in sorted(seen.items()):
+            with self.subTest(action=action):
+                self.assertEqual(len(pins), 1, pins)
+
+    def test_the_builder_and_the_sbom_scanner_are_pinned_by_version_and_digest(self):
+        build = read(BUILD)
+        pin = r"v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}"
+        self.assertRegex(build, r"(?m)^  BUILDKIT_IMAGE: moby/buildkit:" + pin + "$")
+        self.assertRegex(build, r"(?m)^  SBOM_SCANNER: docker/buildkit-syft-scanner:" + pin + "$")
+        code = "\n".join(text.code_lines(build))
+        # The one builder of the job (the tested and the pushed builds share it) runs the pinned BuildKit.
+        self.assertEqual(code.count("docker/setup-buildx-action@"), 1)
+        self.assertIn("docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1\n"
+                      "        with:\n          driver-opts: image=${{ env.BUILDKIT_IMAGE }}\n", build)
+        # Every SBOM comes from the pinned scanner; none from BuildKit's default (a moving tag).
+        self.assertEqual(re.findall(r"(?m)^\s+sbom: (.+)$", code),
+                         ["false", "false", "generator=${{ env.SBOM_SCANNER }}", "generator=${{ env.SBOM_SCANNER }}"])
+        # No other image reference of the two workflows is left to a moving tag.
+        for path in (RELEASE, BUILD):
+            for ref in re.findall(r"\b(?:moby|docker)/buildkit[\w./-]*:\S+", "\n".join(text.code_lines(read(path)))):
+                with self.subTest(ref=ref):
+                    self.assertRegex(ref, "@sha256:[0-9a-f]{64}$")
+        self.assertIn("BUILDKIT_IMAGE", read(os.path.join(ROOT, "docs", "maintenance.md")))
+
+    def test_the_python_is_ci_ymls(self):
+        want = re.findall(r'(?m)^  FULL_PYTHON: "(\d+\.\d+\.\d+)"', read(text.WORKFLOW))
+        self.assertEqual(re.findall(r'(?m)^  FULL_PYTHON: "(\d+\.\d+\.\d+)"', read(BUILD)), want)
+        self.assertEqual(len(want), 1)
+
+
+class Permissions(unittest.TestCase):
+    def setUp(self):
+        self.jobs = jobs(RELEASE)
+
+    def test_the_jobs(self):
+        self.assertEqual(list(self.jobs), ["check", "gate", "build-test", "build-push", "merge", "verify"])
+
+    def test_read_only_by_default(self):
+        self.assertRegex(read(RELEASE), r"(?m)^permissions:\n  contents: read\n\n")
+
+    def test_least_privilege_per_job(self):
+        want = {"check": {"contents": "read", "actions": "read"}, "gate": {}, "build-test": {"contents": "read"},
+                "build-push": {"contents": "read", "packages": "write"},
+                "merge": {"contents": "read", "packages": "write", "id-token": "write", "attestations": "write"},
+                "verify": {"contents": "read", "attestations": "read"}}
+        for name, lines in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertEqual(permissions(lines), want[name])
+        code = "\n".join(text.code_lines(read(RELEASE)))
+        for banned in ("contents: write", "write-all", "actions: write", "pull-requests:", "artifact-metadata"):
+            self.assertNotIn(banned, code)
+
+    def test_build_image_takes_the_callers_token_and_asks_for_no_more(self):
+        code = "\n".join(text.code_lines(read(BUILD)))
+        self.assertNotIn("permissions:", code)
+        for name in ("build-test", "build-push"):
+            with self.subTest(job=name):
+                self.assertIn("    uses: " + LOCAL, self.jobs[name])
+                self.assertNotIn("secrets:", "\n".join(self.jobs[name]))  # nothing inherited or passed
+
+    def test_release_image_is_the_only_workflow_that_can_publish(self):
+        for name in sorted(os.listdir(WORKFLOWS)):
+            code = "\n".join(text.code_lines(read(os.path.join(WORKFLOWS, name))))
+            with self.subTest(file=name):
+                self.assertEqual("packages: write" in code, name == "release-image.yml")
+                self.assertEqual("id-token: write" in code, name == "release-image.yml")
+                self.assertEqual("docker/login-action" in code, name in ("release-image.yml", "build-image.yml"))
+
+    def test_no_secret_but_the_jobs_own_token(self):
+        for path in (RELEASE, BUILD):
+            code = "\n".join(text.code_lines(read(path)))
+            with self.subTest(file=os.path.basename(path)):
+                for banned in ("secrets.", "secret-files", "secret-envs", "--secret", "ssh:"):
+                    self.assertNotIn(banned, code)
+                self.assertEqual(set(re.findall(r"password: (.+)", code)), {"${{ github.token }}"})
+
+    def test_every_checkout_drops_its_credentials_and_every_job_has_a_time_limit(self):
+        for path in (RELEASE, BUILD):
+            for name, lines in jobs(path).items():
+                body = "\n".join(lines)
+                with self.subTest(file=os.path.basename(path), job=name):
+                    self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
+                    self.assertEqual("timeout-minutes:" in body, "runs-on:" in body)
+        self.assertIn("actions/checkout@", "\n".join(self.jobs["check"]))
+
+    def test_no_expression_is_pasted_into_a_script(self):
+        # A tag or branch name reaches a script as an environment variable only, never as text of the script.
+        for path in (RELEASE, BUILD):
+            for name, lines in jobs(path).items():
+                for step in steps(lines):
+                    run = step.split("        run:", 1)
+                    if len(run) == 2:
+                        with self.subTest(file=os.path.basename(path), job=name, step=step.splitlines()[0]):
+                            self.assertNotIn("${{", run[1])
+
+
+class DryRun(unittest.TestCase):
+    """Started by hand, the workflow builds and tests and cannot push."""
+
+    def setUp(self):
+        self.jobs = jobs(RELEASE)
+
+    def test_only_the_check_and_the_build_run_by_hand(self):
+        for name, lines in self.jobs.items():
+            with self.subTest(job=name):
+                if name == "check":
+                    self.assertFalse([line for line in lines if line.startswith("    if:")])
+                elif name == "build-test":
+                    self.assertIn("    " + ON_DISPATCH, lines)
+                else:
+                    self.assertIn("    " + ON_TAG, lines)
+
+    def test_the_dry_run_passes_push_false_with_a_read_only_token(self):
+        dry = "\n".join(self.jobs["build-test"])
+        self.assertIn("      push: false", dry)
+        self.assertNotIn("push: true", dry)
+        self.assertEqual(permissions(self.jobs["build-test"]), {"contents": "read"})
+        self.assertNotIn("gate", dry)  # no approval asked for a run that publishes nothing
+        real = "\n".join(self.jobs["build-push"])
+        self.assertIn("      push: true", real)
+        self.assertEqual(re.findall(r"runner: (\S+)\n\s+arch: (\S+)", dry), re.findall(r"runner: (\S+)\n\s+arch: (\S+)", real))
+        self.assertEqual(re.findall(r"runner: (\S+)\n\s+arch: (\S+)", real),
+                         [("ubuntu-24.04", "amd64"), ("ubuntu-24.04-arm", "arm64")])
+
+    def test_push_is_a_required_boolean_of_build_image(self):
+        self.assertRegex(read(BUILD), r"      push:\n        description: .+\n        type: boolean\n        required: true\n")
+
+    def test_every_step_that_touches_the_registry_needs_push(self):
+        found = steps(jobs(BUILD)["build"])
+        names = [re.search(r"(?:name: (.+)|uses: (\S+))", step).group(0) for step in found]
+        first = next(i for i, step in enumerate(found) if "docker/login-action@" in step)
+        smoke = next(i for i, step in enumerate(found) if "scripts/ci-smoke.sh" in step)
+        self.assertLess(smoke, first, names)  # the image under test never runs beside registry credentials
+        for i, step in enumerate(found):
+            with self.subTest(step=names[i]):
+                if i >= first:
+                    self.assertIn("\n        if: inputs.push\n", step)
+                else:
+                    self.assertNotIn("        if:", step)
+                    for banned in ("push=true", "push: true", "push-by-digest", "ghcr.io", "${{ env.IMAGE }}",
+                                   "${{ env.HISTORY_IMAGE }}", "${{ env.REGISTRY }}", "docker push", "--push"):
+                        self.assertNotIn(banned, step)
+
+    def test_the_tested_builds_are_loaded_never_pushed_and_read_no_cache(self):
+        found = [step for step in steps(jobs(BUILD)["build"]) if "docker/build-push-action@" in step]
+        tested, pushed = found[:2], found[2:]
+        self.assertEqual((len(tested), len(pushed)), (2, 2))
+        for step in tested:
+            for line in ("no-cache: true", "load: true", "push: false", "provenance: false", "sbom: false"):
+                self.assertIn("          " + line + "\n", step)
+            self.assertNotIn("outputs:", step)
+        self.assertIn("tags: ${{ env.TEST_IMAGE }}", tested[0])
+        self.assertIn("tags: ${{ env.TEST_HISTORY_IMAGE }}", tested[1])
+        self.assertNotIn("build-args:", tested[0])
+        self.assertIn("build-args: HISTORY=1\n", tested[1])
+        for step, name in zip(pushed, ("IMAGE", "HISTORY_IMAGE")):
+            self.assertIn("outputs: type=image,name=${{ env.%s }},push-by-digest=true,name-canonical=true,push=true\n"
+                          % name, step)
+            for line in ("provenance: mode=max", "sbom: generator=${{ env.SBOM_SCANNER }}"):
+                self.assertIn("          " + line + "\n", step)
+            self.assertNotIn("tags:", step)  # by digest only: the merge job tags the index
+        self.assertNotIn("build-args:", pushed[0])
+        self.assertIn("build-args: HISTORY=1\n", pushed[1])
+        code = "\n".join(text.code_lines(read(BUILD) + read(RELEASE)))
+        for banned in ("cache-from", "cache-to", "type=gha", "type=registry"):
+            self.assertNotIn(banned, code)
+
+    def test_the_smoke_test_runs_the_built_images_not_a_new_build(self):
+        (step,) = [s for s in steps(jobs(BUILD)["build"]) if "scripts/ci-smoke.sh" in s]
+        self.assertIn('SMOKE_BUILD: "0"', step)
+        self.assertIn('SMOKE_IMAGE="$TEST_IMAGE" SMOKE_HISTORY_IMAGE="$TEST_HISTORY_IMAGE" scripts/ci-smoke.sh', step)
+        # What that script proves of the image: unprivileged processes and the health endpoint.
+        smoke = read(os.path.join(ROOT, "scripts", "ci-smoke.sh"))
+        self.assertIn('check full/users "$(yes_if test "$got" = "caddy app app")"', smoke)
+        self.assertIn("/healthz", smoke)
+        self.assertIn('if [ "${SMOKE_BUILD:-1}" != 0 ]; then', smoke)
+
+
+class ReleaseChecks(unittest.TestCase):
+    """What a tag run proves before the owner is asked, and what the gate guards."""
+
+    def setUp(self):
+        self.jobs = jobs(RELEASE)
+        self.check = "\n".join(self.jobs["check"])
+
+    def test_the_version_check_gets_the_tag(self):
+        self.assertIn('python3 -B scripts/ci-checks.py image-tags --tag "$GITHUB_REF_NAME" --output "$GITHUB_OUTPUT"',
+                      self.check)
+        self.assertIn("          RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}",
+                      self.check)
+        self.assertIn('if [ "$RELEASE" = true ]; then', self.check)
+        # The dry run names no tag: scripts/ci-checks.py then gives the version alone, never "latest".
+        self.assertIn('python3 -B scripts/ci-checks.py image-tags --output "$GITHUB_OUTPUT"', self.check)
+        self.assertIn("      version: ${{ steps.tags.outputs.version }}", self.check)
+        self.assertIn("      tags: ${{ steps.tags.outputs.tags }}", self.check)
+
+    def test_a_release_needs_the_environment_with_a_required_reviewer(self):
+        # GitHub creates a missing environment empty and asks nobody: the check job reads it first.
+        (step,) = [step for step in steps(self.jobs["check"]) if "environments/release" in step]
+        self.assertIn("          GH_TOKEN: ${{ github.token }}\n", step)
+        self.assertIn('gh api "repos/$GITHUB_REPOSITORY/environments/release" >"$RUNNER_TEMP/environment.json" || true',
+                      step)
+        self.assertIn('if [ "$RELEASE" = true ]; then\n'
+                      '            python3 -B scripts/release-image.py environment "$RUNNER_TEMP/environment.json"\n'
+                      "          else\n", step)
+        self.assertIn('environment "$RUNNER_TEMP/environment.json" --warn-only', step)
+        self.assertNotIn("continue-on-error", "\n".join(self.jobs["check"]))
+        # The gate, and with it every job that can write, needs the check job.
+        self.assertIn("    needs: check", self.jobs["gate"])
+
+    def test_the_tagged_commit_must_be_on_main(self):
+        self.assertIn("fetch-depth: 0", self.check)
+        self.assertIn('git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || {', self.check)
+        self.assertIn("        " + ON_TAG, self.check)
+
+    def test_only_the_gate_is_in_the_release_environment(self):
+        for name, lines in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertEqual("    environment: release" in lines, name == "gate")
+        self.assertIn("    needs: check", self.jobs["gate"])
+
+    def test_nothing_that_can_write_a_package_starts_before_the_gate(self):
+        writers = [name for name, lines in self.jobs.items() if permissions(lines).get("packages") == "write"]
+        self.assertEqual(writers, ["build-push", "merge"])
+        for name in writers:
+            with self.subTest(job=name):
+                (needs,) = [line for line in self.jobs[name] if line.startswith("    needs:")]
+                self.assertIn("gate", re.findall(r"[\w-]+", needs.split(":", 1)[1]))
+                self.assertIn("check", re.findall(r"[\w-]+", needs.split(":", 1)[1]))
+        self.assertIn("    needs: [check, gate, build-push]", self.jobs["merge"])
+        self.assertIn("    needs: [check, merge]", self.jobs["verify"])
+
+    def test_the_images_and_their_tags(self):
+        merge = "\n".join(self.jobs["merge"])
+        self.assertIn("      NAME: " + IMAGE + "${{ matrix.suffix }}", merge)
+        self.assertEqual(re.findall(r'suffix: "(.*)"', merge), ["", "-history"])
+        self.assertIn("[[ $tag =~ ^([0-9]+\\.[0-9]+(\\.[0-9]+)?|latest)$ ]]", merge)
+        build = read(BUILD)
+        self.assertIn("  IMAGE: " + IMAGE + "\n", build)
+        self.assertIn("  HISTORY_IMAGE: " + IMAGE + "-history\n", build)
+
+    def merge_steps(self):
+        found = steps(self.jobs["merge"])
+
+        def at(needle):
+            (i,) = [i for i, step in enumerate(found) if needle in step]
+            return i
+        return found, at
+
+    def test_a_published_version_is_never_replaced(self):
+        found, at = self.merge_steps()
+        guard, create = at("release-image.py guard"), at('imagetools create --tag "$NAME:$VERSION"')
+        self.assertLess(guard, create)
+        self.assertIn("        id: guard\n", found[guard])
+        self.assertIn('python3 -B scripts/release-image.py guard --name "$NAME" --version "$VERSION" \\\n'
+                      '            --digests "$RUNNER_TEMP/digests" --output "$GITHUB_OUTPUT"', found[guard])
+        for bad in ("|| true", "continue-on-error", "if:"):
+            self.assertNotIn(bad, found[guard])
+        # An index that exists with this run's own images is kept, not written again.
+        self.assertIn("        if: steps.guard.outputs.exists != 'true'\n", found[create])
+        self.assertIn('[ "${#sources[@]}" = 2 ]', found[create])
+        # Nothing in the job writes X.Y.Z but that one guarded step.
+        merge = "\n".join(self.jobs["merge"])
+        self.assertEqual(merge.count("imagetools create"), 2)
+        self.assertIn('[ "$tag" = "$VERSION" ] && continue', found[at("Put X.Y and latest")])
+
+    def test_the_moving_tags_come_last_on_the_signed_index_and_are_worked_out_after_the_approval(self):
+        found, at = self.merge_steps()
+        order = [at('imagetools create --tag "$NAME:$VERSION"'), at("id: index"), at("actions/attest@"),
+                 at("cosign sign"), at("cosign verify"), at("ci-checks.py image-tags"), at("Put X.Y and latest")]
+        self.assertEqual(order, sorted(order))
+        self.assertEqual(len(set(order)), len(order))
+        create = found[order[0]]
+        self.assertEqual(create.count("--tag"), 1)  # the exact version only
+        self.assertNotIn("TAGS", create)
+        verify = found[at("cosign verify")]
+        self.assertIn('--certificate-identity "$GITHUB_SERVER_URL/$WORKFLOW_PATH@$GITHUB_REF" \\', verify)
+        self.assertIn('--certificate-github-workflow-sha "$GITHUB_SHA" >/dev/null', verify)
+        self.assertIn('gh attestation verify "oci://$NAME@$DIGEST" --repo "$GITHUB_REPOSITORY" \\', verify)
+        # The tags: from this job's own checkout of every tag, never the check job's answer from before the gate.
+        merge = "\n".join(self.jobs["merge"])
+        self.assertNotIn("needs.check.outputs.tags", merge)
+        self.assertIn("          fetch-depth: 0\n", found[at("actions/checkout@")])
+        self.assertIn('run: python3 -B scripts/ci-checks.py image-tags --tag "$GITHUB_REF_NAME" --output "$GITHUB_OUTPUT"',
+                      found[at("ci-checks.py image-tags")])
+        tag = found[at("Put X.Y and latest")]
+        self.assertIn("          TAGS: ${{ steps.tags.outputs.tags }}\n", tag)
+        self.assertIn('docker buildx imagetools create "${args[@]}" "$NAME@$DIGEST"', tag)
+        self.assertIn('[ "$got" = "$DIGEST" ]', tag)
+        self.assertNotIn("--annotation", tag)  # an annotation would make a new, unsigned index
+
+    def test_the_pushed_image_is_the_tested_image(self):
+        found = steps(jobs(BUILD)["build"])
+        (i,) = [i for i, step in enumerate(found) if "release-image.py layers" in step]
+        (keep,) = [j for j, step in enumerate(found) if "Write the two digests down" in step]
+        pushes = [j for j, step in enumerate(found) if "push-by-digest=true" in step]
+        self.assertTrue(max(pushes) < i < keep)
+        self.assertIn("        if: inputs.push\n", found[i])
+        self.assertIn('layers --name "$IMAGE" --digest "$SERVER_DIGEST" --image "$TEST_IMAGE"', found[i])
+        self.assertIn('layers --name "$HISTORY_IMAGE" --digest "$HISTORY_DIGEST" \\\n'
+                      '            --image "$TEST_HISTORY_IMAGE"', found[i])
+
+    def test_the_index_holds_both_platforms(self):
+        merge = "\n".join(self.jobs["merge"])
+        self.assertIn('[ "$platforms" = "linux/amd64 linux/arm64" ]', merge)
+
+    def test_attestation_and_signature_are_on_the_digest(self):
+        found = steps(self.jobs["merge"])
+        (attest,) = [step for step in found if "actions/attest@" in step]
+        for line in ("subject-name: ${{ env.NAME }}", "subject-digest: ${{ steps.index.outputs.digest }}",
+                     "push-to-registry: true"):
+            self.assertIn("          " + line + "\n", attest)
+        merge = "\n".join(self.jobs["merge"])
+        self.assertEqual(re.findall(r"cosign sign .*", merge), ['cosign sign --yes "$NAME@$DIGEST"'])
+        self.assertEqual(len(re.findall(r"cosign verify .*", merge)), 1)
+        self.assertIn("[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]", merge)
+        self.assertIn("org.opencontainers.image.source", merge)
+
+    def test_the_labels(self):
+        labels = text.blocks(text.section(read(BUILD), "env"), 2) or {}
+        body = read(BUILD).split("  LABELS: |\n", 1)[1].split("\n\n", 1)[0]
+        self.assertFalse(labels)
+        got = dict(line.strip().split("=", 1) for line in body.splitlines())
+        self.assertEqual(got["org.opencontainers.image.source"], "${{ github.server_url }}/${{ github.repository }}")
+        self.assertEqual(got["org.opencontainers.image.version"], "${{ inputs.version }}")
+        self.assertEqual(got["org.opencontainers.image.revision"], "${{ github.sha }}")
+        self.assertEqual(got["org.opencontainers.image.licenses"], "MIT")
+        self.assertTrue(read(os.path.join(ROOT, "LICENSE")).startswith("MIT License"))
+        build = "\n".join(jobs(BUILD)["build"])
+        self.assertEqual(build.count("labels: ${{ env.LABELS }}"), 4)
+        # Checked on the built images before the login, and again on the pulled one.
+        self.assertIn('want="linux/$ARCH|$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|$VERSION|$GITHUB_SHA|MIT"', build)
+        self.assertIn('[ "$baked" = "$VERSION" ]', build)
+        self.assertIn('want="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY|$VERSION|$GITHUB_SHA|MIT"', "\n".join(self.jobs["verify"]))
+
+    def test_verify_has_no_login_and_names_this_workflow_and_tag_exactly(self):
+        verify = "\n".join(self.jobs["verify"])
+        self.assertNotIn("docker/login-action", verify)
+        self.assertIn('docker pull --quiet "$NAME:$VERSION"', verify)
+        self.assertIn("      WORKFLOW_PATH: ${{ github.repository }}/.github/workflows/release-image.yml", verify)
+        for line in ('cosign verify "$NAME@$DIGEST" \\',
+                     '--certificate-identity "$GITHUB_SERVER_URL/$WORKFLOW_PATH@$GITHUB_REF" \\',
+                     "--certificate-oidc-issuer https://token.actions.githubusercontent.com \\",
+                     '--certificate-github-workflow-sha "$GITHUB_SHA" >/dev/null',
+                     'gh attestation verify "oci://$NAME@$DIGEST" --repo "$GITHUB_REPOSITORY" \\',
+                     '--signer-workflow "$WORKFLOW_PATH" --source-ref "$GITHUB_REF" --deny-self-hosted-runners'):
+            self.assertIn(line, verify)
+        self.assertNotIn("certificate-identity-regexp", verify)
+
+
+H = "sha256:" + "%064x"
+AMD_INDEX, ARM_INDEX, AMD, ARM, AMD_ATT, OTHER, TOP = (H % n for n in (1, 2, 11, 12, 21, 99, 100))
+NAME = IMAGE
+
+
+def index(digest, *entries):
+    return {"mediaType": "application/vnd.oci.image.index.v1+json", "digest": digest, "manifests": [
+        {"digest": d, "platform": {"os": o, "architecture": a},
+         **({"annotations": {"vnd.docker.reference.type": "attestation-manifest"}} if o == "unknown" else {})}
+        for d, o, a in entries]}
+
+
+class Each(list):
+    """Answers taken one per call; the last one stays."""
+
+
+class FakeRegistry:
+    """Answers `docker buildx imagetools inspect` and `docker inspect` from a table: {reference: JSON, or an
+    (exit code, stderr) pair, or an Each of such answers}."""
+
+    def __init__(self, table):
+        self.table, self.calls, self.slept = dict(table), [], []
+
+    def run(self, cmd):
+        ref = cmd[4] if cmd[:4] == ["docker", "buildx", "imagetools", "inspect"] else cmd[-1]
+        self.calls.append(ref + (" " + cmd[6] if "{{json .Image}}" in cmd else ""))
+        answer = self.table.get(self.calls[-1], (1, f"ERROR: {ref}: not found"))
+        if isinstance(answer, Each):
+            answer = answer.pop(0) if len(answer) > 1 else answer[0]
+        if isinstance(answer, tuple):
+            return answer[0], "", answer[1]
+        return 0, json.dumps(answer), ""
+
+
+class ReleaseImageScript(unittest.TestCase):
+    """scripts/release-image.py: the never-overwrite guard, the tested-image check and the environment check."""
+
+    def setUp(self):
+        self.ri = load_release_image()
+        # What a platform's build reports with provenance on: an index of the image and its attestation.
+        self.pushed = {f"{NAME}@{AMD_INDEX}": index(AMD_INDEX, (AMD, "linux", "amd64"), (AMD_ATT, "unknown", "unknown")),
+                       f"{NAME}@{ARM_INDEX}": index(ARM_INDEX, (ARM, "linux", "arm64"), (H % 22, "unknown", "unknown")),
+                       f"{NAME}@{AMD}": {"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": AMD},
+                       f"{NAME}@{ARM}": {"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": ARM}}
+        # The published index lists the image manifests (and the attestation manifests), never those indexes.
+        self.published = index(TOP, (AMD, "linux", "amd64"), (ARM, "linux", "arm64"),
+                               (AMD_ATT, "unknown", "unknown"), (H % 22, "unknown", "unknown"))
+
+    def guard(self, table, digests=(AMD_INDEX, ARM_INDEX)):
+        reg = FakeRegistry({**self.pushed, **table})
+        with contextlib.redirect_stdout(io.StringIO()):  # the "trying again" lines
+            return self.ri.guard(NAME, "1.2.2", list(digests), reg.run, reg.slept.append), reg
+
+    def test_a_version_that_is_not_published_may_be_created(self):
+        for said in ("ERROR: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2: not found",
+                     "ERROR: failed to resolve: MANIFEST_UNKNOWN: manifest unknown",
+                     "ERROR: unexpected response: name unknown", "ERROR: 404 Not Found"):
+            with self.subTest(said=said):
+                exists, reg = self.guard({f"{NAME}:1.2.2": (1, said)})
+                self.assertIs(exists, False)
+                self.assertEqual(reg.slept, [])
+
+    def test_a_rerun_with_this_runs_own_images_goes_on(self):
+        # M1: the run's digests are per-platform indexes; the published index lists their image manifests.
+        exists, _ = self.guard({f"{NAME}:1.2.2": self.published})
+        self.assertIs(exists, True)
+        # ... and the same when the build reported the image manifests themselves (provenance off).
+        exists, _ = self.guard({f"{NAME}:1.2.2": self.published}, digests=(AMD, ARM))
+        self.assertIs(exists, True)
+
+    def test_other_images_under_the_version_are_refused(self):
+        for published in (index(TOP, (AMD, "linux", "amd64"), (OTHER, "linux", "arm64")),
+                          index(TOP, (AMD, "linux", "amd64")),
+                          index(TOP, (AMD, "linux", "amd64"), (ARM, "linux", "arm64"), (OTHER, "linux", "riscv64")),
+                          {"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": AMD}):
+            with self.subTest(published=published), self.assertRaises(self.ri.Problem) as caught:
+                self.guard({f"{NAME}:1.2.2": published})
+            self.assertIn("A published version is never replaced", str(caught.exception))
+
+    def test_a_registry_error_is_tried_again_and_then_fails_closed(self):
+        # M2: a 500 or a 429 is not "the version is free".
+        for said in ("ERROR: unexpected status from HEAD request to https://ghcr.io/v2/x/manifests/1.2.2: "
+                     "500 Internal Server Error",
+                     "ERROR: unexpected status from HEAD request to https://ghcr.io/v2/x/manifests/1.2.2: "
+                     "429 Too Many Requests", "ERROR: denied: denied", "ERROR: i/o timeout", "",
+                     "ERROR: 503 Service Unavailable: upstream not found"):
+            with self.subTest(said=said):
+                with self.assertRaises(self.ri.Problem) as caught:
+                    self.guard({f"{NAME}:1.2.2": (1, said)})
+                self.assertIn("no clear answer", str(caught.exception))
+        reg = FakeRegistry({f"{NAME}:1.2.2": (1, "ERROR: 500 Internal Server Error")})
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(self.ri.Problem):
+            self.ri.guard(NAME, "1.2.2", [AMD_INDEX, ARM_INDEX], reg.run, reg.slept.append)
+        self.assertEqual(len(reg.calls), 4)
+        self.assertEqual(reg.slept, [5, 15, 45])
+
+    def test_an_error_that_passes_is_read_as_the_answer_that_follows(self):
+        exists, reg = self.guard({f"{NAME}:1.2.2": Each([(1, "ERROR: 502 Bad Gateway"), self.published])})
+        self.assertIs(exists, True)
+        self.assertEqual(reg.slept, [5])
+        exists, reg = self.guard({f"{NAME}:1.2.2": Each([(1, "ERROR: 429 Too Many Requests"), (1, "ERROR: x: not found")])})
+        self.assertIs(exists, False)
+
+    def test_the_digits_404_in_a_reference_are_not_an_answer(self):
+        version = "1.404.0"
+        reg = FakeRegistry({f"{NAME}:{version}": (1, f"ERROR: failed to do request: Head {NAME}:{version}: EOF")})
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(self.ri.Problem):
+            self.ri.guard(NAME, version, [AMD_INDEX, ARM_INDEX], reg.run, reg.slept.append)
+        self.assertFalse(self.ri.clearly_absent(f"{NAME}@{H % 0x404}", f"ERROR: {NAME}@{H % 0x404}: broken pipe"))
+
+    def test_a_run_digest_that_is_missing_or_holds_two_platforms_stops_the_guard(self):
+        with self.assertRaises(self.ri.Problem) as caught:
+            self.guard({f"{NAME}:1.2.2": self.published, f"{NAME}@{ARM_INDEX}": (1, "ERROR: not found")})
+        self.assertIn("this run's own push is missing", str(caught.exception))
+        with self.assertRaises(self.ri.Problem) as caught:
+            self.guard({f"{NAME}:1.2.2": self.published, f"{NAME}@{ARM_INDEX}": self.published})
+        self.assertIn("holds 2 platform images", str(caught.exception))
+
+    def test_the_command_reads_the_digest_files_and_writes_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            digests, out = os.path.join(tmp, "digests"), os.path.join(tmp, "out")
+            os.mkdir(digests)
+            argv = ["guard", "--name", NAME, "--version", "1.2.2", "--digests", digests, "--output", out]
+            reg = FakeRegistry({**self.pushed, f"{NAME}:1.2.2": self.published})
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                self.assertEqual(self.ri.main(argv, reg.run, reg.slept.append), 1)  # no digest at all
+                for digest in (AMD_INDEX, ARM_INDEX):
+                    open(os.path.join(digests, digest[7:]), "w").close()
+                self.assertEqual(self.ri.main(argv, reg.run, reg.slept.append), 0)
+                open(os.path.join(digests, "latest"), "w").close()
+                self.assertEqual(self.ri.main(argv, reg.run, reg.slept.append), 1)
+            self.assertIn("::error::expected 2 platform digests, found 0", said.getvalue())
+            self.assertIn("::error::not a digest: latest", said.getvalue())
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "exists=true\n")
+
+    def layers(self, tested, pushed, digest=AMD_INDEX):
+        reg = FakeRegistry({**self.pushed, "local:test": tested,
+                            f"{NAME}@{AMD} {{{{json .Image}}}}": {"rootfs": {"type": "layers", "diff_ids": pushed}}})
+        return self.ri.layers(NAME, digest, "local:test", reg.run, reg.slept.append)
+
+    def test_the_pushed_image_must_have_the_tested_images_layers(self):
+        same = [H % 31, H % 32, H % 33]
+        self.assertEqual(self.layers(same, list(same)), same)
+        self.assertEqual(self.layers(same, list(same), digest=AMD), same)
+        for tested, pushed in ((same, same[:2]), (same, same[:2] + [H % 34]), (same[:2], same), (same, same[::-1])):
+            with self.subTest(pushed=pushed), self.assertRaises(self.ri.Problem) as caught:
+                self.layers(tested, pushed)
+            self.assertIn("is not the tested image local:test", str(caught.exception))
+        for tested, pushed in (([], []), (same, None), (None, same)):
+            with self.subTest(tested=tested, pushed=pushed), self.assertRaises(self.ri.Problem) as caught:
+                self.layers(tested, pushed)
+            self.assertIn("no layers to compare", str(caught.exception))
+
+    def test_the_release_environment_must_exist_and_ask_a_reviewer(self):
+        problems = self.ri.environment_problems
+        good = {"name": "release", "protection_rules": [
+            {"type": "branch_policy"}, {"type": "required_reviewers", "reviewers": [{"type": "User"}]}]}
+        self.assertEqual(problems(json.dumps(good)), [])
+        missing = '{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}'
+        for text_, want in ((missing, "could not be read (Not Found)"), ("", "could not be read (no answer)"),
+                            ("[]", "could not be read"), ('{"name": "production"}', "could not be read"),
+                            ('{"name": "release"}', "has no required reviewer"),
+                            ('{"name": "release", "protection_rules": []}', "has no required reviewer"),
+                            ('{"name": "release", "protection_rules": [{"type": "wait_timer", "wait_timer": 5}]}',
+                             "has no required reviewer"),
+                            ('{"name": "release", "protection_rules": [{"type": "required_reviewers", "reviewers": []}]}',
+                             "has no required reviewer")):
+            with self.subTest(text=text_):
+                (problem,) = problems(text_)
+                self.assertIn(want, problem)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "environment.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(missing)
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                self.assertEqual(self.ri.main(["environment", path]), 1)
+                self.assertEqual(self.ri.main(["environment", path, "--warn-only"]), 0)
+                self.assertEqual(self.ri.main(["environment", os.path.join(tmp, "none")]), 1)
+            self.assertIn("::error::the GitHub environment", said.getvalue())
+            self.assertIn("::warning::the GitHub environment", said.getvalue())
+
+
+class ComposeDefault(unittest.TestCase):
+    """compose.yaml and compose.history.yaml run the published images, pinned to one version; the build files
+    are the only place a build is named."""
+
+    def services(self, name):
+        return text.blocks(text.section(read(os.path.join(ROOT, name)), "services"), 2)
+
+    def test_the_default_is_the_published_image_at_one_exact_version(self):
+        app = self.services("compose.yaml")["app"]
+        (image,) = [line.strip() for line in app if line.strip().startswith("image:")]
+        m = re.fullmatch(r"image: \$\{COACH_IMAGE:-" + re.escape(IMAGE) + r":(\d+\.\d+\.\d+)\}", image)
+        self.assertTrue(m, image)
+        history = read(os.path.join(ROOT, "compose.history.yaml"))
+        self.assertIn("x-history-image: &history-image ${COACH_HISTORY_IMAGE:-" + IMAGE + "-history:" + m.group(1) + "}\n",
+                      history)
+        services = self.services("compose.history.yaml")
+        for name in ("app", "worker", "scheduler"):
+            with self.subTest(service=name):
+                self.assertIn("    image: *history-image", services[name])
+
+    def test_no_latest_and_no_build_in_the_default_files(self):
+        for name in ("compose.yaml", "compose.history.yaml", "compose.caddy.yaml"):
+            code = "\n".join(text.code_lines(read(os.path.join(ROOT, name))))
+            with self.subTest(file=name):
+                self.assertNotIn("build:", code)
+                self.assertNotIn("latest", code)
+                self.assertNotIn("pull_policy", code)
+
+    def test_every_image_of_the_default_files_is_pinned(self):
+        for name in ("compose.yaml", "compose.history.yaml", "compose.caddy.yaml"):
+            for image in re.findall(r"(?m)^\s+image: (\S+)$", "\n".join(text.code_lines(read(os.path.join(ROOT, name))))):
+                with self.subTest(file=name, image=image):
+                    if image == "*history-image" or "COACH_IMAGE" in image:
+                        continue
+                    self.assertRegex(image, r"^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$")
+
+    def test_the_build_files_only_swap_the_image_for_a_build(self):
+        build = self.services("compose.build.yaml")
+        self.assertEqual(build, {"app": ["    image: !reset null", "    build: ."]})
+        history = self.services("compose.history-build.yaml")
+        self.assertEqual(history, {name: ["    image: !reset null", "    build: *history-build"]
+                                   for name in ("app", "worker", "scheduler")})
+        self.assertIn('x-history-build: &history-build\n  context: .\n  args:\n', read(os.path.join(ROOT, "compose.history-build.yaml")))
+        self.assertIn('    HISTORY: "1"\n', read(os.path.join(ROOT, "compose.history-build.yaml")))
+        for name in ("compose.build.yaml", "compose.history-build.yaml"):
+            self.assertEqual(list(text.blocks("\n".join(text.code_lines(read(os.path.join(ROOT, name)))), 0))[-1], "services")
+
+    def test_the_compose_path_test_builds_from_source(self):
+        script = read(text.SCRIPT)
+        self.assertIn('-f compose.yaml -f "$OVERRIDE" -f compose.build.yaml "$@"; }', script)
+        self.assertIn('-f compose.yaml -f compose.caddy.yaml -f "$DOMAIN_OVERRIDE" -f compose.build.yaml "$@"; }', script)
+        self.assertIn('-f compose.history.yaml -f "$HISTORY_OVERRIDE" -f compose.history-build.yaml "$@"; }', script)
+        # The smoke test runs compose.yaml itself with the built image in the published one's place, never pulled.
+        smoke = read(os.path.join(ROOT, "scripts", "ci-smoke.sh"))
+        self.assertIn("printf 'services:\\n  app:\\n    image: %s\\n    pull_policy: never\\n' \"$IMAGE\" >\"$CD/smoke.yaml\"",
+                      smoke)
+
+    def test_env_example_documents_the_two_names_and_sets_neither(self):
+        example = read(os.path.join(ROOT, ".env.example"))
+        for name in ("COACH_IMAGE", "COACH_HISTORY_IMAGE"):
+            with self.subTest(name=name):
+                self.assertRegex(example, r"(?m)^# " + name + r"=")
+                self.assertNotRegex(example, r"(?m)^" + name + r"=")
+
+
+class ImageContents(unittest.TestCase):
+    """The lab and its MLflow runs never reach the image, whichever way it is built."""
+
+    def test_the_build_context_leaves_out_the_lab_the_runs_and_the_local_files(self):
+        for name in (".dockerignore", ".railwayignore"):
+            lines = [line.strip() for line in read(os.path.join(ROOT, name)).splitlines()]
+            with self.subTest(file=name):
+                for pattern in ("lab/", "**/mlruns/", ".claude/", "evals/"):
+                    self.assertIn(pattern, lines)
+        lines = [line.strip() for line in read(os.path.join(ROOT, ".dockerignore")).splitlines()]
+        for pattern in (".env*", "**/*.env", "tokens/", "backups/", ".git", "docs/", "scripts/", "compose.yaml",
+                        "compose.caddy.yaml", "compose.history.yaml", "compose.build.yaml", "compose.history-build.yaml"):
+            self.assertIn(pattern, lines)
+
+    def test_the_dockerfile_copies_named_paths_only(self):
+        copies = re.findall(r"(?m)^COPY (?:--from=\S+ )?(\S+) \S+$", read(text.DOCKERFILE))
+        self.assertTrue(copies)
+        for source in copies:
+            with self.subTest(source=source):
+                self.assertNotIn(source, (".", "./", "*"))
+                self.assertFalse(source.startswith(("lab", "evals", "scripts", "docs")), source)
+        self.assertNotRegex(read(text.DOCKERFILE), r"(?m)^ADD ")
+
+
+@unittest.skipUnless(setup.BASH, "needs bash on PATH")
+class SetupSource(unittest.TestCase):
+    """scripts/setup.sh: the published image by default; SETUP_SOURCE=build adds the build file to COMPOSE_FILE."""
+
+    maxDiff = None
+    HISTORY_UP = setup.SetupScript.HISTORY_UP
+    OBTAINED = setup.SetupScript.OBTAINED
+    check = setup.SetupScript.check
+    install = setup.SetupScript.install
+    domain = setup.SetupScript.domain
+    history = setup.SetupScript.history
+    git = setup.SetupScript.git
+    make_clone = setup.SetupScript.make_clone
+
+    def setUp(self):
+        self.box = setup.Sandbox()
+        self.addCleanup(self.box.close)
+        self.key = setup.fake_key()
+        self.token = setup.fake_token()
+        self.answers = {"SETUP_NONINTERACTIVE": "1", "SETUP_HOST": setup.HOST, "SETUP_AUTH": "key",
+                        "SETUP_TZ": "Europe/London", "SETUP_KEY": self.key, "SETUP_TUNNEL_TOKEN": self.token}
+
+    def values(self):
+        return setup.env_values(self.box.path(".env"))
+
+    def test_a_fresh_install_runs_the_published_image(self):
+        rc, out, log = self.install()
+        self.check(rc == 0, out, log)
+        self.assertNotIn("COMPOSE_FILE", self.values())
+        self.assertNotIn("COACH_IMAGE", self.values())
+        self.assertIn("The image this release published, by its exact version (compose.yaml)", out)
+        self.assertIn("Pull the published image and start", out)
+        self.assertIn("docker compose up -d --build --remove-orphans", log)
+        # setup.sh itself names no registry and pulls nothing by name: compose.yaml holds the one reference.
+        self.assertNotIn("ghcr.io", out + log)
+
+    def test_build_writes_the_build_file_for_each_choice(self):
+        rc, out, log = self.install(SETUP_SOURCE="build")
+        self.check(rc == 0, out, log)
+        self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.build.yaml")
+        self.assertIn("Built from this checkout (COMPOSE_FILE adds compose.build.yaml)", out)
+        self.assertIn("Build and start (docker compose up -d --build", out)
+        self.assertIn("docker compose up -d --build --remove-orphans", log)
+
+    def test_build_with_a_domain_and_with_history(self):
+        rc, out, log = self.box.run(self.domain(SETUP_SOURCE="build"))
+        self.check(rc == 0, out, log)
+        self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.caddy.yaml:compose.build.yaml")
+        rc, out, log = self.box.run(dict(self.domain(SETUP_HISTORY="yes"), **self.HISTORY_UP))
+        self.check(rc == 0, out, log)  # no SETUP_SOURCE: the re-run keeps the build
+        self.assertEqual(self.values()["COMPOSE_FILE"],
+                         "compose.yaml:compose.caddy.yaml:compose.history.yaml:compose.history-build.yaml")
+        self.assertIn("Built from this checkout (COMPOSE_FILE adds compose.history-build.yaml)", out)
+
+    def test_history_swaps_the_build_file_and_back(self):
+        rc, out, log = self.history(SETUP_SOURCE="build")
+        self.check(rc == 0, out, log)
+        self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.history.yaml:compose.history-build.yaml")
+        rc, out, log = self.install(SETUP_HISTORY="no")
+        self.check(rc == 0, out, log)
+        self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.build.yaml")
+
+    def test_a_rerun_keeps_the_source_and_setup_source_switches_it(self):
+        self.check(self.install(SETUP_SOURCE="build")[0] == 0, "")
+        before = self.values()
+        rc, out, log = self.install()
+        self.check(rc == 0, out, log)
+        self.assertEqual(self.values(), before)
+        rc, out, log = self.install(SETUP_SOURCE="image")
+        self.check(rc == 0, out, log)
+        after = self.values()
+        self.assertNotIn("COMPOSE_FILE", after)
+        self.assertEqual({k: v for k, v in before.items() if k != "COMPOSE_FILE"}, after)
+        # And with history: only the build file goes.
+        self.check(self.history(SETUP_SOURCE="build")[0] == 0, "")
+        rc, out, log = self.box.run(dict(self.answers, SETUP_SOURCE="image", **self.HISTORY_UP))
+        self.check(rc == 0, out, log)
+        self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.history.yaml")
+
+    def test_a_bad_source_and_an_old_compose_are_refused_before_any_write(self):
+        rc, out, log = self.install(SETUP_SOURCE="latest")
+        self.check(rc == 1 and "SETUP_SOURCE must be image or build. Nothing was changed." in out, out, log)
+        self.assertFalse(os.path.exists(self.box.path(".env")))
+        rc, out, log = self.install(SETUP_SOURCE="build", FAKE_COMPOSE_VERSION="2.23.3")
+        self.check(rc == 1 and "Building from this checkout needs Docker Compose 2.24 or newer" in out, out, log)
+        self.assertFalse(os.path.exists(self.box.path(".env")))
+        self.assertNotIn("compose up", log)
+        rc, out, log = self.install(FAKE_COMPOSE_VERSION="2.23.3")  # the published image needs no !reset
+        self.check(rc == 0, out, log)
+
+    def test_your_own_compose_file_line_is_never_rewritten(self):
+        self.check(self.install()[0] == 0, "")
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("COMPOSE_FILE=compose.yaml:compose.local.yaml\n")
+        rc, out, log = self.install(SETUP_SOURCE="build")
+        self.check(rc == 1 and "COMPOSE_FILE=compose.yaml:compose.local.yaml:compose.build.yaml and run this again" in out,
+                   out, log)
+        self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.local.yaml")
+        with open(self.box.path(".env"), encoding="utf-8") as f:
+            env = f.read().replace("compose.yaml:compose.local.yaml", "compose.yaml:compose.build.yaml:compose.local.yaml")
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        rc, out, log = self.install()  # it builds, in an order of your own: kept as it is
+        self.check(rc == 0 and "Built from this checkout" in out, out, log)
+        self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.build.yaml:compose.local.yaml")
+        rc, out, log = self.install(SETUP_SOURCE="image")
+        self.check(rc == 1 and "COMPOSE_FILE=compose.yaml:compose.local.yaml and run this again" in out, out, log)
+
+    def test_check_says_where_the_image_comes_from(self):
+        self.check(self.install()[0] == 0, "")
+        self.box.clear_log()
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.assertIn("Image: the one this release published, by its exact version (compose.yaml)", out)
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write("COACH_IMAGE=" + IMAGE + ":latest\n")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.assertIn("COACH_IMAGE in .env (" + IMAGE + ":latest) names no exact version", out)
+        with open(self.box.path(".env"), encoding="utf-8") as f:
+            env = f.read().replace(":latest\n", ":1.2.2@sha256:" + "a" * 64 + "\n")
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.assertIn("COACH_IMAGE: set in .env, pinned by digest; an upgrade does not change it", out)
+        self.assertNotIn("names no exact version", out)
+        for verb in ("compose up", "compose pull", "compose build"):
+            self.assertNotIn(verb, log)
+
+    def test_check_flags_the_wrong_build_file(self):
+        self.check(self.install(SETUP_SOURCE="build")[0] == 0, "")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.assertIn("Image: built from this checkout (COMPOSE_FILE adds compose.build.yaml)", out)
+        self.check(self.history()[0] == 0, "")
+        with open(self.box.path(".env"), encoding="utf-8") as f:
+            env = f.read().replace("compose.history-build.yaml", "compose.build.yaml")
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env)
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
+        self.check(rc == 1 and "history search needs compose.history-build.yaml instead" in out, out, log)
+
+    def append_env(self, text_):
+        with open(self.box.path(".env"), "a", encoding="utf-8") as f:
+            f.write(text_)
+
+    def replace_env(self, old, new):
+        with open(self.box.path(".env"), encoding="utf-8") as f:
+            env = f.read()
+        self.assertIn(old, env)
+        with open(self.box.path(".env"), "w", encoding="utf-8") as f:
+            f.write(env.replace(old, new))
+
+    def test_with_history_the_history_image_setting_is_the_one_in_effect(self):
+        self.check(self.history()[0] == 0, "")
+        self.append_env("COACH_IMAGE=" + IMAGE + ":1.2.1\n")
+        for run in (lambda: self.box.run(dict(self.HISTORY_UP), args=("--check",)), self.history):
+            rc, out, log = run()
+            with self.subTest(out=out[:40]):
+                self.assertIn("COACH_IMAGE in .env has no effect with history search on", out)
+                self.assertNotIn("COACH_IMAGE: set in .env", out)
+                self.assertNotIn("COACH_IMAGE in .env names the image instead", out)
+        # With COACH_HISTORY_IMAGE set, that one is reported and COACH_IMAGE is only named as unused.
+        self.append_env("COACH_HISTORY_IMAGE=" + IMAGE + "-history:latest\n")
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
+        self.assertIn("COACH_HISTORY_IMAGE in .env (" + IMAGE + "-history:latest) names no exact version", out)
+        self.assertIn("COACH_IMAGE in .env has no effect with history search on.", out)
+        self.assertNotIn("Set COACH_HISTORY_IMAGE instead", out)
+        self.assertNotIn("without the history packages", out)
+        # The history setting must name the history image.
+        for wrong in (IMAGE + ":1.2.2", IMAGE + "@sha256:" + "a" * 64, IMAGE):
+            self.replace_env("COACH_HISTORY_IMAGE=", "COACH_HISTORY_IMAGE=" + wrong + "\n# was ")
+            rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--check",))
+            with self.subTest(wrong=wrong):
+                self.assertIn("COACH_HISTORY_IMAGE in .env names the image without the history packages (" + wrong + ")",
+                              out)
+            self.replace_env("COACH_HISTORY_IMAGE=" + wrong + "\n# was ", "COACH_HISTORY_IMAGE=")
+        rc, out, log = self.history()
+        self.assertIn("COACH_HISTORY_IMAGE in .env names the image instead: " + IMAGE + "-history:latest", out)
+
+    def test_without_history_the_history_image_setting_is_named_as_unused(self):
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COACH_HISTORY_IMAGE=" + IMAGE + "-history:latest\n")
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.assertIn("COACH_HISTORY_IMAGE in .env has no effect without history search.", out)
+        self.assertNotIn("names no exact version", out)
+
+    def test_a_build_file_before_the_file_it_overrides_is_refused(self):
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COMPOSE_FILE=compose.build.yaml:compose.yaml\n")
+        before = self.values()
+        self.box.clear_log()
+        rc, out, log = self.install()
+        self.check(rc == 1 and "has compose.build.yaml before compose.yaml: the build file must come after the file "
+                   "it overrides" in out and "Nothing was changed." in out, out, log)
+        self.assertEqual(self.values(), before)
+        self.assertNotIn("compose up", log)
+        rc, out, log = self.box.run({}, args=("--check",))
+        self.check(rc == 1 and "COMPOSE_FILE has compose.build.yaml before compose.yaml" in out, out, log)
+        # With history: the history build file before compose.history.yaml (the reviewer's line).
+        self.replace_env("COMPOSE_FILE=compose.build.yaml:compose.yaml",
+                         "COMPOSE_FILE=compose.yaml:compose.history-build.yaml:compose.history.yaml")
+        rc, out, log = self.history()
+        self.check(rc == 1 and "has compose.history-build.yaml before compose.history.yaml" in out, out, log)
+        self.assertNotIn("compose up", log)
+        # The same files in the right order, among files of your own, are accepted as before.
+        self.replace_env("COMPOSE_FILE=compose.yaml:compose.history-build.yaml:compose.history.yaml",
+                         "COMPOSE_FILE=compose.yaml:compose.local.yaml:compose.history.yaml:compose.history-build.yaml")
+        rc, out, log = self.history()
+        self.check(rc == 0 and "Built from this checkout" in out, out, log)
+
+    COMPOSE = "services:\n  app:\n    image: ${COACH_IMAGE:-" + IMAGE + ":%s}\n"
+    COMPOSE_HISTORY = ("x-history-image: &history-image ${COACH_HISTORY_IMAGE:-" + IMAGE + "-history:%s}\n"
+                       "services:\n  app:\n    image: *history-image\n")
+    PUBLISHED = {"compose.yaml": (COMPOSE % "1.0.0", COMPOSE % "1.1.0"),
+                 "compose.history.yaml": (COMPOSE_HISTORY % "1.0.0", COMPOSE_HISTORY % "1.1.0")}
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_upgrade_keeps_the_source_and_names_a_pinned_image(self):
+        self.make_clone("- A new tool.", self.PUBLISHED)
+        self.check(self.install()[0] == 0, "")
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+        self.check(rc == 0 and "Pull the image of v1.1.0 and start" in out and "does not change it" not in out, out, log)
+        self.assertIn("Done: now at v1.1.0.", out)
+        self.assertIn("docker compose up -d --build", log)
+        self.assertIn("scripts/setup.sh --upgrade v1.0.0", out)  # the way back: the old tag names the old image
+        self.append_env("COMPOSE_FILE=compose.yaml:compose.gone.yaml\n")
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.0.0"))
+        self.check(rc == 0, out, log)
+        self.assertIn("COMPOSE_FILE in .env names compose.gone.yaml, which v1.0.0 does not have", out)
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_upgrade_with_an_image_line_for_another_version_ends_not_upgraded(self):
+        self.make_clone("- A new tool.", self.PUBLISHED)
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COACH_IMAGE=" + IMAGE + ":1.0.0\n")
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+        self.check(rc == 1, out, log)
+        self.assertIn("COACH_IMAGE in .env names the image (" + IMAGE + ":1.0.0), so this upgrade does not change it", out)
+        self.assertIn("==> Not upgraded: the checkout is at v1.1.0, but the server still runs the old image.", out)
+        self.assertIn("COACH_IMAGE in .env still names " + IMAGE + ":1.0.0, not the image of v1.1.0 (" + IMAGE
+                      + ":1.1.0). Change the COACH_IMAGE line in .env", out)
+        self.assertNotIn("Done: now at", out)
+        self.assertIn("scripts/setup.sh --upgrade v1.0.0", out)  # the way back is still shown
+        # A digest pin of the old image, or a bare digest: the same answer.
+        for old in (IMAGE + ":1.0.0@sha256:" + "a" * 64, IMAGE + "@sha256:" + "a" * 64):
+            self.replace_env("COACH_IMAGE=", "COACH_IMAGE=" + old + "\n# was ")
+            self.git(self.box.project, "checkout", "-q", "v1.0.0")
+            rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+            with self.subTest(old=old):
+                self.check(rc == 1 and "Not upgraded" in out and "COACH_IMAGE in .env still names " + old in out
+                           and "Done: now at" not in out, out, log)
+            self.replace_env("COACH_IMAGE=" + old + "\n# was ", "COACH_IMAGE=")
+        # The line names the new release's image, with or without a digest: upgraded.
+        for new in (IMAGE + ":1.1.0", IMAGE + ":1.1.0@sha256:" + "b" * 64):
+            self.replace_env("COACH_IMAGE=", "COACH_IMAGE=" + new + "\n# was ")
+            self.git(self.box.project, "checkout", "-q", "v1.0.0")
+            rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+            with self.subTest(new=new):
+                self.check(rc == 0 and "Done: now at v1.1.0." in out and "Not upgraded" not in out, out, log)
+            self.replace_env("COACH_IMAGE=" + new + "\n# was ", "COACH_IMAGE=")
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_upgrade_with_history_judges_the_history_image_line(self):
+        self.make_clone("- A new tool.", self.PUBLISHED)
+        self.check(self.history()[0] == 0, "")
+        # COACH_IMAGE is not in effect with history search: it cannot hold the upgrade back.
+        self.append_env("COACH_IMAGE=" + IMAGE + ":1.0.0\n")
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--upgrade", "v1.1.0"))
+        self.check(rc == 0 and "Done: now at v1.1.0." in out, out, log)
+        self.assertIn("COACH_IMAGE in .env has no effect with history search on", out)
+        self.assertNotIn("so this upgrade does not change it", out)
+        self.git(self.box.project, "checkout", "-q", "v1.0.0")
+        self.append_env("COACH_HISTORY_IMAGE=" + IMAGE + "-history:1.0.0\n")
+        rc, out, log = self.box.run(dict(self.HISTORY_UP), args=("--upgrade", "v1.1.0"))
+        self.check(rc == 1 and "Not upgraded" in out, out, log)
+        self.assertIn("COACH_HISTORY_IMAGE in .env still names " + IMAGE + "-history:1.0.0, not the image of v1.1.0 ("
+                      + IMAGE + "-history:1.1.0)", out)
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_a_roll_back_to_a_release_without_published_images_says_it_builds(self):
+        # v1.0.0 builds from source (as 1.2.1 and older do); v1.1.0 names the published image.
+        self.make_clone("- A new tool.", {"compose.yaml": ("services:\n  app:\n    build: .\n", self.COMPOSE % "1.1.0")})
+        self.git(self.box.project, "checkout", "-q", "v1.1.0")
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COACH_IMAGE=" + IMAGE + ":1.1.0\n")
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.0.0"))
+        self.check(rc == 0, out, log)
+        self.assertIn("==> Build v1.0.0 from this checkout and start (it has no published image)", out)
+        self.assertNotIn("Pull the image", out)
+        self.assertNotIn("Not upgraded", out)  # the old release does not read COACH_IMAGE
+        self.assertIn("Done: now at v1.0.0.", out)
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_upgrade_refuses_a_build_file_before_the_file_it_overrides(self):
+        self.make_clone("- A new tool.", self.PUBLISHED)
+        self.check(self.install()[0] == 0, "")
+        self.append_env("COMPOSE_FILE=compose.build.yaml:compose.yaml\n")
+        self.box.clear_log()
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+        self.check(rc == 1 and "has compose.build.yaml before compose.yaml" in out and "Nothing was changed." in out,
+                   out, log)
+        self.assertNotIn("compose stop", log)
+
+    @unittest.skipUnless(setup.GIT, "needs git on PATH")
+    def test_upgrade_rebuilds_a_build_install(self):
+        self.make_clone("- A new tool.")
+        self.check(self.install(SETUP_SOURCE="build")[0] == 0, "")
+        rc, out, log = self.box.run({}, args=("--upgrade", "v1.1.0"))
+        self.check(rc == 0 and "\n==> Build and start\n" in out and "Pull the image" not in out, out, log)
+        self.assertEqual(self.values()["COMPOSE_FILE"], "compose.yaml:compose.build.yaml")
+
+
+if __name__ == "__main__":
+    unittest.main()

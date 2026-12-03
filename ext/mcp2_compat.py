@@ -83,6 +83,7 @@ from __future__ import annotations
 import sys
 import threading
 import types
+from typing import Any
 
 _TARGET = "mcp.server.fastmcp"
 _MARKER = "__garmin_mcp2_compat__"
@@ -132,7 +133,7 @@ def set_server_overrides(**overrides):
     _server_overrides.update(overrides)
 
 
-def server_loop(fn):
+def server_loop(fn: Any) -> Any:
     """Mark the async tool `fn` to run on the server's event loop, not the
     shared tool loop; returns fn itself (use it under @app.tool()).
 

@@ -110,18 +110,77 @@ other bytes. To take a fix, set `GARMIN_MCP_REF` to a newer commit from
 [the repo](https://github.com/Taxuspt/garmin_mcp/commits/main) (one on its `main` branch, not a
 commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's digest
 (`curl -sSL https://github.com/Taxuspt/garmin_mcp/archive/<commit>.tar.gz | shasum -a 256`), regenerate
-`constraints.txt` from that commit's `uv.lock`, regenerate `config/requirements-core.txt` and `config/requirements-build.txt`
-(the same versions with their hashes; its header has the commands), and redeploy. The build fails,
-instead of the server, if the update breaks a hook or a helper `ext/` relies on.
+`constraints.txt` from that commit's `uv.lock`, regenerate the hashed files with `scripts/lock.sh`
+(it rewrites `config/requirements-core.txt`, `config/requirements-build.txt` and the others from
+`constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), and
+redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
+Keep the `garminconnect` pin as it is when you do: it is pinned apart from upstream (next section).
 Keep the `mcp==2.3.0` pin and its 2.x dependencies when you regenerate: upstream's
 `uv.lock` still pins mcp 1.x (see [MCP protocol](protocol.md)). Once upstream itself
 moves to mcp 2.x (its issue #344), `ext/mcp2_compat.py` can go.
+
+## garminconnect update (for maintainers)
+
+`garminconnect` is the library that logs in to Garmin and sends every request in full mode. Since
+1.2.2 it is pinned apart from upstream garmin_mcp (0.3.21; upstream's `pyproject.toml` still says
+`garminconnect==0.3.2`, so `pip check` reports that conflict and CI expects it). Dependabot never
+proposes it. To move it:
+
+1. Read the [release notes](https://github.com/cyberjunky/python-garminconnect/releases) between
+   the two versions: the login flow, the token file, renamed methods, new dependencies.
+2. Change the version in `constraints.txt` and in the Dockerfile's requirement list, then run
+   `scripts/lock.sh core`. A release younger than 14 days needs the owner's exception (the script
+   prints a NOTE for it).
+3. Run the full test leg (`REQUIRE_UPSTREAM=1 python -B scripts/ci-unittest.py` in a Python 3.12
+   environment built by `scripts/ci-checks.py install-full`). The hook tests fail when the
+   library moved something `ext/` wraps: the request path guard (`ext/garmin_paths.py`), the
+   token refresh lock, the token file write and the retry switch (`ext/garmin_guard.py`). The
+   image build runs the same checks. Two of them read the library's source: a function of
+   `garminconnect.client` or `garminconnect.api` that reaches the API session outside
+   `Client._run_request` fails the build (`check_path_guard_hook`; if the new function is a
+   legitimate second transport, guard it and add it to `SESSION_USERS` in `ext/garmin_paths.py`),
+   and so does a retry loop that moved (`check_retry_hooks`: the `retry_attempts` switch, the
+   three tries of a profile load, the re-send after a 401).
+4. Do the live login test below on the release candidate, before the release.
+
+Live login test (the owner, on the real server; at most one forced login a day):
+
+1. Before the update: back up `/data` (`scripts/setup.sh --backup`; on Railway copy the folder
+   with `cp -a /data/tokens /data/tokens.bak` over `railway ssh`), and check that
+   `ls -ld /data /data/tokens` shows two folders and no symbolic link (garminconnect 0.3.10 and
+   later refuse a token path with a symbolic link in it, and the server would then ask for a new
+   login).
+2. Old tokens, new library: deploy the release candidate. `/readyz` answers 200 and one read
+   tool (`get_daily_status`) answers, with no new login.
+3. A token refresh: within about a day the token file's time changes
+   (`stat -c '%a %U %y' /data/tokens /data/tokens/garmin_tokens.json` shows `700` and `600`), the
+   tools still answer, and the log has no line that quotes a Garmin path.
+4. A full login with MFA, only after steps 2 and 3:
+   `garmin-mcp-auth --token-path /data/tokens --force-reauth`, then restart the server
+   (`kill "$(cat /tmp/garmin-mcp.pid)"`). The new token file must hold all three values (this
+   prints only true or false):
+   `python -c "import json;d=json.load(open('/data/tokens/garmin_tokens.json'));print({k: bool(d.get(k)) for k in ('di_token','di_refresh_token','di_client_id')})"`
+5. One read tool answers again.
+
+On a 429 during a login: stop and wait at least 48 hours; do not try again the same day. To go
+back, redeploy the previous image: the token file has the same format in every 0.3.x, so the old
+version reads the tokens the new one wrote, with no new login. Delete the backup copy of the
+tokens once a week has passed without a rollback.
 
 The two base images (`caddy` and `python` in the Dockerfile) are pinned by tag and by digest.
 Dependabot proposes new ones; to bump by hand, change the tag and put in the digest that
 `docker buildx imagetools inspect <image>:<tag>` prints. Keep the Caddy version equal to
 `scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in
 `.github/workflows/ci.yml`.
+
+Two more images take part in a release build and are pinned the same way, in the `env:` block of
+`.github/workflows/build-image.yml`: `BUILDKIT_IMAGE` (the builder, `moby/buildkit`) and
+`SBOM_SCANNER` (`docker/buildkit-syft-scanner`, which writes the SBOM). Dependabot does not read
+them. Look at them when you bump the Docker actions: take the version that the tags
+`moby/buildkit:buildx-stable-1` and `docker/buildkit-syft-scanner:stable-1` name once it is 14
+days old, and put in the version and the digest that
+`docker buildx imagetools inspect <image>:<version>` prints (the multi-platform index digest). Then
+start a dry run of the release workflow (below): it builds with them.
 
 ## Release (for maintainers)
 
@@ -134,3 +193,92 @@ named in the script; `--since COMMIT` overrides it), and on the tag itself. Add 
 `## [Unreleased]` line, then create an annotated tag `vX.Y.Z` on that commit. Push the
 tag and publish a GitHub Release from it with that version's `CHANGELOG.md` section as its
 notes.
+
+Before the tag, set the image version in `compose.yaml` and `compose.history.yaml` to the new
+version as well (`...coach-mcp-for-garmin:X.Y.Z` and `...-history:X.Y.Z`): a release names its own
+images. `scripts/ci-checks.py version` on the tag and the release workflow both refuse a tag whose
+compose files name another version.
+
+### Releasing the images
+
+Pushing the tag `vX.Y.Z` starts `.github/workflows/release-image.yml`. Nothing else publishes: not
+a branch, not a pull request, not a pre-release tag such as `v1.2.3-rc.1` (its check job fails and
+nothing is built). The workflow builds two images for amd64 and arm64,
+`ghcr.io/ivgenich/coach-mcp-for-garmin` and `ghcr.io/ivgenich/coach-mcp-for-garmin-history`,
+tests them, and pushes them tagged `X.Y.Z`, `X.Y` and, when no newer release exists, `latest`
+([The image](deploy-docker.md#the-image)).
+
+Which tags a release gets is worked out from the repository's git tags, twice: in the first job
+and again after your approval, right before `X.Y` and `latest` are set. Only tags of the exact form
+`vX.Y.Z` count (no pre-release, no leading zeros: `v01.02.03` is not a release). A tag counts
+whether or not its images were ever published: while a higher `vX.Y.Z` tag exists, an older
+release does not get `latest` (nor `X.Y` if the higher tag is in the same line), even if the higher
+tag's own run failed or was never approved. So finish or fix forward the newest tag first; a tag
+that will never be published keeps `latest` from every older release until a newer one is out.
+Runs for tags never overlap: a second tag's run waits until the first has ended. GitHub keeps only
+one run waiting, so a third tag pushed meanwhile cancels the waiting one; start that run again
+from the Actions page.
+
+**Once, before the first release** (GitHub settings; no workflow file can change them, which is
+why they are the real controls):
+
+1. **Settings, Environments, New environment `release`.** Add yourself as a required reviewer,
+   leave "Prevent self-review" off (you push the tag and approve), and under "Deployment branches
+   and tags" allow only the tag pattern `v*`. Store no secret in it. GitHub creates a missing
+   environment by itself, empty, and would then ask nobody: the workflow's first job therefore reads
+   the environment and stops a tag run unless it has a required reviewer (a dry run prints a
+   warning instead, so start one after this step and look for it).
+2. **Settings, Rules, Rulesets, New tag ruleset**, target tags matching `v*`, enforcement
+   **Active**. Tick all three of **Restrict creations**, **Restrict updates** and **Restrict
+   deletions**, and under **Bypass list** add the role **Repository admin** (bypass mode
+   "Always"). A tag push runs the workflow file of the tagged commit, so who may create a `v*` tag
+   decides who may publish: without "Restrict creations" anyone with write access can. The bypass
+   list is what lets you through: with an empty list the rules bind everyone, the owner included,
+   so you could neither create a release tag nor delete a bad one. Check the result with
+   `gh api repos/<owner>/<repo>/rulesets` and then `gh api repos/<owner>/<repo>/rulesets/<id>`:
+   `rules` must list `creation`, `update` and `deletion`, and `bypass_actors` must not be empty.
+3. **Settings, Actions, General:** workflow permissions "Read repository contents and packages
+   permissions" (read-only by default), and "Allow GitHub Actions to create and approve pull
+   requests" off.
+
+**Once, after the first release has pushed** (the run's `verify` jobs fail until this is done:
+that is the reminder):
+
+4. **Make both packages public.** A new package on GHCR is private. Open your profile's
+   **Packages** tab, then each of `coach-mcp-for-garmin` and `coach-mcp-for-garmin-history`:
+   **Package settings**, **Change visibility**, **Public**. This cannot be undone: a public
+   package cannot be made private again.
+5. **Check each package is linked to the repository.** The images carry the label
+   `org.opencontainers.image.source`, which links them when they are first pushed: the package
+   page then shows the repository, and the repository's front page shows the packages. If one is
+   not linked, use **Connect repository** on the package page. In **Package settings**, under
+   **Manage Actions access**, the repository must have the role **Write** (the link gives it), or
+   the next release cannot push.
+6. **Run the failed `verify` jobs again** ("Re-run failed jobs" on the workflow run). They pull
+   both images with no login and check the signature and the attestation.
+
+**Each release:**
+
+1. Wait until CI is green on the tagged commit. The tag starts CI and the release workflow side by
+   side; the release workflow's own checks cover the version, the build and the smoke test, not the
+   unit tests.
+2. Approve the waiting `owner approval` job (the `release` environment). Until then no job that can
+   write a package has started.
+3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
+   digest of each image) into the GitHub Release notes.
+4. Try it as a user on a machine with no registry login:
+   `docker pull ghcr.io/ivgenich/coach-mcp-for-garmin:X.Y.Z`, then the commands in
+   [Verify the image](deploy-docker.md#verify-the-image).
+
+If a job fails after the push, run the failed jobs again; the tag stays where it is. The `merge`
+job first publishes the index under `X.Y.Z` alone, attests and signs its digest, verifies both, and
+only then puts `X.Y` and `latest` on that same digest, so a moving tag never points at an unsigned
+image. Run again, it finds `X.Y.Z` holding the run's own platform images, keeps it and goes on
+from the attestation. It refuses to replace an `X.Y.Z` that holds other images, and it stops, after
+a few tries, when the registry gives no clear answer about `X.Y.Z` (run it again later), so a
+published version never changes: fix forward with a new patch version. Each platform's build also
+stops before its image can be tagged if the pushed image does not have the layers of the image
+the smoke test ran. A dry run that builds and tests both
+images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
+asks for no approval and its token cannot write a package). GitHub offers that button only once
+the workflow file is on the default branch.

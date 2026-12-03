@@ -1,0 +1,29 @@
+# The ceiling for the files ruff.toml lets over its size limits (CI's "lint"
+# job and scripts/ci-local.sh run it after the main check):
+#
+#     ruff check --no-cache --config ruff-ceiling.toml .
+#
+# Only the two size rules, at the largest values in the repository (ruff
+# 0.17.4): C901 70 and PLR0915 227, both ext/plan_multi.py's build_combined
+# (73 and 233 when the limits came in, 1 Dec 2026; lowered when 1.2.2's pieces
+# were merged and its layout warnings moved to functions of their own). No
+# function may pass them; lower them when the largest function shrinks, never
+# raise them. Every other file already keeps ruff.toml's lower limits. This
+# is one cap for all of them: what holds each listed file to its own largest
+# values is `scripts/ci-checks.py complexity` with ruff-ratchet.json.
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = ["C901", "PLR0915"]
+
+[lint.mccabe]
+max-complexity = 70
+
+[lint.pylint]
+max-statements = 227
+
+[lint.per-file-ignores]
+# check_plan, a test's one long list of plan checks: C901 81. It is a test, so
+# it is not what the ceiling protects; its statements (178) stay capped.
+"ext/test_deep_engine_matrix.py" = ["C901"]

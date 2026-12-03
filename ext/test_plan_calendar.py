@@ -266,7 +266,8 @@ class YieldedLongRunsOweLongCapNone(unittest.TestCase):
         plan = pe.build_plan(inputs, snap, what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         yielded = [x for x in plan["warnings"] if x["id"] == "long_run_dropped"]
-        self.assertEqual(len(yielded), 2)
+        # weeks 7, 8 and 9; week 9, the week before the taper, was a deload until rules v5 (owner's decision 2)
+        self.assertEqual(len(yielded), 3)
         early = [w for w in plan["weeks"] if w["kind"] == "normal"
                  and (D(2027, 2, 14) - D.fromisoformat(w["start"])).days >= 14]
         self.assertFalse(any(w["long_km"] for w in early))

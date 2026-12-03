@@ -3,7 +3,7 @@
 PlanStore is the interface; MemoryPlanStore backs the unit tests and the evals, PgPlanStore(dsn) is the real
 one (psycopg 3, imported only when it is created). Like history_store: one short connection per call, or the
 caller's `conn`; every psycopg error becomes StoreError with a fixed text, raised `from None`, so no row value
-ever reaches an app log. Every value is checked in Python before any SQL runs (Postgres writes a failing
+ever reaches an app log (the error keeps, and one log line says, only the SQLSTATE and the driver's class name). Every value is checked in Python before any SQL runs (Postgres writes a failing
 row's values to its own server log), and the statuses and enums are checked here, not by CHECK constraints.
 
 Stage 1 stores previews: a plan (draft) and its versions (rules version, inputs, the engine's answer and its
@@ -75,11 +75,34 @@ TOKEN_DAYS = 7
 
 
 class StoreError(RuntimeError):
-    """A database failure, with a fixed text (never the SQL, the values or the URL)."""
+    """A database failure, with a fixed text (never the SQL, the values or the URL). `sqlstate` and `cause`
+    keep the safe part of the driver's error, the five-character SQLSTATE and the exception class name
+    (jobqueue.db_cause), so a log can tell a timeout from a missing table; both are None when the failure did
+    not come from the driver."""
+
+    def __init__(self, text: str, cause: Optional[BaseException] = None) -> None:
+        super().__init__(text)
+        if cause is None:
+            self.sqlstate: Optional[str] = None
+            self.cause: Optional[str] = None
+        else:
+            import jobqueue
+
+            self.sqlstate, self.cause = jobqueue.db_cause(cause)
+
+    def label(self) -> str:
+        """For a log line: "StoreError 57014 QueryCanceled", or the class name alone without a cause."""
+        import jobqueue
+
+        return " ".join(x for x in (type(self).__name__, jobqueue.db_cause_label(self.sqlstate, self.cause)) if x)
 
 
-class NotReady(StoreError):
-    """The plan tables do not exist yet: the app's history startup thread has not migrated."""
+def _db_error(text: str, exc: BaseException) -> StoreError:
+    """The StoreError for a driver error: the fixed `text` for the caller, and one log line with the SQLSTATE
+    and the class name (no message, no SQL, no values). Raise it `from None`."""
+    error = StoreError(text, exc)
+    LOG.warning("%s (%s)", text, error.label())
+    return error
 
 
 class PlanNotFound(LookupError):
@@ -87,12 +110,17 @@ class PlanNotFound(LookupError):
 
 
 class PlanStore(Protocol):
+    """What the plan tools, tracking, review and writes call on a plan store: every public method the two
+    stores share. test_plan_store.ProtocolIsComplete holds both stores to these names and parameters; mypy
+    checks the callers that type their store with it (plan_tracking, plan_tools, plan_review_tools,
+    plan_activate, plan_writes)."""
+
     def ready(self) -> bool: ...
     def account_fp(self, profile_id: Any) -> str: ...
     def install_tag(self) -> str: ...
     def save_preview(self, account_fp: str, plan_id: Optional[str], race_date: dt.date, rules_version: int,
                      inputs: Dict[str, Any], body: Dict[str, Any], content_hash: str,
-                     adopt: bool = True) -> Tuple[str, int, bool]: ...
+                     adopt: bool = True, reopen_since: Optional[dt.date] = None) -> Tuple[str, int, bool]: ...
     def adopt_version(self, plan_id: str, version: int) -> bool: ...
     def history_account(self) -> Optional[str]: ...
     def get_plan(self, account_fp: str, plan_id: Optional[str] = None) -> Optional[Dict[str, Any]]: ...
@@ -114,6 +142,16 @@ class PlanStore(Protocol):
     def changes_of(self, plan_id: str, change_ids: Optional[List[str]] = None,
                    week_start: Optional[dt.date] = None) -> List[Dict[str, Any]]: ...
     def set_change_status(self, plan_id: str, change_ids: List[str], status: str) -> int: ...
+    # Stage 2: write tokens and the Garmin workout rows (plan_writes).
+    def now(self) -> dt.datetime: ...
+    def issue_token(self, plan_id: str, version: int, action: str, ops: Dict[str, Any]
+                    ) -> Tuple[str, dt.datetime]: ...
+    def token_row(self, token: str, plan_id: str, action: str) -> Dict[str, Any]: ...
+    def claim_token(self, token: str) -> None: ...
+    def finish_token(self, token: str, status: str, result: Dict[str, Any]) -> None: ...
+    def write_rows(self, plan_id: str) -> List[Dict[str, Any]]: ...
+    def all_write_rows(self) -> List[Dict[str, Any]]: ...
+    def put_workout(self, plan_id: str, row: Mapping[str, Any]) -> None: ...
 
 
 # --- checks ---------------------------------------------------------------------------------------------------
@@ -128,7 +166,10 @@ def _version_race(version_row: Mapping[str, Any], default: Any) -> Any:
     """The race date a stored version was built for (its inputs), else `default`."""
     inputs = version_row.get("inputs") if isinstance(version_row, Mapping) else None
     try:
-        return dt.date.fromisoformat(str(inputs["race_date"])) if isinstance(inputs, Mapping) else default
+        if not isinstance(inputs, Mapping):
+            return default
+        # 1.2.2: a fitness plan's inputs have no race_date; the plan runs to its end_date
+        return dt.date.fromisoformat(str(inputs.get("race_date") or inputs["end_date"]))
     except (KeyError, ValueError):
         return default
 
@@ -636,11 +677,16 @@ class MemoryPlanStore:
         with self._lock:
             return self.meta.setdefault(META_INSTALL_TAG, secrets.token_hex(4))
 
-    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True):
+    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True,
+                     reopen_since=None):
         """Store a preview as the plan's next version: (plan_id, version, stored new). The same content as the
         current version stores nothing. adopt False on an active plan: a proposed version, current_version
-        stays (the same content as the latest proposed one stores nothing either)."""
+        stays (the same content as the latest proposed one stores nothing either). reopen_since (1.2.2, a
+        fitness plan's next block: plan_tools passes it for a fitness plan only): a finished plan whose stored
+        day (race_date: a fitness block's last day) is on or after it is a draft again, with this version as
+        its current one; any other finished plan is no open plan, as before."""
         fp = _fp(account_fp)
+        since = _date_arg(reopen_since, "reopen_since") if reopen_since is not None else None
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
         inputs, body = _json(inputs, "inputs"), _json(body, "body")
         check_day_sessions(body)
@@ -654,8 +700,12 @@ class MemoryPlanStore:
             else:
                 pid = check_plan_id(plan_id)
                 row = self.plans.get(pid)
-                if row is None or row["account_fp"] != fp or row["status"] not in OPEN_STATUSES:
+                again = row is not None and since is not None and row["status"] == "finished" \
+                    and row["race_date"] >= since
+                if row is None or row["account_fp"] != fp or not (row["status"] in OPEN_STATUSES or again):
                     raise PlanNotFound("plans: no open plan with this id for this Garmin account")
+                if again:
+                    row.update(status="draft", ended_at=None)
                 cur = self.versions.get((pid, row["current_version"]))
                 if cur is not None and cur["content_hash"] == content_hash:
                     row["updated_at"] = now   # a draft in use is not dropped by the 30-day retention
@@ -1052,13 +1102,13 @@ class PgPlanStore:
         try:
             conn = self._psycopg.connect(self._dsn, connect_timeout=self._timeout,
                                          options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS))
-        except self._psycopg.Error:
-            raise StoreError("plans: cannot connect to the database") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("plans: cannot connect to the database", exc) from None
         try:
             with conn:
                 yield conn
-        except self._psycopg.Error:
-            raise StoreError("plans: database error") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("plans: database error", exc) from None
         finally:
             conn.close()
 
@@ -1075,8 +1125,8 @@ class PgPlanStore:
             with conn.cursor() as cur:
                 cur.execute(sql, params)
                 return cur.fetchall() if cur.description else []
-        except self._psycopg.Error:
-            raise StoreError("plans: database error") from None
+        except self._psycopg.Error as exc:
+            raise _db_error("plans: database error", exc) from None
 
     def ready(self) -> bool:
         with self.transaction() as c:
@@ -1100,8 +1150,10 @@ class PgPlanStore:
         with self.transaction() as c:
             return self._meta_setdefault(c, META_INSTALL_TAG, secrets.token_hex(4))
 
-    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True):
+    def save_preview(self, account_fp, plan_id, race_date, rules_version, inputs, body, content_hash, adopt=True,
+                     reopen_since=None):
         fp = _fp(account_fp)
+        since = _date_arg(reopen_since, "reopen_since") if reopen_since is not None else None
         race_date, rules_version, content_hash = _version_args(race_date, rules_version, content_hash)
         inputs, body = _json(inputs, "inputs"), _json(body, "body")
         check_day_sessions(body)
@@ -1114,11 +1166,18 @@ class PgPlanStore:
                 current = 0
             else:
                 pid = check_plan_id(plan_id)
-                rows = self._rows(c, f"SELECT current_version, status FROM {SCHEMA}.plans WHERE plan_id = %s AND "
-                                     "account_fp = %s AND status = ANY(%s) FOR UPDATE", (pid, fp, list(OPEN_STATUSES)))
+                rows = self._rows(c, f"SELECT current_version, status, race_date FROM {SCHEMA}.plans WHERE "
+                                     "plan_id = %s AND account_fp = %s AND status = ANY(%s) FOR UPDATE",
+                                  (pid, fp, list(OPEN_STATUSES) + (["finished"] if since is not None else [])))
+                if rows and str(rows[0][1]) == "finished" and not (since is not None and rows[0][2] >= since):
+                    rows = []
                 if not rows:
                     raise PlanNotFound("plans: no open plan with this id for this Garmin account")
                 current, status = int(rows[0][0]), str(rows[0][1])
+                if status == "finished":   # a fitness plan's next block (reopen_since): a draft again
+                    self._rows(c, f"UPDATE {SCHEMA}.plans SET status = 'draft', ended_at = NULL WHERE plan_id = %s",
+                               (pid,))
+                    status = "draft"
                 same = self._rows(c, f"SELECT 1 FROM {SCHEMA}.plan_versions WHERE plan_id = %s AND version = %s "
                                      "AND content_hash = %s", (pid, current, content_hash))
                 if same:   # a draft in use is not dropped by the 30-day retention

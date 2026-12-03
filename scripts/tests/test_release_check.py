@@ -13,7 +13,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import livefakes
 
-ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10"]
+ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11"]
 
 
 class Base(unittest.TestCase):
@@ -235,6 +235,39 @@ class FailureTest(Base):
         self.repo.sync_changelog()
         code, out = self.rc()
         self.assertIn("FAIL R7 tracked files: missing SECURITY.md", out)
+
+    def test_the_compose_files_name_this_releases_images(self):
+        image = "ghcr.io/ivgenich/coach-mcp-for-garmin"
+
+        def write(app="1.0.0", history="1.0.0"):
+            self.repo.write("compose.yaml", "# ghcr.io/in/a-comment:latest\nservices:\n  app:\n"
+                            "    image: ${COACH_IMAGE:-%s:%s}\n" % (image, app))
+            self.repo.write("compose.history.yaml", "x-history-image: &history-image "
+                            "${COACH_HISTORY_IMAGE:-%s-history:%s}\n" % (image, history))
+            self.repo.commit("compose")
+            self.repo.sync_changelog()
+            return self.rc()
+
+        code, out = self.rc()
+        self.assertIn("PASS R11 images: no compose.yaml in the HEAD tree", out)
+        code, out = write()
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS R11 images: compose.yaml and compose.history.yaml name the published images at 1.0.0", out)
+        code, out = write(app="0.9.9")
+        self.assertIn("FAIL R11 images: compose.yaml names %s:0.9.9, not ${COACH_IMAGE:-%s:1.0.0}" % (image, image), out)
+        self.assertOnlyFails(out, "R11")
+        for bad in ("latest", "1.0", "1.0.0-rc.1"):
+            with self.subTest(history=bad):
+                code, out = write(history=bad)
+                self.assertIn("FAIL R11 images: compose.history.yaml names %s-history:%s" % (image, bad), out)
+                self.assertOnlyFails(out, "R11")
+        # A fixed name is refused too: COACH_IMAGE must be able to pin a digest.
+        self.repo.write("compose.yaml", "services:\n  app:\n    image: %s:1.0.0\n" % image)
+        self.repo.write("compose.history.yaml", "x: ${COACH_HISTORY_IMAGE:-%s-history:1.0.0}\n" % image)
+        self.repo.commit("fixed")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertOnlyFails(out, "R11")
 
     def test_script_mode(self):
         self.repo.write("scripts/new.sh", "#!/bin/sh\n", 0o644)

@@ -10,8 +10,9 @@
 #   same caddy tag and digest in compose.caddy.yaml, which this docker entry
 #   does not read: copy the Dockerfile's FROM caddy:... there), the python
 #   image tag and FULL_PYTHON in ci.yml, constraints.txt and the generated files
-#   in config/. Finish such a pull request by hand (regenerate the config/ file
-#   as its header says) or close it;
+#   in config/. Finish such a pull request by hand (scripts/lock.sh regenerates
+#   every hashed file; `scripts/lock.sh --check` says which one is stale) or
+#   close it;
 # - see the dependency tree of the hashed files: they install with --no-deps,
 #   so a green pull request can still break a declared requirement (uuid-utils
 #   1.x passed CI although langsmith needs <1.0). Re-resolve before merging.
@@ -33,21 +34,27 @@ updates:
 
   - package-ecosystem: pip
     # constraints.txt and the hashed core lock at the top, the hashed feature
-    # files in config/, the CI tools and the eval harness (pip-compile files).
-    directories: ["/", "/config", "/.github", "/evals"]
+    # files in config/, the CI tools and the eval harness (pip-compile files),
+    # and the lock generator's own tools (scripts/lock-tools.txt).
+    directories: ["/", "/config", "/.github", "/evals", "/scripts"]
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
       default-days: 14
-    # Upstream's pyproject pins these exactly and the Dockerfile re-checks that
-    # list: they move only with GARMIN_MCP_REF.
+    # Upstream's pyproject pins requests and python-dotenv exactly and the
+    # Dockerfile re-checks that list: they move only with GARMIN_MCP_REF.
+    # garminconnect is the Garmin login itself and is pinned apart from
+    # upstream (0.3.21; upstream's pyproject says 0.3.2): it moves by hand only,
+    # with the hook tests and the owner's live login test
+    # (docs/maintenance.md, "garminconnect update"), never by a pull request.
     ignore:
       - dependency-name: garminconnect
       - dependency-name: requests
       - dependency-name: python-dotenv
       # The Garmin login's own libraries (garminconnect's TLS fingerprint and
-      # user agent): they follow upstream's uv.lock, like the three above.
+      # user agent): they follow upstream's uv.lock, like requests and
+      # python-dotenv, and move with a garminconnect update at the earliest.
       - dependency-name: curl-cffi
       - dependency-name: ua-generator
       # requests' own dependency, also kept at upstream's uv.lock pin
