@@ -580,7 +580,8 @@ sports. It gives the coordinator:
   over it before the block; null: not in this block) and then `block_planned` (the most a week of the block
   plans, what its sessions add up to) and one of `weeks_more` (the fewest weeks more the growth cap and the
   deloads need), `held` (true: the sport's days hold no more, so its last normal week planned less than its
-  target and more weeks alone do not reach it) or `capped_at` (the swims' weekly limit).
+  target and more weeks alone do not reach it) or `capped_at` (the swims' weekly limit; with `weeks_more` or
+  `held` beside it, counted against that limit, when the block ends under it too).
 - `inputs` has `goal`, `end_date`, `target_hours` and `sport_hours` (when given) and no `race_date`,
   `race_distance`, `goal_time_s`, `b_races`, `sport` or `distance_m`. `acwr` has no `b_races`. With runs,
   `quality_per_week` and `max_long_km` are the numbers the plan uses: 1 quality run a week unless you gave a
@@ -613,7 +614,10 @@ sports. It gives the coordinator:
 - Warnings of its own: `target_beyond_block` (a sport ends the block short of its target: what the biggest week
   plans, at least how many weeks more, and "preview the plan again when the block ends"; for a `held` sport
   instead "the swim days of the last weeks hold no more than they plan (volume_capped names the weeks and what
-  holds them), so more weeks alone do not reach the target: another swim day a week leaves room"), `target_capped`,
+  holds them), so more weeks alone do not reach the target: another swim day a week leaves room"), `target_capped`
+  (beside `target_beyond_block` against the 12,000 m limit when the block ends under that too: "the swims do not
+  reach 12000 m a week, the most a fitness plan plans of them, in this block: its biggest week plans 7300 m;
+  ...; at least 9 more week(s) after it. ..."; `feasibility`'s `limit` is then the limit, not the target),
   `target_at_start` and the run's `sport_new`. Every other warning is the coordinator's.
 - `plan_assess` answers `fitness`, `weeks`, `per_sport` (the recorded weeks beside the plan's peaks),
   `assumptions`, `acwr` and `feasibility`, and no `race` or `weeks_to_race`.

@@ -109,6 +109,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   the week's second quality run: around the blocked date no day holds it without two hard days in a row" (a
   half marathon's blocked threshold Tuesday moved the threshold run to Wednesday and the week lost 11 km with no
   word of the blocked date). No session changes.
+- A fitness plan whose swim target is over the 12,000 m weekly limit and whose block ends under that limit
+  too says how far, against the limit: beside `target_capped`, `target_beyond_block` ("the swims do not reach
+  12000 m a week, the most a fitness plan plans of them, in this block: its biggest week plans 7300 m; ...; at
+  least 9 more week(s) after it") and `weeks_more` (or `held`) beside `capped_at`; `feasibility`'s limit is the
+  12,000 m, not the 18,000 m target (6 h of swimming from 4000 m a week said only `target_capped`). No session
+  changes.
 
 ### Security
 
