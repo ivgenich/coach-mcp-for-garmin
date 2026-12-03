@@ -178,6 +178,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `blocked_run_dropped`, for a quality run a blocked date leaves no day for, also says how the week changed
   around it: "(the threshold run moves to Wednesday ..., taking that day's 7.6 km easy run, and Thursday holds an
   easy run of 9.4 km in place of the mp run)". Before, only the lost mp run was named. No session changes.
+- `plan_assess` for a run or swim race with rides leaves `event_minutes` out of `per_sport.bike`: it was the
+  made-up 60 km supporting ride at the recorded ride speed (133 min for a half), read as the race's duration.
+  A bike race and a triathlon's bike leg keep it. No session changes.
 
 ### Security
 
