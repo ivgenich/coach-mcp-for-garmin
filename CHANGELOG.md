@@ -76,6 +76,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `scripts/release-check.py` R6 exempts by full commit id the one squash commit on main made with GitHub's web
   merge button ("Release 1.2.0", `KNOWN_WEB_MERGES`); any other commit with an email that is not a GitHub
   noreply address still fails.
+- [Maintenance](docs/maintenance.md#history-and-the-merge-rule) states the history model: each release lands
+  on main as one squash commit made with `gh pr merge --squash` from a noreply command line, never the web
+  merge button, and no file names a branch commit id.
 
 ### Fixed
 

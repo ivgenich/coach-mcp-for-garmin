@@ -265,6 +265,23 @@ that keeps them equal to `compose.yaml`). After the images are published, edit b
 templates in Railway's template composer to the new tag (the steps are in
 `deploy/railway/TEMPLATES.md`).
 
+### History and the merge rule
+
+Work happens on a release-candidate branch (`rc-X.Y.Z`) and the branches merged into it; `main`
+holds one commit per release. Each release lands on `main` as a single squash commit made with
+`gh pr merge --squash` from a command line whose git `user.email` is your GitHub noreply address.
+Never use the web merge button: GitHub stamps the commit it makes with the account's primary email,
+which put a personal address on the "Release 1.2.0" commit (the one commit `scripts/release-check.py`
+exempts, by its full id, in `KNOWN_WEB_MERGES`; never add another). Tag that squash commit.
+
+The release branch's commit ids do not survive the squash: once the branch is deleted nobody can
+fetch them. So no tracked file may name a branch commit id (no `.git-blame-ignore-revs`, no "see
+commit abc1234" in a doc or a comment); name the release, or describe the change instead.
+
+Two GitHub account settings (Settings, Emails) back this up: **Keep my email addresses private**
+(GitHub then uses the noreply address for what it commits on your behalf) and **Block command line
+pushes that expose my email** (a push whose commits carry your private address is refused).
+
 ### Releasing the images
 
 Pushing the tag `vX.Y.Z` starts `.github/workflows/release-image.yml`. Nothing else publishes: not
