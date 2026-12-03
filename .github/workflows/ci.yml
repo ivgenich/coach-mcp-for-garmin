@@ -140,7 +140,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: pgvector/pgvector:0.8.0-pg17
+        image: pgvector/pgvector:0.8.7-pg17
         env:
           POSTGRES_USER: coach
           POSTGRES_PASSWORD: ci-only-not-secret

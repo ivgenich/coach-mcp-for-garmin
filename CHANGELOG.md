@@ -84,6 +84,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   pip-check`), not only on the image's set: a dependency they cap (langsmith's `uuid-utils<1.0`) now fails CI.
 - Dependabot proposes no uuid-utils 1.x (langsmith caps it below 1.0) and opens each config/ update once (the
   "/" entry already reads config/; a "/config" entry made a duplicate pull request).
+- History search's database image: pgvector 0.8.7 (was 0.8.0), still Postgres 17, pinned by digest in
+  `compose.history.yaml` and used by CI's Postgres tests and the smoke test.
 
 ### Fixed
 

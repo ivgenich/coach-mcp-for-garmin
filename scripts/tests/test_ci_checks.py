@@ -818,7 +818,7 @@ class ComposeRules(unittest.TestCase):
                          [])
 
 
-PGVECTOR = "pgvector/pgvector:0.8.0-pg17@sha256:" + "e" * 64
+PGVECTOR = "pgvector/pgvector:0.8.7-pg17@sha256:" + "e" * 64
 
 
 def resolved_history(mode):
@@ -896,8 +896,8 @@ class HistoryComposeRules(unittest.TestCase):
         self.assertEqual(len(problems), 2, problems)  # db and scheduler both lose their only network's guard
         self.assertIn("db: on history, which is not internal", problems[0])
         config = resolved_history("tunnel")
-        config["services"]["db"]["image"] = "pgvector/pgvector:0.8.0-pg17"
-        self.one(config, "tunnel", "db: image 'pgvector/pgvector:0.8.0-pg17' is not")
+        config["services"]["db"]["image"] = "pgvector/pgvector:0.8.7-pg17"
+        self.one(config, "tunnel", "db: image 'pgvector/pgvector:0.8.7-pg17' is not")
         config = resolved_history("tunnel")
         config["services"]["db"]["volumes"] = [{"type": "bind", "source": "/srv/pg", "target": "/var/lib/postgresql/data"}]
         self.one(config, "tunnel", "db: no named volume")
@@ -939,13 +939,13 @@ class HistoryComposeRules(unittest.TestCase):
 
     def test_pgvector_pins(self):
         compose = f"  db:\n    image: {PGVECTOR}\n"
-        workflow = "      postgres:\n        image: pgvector/pgvector:0.8.0-pg17\n"
-        smoke = 'PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.0-pg17}"\n'
+        workflow = "      postgres:\n        image: pgvector/pgvector:0.8.7-pg17\n"
+        smoke = 'PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.7-pg17}"\n'
         self.assertEqual(self.cc.pgvector_pin_problems(compose, workflow, smoke), [])
-        problems = self.cc.pgvector_pin_problems(compose, workflow.replace("0.8.0", "0.8.1"), smoke)
+        problems = self.cc.pgvector_pin_problems(compose, workflow.replace("0.8.7", "0.8.1"), smoke)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("ci.yml uses 0.8.1-pg17; change them together", problems[0])
-        problems = self.cc.pgvector_pin_problems("  db:\n    image: pgvector/pgvector:0.8.0-pg17\n", workflow, smoke)
+        problems = self.cc.pgvector_pin_problems("  db:\n    image: pgvector/pgvector:0.8.7-pg17\n", workflow, smoke)
         self.assertIn("cannot read one pgvector", problems[0])
 
     def test_the_repository_pins_are_equal(self):
