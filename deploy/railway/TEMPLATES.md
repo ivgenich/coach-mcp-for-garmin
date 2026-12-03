@@ -12,7 +12,7 @@ Guide for the person deploying: [Deploy on Railway](../../docs/deploy-railway.md
 
 One service, `app`.
 
-- **Source:** Docker image `ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2`. A bare `X.Y.Z` tag, so
+- **Source:** Docker image `ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.3`. A bare `X.Y.Z` tag, so
   image auto-updates can move it.
 - **Networking:** public HTTP on, with a generated `*.up.railway.app` domain, target port 8080.
 - **Healthcheck path:** `/healthz` (never `/readyz`: it stays 503 until the Garmin login).
@@ -43,7 +43,7 @@ reads the app's Garmin login from Postgres with `HISTORY_TOKEN_KEY`.
 
 ### `app`
 
-As in template 1, from `ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.2`, with its volume at
+As in template 1, from `ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.3`, with its volume at
 `/data`, public networking and the healthcheck `/healthz`.
 
 | Variable | Value | Notes |

@@ -8,6 +8,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-03
+
+A browser setup page (`/setup`) to finish the setup without a terminal; the product name "Coach MCP for
+Garmin", with the version on the setup page and in the startup log; plan rules version 6 (old: 5), with the
+fixes from the owner's app tests (a blocked day's moved and dropped runs said in full, a deload's easy ride,
+the weeks a given quality count cannot keep named, and the reason runs or rides stop short); release hygiene
+(the merge rule, a package-compatibility check in CI, pgvector 0.8.7).
+
 ### Added
 
 - **Browser setup page (for 1.2.3).** `https://<your-host>/setup` lets the owner finish the setup without a
