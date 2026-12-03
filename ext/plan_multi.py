@@ -5446,7 +5446,7 @@ def default_long_day_moved(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dic
     sessions as placed: a week without that long session says nothing here."""
     i = mp.inputs
     if i.sport != "tri":
-        return []
+        return _support_long_day_moved(mp, merged)
     usual: Dict[str, int] = {}
     if "bike" in mp.planners and i.long_ride_day is None:
         usual["bike"] = DEFAULT_LONG_RIDE_DAY
@@ -5472,6 +5472,68 @@ def default_long_day_moved(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dic
                 f"({pe.WEEKDAYS[usual[sport]]}): no week layout fit it there with one hard session a day and the "
                 f"hard-day spacing, or the day is not open that week")})
     return out
+
+
+LONG_NOUN = {"run": "long run", "bike": "long ride", "swim": "long swim"}
+
+
+def _support_long_day_moved(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:
+    """1.2.3 app test: default_long_day_moved for a plan of several sports that is no triathlon. A supporting
+    sport's long session with no day given (the long ride's usual day Saturday, the long run's and the long
+    swim's Sunday) on another day is said, with why: a race plan keeps its long sessions a day apart, so a half
+    marathon's long ride is on Tuesday or Thursday beside Sunday's long run, and nothing said so. Not a sport
+    whose usual day is the race's (or the fitness plan's lead) sport's own long day, which it never takes, nor a
+    week whose usual day is no day of that sport; a week without that long session says nothing. No session
+    changes."""
+    i = mp.inputs
+    usual: Dict[str, int] = {}
+    if "bike" in mp.planners and i.long_ride_day is None:
+        usual["bike"] = DEFAULT_LONG_RIDE_DAY
+    if "run" in mp.planners and i.long_run_day == 6:
+        usual["run"] = 6
+    if "swim" in mp.planners and i.long_swim_day == 6:
+        usual["swim"] = 6
+    own_day = mp.layout._preferred_long_day(i.sport) if i.sport in mp.planners else None
+    race = i.goal != "fitness"
+    out: List[Dict[str, Any]] = []
+    for sport in SPORT_ORDER:
+        day = usual.get(sport)
+        if day is None or sport == i.sport or day == own_day:
+            continue
+        beside: List[str] = []   # the usual day next to another sport's long session (a race plan's spacing)
+        other: List[str] = []
+        near_sports: Set[str] = set()
+        for w in merged:
+            if w.history or w.kind == "week0" or day not in mp.layout._allowed_days(sport, w.start):
+                continue
+            longs = [s for s in w.sessions if s.role == "long" and not s.history and not s.key.endswith("-brick")]
+            mine = [s for s in longs if s.sport == sport]
+            if not mine or mine[0].date.weekday() == day:
+                continue
+            near = {s.sport for s in longs if s.sport != sport and abs(s.date.weekday() - day) == 1}
+            near_sports |= near if race else set()
+            (beside if race and near else other).append(w.start.isoformat())
+        if beside or other:
+            out.append(_support_moved_warning(sport, day, beside, other, near_sports))
+    return out
+
+
+def _support_moved_warning(sport: str, day: int, beside: List[str], other: List[str],
+                           near: Set[str]) -> Dict[str, Any]:
+    """_support_long_day_moved's warning for `sport` (its usual weekday `day`): the weeks `beside` (that day next
+    to the long session of a sport of `near`) and `other`."""
+    name, noun = pe.WEEKDAYS[day], LONG_NOUN[sport]
+    apart = ("a race plan keeps its long sessions a day apart, and that day is next to the week's "
+             + " or ".join(LONG_NOUN.get(s, f"long {s} session") for s in SPORT_ORDER if s in near))
+    generic = ("no week layout fit it there with one hard session a day and the hard-day spacing, or the day is "
+               "not open that week")
+    if beside and other:
+        why = f"in {len(beside)} of them {apart}; in the others {generic}"
+    else:
+        why = apart if beside else generic
+    days = sorted(beside + other)
+    return {"id": "long_day_moved", "dates": days, "detail": (
+        f"{len(days)} week(s) have the {noun} on another day than its usual one ({name}): {why}")}
 
 
 def brick_held(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]:

@@ -208,6 +208,16 @@ run's day, and the third builds plans that v5 refused; the others change warning
   sessions (7 of them one fewer, 2 none of the 2 asked) than the 2 bike_quality gives: the race's own sport
   keeps one quality session a week, and no week layout fit 2 quality rides beside it (...)"
   (`plan_multi._recount_given_reduced`; it said "fit one beside 2 quality rides"). Report only.
+- **A supporting sport's long session off its usual day is said.** `long_day_moved` named a default long day
+  that moved only in a triathlon. In a race plan with a supporting sport the long sessions stay a day apart, so a
+  half marathon's long ride sits on Tuesday or Thursday, Saturday being next to Sunday's long run, and nothing
+  said so. A supporting sport's long session with no day given (the long ride's usual day Saturday, the long
+  run's and the long swim's Sunday) on another day now says it: "9 week(s) have the long ride on another day
+  than its usual one (sat): a race plan keeps its long sessions a day apart, and that day is next to the week's
+  long run" (weeks where something else kept it off say "no week layout fit it there ..., or the day is not
+  open that week"; `plan_multi._support_long_day_moved`). Not a sport whose usual day is the race's (or a
+  fitness plan's lead) sport's own long day, nor a week whose usual day is not one of that sport's days. Report
+  only; G17-G19 keep their long rides on Saturday and are unchanged.
 
 ## Plan rules v5
 

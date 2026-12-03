@@ -103,6 +103,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   ride (`quality_too_small`), and the warning said "one bike quality session fewer" of weeks holding none (in
   36 of 144 such warnings over 216 synthetic run-and-bike plans). The reason now reads "no week layout fit 2
   quality rides beside it" (it said "fit one beside 2 quality rides"). No session changes.
+- `long_day_moved` also names a supporting sport's long session off its usual day when no day was given for
+  it, with the reason: in a half marathon with rides the long ride sat on Tuesday or Thursday ("a race plan
+  keeps its long sessions a day apart, and that day is next to the week's long run") with no warning, which
+  only a triathlon had. No session changes.
 
 ### Security
 

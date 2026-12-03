@@ -319,5 +319,38 @@ class GivenReducedCountsTheRidesPlaced(unittest.TestCase):
             said["detail"])
 
 
+class SupportingLongDayMovedIsSaid(unittest.TestCase):
+    """1.2.3 app test: in a half marathon with rides the long ride is on Tuesday or Thursday, as a race plan keeps
+    its long sessions a day apart and Saturday is next to Sunday's long run, and nothing said so
+    (long_day_moved spoke only for a triathlon)."""
+
+    def plan(self, **kw):
+        snap = pm.sample_snapshot(D(2026, 12, 3), [45.0] * 8, [4.0] * 8, [3000.0] * 8, lt_pace_s=290.0)
+        inputs = pe.PlanInputs(race_date=D(2027, 4, 11), race_distance="half", run_days=(1, 2, 3, 5, 6),
+                               rest_days=(0, 4), long_run_day=6, **kw)
+        return build(inputs, snap)
+
+    def test_the_long_ride_off_saturday_says_why(self):
+        plan = self.plan(plan_sports=("run", "bike"))
+        weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}
+        moved = sorted(d for d, w in weeks.items() for s in w["sessions"]
+                       if s.get("sport") == "bike" and s["role"] == "long" and s["weekday"] != "sat")
+        self.assertGreater(len(moved), 0)
+        said = warnings_of(plan, "long_day_moved")
+        self.assertEqual(said, [{"id": "long_day_moved", "dates": moved, "detail": (
+            f"{len(moved)} week(s) have the long ride on another day than its usual one (sat): a race plan keeps "
+            f"its long sessions a day apart, and that day is next to the week's long run")}])
+
+    def test_the_sessions_do_not_change(self):
+        plan = self.plan(plan_sports=("run", "bike"))
+        with unittest.mock.patch.object(pm, "_support_long_day_moved", return_value=[]):
+            bare = self.plan(plan_sports=("run", "bike"))
+        self.assertEqual(pe.plan_answer(plan)["weeks"], pe.plan_answer(bare)["weeks"])
+
+    def test_a_long_swim_whose_usual_day_is_the_long_runs_says_nothing(self):
+        # Sunday is the long run's: the long swim never takes it
+        self.assertEqual(warnings_of(self.plan(plan_sports=("run", "swim")), "long_day_moved"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
