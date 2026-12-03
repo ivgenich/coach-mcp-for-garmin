@@ -352,5 +352,34 @@ class SupportingLongDayMovedIsSaid(unittest.TestCase):
         self.assertEqual(warnings_of(self.plan(plan_sports=("run", "swim")), "long_day_moved"), [])
 
 
+class DeloadSmallLeftoverIsSaid(unittest.TestCase):
+    """1.2.3 app test: a fitness deload whose long ride takes the week with no day left for an easy ride (one ride
+    day) ended under its target and nothing said so: volume_capped's small leftover spoke of normal weeks only."""
+
+    def plan(self):
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [4.0] * 8, [])
+        return build(pf.make_inputs(pf.end_for(TODAY, 12), ("run", "bike"), 5.0, bike_days=(5,)), snap)
+
+    def test_the_deload_says_it(self):
+        plan = self.plan()
+        deloads = [w for w in pe.plan_answer(plan)["weeks"] if w["kind"] == "deload"]
+        self.assertTrue(deloads)
+        for w in deloads:
+            rides = [s["role"] for s in w["sessions"] if s.get("sport") == "bike"]
+            self.assertEqual(rides, ["long"])
+            b = w["sports"]["bike"]
+            said = [x["detail"] for x in warnings_of(plan, "volume_capped") if x["dates"] == [w["start"]]]
+            self.assertEqual(said, [
+                f"week {w['week']}: the rides stop at {b['planned']} of {b['target']} min: the long ride "
+                f"({b['long']} min) leave {b['target'] - b['planned']} min, under one 45-minute easy ride, so the "
+                f"deload has no easy ride"])
+
+    def test_the_sessions_do_not_change(self):
+        plan = self.plan()
+        with unittest.mock.patch.object(pm, "_say_small_leftover"):
+            bare = self.plan()
+        self.assertEqual(pe.plan_answer(plan)["weeks"], pe.plan_answer(bare)["weeks"])
+
+
 if __name__ == "__main__":
     unittest.main()

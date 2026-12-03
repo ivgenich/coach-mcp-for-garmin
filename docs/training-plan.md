@@ -218,6 +218,13 @@ run's day, and the third builds plans that v5 refused; the others change warning
   open that week"; `plan_multi._support_long_day_moved`). Not a sport whose usual day is the race's (or a
   fitness plan's lead) sport's own long day, nor a week whose usual day is not one of that sport's days. Report
   only; G17-G19 keep their long rides on Saturday and are unchanged.
+- **A deload whose long ride leaves no easy ride says so.** `volume_capped`'s small leftover (the long and
+  quality rides leave under one 45-minute easy ride, over a tenth of the week) spoke of normal weeks only. A
+  fitness deload with one ride day, or whose other ride days each hold two sessions already, held its long ride
+  only and ended under its target with no word (the long ride gives way to an easy ride only where a day can
+  take one). It now says "week 4: the rides stop at 100 of 115 min: the long ride (100 min) leave 15 min, under
+  one 45-minute easy ride, so the deload has no easy ride" (`plan_multi._say_small_leftover`). Report only; no
+  golden has such a deload.
 
 ## Plan rules v5
 

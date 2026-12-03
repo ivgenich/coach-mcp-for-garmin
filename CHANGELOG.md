@@ -107,6 +107,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   it, with the reason: in a half marathon with rides the long ride sat on Tuesday or Thursday ("a race plan
   keeps its long sessions a day apart, and that day is next to the week's long run") with no warning, which
   only a triathlon had. No session changes.
+- A deload whose long ride leaves under one easy ride and no day for one says so (`volume_capped`: "... so the
+  deload has no easy ride"), as a normal week does: a fitness deload with one ride day ended under its target
+  with no word. No session changes.
 
 ### Security
 

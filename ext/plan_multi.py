@@ -761,8 +761,9 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
     (easy_min_s) that is over cut_long_yield_share of the week (1.2.0 final review V1): rule 2 counts such a
     leftover as ridden, so the week said nothing, while a triathlon's ramped build weeks rode up to 14% under
     their target week after week (only the quality and long rides fit, the long ride at the preset's longest
-    ride). A week a few minutes short says nothing, as before."""
-    if w.kind != "normal" or w.history or easy:
+    ride). A week a few minutes short says nothing, as before. A deload too (1.2.3 app test: a fitness deload whose
+    long ride took the week, no day left for an easy ride, ended under its target with no word)."""
+    if w.kind not in ("normal", "deload") or w.history or easy:
         return
     br = pb.RULES
     planned = sum(pb.ride_seconds(s) for s in rides if s.counts)
@@ -788,8 +789,8 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
         if quality else "")
     bp.ctx.warnings.append({"id": "volume_capped", "dates": [w.start.isoformat()], "detail": (
         f"week {w.number}: the rides stop at {pb.minutes(planned)} of {pb.minutes(target)} min: {held} leave "
-        f"{pb.minutes(left)} min, under one {pb.minutes(float(br['easy_min_s']))}-minute easy ride, so the week "
-        f"has no easy ride")})
+        f"{pb.minutes(left)} min, under one {pb.minutes(float(br['easy_min_s']))}-minute easy ride, so the "
+        f"{'deload' if w.kind == 'deload' else 'week'} has no easy ride")})
 
 
 def tri_leg_need_s(bp: BikePlan) -> float:
