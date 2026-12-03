@@ -721,7 +721,7 @@ class OneRequest(unittest.TestCase):
                         prof = self.client._run_request("GET", "socialProfile").json()
                         if prof.get("displayName"):
                             break
-                    except Exception as e:  # noqa: BLE001 - as the library does
+                    except Exception as e:  # as the library does
                         error = base._profile_fetch_error(e, "social profile", final=attempt == 2)
                         if error is not None:
                             raise error from e

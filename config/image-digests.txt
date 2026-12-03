@@ -1,0 +1,10 @@
+# The digest of each published image, one "pinned:" line of the release run's
+# summary a line (docs/maintenance.md, "Release"):
+#   ghcr.io/ivgenich/coach-mcp-for-garmin:X.Y.Z@sha256:<64 hex>
+#   ghcr.io/ivgenich/coach-mcp-for-garmin-history:X.Y.Z@sha256:<64 hex>
+# scripts/setup.sh reads it: with a line for the image compose.yaml (or
+# compose.history.yaml) names, it pulls that image by this digest, so a tag
+# changed in the registry cannot change what runs. Without a line it pulls by
+# the tag, as before. A digest exists only after its release, so a tag's own
+# checkout never holds its line: the release step adds the two lines on main,
+# and setup.sh also reads this file from origin/main.

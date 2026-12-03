@@ -582,10 +582,15 @@ def fitness_block(plan: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split, mp:
             "reached_week": reached}
         fixed = fixed_cap(sport, mp.rules)
         if reached is None and fixed is not None and target > fixed + 1e-9:
-            entry["capped_at"] = fixed   # no later block reaches it either
-        elif reached is None and peak > 0 and _short_at_end(sport, mp):
+            entry["capped_at"] = fixed   # no later block reaches the target either
+            # 1.2.3 app test: a block that ends under the cap too says how far it is from the cap (the weeks
+            # grow toward it), with the weeks more counted against it
+            level = fixed - float(FITNESS_RULES["reached_slack"][sport]) - 1e-9
+            if peak >= level or (start is not None and start >= level):
+                level = 0.0   # the block reaches the cap: nothing more to say
+        if reached is None and 0 < peak < level and _short_at_end(sport, mp):
             entry["held"] = True   # its days hold no more: no number of further weeks reaches the target
-        elif reached is None and peak > 0:
+        elif reached is None and 0 < peak < level:
             normals = max(1, int(math.ceil(math.log(max(level / peak, 1.0)) / math.log(1.0 + g) - 1e-9)))
             entry["weeks_more"] = normals + (normals - 1) // cadence
         if reached is None:   # target_beyond_block's "its biggest week plans": what the sessions add up to
@@ -646,19 +651,22 @@ def fitness_warnings(block: Mapping[str, Any], inputs: pe.PlanInputs, sp: Split)
     for sport, e in block["by_sport"].items():
         noun = pe.CALENDAR_NOUN[sport]
         unit = e["unit"]
-        if e.get("capped_at") is not None:
+        capped = e.get("capped_at") is not None
+        if capped:
             out.append({"id": "target_capped", "dates": [], "detail": (
                 f"the {noun}s' target of {e['target']:g} {unit} a week ({round(sp.hours[sport], 1):g} h) is over "
                 f"the most a fitness plan plans of them in a week, {e['capped_at']:g} {unit}: the {noun}s grow "
                 f"toward that and hold there; give the other sports more of the hours (sport_hours)")})
-        elif e["reached_week"] is None:
+        if e["reached_week"] is None and (not capped or e.get("weeks_more") or e.get("held")):
+            # 1.2.3 app test: a capped sport whose block ends under the cap says it too, against the cap
+            goal = (f"{e['capped_at']:g} {unit} a week, the most a fitness plan plans of them," if capped else
+                    f"their target of {e['target']:g} {unit} a week ({round(sp.hours[sport], 1):g} h)")
             out.append({"id": "target_beyond_block", "dates": [block["end_date"]], "detail": (
-                f"the {noun}s do not reach their target of {e['target']:g} {unit} a week "
-                f"({round(sp.hours[sport], 1):g} h) in this block: its biggest week plans "
+                f"the {noun}s do not reach {goal} in this block: its biggest week plans "
                 f"{e.get('block_planned', e['block_peak']):g} {unit}; "
                 + (f"the {noun} days of the last weeks hold no more than they plan (volume_capped names the "
-                   f"weeks and what holds them), so more weeks alone do not reach the target: another {noun} day "
-                   f"a week leaves room" if e.get("held") else
+                   f"weeks and what holds them), so more weeks alone do not reach "
+                   f"{'it' if capped else 'the target'}: another {noun} day a week leaves room" if e.get("held") else
                    f"each sport grows by its weekly growth cap and never past its own ceiling from your recent "
                    f"weeks, with a deload every {int(pe.RULES['normal_weeks_before_deload']) + 1}th week"
                    + (f"; at least {e['weeks_more']} more week(s) after it" if e.get("weeks_more") else "")
@@ -693,7 +701,8 @@ def feasibility(block: Mapping[str, Any], warnings: Sequence[Mapping[str, Any]])
     checks: List[Dict[str, Any]] = []
     for sport, e in block["by_sport"].items():
         checks.append({"id": "target_reached", "sport": sport, "level": "warn", "ok": e["reached_week"] is not None,
-                       "value": e["block_peak"], "limit": e["target"]})
+                       # 1.2.3 app test: a capped sport's limit is the cap the weeks grow toward, not its target
+                       "value": e["block_peak"], "limit": min(e["target"], e.get("capped_at") or e["target"])})
     if any(w["id"] == "sport_new" for w in warnings):
         checks.append({"id": "base_min", "level": "warn", "ok": False, "value": None, "limit": None})
     failed = [c for c in checks if not c["ok"]]

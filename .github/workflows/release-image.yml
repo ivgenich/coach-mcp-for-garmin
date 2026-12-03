@@ -12,6 +12,9 @@
 #               on main, and the environment "release" has a required reviewer
 #               (GitHub creates a missing environment empty and asks nobody).
 #               Read-only.
+#   ci-passed   waits until CI (ci.yml) has passed on exactly the tagged
+#               commit, and fails if every CI run on it ended without
+#               passing. Read-only. The owner is asked only after it.
 #   gate        waits in the GitHub environment "release" for the owner's
 #               approval. No job that can write a package starts before it.
 #   build-push  build-image.yml on each platform: build, the container smoke
@@ -109,10 +112,46 @@ jobs:
             python3 -B scripts/release-image.py environment "$RUNNER_TEMP/environment.json" --warn-only
           fi
 
-  gate:
-    # The owner approves here (environment "release": a required reviewer, tags v* only, no secrets).
-    name: owner approval
+  ci-passed:
+    # Nothing is published from a commit CI has not passed: the tag push starts CI on the same commit, and
+    # the push to main before it usually has already. This job waits for one of them to pass.
+    name: CI passed on the tagged commit
     needs: check
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      # Reading the CI runs of this commit.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for a CI run on this commit to pass (at most 70 minutes)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          deadline=$(( $(date +%s) + 70 * 60 ))
+          while :; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=50" \
+              >"$RUNNER_TEMP/ci-runs.json" || echo '{}' >"$RUNNER_TEMP/ci-runs.json"
+            rc=0
+            python3 -B scripts/release-image.py ci-status --sha "$GITHUB_SHA" "$RUNNER_TEMP/ci-runs.json" || rc=$?
+            if [ "$rc" = 0 ]; then exit 0; fi
+            if [ "$rc" != 3 ]; then exit 1; fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::CI did not pass on this commit within 70 minutes: nothing is published"
+              exit 1
+            fi
+            sleep 60
+          done
+
+  gate:
+    # The owner approves here (environment "release": a required reviewer, tags v* only, no secrets), once
+    # CI has passed on the tagged commit.
+    name: owner approval
+    needs: [check, ci-passed]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -28,7 +28,7 @@ Claude Code, cloud routine ------+  HTTPS + OAuth access token
 | Piece | Runs | Secrets it sees | Does |
 |---|---|---|---|
 | Caddy | container, PID 1, public `$PORT`, user `caddy` | none | Proxies every request to garmin-mcp, passing tokens through; answers `410` for the removed token-in-URL form; caps sign-in request bodies; access log without query strings or credentials |
-| garmin-mcp (`ext/launch.py`) | container, `127.0.0.1:8000`, user `app` | `OWNER_SECRET`, the optional `MCP_BEARER_TOKEN`; sign-ins in `/data/auth.sqlite`; Garmin tokens on `/data/tokens`; in `key` mode `GARMIN_PERSONAL_API_KEY` and its access token on `/data/garmin-key` | The sign-in (OAuth 2.1 for one owner) and the token check on `/mcp`; upstream's tools plus this repo's |
+| garmin-mcp (`ext/launch.py`) | container, `127.0.0.1:8000`, user `app` | `OWNER_SECRET`, the optional `MCP_BEARER_TOKEN`; sign-ins in `/data/auth.sqlite`; Garmin tokens on `/data/tokens`; in `key` mode `GARMIN_PERSONAL_API_KEY` (or the key entered on the setup page, encrypted in `/data/setup`) and its access token on `/data/garmin-key`; during a login on the setup page, your Garmin email and password, in memory only | The sign-in (OAuth 2.1 for one owner) and the token check on `/mcp`; the setup page at `/setup`; upstream's tools plus this repo's |
 | Edge, optional (Docker HTTPS choice 2: `compose.caddy.yaml`, `config/edge.Caddyfile`) | its own container, the official Caddy image, public 80 and 443, root with only the capability to bind them (`cap_drop: [ALL]`, `cap_add: [NET_BIND_SERVICE]`), read-only, no-new-privileges; its config is a 0444 copy the one-shot `edge-config` container (no network, only `DAC_OVERRIDE`) makes on each `docker compose up`, so a restrictive umask on the host cannot hide it | none (only `DOMAIN` and `ACME_EMAIL`) | Gets and renews the certificate, ends HTTPS, sends HSTS, redirects port 80 to https (no `Server` banner), proxies to Caddy in the app container; no access log |
 | Cloud routine, optional (`recipes/claude-ai-morning-report/`) | claude.ai's cloud, on a schedule | your claude.ai connectors | Stores the report in the report page's database |
 
@@ -50,6 +50,11 @@ row it stops the container (exit status 2), so Railway or Docker restarts it, an
 shows why.
 
 ## Security
+
+The setup page (`/setup`) is behind the owner secret too. With it, whoever has the secret can also
+replace the server's Garmin login or key, though never read a password, key or token back.
+`SETUP_PAGE=off` turns the page off once Garmin works. Its rules are in
+[SECURITY.md](../SECURITY.md#how-the-setup-page-behaves).
 
 The owner secret gives full access to this server: whoever has it can approve a sign-in
 and read all your Garmin data through the read-only tools it exposes (see [Tools](tools.md)), and
@@ -81,7 +86,15 @@ too) carries `Strict-Transport-Security: max-age=31536000`, and so does every an
 plain-http request again, so nobody on its network path can serve it a copy of the page. There is
 no `includeSubDomains` or `preload`, since your host may be a subdomain of a domain you use for
 other things. A local run on `http://127.0.0.1` gets none. On Railway, Caddy takes the caller address from
-`X-Real-IP`, which Railway's edge sets. Behind a Cloudflare Tunnel, it takes
+`X-Real-IP`, which Railway's edge sets. On Render it takes `CF-Connecting-IP`, which Render's edge
+(Cloudflare) writes, and on Fly.io `Fly-Client-IP`, which Fly Proxy sets; neither platform
+documents that it replaces a value the caller sent, so `scripts/test-edge-ip.sh` checks it on a
+real deployment, and the guides say "not yet tested" until it has passed. On each platform the
+server accepts only that platform's header (any other one would be the caller's to forge, and a
+fresh forged value per request would get a fresh rate-limit bucket), and it refuses to start with
+the variables of two platforms at once rather than guess. Your own other services on a platform's
+private network can reach the server without the edge and send any header; a CDN or proxy in
+front of the platform makes every caller share a few addresses. Behind a Cloudflare Tunnel, it takes
 `CF-Connecting-IP`, which Cloudflare sets on requests from its edge; compose.yaml fixes
 this, and no port is published, so only the tunnel reaches the server. Cloudflare does not
 document whether it replaces a `CF-Connecting-IP` that the caller sends. With a domain pointed at
@@ -103,7 +116,8 @@ says what to do if it leaked).
 Caddy still passes a caller's own `X-Forwarded-Proto` and `X-Forwarded-Host` through, so
 nothing in the server may build a URL or make a security decision from the request's
 scheme, `Host` or `X-Forwarded-*` headers. The server's own URL comes only from `PUBLIC_URL`
-or the Railway domain.
+or the address the platform sets for the service (`RAILWAY_PUBLIC_DOMAIN`, `RENDER_EXTERNAL_URL`,
+or `FLY_APP_NAME` as `https://<app>.fly.dev`), never from a request.
 
 Browsers name the page that sends a request in its `Origin` header. On `/mcp`, the server
 answers `403` to a request whose `Origin` is not its own (`PUBLIC_URL`), `https://claude.ai`,
@@ -190,9 +204,10 @@ the owner only.
   embedding service ([History search](history-search.md)).
 
 On the server, `/data` holds the Garmin login tokens (`full` mode) and the sign-in database. In
-`key` mode the key itself is in your server's settings (`GARMIN_PERSONAL_API_KEY`), and a
+`key` mode the key itself is in your server's settings (`GARMIN_PERSONAL_API_KEY`), or sealed on
+`/data/setup` when you entered it on the setup page, and a
 24-hour access token made from it is cached in `/data/garmin-key/token.json`, with owner-only
 file modes (folder 0700, file 0600). Anyone who can
 read the volume can use that token until it expires. Delete the volume and all of these are gone,
 except the key, which you delete in Garmin Connect:
-[Uninstall and revoke](../README.md#uninstall-and-revoke).
+[Uninstall and revoke](maintenance.md#uninstall-and-revoke).

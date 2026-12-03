@@ -247,7 +247,11 @@ def check(environ):
     key = _value(environ, KEY_ENV)
     if mode == MODE_KEY:
         if not key:
-            errors.append(ERR_KEY_MISSING)
+            # A server on the network with the setup page on starts without a key: the owner enters it at
+            # /setup (the page seals it on the volume). stdio, or SETUP_PAGE=off with no key stored by the
+            # page, still needs the variable.
+            if not key_from_page(environ):
+                errors.append(ERR_KEY_MISSING)
         elif key_too_short(key):
             errors.append(ERR_KEY_SHORT)
         elif not key_ok(key):
@@ -265,6 +269,22 @@ def check(environ):
         else:
             errors += check_cache_writable(path)
     return errors
+
+
+def key_from_page(environ):
+    """True when the Personal API key may come from the browser setup page instead of GARMIN_PERSONAL_API_KEY:
+    the server listens on the network (the built-in sign-in is on) and either SETUP_PAGE is not off, or the
+    page already stored a key (so turning the page off after setup does not stop the server)."""
+    import auth_config
+
+    if not auth_config.auth_required(environ):
+        return False
+    if auth_config.setup_page_on(environ):
+        return True
+    import setup_keys
+
+    db_path = _value(environ, "AUTH_DB") or auth_config.DEFAULT_AUTH_DB
+    return setup_keys.has_stored_key(setup_keys.folder_for(db_path))
 
 
 def take_key(environ=None):
@@ -947,6 +967,51 @@ def install(key, cache_file=None, *, authenticator=None, http=None, clock=time.t
     garmin_mcp.init_api = init_api
     log.info(LOG_ON, cache_file)
     return tokens
+
+
+LOG_NO_KEY = ("garmin key mode: no Personal API key yet. Open the setup page (%s) and enter it; until then every "
+              "tool answers that the Garmin login is missing")
+
+
+def install_without_key(setup_url="/setup"):
+    """Key mode with no key yet (the owner has not entered one on the setup page): upstream's login gives no
+    client, so /readyz says failed and every tool call answers that the Garmin login is missing. Storing a key
+    on the page restarts the server, which then runs install(). Raises RuntimeError if upstream's hook moved."""
+    import garmin_mcp
+
+    _check_hook(garmin_mcp)
+
+    def init_api(email=None, password=None):
+        return None
+
+    garmin_mcp.init_api = init_api
+    log.warning(LOG_NO_KEY, setup_url)
+
+
+def probe_key(key, *, authenticator=None, clock=time.time):
+    """Ask Garmin once for an access token with `key`, to prove the key works before the setup page stores
+    it: one request to Garmin's official API host (OFFICIAL_BASE_URL, never another one), with a token cache
+    of its own in a temporary folder, so a cached token of the old key cannot answer for the new one. Returns
+    nothing. Raises what TokenManager.token() raises: KeyModeLoginError when Garmin refuses the key,
+    KeyModeRateLimited, KeyModeGarminError, or requests' ConnectionError or Timeout. `authenticator(cache_file)`
+    is for tests."""
+    if not key_ok(key):
+        raise ValueError("key_mode.probe_key: the key failed the key check (it is not shown)")
+    with tempfile.TemporaryDirectory(prefix="coach-key-check-") as tmp:
+        folder = os.path.join(tmp, CACHE_DIR_NAME)
+        _make_private_folder(folder)
+        cache_file = os.path.join(folder, "token.json")
+        auth = authenticator(cache_file) if authenticator is not None else library_authenticator(cache_file,
+                                                                                                  clock=clock)
+        try:
+            TokenManager(key, cache_file, authenticator=auth, clock=clock).token()
+        finally:
+            close = getattr(auth, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:  # noqa: BLE001 - closing a session never decides the check
+                    pass
 
 
 _SELFCHECK = "key_mode: Garmin's Personal API client or upstream changed: {what}"

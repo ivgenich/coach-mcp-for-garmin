@@ -49,7 +49,7 @@ import os
 import tempfile
 import threading
 import time
-from typing import Callable, NamedTuple, Optional, Protocol, Tuple
+from typing import Any, Callable, NamedTuple, Optional, Protocol, Tuple
 
 log = logging.getLogger("garmin_ext.guard")
 
@@ -528,6 +528,33 @@ def write_private_atomic(path, text: str) -> None:
             os.close(dir_fd)
 
 
+# The one client whose dump() may still write the token file, once the setup page has written the tokens of
+# a new login (setup_garmin): None means any client may. The process restarts seconds later; until then the
+# client of the old login must not write its tokens back over the new file after a refresh.
+_DUMP_OWNER: dict = {"client": None, "warned": False}
+
+
+def supersede_dumps(client: Any) -> Any:
+    """From now on only `client` may write the token file through dump(); any other client's dump is
+    skipped with one WARNING line. None lifts the rule. Returns the client that owned the dump before (None
+    when nobody did), for a caller to put back when its own write failed. Callers hold the refresh lock."""
+    previous = _DUMP_OWNER["client"]
+    _DUMP_OWNER["client"] = client
+    _DUMP_OWNER["warned"] = False
+    return previous
+
+
+def _superseded(client) -> bool:
+    owner = _DUMP_OWNER["client"]
+    if owner is None or owner is client:
+        return False
+    if not _DUMP_OWNER["warned"]:
+        _DUMP_OWNER["warned"] = True
+        log.warning("call guard: a Garmin token write of the old login was skipped; the setup page wrote a "
+                    "new login and the server restarts to load it")
+    return True
+
+
 def install_atomic_token_dump() -> bool:
     """Make garminconnect's Client.dump(path) write the token file with write_private_atomic(), so a kill or a
     power cut in the middle of the write garminconnect makes after each token refresh cannot leave a cut file
@@ -541,7 +568,8 @@ def install_atomic_token_dump() -> bool:
     when the client has one (an RLock: garminconnect calls dump() from inside its refresh, which already holds
     it), the folder is made 0700, and the file is written 0600 through a temporary file with an unpredictable
     name, opened O_EXCL. A failed write is one WARNING line with the error's class name (garminconnect
-    swallows the error after a refresh), and the error still propagates. True when installed (or already
+    swallows the error after a refresh), and the error still propagates. After the setup page wrote a new
+    login's tokens, the dump of any other client is skipped (supersede_dumps). True when installed (or already
     installed), False when garminconnect, Client.dump or Client.dumps is missing. Idempotent."""
     try:
         from garminconnect import client as gc_client
@@ -557,6 +585,8 @@ def install_atomic_token_dump() -> bool:
     resolve = library_file if callable(library_file) else token_file
 
     def dump(self, path):
+        if _superseded(self):
+            return
         try:
             target = resolve(path)   # garminconnect's: ValueError for a symlinked token path
             lock = getattr(self, "_token_lock", None)
@@ -657,7 +687,7 @@ def _fresh_pool_enter(session) -> None:
         if stale:
             try:
                 session.close()
-            except Exception:  # noqa: BLE001 - a session that cannot close keeps the library's behaviour
+            except Exception:  # a session that cannot close keeps the library's behaviour
                 log.debug("garmin guard: the idle API session did not close", exc_info=True)
 
 
@@ -793,7 +823,7 @@ def check_retry_hooks() -> None:
             raise RuntimeError(problem.format(what="Client._run_request"))
     except RuntimeError:
         raise
-    except Exception as exc:  # noqa: BLE001 - a missing name or unreadable source is the same finding
+    except Exception as exc:  # a missing name or unreadable source is the same finding
         raise RuntimeError(problem.format(what=type(exc).__name__)) from exc
 
 

@@ -11,11 +11,16 @@ What is kept, and how:
     codes     authorization codes, single use, 5 minutes
     grants    one per approved sign-in: a token family that is revoked as a whole
     tokens    access tokens (1 hour) and rotating refresh tokens (30 days)
-    meta      the schema version and a PBKDF2 fingerprint of OWNER_SECRET
+    meta      the schema version, a PBKDF2 fingerprint of OWNER_SECRET and the setup
+              page's key-derivation salt (setup_kdf_salt, its own random bytes)
+    setup_sessions  the setup page's signed-in sessions (30 minutes, at most 3)
+    setup_attempts  when the setup page asked Garmin for a login or checked a key, so
+                    the per-server cap survives a restart (kept 24 hours)
 
 Codes, tokens and pending ids are stored only as SHA-256 hashes
-(hash_secret), the owner secret only as the fingerprint. A changed
-OWNER_SECRET at startup revokes every grant (owner_secret_changed).
+(hash_secret), setup session ids too, the owner secret only as the
+fingerprint. A changed OWNER_SECRET at startup revokes every grant and every
+setup session and makes a new setup salt (owner_secret_changed).
 
 One connection, one lock, one transaction per operation. The file is 0600 in
 the default rollback-journal mode (one file, no WAL). Single-use steps are one
@@ -47,6 +52,11 @@ CODE_KEEP = 3600                          # used/expired codes stay 1 h past exp
 ACCESS_KEEP = 3600                        # expired access tokens stay 1 h
 REVOKED_KEEP = 30 * 86400                 # revoked grants stay 30 days
 EMPTY_GRANT_KEEP = 86400                  # a grant with no tokens left goes after 1 day
+SETUP_SESSION_TTL = 1800                  # a setup-page session: 30 minutes from sign-in, never extended
+SETUP_MAX_SESSIONS = 3                    # live setup sessions; one more sign-in ends the oldest
+SETUP_ATTEMPT_KEEP = 86400                # setup_attempts rows stay 24 h (the longest window that counts them)
+SETUP_SALT_BYTES = 16
+SETUP_SALT_KEY = "setup_kdf_salt"
 
 _FRESH_START = "; deleting the file signs everyone out and starts fresh"
 
@@ -107,6 +117,19 @@ SCHEMA = (
     """CREATE TABLE IF NOT EXISTS write_consent (
   consent_id TEXT PRIMARY KEY,
   created_at REAL NOT NULL)""",
+    # The setup page (setup_page.py). Additive tables like write_consent: schema version 1 is unchanged, an
+    # older server ignores them, and a rollback needs no migration. Only the SHA-256 hash of a session id is
+    # kept; `ip` is the rate-limit bucket of the address that signed in, shown to the signed-in owner only.
+    """CREATE TABLE IF NOT EXISTS setup_sessions (
+  id_hash    TEXT PRIMARY KEY,
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL,
+  ip         TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS setup_attempts (
+  at      REAL NOT NULL,
+  kind    TEXT NOT NULL,
+  outcome TEXT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS setup_attempts_by_kind ON setup_attempts(kind, at)",
     "CREATE INDEX IF NOT EXISTS tokens_by_grant   ON tokens(grant_id)",
     "CREATE INDEX IF NOT EXISTS tokens_by_parent  ON tokens(parent_hash)",
     "CREATE INDEX IF NOT EXISTS codes_by_client   ON codes(client_id)",
@@ -365,6 +388,8 @@ class AuthStore:
         db.execute("DELETE FROM write_consent WHERE (consent_id LIKE 'code:%' AND substr(consent_id, 6) NOT IN "
                    "(SELECT code_hash FROM codes)) OR (consent_id LIKE 'grant:%' AND substr(consent_id, 7) NOT IN "
                    "(SELECT grant_id FROM grants))")
+        db.execute("DELETE FROM setup_sessions WHERE expires_at <= ?", (now,))
+        db.execute("DELETE FROM setup_attempts WHERE at <= ?", (now - SETUP_ATTEMPT_KEEP,))
         self._last_purge = now
 
     def counts(self) -> Tuple[int, int]:
@@ -384,7 +409,8 @@ class AuthStore:
         """Compare with meta.owner_secret_fp (PBKDF2-SHA256, SECRET_FP_ITERATIONS, 16-byte salt,
         stored as 'pbkdf2_sha256$<iterations>$<salt hex>$<hash hex>'). Absent: store it, return False.
         Different: revoke every grant ('owner secret changed'), delete all pending rows and unused codes,
-        store the new fingerprint, return True."""
+        every setup session and the setup page's salt (so what the old secret sealed can no longer be
+        opened), store the new fingerprint, return True."""
         with self._read() as db:
             row = db.execute("SELECT value FROM meta WHERE key = 'owner_secret_fp'").fetchone()
         stored = None if row is None else row["value"]
@@ -397,8 +423,83 @@ class AuthStore:
                            (self.clock(), REASON_SECRET_CHANGED))
                 db.execute("DELETE FROM pending")
                 db.execute("DELETE FROM codes WHERE used_at IS NULL")
+                db.execute("DELETE FROM setup_sessions")
+                db.execute("DELETE FROM meta WHERE key = ?", (SETUP_SALT_KEY,))
             db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('owner_secret_fp', ?)", (fingerprint,))
         return stored is not None
+
+    # --- the setup page ----------------------------------------------------------
+
+    def setup_kdf_salt(self) -> bytes:
+        """The salt of the setup page's key derivation (setup_keys.py): 16 random bytes in meta, made on
+        first use, never the owner-secret fingerprint's salt. A damaged row is replaced (what the old one
+        sealed is then unreadable, as after a changed owner secret)."""
+        with self._tx() as db:
+            row = db.execute("SELECT value FROM meta WHERE key = ?", (SETUP_SALT_KEY,)).fetchone()
+            if row is not None:
+                try:
+                    salt = bytes.fromhex(row["value"])
+                except ValueError:
+                    salt = b""
+                if len(salt) == SETUP_SALT_BYTES:
+                    return salt
+            salt = secrets.token_bytes(SETUP_SALT_BYTES)
+            db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (SETUP_SALT_KEY, salt.hex()))
+            return salt
+
+    def create_setup_session(self, id_hash: str, *, ip: str, ttl: float = SETUP_SESSION_TTL,
+                             max_live: int = SETUP_MAX_SESSIONS) -> Tuple[int, List[str]]:
+        """Store a new session (its id's hash only). Expired rows go first; then the oldest live ones, until
+        this one is at most the `max_live`-th. Returns (live sessions now, the id hashes that were ended)."""
+        with self._tx() as db:
+            now = self.clock()
+            db.execute("DELETE FROM setup_sessions WHERE expires_at <= ?", (now,))
+            live = [row["id_hash"] for row in db.execute(
+                "SELECT id_hash FROM setup_sessions ORDER BY created_at, rowid")]
+            ended = live[:max(len(live) - (max_live - 1), 0)]
+            for old in ended:
+                db.execute("DELETE FROM setup_sessions WHERE id_hash = ?", (old,))
+            db.execute("INSERT INTO setup_sessions (id_hash, created_at, expires_at, ip) VALUES (?, ?, ?, ?)",
+                       (id_hash, now, now + ttl, ip[:64]))
+            return len(live) - len(ended) + 1, ended
+
+    def get_setup_session(self, id_hash: str) -> Optional[Dict]:
+        """The live session with this id hash, or None (unknown or expired)."""
+        with self._read() as db:
+            row = db.execute("SELECT * FROM setup_sessions WHERE id_hash = ? AND expires_at > ?",
+                             (id_hash, self.clock())).fetchone()
+        return _row(row)
+
+    def list_setup_sessions(self) -> List[Dict]:
+        """The live sessions, oldest first."""
+        with self._read() as db:
+            rows = db.execute("SELECT * FROM setup_sessions WHERE expires_at > ? ORDER BY created_at, rowid",
+                              (self.clock(),)).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_setup_session(self, id_hash: str) -> bool:
+        with self._tx() as db:
+            return db.execute("DELETE FROM setup_sessions WHERE id_hash = ?", (id_hash,)).rowcount > 0
+
+    def delete_setup_sessions(self) -> int:
+        """End every setup session ("sign out everywhere"); how many there were."""
+        with self._tx() as db:
+            return int(db.execute("DELETE FROM setup_sessions").rowcount)
+
+    def add_setup_attempt(self, kind: str, outcome: str) -> None:
+        """Record that the setup page asked Garmin for something now (`kind`: a login, a code, a key check)."""
+        with self._tx() as db:
+            db.execute("INSERT INTO setup_attempts (at, kind, outcome) VALUES (?, ?, ?)",
+                       (self.clock(), kind, outcome))
+
+    def setup_attempt_times(self, kind: str, since: float, outcome: Optional[str] = None) -> List[float]:
+        """When the attempts of `kind` (with `outcome`, when given) after `since` were made, oldest first."""
+        query, args = "SELECT at FROM setup_attempts WHERE kind = ? AND at > ?", [kind, since]
+        if outcome is not None:
+            query += " AND outcome = ?"
+            args.append(outcome)
+        with self._read() as db:
+            return [float(row["at"]) for row in db.execute(query + " ORDER BY at, rowid", args)]
 
     # --- clients -------------------------------------------------------------------
 

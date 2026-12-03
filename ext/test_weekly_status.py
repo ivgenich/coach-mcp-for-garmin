@@ -24,7 +24,7 @@ import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
 
-import mcp2_compat  # noqa: E402
+import mcp2_compat
 
 # On mcp 2.x, serve garmin_mcp's `from mcp.server.fastmcp import FastMCP` from
 # the adapter, as the image's .pth file does; a no-op on mcp 1.x.

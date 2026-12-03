@@ -18,7 +18,7 @@ services:
     # (docs/updates.md). COACH_IMAGE in .env names another one, for example
     # the same version pinned by digest (docs/deploy-docker.md#verify-the-image). The release
     # checks keep this tag equal to ext/version.py.
-    image: ${COACH_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2}
+    image: ${COACH_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.3}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -34,6 +34,23 @@ services:
       - coach-data:/data
     security_opt:
       - no-new-privileges:true
+    # Every capability dropped but the ones the start script (entrypoint.sh)
+    # uses as root before the server runs as app and Caddy as caddy:
+    #   CHOWN             give app the files on /data (ext/own_data.py)
+    #   DAC_OVERRIDE      read and write app's 0700 folders on /data as root:
+    #                     own_data's walk, and garmin-mcp-auth over
+    #                     "docker compose exec", which writes /data/tokens
+    #   FOWNER            that login sets the mode of token files app owns
+    #   KILL              stop and restart the server (another user's process)
+    #   SETGID, SETUID    setpriv: become app and caddy
+    #   NET_BIND_SERVICE  the Caddy binary carries it as a file capability
+    #                     (the official image sets it), and the kernel refuses
+    #                     to start such a file when the container cannot
+    #                     grant it. PORT is 8080 here, so it binds nothing low.
+    # Gone from Docker's default set: NET_RAW, MKNOD, SYS_CHROOT, SETPCAP,
+    # SETFCAP, FSETID, AUDIT_WRITE.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, NET_BIND_SERVICE, SETGID, SETUID]
     healthcheck:
       # /healthz, never /readyz: in full mode /readyz stays 503 until the
       # Garmin login.
@@ -61,6 +78,11 @@ services:
         condition: service_healthy
     security_opt:
       - no-new-privileges:true
+    # cloudflared runs as an unprivileged user (65532) from an image with no
+    # shell: it uses no capability and, with the token in the environment and
+    # --no-autoupdate, writes no file.
+    cap_drop: [ALL]
+    read_only: true
     logging:
       driver: json-file
       options:

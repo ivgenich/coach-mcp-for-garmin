@@ -112,7 +112,7 @@ def _write_golden():
             fh.write("\n")
 
 
-def setUpModule():  # noqa: N802 - unittest's name
+def setUpModule():  # unittest's name
     """PLAN_GOLDEN_WRITE=1 rewrites this module's own goldens before its tests run. unittest calls this only
     when this module's tests run: a module that only imports this one (for GOLDEN or a helper) writes nothing
     here. Until 1.2.1 the goldens were written at import, so any test run that imported this module rewrote
@@ -666,6 +666,18 @@ class ShortSwimWeekIsSaid(unittest.TestCase):
         self.assertEqual(len(said), 1)
         self.assertIn("the blocked date(s) 2026-11-30 take their share (1000 m)", said[0])
         self.assertIn("under the shortest swim", said[0])
+
+    def test_a_week_whose_swim_days_are_all_blocked_says_so(self):
+        # 1.2.3 review: both swim days blocked said "the week's 0 open swim day(s) each hold a swim already"
+        inputs = pe.PlanInputs(race_date=D(2027, 1, 4), race_distance="custom", rest_days=(2, 3, 4, 5, 6),
+                               blocked_dates=(D(2026, 11, 30), D(2026, 12, 1)), sport="swim", distance_m=400.0,
+                               swim_days=(0, 1), long_swim_day=0, swim_quality=0, max_long_swim_m=1500.0)
+        plan = pe.build_plan(inputs, self._snap(D(2026, 11, 25)), what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        said = [x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and x["dates"] == ["2026-11-30"]]
+        self.assertEqual(len(said), 1)
+        self.assertIn("every swim day of the week is blocked", said[0])
+        self.assertNotIn("0 open swim day", said[0])
 
     def test_one_open_swim_day_is_said(self):
         # a 3000 m/week swimmer who also runs; swim days Mon and Tue, Monday a rest day: the long swim takes

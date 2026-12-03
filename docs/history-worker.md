@@ -95,7 +95,9 @@ python3 -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token
 ```
 
 (or `python3 -c "import os,base64;print(base64.b64encode(os.urandom(32)).decode())"`, the same
-thing in standard base64) and paste the same value into the app's and the worker's variables.
+thing in standard base64, or `openssl rand -hex 32`: the same 32 bytes as 64 hex digits, which is
+how Railway's history template makes it) and paste the same value into the app's and the worker's
+variables.
 Generate it with one of these commands; do not type one. A key that is not random is refused at
 startup without being shown: one made of printable characters (a phrase or password, base64
 encoded), bytes that count up or down (such as 0, 1, 2 ... 31), one short block repeated, or

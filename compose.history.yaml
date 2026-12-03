@@ -36,7 +36,14 @@
 # COACH_HISTORY_IMAGE in .env names another one, for example the same version
 # pinned by digest (docs/deploy-docker.md#verify-the-image). The release checks keep this tag
 # equal to ext/version.py and to compose.yaml's.
-x-history-image: &history-image ${COACH_HISTORY_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.2}
+x-history-image: &history-image ${COACH_HISTORY_IMAGE:-ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.3}
+
+# worker and scheduler start through the same entrypoint.sh as the app (root
+# only to give app its /data, then setpriv to app), so they keep the app's
+# capabilities (compose.yaml says what each is for) minus the two only the app
+# needs: NET_BIND_SERVICE (Caddy never runs here) and FOWNER (no Garmin login
+# is run in them).
+x-history-caps: &history-caps [CHOWN, DAC_OVERRIDE, KILL, SETGID, SETUID]
 
 x-history-logging: &history-logging
   driver: json-file
@@ -61,8 +68,9 @@ services:
   db:
     # pgvector's official image, pinned by tag and by the digest of the tag's
     # multi-platform index (amd64 and arm64). The same tag as CI's Postgres
-    # tests and scripts/ci-smoke.sh (scripts/ci-checks.py pin-drift).
-    image: pgvector/pgvector:0.8.0-pg17@sha256:40b404964359299eefdd5f8518facf1886c562848cf4de13b6eaf91cb70c2b87
+    # tests and scripts/ci-smoke.sh (scripts/ci-checks.py pin-drift). Bumped by
+    # hand in all three (Dependabot's docker-compose entry would miss the other two).
+    image: pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
     restart: unless-stopped
     environment:
       POSTGRES_USER: coach
@@ -82,6 +90,12 @@ services:
       start_period: 30s
     security_opt:
       - no-new-privileges:true
+    # The image's entrypoint starts as root, gives the data folder and
+    # /var/run/postgresql to the user postgres (CHOWN; DAC_OVERRIDE and FOWNER
+    # for folders postgres already owns), then becomes postgres (SETGID,
+    # SETUID). Postgres itself needs none.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     logging: *history-logging
 
   worker:
@@ -115,6 +129,8 @@ services:
     stop_grace_period: 30s
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: *history-caps
     logging: *history-logging
 
   scheduler:
@@ -153,6 +169,8 @@ services:
         condition: service_healthy
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: *history-caps
     logging: *history-logging
 
 networks:

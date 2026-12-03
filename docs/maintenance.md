@@ -3,7 +3,14 @@
 ## Garmin login expired (full mode)
 
 The Garmin login tokens last about 6 months. When they expire, tool calls answer `Error: Garmin login missing or
-expired. ...`, while `/readyz` can still say 200. Run `railway ssh`, then
+expired. ...`, while `/readyz` can still say 200.
+
+On the setup page: open `https://<your-host>/setup`, type the owner secret, and under **Garmin
+login** type your Garmin email and password. Because a login is already stored, the form asks for
+the owner secret once more. After **Garmin connected** the server restarts by itself and loads the
+new tokens. ([The setup page](garmin-login.md#the-setup-page).)
+
+In a terminal instead: run `railway ssh`, then
 `garmin-mcp-auth --token-path /data/tokens --force-reauth`, then
 `kill "$(cat /tmp/garmin-mcp.pid)"` (the server restarts with the new tokens within a few
 seconds, and first makes the files the login wrote as root its own), then `exit`.
@@ -12,6 +19,14 @@ With Docker: in the project folder, run
 `docker compose exec app garmin-mcp-auth --token-path /data/tokens --force-reauth`, then
 `docker compose restart app`. The server loads the new tokens in a few seconds. It does not
 notice them by itself, because old tokens were already there when it started.
+
+## Turn the setup page off
+
+Once Garmin works you can turn the browser setup page off: set `SETUP_PAGE=off` in the server's
+settings and deploy the change. Every `/setup` address then answers 404. The terminal login
+(`garmin-mcp-auth`) and `GARMIN_PERSONAL_API_KEY` keep working, and in `key` mode the server keeps
+using a key you entered on the page. Set `SETUP_PAGE=on` (or delete the setting) when you need the
+page again, for example to enter a new key.
 
 ## Renew the Garmin key (key mode)
 
@@ -24,6 +39,11 @@ owner makes a new Personal API key in Garmin Connect and sets it on the server.`
 Create a new key ([Key mode: create a key](garmin-login.md#key-mode-create-a-key)) and put it in
 place of the old one, without typing it on a command line:
 
+- On the setup page (when the key is not set as `GARMIN_PERSONAL_API_KEY`): open
+  `https://<your-host>/setup`, type the owner secret, paste the new key, choose its expiration
+  period and type the owner secret once more. The server checks the key with Garmin, stores it and
+  restarts. The page then shows the day you said the key expires, and the server log warns from 7
+  days before.
 - Railway, with deploy.sh: `./scripts/deploy.sh --set-garmin-key` in your clone. It asks for the
   key at a prompt that does not show it, and deploys.
 - Railway, with the CLI only: the `read -rs` line in [Settings](deploy-railway.md#settings), with
@@ -38,7 +58,15 @@ Garmin Connect.
 
 ## Rotate the owner secret
 
-Do it right away if the secret may have leaked. It also signs everyone out:
+Lost it? It is stored in your server's settings, so you can read it there again: on Railway, in
+the service's **Variables** (`OWNER_SECRET`; with the CLI,
+`railway variable list --kv | grep ^OWNER_SECRET=`); with Docker, in the `.env` file in your
+project folder (`grep '^OWNER_SECRET=' .env`). Set a new one when you can't read it, or when it may have
+leaked.
+
+Do it right away if the secret may have leaked. It also signs everyone out, ends every setup-page
+session, and makes a Personal API key you entered on the setup page unreadable (enter the key
+again on the page afterwards):
 `./scripts/deploy.sh --rotate-secret`. Every sign-in is revoked when the
 new deployment starts, so every client signs in again with the new secret: in claude.ai,
 **Reconnect** the Garmin connector (Customize → Connectors); in Claude Code, `/mcp`. The
@@ -101,6 +129,40 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 
 `GARMIN_AUTH` is required (`full` or `key`, no default). Copies from before 1.0.0: set
 `GARMIN_AUTH=full` before you update, or the server does not start.
+
+## Uninstall and revoke
+
+1. **Remove the connector from Claude.** On claude.ai: **Customize → Connectors**, select the
+   connector, and click **Remove** (or find it in the three-dot menu). On Team and Enterprise, an Owner
+   removes it in **Organization settings → Connectors**. If you added the server to Claude Code
+   with `claude mcp add`, run `claude mcp logout garmin`, then `claude mcp remove garmin`.
+2. **Delete the server and its volume.** That deletes the Garmin login or key, the owner secret
+   and every sign-in.
+   - Railway: open the volume's **Settings** tab and click **Wipe Volume**: Railway deletes its
+     data and its backups and restarts the service. Then delete the volume
+     (`railway volume delete --volume <name>` in your clone, or from the project canvas), and
+     then the project: its **Settings**, **Danger** tab, **Delete Project**, or
+     `railway delete --project <name>`, which asks you to confirm (with 2FA on, have your code
+     ready). Railway keeps a deleted volume for up to 48 hours and emails you a link to restore
+     it; the wipe has already emptied it.
+   - Docker: in the project folder, run `docker compose down --volumes --rmi all`. It removes
+     the containers, the `coach-data` volume (the Garmin login or key cache, and every sign-in)
+     and the images. Then run `rm .env tunnel.env`. In the Cloudflare dashboard, delete the
+     tunnel (**Networking → Tunnels**) and the DNS record of its hostname if one is left.
+   - Render, Fly.io and Coolify: the **Remove** part of each guide
+     ([Render](deploy-render.md#remove), [Fly.io](deploy-fly.md#remove)); in Coolify, delete the
+     resource with its volumes.
+3. **Revoke Garmin access.** `key` mode: delete the key on the Garmin Connect website (the
+   Personal API Key page); Garmin says a deleted key and its access tokens stop working. `full`
+   mode: deleting the volume deleted the server's Garmin tokens. If you think they leaked, also
+   change your Garmin password; Garmin does not document whether that ends sessions that already
+   exist.
+4. **Optional features.** History search: delete the Postgres, worker and cron services with the
+   project; Postgres backups can still hold copies, so check your Railway backup settings
+   ([History search](history-search.md#forgetting)). Tracing: delete the tracing project or stack
+   at your tracing service and revoke its token.
+5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
+   the morning report recipe, and the owner secret in your password manager.
 
 ## Upstream update (for maintainers)
 
@@ -197,7 +259,28 @@ notes.
 Before the tag, set the image version in `compose.yaml` and `compose.history.yaml` to the new
 version as well (`...coach-mcp-for-garmin:X.Y.Z` and `...-history:X.Y.Z`): a release names its own
 images. `scripts/ci-checks.py version` on the tag and the release workflow both refuse a tag whose
-compose files name another version.
+compose files name another version. The deploy templates move with them: `render.yaml`, `fly.toml`,
+`deploy/coolify/compose.yaml` and `deploy/railway/TEMPLATES.md` (release check R12, and a unit test
+that keeps them equal to `compose.yaml`). After the images are published, edit both Railway
+templates in Railway's template composer to the new tag (the steps are in
+`deploy/railway/TEMPLATES.md`).
+
+### History and the merge rule
+
+Work happens on a release-candidate branch (`rc-X.Y.Z`) and the branches merged into it; `main`
+holds one commit per release. Each release lands on `main` as a single squash commit made with
+`gh pr merge --squash` from a command line whose git `user.email` is your GitHub noreply address.
+Never use the web merge button: GitHub stamps the commit it makes with the account's primary email,
+which put a personal address on the "Release 1.2.0" commit (the one commit `scripts/release-check.py`
+exempts, by its full id, in `KNOWN_WEB_MERGES`; never add another). Tag that squash commit.
+
+The release branch's commit ids do not survive the squash: once the branch is deleted nobody can
+fetch them. So no tracked file may name a branch commit id (no `.git-blame-ignore-revs`, no "see
+commit abc1234" in a doc or a comment); name the release, or describe the change instead.
+
+Two GitHub account settings (Settings, Emails) back this up: **Keep my email addresses private**
+(GitHub then uses the noreply address for what it commits on your behalf) and **Block command line
+pushes that expose my email** (a push whose commits carry your private address is refused).
 
 ### Releasing the images
 
@@ -259,13 +342,18 @@ that is the reminder):
 
 **Each release:**
 
-1. Wait until CI is green on the tagged commit. The tag starts CI and the release workflow side by
-   side; the release workflow's own checks cover the version, the build and the smoke test, not the
-   unit tests.
-2. Approve the waiting `owner approval` job (the `release` environment). Until then no job that can
-   write a package has started.
+1. Wait for the `CI passed on the tagged commit` job. The tag starts CI and the release workflow
+   side by side; that job waits (at most 70 minutes) until a CI run on exactly the tagged commit has
+   passed, and fails the release if every CI run on it ended without passing. The release workflow's
+   own checks cover the version, the build and the smoke test, not the unit tests.
+2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
+   CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
-   digest of each image) into the GitHub Release notes.
+   digest of each image) into the GitHub Release notes, and add the same two values to
+   `config/image-digests.txt` on `main`, one a line as `<name>:X.Y.Z@sha256:<digest>` (a commit of
+   its own, after the tag: a digest exists only once the image does). `scripts/setup.sh` then
+   pulls that release's image by this digest, not by its tag alone; until the lines are there it
+   pulls by the tag.
 4. Try it as a user on a machine with no registry login:
    `docker pull ghcr.io/ivgenich/coach-mcp-for-garmin:X.Y.Z`, then the commands in
    [Verify the image](deploy-docker.md#verify-the-image).

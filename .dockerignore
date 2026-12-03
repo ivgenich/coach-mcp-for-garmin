@@ -38,6 +38,11 @@ compose.build.yaml
 compose.history-build.yaml
 config/edge.Caddyfile
 tunnel.env
+# The deploy templates (docs/deploy-render.md, deploy-fly.md, deploy-vps.md,
+# deploy-railway.md): the platforms read them, the image never does.
+render.yaml
+fly.toml
+deploy/
 **/*.env
 docs/
 SECURITY.md

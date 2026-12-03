@@ -54,11 +54,11 @@ import unittest
 import zoneinfo
 from unittest import mock
 
-import mcp2_compat  # noqa: E402
-import server_instructions  # noqa: E402
-import version  # noqa: E402
-import text_hygiene  # noqa: E402
-import tool_errors  # noqa: E402
+import mcp2_compat
+import server_instructions
+import version
+import text_hygiene
+import tool_errors
 
 from test_launch_support import (A2, A3, A5, A8, ACTIVITY, answers, call_tools, captured_records,
     ConfigCommandRunner, DOCKERFILE_FILE, enabled_tools, ENABLED_TOOLS_FILE, ENTRYPOINT_FILE, ERAS, fake_secret,
@@ -288,6 +288,14 @@ class MainServesOnlyReadOnlyTools(UpstreamCase):
         import version
 
         self.assertEqual(self.server.version, version.VERSION)
+
+    def test_startup_log_names_the_version(self):
+        # The version a template user can read in the platform's log, the same as serverInfo's.
+        import version
+
+        _, err, code = self.serve()
+        self.assertIsNone(code)
+        self.assertIn("launch: starting coach-mcp-for-garmin %s (GARMIN_AUTH=full)\n" % version.VERSION, err)
 
     def test_env_narrows_the_list(self):
         tools, _, code = self.serve({"GARMIN_ENABLED_TOOLS": "get_stats,get_daily_status"})
@@ -595,7 +603,7 @@ class ConfigFile(unittest.TestCase):
         runs = [line for line in code if "/opt/garmin-ext/launch.py" in line]
         self.assertEqual(len(runs), 2, runs)  # --check-config, then the server
         for line in runs:
-            self.assertRegex(line, r"^\(?run_as app python /opt/garmin-ext/launch\.py\b")
+            self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/launch\.py\b")
         # Caddy, the edge, starts without either secret, and env keeps it PID 1.
         (caddy,) = [line for line in code if "caddy run" in line]
         self.assertTrue(caddy.startswith("exec env "), caddy)

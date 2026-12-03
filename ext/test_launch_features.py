@@ -21,12 +21,12 @@ import types
 import unittest
 from unittest import mock
 
-import tool_errors  # noqa: E402
+import tool_errors
 # --- The call guard and the optional features (tracing, history search; feature_config) --------------------
 
-import base64  # noqa: E402
-import feature_config  # noqa: E402
-import garmin_guard  # noqa: E402
+import base64
+import feature_config
+import garmin_guard
 
 from test_launch_support import (captured_records, fake_db_url, fake_key, fake_modules, fake_secret, FakeTelemetry,
     FULL, HAVE_UPSTREAM, keep_tracing_hooks, key_env, KEY_MODE_TOOL_NAMES, load_launch, quiet, serve_key_mode, silenced, Stubs,

@@ -8,9 +8,9 @@ and has no default.
 | | `full` | `key` |
 |---|---|---|
 | How the server reaches Garmin | An unofficial, reverse-engineered interface to Garmin Connect (upstream garmin_mcp and the garminconnect library) | Garmin's official [Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api) |
-| How you log in | Once, in a terminal: your Garmin email, password and MFA code. The password is never stored | You create a key on the Garmin Connect website before the deploy, and the deploy puts it in your server's settings |
+| How you log in | Once, on your server's setup page (or in a terminal): your Garmin email, password and MFA code. The password is never stored or logged | You create a key on the Garmin Connect website, then enter it on your server's setup page (or the deploy puts it in your server's settings) |
 | Tools | Every tool ([list](tools.md)) | Less: activities, sleep, HRV, daily stats, Body Battery, heart-rate zones and VO2max. No training readiness, training status or load, planned workouts, courses, race predictions or records; the daily status works without readiness and planned workouts ([list](tools.md)) |
-| What the server keeps | Login tokens that can do anything you can do in Garmin Connect, including changing and deleting data. They last about 6 months | The key, in your server's settings, and a 24-hour access token made from it, on `/data`. The key lasts the period you choose: 30, 90 or 180 days, or one year |
+| What the server keeps | Login tokens that can do anything you can do in Garmin Connect, including changing and deleting data. They last about 6 months | The key, in your server's settings or encrypted on `/data` when you entered it on the setup page, and a 24-hour access token made from it, on `/data`. The key lasts the period you choose: 30, 90 or 180 days, or one year |
 | Upkeep | Log in again about every 6 months | Make a new key before the old one expires; Garmin emails you about a week before |
 | Risks | It may stop working without notice, it may breach Garmin's terms of use, and repeated logins can get your account rate-limited or restricted | You accept Garmin's terms for the Personal API when you create the key: read them there first. Garmin meant it for "individual Garmin users who want programmatic access to their own data" |
 | To revoke | Delete the server's volume; if you think the tokens leaked, also change your Garmin password | Delete the key in Garmin Connect: Garmin says the key and its access tokens then stop working |
@@ -33,9 +33,50 @@ status still work, with fewer values, and each says so in a note:
 [Daily status in key mode](daily-status.md#in-key-mode),
 [Weekly status in key mode](weekly-status.md#in-key-mode).
 
+## The setup page
+
+Every server on the network has a setup page at `https://<your-host>/setup` (turn it off with
+`SETUP_PAGE=off`). It asks for the owner secret first: the `OWNER_SECRET` your deploy made. After
+that it shows the host you are setting up, the Garmin login form (`full` mode) or the key form
+(`key` mode), and a page with the connector URL for Claude. You need no terminal.
+
+- Open the page from your platform's dashboard or a bookmark, never from a link someone sent you,
+  and check that the address bar shows your server's name before you type a secret. A copy of the
+  page on a look-alike name could collect the owner secret and your Garmin password.
+- A setup session lasts 30 minutes and is not extended. At most 3 are open at once.
+- To replace a Garmin login or key that already works, the page asks for the owner secret again.
+- The page cannot change `GARMIN_AUTH`, and it never shows a password, a key or a token back.
+
+How the page protects the owner secret, your password and your Garmin account is written in
+[SECURITY.md](../SECURITY.md#how-the-setup-page-behaves).
+
 ## Full mode: the one-time login
 
+### On the setup page
+
+1. Open `https://<your-host>/setup` and type the owner secret.
+2. Type your Garmin email and password and press **Log in to Garmin**.
+3. If Garmin asks for a code, type the code from your Garmin email or authenticator app. You have
+   3 tries and 10 minutes.
+4. The page says **Garmin connected**. The server restarts by itself to load the new login, and the
+   page goes back to the dashboard. The tokens last about **6 months** and survive redeploys.
+
+Your email and password go over HTTPS to your server (through your platform's edge, which ends
+HTTPS for all of its traffic), are used for one login and are not stored or logged. The server
+keeps only the tokens Garmin returns.
+
+Your password manager may offer the owner secret in the Garmin password field, because both forms
+are on the same site. The page refuses it and sends nothing to Garmin, but check before you press
+the button.
+
+To protect your Garmin account, the page allows 3 logins in 15 minutes and 6 in 24 hours for the
+whole server. If Garmin answers with its rate limit, the page closes its Garmin login for an hour,
+and for a day after a second time. Do not try again from a terminal meanwhile: more tries make
+Garmin's limit longer.
+
 ### On Railway
+
+The login in a terminal, for a server with `SETUP_PAGE=off` or when you prefer it.
 
 You need the Railway CLI and an SSH key registered with Railway
 ([Before you start](deploy-railway.md#before-you-start)). The first `railway ssh` asks to register
@@ -98,9 +139,16 @@ check that `https://<your-host>/readyz` answers ready.
 3. Choose an expiration period: 30, 90 or 180 days, or one year.
 4. Click **Create Key**. Garmin shows the key only once: copy it into your password manager. It is
    a secret like a password: never paste it into a chat, an issue or a command line.
-5. Keep it for the deploy, which asks for it: [Railway](deploy-railway.md#deploy-with-deploysh) or
-   [Docker](deploy-docker.md#3-run-setupsh). To change it later:
-   [Renew the Garmin key](maintenance.md#renew-the-garmin-key-key-mode).
+5. Enter it on the setup page: open `https://<your-host>/setup`, type the owner secret, paste the
+   key and choose the expiration period you picked. The server checks the key with Garmin once,
+   stores it encrypted on `/data` and restarts. Or keep it for the deploy, which asks for it:
+   [Railway](deploy-railway.md#deploy-with-deploysh) or [Docker](deploy-docker.md#3-run-setupsh);
+   a key set that way (`GARMIN_PERSONAL_API_KEY`) wins, and the page's form is then read-only. To
+   change it later: [Renew the Garmin key](maintenance.md#renew-the-garmin-key-key-mode).
+
+A key entered on the page is encrypted with a key made from `OWNER_SECRET`. If you change
+`OWNER_SECRET`, the stored key can no longer be opened: the server deletes it at the next start,
+and the page asks for the key again.
 
 Garmin emails you about a week before the key expires. Then create a new key and replace the old
 one: [Renew the Garmin key](maintenance.md#renew-the-garmin-key-key-mode).

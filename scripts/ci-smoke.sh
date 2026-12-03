@@ -15,7 +15,7 @@
 # (HISTORY=1, tagged SMOKE_HISTORY_IMAGE, default <SMOKE_IMAGE>-history) and run
 # it with HISTORY_SEARCH, PLAN_TOOLS, PLAN_TRACKING and PLAN_WRITES on, then with
 # only HISTORY_SEARCH and PLAN_TOOLS, against a throwaway pgvector container
-# (SMOKE_PG_IMAGE, default CI's pgvector/pgvector:0.8.0-pg17) on an internal
+# (SMOKE_PG_IMAGE, default CI's pgvector/pgvector:0.8.7-pg17) on an internal
 # Docker network of their own: no Garmin login and no way out of that network.
 # The expected tools come from config/enabled-tools.txt (full mode) and
 # config/enabled-tools-key.txt (key mode), plus launch.py's own tool sets for
@@ -125,9 +125,14 @@ if [ "${SMOKE_BUILD:-1}" != 0 ]; then
 fi
 
 # --- 2. the image's packages are exactly constraints.txt --------------------------
-docker run --rm --entrypoint python "$IMAGE" -m pip freeze --all >"$WORK/freeze.txt"
-docker run --rm --entrypoint python "$IMAGE" -m pip check >"$WORK/pipcheck.txt" || true # exits 1 on the deliberate conflict
-if "$PY" -B scripts/ci-checks.py verify-env --freeze "$WORK/freeze.txt" --pip-check "$WORK/pipcheck.txt" >"$WORK/verify.txt" 2>&1; then
+# The image has no pip (the Dockerfile removes it), so the list comes from the installed metadata, in
+# `pip freeze --all` form; verify-env fails if pip, setuptools or wheel is on it. `pip check` runs where
+# pip is: the full test leg's venv, which holds the same packages (verify-env there).
+docker run --rm --entrypoint python "$IMAGE" -c 'import importlib.metadata as m, json
+for d in m.distributions():
+    u = d.read_text("direct_url.json")
+    print(d.metadata["Name"] + (" @ " + json.loads(u)["url"] if u else "==" + d.version))' >"$WORK/freeze.txt"
+if "$PY" -B scripts/ci-checks.py verify-env --freeze "$WORK/freeze.txt" >"$WORK/verify.txt" 2>&1; then
 	check image-pins yes "$(tail -n 2 "$WORK/verify.txt" | head -n 1 | sed 's/^ci-checks: //')"
 else
 	check image-pins no "the image's packages differ from constraints.txt:"
@@ -163,8 +168,12 @@ start_fails garmin-password "GARMIN_EMAIL/GARMIN_PASSWORD (or a *_FILE variant) 
 	"${SECRETS[@]}" "${ok_env[@]}" -e GARMIN_PASSWORD=not-a-real-password
 start_fails no-garmin-auth "launch: config error: GARMIN_AUTH is not set" \
 	"${SECRETS[@]}" -e "PUBLIC_URL=$BASE" -e REPORT_TZ=UTC
+# With the setup page on (the default) a key-mode server starts without a key: the owner enters it at /setup.
+# With the page off, the variable is the only way, so a start without it must still fail.
 start_fails key-without-key "launch: config error: GARMIN_AUTH=key needs GARMIN_PERSONAL_API_KEY" \
-	"${SECRETS[@]}" -e "PUBLIC_URL=$BASE" -e REPORT_TZ=UTC -e GARMIN_AUTH=key
+	"${SECRETS[@]}" -e "PUBLIC_URL=$BASE" -e REPORT_TZ=UTC -e GARMIN_AUTH=key -e SETUP_PAGE=off
+start_fails setup-page-invalid "launch: config error: SETUP_PAGE must be on or off" \
+	"${SECRETS[@]}" "${ok_env[@]}" -e SETUP_PAGE=maybe
 # Empty, Caddy would fall back to X-Forwarded-For, which the caller writes.
 start_fails edge-header-empty "launch: config error: EDGE_CLIENT_IP_HEADER is set but empty" \
 	"${SECRETS[@]}" "${ok_env[@]}" -e 'EDGE_CLIENT_IP_HEADER='
@@ -502,7 +511,7 @@ if [ "${SMOKE_PLAN:-1}" = 0 ]; then
 	echo "NOTE  plan: SMOKE_PLAN=0, the plan legs are skipped"
 else
 	HIMAGE="${SMOKE_HISTORY_IMAGE:-$IMAGE-history}"
-	PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.0-pg17}"
+	PG_IMAGE="${SMOKE_PG_IMAGE:-pgvector/pgvector:0.8.7-pg17}"
 	if [ "${SMOKE_BUILD:-1}" != 0 ]; then
 		if docker build --build-arg HISTORY=1 -t "$HIMAGE" . >"$WORK/build-history.log" 2>&1; then
 			check build-history yes "docker build --build-arg HISTORY=1 -t $HIMAGE (the history self-checks passed)"

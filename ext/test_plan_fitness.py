@@ -82,7 +82,7 @@ def _write_golden():
             fh.write("\n")
 
 
-def setUpModule():  # noqa: N802 - unittest's name
+def setUpModule():  # unittest's name
     """PLAN_FITNESS_GOLDEN_WRITE=1 rewrites this module's own goldens before its tests run, never at import
     (the pattern of the other golden modules; test_plan_bike.GoldenWriting reads all five)."""
     if os.environ.get("PLAN_FITNESS_GOLDEN_WRITE") == "1":  # pragma: no cover - a maintainer step
@@ -655,6 +655,29 @@ class Rules(unittest.TestCase):
         self.assertEqual(held, "weekly swim volume held at 12000 m: the most swimming a week a fitness plan plans; "
                                "the larger of 1.3 x the biggest week of the last 8 (9000 m) and the start + 6000 m "
                                "would be 15000 m; deloads still apply")
+
+    def test_a_capped_swim_target_the_block_ends_under_says_how_far(self):
+        """1.2.3 app test: 6 hours of swimming (18,000 m, capped at 12,000 m) from 4000 m a week: the block peaks
+        at 7400 m, and the plan said only target_capped, as if the swims reached the cap; feasibility's limit was
+        the target the plan never grows toward. The block now says what it reaches and the weeks more to the cap,
+        and the limit is the cap."""
+        snap = pm.sample_snapshot(TODAY, [], [], [4000] * 8)
+        plan = plan_for(fit(("swim",), 6.0), snap)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
+        swim = plan["fitness"]["by_sport"]["swim"]
+        self.assertEqual((swim["target"], swim["capped_at"], swim["block_peak"], swim["block_planned"]),
+                         (18000.0, 12000.0, 7400.0, 7300.0))
+        self.assertEqual(swim["weeks_more"], 9)   # 7 weeks of 8% from 7400 m to 11,900 m, and 2 deloads
+        self.assertTrue([w for w in plan["warnings"] if w["id"] == "target_capped"])
+        said = [w for w in plan["warnings"] if w["id"] == "target_beyond_block"]
+        self.assertEqual(len(said), 1)
+        self.assertEqual(said[0]["detail"], (
+            "the swims do not reach 12000 m a week, the most a fitness plan plans of them, in this block: its "
+            "biggest week plans 7300 m; each sport grows by its weekly growth cap and never past its own ceiling "
+            "from your recent weeks, with a deload every 4th week; at least 9 more week(s) after it. Preview the "
+            "plan again when the block ends: the next block starts from the weeks you did"))
+        self.assertEqual(plan["feasibility"]["checks"], [{"id": "target_reached", "sport": "swim", "level": "warn",
+                                                          "ok": False, "value": 7400.0, "limit": 12000.0}])
 
     def test_a_swim_share_over_6000_m_is_planned(self):
         """Owner's decision 5: 3 hours of swimming (10,800 m at 1:40/100 m) from 4000 m a week was held at a

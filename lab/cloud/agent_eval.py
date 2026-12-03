@@ -17,9 +17,9 @@ import sys
 from typing import Optional, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import common   # noqa: E402
-from agent import run as agent_run   # noqa: E402
-from agent.episodes import Episode, build_episodes   # noqa: E402
+import common
+from agent import run as agent_run
+from agent.episodes import Episode, build_episodes
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

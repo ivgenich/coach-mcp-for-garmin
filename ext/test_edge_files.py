@@ -26,6 +26,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 import unicodedata
 import unittest
@@ -51,10 +52,14 @@ VERSION_PY = os.path.join(HERE, "version.py")
 KEY_MODE_PY = os.path.join(HERE, "key_mode.py")
 TOOLS_FULL = os.path.join(ROOT, "config", "enabled-tools.txt")
 TOOLS_KEY = os.path.join(ROOT, "config", "enabled-tools-key.txt")
-# The seventeen pages of docs/ (with evals and the optional features); README links each.
-DOC_PAGES = ("deploy-railway", "deploy-docker", "garmin-login", "connect-claude", "tools", "daily-status",
+# The pages of docs/ (with evals, the optional features and the index, docs/README.md); README links each.
+DOC_PAGES = ("README", "deploy-railway", "deploy-docker", "garmin-login", "connect-claude", "tools", "daily-status",
              "weekly-status", "maintenance", "updates", "protocol", "how-it-works", "troubleshooting", "evals",
              "tracing", "history-search", "history-worker", "training-plan")
+# The platform guides of 1.2.3. The README links a platform's guide only once scripts/test-edge-ip.sh has passed on
+# that platform (the plan's live check L17): until then each carries a "Not yet tested" note, and the docs reach
+# them from other pages of docs/ only (the index, deploy-railway.md, deploy-docker.md).
+PENDING_PAGES = ("deploy-render", "deploy-fly", "deploy-vps")
 
 BASH = shutil.which("bash") or "/bin/bash"
 # The OWNER_SECRET alphabet: no 0, 1, i, l or o.
@@ -66,6 +71,8 @@ REAL_ROUTES = (
     "/mcp", "/mcp/", "/healthz", "/readyz", "/authorize", "/consent", "/register", "/token", "/revoke",
     "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
     "/.well-known/oauth-authorization-server",
+    "/setup", "/setup/signin", "/setup/signout", "/setup/signout-all", "/setup/garmin", "/setup/mfa",
+    "/setup/cancel", "/setup/key", "/setup/done", "/setup/connector",
 )
 
 
@@ -187,8 +194,17 @@ class Caddyfile(unittest.TestCase):
     def test_error_answers_carry_no_banner(self):
         # The site's `header -Server` does not reach error routes: without these
         # lines a 502 (server restarting) or Caddy's own 413 says "Server: Caddy".
-        self.assertEqual(caddy_block(self.code, "handle_errors"),
-                         ["header -Server", "header -Via", 'respond "" {err.status_code}'])
+        block = caddy_block(self.code, "handle_errors")
+        self.assertEqual(block[:2] + block[-1:], ["header -Server", "header -Via", 'respond "" {err.status_code}'])
+
+    def test_a_setup_page_reload_during_the_restart_gets_a_fixed_line(self):
+        # The setup page restarts the server after a login; its "connected" page reloads meanwhile. Only a
+        # GET of a setup path, only for a 502, a fixed text, never cached; every other error stays empty.
+        block = caddy_block(self.code, "handle_errors")
+        self.assertEqual(block[2:-1], [
+            "@setup_restarting {", "method GET", "path /setup /setup/*", "expression `{err.status_code} == 502`",
+            "}", "handle @setup_restarting {", "header Cache-Control no-store", "header Refresh 5",
+            'respond "The server is restarting. This page reloads in a few seconds." 502', "}"])
 
 
 @unittest.skipUnless(CADDY, "no caddy binary found")
@@ -237,6 +253,7 @@ class CaddyBinary(unittest.TestCase):
         caps = {tuple(route["match"][0]["path"]): route["handle"][0] for route in server["routes"]
                 if route["handle"][0].get("handler") == "request_body"}
         self.assertEqual(caps, {("/consent",): {"handler": "request_body", "max_size": 16000},
+                                ("/setup*",): {"handler": "request_body", "max_size": 16000},
                                 ("/authorize",): {"handler": "request_body", "max_size": 16000},
                                 ("/register",): {"handler": "request_body", "max_size": 64000}})
         # The access log: every request header deleted, the query string masked.
@@ -262,6 +279,15 @@ class CaddyBinary(unittest.TestCase):
         self.assertEqual(server["client_ip_headers"], ["CF-Connecting-IP"])
         self.assertEqual(server["trusted_proxies"], {"source": "static", "ranges": ["0.0.0.0/0", "::/0"]})
 
+
+    def test_adapt_with_each_platform_header(self):
+        # entrypoint.sh exports one of auth_config.EDGE_HEADERS; each becomes Caddy's only client-IP header.
+        for header in ("X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP"):
+            with self.subTest(header=header):
+                result = self.caddy("adapt", extra_env={"EDGE_CLIENT_IP_HEADER": header})
+                self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+                (server,) = json.loads(result.stdout)["apps"]["http"]["servers"].values()
+                self.assertEqual(server["client_ip_headers"], [header])
 
 def handlers(node, name):
     if isinstance(node, dict):
@@ -303,8 +329,10 @@ class EdgeCaddyfile(unittest.TestCase):
         self.assertEqual(caddy_block(self.lines, "handle_errors"),
                          ["header -Server", "header -Via", 'respond "" {err.status_code}'])
         self.assertIn("handle_errors {", site)
-        self.assertEqual(caddy_block(code_lines(read(CADDYFILE)), "handle_errors"),
-                         caddy_block(self.lines, "handle_errors"))
+        # ... plus its fixed line for a setup page reloaded while the server restarts, which this edge
+        # passes through as any other answer of the app container.
+        image = caddy_block(code_lines(read(CADDYFILE)), "handle_errors")
+        self.assertEqual(image[:2] + image[-1:], caddy_block(self.lines, "handle_errors"))
         # No software banners on proxied answers either, and no access log in this container.
         before_proxy = site[:site.index("reverse_proxy app:8080 {")]
         self.assertIn("header -Server", before_proxy)
@@ -870,6 +898,122 @@ class EntrypointFeatures(unittest.TestCase):
 
 
 @unittest.skipUnless(SHELLS, "needs sh on PATH")
+class EntrypointEdgeHeader(unittest.TestCase):
+    """entrypoint.sh exports the client-IP header that Python picks (launch.py --check-config --print-edge-header,
+    auth_config.effective_edge_header) and nothing else: Caddy pastes it into the Caddyfile as text. The block from
+    the config check to the export runs on its own, with run_as standing in for the real check."""
+
+    def setUp(self):
+        text = read(os.path.join(ROOT, "entrypoint.sh"))
+        start = text.index("edge_header=$(")
+        self.block = text[start:text.index("# --- ROLE=worker", start)]
+        self.text = text
+
+    def run_block(self, check, env=None):
+        """(code, stdout, stderr), the same from every shell; `check` is the shell code run_as runs."""
+        script = ('set -eu\nlog() { echo "entrypoint: $*" >&2; }\ndie() {\n\tlog "FATAL: $*"\n\texit 1\n}\n'
+                  f"run_as() {{\n{check}\n}}\n" + self.block + 'printf "%s" "$EDGE_CLIENT_IP_HEADER"\n')
+        full = {"PATH": os.environ.get("PATH", ""), **(env or {})}
+        results = {shell: subprocess.run([shell, "-c", script], env=full, stdin=subprocess.DEVNULL,
+                                         capture_output=True, text=True, timeout=60) for shell in SHELLS}
+        outcomes = {(p.returncode, p.stdout, p.stderr) for p in results.values()}
+        self.assertEqual(len(outcomes), 1, results)
+        return results[SHELLS[0]]
+
+    def test_exports_pythons_answer_on_each_platform(self):
+        python = (f'"{sys.executable}" -I -c "import os, sys; sys.path.insert(0, sys.argv[1]); import auth_config; '
+                  f'print(auth_config.effective_edge_header(os.environ))" "{HERE}"')
+        cases = (({}, "X-Real-IP"), ({"RAILWAY_SERVICE_ID": "svc"}, "X-Real-IP"),
+                 ({"RENDER": "true", "RENDER_SERVICE_ID": "srv"}, "CF-Connecting-IP"),
+                 ({"FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}, "Fly-Client-IP"),
+                 ({"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"}, "CF-Connecting-IP"))
+        for env, header in cases:
+            with self.subTest(env=env):
+                proc = self.run_block(python, env)
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, header, ""))
+
+    def test_anything_but_the_fixed_names_stops_the_start(self):
+        for printed in ("", "x-real-ip", "X-Forwarded-For", "True-Client-IP", "X-Real-IP }", "{$HOME}",
+                        "X-Real-IP\nadmin localhost:2019", "X-Real-IP CF-Connecting-IP"):
+            with self.subTest(printed=printed):
+                proc = self.run_block(f"printf '%s\\n' '{printed}'")
+                self.assertEqual((proc.returncode, proc.stdout), (1, ""))
+                self.assertEqual(proc.stderr, "entrypoint: FATAL: the configuration check named no known client-IP "
+                                              "header; refusing to start Caddy with it.\n")
+
+    def test_a_failed_check_stops_before_the_export(self):
+        proc = self.run_block("echo 'launch: config error: x' >&2; return 1")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("entrypoint: FATAL: configuration check failed", proc.stderr)
+
+    def test_the_whitelist_is_python_s_list(self):
+        sys.path.insert(0, HERE)
+        try:
+            import auth_config
+        finally:
+            sys.path.remove(HERE)
+        (line,) = [x.strip() for x in self.block.splitlines() if x.strip().startswith("X-Real-IP |")]
+        self.assertEqual(line, " | ".join(auth_config.EDGE_HEADERS) + ") ;;")
+        # The Caddyfile reads only the variable, which the entrypoint always exports before Caddy starts.
+        self.assertLess(self.text.index("export EDGE_CLIENT_IP_HEADER"), self.text.index("caddy run"))
+        self.assertIn("client_ip_headers {$EDGE_CLIENT_IP_HEADER:X-Real-IP}", read(CADDYFILE))
+        self.assertNotIn("-u EDGE_CLIENT_IP_HEADER", self.text)
+
+
+class DeployTemplates(unittest.TestCase):
+    """render.yaml, fly.toml and deploy/coolify/compose.yaml: what each platform needs right (the forbidden
+    settings and the image tag are scripts/release-check.py's R12)."""
+
+    def code(self, rel):
+        return [line.strip() for line in code_lines(read(os.path.join(ROOT, rel)))]
+
+    def test_render(self):
+        code = self.code("render.yaml")
+        for needed in ("runtime: image", "healthCheckPath: /healthz", "numInstances: 1", 'autoDeployTrigger: "off"',
+                       "mountPath: /data", "- key: OWNER_SECRET", "generateValue: true", "- key: REPORT_TZ",
+                       "sync: false", "- key: PORT", 'value: "8080"'):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, code)
+        for absent in ("PUBLIC_URL", "previews", "readyz", "autoDeploy:"):
+            with self.subTest(absent=absent):
+                self.assertNotIn(absent, "\n".join(code))
+
+    def test_fly(self):
+        code = self.code("fly.toml")
+        for needed in ("internal_port = 8080", "force_https = true", 'auto_stop_machines = "off"',
+                       "min_machines_running = 1", 'path = "/healthz"', 'destination = "/data"', 'PORT = "8080"'):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, code)
+        for absent in ("PUBLIC_URL", "OWNER_SECRET", "app =", "readyz"):
+            with self.subTest(absent=absent):
+                self.assertNotIn(absent, "\n".join(code))
+        try:
+            import tomllib
+        except ImportError:  # Python 3.10: the text checks above stand
+            return
+        with open(os.path.join(ROOT, "fly.toml"), "rb") as f:
+            config = tomllib.load(f)
+        self.assertEqual(config["mounts"]["destination"], "/data")
+        self.assertEqual([c["path"] for c in config["http_service"]["checks"]], ["/healthz"])
+
+    def test_coolify(self):
+        code = self.code("deploy/coolify/compose.yaml")
+        for needed in ("PUBLIC_URL: ${SERVICE_URL_APP_8080}", "OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}",
+                       "REPORT_TZ: ${REPORT_TZ:?}", 'PORT: "8080"', "EDGE_CLIENT_IP_HEADER: X-Real-IP",
+                       "- coach-data:/data", "- no-new-privileges:true", "cap_drop: [ALL]"):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, code)
+        # The same capabilities and health check as compose.yaml's app.
+        compose = [line.strip() for line in code_lines(read(COMPOSE))]
+        for line in code:
+            if line.startswith(("cap_add:", "test: [")):
+                with self.subTest(line=line):
+                    self.assertIn(line, compose)
+        self.assertNotIn("ports:", code)
+
+
+@unittest.skipUnless(SHELLS, "needs sh on PATH")
 class EntrypointUsers(unittest.TestCase):
     """The server runs as app and Caddy as caddy; the script stays root only to give app the /data volume."""
 
@@ -900,7 +1044,7 @@ class EntrypointUsers(unittest.TestCase):
         runs = [line for line in self.code if "/opt/garmin-ext/" in line and line not in root]
         self.assertEqual(len(runs), 4, runs)   # --check-config, worker, enqueue, the server
         for line in runs:
-            self.assertRegex(line, r"^\(?run_as app python /opt/garmin-ext/\w+\.py\b", line)
+            self.assertRegex(line, r"^(edge_header=\$\()?\(?run_as app python /opt/garmin-ext/\w+\.py\b", line)
         (caddy,) = [line for line in self.code if "caddy run" in line]
         self.assertIn(" HOME=/home/caddy setpriv --reuid=caddy --regid=caddy --init-groups --no-new-privs -- "
                       "caddy run ", caddy)
@@ -1009,6 +1153,22 @@ class DockerfileFeatures(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(f"COPY config/{name} /tmp/{name}", text)
 
+    def test_pip_leaves_the_image_after_the_last_install(self):
+        text = read(os.path.join(ROOT, "Dockerfile"))
+        joined = text.replace("\\\n", " ")
+        runs = [" ".join(line.split()) for line in joined.splitlines() if line.startswith("RUN ")]
+        (gone,) = [i for i, run in enumerate(runs) if "pip uninstall --yes pip" in run]
+        # `python -m pip`: ci-checks.py install-full replays only the steps that start with `pip`.
+        self.assertTrue(runs[gone].startswith("RUN python -m pip uninstall --yes pip setuptools wheel && rm -rf "),
+                        runs[gone])
+        self.assertIn("/ensurepip", runs[gone])
+        self.assertIn("if python -c 'import pip' 2>/dev/null; then", runs[gone])
+        self.assertFalse([run for run in runs[gone + 1:] if re.search(r"\bpip (install|uninstall)\b", run)])
+        self.assertTrue([run for run in runs[:gone] if "requirements-telemetry.txt" in run])
+        smoke = read(os.path.join(ROOT, "scripts", "ci-smoke.sh"))
+        self.assertNotIn("-m pip", smoke)
+        self.assertIn('verify-env --freeze "$WORK/freeze.txt" >', smoke)
+
     def test_core_packages_install_by_hash_then_the_list_is_checked_offline(self):
         text = read(os.path.join(ROOT, "Dockerfile"))
         self.assertIn("COPY config/requirements-core.txt /tmp/requirements-core.txt", text)
@@ -1101,6 +1261,7 @@ def doc_files():
     paths = [README, SECURITY_MD, CHANGELOG, EXT_README]
     paths += sorted(glob.glob(os.path.join(DOCS_DIR, "*.md")))
     paths += sorted(glob.glob(os.path.join(ROOT, "recipes", "**", "*.md"), recursive=True))
+    paths += sorted(glob.glob(os.path.join(ROOT, "deploy", "**", "*.md"), recursive=True))
     return [p for p in paths if os.path.isfile(p) and not p.endswith(".local.md")]
 
 
@@ -1345,7 +1506,15 @@ class DocIndex(unittest.TestCase):
 
     def test_docs_holds_exactly_the_doc_pages_and_readme_links_them(self):
         present = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(DOCS_DIR, "*.md")))
-        self.assertEqual(present, sorted(DOC_PAGES))
+        self.assertEqual(present, sorted(DOC_PAGES + PENDING_PAGES))
+        readme = read(README)
+        for page in PENDING_PAGES:
+            with self.subTest(pending=page):
+                text = read(doc(page))
+                if "docs/%s.md" % page not in readme:
+                    # Not linked yet: the page says why, and another page reaches it.
+                    self.assertIn("Not yet tested", text)
+                    self.assertTrue(any("%s.md" % page in read(doc(other)) for other in DOC_PAGES), page)
         targets = {t.partition("#")[0] for t in link_targets(read(README))}
         for needed in ["docs/%s.md" % page for page in DOC_PAGES] + ["ext/README.md", "SECURITY.md",
                                                                      "CHANGELOG.md", "LICENSE"]:
@@ -1527,8 +1696,12 @@ class DocsMatchConfig(unittest.TestCase):
         text = section(read(doc("deploy-railway")), "## Deploy with the Railway template")
         if text is None:
             return
-        self.assertEqual(set(re.findall(r"`([A-Z][A-Z0-9_]+)`", text)),
-                         {"OWNER_SECRET", "GARMIN_AUTH", "REPORT_TZ", "GARMIN_PERSONAL_API_KEY"})
+        # 1.2.3: the template generates OWNER_SECRET and asks only for REPORT_TZ; a key is pasted on the setup
+        # page, so the section never tells anyone to set GARMIN_PERSONAL_API_KEY, SETUP_PAGE or a sign-in bypass.
+        names = set(re.findall(r"`([A-Z][A-Z0-9_]+)`", text))
+        self.assertLessEqual({"OWNER_SECRET", "GARMIN_AUTH", "REPORT_TZ"}, names)
+        self.assertFalse(names & {"GARMIN_PERSONAL_API_KEY", "SETUP_PAGE", "MCP_BEARER_TOKEN", "EDGE_CLIENT_IP_HEADER",
+                                  "PLAN_WRITES"}, names)
 
     def test_no_railway_template_named_before_the_docs_have_it(self):
         # Until docs/deploy-railway.md has the template section, deploy.sh is the only Railway path:

@@ -21,10 +21,10 @@ import time
 import unittest
 from unittest import mock
 
-import mcp2_compat  # noqa: E402
-import server_instructions  # noqa: E402
-import version  # noqa: E402
-import tool_errors  # noqa: E402
+import mcp2_compat
+import server_instructions
+import version
+import tool_errors
 
 from test_launch_support import (A2, A3, call_tools, captured_records, ConfigCommandRunner, DOCKERFILE_FILE,
     enabled_tools, ENTRYPOINT_FILE, ERAS, fake_key, handshake, HAVE_STATUS_MODULES, HAVE_UPSTREAM, key_env,
@@ -39,9 +39,10 @@ KEY_UNUSED = ("GARMIN_PERSONAL_API_KEY is set but GARMIN_AUTH=full does not use 
               "empty, or set GARMIN_AUTH=key")
 NOT_IN_KEY_MODE = ("GARMIN_ENABLED_TOOLS: get_training_status is not available with GARMIN_AUTH=key; remove it, or "
                    "set GARMIN_AUTH=full")
-E1 = ("EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (Railway) or set CF-Connecting-IP (Docker "
-      "Compose behind a Cloudflare Tunnel)")
-E2 = "EDGE_CLIENT_IP_HEADER must be X-Real-IP or CF-Connecting-IP; the value set is neither"
+E1 = ("EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render and Fly.io the server picks "
+      "the platform's header) or set CF-Connecting-IP (Docker Compose behind a Cloudflare Tunnel)")
+E2 = ("EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the value set is none of "
+      "them")
 KEY_OK = "launch: config OK ({} read-only tools, Garmin Personal API key)"
 
 
@@ -137,10 +138,15 @@ class KeyModeCheckConfig(unittest.TestCase):
         self.assertTrue(errors[2].startswith("REPORT_TZ is not set"), errors)
         self.assertEqual(errors[3:], [E1, A2, A3])
         # The same order in key mode.
-        env = dict(env, GARMIN_AUTH="key", EDGE_CLIENT_IP_HEADER="X-Forwarded-For")
+        # The same order in key mode (with the setup page off: with it on, a server on the network may start
+        # without a key, which the owner then enters on the page).
+        env = dict(env, GARMIN_AUTH="key", EDGE_CLIENT_IP_HEADER="X-Forwarded-For", SETUP_PAGE="off")
         errors = self.launch.check_config(env)[1]
         self.assertEqual(errors[:2], ["a tool problem", KEY_MISSING])
         self.assertEqual(errors[3:], [E2, A2, A3])
+        errors = self.launch.check_config(dict(env, SETUP_PAGE="on"))[1]
+        self.assertNotIn(KEY_MISSING, errors)
+        self.assertEqual(errors[2:], [E2, A2, A3])
 
     def test_edge_header_in_both_modes(self):
         sentinel = "TEST-ONLY-" + secrets.token_hex(6)
@@ -151,6 +157,30 @@ class KeyModeCheckConfig(unittest.TestCase):
                                                        "EDGE_CLIENT_IP_HEADER": value})[1]
                     self.assertEqual(errors, lines)
                     self.assertNotIn(sentinel, "".join(errors))
+
+
+    def test_print_edge_header_names_the_platform_header_on_success_only(self):
+        # entrypoint.sh exports what --check-config --print-edge-header prints; stdout holds nothing else.
+        platforms = ({}, {"RAILWAY_SERVICE_ID": "svc"}, {"RENDER": "true", "RENDER_SERVICE_ID": "srv"},
+                     {"FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}, {"EDGE_CLIENT_IP_HEADER": "CF-Connecting-IP"})
+        expected = ("X-Real-IP", "X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP", "CF-Connecting-IP")
+        for env, header in zip(platforms, expected):
+            with self.subTest(env=env):
+                full = {"GARMIN_AUTH": "full", "REPORT_TZ": "UTC", **env}
+                with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+                    code = self.launch._check_config_cli(full, print_edge_header=True)
+                self.assertEqual((code, out.getvalue()), (0, header + "\n"))
+                with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(self.launch._check_config_cli(full), 0)
+                self.assertEqual(out.getvalue(), "")
+        for env in ({"EDGE_CLIENT_IP_HEADER": "Fly-Client-IP"}, {"REPORT_TZ": ""},
+                    {"RENDER": "true", "RENDER_SERVICE_ID": "srv", "EDGE_CLIENT_IP_HEADER": "X-Real-IP"},
+                    {"RAILWAY_SERVICE_ID": "svc", "FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}):
+            with self.subTest(refused=env):
+                full = {"GARMIN_AUTH": "full", "REPORT_TZ": "UTC", **env}
+                with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()):
+                    code = self.launch._check_config_cli(full, print_edge_header=True)
+                self.assertEqual((code, out.getvalue()), (1, ""))
 
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")

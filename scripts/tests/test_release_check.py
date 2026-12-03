@@ -4,16 +4,19 @@ A fake gitleaks is put first on PATH unless a test needs the real one. git
 runs with the user's and the system's git config ignored. Fake data only.
 """
 
+import contextlib
+import io
 import os
 import re
 import shutil
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import livefakes
 
-ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11"]
+ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11", "R12"]
 
 
 class Base(unittest.TestCase):
@@ -278,6 +281,60 @@ class FailureTest(Base):
         self.assertOnlyFails(out, "R10")
 
 
+class KnownWebMergeTest(Base):
+    """R6 exempts exactly the commits in KNOWN_WEB_MERGES, by full id, and nothing else."""
+
+    WEB_MERGE = "61e69215e49dc451c275cfd652b9dfca521cc0b8"
+
+    def setUp(self):
+        super().setUp()
+        self.mod = load_release_check()
+
+    def test_set_holds_only_the_release_1_2_0_merge(self):
+        self.assertEqual(self.mod.KNOWN_WEB_MERGES, frozenset({self.WEB_MERGE}))
+
+    def test_count_bad_mail(self):
+        ok = "a@users.noreply.github.com"
+        person = "person@example.net"
+        other = "f" * 40
+        count = self.mod.count_bad_mail
+        self.assertEqual(count([f"{self.WEB_MERGE}\0{person}\0{person}"]), 0)
+        self.assertEqual(count([f"{other}\0{person}\0{ok}"]), 1)
+        self.assertEqual(count([f"{other}\0{ok}\0{person}"]), 1)
+        self.assertEqual(count([f"{other}\0{ok}\0{ok}"]), 0)
+        # A short id or a prefix of the exempt id is not the exempt commit.
+        self.assertEqual(count([f"{self.WEB_MERGE[:7]}\0{person}\0{person}"]), 1)
+        self.assertEqual(count([f"{self.WEB_MERGE}\0{person}\0{person}", f"{other}\0{person}\0{person}"]), 1)
+
+    def r6_in_process(self, known):
+        args = ["--version", "1.0.0", "--repo", self.repo.path, "--denylist", self.deny]
+        buf = io.StringIO()
+        with mock.patch.dict(os.environ, self.env(), clear=True), \
+                mock.patch.object(self.mod, "KNOWN_WEB_MERGES", frozenset(known)), \
+                contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                self.mod.main(args)
+            except SystemExit:
+                pass
+        return buf.getvalue()
+
+    def test_exempt_commit_passes_and_others_fail(self):
+        self.repo.write("web.txt", "w\n")
+        self.repo.commit("web merge", env={"GIT_AUTHOR_EMAIL": "person@example.net",
+                                           "GIT_COMMITTER_EMAIL": "person@example.net"})
+        web = self.repo.git("rev-parse", "HEAD").strip()
+        out = self.r6_in_process({web})
+        self.assertEqual(self.status(out, "R6"), "PASS", out)
+        out = self.r6_in_process(set())
+        self.assertIn("FAIL R6 identity: 1 of 3 commits carry an email", out)
+        # The same address on another commit still fails while the first one stays exempt.
+        self.repo.write("again.txt", "a\n")
+        self.repo.commit("again", env={"GIT_AUTHOR_EMAIL": "person@example.net"})
+        out = self.r6_in_process({web})
+        self.assertIn("FAIL R6 identity: 1 of 4 commits carry an email", out)
+        self.assertNotIn("person@example.net", out)
+
+
 class DateTest(Base):
     def test_utc_day_not_local_day(self):
         when = "2026-11-18T05:00:00+14:00"
@@ -452,6 +509,133 @@ class GitleaksTest(Base):
         code, out = self.rc(env=self.env(path=os.path.dirname(exe)))
         self.assertEqual(self.status(out, "R8"), "PASS", out)
         self.assertEqual(code, 0, out)
+
+
+def load_release_check():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("release_check", livefakes.RELEASE_CHECK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RENDER_OK = """services:
+  - type: web
+    runtime: image
+    image:
+      url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.0.0
+    envVars:
+      - key: GARMIN_AUTH
+        value: full
+      - key: OWNER_SECRET
+        generateValue: true
+"""
+FLY_OK = '[build]\n  image = "ghcr.io/ivgenich/coach-mcp-for-garmin:1.0.0"\n[env]\n  GARMIN_AUTH = "full"\n'
+COOLIFY_OK = """services:
+  app:
+    image: ghcr.io/ivgenich/coach-mcp-for-garmin:1.0.0
+    environment:
+      OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}
+      EDGE_CLIENT_IP_HEADER: X-Real-IP
+"""
+RAILWAY_OK = """Image `ghcr.io/ivgenich/coach-mcp-for-garmin:1.0.0`.
+
+| Variable | Value | Notes |
+|---|---|---|
+| `GARMIN_AUTH` | `full` | |
+| `OWNER_SECRET` | `${{secret(48, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}}` | |
+| `HISTORY_TOKEN_KEY` | `${{app.HISTORY_TOKEN_KEY}}` | |
+"""
+GOOD = {"render.yaml": RENDER_OK, "fly.toml": FLY_OK, "deploy/coolify/compose.yaml": COOLIFY_OK,
+        "deploy/railway/TEMPLATES.md": RAILWAY_OK}
+
+
+class TemplateTest(unittest.TestCase):
+    """R12: the deploy templates name the release's image and set nothing a template must not set."""
+
+    def setUp(self):
+        self.rc = load_release_check()
+
+    def problems(self, rel, text, version="1.0.0"):
+        return self.rc.template_problems(rel, text, version)
+
+    def test_good_templates_pass(self):
+        for rel, text in GOOD.items():
+            with self.subTest(rel=rel):
+                self.assertEqual(self.problems(rel, text), [])
+
+    def test_the_image_version(self):
+        for rel, text in GOOD.items():
+            with self.subTest(rel=rel):
+                self.assertEqual(self.problems(rel, text, "1.0.1"),
+                                 [f"{rel} names the image at 1.0.0, not 1.0.1"])
+                for tag in ("latest", "1.0"):
+                    self.assertEqual(self.problems(rel, text.replace(":1.0.0", ":" + tag)),
+                                     [f"{rel} names the image at {tag}, not 1.0.0"])
+                self.assertEqual(self.problems(rel, text.replace(":1.0.0", "")),
+                                 [f"{rel} names the image at (no tag), not 1.0.0"])
+
+    def test_forbidden_settings(self):
+        rows = {"render.yaml": "      - key: {name}\n        value: x\n",
+                "fly.toml": "  {name} = \"x\"\n",
+                "deploy/coolify/compose.yaml": "      {name}: x\n",
+                "deploy/railway/TEMPLATES.md": "| `{name}` | `x` | |\n"}
+        for name in ("MCP_BEARER_TOKEN", "ALLOWED_REDIRECT_URIS", "ALLOWED_ORIGINS", "ORIGIN_CHECK", "PLAN_WRITES",
+                     "GARMIN_PERSONAL_API_KEY", "SETUP_PAGE", "EDGE_CLIENT_IP_HEADER", "GARMIN_EMAIL",
+                     "GARMIN_PASSWORD_FILE"):
+            for rel, row in rows.items():
+                with self.subTest(name=name, rel=rel):
+                    text = GOOD[rel] + row.format(name=name)
+                    self.assertIn(f"{rel} sets {name}, which a template must not set", self.problems(rel, text))
+        # Coolify's own X-Real-IP is the one exception; any other header there is refused.
+        self.assertEqual(self.problems("deploy/coolify/compose.yaml",
+                                       COOLIFY_OK.replace("X-Real-IP", "CF-Connecting-IP")),
+                         ["deploy/coolify/compose.yaml sets EDGE_CLIENT_IP_HEADER, which a template must not set"])
+
+    def test_a_literal_secret_is_refused_without_showing_it(self):
+        literal = "TEST-ONLY-" + "x7Kq" * 8
+        cases = {"render.yaml": RENDER_OK.replace("generateValue: true", f"value: {literal}"),
+                 "fly.toml": FLY_OK + f'  OWNER_SECRET = "{literal}"\n',
+                 "deploy/coolify/compose.yaml": COOLIFY_OK.replace("${SERVICE_PASSWORD_64_OWNERSECRET}", literal),
+                 "deploy/railway/TEMPLATES.md": RAILWAY_OK.replace("${{app.HISTORY_TOKEN_KEY}}", literal)}
+        for rel, text in cases.items():
+            with self.subTest(rel=rel):
+                problems = self.problems(rel, text)
+                self.assertTrue(any("is not the platform's generator" in p for p in problems), problems)
+                self.assertNotIn(literal, " ".join(problems))
+
+    def test_railway_secret_needs_its_alphabet(self):
+        text = RAILWAY_OK.replace('${{secret(48, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}}',
+                                  "${{secret(48)}}")
+        problems = self.problems("deploy/railway/TEMPLATES.md", text)
+        self.assertIn("deploy/railway/TEMPLATES.md calls secret() without naming its alphabet", problems)
+
+    def test_owner_secret_must_be_generated(self):
+        for rel in ("render.yaml", "deploy/coolify/compose.yaml", "deploy/railway/TEMPLATES.md"):
+            with self.subTest(rel=rel):
+                text = "\n".join(line for line in GOOD[rel].splitlines()
+                                 if "OWNER_SECRET" not in line and "generateValue" not in line) + "\n"
+                self.assertIn(f"{rel} does not generate OWNER_SECRET", self.problems(rel, text))
+
+    def test_comments_do_not_count(self):
+        text = RENDER_OK + "# - key: MCP_BEARER_TOKEN\n# ghcr.io/ivgenich/coach-mcp-for-garmin:latest\n"
+        self.assertEqual(self.problems("render.yaml", text), [])
+
+    def test_this_repository_s_templates_pass_at_the_compose_version(self):
+        # The templates move with compose.yaml's image tag (docs/maintenance.md, Release).
+        with open(os.path.join(ROOT, "compose.yaml"), encoding="utf-8") as f:
+            pinned = re.search(r"\$\{COACH_IMAGE:-ghcr\.io/ivgenich/coach-mcp-for-garmin:(\d+\.\d+\.\d+)\}",
+                               f.read()).group(1)
+        ok, detail = self.rc.check_templates(ROOT, pinned)
+        self.assertTrue(ok, detail)
+        self.assertIn("4 deploy templates", detail)
+
+    def test_r12_in_a_release_run(self):
+        repo = livefakes.good_repo(os.path.join(livefakes.temp_dir(self), "repo"))
+        ok, detail = self.rc.check_templates(repo.path, "1.0.0")
+        self.assertEqual((ok, detail), (True, "no deploy templates in the HEAD tree"))
 
 
 class StaticTest(unittest.TestCase):

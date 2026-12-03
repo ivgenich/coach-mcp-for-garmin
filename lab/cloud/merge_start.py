@@ -16,7 +16,7 @@ import sys
 from typing import Optional, Sequence
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import common   # noqa: E402
+import common
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

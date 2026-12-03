@@ -8,6 +8,230 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-03
+
+A browser setup page (`/setup`) to finish the setup without a terminal; the product name "Coach MCP for
+Garmin", with the version on the setup page and in the startup log; plan rules version 6 (old: 5), with the
+fixes from the owner's app tests (a blocked day's moved and dropped runs said in full, a deload's easy ride,
+the weeks a given quality count cannot keep named, and the reason runs or rides stop short); release hygiene
+(the merge rule, a package-compatibility check in CI, pgvector 0.8.7).
+
+### Added
+
+- **Browser setup page (for 1.2.3).** `https://<your-host>/setup` lets the owner finish the setup without a
+  terminal: type the owner secret, log in to Garmin with email, password and MFA code (`GARMIN_AUTH=full`) or
+  paste a Personal API key (`GARMIN_AUTH=key`), then copy the connector URL into Claude. The Garmin email,
+  password and code are used for one login and never stored or logged; the server keeps only Garmin's tokens,
+  and restarts itself to load them. A key entered on the page is checked with Garmin once and stored encrypted
+  on `/data/setup`; `GARMIN_PERSONAL_API_KEY`, when set, still wins. Replacing a login or key that already
+  works asks for the owner secret again. The page shows the day a key expires and when the stored login was
+  last renewed, lists the open setup sessions, and has "Sign out everywhere". New setting `SETUP_PAGE` (`on`
+  by default; `off` answers 404 on every `/setup` address). The terminal login (`garmin-mcp-auth`) works as
+  before. ([The setup page](docs/garmin-login.md#the-setup-page))
+- **Render and Fly.io (for 1.2.3).** The server knows Render (`RENDER=true` and `RENDER_SERVICE_ID`) and
+  Fly.io (`FLY_APP_NAME` and `FLY_MACHINE_ID`) by their own variables, as it knew Railway. With `PUBLIC_URL`
+  unset it takes the platform's address: `RENDER_EXTERNAL_URL` on Render, `https://<FLY_APP_NAME>.fly.dev` on
+  Fly.io (Railway's `RAILWAY_PUBLIC_DOMAIN` as before). A custom domain still needs `PUBLIC_URL`.
+  `EDGE_CLIENT_IP_HEADER` takes `Fly-Client-IP` too, and when unset the server reads the platform's own
+  header: `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io, `X-Real-IP` on Railway and with no
+  platform (as before). New `launch.py --check-config --print-edge-header`, which `entrypoint.sh` runs.
+- **Deploy templates (for 1.2.3).** `render.yaml` (a Render Blueprint: one web service from the published
+  image, a 1 GB disk at `/data`, a generated `OWNER_SECRET`, `REPORT_TZ` asked once), `fly.toml` (for
+  `fly launch --from`: the published image, a volume at `/data`, always on, one machine) and
+  `deploy/coolify/compose.yaml` (Coolify's magic variables for the domain and the owner secret), and
+  `deploy/railway/TEMPLATES.md`, the spec of the two Railway templates (basic; history and plans), which the
+  owner creates in Railway's template composer. Each pins the release's image, checks `/healthz`, and leaves
+  `PUBLIC_URL`, the client-IP header, `SETUP_PAGE` and the Garmin key to the server and the setup page.
+  `scripts/release-check.py` has a new check, R12: the templates name the release's own image and set none of
+  `MCP_BEARER_TOKEN`, `ALLOWED_*`, `ORIGIN_CHECK`, `PLAN_WRITES`, Garmin credentials or key, `SETUP_PAGE` or
+  a client-IP header (Coolify's `X-Real-IP` aside), and no literal owner secret or token key.
+- **Platform guides (for 1.2.3).** New [Deploy on Render](docs/deploy-render.md), [Deploy on Fly.io](docs/deploy-fly.md)
+  and [Deploy on a VPS or Coolify](docs/deploy-vps.md) (with a DigitalOcean Droplet note: App Platform has no
+  volumes and cannot run the server), and a "Deploy with the Railway template" section in
+  [Deploy on Railway](docs/deploy-railway.md#deploy-with-the-railway-template). Each ends on the setup page
+  and the connector URL. Render, Fly.io and Coolify say "not yet tested" until `scripts/test-edge-ip.sh`
+  passes there, and the README does not link them yet.
+- `HISTORY_TOKEN_KEY` also takes the 32 bytes as 64 hex digits (`openssl rand -hex 32`, or Railway's
+  `${{secret(64, "0123456789abcdef")}}` in a template), in one case; the log redaction knows both spellings.
+
+### Changed
+
+- **Product name (for 1.2.3).** The project is called "Coach MCP for Garmin" where users read it: the image
+  title label, the Railway template names, the README, the Railway guide and the setup page's title, which
+  is now "Set up Coach MCP for Garmin" (the old name clashed with Garmin's own Garmin Coach feature). The
+  setup page and `setup.sh` name the connector `Garmin`, as the Connect Claude guide does. Tool names,
+  variables, the image path and Render's service name stay.
+- **README step 1 is deploy.sh for now (for 1.2.3).** Until the Railway templates are published, the
+  Quickstart deploys with `scripts/deploy.sh` and says it needs a terminal and the Railway CLI; the Railway
+  guide shows the template names without placeholder links. The deploy guides check out `v1.2.3`, not
+  `v1.1.1`.
+- **Plan rules version in the docs (for 1.2.3).** The texts that name the current plan rules say version 6
+  (`docs/training-plan.md`, the docstrings of `plan_engine.py` and `plan_multi.py`, `ext/README.md`), and
+  [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
+- **Bug reports and pull requests (for 1.2.3).** The bug form asks for the image tag the platform shows (or
+  `git describe --tags`) and offers Railway (template), Railway (deploy.sh), Render, Fly.io, Coolify/VPS,
+  Docker Compose and Other; a new pull request template asks for the why, the linked issue and the checks.
+- **The server's version where you can read it (for 1.2.3).** Each setup page ends with "Coach MCP for
+  Garmin X.Y.Z", and the server logs `launch: starting coach-mcp-for-garmin X.Y.Z (GARMIN_AUTH=...)` when it
+  starts: the same version as the MCP `serverInfo` (`ext/version.py`). The bug form points to both.
+- CI runs on every push to a release-candidate branch (`rc-*`), not only on main, pull requests and tags.
+  The image release waits for CI to pass on exactly the tagged commit before it asks for the owner's
+  approval, and stops if CI failed there: a release is no longer published from a commit whose tests
+  did not pass (`release-image.yml`, job `ci-passed`; `scripts/release-image.py ci-status`).
+- **README and docs (for 1.2.3).** The README is a short landing page: what the server is, the "Read this
+  first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
+  steps (deploy from the Railway template, open `/setup` and sign in to Garmin, add the connector in Claude),
+  the Garmin modes, the cost and links. The two template links are placeholders until the templates are
+  published; until then the Quickstart points to deploy.sh. The README does not link Render, Fly.io or
+  Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
+  [Maintenance](docs/maintenance.md#uninstall-and-revoke), the Claude plans and other MCP clients to
+  [Connect Claude](docs/connect-claude.md). New [docs/README.md](docs/README.md) lists every page, grouped by
+  Deploy, Use, Operate and Develop, and [Troubleshooting](docs/troubleshooting.md#by-platform) has the common
+  problems of a new deploy on each platform. The anchors that other pages and older releases link to stay.
+- Key mode starts without `GARMIN_PERSONAL_API_KEY` when the server is on the network and the setup page is
+  on (or already stored a key): `/readyz` answers 503 and every tool says the Garmin login is missing until the
+  owner enters the key on the page. Before, such a server did not start. With `SETUP_PAGE=off` and no stored
+  key, and on stdio, the variable is still required.
+- Tooling: `scripts/ci-local.sh --changed[=<base>]` runs only the test modules a change touches
+  (`scripts/ci-changed.py`), then ruff and mypy; ruff also fails a `# noqa` that silences nothing (RUF100)
+  and a small set of security rules (listed with reasons in `ruff.toml`); `ext/history_extract.py` no longer keeps its own copy of `profile_id`. No change
+  to what the server does.
+- [Tracing](docs/tracing.md#create-the-four-alerts): the "Tool error rate" alert query leaves out refused
+  inputs (`coach_error_group="bad_input"`, the client's mistakes), which made it fire during testing.
+- `scripts/release-check.py` R6 exempts by full commit id the one squash commit on main made with GitHub's web
+  merge button ("Release 1.2.0", `KNOWN_WEB_MERGES`); any other commit with an email that is not a GitHub
+  noreply address still fails.
+- [Maintenance](docs/maintenance.md#history-and-the-merge-rule) states the history model: each release lands
+  on main as one squash commit made with `gh pr merge --squash` from a noreply command line, never the web
+  merge button, and no file names a branch commit id.
+- `.git-blame-ignore-revs` is gone (added earlier in this release): it named branch commits, which a squash
+  release onto main does not keep.
+- CI runs `pip check` in the venvs with the history, test and eval packages too (`scripts/ci-checks.py
+  pip-check`), not only on the image's set: a dependency they cap (langsmith's `uuid-utils<1.0`) now fails CI.
+- Dependabot proposes no uuid-utils 1.x (langsmith caps it below 1.0) and opens each config/ update once (the
+  "/" entry already reads config/; a "/config" entry made a duplicate pull request).
+- History search's database image: pgvector 0.8.7 (was 0.8.0), still Postgres 17, pinned by digest in
+  `compose.history.yaml` and used by CI's Postgres tests and the smoke test.
+
+### Fixed
+
+#### Plan engine, rules version 6
+
+- Plan rules version 6 (old: 5): a plan stored by 1.2.2 says `rules_changed` until it is previewed again. What
+  changed is listed below and in [Plan rules v6](docs/training-plan.md#plan-rules-v6).
+- A blocked date on the day of the long run or a quality run no longer takes the week's other easy runs with
+  it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
+  warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy
+  run whose day the moved session takes (only a day whose session sat on a blocked date in the week without
+  them; a day the new layout gives to a session from an open day is "whose day the week's new layout gives to
+  another session"). In a plan of several sports the warning compares with the week laid
+  out with no blocked dates (it named the blocked date itself); its sessions do not change.
+- `blocked_run_dropped` quotes a lost run's km before the load cap. Where the cap would cut that run in the
+  plan without the blocked date, the warning now says so ("the 4.7 km strides run on 2027-12-07 (the load cap
+  would hold it at 4.0 km without the blocked date)", or "would drop it"), so the number no longer differs
+  from that plan's without a word. No session changes.
+- A quality count given for a supporting sport steps down when the race's own count is given too
+  (`quality_per_week` 1 with `bike_quality` 2 beside a half marathon): the plan failed with `no_week_layout`
+  at the first week that did not hold them all. The race's own count is kept, and `quality_reduced` names the
+  weeks with one quality ride fewer and the race's own quality sessions those weeks hold (split by count where
+  they differ, as in a base week that holds one of two). A week that cannot hold the race's own given count still fails.
+- A deload week that plans no swim says why (`volume_capped`), as a normal week does: a fitness plan's
+  deload whose blocked swim day left the week under the shortest swim had no swim and no warning. A week whose
+  swim days are all blocked says "every swim day of the week is blocked" (it said "the week's 0 open swim
+  day(s) each hold a swim already"). No session changes.
+- A blocked swim day beside a long swim on an open day takes its share of what the week's other swims hold
+  (the target less the long swim), not an even share of the whole target: a 70.3 week of three swim days,
+  Thursday blocked, kept only its 2000 m long swim (the 1000 m left was under the shortest swim) and now keeps
+  a 1200 m swim on the open Sunday. `volume_capped` names only the blocked swim days (not a blocked rest day)
+  and the metres they take (1250 m, not 1500 m). Sessions change in such weeks; the volume chain still counts
+  the blocked day at an even share, so the weeks after grow as before.
+- A blocked date that leaves the week's second quality run no day without two hard days in a row
+  (`q2_dropped`) is named in `blocked_run_dropped` with that run: "week 11: the 13.0 km mp run on 2027-02-18,
+  the week's second quality run: around the blocked date no day holds it without two hard days in a row" (a
+  half marathon's blocked threshold Tuesday moved the threshold run to Wednesday and the week lost 11 km with no
+  word of the blocked date). No session changes.
+- A fitness plan whose swim target is over the 12,000 m weekly limit and whose block ends under that limit
+  too says how far, against the limit: beside `target_capped`, `target_beyond_block` ("the swims do not reach
+  12000 m a week, the most a fitness plan plans of them, in this block: its biggest week plans 7300 m; ...; at
+  least 9 more week(s) after it") and `weeks_more` (or `held`) beside `capped_at`; `feasibility`'s limit is the
+  12,000 m, not the 18,000 m target (6 h of swimming from 4000 m a week said only `target_capped`). No session
+  changes.
+- `quality_reduced` for a supporting sport's given count counts the sessions placed, not the week layout's
+  slots: with about 2 h of riding a week the bike planner makes a quality ride too small for the week an easy
+  ride (`quality_too_small`), and the warning said "one bike quality session fewer" of weeks holding none (in
+  36 of 144 such warnings over 216 synthetic run-and-bike plans). The reason now reads "no week layout fit 2
+  quality rides beside it" (it said "fit one beside 2 quality rides"). No session changes.
+- `long_day_moved` also names a supporting sport's long session off its usual day when no day was given for
+  it, with the reason: in a half marathon with rides the long ride sat on Tuesday or Thursday ("a race plan
+  keeps its long sessions a day apart, and that day is next to the week's long run") with no warning, which
+  only a triathlon had. No session changes.
+- A deload whose long ride leaves under one easy ride and no day for one says so (`volume_capped`: "... so the
+  deload has no easy ride"), as a normal week does: a fitness deload with one ride day ended under its target
+  with no word. No session changes.
+- A deload whose leftover reads as one easy ride (a ride target is not rounded: 44.86 of 184.86 min beside a
+  140-min long ride) gives way to it with no event duration too (rides recorded without a distance): the long
+  ride 135 min and a 45-minute easy ride, as the base deload of the same plan rode; it held the long ride alone.
+  A deload with no easy ride says so (`volume_capped`) when it ends 15 min or more under its target, and
+  says "take every ride day" when its long and quality rides take them all. Sessions change in such deloads.
+- `volume_capped`'s "easy runs stop at the easy cap" names the run days that already hold two sessions of the
+  other sports when the runs miss them: "2027-01-14 already holds two sessions of the other sports (at most two
+  a day), so the runs have 4 of the week's 5 run days: easy runs stop at the easy cap (11.1 km), ..." (a
+  three-sport fitness plan read as if the cap were why its weeks had fewer runs). No session changes.
+- With `bike_quality` given, `quality_reduced` names the first base weeks whose quality mix plans
+  fewer rides ("2 week(s) plan fewer bike quality sessions than the 2 asked: the base mix plans 1
+  quality ride a week (sweetspot) in the first base weeks (weeks 2 and 3)"; not with too few ride days for
+  the count, and not a week that rides no quality ride at all, which `quality_too_small` already explains), and a week of that count that leaves a ride day empty says its leftover under one easy ride
+  (`volume_capped`) past the 5-minute rounding: a gran fondo's base weeks ended 12 and 27 min short, Thursday
+  empty, with no word. No session changes.
+- `blocked_run_dropped`, for a quality run a blocked date leaves no day for, also says how the week changed
+  around it: "(the threshold run moves to Wednesday ..., taking that day's 7.6 km easy run, and Thursday holds an
+  easy run of 9.4 km in place of the mp run)". Before, only the lost mp run was named. No session changes.
+- A deload whose long ride leaves a second under one easy ride (44.99 of 184.99 min beside a 140-min long ride)
+  gives way to it as well, with rides recorded with a distance too: the long ride 135 min and a 45-minute easy
+  ride, as the base deload rode. It held the long ride alone with no word (a leftover inside the plan's 1-second
+  slack was neither an easy ride nor short of one). Sessions change in such deloads.
+- `plan_assess` for a run or swim race with rides leaves `event_minutes` out of `per_sport.bike`: it was the
+  made-up 60 km supporting ride at the recorded ride speed (133 min for a half), read as the race's duration.
+  A bike race and a triathlon's bike leg keep it. No session changes.
+
+### Security
+
+- Client address for the rate limits: on each platform only the header its own edge writes is accepted
+  (`X-Real-IP` on Railway, `CF-Connecting-IP` on Render, `Fly-Client-IP` on Fly.io; with no platform
+  `X-Real-IP` or `CF-Connecting-IP`, never `Fly-Client-IP`). Any other header there is the caller's to write,
+  and a forged value per request would give a fresh rate-limit bucket on the sign-in and the setup page; the
+  config check refuses it, and an environment with the variables of two platforms, instead of guessing.
+  `entrypoint.sh` hands Caddy only one of the three fixed header names. Plain `http://` in `PUBLIC_URL`,
+  `ALLOWED_ORIGINS` and the tracing endpoint is refused on Render and Fly.io too, not only on Railway.
+  `scripts/test-edge-ip.sh` checks on a real deployment that a forged header does not split the bucket.
+- Setup page: it sits behind `OWNER_SECRET` (constant-time compare, no first-visit claim). Sessions are a
+  `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Strict`, 30 minutes, at most 3, only a hash stored);
+  every form carries a CSRF token and must come from the page's own origin (`Sec-Fetch-Site`, else `Origin`);
+  the pages allow no script but one hashed Copy button, no third-party asset and no framing. Rate limits per
+  address on every `/setup` route, and a per-server cap on Garmin logins that survives restarts (3 per 15
+  minutes, 6 per day, closed for an hour after a Garmin rate limit). The owner secret typed as a Garmin
+  password is refused before anything reaches Garmin. A stolen owner secret can now also replace the server's
+  Garmin login or key, though never read one back. ([How the setup page behaves](SECURITY.md#how-the-setup-page-behaves))
+- Docker path: every service of `compose.yaml` and `compose.history.yaml` drops all capabilities and adds
+  back only the ones its start needs (`cap_drop: [ALL]`, as the Caddy edge already did); the Cloudflare
+  tunnel keeps none and runs on a read-only file system. `scripts/ci-checks.py compose` holds each list,
+  and the compose test checks the app's as Docker runs it. Nothing to do on an update:
+  `docker compose up -d` recreates the containers.
+- The image holds no pip any more (nor ensurepip's bundled copy): the build removes it after the last
+  install. It was the one package in the image that CI's audit did not read; the smoke test now lists the
+  image's packages from their installed metadata and fails if pip, setuptools or wheel is among them
+  (`scripts/ci-checks.py verify-env --freeze`), so the audited files are everything the image runs.
+- `scripts/setup.sh` pulls the published image by its digest once the release has recorded one:
+  `config/image-digests.txt` holds one `<image>:X.Y.Z@sha256:<digest>` line per published image, added on
+  `main` after each release (docs/maintenance.md). With a line for the image the compose file names,
+  `setup.sh` and `--upgrade` pull by that digest and stop if the registry does not have it; with no line
+  (today: the file has none) they pull by the tag, as before. An image line of your own in `.env` is
+  left alone.
+- CI's Docker path test upgrades from the previous release: its `compose.yaml` and published image start
+  first, then this checkout's files take the same project and volume over and must come up healthy with
+  the sign-ins and files kept. It is skipped, with a line saying so, while the previous release is one
+  that published no image (before 1.2.2).
+
 ## [1.2.2] - 2026-12-03
 
 A fitness plan, a training plan with no race (`goal` `fitness`); garminconnect 0.3.21; each

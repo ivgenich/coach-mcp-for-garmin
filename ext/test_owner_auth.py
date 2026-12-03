@@ -39,8 +39,8 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import auth_config  # noqa: E402
-import auth_store  # noqa: E402
+import auth_config
+import auth_store
 
 
 def _mcp_major():
@@ -53,11 +53,11 @@ def _mcp_major():
 HAVE_MCP2 = _mcp_major() == "2"
 
 if HAVE_MCP2:  # owner_auth and the SDK need mcp 2.x; the standard-library leg skips every test
-    import owner_auth  # noqa: E402
-    from mcp.server.auth.provider import RefreshToken, TokenError  # noqa: E402
-    from mcp.server.mcpserver import MCPServer  # noqa: E402
-    from mcp.shared.auth import InvalidRedirectUriError, OAuthClientInformationFull  # noqa: E402
-    from starlette.testclient import TestClient  # noqa: E402
+    import owner_auth
+    from mcp.server.auth.provider import RefreshToken, TokenError
+    from mcp.server.mcpserver import MCPServer
+    from mcp.shared.auth import InvalidRedirectUriError, OAuthClientInformationFull
+    from starlette.testclient import TestClient
 
 BASE = "http://127.0.0.1:8000"          # where TestClient sends requests (no socket is opened)
 PUBLIC = "https://coach.example.com"    # PUBLIC_URL: what the metadata, the pages and the tokens name

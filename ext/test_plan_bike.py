@@ -69,7 +69,7 @@ def _write_golden():
             fh.write("\n")
 
 
-def setUpModule():  # noqa: N802 - unittest's name
+def setUpModule():  # unittest's name
     """PLAN_GOLDEN_WRITE=1 rewrites this module's own goldens before its tests run. unittest calls this only
     when this module's tests run: a module that only imports this one (for GOLDEN or a helper) writes nothing
     here. Until 1.2.1 the goldens were written at import, so any test run that imported this module rewrote
@@ -141,8 +141,8 @@ class GoldenBikePlans(unittest.TestCase):
                     self.assertIn(rule, ids)
 
     def test_rules_version_is_the_engines(self):
-        self.assertEqual(pe.RULES_VERSION, 5)
-        self.assertEqual(build("G9")["rules_version"], 5)
+        self.assertEqual(pe.RULES_VERSION, 6)
+        self.assertEqual(build("G9")["rules_version"], 6)
 
     def test_every_session_is_a_timed_ride(self):
         for name in GOLDEN:

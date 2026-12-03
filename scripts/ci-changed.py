@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Name the unit-test modules a change touches, for scripts/ci-local.sh --changed.
+
+    python -B scripts/ci-changed.py [BASE]
+
+Prints one line per test module of the two suites scripts/ci-unittest.py runs (ext/test_*.py and
+scripts/tests/test_*.py), as a path from the repository root, and on stderr what it did with each changed
+file. The change is everything that differs from the merge base of BASE (default origin/main, else main)
+and HEAD: commits, uncommitted edits and new files that git does not ignore.
+
+A quick check before a commit, not CI: the whole set runs with scripts/ci-local.sh and on GitHub.
+
+- a changed test module is itself, and every test that loads it (for its fixtures);
+- a changed Python module of ext/ or scripts/tests/ (also a deleted one) is every test that loads it
+  itself, the tests named after it (test_<module>*.py) and the tests that name its file (<module>.py:
+  the tests that read modules as text, such as test_plan_text_lint and test_launch). What a file loads is its imports and the names it gives
+  importlib.import_module or __import__. Only direct loads count: ext/ is closely tied, and following
+  them through other modules selects four tests in five for most changes, slower than the whole run
+  in parallel. So a test that reaches the change only through another module is left to the full run;
+- any other changed file is every test that names it (its file name; the tests read the scripts, the
+  compose files, the Dockerfile, the workflows and the docs by path), else, for a file in a folder
+  of a folder (ext/fixtures/...), every test that names that folder;
+- a file no test loads or names selects nothing and is listed as such.
+
+Standard library only; Python 3.10 or newer. Exit status 0, also when nothing is selected; 2 when git
+cannot name the change.
+"""
+from __future__ import annotations
+
+import ast
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SUITES = ("ext", "scripts/tests")
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=True).stdout
+
+
+def changed_files(base: str | None) -> tuple[str, list[str]]:
+    """(the merge base's short name, the changed paths): commits since it, the working tree, new files."""
+    if base is None:
+        base = "origin/main" if subprocess.run(["git", "-C", ROOT, "rev-parse", "-q", "--verify", "origin/main"],
+                                               capture_output=True, check=False).returncode == 0 else "main"
+    point = git("merge-base", base, "HEAD").strip()
+    names = git("diff", "--name-only", "-z", point).split("\0") + \
+        git("ls-files", "-z", "--others", "--exclude-standard").split("\0")
+    return f"{base} ({point[:10]})", sorted({n for n in names if n})
+
+
+def named(word: str, text: str) -> bool:
+    """WORD stands in TEXT as a name of its own (not inside a longer name)."""
+    return re.search(r"(?<![\w.-])" + re.escape(word) + r"(?![\w-])", text) is not None
+
+
+def loads(text: str, names: set[str]) -> set[str]:
+    """The modules of NAMES that a file with this TEXT loads itself: its imports and the constant names it
+    gives import_module or __import__. A file that does not parse loads everything (the wide side)."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return set(names)
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            found.add(node.module.split(".")[0])
+        elif isinstance(node, ast.Call) and node.args and \
+                getattr(node.func, "attr", getattr(node.func, "id", "")) in ("import_module", "__import__"):
+            first = node.args[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                found.add(first.value.split(".")[0])
+    return found & names
+
+
+def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list[str]]:
+    """(the test modules to run, a note per changed file). SOURCES: {path: text} of every .py file of the
+    suites' folders (ext/ and scripts/tests/)."""
+    tests = sorted(p for p in sources if os.path.basename(p).startswith("test") and os.path.dirname(p) in SUITES)
+    # A deleted module of a suite folder is still a module: the tests that load or name it now fail.
+    gone = {p for p in changed if p.endswith(".py") and os.path.dirname(p) in SUITES and p not in sources}
+    names = {os.path.basename(p)[:-3] for p in [*sources, *gone]}
+    direct = {t: loads(sources[t], names) | {os.path.basename(t)[:-3]} for t in tests}
+    chosen: set[str] = set()
+    notes = []
+    for path in changed:
+        module = path in sources or path in gone
+        if module:
+            name = os.path.basename(path)[:-3]
+            hit = {t for t in tests if name in direct[t] or named(f"test_{name}", os.path.basename(t)[:-3])
+                   or os.path.basename(t).startswith(f"test_{name}_") or named(f"{name}.py", sources[t])}
+        else:
+            base, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
+            hit = {t for t in tests if base in sources[t]}
+            if not hit and os.path.dirname(os.path.dirname(path)):  # a folder inside a folder: fixtures, not ext
+                hit = {t for t in tests if named(folder, sources[t])}
+        chosen |= hit
+        notes.append(f"{path}: {len(hit)} test module(s)" if hit else
+                     f"{path}: no test loads or names it" if module else f"{path}: no test names it")
+    return sorted(chosen), notes
+
+
+def read_sources() -> dict[str, str]:
+    sources = {}
+    for folder in SUITES:
+        for name in sorted(os.listdir(os.path.join(ROOT, folder))):
+            if name.endswith(".py"):
+                with open(os.path.join(ROOT, folder, name), encoding="utf-8") as f:
+                    sources[f"{folder}/{name}"] = f.read()
+    return sources
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) > 1 or (argv and argv[0].startswith("-")):
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    try:
+        base, changed = changed_files(argv[0] if argv else None)
+    except (subprocess.CalledProcessError, OSError) as e:
+        detail = (getattr(e, "stderr", "") or str(e)).strip().splitlines()[-1:]
+        print(f"ci-changed: git cannot name the change: {' '.join(detail)}", file=sys.stderr)
+        return 2
+    chosen, notes = select(changed, read_sources())
+    print(f"ci-changed: {len(changed)} changed file(s) since {base}; {len(chosen)} test module(s)", file=sys.stderr)
+    for note in notes:
+        print(f"  {note}", file=sys.stderr)
+    print("\n".join(chosen), end="\n" if chosen else "")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

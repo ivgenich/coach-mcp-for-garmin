@@ -46,6 +46,16 @@ class Key(unittest.TestCase):
                     wg.parse_token_key(bad)
                 self.assertEqual(str(cm.exception), wg.ERR_TOKEN_KEY)
 
+    def test_parse_hex(self):
+        # Railway's template makes the key as 64 hex digits; both cases, never a mix, never a weak key.
+        self.assertEqual(wg.parse_token_key(KEY.hex()), KEY)
+        self.assertEqual(wg.parse_token_key(" " + KEY.hex().upper() + " "), KEY)
+        for bad in (KEY.hex()[:63], bytes(32).hex(), (b"ab" * 16).hex(), bytes(range(32)).hex()):
+            with self.subTest(bad=bad[:6]):
+                with self.assertRaises(ValueError) as cm:
+                    wg.parse_token_key(bad)
+                self.assertEqual(str(cm.exception), wg.ERR_TOKEN_KEY)
+
     def test_typed_counting_and_repeated_keys_are_refused(self):
         """16 different byte values was the only test, so a typed phrase, the bytes 0..31 and a
         repeated 16-byte block passed. The rule is feature_config.weak_key, shared with --check-config."""

@@ -18,7 +18,11 @@ config/enabled-tools.txt, and no environment variable can add a write tool.
                                       EDGE_CLIENT_IP_HEADER and, with the
                                       sign-in on, its settings and AUTH_DB;
                                       print one line per problem, exit 1 on any
-                                      (entrypoint.sh, before Caddy starts)
+    python launch.py --check-config --print-edge-header
+                                      the same, and on success print the
+                                      client-IP header Caddy is to read
+                                      (auth_config.effective_edge_header) on
+                                      stdout: entrypoint.sh, before Caddy starts
 
 GARMIN_AUTH (required, no default) picks how the server reads Garmin: full
 (upstream's garminconnect login, every tool) or key (a Garmin Personal API
@@ -137,6 +141,10 @@ tool_log = logging.getLogger("garmin_ext.tools")
 # The sign-in main() built (owner_auth.OwnerAuth), or None when it is off; the
 # courses hook in patch() reads it when upstream's main() registers the tools.
 _AUTH = None
+# The browser setup page (setup_page.SetupPage) when the sign-in is on and SETUP_PAGE is not off, else None.
+_SETUP = None
+# True when key mode took its key from GARMIN_PERSONAL_API_KEY (the setup page's key form is then read-only).
+_KEY_FROM_ENV = False
 # True when main() runs in key mode (GARMIN_AUTH=key): _failure() then gives
 # the key-mode texts of the login and no-data groups (tool_errors.client_text).
 _KEY_MODE = False
@@ -781,7 +789,7 @@ class _BoundThreading:
     def __getattr__(self, name):
         return getattr(self._real, name)
 
-    def Thread(self, *args, **kwargs):  # noqa: N802 - the threading.Thread name
+    def Thread(self, *args, **kwargs):  # the threading.Thread name
         target = kwargs.get("target")
         if target is not None and _TELEMETRY is not None:
             try:
@@ -1091,7 +1099,17 @@ def _package_errors(features):
     return errors
 
 
-def _check_config_cli(environ):
+def _check_config_cli(environ, print_edge_header=False):
+    """--check-config: every line goes to stderr; with print_edge_header and no error, stdout gets one line, the
+    effective EDGE_CLIENT_IP_HEADER (always one of auth_config.EDGE_HEADERS), which entrypoint.sh exports for
+    Caddy. Python stays the one place that picks the header."""
+    code = _check_config_lines(environ)
+    if code == 0 and print_edge_header:
+        print(auth_config.effective_edge_header(environ))
+    return code
+
+
+def _check_config_lines(environ):
     try:
         allowed, errors = check_config(environ)
     except Exception as exc:  # noqa: BLE001 - one clear line, not a traceback
@@ -1151,6 +1169,8 @@ def patch(garmin_auth="full"):
     _check_path_guard_hook()
     # ... and the places garminconnect retries a request, which install_no_retries() bounds.
     garmin_guard.check_retry_hooks()
+    # ... and upstream's login state, which the setup page's dashboard reads.
+    _check_login_state_hook()
     # The SDK keeps the first tool registered under a name: an upstream tool
     # named like one of this repo's, registered before it, would be served in
     # its place, labelled read-only by the READ_ONLY_TOOLS merge below.
@@ -1182,6 +1202,11 @@ def patch(garmin_auth="full"):
             import owner_auth
 
             owner_auth.register_routes(app, _AUTH)
+            if _SETUP is not None:
+                # The browser setup page, only beside the sign-in: a stdio server never serves it.
+                import setup_page
+
+                setup_page.register_routes(app, _SETUP)
         return app
 
     # annotations_for() reads this module global at registration time.
@@ -1341,6 +1366,119 @@ def _register_auth_secrets(environ):
         tool_errors.register_secret(environ.get(name))
 
 
+def _stored_setup_key(environ):
+    """Key mode without GARMIN_PERSONAL_API_KEY: the key the owner entered on the setup page (sealed beside the
+    sign-in database, setup_keys.py), or "" when there is none, it no longer opens or the sign-in settings
+    are invalid (main() reports those later). With SETUP_PAGE=off a key stored earlier is still used. The owner secret is checked against the database
+    first, as owner_auth.build() does: a changed secret makes the stored key unreadable. Never raises."""
+    if not key_mode.key_from_page(environ):
+        return ""
+    try:
+        config, errors = auth_config.config_from_environ(environ)
+        if errors or config is None:
+            return ""
+        import setup_keys
+
+        store = auth_store.AuthStore(config.db_path)
+        try:
+            if store.owner_secret_changed(config.owner_secret):
+                log.warning("sign-in: the owner secret changed; every sign-in was revoked")
+            keys = setup_keys.for_store(store, config.owner_secret)
+        finally:
+            store.close()
+        folder = setup_keys.folder_for(config.db_path)
+        key = setup_keys.load_key(keys, folder) or ""
+        if key and not key_mode.key_ok(key):
+            setup_keys.delete_key(folder)
+            return ""
+        return key
+    except Exception as exc:  # noqa: BLE001 - the server starts without a key and the page asks for one
+        log.warning("setup: the stored Personal API key could not be read (%s)", type(exc).__name__)
+        return ""
+
+
+def _install_key_mode(environ):
+    """Key mode's start: take the key out of `environ` (key_mode.take_key registers it for redaction), or read
+    the one the setup page stored, and replace upstream's garminconnect login with the key client; with no key
+    at all (key_mode.check() allows that only where the setup page is served) upstream's login gives no client
+    until the owner enters one. True when the key came from GARMIN_PERSONAL_API_KEY."""
+    cache_file = key_mode.cache_path(environ)
+    key = key_mode.take_key(environ)
+    from_env = bool(key)
+    # Logging first, or install()'s INFO line "garmin key mode: on, token
+    # cache <path>" (4.11) is dropped: the root logger is still at WARNING.
+    _configure_logging()
+    if not key:
+        key = _stored_setup_key(environ)
+        tool_errors.register_secret(key)
+    if key:
+        key_mode.install(key, cache_file)
+    else:
+        key_mode.install_without_key()
+    return from_env
+
+
+def _garmin_login_state():
+    """Upstream's /readyz state ("pending", "ready" or "failed"), read in this process for the setup page's
+    dashboard; "unknown" when upstream's pending client is not there (selfcheck: _check_login_state_hook)."""
+    try:
+        from garmin_mcp import courses
+
+        return str(courses.garmin_client._client.login_state())
+    except Exception:  # noqa: BLE001 - a status line, never a failure
+        return "unknown"
+
+
+def _check_login_state_hook():
+    """Raise RuntimeError unless upstream still has the pending client whose login_state() the setup page reads
+    (the Dockerfile's patch() fails the build when an upstream bump moves it)."""
+    import garmin_mcp
+
+    if not callable(getattr(getattr(garmin_mcp, "_PendingGarminClient", None), "login_state", None)):
+        raise RuntimeError("launch: upstream's _PendingGarminClient.login_state() is gone; the setup page's "
+                           "Garmin status needs a new source")
+
+
+def _setup_garmin_client(email, password):
+    """The garminconnect client of a setup-page login. No retry_attempts argument: garminconnect 0.3.2 has
+    none, and garmin_guard.install_no_retries() sets it to 0 on every Garmin built in this process."""
+    import garminconnect
+
+    return garminconnect.Garmin(email=email, password=password, return_on_mfa=True)
+
+
+def _setup_rate_limited():
+    """A Garmin rate limit during a setup-page login also starts the call guard's cooldown, so tool calls do
+    not keep asking Garmin meanwhile."""
+    guard = _GUARD
+    if guard is not None:
+        guard.after_outcome(garmin_guard.TOOL, garmin_guard.RATE_LIMITED)
+
+
+def _build_setup_page(config, environ):
+    """The setup page for this server (setup_page.build), or None with SETUP_PAGE=off."""
+    if not config.setup_page:
+        log.info("setup page: off (SETUP_PAGE=off)")
+        return None
+    import setup_page
+
+    store = _AUTH.provider.store
+    if _KEY_MODE:
+        page = setup_page.build(config, store, mode="key", key_from_env=_KEY_FROM_ENV,
+                                probe_key=key_mode.probe_key, key_ok=key_mode.key_ok,
+                                key_cache=key_mode.cache_path(environ), on_rate_limit=_setup_rate_limited,
+                                login_state=_garmin_login_state)
+    else:
+        guard = _GUARD
+        page = setup_page.build(
+            config, store, mode="full",
+            token_path=os.path.expanduser(environ.get("GARMINTOKENS") or "~/.garminconnect"),
+            make_client=_setup_garmin_client, refresh_lock=guard.refresh_lock if guard is not None else None,
+            on_rate_limit=_setup_rate_limited, login_state=_garmin_login_state)
+    log.info("setup page: on at %s%s", config.public_url, auth_config.SETUP_PATH)
+    return page
+
+
 def _exit_config_errors(errors):
     for line in errors:
         print(f"launch: config error: {line}", file=sys.stderr)
@@ -1348,11 +1486,13 @@ def _exit_config_errors(errors):
 
 
 def main(argv=None):
-    global _AUTH, _KEY_MODE, _FEATURES
+    global _AUTH, _KEY_MODE, _FEATURES, _SETUP, _KEY_FROM_ENV
 
     args = sys.argv[1:] if argv is None else list(argv)
     if args == ["--check-config"]:
         sys.exit(_check_config_cli(os.environ))
+    if args == ["--check-config", "--print-edge-header"]:
+        sys.exit(_check_config_cli(os.environ, print_edge_header=True))
     if args[:1] == ["--plan-cleanup"]:
         # The owner's cleanup of the plan's own workouts (plan_writes.cleanup_cli); works with PLAN_WRITES off.
         import plan_writes
@@ -1361,7 +1501,7 @@ def main(argv=None):
         mcp2_compat.install()
         sys.exit(plan_writes.cleanup_cli(os.environ, args[1:]))
     if args:
-        sys.exit("usage: launch.py [--check-config | --plan-cleanup [--dry-run] [--orphans]]")
+        sys.exit("usage: launch.py [--check-config [--print-edge-header] | --plan-cleanup [--dry-run] [--orphans]]")
 
     # The optional features, again (entrypoint.sh ran --check-config first).
     errors = feature_config.problems(os.environ)
@@ -1400,15 +1540,7 @@ def main(argv=None):
         # The key leaves os.environ (with GARMIN_PERSONAL_API_BASE_URL)
         # before anything else runs or logs, and redaction knows its value
         # (take_key() registers it; registering twice changes nothing).
-        cache_file = key_mode.cache_path(os.environ)
-        key = key_mode.take_key(os.environ)
-        tool_errors.register_secret(key)
-        # Logging first, or install()'s INFO line "garmin key mode: on, token
-        # cache <path>" (4.11) is dropped: the root logger is still at WARNING.
-        _configure_logging()
-        # Replaces upstream's garminconnect login with the key client.
-        key_mode.install(key, cache_file)
-        del key
+        _KEY_FROM_ENV = _install_key_mode(os.environ)
     else:
         # Full mode: an empty base-URL variable passed the check; drop it too.
         os.environ.pop(key_mode.BASE_URL_ENV, None)
@@ -1422,6 +1554,7 @@ def main(argv=None):
     # version (SERVER_VERSION), the instructions it sends at the handshake
     # (the mode's) and, with the sign-in on, the sign-in itself.
     _AUTH = None
+    _SETUP = None
     instructions = server_instructions.INSTRUCTIONS_KEY if _KEY_MODE else server_instructions.INSTRUCTIONS
     # PLAN_TRACKING=on: log_feedback and plan_activate write the app's database, so "No tool changes any data."
     # is false too.
@@ -1446,6 +1579,7 @@ def main(argv=None):
         import owner_auth
 
         _AUTH = owner_auth.build(config)
+        _SETUP = _build_setup_page(config, os.environ)
         auth_http.install_log_redaction()
         # uvicorn trusts proxy headers from 127.0.0.1 by default: it would put
         # the last X-Forwarded-For address (behind Railway, the edge's) in
@@ -1460,12 +1594,17 @@ def main(argv=None):
         # then the log line for a bearer token /mcp refuses.
         # A 429 on the consent page carries its HSTS too (security review N-8): without the Docker edge
         # (Railway, a tunnel) nothing else adds it.
-        limit = ((auth_http.SignInRateLimit, {"hsts_paths": (auth_config.CONSENT_PATH,)})
+        # The setup page's paths too, where the owner secret and the Garmin password are typed.
+        hsts_paths = (auth_config.CONSENT_PATH,) + (auth_config.SETUP_PATHS if _SETUP is not None else ())
+        limit = ((auth_http.SignInRateLimit, {"hsts_paths": hsts_paths})
                  if config.public_url.startswith("https://") else auth_http.SignInRateLimit)
         middleware = (limit, auth_http.BearerRefusalLog, *owner_auth.asgi_middleware(_AUTH))
         log.info("sign-in: on, issuer %s, static bearer %s", config.public_url, "on" if config.static_bearer else "off")
     mcp2_compat.set_asgi_middleware(*middleware)
     mcp2_compat.set_server_overrides(**overrides)
+    # Every setting passed: the version a template user can read in the platform's log (serverInfo's own,
+    # ext/version.py).
+    print(f"launch: starting {SERVER_NAME} {SERVER_VERSION} (GARMIN_AUTH={mode})", file=sys.stderr)
     # uvicorn's INFO lines on stdout with a network transport (Railway shows stderr red); upstream's main()
     # starts uvicorn through the SDK after this point.
     _split_uvicorn_logs(os.environ.get("GARMIN_MCP_TRANSPORT"))

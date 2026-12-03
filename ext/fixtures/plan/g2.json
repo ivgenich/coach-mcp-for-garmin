@@ -35,7 +35,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "a1e2f79dce5080e187290c1ecab8c02d0908b8f477f754484e4a7a2d6144d27e",
+  "content_hash": "807f5b7f6db4ffae0b7ac8375ac9e2f5becc47b2f90cbdae6dc36bb253325b68",
   "feasibility": {
    "checks": [
     {
@@ -141,7 +141,7 @@
    "goal_time": null,
    "marathon_pace": "5:55"
   },
-  "rules_version": 5,
+  "rules_version": 6,
   "start": {
    "km0": 15.5,
    "longest_run_8w_km": 7.0,

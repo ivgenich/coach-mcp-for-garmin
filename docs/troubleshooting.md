@@ -13,6 +13,12 @@ or `railway environment config --json` into an issue or a chat: they show your s
 | `401` | Not signed in, or the sign-in expired or was revoked (for example after a new owner secret); or a wrong static token | claude.ai: Customize → Connectors → Garmin → **Reconnect** (or the **Connect** card in a chat), then type the owner secret. Claude Code: `/mcp`, sign in again. Static token: the header must be `Authorization: Bearer <token>` |
 | `410` | The removed `https://<your-app>.up.railway.app/<token>/mcp` form | Use `https://<your-app>.up.railway.app/mcp` and sign in ([Connect Claude](connect-claude.md)); see [Moving from the token-in-URL version](maintenance.md#moving-from-the-token-in-url-version) |
 | `403` with `Origin not allowed` | A browser-based client sent an `Origin` header this server does not allow | Add that origin to `ALLOWED_ORIGINS` (comma-separated), or set `ORIGIN_CHECK=off` |
+| The setup page (`/setup`) answers `404` | `SETUP_PAGE=off` is set, or the server runs on stdio | Delete `SETUP_PAGE` (or set it to `on`) and deploy the change; or log in from a terminal ([Garmin modes and login](garmin-login.md)) |
+| The setup page says **A setup form posted from another site, or from an old copy of this page, is refused** | The form came from a page that was open before you signed in again, or the browser sent it from another address than the server's own (`PUBLIC_URL`) | Open `https://<your-host>/setup` again and repeat the step. If it happens every time, check that the address bar shows exactly the host in `PUBLIC_URL` |
+| The setup page says **This looks like the owner secret, not your Garmin password** | Your password manager filled the owner secret into the Garmin password field | Type or paste your Garmin password. Nothing was sent to Garmin |
+| The setup page says **Garmin is limiting logins for this account** | Garmin answered a login with its rate limit. The page closes its Garmin login for an hour (a day after a second time) | Wait until the time it shows. Do not try from a terminal meanwhile: more tries make Garmin's limit longer |
+| The setup page says **Too many Garmin login tries from this page** | The server allows 3 Garmin logins in 15 minutes and 6 in 24 hours, to protect your Garmin account | Wait until the time it shows, then check the email and password before you try again |
+| The setup page says **A Garmin login is already running** | Garmin took longer than two minutes to answer | Reload the page in a minute; it shows the code form or the result. Do not send the form again |
 | `429` from the sign-in | Too many sign-in requests from one address | Wait the seconds in `Retry-After` (at most an hour), then start again from claude.ai |
 | claude.ai cannot finish adding the connector | The URL differs from the one the server names: a trailing slash, `http://`, or a custom domain without `PUBLIC_URL`; or the deployment is not up | Use the connector URL exactly as your deploy printed it, and run `test-connector.sh` with the same origin. For a custom domain, set `PUBLIC_URL` ([Settings](deploy-railway.md#settings)), then remove the connector and add it again |
 | The sign-in page says the link expired or was already used | It works once, for 10 minutes; three wrong secrets cancel it | Start again from claude.ai (or `/mcp` in Claude Code) |
@@ -28,6 +34,9 @@ or `railway environment config --json` into an issue or a chat: they show your s
 | Docker with history search: `app` does not start, or `worker` or `scheduler` keeps restarting; `docker compose logs` shows `launch: config error:` lines about `HISTORY_SEARCH`, `DATABASE_URL`, `HISTORY_TOKEN_KEY` or `PLAN_TOOLS` | `.env` and `COMPOSE_FILE` do not agree: `HISTORY_SEARCH=on` without `compose.history.yaml` in `COMPOSE_FILE` (the image has no history packages), `HISTORY_TOKEN_KEY` missing in `full` mode, or `PLAN_TOOLS=on` in `key` mode | Run `./scripts/setup.sh` and answer the history question: it writes the lines that fit your Garmin mode. `./scripts/setup.sh --check` names the line that is wrong ([History search and training plans](deploy-docker.md#history-search-and-training-plans)) |
 | Docker with history search: `docker compose up` waits, then says `dependency failed to start: container ...-db-1 is unhealthy` | Postgres could not start: not enough memory or disk, or the `history-db` volume was made by another Postgres version | `docker compose logs db` names the cause. Free memory (history search needs about 1 GB more) or disk, then `docker compose up -d` |
 | The deployment keeps failing at startup; the server log shows `launch: config error:` lines | A setting the server checks: `GARMIN_AUTH` missing or not `full` or `key` (the line starts `launch: config error: GARMIN_AUTH`), `GARMIN_PERSONAL_API_KEY` missing or malformed in `key` mode or not empty in `full` mode, `REPORT_TZ` missing or not a valid IANA zone, `GARMIN_ENABLED_TOOLS` naming a tool that is not in `config/enabled-tools.txt` (in `key` mode, `config/enabled-tools-key.txt`), `GARMIN_DISABLED_TOOLS` set, or a sign-in setting (`OWNER_SECRET` missing, too short or too simple; `PUBLIC_URL` not an https origin; `MCP_BEARER_TOKEN` malformed, with fewer than 10 different characters or built from repeats, runs or common words, `AUTH_DB` or `ALLOWED_REDIRECT_URIS` malformed) | Fix the variable each line names ([Settings](deploy-railway.md#settings), [Tools](tools.md)); Railway redeploys by itself; with Docker, run `docker compose up -d --force-recreate app` after you fix `.env`. `./scripts/deploy.sh` generates a missing `OWNER_SECRET`. For `AUTH_DB: cannot open ...`, deleting the file signs everyone out and starts fresh |
+| The deployment keeps failing at startup; the log shows `launch: config error: EDGE_CLIENT_IP_HEADER=... cannot be trusted on ...` or `... is only for Fly.io` | `EDGE_CLIENT_IP_HEADER` names a header this platform's edge does not overwrite, so a caller could forge it and get past the sign-in rate limits | Delete the variable: on Railway, Render and Fly.io the server picks the platform's own header. With Docker, keep the value `compose.yaml` sets |
+| The deployment keeps failing at startup; the log shows `launch: config error: the environment holds the variables of more than one platform` | Variables copied from another platform (for example `RAILWAY_...` set by hand on Render), so the server cannot tell which address and which client-IP header are its own | Delete the variables that belong to the other platform |
+| Everyone gets `429` from the sign-in or the setup page at once, on a server behind Cloudflare's proxy or another CDN | Every caller reaches the server from the CDN's few addresses and shares one rate limit | Turn the CDN's proxy off for the host name (DNS only), or see [A CDN in front](deploy-vps.md#a-cdn-in-front) |
 | The deployment keeps failing at startup; the server log shows `entrypoint: FATAL: PORT must ...` | `PORT` is not a whole number from 1 to 65535, or it is `8000`, the internal port Caddy forwards to | Delete the `PORT` variable you set on Railway (Railway sets `PORT` itself); with Docker, keep `PORT: "8080"` in `compose.yaml` |
 | Tool call fails right after a deploy | The only container is being replaced | Wait about a minute and retry |
 | Garmin login keeps failing (`full` mode) | Garmin rate limit or lockout | Wait 1–24 h; check you can log in at connect.garmin.com |
@@ -56,3 +65,53 @@ or `railway environment config --json` into an issue or a chat: they show your s
 Each failed tool call writes one line to the server log:
 `tool error: tool=<name> group=<group>: <original error>`, with `ref=<ref>` and a traceback
 for internal errors. A missing record answers `No data: ...`, which is not an error.
+
+## By platform
+
+The four problems a new deploy meets most often, on each platform. The server log is the first
+place to look on all of them.
+
+### Railway
+
+- **The health check fails, and the deploy never turns Active.** The health check path must be
+  `/healthz`, never `/readyz` (in `full` mode `/readyz` answers 503 until the Garmin login). If the
+  server log shows `launch: config error:` lines, fix the variable each line names
+  ([Health check](deploy-railway.md#health-check), [Settings](deploy-railway.md#settings)).
+- **The Garmin login or the sign-ins are gone after a redeploy.** The service has no volume at
+  `/data`; the server log said `entrypoint: WARNING: no volume is mounted at /data`. Attach a
+  volume with mount path `/data` (right-click the service on the project canvas), then log in to
+  Garmin again on the setup page and reconnect Claude.
+- **The log shows `EDGE_CLIENT_IP_HEADER=... cannot be trusted on Railway`.** Delete
+  `EDGE_CLIENT_IP_HEADER`: on Railway the server reads `X-Real-IP` by itself.
+- **A custom domain.** Set `PUBLIC_URL` to `https://<your domain>` before you add the connector.
+  Without it the server names its `*.up.railway.app` address and claude.ai refuses the connector
+  on your domain.
+
+### Docker
+
+- **The health check fails.** `docker compose ps` shows whether `app` is healthy, and
+  `docker compose logs app` shows the `launch: config error:` lines. Fix `.env`, then
+  `docker compose up -d --force-recreate app`. `./scripts/setup.sh --check` names what is wrong.
+- **Data lost.** The `coach-data` volume keeps the Garmin login and the sign-ins across restarts
+  and upgrades. Only `docker compose down --volumes` deletes it: use a plain `docker compose down`
+  ([Backup and restore](deploy-docker.md#backup-and-restore)).
+- **The edge header error at start.** Keep `EDGE_CLIENT_IP_HEADER` as `compose.yaml` sets it.
+- **The host name.** The tunnel's route (or your DNS record), `PUBLIC_URL` in `.env` and the
+  connector URL must name the same host, with `https://` (see the table above).
+
+### Render, Fly.io and Coolify
+
+These guides are not yet tested on a real service.
+
+- **The health check fails.** The template checks `/healthz`. Read the log (Render: the service's
+  **Logs**; Fly.io: `fly logs`; Coolify: the resource's logs) for `launch: config error:` lines,
+  most often a missing `REPORT_TZ`.
+- **Data lost.** Render needs a paid instance for its disk, and the Blueprint makes one at
+  `/data`. On Fly.io, `fly launch` must keep the `[mounts]` volume and `--ha=false` (one machine,
+  one volume). In Coolify, the compose file's `coach-data` volume holds the data.
+- **The edge header error at start.** Delete `EDGE_CLIENT_IP_HEADER` on Render and Fly.io: the
+  server reads `CF-Connecting-IP` on Render and `Fly-Client-IP` on Fly.io by itself. In Coolify,
+  keep the compose file's `X-Real-IP` ([A CDN in front](deploy-vps.md#a-cdn-in-front)).
+- **A custom domain.** Set `PUBLIC_URL` to `https://<your domain>` before you add the connector
+  ([Render](deploy-render.md#settings), [Fly.io](deploy-fly.md#settings)). In Coolify the domain
+  you set on the service becomes `PUBLIC_URL`; write it with `https://`.

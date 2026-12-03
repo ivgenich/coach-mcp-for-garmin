@@ -1,0 +1,52 @@
+# Docs
+
+Every page, grouped by what you want to do. New here? Start with the
+[Quickstart](../README.md#quickstart).
+
+## Deploy
+
+| Page | What it covers |
+|---|---|
+| [Deploy on Railway](deploy-railway.md) | The Railway template, `scripts/deploy.sh`, the settings, the health check |
+| [Deploy with Docker](deploy-docker.md) | Docker Compose on your own computer behind a Cloudflare Tunnel, or with a domain pointed at it; the image and how to verify it |
+| [Deploy on a VPS or Coolify](deploy-vps.md) | A rented server with Docker, a DigitalOcean Droplet, Coolify. Coolify is not yet tested |
+| [Deploy on Render](deploy-render.md) | The Render Blueprint. Not yet tested |
+| [Deploy on Fly.io](deploy-fly.md) | `fly launch` from the repository. Not yet tested |
+| [Garmin modes and login](garmin-login.md) | `full` or `key`, the setup page, the login in a terminal, the key |
+| [Connect Claude](connect-claude.md) | claude.ai, Team and Enterprise, the apps, Claude Code, other MCP clients |
+
+The Render, Fly.io and Coolify guides are previews: the sign-in rate limits there rely on a
+client-IP header that `scripts/test-edge-ip.sh` has not yet checked on a real service. Railway and
+Docker are the tested paths.
+
+## Use
+
+| Page | What it covers |
+|---|---|
+| [Tools](tools.md) | Every tool in each mode, and how to turn tools off |
+| [Daily status](daily-status.md) | What `get_daily_status` returns, its rules, calibration |
+| [Weekly status](weekly-status.md) | What `get_weekly_status` returns, and its rules |
+| [Training plans](training-plan.md) | Optional: plan previews, the fitness plan, Garmin writes, tracking and the weekly review, the plan rules |
+| [History search](history-search.md) | Optional: the history tools, what is stored, retrieval quality, forgetting |
+
+## Operate
+
+| Page | What it covers |
+|---|---|
+| [Maintenance](maintenance.md) | Garmin re-login, key renewal, new secrets and tokens, uninstall and revoke |
+| [Updates and versions](updates.md) | What's new, versions, the public API, updating, rolling back |
+| [Troubleshooting](troubleshooting.md) | Symptoms, causes and fixes, and the common problems on each platform |
+| [Tracing](tracing.md) | Optional: traces and metrics with no health values, the dashboard and alerts |
+| [History worker](history-worker.md) | Optional: the Postgres, worker and scheduler services, the job queue |
+
+## Develop
+
+| Page | What it covers |
+|---|---|
+| [How it works](how-it-works.md) | Architecture, the sign-in, security, what leaves your server |
+| [MCP protocol](protocol.md) | Protocol versions, server instructions, checking a deploy |
+| [Evals](evals.md) | How a Claude model behaves with the tools: cases, running, cost, results |
+| [ext/README.md](../ext/README.md) | The modules and the tests |
+
+Also: [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md) and
+[CHANGELOG.md](../CHANGELOG.md).

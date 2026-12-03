@@ -8,12 +8,15 @@ Sign-in is on whenever GARMIN_MCP_TRANSPORT is not stdio (the image always
 serves streamable-http). The variables:
 
     OWNER_SECRET           required; typed on the consent page to approve a sign-in
-    PUBLIC_URL             this server's public origin; default https://$RAILWAY_PUBLIC_DOMAIN
+    PUBLIC_URL             this server's public origin; default from the platform (platform_public_url):
+                           https://$RAILWAY_PUBLIC_DOMAIN, $RENDER_EXTERNAL_URL or https://$FLY_APP_NAME.fly.dev
     MCP_BEARER_TOKEN       optional static header bearer for Claude Code or CI
     AUTH_DB                sqlite file for clients and tokens; default /data/auth.sqlite
     ALLOWED_REDIRECT_URIS  extra exact https:// redirect URIs, comma-separated
     ALLOWED_ORIGINS        extra browser origins allowed to call /mcp, comma-separated
     ORIGIN_CHECK           on (default) or off: the Origin check on /mcp
+    SETUP_PAGE             on (default) or off: the browser setup page at /setup
+    EDGE_CLIENT_IP_HEADER  the header that names the caller (effective_edge_header); default per platform
 
 config_from_environ() never prints or returns a secret in an error line.
 """
@@ -33,6 +36,14 @@ from urllib.parse import urlsplit
 CONSENT_PATH = "/consent"
 ROOT_PRM_PATH = "/.well-known/oauth-protected-resource"
 MCP_PATH = "/mcp"
+# The browser setup page (setup_page.py): every path it serves. No path holds an id (Caddy answers 410 to a
+# first segment of 32+ token characters), and no setup value ever travels in a query string.
+SETUP_PATH = "/setup"
+SETUP_POST_PATHS = ("/setup/signin", "/setup/signout", "/setup/signout-all", "/setup/garmin", "/setup/mfa",
+                    "/setup/cancel", "/setup/key")
+SETUP_GET_PATHS = (SETUP_PATH, "/setup/done", "/setup/connector")
+SETUP_PATHS = SETUP_GET_PATHS + SETUP_POST_PATHS
+SETUP_ENV = "SETUP_PAGE"
 CLAUDE_CALLBACKS = ("https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback")
 # Browser origins always allowed on /mcp besides PUBLIC_URL's (Claude's web apps).
 CLAUDE_ORIGINS = ("https://claude.ai", "https://claude.com")
@@ -40,6 +51,12 @@ GRANT_TYPES = ("authorization_code", "refresh_token")
 VALID_SCOPES = ("offline_access",)
 DEFAULT_AUTH_DB = "/data/auth.sqlite"
 RAILWAY_DEPLOYMENT_VARS = ("RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_SERVICE_ID", "RAILWAY_DEPLOYMENT_ID")
+# The hosting platforms the server knows by their own variables (platform()), and their names in error lines.
+# Render sets RENDER=true and RENDER_SERVICE_ID (https://render.com/docs/environment-variables); Fly.io sets
+# FLY_APP_NAME and FLY_MACHINE_ID on every machine (https://fly.io/docs/machines/runtime-environment/). The
+# platform sets them, never a request.
+PLATFORMS = ("railway", "render", "fly")
+PLATFORM_NAMES = {"railway": "Railway", "render": "Render", "fly": "Fly.io"}
 ACCESS_TTL = 3600                 # seconds
 REFRESH_TTL = 30 * 86400          # from issue; every rotation issues a fresh one (sliding)
 REFRESH_REUSE_GRACE = 30          # idempotent refresh replay window, seconds (memory only; SECURITY.md)
@@ -90,10 +107,11 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")   # as urlsplit().hostname sp
 
 # --- the --check-config lines (launch.py prefixes "launch: config error: ") -----
 
-ERR_A1 = ("PUBLIC_URL is not set and RAILWAY_PUBLIC_DOMAIN is empty: set PUBLIC_URL to this server's "
+ERR_A1 = ("PUBLIC_URL is not set and the platform names no address (RAILWAY_PUBLIC_DOMAIN on Railway, "
+          "RENDER_EXTERNAL_URL on Render, FLY_APP_NAME on Fly.io): set PUBLIC_URL to this server's "
           "https origin, e.g. https://your-app.up.railway.app, or with Docker the tunnel's https://<hostname>")
 ERR_A2 = ("PUBLIC_URL must start with https:// (http:// only for 127.0.0.1, localhost or [::1], "
-          "and never on Railway)")
+          "and never on Railway, Render or Fly.io)")
 ERR_A3 = ("PUBLIC_URL must be an origin only (scheme, host, optional port): "
           "no path, query, fragment or user info")
 ERR_A4 = ("OWNER_SECRET is not set: on Railway ./scripts/deploy.sh generates one; with Docker see "
@@ -110,21 +128,55 @@ ERR_A10 = "ALLOWED_REDIRECT_URIS: entry {n} must be an https:// URL with a host 
 ERR_A11 = "ALLOWED_REDIRECT_URIS: at most 10 entries"
 ERR_A12 = "GARMIN_MCP_TRANSPORT=sse cannot be used with the built-in sign-in: use streamable-http"
 ERR_A13 = ("ALLOWED_ORIGINS: entry {n} must be an origin only: https:// (http:// only for 127.0.0.1, localhost "
-           "or [::1], and never on Railway), a host and an optional port, e.g. https://app.example.com")
+           "or [::1], and never on Railway, Render or Fly.io), a host and an optional port, e.g. "
+           "https://app.example.com")
 ERR_A14 = "ALLOWED_ORIGINS: at most 10 entries"
 ERR_A15 = "ORIGIN_CHECK must be on or off (unset means on)"
+ERR_A16 = "SETUP_PAGE must be on or off (unset means on)"
 
 # EDGE_CLIENT_IP_HEADER: the header Caddy reads the caller's address from (the Caddyfile's client_ip_headers),
-# which keys the sign-in rate limits. Unset means X-Real-IP (Railway's edge sets it); CF-Connecting-IP is for
-# Docker Compose behind a Cloudflare Tunnel. Set but empty, Caddy would fall back to X-Forwarded-For, which the
-# caller writes. Checked in every mode and transport (edge_header_errors); the value is never echoed.
+# which keys the sign-in and setup-page rate limits (auth_http.py). Caddy trusts that header from every peer,
+# so it is safe only where the one way in is an edge that always sets it and replaces a caller's own value;
+# any other header is the caller's to write, and a fresh forged value per request would get a fresh rate-limit
+# bucket each time. Hence one header per platform (EDGE_DEFAULTS, used when the variable is unset) and only
+# that one there (EDGE_ALLOWED, edge_header_errors):
+# - Railway: X-Real-IP. Railway's edge sets it to the connecting address
+#   (https://docs.railway.com/networking/public-networking/specs-and-limits), as relied on since 1.0.
+# - Render: CF-Connecting-IP. Render's public edge is Cloudflare, which writes the caller's address there and
+#   refuses a request that already carries one ("403 error code: 1000"). Render appends to a caller's
+#   X-Forwarded-For and does not document X-Real-IP, so both are the caller's to forge there. Render does not
+#   document the Cloudflare part: scripts/test-edge-ip.sh checks it on a real service.
+# - Fly.io: Fly-Client-IP, "the IP address of the client from the perspective of Fly Proxy"
+#   (https://fly.io/docs/networking/request-headers/). Fly does not set X-Real-IP or CF-Connecting-IP, so a
+#   caller's own value would pass through untouched. Fly does not document the overwrite either: the same script
+#   checks it.
+# - No platform (Docker, a VPS, Coolify): X-Real-IP (Coolify's Traefik sets it) or CF-Connecting-IP (compose.yaml
+#   behind a Cloudflare Tunnel, and config/edge.Caddyfile, which writes it from the peer's address). Fly-Client-IP
+#   is refused there: no Fly edge writes it.
+# Two limits, accepted and documented (docs/how-it-works.md, Security): the owner's own services on a platform's
+# private network reach the port without the edge and can send any header; and a CDN or proxy put in front of
+# the platform's edge makes every caller arrive from the CDN's few addresses, so they share buckets.
+# Set but empty, Caddy would fall back to X-Forwarded-For, which the caller writes. Checked in every mode and
+# transport (edge_header_errors); the value is never echoed, only one of the fixed names below.
+# entrypoint.sh exports effective_edge_header() for Caddy (launch.py --check-config --print-edge-header).
 EDGE_ENV = "EDGE_CLIENT_IP_HEADER"
-EDGE_HEADERS = ("X-Real-IP", "CF-Connecting-IP")
-ERR_E1 = ("EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (Railway) or set CF-Connecting-IP "
-          "(Docker Compose behind a Cloudflare Tunnel)")
-ERR_E2 = "EDGE_CLIENT_IP_HEADER must be X-Real-IP or CF-Connecting-IP; the value set is neither"
-ERR_E3 = ("EDGE_CLIENT_IP_HEADER=CF-Connecting-IP is only for Docker Compose behind a Cloudflare Tunnel: "
-          "on Railway, delete the variable")
+EDGE_HEADERS = ("X-Real-IP", "CF-Connecting-IP", "Fly-Client-IP")
+EDGE_DEFAULTS = {"railway": "X-Real-IP", "render": "CF-Connecting-IP", "fly": "Fly-Client-IP", None: "X-Real-IP"}
+EDGE_ALLOWED = {"railway": ("X-Real-IP",), "render": ("CF-Connecting-IP",), "fly": ("Fly-Client-IP",),
+                None: ("X-Real-IP", "CF-Connecting-IP")}
+ERR_E1 = ("EDGE_CLIENT_IP_HEADER is set but empty: delete the variable (on Railway, Render and Fly.io the server "
+          "picks the platform's header) or set CF-Connecting-IP (Docker Compose behind a Cloudflare Tunnel)")
+ERR_E2 = ("EDGE_CLIENT_IP_HEADER must be X-Real-IP, CF-Connecting-IP or Fly-Client-IP; the value set is none of "
+          "them")
+ERR_E3 = ("EDGE_CLIENT_IP_HEADER={header} cannot be trusted on {platform}: its edge does not overwrite that header, "
+          "so a caller could forge it and get past the sign-in rate limits. Delete the variable (the server then "
+          "reads {default})")
+ERR_E4 = ("EDGE_CLIENT_IP_HEADER=Fly-Client-IP is only for Fly.io, and this is not a Fly.io machine (FLY_APP_NAME "
+          "and FLY_MACHINE_ID are not set): delete the variable, or set CF-Connecting-IP (Docker Compose behind a "
+          "Cloudflare Tunnel)")
+ERR_P1 = ("the environment holds the variables of more than one platform ({names}), so the server cannot tell "
+          "where it runs, which address is its own or which client-IP header to trust: remove the variables "
+          "copied from the other platform")
 
 # A DNS name as urlsplit() returns it (lowercase): labels of letters, digits,
 # '_' and '-', joined by dots, with an optional final dot. Anything else
@@ -146,6 +198,7 @@ class AuthConfig:
     db_path: str = DEFAULT_AUTH_DB
     extra_origins: Tuple[str, ...] = ()               # ALLOWED_ORIGINS, normalized by normal_origin()
     origin_check: bool = True                         # ORIGIN_CHECK; False turns the /mcp Origin check off
+    setup_page: bool = True                           # SETUP_PAGE; False: every /setup route answers 404
 
     @property
     def resource_url(self) -> str:
@@ -167,6 +220,12 @@ class AuthConfig:
         return urlsplit(self.public_url).netloc
 
 
+def setup_page_on(environ: Mapping[str, str]) -> bool:
+    """True unless SETUP_PAGE is off (spaces and case ignored). An invalid value counts as on here;
+    config_from_environ() refuses it (ERR_A16)."""
+    return (environ.get(SETUP_ENV) or "").strip().lower() != "off"
+
+
 def _set(environ: Mapping[str, str], name: str) -> str:
     """The variable's value; unset counts as empty."""
     return environ.get(name) or ""
@@ -180,11 +239,68 @@ def on_railway(environ: Mapping[str, str]) -> bool:
 _on_railway = on_railway  # the older private name
 
 
+def platform_matches(environ: Mapping[str, str]) -> Tuple[str, ...]:
+    """Every platform whose own variables are set, in PLATFORMS order: Railway (any RAILWAY_DEPLOYMENT_VARS),
+    Render (RENDER=true and RENDER_SERVICE_ID) and Fly.io (FLY_APP_NAME and FLY_MACHINE_ID). More than one means
+    a copied environment (platform() is then None, and edge_header_errors() refuses it: ERR_P1)."""
+    found = []
+    if on_railway(environ):
+        found.append("railway")
+    if _set(environ, "RENDER").strip() == "true" and _set(environ, "RENDER_SERVICE_ID").strip():
+        found.append("render")
+    if _set(environ, "FLY_APP_NAME").strip() and _set(environ, "FLY_MACHINE_ID").strip():
+        found.append("fly")
+    return tuple(found)
+
+
+def platform(environ: Mapping[str, str]) -> Optional[str]:
+    """"railway", "render", "fly", or None: no platform (Docker, a VPS) or more than one (never a guess)."""
+    found = platform_matches(environ)
+    return found[0] if len(found) == 1 else None
+
+
+def on_platform(environ: Mapping[str, str]) -> bool:
+    """True on any hosting platform, or when more than one is named: plain http:// is refused there."""
+    return bool(platform_matches(environ))
+
+
+def platform_public_url(environ: Mapping[str, str]) -> str:
+    """The address the platform gives this service, for an unset PUBLIC_URL, or "": https://$RAILWAY_PUBLIC_DOMAIN
+    on Railway or with no platform (as before 1.2.3), $RENDER_EXTERNAL_URL on Render (already https://<name>.
+    onrender.com), https://$FLY_APP_NAME.fly.dev on Fly.io (Fly's default host: no Fly variable names the public
+    host, and a custom domain needs PUBLIC_URL). Only the platform sets these, never a request; the caller still
+    checks the result as any PUBLIC_URL (_origin)."""
+    found = platform_matches(environ)
+    if len(found) > 1:
+        return ""
+    where = found[0] if found else None
+    if where == "render":
+        return _set(environ, "RENDER_EXTERNAL_URL").strip()
+    if where == "fly":
+        return f"https://{_set(environ, 'FLY_APP_NAME').strip()}.fly.dev"
+    domain = _set(environ, "RAILWAY_PUBLIC_DOMAIN").strip()
+    return "https://" + domain if domain else ""
+
+
+def effective_edge_header(environ: Mapping[str, str]) -> str:
+    """The header Caddy reads the caller from: EDGE_CLIENT_IP_HEADER when it is one of EDGE_HEADERS, else the
+    platform's default (EDGE_DEFAULTS; X-Real-IP with no platform). edge_header_errors() decides whether the
+    server may start with it; this only names it, and always one of EDGE_HEADERS."""
+    value = (environ.get(EDGE_ENV) or "").strip()
+    if value in EDGE_HEADERS:
+        return value
+    return EDGE_DEFAULTS[platform(environ)]
+
+
 def edge_header_errors(environ: Mapping[str, str]) -> List[str]:
-    """[] or one error line for EDGE_CLIENT_IP_HEADER (ERR_E1-ERR_E3); the value is never in the line.
+    """[] or one error line: ERR_P1 (more than one platform), or EDGE_CLIENT_IP_HEADER's (ERR_E1-ERR_E4); the
+    variable's value is never in the line.
 
     Pure, standard library only. Surrounding spaces are ignored; the header names must be spelled exactly.
     """
+    found = platform_matches(environ)
+    if len(found) > 1:
+        return [ERR_P1.format(names=", ".join(PLATFORM_NAMES[p] for p in found))]
     if EDGE_ENV not in environ:
         return []
     value = (environ.get(EDGE_ENV) or "").strip()
@@ -192,9 +308,12 @@ def edge_header_errors(environ: Mapping[str, str]) -> List[str]:
         return [ERR_E1]
     if value not in EDGE_HEADERS:
         return [ERR_E2]
-    if value == "CF-Connecting-IP" and on_railway(environ):
-        return [ERR_E3]
-    return []
+    where = found[0] if found else None
+    if value in EDGE_ALLOWED[where]:
+        return []
+    if where is None:
+        return [ERR_E4]
+    return [ERR_E3.format(header=value, platform=PLATFORM_NAMES[where], default=EDGE_DEFAULTS[where])]
 
 
 def _origin(raw: str, environ: Mapping[str, str]) -> Tuple[Optional[str], List[str]]:
@@ -208,7 +327,7 @@ def _origin(raw: str, environ: Mapping[str, str]) -> Tuple[Optional[str], List[s
         return None, [ERR_A3] if raw.lower().startswith("https://") else [ERR_A2, ERR_A3]
 
     scheme = parts.scheme
-    if not (scheme == "https" or (scheme == "http" and hostname in LOOPBACK_HOSTS and not _on_railway(environ))):
+    if not (scheme == "https" or (scheme == "http" and hostname in LOOPBACK_HOSTS and not on_platform(environ))):
         errors.append(ERR_A2)
 
     host = None
@@ -266,13 +385,13 @@ def normal_origin(raw: str) -> Optional[str]:
 
 
 def _loopback_http_ok(origin: str, environ: Mapping[str, str]) -> bool:
-    """True for an http:// origin on a loopback host (127.0.0.1, localhost, [::1]) off Railway: the rule
+    """True for an http:// origin on a loopback host (127.0.0.1, localhost, [::1]) off every platform: the rule
     PUBLIC_URL follows (_origin)."""
     try:
         hostname = urlsplit(origin).hostname or ""
     except ValueError:
         return False
-    return hostname in LOOPBACK_HOSTS and not _on_railway(environ)
+    return hostname in LOOPBACK_HOSTS and not on_platform(environ)
 
 
 def _owner_secret_errors(secret: str) -> List[str]:
@@ -344,7 +463,7 @@ def static_bearer_ok(token: str) -> bool:
 def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig], List[str]]:
     """Pure: no file system, no network, never raises for a bad value. (config, []) or (None, errors).
 
-    Error order: A12, A1-A3, A4-A7, A8, A9, A10-A11, A13-A14, A15. No error line contains
+    Error order: A12, A1-A3, A4-A7, A8, A9, A10-A11, A13-A14, A15, A16. No error line contains
     the text of OWNER_SECRET or MCP_BEARER_TOKEN.
     """
     errors: List[str] = []
@@ -352,10 +471,7 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     if (_set(environ, "GARMIN_MCP_TRANSPORT")).strip().lower() == "sse":
         errors.append(ERR_A12)
 
-    raw_url = _set(environ, "PUBLIC_URL").strip()
-    if not raw_url:
-        domain = _set(environ, "RAILWAY_PUBLIC_DOMAIN").strip()
-        raw_url = "https://" + domain if domain else ""
+    raw_url = _set(environ, "PUBLIC_URL").strip() or platform_public_url(environ)
     public_url = None
     if not raw_url:
         errors.append(ERR_A1)
@@ -394,7 +510,7 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     for n, raw in enumerate(raw_origins, 1):
         origin = normal_origin(raw)
         if origin is not None and origin.startswith("http://") and not _loopback_http_ok(origin, environ):
-            origin = None                # PUBLIC_URL's rule: plain http only on this machine, never on Railway
+            origin = None                # PUBLIC_URL's rule: plain http only on this machine, never on a platform
         if origin is None:
             errors.append(ERR_A13.format(n=n))
         elif origin not in origins:
@@ -406,6 +522,9 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     if check not in ("", "on", "off"):
         errors.append(ERR_A15)
 
+    if _set(environ, SETUP_ENV).strip().lower() not in ("", "on", "off"):
+        errors.append(ERR_A16)
+
     if errors:
         return None, errors
     return AuthConfig(
@@ -416,4 +535,5 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
         db_path=db_path,
         extra_origins=tuple(origins),
         origin_check=check != "off",
+        setup_page=setup_page_on(environ),
     ), []

@@ -6,7 +6,9 @@
 # checked out at a release tag. The server runs the image that release
 # published, by its exact version (compose.yaml names it); SETUP_SOURCE=build
 # builds it from this checkout instead (compose.build.yaml). Nothing else is
-# pulled from a registry but the pinned images the compose files name.
+# pulled from a registry but the pinned images the compose files name. When
+# config/image-digests.txt records the published image's digest, the image is
+# pulled by that digest, not by its tag alone.
 #
 #   scripts/setup.sh                    install, or re-run to start again (keeps .env and tunnel.env)
 #   scripts/setup.sh --check            read-only: settings by name, containers, /readyz, the public URL
@@ -423,6 +425,41 @@ image_overrides() {
 	if [[ $1 == yes && $img =~ ^[^@]*/coach-mcp-for-garmin([:@]|$) ]]; then
 		warn "COACH_HISTORY_IMAGE in .env names the image without the history packages ($img): history search and the worker need the -history image. Change the line, or remove it."
 	fi
+}
+# recorded_digest IMAGE: the sha256:<hex> that DIGESTS_FILE records for IMAGE (name:X.Y.Z), or nothing.
+# The checkout's file first, then origin/main's: a release's digest exists only after its tag, so the
+# release step adds the line on main (docs/maintenance.md) and the tag's own file never has it.
+DIGESTS_FILE=config/image-digests.txt
+recorded_digest() {
+	local text d
+	for text in "$(cat "$DIGESTS_FILE" 2>/dev/null || true)" "$(git show "origin/main:$DIGESTS_FILE" 2>/dev/null || true)"; do
+		d="$(awk -v p="$1@" 'index($1, p) == 1 { print substr($1, length(p) + 1); exit }' <<<"$text")"
+		if [[ $d =~ ^sha256:[0-9a-f]{64}$ ]]; then
+			printf '%s\n' "$d"
+			return 0
+		fi
+	done
+}
+# pull_by_digest HISTORY: before "docker compose up" pulls the published image by its tag, pull it by the
+# digest recorded for that tag and give it the tag here, so Compose finds it and pulls nothing. No recorded
+# digest: nothing is done, and Compose pulls by the tag. Not with an image line of your own in .env
+# (COACH_IMAGE, COACH_HISTORY_IMAGE), which is yours to pin. A failed pull is a warning and status 1: the
+# caller stops (an install) or skips the start and still says how to roll back (an upgrade).
+pull_by_digest() {
+	local img d
+	[[ -z $(trim "$(env_get .env "$(image_var "$1")" 2>/dev/null || true)") ]] || return 0
+	img="$(default_image "$1" || true)"
+	[[ -n $img ]] || return 0
+	d="$(recorded_digest "$img" || true)"
+	[[ -n $d ]] || return 0
+	if docker image inspect --format '{{join .RepoDigests " "}}' "$img" 2>/dev/null | grep -qF "${img%:*}@$d"; then
+		info "The image is here already, at the digest recorded for it ($d)"
+		return 0
+	fi
+	info "Pulling the image by the digest recorded for it ($d)"
+	{ docker pull --quiet "${img%:*}@$d" >/dev/null && docker tag "${img%:*}@$d" "$img"; } && return 0
+	warn "Could not pull ${img%:*}@$d: the registry does not have the image $DIGESTS_FILE records for $img. Check the network and run this again. If the registry really holds another image under that tag, do not run it: report it (SECURITY.md)."
+	return 1
 }
 # source_wanted: SETUP_SOURCE as image, build or "" (not set); fails on anything else.
 source_wanted() {
@@ -1064,6 +1101,7 @@ do_install() {
 		say "Build and start (docker compose up -d --build; the first build takes a few minutes)"
 	else
 		say "Pull the published image and start (docker compose up -d --build)"
+		pull_by_digest "$HISTORY" || die "Nothing was started."
 	fi
 	if ! docker compose up -d --build --remove-orphans; then
 		if [[ $SOURCE == build ]]; then
@@ -1295,7 +1333,7 @@ install_rest() {
 	say "Connect Claude"
 	info "Connector URL (exactly, no trailing slash): $url"
 	info "Add it in claude.ai with one click:"
-	info "  https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin%20coach&connectorUrl=$(pct "$url")"
+	info "  https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin&connectorUrl=$(pct "$url")"
 	info "Then Connect, check the address bar shows https://$HOST, type the owner secret and Approve (docs/connect-claude.md)."
 	if [[ $HTTPS == domain ]]; then
 		info "Keep ports 80 and 443 open to this machine: Caddy renews the certificate by itself through them."
@@ -1793,9 +1831,14 @@ do_upgrade() {
 			stale="$name in .env still names $IMAGE_OVERRIDE, not the image of $tag ($img). Change the $name line in .env to that image (with its digest, if you pin one), or remove the line; then: docker compose up -d"
 			warn "$name in .env names the image ($IMAGE_OVERRIDE), so this upgrade does not change it."
 		fi
+		pull_by_digest "$history" || ok=0
 	fi
-	docker compose up -d --build || ok=0
-	if ((ok)) && wait_healthy; then info "app: healthy"; else ok=0; warn "app is not healthy: docker compose logs app."; fi
+	if ((ok)); then
+		docker compose up -d --build || ok=0
+		if ((ok)) && wait_healthy; then info "app: healthy"; else ok=0; warn "app is not healthy: docker compose logs app."; fi
+	else
+		warn "Nothing of $tag was started, but the checkout is at $tag. Run this again once the image can be pulled, or roll back with the line below."
+	fi
 	say "Roll back, if you need to"
 	if [[ -n $prev ]]; then
 		info "scripts/setup.sh --upgrade $prev"

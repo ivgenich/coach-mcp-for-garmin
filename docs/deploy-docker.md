@@ -18,6 +18,9 @@ Cloudflare's and Caddy's documentation and were not yet tested end to end. Histo
 training plans (preview only) are one setup.sh question away:
 [History search and training plans](#history-search-and-training-plans).
 
+On a rented server (a VPS, or one that runs Coolify), [Deploy on a VPS or Coolify](deploy-vps.md)
+is a short walk-through of choice 2 and of Coolify.
+
 `scripts/setup.sh` does the setup for you: it asks a few questions, writes the two settings files,
 pulls the release's image, starts the server, and prints the connector URL. If you'd rather type each step
 yourself, follow [Manual setup](#manual-setup) instead.
@@ -99,10 +102,10 @@ For this hostname:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.1.1
+git checkout v1.2.3
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.1.1`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.2.3`.
 
 Clone it into a folder that no cloud drive syncs (not the iCloud Desktop or Documents folders,
 Dropbox or OneDrive): the two settings files hold your secrets in plain text.
@@ -255,6 +258,13 @@ like this does not move with an upgrade: change it yourself each time. `setup.sh
 with "Not upgraded" and a non-zero exit status while the line in effect names another image than the
 new release's, and says which line to change; `--check` reminds you.
 
+Without such a line, `setup.sh` pins the digest for you once the release has recorded it:
+`config/image-digests.txt` lists the digest of each published image (added on `main` after the
+release, since a digest exists only once its image does; `setup.sh` reads the file from your
+checkout and from `origin/main`). With a line there for the image the compose file names, `setup.sh`
+and `setup.sh --upgrade` pull the image by that digest and stop if the registry does not have it;
+with no line they pull by the tag.
+
 Neither your settings nor your data is in the image. `.env` and `tunnel.env` stay on your computer,
 and the Garmin login, the sign-ins and the stored history live in Docker volumes. The image holds
 this project's server code, Caddy and the pinned Python packages; the model lab (`lab/`), the evals
@@ -325,7 +335,7 @@ setup.sh writes these lines to `.env` (mode 600) and never shows a secret:
   database URL from it for `app`, `worker` and `scheduler`. setup.sh never makes a new one while
   the line is there, and refuses to run if the database volume exists but `.env` has no password
   for it: the old data could not be opened. Keep this `.env`;
-- in `full` mode, `HISTORY_TOKEN_KEY` (32 random bytes in base64): the app stores your Garmin login
+- in `full` mode, `HISTORY_TOKEN_KEY` (32 random bytes in base64 or hex): the app stores your Garmin login
   in the database sealed with it, and the worker opens it there;
 - in `full` mode, `PLAN_TOOLS=on`. Plans are previews only: nothing is written to your Garmin
   calendar. `PLAN_WRITES` stays off; setup.sh never turns it on
@@ -537,7 +547,7 @@ Remove everything: `docker compose down --volumes --rmi all` deletes the contain
 and the volumes, with the Garmin login or key cache, every sign-in, the stored history and, for
 choice 2, the certificate. Then run `rm .env tunnel.env`, delete `backups/` if you made backups, and delete the
 tunnel and its DNS record in Cloudflare, or your domain's DNS record
-([Uninstall and revoke](../README.md#uninstall-and-revoke)). Do this only to remove the server for
+([Uninstall and revoke](maintenance.md#uninstall-and-revoke)). Do this only to remove the server for
 good: a plain `docker compose down` keeps the volumes.
 
 ## Manual setup

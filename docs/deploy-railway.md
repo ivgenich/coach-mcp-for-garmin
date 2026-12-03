@@ -3,6 +3,59 @@
 Below, `<your-app>.up.railway.app` stands for your service's domain: the deploy prints it, and
 with a custom domain it is the host in your `PUBLIC_URL`.
 
+Two ways: **deploy.sh** from a clone of the repository ([Deploy with deploy.sh](#deploy-with-deploysh)),
+which also builds the image from source, or, from a later release on, the **button** (a Railway
+template, no terminal at all). Other platforms, as previews: [Render](deploy-render.md), [Fly.io](deploy-fly.md),
+and a [VPS or Coolify](deploy-vps.md).
+
+## Deploy with the Railway template
+
+The template runs the image each release publishes, with a volume at `/data`, the health check
+`/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
+zone.
+
+- **Coach MCP for Garmin**
+- **Coach MCP for Garmin with history and plans** (`full` mode only; adds a worker, a daily scheduler
+  and Postgres with pgvector, for [History search](history-search.md) and the
+  [training plans](training-plan.md))
+
+The two templates are not published yet: their buttons come in a later release. Until then use
+[deploy.sh](#deploy-with-deploysh). `deploy/railway/TEMPLATES.md` is the templates' spec.
+
+1. Read the plan and 2FA notes in [Before you start](#before-you-start): they apply here too
+   (the CLI, bash and python3 do not).
+2. Open the template link, sign in to Railway, and type your time zone in `REPORT_TZ`, as an IANA
+   name such as `Europe/London`. Keep `GARMIN_AUTH` at `full`, or change it to `key` in the basic
+   template to paste a Garmin Personal API key on the setup page later.
+3. Press **Deploy**. The first deploy takes a minute or two and is done when the service shows
+   **Active** (the `/healthz` check passed).
+4. Read the owner secret: the service, **Variables**, `OWNER_SECRET`, the eye icon. Copy it into
+   your password manager now. The setup page asks for it at sign-in, and again before it replaces
+   a Garmin login or key that already works; the sign-in page asks for it each time a Claude app
+   connects. Anyone who can open the Railway project can read it, and `HISTORY_TOKEN_KEY` and
+   `DATABASE_URL` in the history template too.
+5. Open `https://<your-app>.up.railway.app/setup` from the service's page (Settings, Networking
+   shows the domain), type the owner secret, and log in to Garmin with your password and code, or
+   paste your key ([The setup page](garmin-login.md#the-setup-page)).
+6. The setup page's last step shows the **connector URL**, `https://<your-app>.up.railway.app/mcp`:
+   add it to Claude ([Connect Claude](connect-claude.md)).
+
+With a custom domain, set `PUBLIC_URL` ([Settings](#settings)) before you add the connector. In
+the history template, Postgres stays on Railway's private network: add no TCP proxy to it.
+
+### Updates with the template
+
+The template turns on Railway's image auto-updates for patch releases (`X.Y.Z` to `X.Y.Z+1`),
+in the night window (02:00-06:00 UTC). Auto-updates install new patch images without the
+signature check in [Verify the image](deploy-docker.md#verify-the-image). Turn them off if you
+want to verify first: the service's **Settings**, **Source**, auto updates. A minor or major
+release (new tools or settings) is never installed by itself: after reading the
+[CHANGELOG](../CHANGELOG.md), change the image tag in the service's **Settings**, **Source**.
+
+The volume keeps the Garmin login and the sign-ins across updates. Railway backs up a volume
+before an update only on the Pro plan; on Hobby, keep your own copy of what matters: the owner
+secret in your password manager, and the Garmin login, which the setup page can redo.
+
 ## Before you start
 
 - **Railway plan.** The trial is a one-time $5 credit for 30 days. This service uses about
@@ -36,10 +89,10 @@ Get the files, in a terminal:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.1.1
+git checkout v1.2.3
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.1.1`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.2.3`.
 
 ```bash
 GARMIN_AUTH=full REPORT_TZ=Area/City ./scripts/deploy.sh    # your IANA zone, e.g. REPORT_TZ=Europe/London
@@ -124,8 +177,9 @@ shell history and the process list):
 Never add a variable named `GARMIN_MCP_REF` (or `GARMIN_MCP_SHA256`): Railway passes it to the
 build and it would change the upstream code built, or stop the build (an empty `GARMIN_MCP_SHA256`
 stops it at the Dockerfile's check). `./scripts/deploy.sh` stops before it deploys while either is
-set. Don't set `EDGE_CLIENT_IP_HEADER` on Railway either: only Docker Compose
-uses it, and sets it itself.
+set. Don't set `EDGE_CLIENT_IP_HEADER` on Railway either: the server reads the caller's address
+from `X-Real-IP`, which Railway's edge sets, and refuses any other header there, since a caller
+could forge it and get past the sign-in rate limits.
 
 | Variable | Needed | What it does |
 |---|---|---|
@@ -139,6 +193,7 @@ uses it, and sets it itself.
 | `ALLOWED_REDIRECT_URIS` | no | Extra exact https redirect URIs a client may register, comma-separated, at most 10. claude.ai's and Claude Code's (`http://localhost:<port>/...`) are always allowed. |
 | `ALLOWED_ORIGINS` | no | Extra browser origins allowed to call `/mcp`, comma-separated, at most 10, each `https://` (for example `https://app.example.com`; `http://` only for a loopback host when running locally). This server's own origin, `https://claude.ai` and `https://claude.com` are always allowed; requests without an `Origin` header are not checked. |
 | `ORIGIN_CHECK` | no, default `on` | `off` turns the `/mcp` Origin check off. |
+| `SETUP_PAGE` | no, default `on` | `off` turns the browser setup page (`https://<your-app>.up.railway.app/setup`) off. On it you log in to Garmin, or enter the Personal API key, after typing the owner secret ([The setup page](garmin-login.md#the-setup-page)). |
 
 The optional features are off until you set their switch; see
 [Optional: tracing and history search](#optional-tracing-and-history-search). A wrong value
@@ -152,7 +207,7 @@ stops the server at startup with a `launch: config error:` line, like the settin
 | `HISTORY_SEARCH` | no, default `off` | `on` adds the history tools `find_similar_weeks` and `search_history` ([History search](history-search.md)). Needs an image built with `HISTORY=1`, a Postgres service and a worker service. |
 | `HISTORY` | with `HISTORY_SEARCH=on` | `1` makes Railway build the image with the history packages (about 140 MB more). Railway passes service variables to the build. Set it on the app, the worker and the cron service, before their first build. |
 | `DATABASE_URL` | with `HISTORY_SEARCH=on` | The Postgres URL, a secret. On Railway set it to the reference `${{Postgres.DATABASE_URL}}` in the dashboard, so the value is never typed. |
-| `HISTORY_TOKEN_KEY` | with `HISTORY_SEARCH=on` in `full` mode | 32 random bytes in base64, a secret, the same on the app and the worker: the worker reads the Garmin login from Postgres with it ([History worker](history-worker.md)). |
+| `HISTORY_TOKEN_KEY` | with `HISTORY_SEARCH=on` in `full` mode | 32 random bytes in base64 or hex, a secret, the same on the app and the worker: the worker reads the Garmin login from Postgres with it ([History worker](history-worker.md)). |
 | `ROLE` | no, default `app` | `worker` on the worker service, `enqueue` on the cron service; both need `HISTORY_SEARCH=on`. |
 | `WORKER_CONCURRENCY` | no, default `1` | Job threads in one worker, 1 to 4. More threads never mean more Garmin calls: every worker shares one rate limit. |
 | `HISTORY_FORGET` | no | `yes` deletes the stored history at the next start (set it on the app, the worker and the cron service), then delete the variable again ([History search](history-search.md)). |

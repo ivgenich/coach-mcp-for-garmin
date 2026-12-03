@@ -12,6 +12,10 @@ Standard library only; it calls `docker` (buildx imagetools, inspect) and never 
   environment  FILE [--warn-only]
                FILE is GitHub's answer to GET /repos/{repo}/environments/release: the environment must exist
                and ask a required reviewer, or the approval gate asks nobody.
+  ci-status    FILE --sha SHA
+               FILE is GitHub's answer to GET /repos/{repo}/actions/workflows/ci.yml/runs?head_sha=SHA: exit 0
+               when a CI run on exactly that commit passed, 1 when every CI run on it has ended and none
+               passed, 3 while one is still queued or running or none has started yet (the caller waits).
 
 What build-push-action reports as a platform's digest is an index (the image and its attestation manifest)
 when provenance or an SBOM is on, and the image manifest itself when they are off; the published index lists
@@ -186,6 +190,34 @@ def environment_problems(text: str) -> list[str]:
     return []
 
 
+CI_PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
+
+
+def ci_status(text: str, sha: str) -> tuple[int, str]:
+    """(exit code, line) for ci-status: 0 a CI run on commit SHA passed, 1 they all ended and none passed,
+    3 one is still running or none has started. A run on another commit never counts."""
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        doc = None
+    found = doc.get("workflow_runs") if isinstance(doc, dict) else None
+    if not isinstance(found, list):
+        said = doc.get("message") if isinstance(doc, dict) else None
+        return 3, f"no answer about CI runs on {sha[:12]} ({said or 'unreadable'}); asking again"
+    runs = [r for r in found if isinstance(r, dict) and r.get("head_sha") == sha]
+    passed = [r for r in runs if r.get("status") == "completed" and r.get("conclusion") == "success"]
+    if passed:
+        return 0, f"CI passed on {sha[:12]}: {passed[0].get('html_url', 'run ' + str(passed[0].get('id')))}"
+    running = [r for r in runs if r.get("status") in CI_PENDING]
+    if running:
+        return 3, f"CI is still running on {sha[:12]} ({len(running)} run(s)); waiting"
+    if not runs:
+        return 3, f"no CI run on {sha[:12]} yet; waiting"
+    ends = sorted({str(r.get("conclusion")) for r in runs})
+    return 1, (f"CI did not pass on {sha[:12]} ({', '.join(ends)} in {len(runs)} run(s)): nothing is published. "
+               "Fix the cause, merge to main and tag the new commit")
+
+
 def main(argv=None, runner=run, sleep=time.sleep) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -201,6 +233,9 @@ def main(argv=None, runner=run, sleep=time.sleep) -> int:
     s = sub.add_parser("environment")
     s.add_argument("file")
     s.add_argument("--warn-only", action="store_true")
+    s = sub.add_parser("ci-status")
+    s.add_argument("file")
+    s.add_argument("--sha", required=True)
     args = p.parse_args(argv)
     try:
         if args.cmd == "guard":
@@ -218,6 +253,17 @@ def main(argv=None, runner=run, sleep=time.sleep) -> int:
                 raise Problem(f"not a digest: {args.digest}")
             same = layers(args.name, args.digest, args.image, runner, sleep)
             print(f"{args.name}@{args.digest} is the tested image {args.image}: the same {len(same)} layers")
+        elif args.cmd == "ci-status":
+            if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
+                raise Problem(f"not a commit sha: {args.sha}")
+            try:
+                with open(args.file, encoding="utf-8") as f:
+                    text = f.read()
+            except OSError:
+                text = ""
+            code, line = ci_status(text, args.sha)
+            print(f"::error::{line}" if code == 1 else line)
+            return code
         else:
             try:
                 with open(args.file, encoding="utf-8") as f:

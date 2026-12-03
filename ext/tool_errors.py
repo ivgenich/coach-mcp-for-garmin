@@ -24,6 +24,7 @@ input, except client_text() on a programming error: an unknown group, or INTERNA
 No logging, no I/O.
 """
 
+import contextlib
 import itertools
 import json
 import re
@@ -664,6 +665,7 @@ _CUT_STOPS = (" ", "\"", "'", "&", ",", ";", "<", ">")
 _SECRETS = ()
 _SECRET_MIN = 8
 _SECRETS_LOCK = threading.Lock()
+_SCOPED: dict = {}   # value -> how many open secret_scope() blocks hold it (never a value registered for good)
 
 
 def register_secret(value) -> None:
@@ -674,8 +676,43 @@ def register_secret(value) -> None:
     if not isinstance(value, str) or len(value) < _SECRET_MIN:
         return
     with _SECRETS_LOCK:
+        _SCOPED.pop(value, None)   # held by a secret_scope() block: registered for good from now on
         if value not in _SECRETS:
             _SECRETS = tuple(sorted(_SECRETS + (value,), key=len, reverse=True))
+
+
+@contextlib.contextmanager
+def secret_scope(*values):
+    """Register `values` for redaction while the block runs, then forget them: the setup page's Garmin email,
+    password and Personal API key, which must be hidden from any line written during a login and must not stay
+    in memory afterwards. A value register_secret() already holds for good stays registered; a value two
+    blocks hold is forgotten when the last one ends. Values that are not a str or are shorter than 8
+    characters are ignored, as in register_secret() (an MFA code: nothing may log it at all). Never raises."""
+    global _SECRETS
+    mine = []
+    with _SECRETS_LOCK:
+        for value in values:
+            if not isinstance(value, str) or len(value) < _SECRET_MIN or value in mine:
+                continue
+            if value in _SCOPED:
+                _SCOPED[value] += 1
+            elif value in _SECRETS:
+                continue                      # registered for good: not ours to remove
+            else:
+                _SCOPED[value] = 1
+                _SECRETS = tuple(sorted(_SECRETS + (value,), key=len, reverse=True))
+            mine.append(value)
+    try:
+        yield
+    finally:
+        with _SECRETS_LOCK:
+            for value in mine:
+                if value not in _SCOPED:
+                    continue                  # register_secret() took it over meanwhile
+                _SCOPED[value] -= 1
+                if _SCOPED[value] <= 0:
+                    del _SCOPED[value]
+                    _SECRETS = tuple(s for s in _SECRETS if s != value)
 
 
 def _hide_secrets(line):
