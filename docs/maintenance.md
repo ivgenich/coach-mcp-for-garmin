@@ -269,10 +269,14 @@ templates in Railway's template composer to the new tag (the steps are in
 
 Work happens on a release-candidate branch (`rc-X.Y.Z`) and the branches merged into it; `main`
 holds one commit per release. Each release lands on `main` as a single squash commit made with
-`gh pr merge --squash` from a command line whose git `user.email` is your GitHub noreply address.
-Never use the web merge button: GitHub stamps the commit it makes with the account's primary email,
-which put a personal address on the "Release 1.2.0" commit (the one commit `scripts/release-check.py`
-exempts, by its full id, in `KNOWN_WEB_MERGES`; never add another). Tag that squash commit.
+`gh pr merge --squash`. Turn on **Keep my email addresses private** (below) first: GitHub makes the
+squash commit itself, through the web button and through `gh pr merge` alike, and stamps it with the
+account's primary email and local time unless that setting is on. A local noreply `user.email` does not
+change it. That put a personal address on the "Release 1.2.0" commit (the web button) and on "Release
+1.2.3" (`gh pr merge`, with the setting off); `main` refuses a force-push, so `scripts/release-check.py`
+exempts exactly those two commits, by their full ids, in `KNOWN_WEB_MERGES` (email and offset). Never add
+another: check the setting before the merge, and after it check the squash commit's author with
+`git log -1 --format='%ae %ad' origin/main` before tagging. Tag that squash commit.
 
 The release branch's commit ids do not survive the squash: once the branch is deleted nobody can
 fetch them. So no tracked file may name a branch commit id (no `.git-blame-ignore-revs`, no "see
