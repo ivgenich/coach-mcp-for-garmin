@@ -1853,6 +1853,29 @@ class RerunDeloadGetsItsEasyRide(unittest.TestCase):
         self.check(self.plan("swim,bike,run", 8, [3000.0] * 8))
 
 
+class RerunDeloadASecondShortGetsItsEasyRide(unittest.TestCase):
+    """Owner's 1.2.3 rerun 2: rides with a distance (an event duration) and a deload of 184.99 min: the build
+    deloads' threshold ride was too small, and their 140-min long ride left 44.99 min, a second under the 45-minute
+    easy ride and inside the 1-second slack, so no easy ride, no yield and no word; the base deload rode 135 min
+    and an easy ride. Now the build deloads do the same."""
+
+    def test_build_deloads_ride_as_the_base_deload(self):
+        snap = pm.sample_snapshot(RERUN_DAY, [35.0] * 8, [3.9528] * 8, [], ftp_w=203)
+        snap = dataclasses.replace(snap, longest_ride_8w_s=pe.Seconds(205 * 60.0))
+        inputs = pt.plan_inputs(RERUN_DAY, goal="fitness", plan_sports="run,bike", target_hours=6,
+                                run_days="tue,wed,thu,sat,sun", rest_days="mon,fri")
+        plan = pe.build_plan(inputs, snap, what_if_runs=False)
+        self.assertTrue(plan["invariants"]["ok"], plan["invariants"])
+        deloads = [w for w in pe.plan_answer(plan)["weeks"] if w["kind"] == "deload"]
+        self.assertEqual([(w["week"], w["phase"]) for w in deloads], [(4, "base"), (8, "build"), (12, "build")])
+        for w in deloads:
+            rides = sorted((s["role"], s["minutes"]) for s in w["sessions"] if s.get("sport") == "bike")
+            self.assertEqual(rides, [("easy", 45), ("long", 135)], w["week"])
+        small = [x["detail"] for x in plan["warnings"] if x["id"] == "quality_too_small"
+                 and deloads[1]["start"] <= x["dates"][0] <= deloads[1]["end"]]
+        self.assertEqual(small, ["the week is too small for a threshold ride"])
+
+
 class RerunDeloadWithNoEasyRideSaysWhy(unittest.TestCase):
     """Owner's 1.2.3 rerun (A): a deload that holds no easy ride says why when it ends 15 min or more short (under
     a tenth of the week too) or with every ride day taken by its long and quality rides."""

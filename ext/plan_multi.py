@@ -810,7 +810,7 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
     if given:
         low = float(br["round_s"])
     full = deload and left >= float(br["easy_min_s"]) - EPS_S and not _free_ride_day(bp, w, rides)
-    if not (low < left < float(br["easy_min_s"]) - EPS_S or full):
+    if not (low < left < float(br["easy_min_s"]) or full):
         return
     longs = [pb.ride_seconds(s) for s in rides if s.role == "long"]
     quality = [pb.ride_seconds(s) for s in rides if s.role in pb.QUALITY_ROLES]
@@ -867,7 +867,10 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
         return easy
     left = target - sum(pb.ride_seconds(s) for s in rides)
     used = {s.date for s in rides} | {s.date for s in carried}
-    if not (EPS_S < left < easy_min - EPS_S and any(bp.rideable(d) and d not in used for d in w.days())):
+    # owner's 1.2.3 rerun 2: a leftover a second short of one easy ride is no easy ride either (_easy_rides needs
+    # easy_min); a build deload of 184.99 min held its 140-min long ride alone and said nothing, the base deload
+    # beside it 135 min and an easy ride
+    if not (EPS_S < left < easy_min and any(bp.rideable(d) and d not in used for d in w.days())):
         return easy
     long_ride = longs[0]
     # the long ride's room without the event's part: the longest recent ride, unless history_floor already cut
