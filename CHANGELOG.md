@@ -60,6 +60,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - **Plan rules version in the docs (for 1.2.3).** The texts that name the current plan rules say version 6
   (`docs/training-plan.md`, the docstrings of `plan_engine.py` and `plan_multi.py`, `ext/README.md`), and
   [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
+- **Bug reports and pull requests (for 1.2.3).** The bug form asks for the image tag the platform shows (or
+  `git describe --tags`) and offers Railway (template), Railway (deploy.sh), Render, Fly.io, Coolify/VPS,
+  Docker Compose and Other; a new pull request template asks for the why, the linked issue and the checks.
 - CI runs on every push to a release-candidate branch (`rc-*`), not only on main, pull requests and tags.
   The image release waits for CI to pass on exactly the tagged commit before it asks for the owner's
   approval, and stops if CI failed there: a release is no longer published from a commit whose tests
