@@ -2855,9 +2855,13 @@ class MultiLayout:
         """Week w's layout as if nothing were blocked (free_layouts), for the run planner's dry week of
         blocked_run_dropped (plan_engine.fill_week): 1.2.3 review (E4), the dry week kept the layout laid out
         around the blocked dates, so the warning named the blocked date itself (it held an easy run in that dry
-        week) and missed the easy run the moved session took. Outside it, the layout the week is planned on."""
+        week) and missed the easy run the moved session took. Its day book (taken) is the free layout's too, see
+        _book_free_layout. Outside it, the layout the week is planned on."""
         saved, free = self.layouts.get(w.start), self.free_layouts.get(w.start)
         reserved = {d: self.reserved.pop(d) for d in w.days() if d in self.reserved}
+        taken = {d: dict(self.taken[d]) for d in w.days() if d in self.taken}
+        if free is not None and saved is not None and free.sessions() != saved.sessions():
+            self._book_free_layout(w, saved, free)
         if free is not None:
             self.layouts[w.start] = free
             for wd, slot, _kind in free.sessions():
@@ -2868,8 +2872,30 @@ class MultiLayout:
             for d in w.days():
                 self.reserved.pop(d, None)
             self.reserved.update(reserved)
+            for d in w.days():
+                self.taken.pop(d, None)
+            self.taken.update(taken)
             if saved is not None:
                 self.layouts[w.start] = saved
+
+    def _book_free_layout(self, w: pe.Week, used: plan_tri.WeekLayout, free: plan_tri.WeekLayout) -> None:
+        """Week w's day book (taken) moved from the layout the week is planned on (`used`) to the free one, for
+        without_blocked, which restores it: one session off each day of a `used` slot of a sport already placed
+        (a brick counts as the run, as in reserved) and one on each day of a `free` slot. 1.2.3 review: the book
+        kept the swims and rides placed on `used`, so the dry week's runs avoided their days, not the free
+        layout's, and the warning named runs the week without blocked dates does not have (an olympic triathlon
+        blocked on a Friday named two 10.1 km runs, one on a day with no run). Clearing the week's book instead
+        loses the sessions the free layout keeps where they are (a blocked rest day named a run that stays)."""
+        for wd, slot, _kind in used.sessions():
+            sport = "run" if slot == "brick" else slot
+            book = self.taken.get(w.start + dt.timedelta(days=wd), {})
+            if sport in self.done and book.get(sport, 0) > 0:
+                book[sport] -= 1
+        for wd, slot, _kind in free.sessions():
+            sport = "run" if slot == "brick" else slot
+            if sport in self.done:
+                book = self.taken.setdefault(w.start + dt.timedelta(days=wd), {})
+                book[sport] = book.get(sport, 0) + 1
 
     def easy_ok(self, sport: str, day: dt.date) -> bool:
         """A day still free for a session of `sport` (an easy one, or its own layout slot). On a run_keep day an

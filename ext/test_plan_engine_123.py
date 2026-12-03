@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import unittest
+import unittest.mock
 
 import plan_engine as pe
 import plan_fitness as pf
@@ -117,6 +118,51 @@ class BlockedRunInAPlanOfSeveralSports(unittest.TestCase):
         self.assertEqual(run_sessions(blocked, 1), [("tue", "strides", 4.6), ("wed", "easy", 4.6),
                                                     ("fri", "easy", 4.6), ("sun", "long", 14.0)])
         self.assertTrue(blocked["invariants"]["ok"], blocked["invariants"]["failed"])
+
+
+class BlockedRunInATriathlon(unittest.TestCase):
+    """1.2.3 review: the week without blocked dates of a plan of several sports was filled on the free layout
+    but with the day book of the swims and rides placed on the blocked one, so its runs dodged sessions the free
+    week does not have where they are, and blocked_run_dropped named runs that week does not have. The book is
+    moved to the free layout for that week only (plan_multi.MultiLayout._book_free_layout)."""
+
+    TRI = pe.PlanInputs(race_date=D(2028, 5, 28), race_distance="olympic", sport="tri", tri_preset="olympic",
+                        run_days=(1, 2, 4, 6), rest_days=(0,), long_run_day=6, quality_per_week=1)
+    SBR = pe.PlanInputs(race_date=D(2028, 4, 30), race_distance="half", run_days=(1, 2, 4, 6), rest_days=(0,),
+                        long_run_day=6, quality_per_week=1, plan_sports=("swim", "bike", "run"))
+
+    def test_the_run_named_is_one_the_free_week_has(self):
+        snap = pm.sample_snapshot(TODAY, [30.0] * 8, [5.0] * 8, [3000.0] * 8)
+        blocked = build(dataclasses.replace(self.TRI, blocked_dates=(D(2027, 12, 10),)), snap)   # week 2's Friday
+        self.assertEqual(warnings_of(blocked, "blocked_run_dropped")[0]["detail"], (
+            "1 week(s) lose a run to a blocked date (week 2: the 7.9 km run on 2027-12-08, whose day the week's "
+            "new layout gives to another session): a blocked date drops the run of its day and no other day makes "
+            "up its km"))
+
+    def test_a_blocked_rest_day_loses_no_run(self):
+        # clearing the week's book instead named "the 5.0 km run on 2027-12-07", a run the plan keeps
+        snap = pm.sample_snapshot(TODAY, [25.0] * 8, [4.0] * 8, [2500.0] * 8)
+        blocked = build(dataclasses.replace(self.SBR, blocked_dates=(D(2027, 12, 6),)), snap)   # week 2's Monday
+        self.assertEqual(warnings_of(blocked, "blocked_run_dropped"), [])
+
+    def test_the_sessions_are_those_of_the_book_left_as_it_was(self):
+        """Only the warning reads that week: every plan's sessions are what they were before the fix."""
+        multi = pm.sample_snapshot(TODAY, [30.0] * 8, [5.0] * 8, [3000.0] * 8)
+        cases = [
+            (dataclasses.replace(self.TRI, blocked_dates=(D(2027, 12, 10), D(2028, 1, 4))), multi),
+            (dataclasses.replace(self.TRI, tri_preset="70.3", race_distance="70.3", run_days=(1, 3, 5, 6),
+                                 long_run_day=5, blocked_dates=(D(2027, 12, 8), D(2028, 2, 17))), multi),
+            (dataclasses.replace(self.SBR, blocked_dates=(D(2027, 12, 6), D(2027, 12, 14), D(2028, 1, 13))), multi),
+            (dataclasses.replace(HALF_THU, plan_sports=("bike", "run"), blocked_dates=(D(2027, 12, 2), D(2028, 1, 9))),
+             pm.sample_snapshot(TODAY, [30.0] * 8, [4.0] * 8, [], lt_pace_s=300.0)),
+            (dataclasses.replace(HALF_THU, blocked_dates=(D(2027, 12, 30), D(2028, 2, 3))), half_thu_snapshot()),
+        ]
+        for inputs, snap in cases:
+            with self.subTest(sports=inputs.plan_sports or inputs.sport, blocked=inputs.blocked_dates):
+                fixed = pe.plan_answer(build(inputs, snap))["weeks"]
+                with unittest.mock.patch.object(pm.MultiLayout, "_book_free_layout", lambda *_a: None):
+                    before = pe.plan_answer(build(inputs, snap))["weeks"]
+                self.assertEqual(fixed, before)
 
 
 class BlockedRunKmWithTheLoadCap(unittest.TestCase):
