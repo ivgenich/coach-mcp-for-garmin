@@ -82,6 +82,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   release onto main does not keep.
 - CI runs `pip check` in the venvs with the history, test and eval packages too (`scripts/ci-checks.py
   pip-check`), not only on the image's set: a dependency they cap (langsmith's `uuid-utils<1.0`) now fails CI.
+- Dependabot proposes no uuid-utils 1.x (langsmith caps it below 1.0) and opens each config/ update once (the
+  "/" entry already reads config/; a "/config" entry made a duplicate pull request).
 
 ### Fixed
 

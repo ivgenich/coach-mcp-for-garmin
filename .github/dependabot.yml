@@ -13,9 +13,10 @@
 #   in config/. Finish such a pull request by hand (scripts/lock.sh regenerates
 #   every hashed file; `scripts/lock.sh --check` says which one is stale) or
 #   close it;
-# - see the dependency tree of the hashed files: they install with --no-deps,
-#   so a green pull request can still break a declared requirement (uuid-utils
-#   1.x passed CI although langsmith needs <1.0). Re-resolve before merging.
+# - see the dependency tree of the hashed files: they install with --no-deps.
+#   CI's `scripts/ci-checks.py pip-check` now fails a pull request that breaks
+#   a declared requirement (uuid-utils 1.x passed CI before it, although
+#   langsmith needs <1.0); still re-resolve before merging.
 #
 # cooldown: proposes only releases at least 14 days old, the same rule the
 # generated files follow. The python base image stays on 3.12 (FULL_PYTHON in
@@ -33,10 +34,12 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: pip
-    # constraints.txt and the hashed core lock at the top, the hashed feature
-    # files in config/, the CI tools and the eval harness (pip-compile files),
-    # and the lock generator's own tools (scripts/lock-tools.txt).
-    directories: ["/", "/config", "/.github", "/evals", "/scripts"]
+    # constraints.txt at the top, the CI tools and the eval harness (pip-compile
+    # files), and the lock generator's own tools (scripts/lock-tools.txt). The
+    # "/" entry also reads the hashed files in config/ (the core lock and the
+    # feature files): a "/config" entry beside it opened every config/ update
+    # twice (uuid-utils in #7 and #10), so there is none.
+    directories: ["/", "/.github", "/evals", "/scripts"]
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
@@ -64,6 +67,9 @@ updates:
       # installs with --no-deps, so CI would not catch it).
       - dependency-name: pgvector
         versions: [">=0.4"]
+      # langsmith 0.14 caps uuid-utils below 1.0 (config/requirements-history.txt).
+      - dependency-name: uuid-utils
+        versions: [">=1.0"]
     groups:
       python-minor:
         update-types: ["minor", "patch"]
