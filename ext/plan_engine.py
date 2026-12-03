@@ -74,7 +74,7 @@ Meters = NewType("Meters", float)
 Seconds = NewType("Seconds", float)
 MetersPerSecond = NewType("MetersPerSecond", float)
 
-RULES_VERSION = 5
+RULES_VERSION = 6
 
 # The preset race distances (v4 adds 5k and 10k); race_distance "custom" takes distance_m (custom_distance).
 DISTANCES: Dict[str, Meters] = {"marathon": Meters(42195.0), "half": Meters(21097.5), "10k": Meters(10000.0),

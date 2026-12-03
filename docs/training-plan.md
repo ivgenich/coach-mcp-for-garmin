@@ -137,6 +137,71 @@ The tool descriptions give the chat model two roles; neither decides a number.
 
 The Claude project instructions repeat this ([recipes/coach-project/instructions.md](../recipes/coach-project/instructions.md)).
 
+## Plan rules v6
+
+`RULES_VERSION = 6` in `ext/plan_engine.py` (release 1.2.3). Rules v6 are [v5](#plan-rules-v5) with the fixes
+below, the plan-engine findings the 1.2.2 review left open. A plan stored under v5 says `rules_changed` until it is
+previewed again. The first item changes sessions in weeks with a blocked date on the long run's or a quality
+run's day, and the third builds plans that v5 refused; the others change warnings only. G1-G19 change only in
+`rules_version` and `content_hash`: no golden has a blocked date on a run's day or two given quality counts.
+
+- **A blocked quality or long-run day keeps the week's easy runs (rule 11).** A blocked date that
+  takes the long run or a quality run moves that session to another day, and the week is laid out again. Rule
+  11 lets no easy run go on a day the week without blocked dates leaves without a run, but the easy km were
+  still split over such days, so the week's other easy runs went with them and nothing said so (a half
+  marathon with its quality run on a blocked Tuesday: the threshold run moved to Saturday, and Saturday's and
+  Sunday's easy runs were both gone). Such a day now takes no share of the easy km, so the other easy runs
+  stay as they are. The easy run whose day the moved session takes is still lost, and `blocked_run_dropped`
+  names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
+  blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
+  counts as that run kept). A day is said so only when the week without blocked dates has the session now on
+  it (its role or key) on a blocked date, and such a day is named first; a day the new layout gives to a
+  session from an open day says "whose day the week's new layout gives to another session" (it said the
+  moved session took it: a threshold run moved from an open Tuesday to Friday when the long run left the
+  blocked Thursday for Wednesday). In a plan of several sports the week without blocked dates is filled on the week's
+  layout searched with no blocked dates (`plan_multi.MultiLayout.without_blocked`): it kept the layout laid out
+  around the blocked date, so the warning named the blocked date itself and not the run the moved session
+  took. Only the warning reads that week there; the sessions are laid out around the blocked date as before
+  (the blocked easy day that keeps the week, above, is for plans of runs). No golden has a blocked date on a
+  run's day.
+- **The lost run's km and the load cap (rule 11).** `blocked_run_dropped` quotes a lost run's km as
+  the week without blocked dates is filled, before the load cap (item 12) acts on it. That week holds more km
+  than the blocked one, so the cap may cut there what it leaves alone here: the plan without the blocked date
+  then shows the run shorter, or not at all, and the warning's km differed from it with no word (in a fuzzed
+  set of 1,369 plans of runs, 106 of 645 runs named; every one of them a week the cap cuts without the blocked
+  date, none otherwise). For such a run the warning now gives both: "week 2: the 4.7 km strides run on
+  2027-12-07 (the load cap would hold it at 4.0 km without the blocked date)", or "(the load cap would drop it
+  without the blocked date)". The second number is found by the cap's own cuts on the week without blocked
+  dates in the blocked week's place, as the plan stands when that week is placed
+  (`plan_engine._lost_after_cap`); a cut a later pass makes (after a moved session, an override) is not in it.
+  In a plan of runs only: a plan of several sports caps the load of all its sports together and keeps the
+  plain text. Report only: no session changes.
+- **Two given counts: the supporting sport's yields.** The item above lets a supporting sport's
+  given count step down only where the race's own count is the default. With both given (`quality_per_week` 1
+  and `bike_quality` 2 beside a half marathon) neither could, and the first week that did not hold a quality
+  run and two quality rides failed the plan with `no_week_layout` (13 of the 15 such refusals in 3,000 fuzzed
+  plans of several sports). Now the supporting sports' given counts yield there too, after every attempt that
+  keeps them (the default counts down, the supporting long sessions out), the fewest sessions first, and a
+  supporting long session yields before the given count loses one more (`plan_multi.MultiLayout._search`).
+  `quality_reduced` says it: "9 week(s) plan one bike quality session fewer than the 2 bike_quality gives: the
+  race's own sport keeps the 1 run quality session a week quality_per_week gives, and no week layout fit 2
+  quality rides beside it (one hard session a day and the hard-day spacing)"; with `quality_per_week` 0 given:
+  "... no week layout fit 2 quality rides (...)". The count quoted is the one those weeks hold, not the plan's:
+  where they differ (`quality_per_week` 2, two base weeks of one quality run) it is split ("keeps its run
+  quality sessions (2 a week in 7 of these weeks, 1 in 2)"). The race's own given count still never changes: a week that
+  cannot hold it fails with `no_week_layout` (the other 2 of the 15). Not in a triathlon or a fitness plan,
+  which are unchanged. A plan that built before builds the same; no golden has two given counts.
+- **A deload without a swim says so.** `volume_capped` named a normal week that swims under its
+  target with no other warning; a deload was not checked, so a fitness plan's deload of 1700 m on three swim
+  days, one of them blocked, planned no swim (the 1133 m left are under the shortest swim) and nothing named
+  the week. A deload that plans no swim now gets the same warning ("week 4: swims 0 of 1700 m: the blocked
+  date(s) 2027-12-25 take their share (567 m); the 1133 m left is under the shortest swim (1200 m), so the week
+  ends below its target"), and a deload after normal weeks that planned no swim says "week 4: no swim this
+  week: a deload swims a share of the normal weeks before it, and they planned no swim"
+  (`plan_swim.fill_week`, in every plan with swims). A week whose swim days are all blocked says "every swim
+  day of the week is blocked" (it said "the week's 0 open swim day(s) each hold a swim already"). Report only:
+  no session changes, and no golden has such a deload.
+
 ## Plan rules v5
 
 `RULES_VERSION = 5` in `ext/plan_engine.py` (release 1.2.2). Rules v5 are [v4](#plan-rules-v4) with the fixes
@@ -232,62 +297,6 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   supporting sport, a fitness plan (`plan_engine.blocked_run_warning`). Report only: no session changes, and no
   golden has a blocked date on a run's day. Before, only the week's lower `planned_km` showed it, and a blocked
   strides day (which 1.2.1 moved to another day) lost the week's strides with no word.
-- **A blocked quality or long-run day keeps the week's easy runs (rule 11, 1.2.3).** A blocked date that
-  takes the long run or a quality run moves that session to another day, and the week is laid out again. Rule
-  11 lets no easy run go on a day the week without blocked dates leaves without a run, but the easy km were
-  still split over such days, so the week's other easy runs went with them and nothing said so (a half
-  marathon with its quality run on a blocked Tuesday: the threshold run moved to Saturday, and Saturday's and
-  Sunday's easy runs were both gone). Such a day now takes no share of the easy km, so the other easy runs
-  stay as they are. The easy run whose day the moved session takes is still lost, and `blocked_run_dropped`
-  names it, with its date in `dates`: "week 5: the 4.1 km run on 2028-01-01, whose day a session moved off a
-  blocked date takes" (`plan_engine._runs_displaced`; an easy run the new layout has on a day that held none
-  counts as that run kept). A day is said so only when the week without blocked dates has the session now on
-  it (its role or key) on a blocked date, and such a day is named first; a day the new layout gives to a
-  session from an open day says "whose day the week's new layout gives to another session" (it said the
-  moved session took it: a threshold run moved from an open Tuesday to Friday when the long run left the
-  blocked Thursday for Wednesday). In a plan of several sports the week without blocked dates is filled on the week's
-  layout searched with no blocked dates (`plan_multi.MultiLayout.without_blocked`): it kept the layout laid out
-  around the blocked date, so the warning named the blocked date itself and not the run the moved session
-  took. Only the warning reads that week there; the sessions are laid out around the blocked date as before
-  (the blocked easy day that keeps the week, above, is for plans of runs). No golden has a blocked date on a
-  run's day.
-- **The lost run's km and the load cap (rule 11, 1.2.3).** `blocked_run_dropped` quotes a lost run's km as
-  the week without blocked dates is filled, before the load cap (item 12) acts on it. That week holds more km
-  than the blocked one, so the cap may cut there what it leaves alone here: the plan without the blocked date
-  then shows the run shorter, or not at all, and the warning's km differed from it with no word (in a fuzzed
-  set of 1,369 plans of runs, 106 of 645 runs named; every one of them a week the cap cuts without the blocked
-  date, none otherwise). For such a run the warning now gives both: "week 2: the 4.7 km strides run on
-  2027-12-07 (the load cap would hold it at 4.0 km without the blocked date)", or "(the load cap would drop it
-  without the blocked date)". The second number is found by the cap's own cuts on the week without blocked
-  dates in the blocked week's place, as the plan stands when that week is placed
-  (`plan_engine._lost_after_cap`); a cut a later pass makes (after a moved session, an override) is not in it.
-  In a plan of runs only: a plan of several sports caps the load of all its sports together and keeps the
-  plain text. Report only: no session changes.
-- **Two given counts: the supporting sport's yields (1.2.3).** The item above lets a supporting sport's
-  given count step down only where the race's own count is the default. With both given (`quality_per_week` 1
-  and `bike_quality` 2 beside a half marathon) neither could, and the first week that did not hold a quality
-  run and two quality rides failed the plan with `no_week_layout` (13 of the 15 such refusals in 3,000 fuzzed
-  plans of several sports). Now the supporting sports' given counts yield there too, after every attempt that
-  keeps them (the default counts down, the supporting long sessions out), the fewest sessions first, and a
-  supporting long session yields before the given count loses one more (`plan_multi.MultiLayout._search`).
-  `quality_reduced` says it: "9 week(s) plan one bike quality session fewer than the 2 bike_quality gives: the
-  race's own sport keeps the 1 run quality session a week quality_per_week gives, and no week layout fit 2
-  quality rides beside it (one hard session a day and the hard-day spacing)"; with `quality_per_week` 0 given:
-  "... no week layout fit 2 quality rides (...)". The count quoted is the one those weeks hold, not the plan's:
-  where they differ (`quality_per_week` 2, two base weeks of one quality run) it is split ("keeps its run
-  quality sessions (2 a week in 7 of these weeks, 1 in 2)"). The race's own given count still never changes: a week that
-  cannot hold it fails with `no_week_layout` (the other 2 of the 15). Not in a triathlon or a fitness plan,
-  which are unchanged. A plan that built before builds the same; no golden has two given counts.
-- **A deload without a swim says so (1.2.3).** `volume_capped` named a normal week that swims under its
-  target with no other warning; a deload was not checked, so a fitness plan's deload of 1700 m on three swim
-  days, one of them blocked, planned no swim (the 1133 m left are under the shortest swim) and nothing named
-  the week. A deload that plans no swim now gets the same warning ("week 4: swims 0 of 1700 m: the blocked
-  date(s) 2027-12-25 take their share (567 m); the 1133 m left is under the shortest swim (1200 m), so the week
-  ends below its target"), and a deload after normal weeks that planned no swim says "week 4: no swim this
-  week: a deload swims a share of the normal weeks before it, and they planned no swim"
-  (`plan_swim.fill_week`, in every plan with swims). A week whose swim days are all blocked says "every swim
-  day of the week is blocked" (it said "the week's 0 open swim day(s) each hold a swim already"). Report only:
-  no session changes, and no golden has such a deload.
 - **Calendar sessions near a race (V2-F6).** Two new warnings, in every kind of plan
   (`plan_engine.calendar_race_warnings`), for long or hard sessions on the Garmin calendar that are not the
   plan's own: `calendar_in_taper` for those in the A race's taper and race weeks ("on the calendar, the long run

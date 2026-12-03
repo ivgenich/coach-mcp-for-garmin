@@ -70,8 +70,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
-#### Plan engine
+#### Plan engine, rules version 6
 
+- Plan rules version 6 (old: 5): a plan stored by 1.2.2 says `rules_changed` until it is previewed again. What
+  changed is listed below and in [Plan rules v6](docs/training-plan.md#plan-rules-v6).
 - A blocked date on the day of the long run or a quality run no longer takes the week's other easy runs with
   it (a half marathon whose quality Tuesday was blocked lost Saturday's and Sunday's easy runs with no
   warning). The session moves as before, the other easy runs stay, and `blocked_run_dropped` names the one easy

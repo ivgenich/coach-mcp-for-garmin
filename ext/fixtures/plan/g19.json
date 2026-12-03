@@ -62,7 +62,7 @@
     "id": "fitness_split"
    }
   ],
-  "content_hash": "7cc5b6817cd31847273acc3b22f39c30c5b6fb894940cb01a39a8c091dd0674b",
+  "content_hash": "0aca0c96f4d88be2c393a74e588d0b5af8ae68892ae7cf40a335e05da7b851fd",
   "feasibility": {
    "checks": [
     {
@@ -203,7 +203,7 @@
    "bike": 1,
    "run": 1
   },
-  "rules_version": 5,
+  "rules_version": 6,
   "start": {
    "bike_min0": 183,
    "ftp_w": 220,
