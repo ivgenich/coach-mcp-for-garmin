@@ -18,7 +18,8 @@ testing the plans in the Claude app found. The project is now called Coach MCP f
   mode). The password is used once and never stored. The page then shows the connector URL, with a
   link that opens Claude's **Add custom connector** dialog with it filled in. It also shows when a
   key expires, lists the open setup sessions and can sign them all out. `SETUP_PAGE=off` turns it
-  off ([The setup page](garmin-login.md#the-setup-page)).
+  off ([The setup page](garmin-login.md#the-setup-page)). Each of its pages ends with the server's
+  version, which a bug report asks for; the log has it too, in the line `launch: starting`.
 - **Key mode starts without a key.** A new `key` server starts and waits for the key on the setup
   page; until then every tool says the Garmin login is missing.
 - **More places to run it,** as previews: [Render](deploy-render.md), [Fly.io](deploy-fly.md) and

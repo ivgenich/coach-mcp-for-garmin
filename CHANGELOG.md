@@ -63,6 +63,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - **Bug reports and pull requests (for 1.2.3).** The bug form asks for the image tag the platform shows (or
   `git describe --tags`) and offers Railway (template), Railway (deploy.sh), Render, Fly.io, Coolify/VPS,
   Docker Compose and Other; a new pull request template asks for the why, the linked issue and the checks.
+- **The server's version where you can read it (for 1.2.3).** Each setup page ends with "Coach MCP for
+  Garmin X.Y.Z", and the server logs `launch: starting coach-mcp-for-garmin X.Y.Z (GARMIN_AUTH=...)` when it
+  starts: the same version as the MCP `serverInfo` (`ext/version.py`). The bug form points to both.
 - CI runs on every push to a release-candidate branch (`rc-*`), not only on main, pull requests and tags.
   The image release waits for CI to pass on exactly the tagged commit before it asks for the owner's
   approval, and stops if CI failed there: a release is no longer published from a commit whose tests

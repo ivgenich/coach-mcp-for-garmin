@@ -21,7 +21,7 @@ body:
       label: Version
       description: >-
         The image tag your platform shows (e.g. ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.3),
-        or `git describe --tags` in a clone.
+        the version at the bottom of /setup, or `git describe --tags` in a clone.
       placeholder: 1.2.3
     validations:
       required: true

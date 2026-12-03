@@ -1602,6 +1602,9 @@ def main(argv=None):
         log.info("sign-in: on, issuer %s, static bearer %s", config.public_url, "on" if config.static_bearer else "off")
     mcp2_compat.set_asgi_middleware(*middleware)
     mcp2_compat.set_server_overrides(**overrides)
+    # Every setting passed: the version a template user can read in the platform's log (serverInfo's own,
+    # ext/version.py).
+    print(f"launch: starting {SERVER_NAME} {SERVER_VERSION} (GARMIN_AUTH={mode})", file=sys.stderr)
     # uvicorn's INFO lines on stdout with a network transport (Railway shows stderr red); upstream's main()
     # starts uvicorn through the SDK after this point.
     _split_uvicorn_logs(os.environ.get("GARMIN_MCP_TRANSPORT"))
