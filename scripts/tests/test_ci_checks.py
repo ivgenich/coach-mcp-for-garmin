@@ -264,6 +264,70 @@ class TestPins(unittest.TestCase):
         self.assertIn("garminconnect", out)
 
 
+class PipCheck(unittest.TestCase):
+    """pip-check: `pip check` in a venv with the history, test or eval packages on top of the image's."""
+
+    TOKENIZERS = "tokenizers 0.23.3 requires huggingface-hub, which is not installed."
+    MCP = "garmin-mcp 0.1.0 has requirement mcp<2,>=1.28.1, but you have mcp 2.3.0."
+    GARMINCONNECT = "garmin-mcp 0.1.0 has requirement garminconnect==0.3.2, but you have garminconnect 0.3.21."
+    UUID_UTILS = "langsmith 0.14.17 has requirement uuid-utils<1.0,>=0.12.0, but you have uuid-utils 1.2.0."
+
+    def setUp(self):
+        self.cc = load()
+
+    def run_check(self, stdout, returncode=1, stderr=""):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return mock.Mock(returncode=returncode, stdout=stdout, stderr=stderr)
+
+        out = io.StringIO()
+        with mock.patch.object(self.cc.subprocess, "run", run), redirect_stdout(out):
+            code = self.cc.cmd_pip_check(mock.Mock())
+        self.assertEqual(calls[0][1:4], ["-m", "pip", "check"])
+        return code, out.getvalue()
+
+    def test_the_deliberate_lines_pass(self):
+        code, out = self.run_check("\n".join([self.TOKENIZERS, self.GARMINCONNECT, self.MCP]) + "\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("3 pip check lines, 3 of them deliberate", out)
+
+    def test_no_broken_requirements_passes(self):
+        code, out = self.run_check("No broken requirements found.\n", returncode=0)
+        self.assertEqual(code, 0, out)
+        self.assertIn("0 pip check lines", out)
+
+    def test_a_capped_dependency_fails(self):
+        # langsmith 0.14 caps uuid-utils<1.0; Dependabot's uuid-utils 1.x passed CI before this check.
+        code, out = self.run_check("\n".join([self.TOKENIZERS, self.UUID_UTILS, self.GARMINCONNECT, self.MCP]))
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"pip check: unexpected: {self.UUID_UTILS}", out)
+        self.assertIn("pip-check: FAIL", out)
+
+    def test_tokenizers_line_is_exact(self):
+        for line in ("tokenizers 0.23.3 requires numpy, which is not installed.",
+                     "other 1.0 requires huggingface-hub, which is not installed.",
+                     "tokenizers 0.23.3 has requirement huggingface-hub<2, but you have huggingface-hub 2.0."):
+            with self.subTest(line=line):
+                code, out = self.run_check(line + "\n")
+                self.assertEqual(code, 1, out)
+
+    def test_pip_failing_without_a_report_fails(self):
+        code, out = self.run_check("", returncode=1, stderr="No module named pip\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("no report: No module named pip", out)
+
+    def test_verify_env_does_not_take_the_tokenizers_line(self):
+        self.assertFalse(any(p.match(self.TOKENIZERS) for p in self.cc.EXPECTED_CONFLICTS))
+
+    def test_ci_runs_it_in_both_extra_venvs(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            text = f.read()
+        for venv in ("venv-history", "venv-evals"):
+            self.assertIn(f'"$RUNNER_TEMP/{venv}/bin/python" -B scripts/ci-checks.py pip-check', text)
+
+
 class Licenses(unittest.TestCase):
     def setUp(self):
         self.cc = load()

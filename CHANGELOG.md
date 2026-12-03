@@ -80,6 +80,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   merge button, and no file names a branch commit id.
 - `.git-blame-ignore-revs` is gone (added earlier in this release): it named branch commits, which a squash
   release onto main does not keep.
+- CI runs `pip check` in the venvs with the history, test and eval packages too (`scripts/ci-checks.py
+  pip-check`), not only on the image's set: a dependency they cap (langsmith's `uuid-utils<1.0`) now fails CI.
 
 ### Fixed
 

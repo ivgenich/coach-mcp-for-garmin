@@ -179,6 +179,9 @@ jobs:
           "$RUNNER_TEMP/venv-history/bin/python" -m pip install --require-hashes --no-deps \
             -r config/requirements-test.txt
           "$RUNNER_TEMP/venv-history/bin/python" -c "import psycopg, hypothesis"
+      - name: pip check on the history and test-only pins (installed with --no-deps), deliberate conflicts only
+        run: |
+          "$RUNNER_TEMP/venv-history/bin/python" -B scripts/ci-checks.py pip-check
       - name: Licences of the feature and test-only packages, against their installed metadata
         run: |
           "$RUNNER_TEMP/venv-history/bin/python" -B scripts/ci-checks.py licenses
@@ -232,6 +235,9 @@ jobs:
           "$RUNNER_TEMP/venv-evals/bin/python" -m pip install --require-hashes -r evals/requirements.txt
           "$RUNNER_TEMP/venv-evals/bin/python" -m pip install --require-hashes --no-deps \
             -r config/requirements-history.txt
+      - name: pip check on the eval and history pins, deliberate conflicts only
+        run: |
+          "$RUNNER_TEMP/venv-evals/bin/python" -B scripts/ci-checks.py pip-check
       - name: Eval tests and committed baselines, graded offline (no key, no network)
         run: |
           py="$RUNNER_TEMP/venv-evals/bin/python"
