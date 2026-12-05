@@ -428,7 +428,7 @@ image_overrides() {
 }
 # recorded_digest IMAGE: the sha256:<hex> that DIGESTS_FILE records for IMAGE (name:X.Y.Z), or nothing.
 # The checkout's file first, then origin/main's: a release's digest exists only after its tag, so the
-# release step adds the line on main (docs/maintenance.md) and the tag's own file never has it.
+# next release's commit adds the line on main (docs/maintenance.md) and the tag's own file never has it.
 DIGESTS_FILE=config/image-digests.txt
 recorded_digest() {
 	local text d

@@ -13,9 +13,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
   `KNOWN_WEB_MERGES` (`gh pr merge --squash` merges through GitHub's API, which stamped the account's
   personal address and local time on it while "Keep my email addresses private" was off; `main` refuses a
-  force-push). The exception now covers the commits' time zone offset as well as their email.
-  docs/maintenance.md says to check that setting before a release merge and the squash commit's author
-  before tagging.
+  force-push). The exception now covers the commits' time zone offset as well as their email, and no other
+  commit will be added to it: releases are built locally (below).
+- [Maintenance](docs/maintenance.md#history-and-the-merge-rule): a release's squash commit is built locally
+  (`git commit-tree`, `TZ=UTC`, the noreply identity) and pushed to main as a fast-forward, the way 1.2.1 and
+  1.2.2 were; GitHub's merge (the button or `gh pr merge`) stamped the account's personal address on 1.2.0
+  and 1.2.3. The release workflow now refuses a tag whose commit or tagger is not a noreply identity in UTC
+  (`scripts/ci-checks.py identity`). `config/image-digests.txt` records the 1.2.2 and 1.2.3 images, so
+  `setup.sh` pulls them by digest; from now on each release's notes carry its digests from day one and the
+  next release's commit records them in the file (main keeps one commit per release).
 - The README and the docs index carry the product name, Coach MCP for Garmin (1.2.3 named it on the setup
   page and the image, but the README title still said coach-mcp-for-garmin), and SECURITY.md and
   CONTRIBUTING.md name it. The README and the docs no longer describe the unpublished Railway template as if

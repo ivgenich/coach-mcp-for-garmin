@@ -326,6 +326,16 @@ class ReleaseChecks(unittest.TestCase):
         # The gate, and with it every job that can write, needs the check job.
         self.assertIn("    needs: [check, ci-passed]", self.jobs["gate"])
 
+    def test_the_tag_and_its_commit_carry_a_noreply_identity_in_utc(self):
+        # 1.2.4: GitHub's merge stamped a personal address and local time on 1.2.0 and 1.2.3; a tag run refuses it.
+        names = [step.splitlines()[0] for step in steps(self.jobs["check"])]
+        main = next(i for i, n in enumerate(names) if "The tagged commit is on main" in n)
+        identity = next(i for i, n in enumerate(names) if "noreply identity in UTC" in n)
+        self.assertEqual(identity, main + 1)
+        (step,) = [step for step in steps(self.jobs["check"]) if "noreply identity in UTC" in step]
+        self.assertIn("        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n", step)
+        self.assertIn('python3 -B scripts/ci-checks.py identity --rev "$GITHUB_SHA" --tag "$GITHUB_REF_NAME"', step)
+
     def test_the_tagged_commit_must_be_on_main(self):
         self.assertIn("fetch-depth: 0", self.check)
         self.assertIn('git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main || {', self.check)

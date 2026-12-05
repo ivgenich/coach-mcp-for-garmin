@@ -53,8 +53,10 @@ BASELINE = "7b9c03e68a509715a04cc4ddc49b3d0c9179ff74"
 # and local time: "Release 1.2.0" (the web merge button) and "Release 1.2.3" (`gh pr merge --squash`, which
 # merges through the API: a local noreply identity does not help while the account's "Keep my email
 # addresses private" is off). main's rules refuse a force-push, and the owner decided on 2026-12-03 to keep
-# the history and exempt exactly these commits. Full commit ids only, never a pattern or an address: any
-# other commit with that address still fails (docs/maintenance.md, "History and the merge rule").
+# the history and exempt exactly these commits. Releases are now built locally (git commit-tree, TZ=UTC,
+# the noreply identity) and pushed to main as a fast-forward, so never add another id. Full commit ids
+# only, never a pattern or an address: any other commit with that address still fails
+# (docs/maintenance.md, "History and the merge rule").
 KNOWN_WEB_MERGES = frozenset({
     "61e69215e49dc451c275cfd652b9dfca521cc0b8",   # Release 1.2.0
     "c952cad9f25ff199a44b95340d6b5b885cf4caa3",   # Release 1.2.3

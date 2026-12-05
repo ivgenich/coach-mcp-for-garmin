@@ -1095,6 +1095,69 @@ class DependabotCompose(unittest.TestCase):
         self.assertGreaterEqual(seen, 5)
 
 
+class Identity(unittest.TestCase):
+    """identity: the release tag and its commit carry a GitHub noreply identity in UTC (release-image.yml)."""
+
+    NOREPLY = "1+someone@users.noreply.github.com"
+    PERSONAL = "someone@example.com"
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_a_clean_release_passes(self):
+        commit = [self.NOREPLY, self.NOREPLY, "+0000", "+0000"]
+        self.assertEqual(self.cc.identity_problems(commit, [f"<{self.NOREPLY}>", "+0000"], "v1.2.4"), [])
+
+    def test_a_personal_address_or_a_local_offset_fails_without_echoing_the_address(self):
+        cases = {
+            "the commit's author is not": [self.PERSONAL, self.NOREPLY, "+0000", "+0000"],
+            "the commit's committer is not": [self.NOREPLY, "noreply@github.com", "+0000", "+0000"],
+            "the commit's author's date is not in UTC": [self.NOREPLY, self.NOREPLY, "+0200", "+0000"],
+            "the commit's committer's date is not in UTC": [self.NOREPLY, self.NOREPLY, "+0000", "-0500"],
+        }
+        for want, commit in cases.items():
+            with self.subTest(want=want):
+                problems = self.cc.identity_problems(commit, [self.NOREPLY, "+0000"], "v1.2.4")
+                self.assertEqual(len(problems), 2, problems)
+                self.assertIn(want, problems[0])
+                self.assertIn("build the release commit locally", problems[1])
+                self.assertNotIn(self.PERSONAL, "\n".join(problems))
+        ok = [self.NOREPLY, self.NOREPLY, "+0000", "+0000"]
+        problems = self.cc.identity_problems(ok, [f"<{self.PERSONAL}>", "+0100"], "v1.2.4")
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("the tag v1.2.4's tagger is not a GitHub noreply address", problems[0])
+        self.assertIn("the tag v1.2.4's tagger's date is not in UTC", problems[1])
+        self.assertNotIn(self.PERSONAL, "\n".join(problems))
+
+    def test_a_lightweight_tag_fails(self):
+        problems = self.cc.identity_problems([self.NOREPLY, self.NOREPLY, "+0000", "+0000"], None, "v1.2.4")
+        self.assertIn("the tag v1.2.4 is not an annotated tag", problems[0])
+
+    @unittest.skipUnless(shutil.which("git"), "needs git on PATH")
+    def test_reads_the_commit_and_the_tag_from_git(self):
+        with tempfile.TemporaryDirectory() as repo:
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "TZ": "UTC",
+                   "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": self.NOREPLY, "GIT_AUTHOR_DATE": "2026-12-05T10:00:00+0000",
+                   "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": self.NOREPLY,
+                   "GIT_COMMITTER_DATE": "2026-12-05T10:00:00+0200"}
+
+            def git(*args):
+                return subprocess.run(["git", "-C", repo, *args], check=True, env=env, capture_output=True,
+                                      text=True).stdout.strip()
+
+            git("init", "-q")
+            git("commit", "-q", "--allow-empty", "-m", "Release 9.9.9")
+            git("tag", "-a", "v9.9.9", "-m", "v9.9.9")
+            git("tag", "v9.9.8")
+            sha = git("rev-parse", "HEAD")
+            with mock.patch.object(self.cc, "ROOT", repo):
+                commit, tagger = self.cc.read_identity(sha, "v9.9.9")
+                self.assertEqual(commit, [self.NOREPLY, self.NOREPLY, "+0000", "+0200"])
+                self.assertEqual(tagger, [f"<{self.NOREPLY}>", "+0200"])
+                self.assertEqual(self.cc.read_identity(sha, "v9.9.8")[1], None)
+                self.assertEqual(len(self.cc.identity_problems(commit, tagger, "v9.9.9")), 3)
+
+
 class Complexity(unittest.TestCase):
     """The size ratchet: every file ruff.toml lets over its size limits is held to its own recorded values."""
 

@@ -259,9 +259,9 @@ with "Not upgraded" and a non-zero exit status while the line in effect names an
 new release's, and says which line to change; `--check` reminds you.
 
 Without such a line, `setup.sh` pins the digest for you once the release has recorded it:
-`config/image-digests.txt` lists the digest of each published image (added on `main` after the
-release, since a digest exists only once its image does; `setup.sh` reads the file from your
-checkout and from `origin/main`). With a line there for the image the compose file names, `setup.sh`
+`config/image-digests.txt` lists the digest of each published image (the next release's commit on
+`main` adds it, since a digest exists only once its image does; until then the GitHub Release notes
+carry it; `setup.sh` reads the file from your checkout and from `origin/main`). With a line there for the image the compose file names, `setup.sh`
 and `setup.sh --upgrade` pull the image by that digest and stop if the registry does not have it;
 with no line they pull by the tag.
 
