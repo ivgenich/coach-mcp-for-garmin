@@ -1136,10 +1136,13 @@ class UpstreamLag(unittest.TestCase):
 
     def run_cmd(self, compare, pypi=None, max_days=30):
         calls = []
+        # PyPI answers with constraints.txt's own pin unless a test says otherwise, so a garminconnect bump
+        # does not turn these tests into a lag warning.
+        pinned = self.cc.constraints().get("garminconnect")
 
         def fetch(url, token=""):
             calls.append(url)
-            answer = compare if "api.github.com" in url else (pypi or {"info": {"version": "0.3.21"}})
+            answer = compare if "api.github.com" in url else (pypi or {"info": {"version": pinned}})
             if isinstance(answer, Exception):
                 raise answer
             return answer
