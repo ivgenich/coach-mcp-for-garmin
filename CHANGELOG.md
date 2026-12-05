@@ -16,6 +16,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   force-push). The exception now covers the commits' time zone offset as well as their email.
   docs/maintenance.md says to check that setting before a release merge and the squash commit's author
   before tagging.
+- The README and the docs index carry the product name, Coach MCP for Garmin (1.2.3 named it on the setup
+  page and the image, but the README title still said coach-mcp-for-garmin), and SECURITY.md and
+  CONTRIBUTING.md name it. The README and the docs no longer describe the unpublished Railway template as if
+  it existed, and the bug form drops its "Railway (template)" choice until the templates are published. The
+  1.2.3 entry's README paragraph now says what shipped: the Quickstart deploys with `scripts/deploy.sh`.
 
 ### Fixed
 
@@ -97,9 +102,9 @@ the weeks a given quality count cannot keep named, and the reason runs or rides 
   did not pass (`release-image.yml`, job `ci-passed`; `scripts/release-image.py ci-status`).
 - **README and docs (for 1.2.3).** The README is a short landing page: what the server is, the "Read this
   first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
-  steps (deploy from the Railway template, open `/setup` and sign in to Garmin, add the connector in Claude),
-  the Garmin modes, the cost and links. The two template links are placeholders until the templates are
-  published; until then the Quickstart points to deploy.sh. The README does not link Render, Fly.io or
+  steps (deploy with `scripts/deploy.sh` until the Railway templates are published, open `/setup` and sign in
+  to Garmin, add the connector in Claude), the Garmin modes, the cost and links. The README does not link
+  Render, Fly.io or
   Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
   [Maintenance](docs/maintenance.md#uninstall-and-revoke), the Claude plans and other MCP clients to
   [Connect Claude](docs/connect-claude.md). New [docs/README.md](docs/README.md) lists every page, grouped by

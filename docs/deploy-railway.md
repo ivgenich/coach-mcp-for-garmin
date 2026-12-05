@@ -10,6 +10,8 @@ and a [VPS or Coolify](deploy-vps.md).
 
 ## Deploy with the Railway template
 
+Not published yet: use [deploy.sh](#deploy-with-deploysh) until a later release adds the buttons.
+
 The template runs the image each release publishes, with a volume at `/data`, the health check
 `/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
 zone.

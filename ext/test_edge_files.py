@@ -1521,6 +1521,17 @@ class DocIndex(unittest.TestCase):
             with self.subTest(link=needed):
                 self.assertIn(needed, targets)
 
+    def test_readme_and_docs_index_carry_the_product_name(self):
+        # 1.2.4: the README title said coach-mcp-for-garmin after 1.2.3 renamed the product (e9f778d). The name is
+        # read from setup_page.py's text, not imported, so this test needs no server modules.
+        match = re.search(r'(?m)^PRODUCT_NAME = "([^"]+)"$', read(os.path.join(HERE, "setup_page.py")))
+        self.assertIsNotNone(match, "setup_page.py has no PRODUCT_NAME")
+        name = match.group(1)
+        h1 = re.search(r"(?m)^# (.+)$", read(README))
+        self.assertIsNotNone(h1, "README has no H1")
+        self.assertEqual(h1.group(1).strip(), name)
+        self.assertIn(name, read(os.path.join(DOCS_DIR, "README.md")))
+
     def test_quickstart_fits_one_screen(self):
         text = read(README)
         match = re.search(r"(?ms)^## Quickstart$.*?(?=^## |\Z)", text)

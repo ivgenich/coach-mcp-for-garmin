@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. This is a personal project, maintained on a best-effort basis: small, focused
+Thanks for helping with Coach MCP for Garmin. This is a personal project, maintained on a best-effort basis: small, focused
 pull requests are the easiest to review.
 
 ## Before you open an issue

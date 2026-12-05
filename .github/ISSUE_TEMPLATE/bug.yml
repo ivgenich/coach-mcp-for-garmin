@@ -30,7 +30,6 @@ body:
     attributes:
       label: Where it runs
       options:
-        - Railway (template)
         - Railway (scripts/deploy.sh)
         - Render
         - Fly.io

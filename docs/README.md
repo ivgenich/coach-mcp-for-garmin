@@ -1,13 +1,13 @@
-# Docs
+# Coach MCP for Garmin docs
 
-Every page, grouped by what you want to do. New here? Start with the
+Every page of Coach MCP for Garmin, grouped by what you want to do. New here? Start with the
 [Quickstart](../README.md#quickstart).
 
 ## Deploy
 
 | Page | What it covers |
 |---|---|
-| [Deploy on Railway](deploy-railway.md) | The Railway template, `scripts/deploy.sh`, the settings, the health check |
+| [Deploy on Railway](deploy-railway.md) | `scripts/deploy.sh` (the Railway template is not published yet), the settings, the health check |
 | [Deploy with Docker](deploy-docker.md) | Docker Compose on your own computer behind a Cloudflare Tunnel, or with a domain pointed at it; the image and how to verify it |
 | [Deploy on a VPS or Coolify](deploy-vps.md) | A rented server with Docker, a DigitalOcean Droplet, Coolify. Coolify is not yet tested |
 | [Deploy on Render](deploy-render.md) | The Render Blueprint. Not yet tested |

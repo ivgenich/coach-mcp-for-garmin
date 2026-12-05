@@ -1,5 +1,7 @@
 # Security policy
 
+This policy covers Coach MCP for Garmin, the code in this repository.
+
 ## Reporting a vulnerability
 
 Please report a security problem privately, not in a public issue.
