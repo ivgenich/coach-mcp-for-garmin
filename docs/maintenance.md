@@ -243,7 +243,11 @@ The two base images (`caddy` and `python` in the Dockerfile) are pinned by tag a
 Dependabot proposes new ones; to bump by hand, change the tag and put in the digest that
 `docker buildx imagetools inspect <image>:<tag>` prints. Keep the Caddy version equal to
 `scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in
-`.github/workflows/ci.yml`.
+`.github/workflows/ci.yml`. A Caddy bump also checks Caddy's license at the new tag:
+`gh api 'repos/caddyserver/caddy/contents/LICENSE?ref=v<tag>' --jq .sha` prints its blob id. When it
+differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--jq .content | base64 -d`).
+Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `ext/test_edge_files.py`, and put the new
+version in `NOTICE`.
 
 Two more images take part in a release build and are pinned the same way, in the `env:` block of
 `.github/workflows/build-image.yml`: `BUILDKIT_IMAGE` (the builder, `moby/buildkit`) and

@@ -530,6 +530,9 @@ shows what they hold.
   and the same with `.Provenance`.
 - The labels name the repository, the version, the commit and the licence (MIT, this project's;
   the packages inside keep their own).
+- The license texts: this project's `LICENSE` and `NOTICE` in `/usr/share/licenses/coach-mcp-for-garmin/`,
+  and Caddy's (Apache 2.0) in `/usr/share/licenses/caddy/LICENSE`, for example
+  `docker run --rm --entrypoint cat ghcr.io/ivgenich/coach-mcp-for-garmin:latest /usr/share/licenses/coach-mcp-for-garmin/NOTICE`.
 - No secret and no personal data: the build takes none, and your settings and Garmin data reach the
   server only when it runs, from `.env` and the volumes.
 

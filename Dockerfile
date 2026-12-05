@@ -95,6 +95,9 @@ RUN python -m pip uninstall --yes pip setuptools wheel \
     && if python -c 'import pip' 2>/dev/null; then echo "pip is still installed" >&2; exit 1; fi
 
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
+# The official caddy image ships the binary without its license: the text is
+# vendored from the caddy tag above (licenses/caddy/LICENSE; NOTICE names it).
+COPY licenses/caddy/LICENSE /usr/share/licenses/caddy/LICENSE
 
 # Two unprivileged users: app runs the Python server (and the history worker),
 # caddy runs Caddy. entrypoint.sh starts as root only to give app the /data
@@ -176,6 +179,9 @@ RUN printf '%s\n' "import sys; sys.path.insert(0, '/opt/garmin-ext'); import mcp
 
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY entrypoint.sh /entrypoint.sh
+# This project's license and notice, one COPY per file.
+COPY LICENSE /usr/share/licenses/coach-mcp-for-garmin/LICENSE
+COPY NOTICE /usr/share/licenses/coach-mcp-for-garmin/NOTICE
 RUN chmod 0755 /entrypoint.sh \
     && caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
