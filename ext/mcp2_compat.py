@@ -99,7 +99,7 @@ _REQUIRED_METHODS = (
 _HTTP_KWARGS = ("host", "port", "streamable_http_path", "json_response", "stateless_http", "transport_security")
 _SSE_KWARGS = ("host", "port", "sse_path", "message_path", "transport_security")
 # MCPServer() keywords that launch.py passes through set_server_overrides().
-_INIT_KWARGS = ("name", "instructions", "version", "auth", "auth_server_provider")
+_INIT_KWARGS = ("name", "title", "website_url", "instructions", "version", "auth", "auth_server_provider")
 
 # Constructor arguments that win over the caller's; see set_server_overrides().
 _server_overrides = {}

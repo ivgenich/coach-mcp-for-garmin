@@ -1,10 +1,11 @@
-# coach-mcp-for-garmin
+# Coach MCP for Garmin
 
 [![CI](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml/badge.svg)](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ivgenich/coach-mcp-for-garmin/badge)](https://scorecard.dev/viewer/?uri=github.com/ivgenich/coach-mcp-for-garmin)
 
-Your Garmin data and a training coach in Claude. This is an MCP server you deploy for yourself.
+Coach MCP for Garmin puts your Garmin data and a training coach in Claude: an MCP server you deploy for
+yourself (repository coach-mcp-for-garmin).
 MCP (Model Context Protocol) is the open standard Claude uses to call tools on servers like this
 one. You add your server to Claude as a connector, then ask "How am I today?" in the Claude app,
 and Claude answers from your own Garmin numbers: sleep, HRV, training load, activities, planned
@@ -56,7 +57,7 @@ and [Connect Claude](docs/connect-claude.md).
 
 ## Garmin modes
 
-`GARMIN_AUTH` is required and has no default; the Railway template sets it to `full`.
+`GARMIN_AUTH` is required and has no default: the Quickstart passes it to deploy.sh.
 
 | `GARMIN_AUTH` | What you get | How the server reaches Garmin |
 |---|---|---|
@@ -143,9 +144,10 @@ How the sign-in and the setup page protect your secrets: [SECURITY.md](SECURITY.
 ## Updates and versions
 
 Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and are listed in
-[CHANGELOG.md](CHANGELOG.md). A server from the Railway template installs patch releases by
-itself unless you turn that off; a minor release is a change you make after reading the
-CHANGELOG. How to update and roll back on each platform: [Updates and versions](docs/updates.md).
+[CHANGELOG.md](CHANGELOG.md). Updating is a step you take after reading the CHANGELOG: with
+deploy.sh, check out the new release's tag and run it again
+([How to update](docs/updates.md#how-to-update)). How to update and roll back on each platform:
+[Updates and versions](docs/updates.md).
 To hear about new releases, watch this repository on GitHub: **Watch → Custom → Releases**.
 
 ## Uninstall and revoke

@@ -6,5 +6,10 @@
 # compose.history.yaml) names, it pulls that image by this digest, so a tag
 # changed in the registry cannot change what runs. Without a line it pulls by
 # the tag, as before. A digest exists only after its release, so a tag's own
-# checkout never holds its line: the release step adds the two lines on main,
-# and setup.sh also reads this file from origin/main.
+# checkout never holds its line: the release notes carry the two pinned: lines
+# the same day, and the next release's commit adds them here (main keeps one
+# commit per release); setup.sh also reads this file from origin/main.
+ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.2@sha256:9014f013c2ac1f7d036d0898447f2a83aa71622155dca7db1a5f12b349adc48d
+ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.2@sha256:bb7e6d7015e7b8f39217b1c59f915226b6bbe0682791982ab53b2403de6bccb0
+ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.3@sha256:d167c2e0d3febf1f66b2760080d8312c9d9e1854e83259c0789588cd8c103a08
+ghcr.io/ivgenich/coach-mcp-for-garmin-history:1.2.3@sha256:9ec0ebb06a66bb3809d75c0c47e3259ba8d4a1b91c0aab06d4911ae6f9b75688

@@ -13,9 +13,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
   `KNOWN_WEB_MERGES` (`gh pr merge --squash` merges through GitHub's API, which stamped the account's
   personal address and local time on it while "Keep my email addresses private" was off; `main` refuses a
-  force-push). The exception now covers the commits' time zone offset as well as their email.
-  docs/maintenance.md says to check that setting before a release merge and the squash commit's author
-  before tagging.
+  force-push). The exception now covers the commits' time zone offset as well as their email, and no other
+  commit will be added to it: releases are built locally (below).
 - Dependencies (Dependabot PR #29, applied with `scripts/lock.sh`): httpx2 and httpcore2 2.16.2,
   pydantic 2.14.4 (pydantic-core 2.50.5) and python-multipart 0.0.34 in the image; langchain-core 1.8.3,
   langsmith 0.15.0, onnxruntime 1.32.0, numpy 2.5.5, psycopg 3.3.9, SQLAlchemy 2.1.9 and their small
@@ -41,6 +40,28 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - The image carries the license texts: this project's LICENSE and NOTICE under
   `/usr/share/licenses/coach-mcp-for-garmin/`, and Caddy's Apache 2.0 license under `/usr/share/licenses/caddy/`
   (vendored as `licenses/caddy/LICENSE`, tested against the Dockerfile's caddy tag); NOTICE now names Caddy.
+- [Maintenance](docs/maintenance.md#history-and-the-merge-rule): a release's squash commit is built locally
+  (`git commit-tree`, `TZ=UTC`, the noreply identity) and pushed to main as a fast-forward, the way 1.2.1 and
+  1.2.2 were; GitHub's merge (the button or `gh pr merge`) stamped the account's personal address on 1.2.0
+  and 1.2.3. The release workflow now refuses a tag whose commit or tagger is not a noreply identity in UTC
+  (`scripts/ci-checks.py identity`). `config/image-digests.txt` records the 1.2.2 and 1.2.3 images, so
+  `setup.sh` pulls them by digest; from now on each release's notes carry its digests from day one and the
+  next release's commit records them in the file (main keeps one commit per release).
+- The README and the docs index carry the product name, Coach MCP for Garmin (1.2.3 named it on the setup
+  page and the image, but the README title still said coach-mcp-for-garmin), and SECURITY.md and
+  CONTRIBUTING.md name it. The README and the docs no longer describe the unpublished Railway template as if
+  it existed, and the bug form drops its "Railway (template)" choice until the templates are published. The
+  1.2.3 entry's README paragraph now says what shipped: the Quickstart deploys with `scripts/deploy.sh`.
+- Render: the Blueprint names the service `coach-mcp-for-garmin` (was `garmin-coach`, the name of Garmin's own
+  coaching feature). A service deployed before keeps its name and address; if its Blueprint still syncs, turn
+  Auto Sync off before you update ([Deploy on Render](docs/deploy-render.md#updates)).
+- The setup page and `setup.sh` fill in the connector name "Coach MCP for Garmin" (was "Garmin", which looked
+  like an official Garmin connector), and the server's MCP `serverInfo` carries the title "Coach MCP for
+  Garmin" and the project's URL (`websiteUrl`). A connector you already added keeps its name.
+- Dependabot also reads the compose files. Weekly, after a 14-day cooldown, it proposes new cloudflared
+  (`compose.yaml`), Caddy (`compose.caddy.yaml`) and pgvector (`compose.history.yaml`) images, never the
+  project's own. As with its other pull requests, the update is applied by hand on the release branch,
+  together with the pins that must move with it ([Maintenance](docs/maintenance.md)).
 
 ### Security
 
@@ -53,6 +74,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (`python:3.12.16-slim`: a Critical CPython fix and newer Debian `libc6`, `zlib1g` and `apt`), and lists two
   Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes.
   ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+
+### Fixed
+
+- Docs: `plan_multi.py` names plan rules v6 and says what a bike plan has today (the what-if variants and the
+  weekly review came in 1.2.0's step E; race pacing stays for runs); the plan modules' first lines name v6; the
+  training-plan heading "Triathlon and plans of several sports" drops "(step D)" (its anchor changed and the
+  CHANGELOG links follow). The 1.2.3 entry no longer says `plan_multi.py`'s docstring named v6 then.
 
 ## [1.2.3] - 2026-12-03
 
@@ -112,8 +140,8 @@ the weeks a given quality count cannot keep named, and the reason runs or rides 
   guide shows the template names without placeholder links. The deploy guides check out `v1.2.3`, not
   `v1.1.1`.
 - **Plan rules version in the docs (for 1.2.3).** The texts that name the current plan rules say version 6
-  (`docs/training-plan.md`, the docstrings of `plan_engine.py` and `plan_multi.py`, `ext/README.md`), and
-  [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
+  (`docs/training-plan.md`, the docstring of `plan_engine.py`, `ext/README.md`; `plan_multi.py`'s followed in
+  1.2.4), and [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
 - **Bug reports and pull requests (for 1.2.3).** The bug form asks for the image tag the platform shows (or
   `git describe --tags`) and offers Railway (template), Railway (deploy.sh), Render, Fly.io, Coolify/VPS,
   Docker Compose and Other; a new pull request template asks for the why, the linked issue and the checks.
@@ -126,10 +154,9 @@ the weeks a given quality count cannot keep named, and the reason runs or rides 
   did not pass (`release-image.yml`, job `ci-passed`; `scripts/release-image.py ci-status`).
 - **README and docs (for 1.2.3).** The README is a short landing page: what the server is, the "Read this
   first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
-  steps (deploy from the Railway template, open `/setup` and sign in to Garmin, add the connector in Claude),
-  the Garmin modes, the cost and links. The two template links are placeholders until the templates are
-  published; until then the Quickstart points to deploy.sh. The README does not link Render, Fly.io or
-  Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
+  steps (deploy with `scripts/deploy.sh` until the Railway templates are published, open `/setup` and sign in
+  to Garmin, add the connector in Claude), the Garmin modes, the cost and links. The README does not link
+  Render, Fly.io or Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
   [Maintenance](docs/maintenance.md#uninstall-and-revoke), the Claude plans and other MCP clients to
   [Connect Claude](docs/connect-claude.md). New [docs/README.md](docs/README.md) lists every page, grouped by
   Deploy, Use, Operate and Develop, and [Troubleshooting](docs/troubleshooting.md#by-platform) has the common
@@ -687,7 +714,7 @@ earlier test rules (for example brick runs in seconds); preview it again. Plans 
   athlete gave never does (`no_week_layout`). Bricks (the long ride, then a 15-45 minute run) in build and peak
   weeks; each sport's peak from the preset's hours and its own history; the race time estimated with the
   fallback speeds named; one combined load cap with each sport's load rate
-  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports-step-d)).
+  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports)).
 - Any race can schedule other sports beside its own: `plan_sports` takes any set that includes the race's sport
   (for example a half marathon with rides, or a swim race with runs); the sports left out stay fixed sessions
   from the calendar. Week answers carry a `sports` block per planned sport other than the run (`unit`, `target`,
@@ -701,7 +728,7 @@ earlier test rules (for example brick runs in seconds); preview it again. Plans 
   otherwise `sport_required`) and are refused when they break a plan-wide rule or raise any sport's week or
   long session. `what_if` has the goal +-5% (not for a triathlon, whose goal shapes no session yet) and a
   quality session fewer or more per sport. Golden plan G16 (a 70.3 with an olympic B race and an override)
-  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports-step-d)).
+  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports)).
 - Tracking in every sport: each planned session is matched with activities of its own sport (a ride
   includes indoor and virtual rides, a swim pool and open water; a brick's run, key `-brick`, is a run), and a
   triathlon race (`sport` `tri`) with Garmin's multisport activity. Another sport's activity never replaces a

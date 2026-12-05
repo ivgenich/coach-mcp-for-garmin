@@ -53,8 +53,10 @@ BASELINE = "7b9c03e68a509715a04cc4ddc49b3d0c9179ff74"
 # and local time: "Release 1.2.0" (the web merge button) and "Release 1.2.3" (`gh pr merge --squash`, which
 # merges through the API: a local noreply identity does not help while the account's "Keep my email
 # addresses private" is off). main's rules refuse a force-push, and the owner decided on 2026-12-03 to keep
-# the history and exempt exactly these commits. Full commit ids only, never a pattern or an address: any
-# other commit with that address still fails (docs/maintenance.md, "History and the merge rule").
+# the history and exempt exactly these commits. Releases are now built locally (git commit-tree, TZ=UTC,
+# the noreply identity) and pushed to main as a fast-forward, so never add another id. Full commit ids
+# only, never a pattern or an address: any other commit with that address still fails
+# (docs/maintenance.md, "History and the merge rule").
 KNOWN_WEB_MERGES = frozenset({
     "61e69215e49dc451c275cfd652b9dfca521cc0b8",   # Release 1.2.0
     "c952cad9f25ff199a44b95340d6b5b885cf4caa3",   # Release 1.2.3
@@ -341,6 +343,14 @@ def count_bad_mail(rows):
     return bad
 
 
+def count_bad_zone(rows):
+    """(rows with an offset other than +0000, rows checked) of `%H %ad %cd` log rows (--date=format:%z), skipping
+    KNOWN_WEB_MERGES: their offset is GitHub's too."""
+    rows = [r.split() for r in rows if r.strip()]
+    rows = [r for r in rows if r[0] not in KNOWN_WEB_MERGES]
+    return sum(1 for r in rows if any(o != "+0000" for o in r[1:])), len(rows)
+
+
 def offset_scope(repo, tag, since):
     """(revision range, words for the output) of the commits whose offsets R6 checks."""
     if since is None:
@@ -513,13 +523,12 @@ def main(argv=None):
         rows = [x for x in repo.out("log", "--branches", "--tags", "--format=%H%x00%ae%x00%ce").splitlines() if x]
         bad_mail = count_bad_mail(rows)
         span, scope = offset_scope(repo, tag, args.since)
-        offsets = [x for x in repo.out("log", "--format=%H %ad %cd", "--date=format:%z", span, "--").splitlines()
-                   if x and x.split()[0] not in KNOWN_WEB_MERGES]   # a known merge's offset is GitHub's too
-        bad_zone = sum(1 for r in offsets if any(o != "+0000" for o in r.split()[1:]))
+        bad_zone, checked = count_bad_zone(repo.out("log", "--format=%H %ad %cd", "--date=format:%z", span,
+                                                    "--").splitlines())
         if bad_mail:
             problems.append(f"{bad_mail} of {len(rows)} commits carry an email that is not a GitHub noreply address")
         if bad_zone:
-            problems.append(f"{bad_zone} of {len(offsets)} commits {scope} carry a local time zone offset; commit "
+            problems.append(f"{bad_zone} of {checked} commits {scope} carry a local time zone offset; commit "
                             "with TZ=UTC")
         if args.expect_tag and exists:
             tagger = repo.out("for-each-ref", f"refs/tags/{tag}",
@@ -534,7 +543,7 @@ def main(argv=None):
         else:
             extra = "; the tag's tagger too" if args.expect_tag and exists else ""
             add("PASS", "R6 identity:", f"repo-local user.email is a GitHub noreply address; every author and "
-                f"committer email in {len(rows)} commits is one too; every date offset in the {len(offsets)} commits "
+                f"committer email in {len(rows)} commits is one too; every date offset in the {checked} commits "
                 f"{scope} is +0000{extra}")
 
         # R7 tracked files. `ls-files -s` also gives each entry's mode: 160000 is a gitlink (a submodule,

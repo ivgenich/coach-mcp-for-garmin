@@ -165,11 +165,11 @@ class PublicUrl(unittest.TestCase):
                    RAILWAY_PUBLIC_DOMAIN="your-app.up.railway.app")
 
     def test_platform_address_fallback(self):
-        self.check(None, "https://garmin-coach.onrender.com", **RENDER_ENV)
-        self.check(None, "https://garmin-coach.onrender.com",
-                   **{**RENDER_ENV, "RENDER_EXTERNAL_URL": " https://Garmin-Coach.onrender.com/ "})
-        self.check(None, "https://garmin-coach.fly.dev", **FLY_ENV)
-        self.check(None, "https://garmin-coach.up.railway.app", **RAILWAY_ENV)
+        self.check(None, "https://coach-mcp-for-garmin.onrender.com", **RENDER_ENV)
+        self.check(None, "https://coach-mcp-for-garmin.onrender.com",
+                   **{**RENDER_ENV, "RENDER_EXTERNAL_URL": " https://Coach-MCP-for-Garmin.onrender.com/ "})
+        self.check(None, "https://coach-mcp-for-garmin.fly.dev", **FLY_ENV)
+        self.check(None, "https://coach-mcp-for-garmin.up.railway.app", **RAILWAY_ENV)
         # PUBLIC_URL wins on every platform (a custom domain).
         for env in (RAILWAY_ENV, RENDER_ENV, FLY_ENV):
             with self.subTest(env=env):
@@ -180,11 +180,11 @@ class PublicUrl(unittest.TestCase):
         self.assertEqual(errors, [ERR_A1])
         config, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, RAILWAY_PUBLIC_DOMAIN="x.up.railway.app",
                                                          **FLY_ENV))
-        self.assertEqual((config.public_url, errors), ("https://garmin-coach.fly.dev", []))
+        self.assertEqual((config.public_url, errors), ("https://coach-mcp-for-garmin.fly.dev", []))
 
     def test_platform_address_must_pass_a2_and_a3(self):
-        for url, expected in (("http://garmin-coach.onrender.com", [ERR_A2]), ("http://127.0.0.1:10000", [ERR_A2]),
-                              ("https://garmin-coach.onrender.com/path", [ERR_A3]), ("garmin-coach", [ERR_A2, ERR_A3])):
+        for url, expected in (("http://coach-mcp-for-garmin.onrender.com", [ERR_A2]), ("http://127.0.0.1:10000", [ERR_A2]),
+                              ("https://coach-mcp-for-garmin.onrender.com/path", [ERR_A3]), ("coach-mcp-for-garmin", [ERR_A2, ERR_A3])):
             with self.subTest(url=url):
                 _, errors = ac.config_from_environ(good_env(PUBLIC_URL=None, **{**RENDER_ENV,
                                                                                 "RENDER_EXTERNAL_URL": url}))
@@ -369,7 +369,7 @@ class StaticBearer(unittest.TestCase):
         for token in ("0123456789" * 4, "passwordpasswordpassword12345678", "a" * 31 + "bcdefghij",
                       "abcdefghij" * 4, "0123456789" * 51 + "ab", "Az09._~-bc" * 4, "PasswordPassword2026Password2026",
                       "abcdefghijklmnopqrstuvwxyz012345", "zyxwvutsrqponmlkjihgfedcba987654",
-                      "qwertyQWERTYasdfASDFzxcvZXCV1234567890", "TokenSecretAdminLogin-garmin-coach-test"):
+                      "qwertyQWERTYasdfASDFzxcvZXCV1234567890", "TokenSecretAdminLogin-coach-garmin-test"):
             with self.subTest(token=token[:12]):
                 self.assertGreaterEqual(len(set(token)), ac.STATIC_BEARER_MIN_DISTINCT)
                 self.assertLess(ac.bearer_pieces(token), ac.STATIC_BEARER_MIN_PIECES)
@@ -584,9 +584,9 @@ class NoSecretInErrors(unittest.TestCase):
 
 
 
-RENDER_ENV = {"RENDER": "true", "RENDER_SERVICE_ID": "srv-test", "RENDER_EXTERNAL_URL": "https://garmin-coach.onrender.com"}
-FLY_ENV = {"FLY_APP_NAME": "garmin-coach", "FLY_MACHINE_ID": "machine-test"}
-RAILWAY_ENV = {"RAILWAY_SERVICE_ID": "svc", "RAILWAY_PUBLIC_DOMAIN": "garmin-coach.up.railway.app"}
+RENDER_ENV = {"RENDER": "true", "RENDER_SERVICE_ID": "srv-test", "RENDER_EXTERNAL_URL": "https://coach-mcp-for-garmin.onrender.com"}
+FLY_ENV = {"FLY_APP_NAME": "coach-mcp-for-garmin", "FLY_MACHINE_ID": "machine-test"}
+RAILWAY_ENV = {"RAILWAY_SERVICE_ID": "svc", "RAILWAY_PUBLIC_DOMAIN": "coach-mcp-for-garmin.up.railway.app"}
 PLATFORM_ENVS = {"railway": RAILWAY_ENV, "render": RENDER_ENV, "fly": FLY_ENV, None: {}}
 
 

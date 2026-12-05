@@ -869,7 +869,8 @@ class Connector(PageCase):
     def test_the_claude_link_carries_the_url_percent_encoded(self):
         self.assertEqual(setup_page.connector_link("https://coach.example.com/mcp"),
                          "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName="
-                         "Garmin&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
+                         "Coach%20MCP%20for%20Garmin&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
+        self.assertEqual(setup_page.CONNECTOR_NAME, setup_page.PRODUCT_NAME)
         cookie = self.sign_in()
         text = self.get("/setup/connector", cookie).text
         self.assertIn("connectorUrl=" + quote(PUBLIC + "/mcp", safe=""), text)

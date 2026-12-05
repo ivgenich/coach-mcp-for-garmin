@@ -17,7 +17,10 @@
 #   Docker for them).
 services:
   - type: web
-    name: garmin-coach
+    # Render matches a Blueprint to a service by this name: renamed in 1.2.4
+    # (was garmin-coach, the name of Garmin's own coaching feature); a service
+    # deployed before keeps its name and URL (docs/deploy-render.md, Updates).
+    name: coach-mcp-for-garmin
     runtime: image
     image:
       # The release's own image by its exact version (the release checks keep

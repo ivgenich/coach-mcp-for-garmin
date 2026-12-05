@@ -428,7 +428,7 @@ image_overrides() {
 }
 # recorded_digest IMAGE: the sha256:<hex> that DIGESTS_FILE records for IMAGE (name:X.Y.Z), or nothing.
 # The checkout's file first, then origin/main's: a release's digest exists only after its tag, so the
-# release step adds the line on main (docs/maintenance.md) and the tag's own file never has it.
+# next release's commit adds the line on main (docs/maintenance.md) and the tag's own file never has it.
 DIGESTS_FILE=config/image-digests.txt
 recorded_digest() {
 	local text d
@@ -1333,7 +1333,7 @@ install_rest() {
 	say "Connect Claude"
 	info "Connector URL (exactly, no trailing slash): $url"
 	info "Add it in claude.ai with one click:"
-	info "  https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin&connectorUrl=$(pct "$url")"
+	info "  https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Coach%20MCP%20for%20Garmin&connectorUrl=$(pct "$url")"
 	info "Then Connect, check the address bar shows https://$HOST, type the owner secret and Approve (docs/connect-claude.md)."
 	if [[ $HTTPS == domain ]]; then
 		info "Keep ports 80 and 443 open to this machine: Caddy renews the certificate by itself through them."

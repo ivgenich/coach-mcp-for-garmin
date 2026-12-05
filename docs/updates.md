@@ -259,9 +259,10 @@ MAJOR release here, or the upstream pin stays where it is.
 
 Your Garmin login or key and your Claude sign-ins stay, so you don't reconnect Claude.
 
-- Railway from the template: patch releases install themselves in the night window, unless you
-  turned image auto-updates off; for a minor release, change the image tag in the service's
-  settings ([Updates with the template](deploy-railway.md#updates-with-the-template)). Render and
+- Railway from the template (not published yet: until then it is deploy.sh, below): patch
+  releases install themselves in the night window, unless you turned image auto-updates off; for
+  a minor release, change the image tag in the service's settings
+  ([Updates with the template](deploy-railway.md#updates-with-the-template)). Render and
   Fly.io: change the image tag ([Render](deploy-render.md#updates), [Fly.io](deploy-fly.md#updates)).
   Coolify: the tag in its compose editor ([Coolify](deploy-vps.md#coolify)).
 - Railway with deploy.sh: in your clone, `git fetch --tags`, `git checkout vX.Y.Z` (the release

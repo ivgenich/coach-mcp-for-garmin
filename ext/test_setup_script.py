@@ -15,6 +15,7 @@ Every key, secret and token here is built at run time.
 import base64
 import io
 import os
+import re
 import secrets
 import select
 import shutil
@@ -25,6 +26,7 @@ import tarfile
 import tempfile
 import time
 import unittest
+from urllib.parse import quote
 
 try:
     import pty
@@ -144,8 +146,8 @@ else:
 
 ZONES = ("Europe/London", "Europe/Paris", "America/New_York", "Asia/Tokyo", "UTC")
 HOST = "coach.example.com"
-WANT_PREFILL = ("https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Garmin"
-                "&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
+WANT_PREFILL = ("https://claude.ai/customize/connectors?modal=add-custom-connector"
+                "&connectorName=Coach%20MCP%20for%20Garmin&connectorUrl=https%3A%2F%2Fcoach.example.com%2Fmcp")
 
 
 def fake_key():
@@ -168,6 +170,25 @@ def env_values(path):
                 name, value = line.rstrip("\n").split("=", 1)
                 out[name] = value
     return out
+
+
+class ConnectorPrefill(unittest.TestCase):
+    """setup.sh's one-click link names the connector as the setup page does (setup_page.connector_link)."""
+
+    def test_the_prefill_matches_the_setup_page(self):
+        # setup_page.py is read, not imported (it needs the server's packages): CONNECTOR_NAME is PRODUCT_NAME,
+        # and CLAUDE_ADD_URL percent-encodes it the way connector_link() encodes the URL.
+        with open(os.path.join(HERE, "setup_page.py"), encoding="utf-8") as f:
+            text = f.read()
+        name = re.search(r'(?m)^PRODUCT_NAME = "([^"]+)"$', text)
+        self.assertIsNotNone(name)
+        self.assertRegex(text, r"(?m)^CONNECTOR_NAME = PRODUCT_NAME$")
+        self.assertIn("&connectorName={quote(CONNECTOR_NAME, safe='')}&connectorUrl=", text)
+        want = ("https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName="
+                + quote(name.group(1), safe="") + "&connectorUrl=" + quote("https://%s/mcp" % HOST, safe=""))
+        self.assertEqual(WANT_PREFILL, want)
+        with open(SETUP, encoding="utf-8") as f:
+            self.assertIn("connectorName=%s&connectorUrl=" % quote(name.group(1), safe=""), f.read())
 
 
 class Sandbox:

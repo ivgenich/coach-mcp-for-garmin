@@ -249,6 +249,15 @@ differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--j
 Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `ext/test_edge_files.py`, and put the new
 version in `NOTICE`.
 
+The compose files at the top run three more images, pinned by tag and digest the same way, and
+Dependabot proposes them too (its docker-compose entry; never the project's own images). Each pull
+request is a reminder: apply it on the release branch together with its partners, then close it.
+`caddy` in `compose.caddy.yaml` stays equal to the Dockerfile's `FROM caddy:` and
+`scripts/ci-tools.sh`; `pgvector/pgvector` in `compose.history.yaml` stays equal to the postgres
+service in `.github/workflows/ci.yml` and the `SMOKE_PG_IMAGE` default in `scripts/ci-smoke.sh` (CI's
+pin-drift check fails until all of them move); `cloudflare/cloudflared` in `compose.yaml` has no
+partner.
+
 Two more images take part in a release build and are pinned the same way, in the `env:` block of
 `.github/workflows/build-image.yml`: `BUILDKIT_IMAGE` (the builder, `moby/buildkit`) and
 `SBOM_SCANNER` (`docker/buildkit-syft-scanner`, which writes the SBOM). Dependabot does not read
@@ -322,15 +331,34 @@ templates in Railway's template composer to the new tag (the steps are in
 ### History and the merge rule
 
 Work happens on a release-candidate branch (`rc-X.Y.Z`) and the branches merged into it; `main`
-holds one commit per release. Each release lands on `main` as a single squash commit made with
-`gh pr merge --squash`. Turn on **Keep my email addresses private** (below) first: GitHub makes the
-squash commit itself, through the web button and through `gh pr merge` alike, and stamps it with the
-account's primary email and local time unless that setting is on. A local noreply `user.email` does not
-change it. That put a personal address on the "Release 1.2.0" commit (the web button) and on "Release
-1.2.3" (`gh pr merge`, with the setting off); `main` refuses a force-push, so `scripts/release-check.py`
-exempts exactly those two commits, by their full ids, in `KNOWN_WEB_MERGES` (email and offset). Never add
-another: check the setting before the merge, and after it check the squash commit's author with
-`git log -1 --format='%ae %ad' origin/main` before tagging. Tag that squash commit.
+holds one commit per release. Each release lands on `main` as a single squash commit that you build
+locally and push as a fast-forward, the way "Release 1.2.1" and "Release 1.2.2" were made:
+
+1. In a checkout of `main`, with `TZ=UTC` and `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`,
+   `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` set to your GitHub noreply identity, run
+   `git fetch`, then build the commit from the release branch's tree on top of `origin/main`:
+
+   ```sh
+   c=$(git commit-tree 'origin/rc-X.Y.Z^{tree}' -p origin/main -m 'Release X.Y.Z: ...')
+   git merge --ff-only "$c"
+   ```
+
+2. Check the identity: `git log -1 --format='%ae %ce %ad %cd' --date=format:%z` shows the noreply
+   address twice and `+0000` twice.
+3. `python3 scripts/release-check.py --version X.Y.Z` must pass (R3 needs the branch named `main`).
+   Then create the annotated tag `vX.Y.Z` on that commit (with `TZ=UTC` and the same identity) and run
+   the check again with `--expect-tag`.
+4. `git push origin main` (a fast-forward: the "protect main" ruleset refuses anything else), then
+   `git push origin vX.Y.Z`.
+
+GitHub never makes the release commit: no web merge button, no `gh pr merge`. GitHub stamps a commit
+it makes with the account's primary email and local time unless **Keep my email addresses private**
+(below) is on, and a local noreply `user.email` does not change that. That put a personal address on
+the "Release 1.2.0" commit (the web button) and on "Release 1.2.3" (`gh pr merge`, with the setting
+off); `main` refuses a force-push, so `scripts/release-check.py` exempts exactly those two commits, by
+their full ids, in `KNOWN_WEB_MERGES` (email and offset). Never add another. Keep the setting on as a
+backstop. The release workflow also refuses a tag whose commit or tagger is not a noreply identity in
+UTC (`scripts/ci-checks.py identity`).
 
 The release branch's commit ids do not survive the squash: once the branch is deleted nobody can
 fetch them. So no tracked file may name a branch commit id (no `.git-blame-ignore-revs`, no "see
@@ -407,9 +435,10 @@ that is the reminder):
 2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
    CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
-   digest of each image) into the GitHub Release notes, and add the same two values to
-   `config/image-digests.txt` on `main`, one a line as `<name>:X.Y.Z@sha256:<digest>` (a commit of
-   its own, after the tag: a digest exists only once the image does). `scripts/setup.sh` then
+   digest of each image) into the GitHub Release notes the same day. The next release's commit adds
+   the same two values to `config/image-digests.txt` on `main`, one a line as
+   `<name>:X.Y.Z@sha256:<digest>` (a digest exists only once the image does, and `main` keeps one
+   commit per release, so there is no commit of its own after the tag). `scripts/setup.sh` then
    pulls that release's image by this digest, not by its tag alone; until the lines are there it
    pulls by the tag.
 4. Try it as a user on a machine with no registry login:

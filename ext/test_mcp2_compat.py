@@ -372,6 +372,16 @@ class ServerOverrides(ShimState):
             with self.subTest(mode=mode, version="override"):
                 info = asyncio.run(server_info(mode))
                 self.assertEqual((info.name, info.version), ("coach-mcp-for-garmin", "1.0.0"))
+        # 1.2.4: the title and website URL launch.py passes reach serverInfo too.
+        mcp2_compat.set_server_overrides(name="coach-mcp-for-garmin", title="Coach MCP for Garmin",
+                                         website_url="https://github.com/ivgenich/coach-mcp-for-garmin")
+        app = self.FastMCP("Garmin Connect v1.0")
+        for mode in ("legacy", "auto"):
+            with self.subTest(mode=mode, title="override"):
+                info = asyncio.run(server_info(mode))
+                self.assertEqual((info.name, info.title, info.website_url),
+                                 ("coach-mcp-for-garmin", "Coach MCP for Garmin",
+                                  "https://github.com/ivgenich/coach-mcp-for-garmin"))
 
     def test_instructions_reach_the_initialize_result(self):
         mcp2_compat.set_server_overrides(name="coach-mcp-for-garmin", instructions="Read-only. Ask before guessing.")
@@ -610,7 +620,8 @@ class SdkCheck(ShimState):
         from mcp.server.mcpserver import MCPServer
 
         real = inspect.signature(MCPServer.__init__)
-        self.assertEqual(mcp2_compat._INIT_KWARGS, ("name", "instructions", "version", "auth", "auth_server_provider"))
+        self.assertEqual(mcp2_compat._INIT_KWARGS, ("name", "title", "website_url", "instructions", "version", "auth",
+                                                    "auth_server_provider"))
         for name in mcp2_compat._INIT_KWARGS:
             def init(self, *args, **kwargs):  # pragma: no cover - never called
                 pass

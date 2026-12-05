@@ -1,5 +1,10 @@
 # Weekly update pull requests for the pinned pieces: GitHub Actions (full commit
-# SHAs), the Python pins and the Docker base images.
+# SHAs), the Python pins, the Docker base images and the third-party images the
+# compose files run.
+#
+# Its pull requests are reminders and are normally closed: the update is applied
+# on the release branch (scripts/lock.sh for the Python pins, by hand with their
+# partners for the images), never merged as is.
 #
 # What Dependabot cannot do here:
 # - bump ARG GARMIN_MCP_REF in the Dockerfile (an upstream commit, not a
@@ -8,18 +13,22 @@
 #   GARMIN_MCP_SHA256 (the archive's digest) and constraints.txt
 #   (docs/maintenance.md, "Upstream update");
 # - keep paired pins in step. CI's pin-drift check fails a pull request that
-#   moves one side only: the caddy image tag and scripts/ci-tools.sh (and the
-#   same caddy tag and digest in compose.caddy.yaml, which this docker entry
-#   does not read: copy the Dockerfile's FROM caddy:... there), the python
-#   image tag and FULL_PYTHON in ci.yml, constraints.txt and the generated files
-#   in config/. Finish such a pull request by hand (scripts/lock.sh regenerates
-#   every hashed file; `scripts/lock.sh --check` says which one is stale) or
-#   close it;
+#   moves one side only: caddy has three copies, the Dockerfile's FROM (the
+#   docker entry), compose.caddy.yaml (the docker-compose entry, a pull request
+#   of its own) and scripts/ci-tools.sh (the release archives' sha256, by hand);
+#   the python image tag and FULL_PYTHON in ci.yml, constraints.txt and the
+#   generated files in config/. Finish such a pull request by hand
+#   (scripts/lock.sh regenerates every hashed file; `scripts/lock.sh --check`
+#   says which one is stale) or close it;
 # - see the dependency tree of the hashed files: they install with --no-deps.
 #   CI's `scripts/ci-checks.py pip-check` now fails a pull request that breaks
 #   a declared requirement (uuid-utils 1.x passed CI before it, although
 #   langsmith needs <1.0); still re-resolve before merging;
-# - bump the pgvector image: by hand, in compose.history.yaml, ci.yml and scripts/ci-smoke.sh at once.
+# - move pgvector's partners: the docker-compose entry bumps pgvector in
+#   compose.history.yaml; ci.yml's postgres service and scripts/ci-smoke.sh's
+#   SMOKE_PG_IMAGE default move by hand, and CI's pin-drift check
+#   (pgvector_pin_problems) fails the pull request until they do. cloudflared
+#   (compose.yaml) has no partner.
 #
 # cooldown: proposes only releases at least 14 days old, the same rule the
 # generated files follow. The python base image stays on 3.12 (FULL_PYTHON in
@@ -87,3 +96,20 @@ updates:
     ignore:
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # The compose files at the top (compose.yaml, compose.caddy.yaml,
+  # compose.history.yaml and the two build overlays): cloudflared, caddy and
+  # pgvector, pinned by tag and digest. Not deploy/coolify/ or scripts/tests/.
+  # The project's own images (ivgenich/coach-mcp-for-garmin and -history) move
+  # with each release, never by a pull request.
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    ignore:
+      - dependency-name: "ivgenich/*"
+    groups:
+      compose:
+        patterns: ["*"]

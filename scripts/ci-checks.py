@@ -91,6 +91,15 @@
         tags=<comma-separated>, and appends both lines to FILE
         ($GITHUB_OUTPUT). Without --tag (a manual dry run) the version is
         ext/version.py's and nothing else is checked.
+    python -B scripts/ci-checks.py identity --rev SHA --tag vX.Y.Z
+        For .github/workflows/release-image.yml on a tag push: the tagged
+        commit's author and committer emails are GitHub noreply addresses
+        (...@users.noreply.github.com) and both its dates are in UTC
+        (+0000), and the tag is annotated, with a noreply tagger in UTC.
+        GitHub's own merge (the web button, gh pr merge) stamps the
+        account's address and local time; a release commit is built
+        locally (docs/maintenance.md, "History and the merge rule"). The
+        problems name the field, never the address.
     python -B scripts/ci-checks.py compose
         compose.yaml resolves with `docker compose config` (the CLI only, no
         daemon) and stub settings, and the resolved services keep its rules:
@@ -1527,6 +1536,56 @@ def cmd_compose(args) -> int:
     return finish("compose", problems)
 
 
+NOREPLY = "@users.noreply.github.com"
+
+
+def identity_problems(commit: list[str], tagger: list[str] | None, tag: str) -> list[str]:
+    """Why a release must not publish from this commit and tag. COMMIT is [author email, committer email, author
+    offset, committer offset] of the tagged commit; TAGGER is [tagger email, tagger offset], or None when TAG is
+    not an annotated tag. Never echoes an address: the log of a public repository is public."""
+    problems = []
+    named = [("the commit's author", commit[0], commit[2]), ("the commit's committer", commit[1], commit[3])]
+    if tagger is None:
+        problems.append(f"the tag {tag} is not an annotated tag (git tag -a), so it names no tagger")
+    else:
+        named.append((f"the tag {tag}'s tagger", tagger[0], tagger[1]))
+    for who, email, offset in named:
+        if not email.strip().strip("<>").lower().endswith(NOREPLY):
+            problems.append(f"{who} is not a GitHub noreply address (...{NOREPLY})")
+        if offset.strip() != "+0000":
+            problems.append(f"{who}'s date is not in UTC (+0000); make release commits and tags with TZ=UTC")
+    if problems:
+        problems.append("build the release commit locally and fast-forward main (docs/maintenance.md, \"History "
+                        "and the merge rule\"); GitHub's merge stamps the account's address and local time")
+    return problems
+
+
+def read_identity(rev: str, tag: str) -> tuple[list[str], list[str] | None]:
+    """(commit fields, tagger fields or None) for identity_problems, from git in ROOT."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True, text=True).stdout
+
+    commit = git("log", "-1", "--format=%ae%x00%ce%x00%ad%x00%cd", "--date=format:%z", rev, "--").strip("\n")
+    ref = git("for-each-ref", "--format=%(objecttype)%00%(taggeremail)%00%(taggerdate:format:%z)",
+              f"refs/tags/{tag}").strip("\n")
+    fields = ref.split("\0")
+    tagger = fields[1:3] if len(fields) == 3 and fields[0] == "tag" else None
+    return commit.split("\0"), tagger
+
+
+def cmd_identity(args) -> int:
+    try:
+        commit, tagger = read_identity(args.rev, args.tag)
+    except (OSError, subprocess.CalledProcessError) as e:
+        return finish("identity", [f"cannot read {args.rev} or the tag {args.tag} with git ({type(e).__name__})"])
+    if len(commit) != 4:
+        return finish("identity", [f"cannot read the commit {args.rev}"])
+    if tagger is not None and len(tagger) != 2:
+        return finish("identity", [f"cannot read the tag {args.tag}"])
+    say(f"identity: the commit {args.rev[:12]} and the tag {args.tag}")
+    return finish("identity", identity_problems(commit, tagger, args.tag))
+
+
 def cmd_audit(args) -> int:
     """pip-audit on constraints.txt, FEATURE_REQUIREMENTS and TEST_REQUIREMENTS, one run per file: pip-audit refuses to mix a file
     without hashes (constraints.txt) with hash-pinned ones in one run. Any run that fails or writes no report
@@ -1831,13 +1890,16 @@ def main() -> int:
     s.add_argument("--summary", help="append a Markdown summary to this file (default: $GITHUB_STEP_SUMMARY)")
     s = sub.add_parser("image-scan")
     s.add_argument("reports", nargs="+", metavar="REPORT", help="grype JSON reports (grype <image> --by-cve -o json)")
+    s = sub.add_parser("identity")
+    s.add_argument("--rev", required=True, help="the tagged commit (GITHUB_SHA)")
+    s.add_argument("--tag", required=True, help="the release tag, vX.Y.Z")
     args = p.parse_args()
     return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "pip-check": cmd_pip_check,
             "text-scan": cmd_text_scan,
             "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
             "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses,
             "complexity": cmd_complexity, "upstream-lag": cmd_upstream_lag,
-            "image-scan": cmd_image_scan}[args.cmd](args)
+            "image-scan": cmd_image_scan, "identity": cmd_identity}[args.cmd](args)
 
 
 if __name__ == "__main__":
