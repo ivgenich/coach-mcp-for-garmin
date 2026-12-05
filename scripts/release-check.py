@@ -513,8 +513,8 @@ def main(argv=None):
         rows = [x for x in repo.out("log", "--branches", "--tags", "--format=%H%x00%ae%x00%ce").splitlines() if x]
         bad_mail = count_bad_mail(rows)
         span, scope = offset_scope(repo, tag, args.since)
-        offsets = [x for x in repo.out("log", "--format=%H %ad %cd", "--date=format:%z", span, "--").splitlines() if x]
-        offsets = [x for x in offsets if x.split()[0] not in KNOWN_WEB_MERGES]   # their offset is GitHub's too
+        offsets = [x for x in repo.out("log", "--format=%H %ad %cd", "--date=format:%z", span, "--").splitlines()
+                   if x and x.split()[0] not in KNOWN_WEB_MERGES]   # a known merge's offset is GitHub's too
         bad_zone = sum(1 for r in offsets if any(o != "+0000" for o in r.split()[1:]))
         if bad_mail:
             problems.append(f"{bad_mail} of {len(rows)} commits carry an email that is not a GitHub noreply address")
