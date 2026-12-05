@@ -93,7 +93,7 @@ if [ "$SETUP" = yes ]; then
 	"$PY312" -m venv "$TOOLS"
 	"$TOOLS/bin/python" -m pip install --disable-pip-version-check --require-hashes -r .github/ci-requirements.txt
 	scripts/ci-tools.sh "$BIN" actionlint caddy gitleaks hadolint shellcheck
-	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.12.15; this one is $("$PY312" -V 2>&1))"
+	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.12.16; this one is $("$PY312" -V 2>&1))"
 	exit 0
 fi
 

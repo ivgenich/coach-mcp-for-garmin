@@ -46,6 +46,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - OpenSSF Scorecard checks the repository's supply-chain practices every week and on each push to main; the
   score is in a README badge and the findings in GitHub code scanning.
+- The container images are scanned for known vulnerabilities (grype) on every CI run, every Monday (the
+  published images too) and before a release pushes them: a High or Critical finding that has a fixed version
+  fails the build, unless `scripts/ci-checks.py` lists it as a reviewed exception with a review-by date, as the
+  pip-audit exceptions are. The first scan of the 1.2.3 images moved the base image to Python 3.12.16
+  (`python:3.12.16-slim`: a Critical CPython fix and newer Debian `libc6`, `zlib1g` and `apt`), and lists two
+  Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes.
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
 
 ## [1.2.3] - 2026-12-03
 

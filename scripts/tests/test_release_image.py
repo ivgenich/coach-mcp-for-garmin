@@ -261,6 +261,45 @@ class DryRun(unittest.TestCase):
                                    "${{ env.HISTORY_IMAGE }}", "${{ env.REGISTRY }}", "docker push", "--push"):
                         self.assertNotIn(banned, step)
 
+    def test_the_tested_images_are_scanned_before_the_login(self):
+        """grype scans both tested images after the smoke test and before any credential, in the dry run as in
+        the release (no if:), and scripts/ci-checks.py image-scan decides (docs/maintenance.md)."""
+        found = steps(jobs(BUILD)["build"])
+        scan = [i for i, step in enumerate(found) if "ci-checks.py image-scan" in step]
+        self.assertEqual(len(scan), 1)
+        step = found[scan[0]]
+        smoke = next(i for i, s in enumerate(found) if "scripts/ci-smoke.sh" in s)
+        login = next(i for i, s in enumerate(found) if "docker/login-action@" in s)
+        self.assertLess(smoke, scan[0])
+        self.assertLess(scan[0], login)
+        self.assertNotIn("        if:", step)
+        self.assertNotIn("${{", step.split("run: |", 1)[1])
+        self.assertIn('scripts/ci-tools.sh "$RUNNER_TEMP/bin" grype', step)
+        self.assertIn('for image in "$TEST_IMAGE" "$TEST_HISTORY_IMAGE"; do', step)
+        self.assertIn('"$RUNNER_TEMP/bin/grype" "docker:$image" --by-cve -o json', step)
+        self.assertIn('python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json', step)
+        self.assertIn('GRYPE_CHECK_FOR_APP_UPDATE: "false"', step)
+
+    def test_ci_scans_the_built_images_and_on_mondays_the_published_ones(self):
+        found = steps(jobs(text.WORKFLOW)["smoke"])
+        history = next(i for i, s in enumerate(found) if "-t coach-mcp:history ." in s)
+        built = [i for i, s in enumerate(found) if '"docker:$image"' in s]
+        self.assertEqual(len(built), 1)
+        self.assertLess(history, built[0])
+        step = found[built[0]]
+        self.assertNotIn("        if:", step)
+        self.assertIn("for image in coach-mcp-for-garmin:smoke coach-mcp:history; do", step)
+        self.assertIn('python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json', step)
+        published = [s for s in found if '"registry:ghcr.io/ivgenich/$name:latest"' in s]
+        self.assertEqual(len(published), 1)
+        self.assertIn("if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && "
+                      "github.ref == 'refs/heads/main')", published[0])
+        self.assertIn("for name in coach-mcp-for-garmin coach-mcp-for-garmin-history; do", published[0])
+        self.assertIn('python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/published/grype-*.json',
+                      published[0])
+        self.assertNotIn("login", published[0])
+        self.assertIn('cron: "17 5 * * 1"', read(text.WORKFLOW))
+
     def test_the_tested_builds_are_loaded_never_pushed_and_read_no_cache(self):
         found = [step for step in steps(jobs(BUILD)["build"]) if "docker/build-push-action@" in step]
         tested, pushed = found[:2], found[2:]
