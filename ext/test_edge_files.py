@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import ast
 import glob
+import hashlib
 import json
 import os
 import re
@@ -50,6 +51,11 @@ CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
 CONSTRAINTS = os.path.join(ROOT, "constraints.txt")
 VERSION_PY = os.path.join(HERE, "version.py")
 KEY_MODE_PY = os.path.join(HERE, "key_mode.py")
+NOTICE = os.path.join(ROOT, "NOTICE")
+CADDY_LICENSE = os.path.join(ROOT, "licenses", "caddy", "LICENSE")
+# The git blob id of caddyserver/caddy's LICENSE at each Caddy tag the Dockerfile has pinned. A Caddy bump adds
+# its tag here: check the blob id at the new tag (docs/maintenance.md), re-vendor the file if it changed.
+CADDY_LICENSE_BLOBS = {"2.11.9": "d645695673349e3947e8e5ae42332d0ac3164cd7"}
 TOOLS_FULL = os.path.join(ROOT, "config", "enabled-tools.txt")
 TOOLS_KEY = os.path.join(ROOT, "config", "enabled-tools-key.txt")
 # The pages of docs/ (with evals, the optional features and the index, docs/README.md); README links each.
@@ -1139,6 +1145,49 @@ class EntrypointBackoff(unittest.TestCase):
         self.assertNotIn("sleep 3\n", text)
 
 
+class ImageLicenses(unittest.TestCase):
+    """The image carries Caddy's license (vendored for the Dockerfile's caddy tag) and this project's LICENSE and
+    NOTICE, and NOTICE names Caddy."""
+
+    def caddy_tag(self):
+        dockerfile = read(os.path.join(ROOT, "Dockerfile"))
+        tags = re.findall(r"^FROM caddy:([0-9][^@\s]*)@sha256:[0-9a-f]{64} AS caddy$", dockerfile, re.M)
+        self.assertEqual(len(tags), 1, tags)
+        return tags[0]
+
+    def test_the_dockerfile_copies_the_three_files(self):
+        text = read(os.path.join(ROOT, "Dockerfile"))
+        for line in ("COPY licenses/caddy/LICENSE /usr/share/licenses/caddy/LICENSE",
+                     "COPY LICENSE /usr/share/licenses/coach-mcp-for-garmin/LICENSE",
+                     "COPY NOTICE /usr/share/licenses/coach-mcp-for-garmin/NOTICE"):
+            with self.subTest(line=line):
+                self.assertRegex(text, r"(?m)^" + re.escape(line) + r"$")
+        # the caddy license goes in after the binary it belongs to
+        self.assertLess(text.index("COPY --from=caddy /usr/bin/caddy /usr/bin/caddy"),
+                        text.index("COPY licenses/caddy/LICENSE "))
+
+    def test_the_vendored_caddy_license_is_the_one_of_the_pinned_tag(self):
+        tag = self.caddy_tag()
+        self.assertIn(tag, CADDY_LICENSE_BLOBS,
+                      f"the Dockerfile pins caddy {tag}: check caddyserver/caddy's LICENSE at v{tag}, re-vendor "
+                      "licenses/caddy/LICENSE if it changed, and add the tag and its blob id to CADDY_LICENSE_BLOBS")
+        with open(CADDY_LICENSE, "rb") as f:
+            data = f.read()
+        blob = hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+        self.assertEqual(blob, CADDY_LICENSE_BLOBS[tag])
+        self.assertTrue(data.decode("ascii").strip().startswith("Apache License"))
+
+    def test_notice_names_caddy_at_the_pinned_version(self):
+        notice = read(NOTICE)
+        self.assertTrue(notice.startswith("Coach MCP for Garmin (coach-mcp-for-garmin)\n"))
+        self.assertIn(f"Caddy {self.caddy_tag()} (https://github.com/caddyserver/caddy)", notice)
+        self.assertIn("Apache License 2.0", notice)
+        self.assertIn("Copyright 2015 Matthew Holt and The\nCaddy Authors", notice)
+        self.assertIn("/usr/share/licenses/caddy/LICENSE", notice)
+        self.assertIn("/usr/share/licenses/coach-mcp-for-garmin/", notice)
+        self.assertTrue(read(os.path.join(ROOT, "LICENSE")).startswith("MIT License"))
+
+
 class DockerfileFeatures(unittest.TestCase):
     """The tracing pins always install; the history pins only with the build argument HISTORY=1."""
 
@@ -1953,7 +2002,8 @@ class IgnoreFiles(unittest.TestCase):
         for hidden in ("evals/runs/x.json", "evals/README.md", "dashboards/grafana/x.json", ".ruff_cache/x"):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
-        for shipped in ("config/requirements-core.txt", "config/enabled-tools.txt", "Caddyfile", "entrypoint.sh"):
+        for shipped in ("config/requirements-core.txt", "config/enabled-tools.txt", "Caddyfile", "entrypoint.sh",
+                        "LICENSE", "NOTICE", "licenses/caddy/LICENSE"):
             with self.subTest(shipped=shipped):
                 self.assertFalse(dockerignore_hides(lines, shipped))
         for shipped in ("ext/key_mode.py", "ext/version.py"):

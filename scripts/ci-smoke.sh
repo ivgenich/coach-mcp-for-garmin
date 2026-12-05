@@ -139,6 +139,10 @@ else
 	indent "$WORK/verify.txt"
 fi
 
+# The license texts (NOTICE): Caddy's and this project's, non-empty, where NOTICE says they are.
+check image-licenses "$(yes_if quiet docker run --rm --entrypoint sh "$IMAGE" -c 'test -s /usr/share/licenses/caddy/LICENSE && test -s /usr/share/licenses/coach-mcp-for-garmin/LICENSE && test -s /usr/share/licenses/coach-mcp-for-garmin/NOTICE')" \
+	"/usr/share/licenses/caddy/LICENSE and /usr/share/licenses/coach-mcp-for-garmin/{LICENSE,NOTICE} are in the image"
+
 # --- 3. fail closed: each bad setting stops the container --------------------------
 # start_fails LABEL TEXT DOCKER_RUN_ARGS...: the container must exit non-zero
 # within 60 s, and its log must hold TEXT.

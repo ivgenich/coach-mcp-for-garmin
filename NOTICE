@@ -1,4 +1,4 @@
-coach-mcp-for-garmin
+Coach MCP for Garmin (coach-mcp-for-garmin)
 Copyright (c) 2026 ivgenich
 Licensed under the MIT License (see LICENSE).
 
@@ -9,3 +9,13 @@ This repository does not include the code of Taxuspt/garmin_mcp
 build downloads it at a pinned commit. garmin_mcp is MIT licensed, Copyright (c)
 2025 Alexandre Domingues; its own license applies to it. The same holds for the
 Python packages the build installs, such as garminconnect (MIT).
+
+Bundled in the container image
+
+Caddy 2.11.9 (https://github.com/caddyserver/caddy), the web server in front
+of the MCP server: the unmodified binary from the official caddy image.
+Licensed under the Apache License 2.0, Copyright 2015 Matthew Holt and The
+Caddy Authors. The license text is at /usr/share/licenses/caddy/LICENSE in the
+image (licenses/caddy/LICENSE in this repository). This project's LICENSE and
+NOTICE are at /usr/share/licenses/coach-mcp-for-garmin/ in the image. The base
+image's Python and Debian packages keep their own notices.

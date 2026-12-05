@@ -19,6 +19,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Code cleanup, no behaviour change: 12 names nothing used and an unused ride fixture
   (`bike_zones_readback.json`) are gone; `bad_input_text` lives once, in `tool_errors` (it had three
   copies), and `text_hygiene.is_int` is the one int-but-not-bool check (`tool_errors` had its own).
+- The image carries the license texts: this project's LICENSE and NOTICE under
+  `/usr/share/licenses/coach-mcp-for-garmin/`, and Caddy's Apache 2.0 license under `/usr/share/licenses/caddy/`
+  (vendored as `licenses/caddy/LICENSE`, tested against the Dockerfile's caddy tag); NOTICE now names Caddy.
 
 ## [1.2.3] - 2026-12-03
 
