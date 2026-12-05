@@ -29,6 +29,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `ext/version.py`.
 - `pip check` also runs in the live-eval workflow and in `scripts/ci-local.sh`'s history and eval venvs, as
   the 1.2.3 entry said it did.
+- `.gitattributes` keeps every text file at LF line endings and marks the generated lock files; `.editorconfig`
+  gives editors the repository's indentation (4 spaces in Python, tabs in shell scripts and Caddyfiles but for
+  the three scripts written with 2 spaces), UTF-8 and a final newline.
 
 ## [1.2.3] - 2026-12-03
 

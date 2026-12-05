@@ -1,0 +1,19 @@
+# Line endings: every text file is stored and checked out with LF, on every
+# platform (git detects binary files itself). Shell scripts must be LF even
+# where git's own detection would hesitate: a CR breaks them in the container.
+* text=auto eol=lf
+*.sh text eol=lf
+
+# Files a tool writes: GitHub folds their diffs and leaves them out of the
+# language statistics. The lock files scripts/lock.sh writes:
+config/requirements-*.txt linguist-generated=true
+config/garmin-key-client.txt linguist-generated=true
+scripts/lock-tools.txt linguist-generated=true
+.github/ci-requirements.txt linguist-generated=true
+evals/requirements.txt linguist-generated=true
+# Eval baselines (python -m evals), the test timings (scripts/ci-unittest.py
+# --write-timings) and the size ratchet (scripts/ci-checks.py complexity --update).
+evals/baselines/** linguist-generated=true
+scripts/ci-unittest-timings.json linguist-generated=true
+ruff-ratchet.json linguist-generated=true
+# Not the plan goldens (ext/fixtures/plan/): their diffs are reviewed.
