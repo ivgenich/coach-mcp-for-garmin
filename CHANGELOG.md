@@ -120,8 +120,7 @@ the weeks a given quality count cannot keep named, and the reason runs or rides 
   first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
   steps (deploy with `scripts/deploy.sh` until the Railway templates are published, open `/setup` and sign in
   to Garmin, add the connector in Claude), the Garmin modes, the cost and links. The README does not link
-  Render, Fly.io or
-  Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
+  Render, Fly.io or Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
   [Maintenance](docs/maintenance.md#uninstall-and-revoke), the Claude plans and other MCP clients to
   [Connect Claude](docs/connect-claude.md). New [docs/README.md](docs/README.md) lists every page, grouped by
   Deploy, Use, Operate and Develop, and [Troubleshooting](docs/troubleshooting.md#by-platform) has the common
