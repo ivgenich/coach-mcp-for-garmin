@@ -736,9 +736,6 @@ def check_days_left(inputs: pe.PlanInputs, rest_given: bool, given: Mapping[str,
 
 # --- triathlon and multisport inputs (v4, step D) ------------------------------------------------------------
 
-TRI_ARGS = ("tri_preset", "legs", "brick_day")
-
-
 def tri_fields(race_distance: Any, distance_km: Any, tri_preset: Any, legs: Any,
                brick_day: Any) -> Tuple[Dict[str, Any], str]:
     """A triathlon's PlanInputs fields (tri_preset or legs_m, brick_day) and its race_distance (the preset's

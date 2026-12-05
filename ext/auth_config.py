@@ -236,9 +236,6 @@ def on_railway(environ: Mapping[str, str]) -> bool:
     return any(_set(environ, name).strip() for name in RAILWAY_DEPLOYMENT_VARS)
 
 
-_on_railway = on_railway  # the older private name
-
-
 def platform_matches(environ: Mapping[str, str]) -> Tuple[str, ...]:
     """Every platform whose own variables are set, in PLATFORMS order: Railway (any RAILWAY_DEPLOYMENT_VARS),
     Render (RENDER=true and RENDER_SERVICE_ID) and Fly.io (FLY_APP_NAME and FLY_MACHINE_ID). More than one means

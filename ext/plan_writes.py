@@ -66,8 +66,6 @@ import tool_errors
 
 log = logging.getLogger("garmin_ext.plans")
 
-WRITE_TOOL_NAMES = ("plan_commit", "plan_cancel")
-APPLY_TOOL_NAMES = ("plan_apply_changes",)   # PLAN_WRITES=on and PLAN_TRACKING=on (Stage 4)
 MAX_WRITES = 8
 REQUEST_TIMEOUT = (5.0, 8.0)        # requests' connect and read timeouts for one write
 REQUEST_JOIN_S = 15.0               # how long the helper waits for one write thread

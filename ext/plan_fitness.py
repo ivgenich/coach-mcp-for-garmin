@@ -96,7 +96,6 @@ TEXT_SPORT_HOURS = ("sport_hours gives hours a week for every planned sport and 
 TEXT_SUM = "sport_hours must add up to target_hours (or leave target_hours out)"
 TEXT_QUALITY = ("a fitness plan plans at most {n} quality session a week per sport: quality_per_week, "
                 "bike_quality and swim_quality are 0 or {n}")
-TEXT_WEEKS = "weeks (the block's length) must be a whole number from {lo} to {hi}"
 
 
 # the longest long run of a fitness plan: the cap of the distance its runs are sized for (plan_multi MULTI_RULES

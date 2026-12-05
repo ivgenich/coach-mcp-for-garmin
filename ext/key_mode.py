@@ -671,7 +671,6 @@ def _query(params):
 
 _ACTIVITIES_PATH = "/activitylist-service/activities/search/activities"
 _METRICS_PATH = "/metrics-service/metrics/maxmet/daily"
-_ZONES_PATH = "/biometric-service/heartRateZones"
 _ZONES_V2_PATH = "/biometric-service/heartRateZones/v2"
 _ACTIVITIES_RE = re.compile(r"/?activitylist-service/activities/search/activities")
 _METRICS_RE = re.compile(r"/?metrics-service/metrics/maxmet/daily/([^/]+)/([^/]+)")
