@@ -36,6 +36,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   flags the files the image depends on, and fails when the oldest one is over 30 days old or upstream's
   `pyproject.toml` or `uv.lock` changed; a newer `garminconnect` on PyPI is a warning.
 
+### Security
+
+- OpenSSF Scorecard checks the repository's supply-chain practices every week and on each push to main; the
+  score is in a README badge and the findings in GitHub code scanning.
+
 ## [1.2.3] - 2026-12-03
 
 A browser setup page (`/setup`) to finish the setup without a terminal; the product name "Coach MCP for

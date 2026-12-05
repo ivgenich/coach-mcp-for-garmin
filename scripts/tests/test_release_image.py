@@ -27,6 +27,7 @@ import test_setup_script as setup
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 RELEASE = os.path.join(WORKFLOWS, "release-image.yml")
 BUILD = os.path.join(WORKFLOWS, "build-image.yml")
+SCORECARD = os.path.join(WORKFLOWS, "scorecard.yml")
 IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
 ON_TAG = "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
 ON_DISPATCH = "if: github.event_name == 'workflow_dispatch'"
@@ -181,7 +182,8 @@ class Permissions(unittest.TestCase):
             code = "\n".join(text.code_lines(read(os.path.join(WORKFLOWS, name))))
             with self.subTest(file=name):
                 self.assertEqual("packages: write" in code, name == "release-image.yml")
-                self.assertEqual("id-token: write" in code, name == "release-image.yml")
+                # OIDC tokens: the image attestation, and Scorecard signing the results it publishes.
+                self.assertEqual("id-token: write" in code, name in ("release-image.yml", "scorecard.yml"))
                 self.assertEqual("docker/login-action" in code, name in ("release-image.yml", "build-image.yml"))
 
     def test_no_secret_but_the_jobs_own_token(self):
@@ -658,6 +660,52 @@ class ReleaseImageScript(unittest.TestCase):
                 self.assertEqual(self.ri.main(["environment", os.path.join(tmp, "none")]), 1)
             self.assertIn("::error::the GitHub environment", said.getvalue())
             self.assertIn("::warning::the GitHub environment", said.getvalue())
+
+
+class Scorecard(unittest.TestCase):
+    """scorecard.yml: OpenSSF Scorecard on main, the one other workflow with id-token: write. publish_results
+    makes scorecard-action refuse a job that is not shaped like ossf's example, so the shape is held here."""
+
+    ALLOWED = ("actions/checkout", "ossf/scorecard-action", "actions/upload-artifact", "github/codeql-action/upload-sarif")
+
+    def setUp(self):
+        self.text = read(SCORECARD)
+        self.top = text.blocks(self.text, 0)
+        self.jobs = jobs(SCORECARD)
+
+    def test_it_runs_weekly_on_pushes_to_main_and_on_branch_protection_changes_only(self):
+        self.assertEqual(self.top["on"], ["  branch_protection_rule:", "  schedule:", '    - cron: "15 14 * * 0"',
+                                          "  push:", "    branches: [main]"])
+
+    def test_no_rights_env_or_defaults_at_the_top(self):
+        self.assertRegex(self.text, r"(?m)^permissions: \{\}$")
+        code = text.code_lines(self.text)
+        self.assertEqual([line for line in code if re.match(r"^\S", line)],
+                         ["name: Scorecard", "on:", "permissions: {}", "concurrency:", "jobs:"])
+
+    def test_one_job_on_the_default_branch_with_exactly_its_two_rights(self):
+        self.assertEqual(list(self.jobs), ["analysis"])
+        lines = self.jobs["analysis"]
+        self.assertEqual(permissions(lines), {"security-events": "write", "id-token": "write"})
+        self.assertIn("    if: github.event.repository.default_branch == github.ref_name", lines)
+        body = "\n".join(lines)
+        self.assertIn("timeout-minutes:", body)
+        self.assertNotIn("env:", body)
+        self.assertNotIn("run:", body)  # publish_results allows no step of our own
+
+    def test_only_the_four_allowed_actions_each_pinned_by_sha(self):
+        found = uses(SCORECARD)
+        self.assertEqual([use.split("@")[0] for use in found], list(self.ALLOWED))
+        for use in found:
+            with self.subTest(uses=use):
+                self.assertRegex(use, r"^[\w.-]+/[\w.-]+(/[\w.-]+)?@[0-9a-f]{40} # v\d+\.\d+\.\d+$")
+
+    def test_the_checkout_drops_its_credentials_and_the_results_are_published(self):
+        body = "\n".join(self.jobs["analysis"])
+        self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
+        self.assertIn("publish_results: true", body)
+        self.assertIn("results_format: sarif", body)
+        self.assertIn("sarif_file: results.sarif", body)
 
 
 class ComposeDefault(unittest.TestCase):

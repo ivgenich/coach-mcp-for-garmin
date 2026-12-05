@@ -385,3 +385,22 @@ the smoke test ran. A dry run that builds and tests both
 images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
 asks for no approval and its token cannot write a package). GitHub offers that button only once
 the workflow file is on the default branch.
+
+### OpenSSF Scorecard
+
+`.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on `main`: every
+Sunday, on each push to `main` and when a branch protection rule changes. Its findings are in
+**Security**, **Code scanning** (tool "Scorecard"), and the score is the README badge (it publishes
+the results to api.scorecard.dev, signed with the job's OIDC token: the one right besides uploading
+to code scanning that the job has). The first run comes with the first push to `main` after the
+workflow is merged; until then the badge shows no score. Some checks stay low by design, so dismiss
+their alerts with that reason rather than chase them:
+
+- **Branch-Protection**: the ruleset on `main` ("protect main") blocks only deletion and
+  non-fast-forward pushes; with one maintainer it requires no reviews, and a release reaches `main` as
+  one commit (History and the merge rule, above).
+- **Code-Review**: one maintainer, so no second person approves a change before it merges.
+- **Signed-Releases**: there are no GitHub release assets to sign; the images are signed and
+  attested on GHCR (Releasing the images, above).
+- **Token-Permissions** may name `build-image.yml`: it declares no permissions on purpose, as a
+  reusable workflow it gets exactly its caller's (`release-image.yml`'s per-job) token.
