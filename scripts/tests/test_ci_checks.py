@@ -321,11 +321,24 @@ class PipCheck(unittest.TestCase):
     def test_verify_env_does_not_take_the_tokenizers_line(self):
         self.assertFalse(any(p.match(self.TOKENIZERS) for p in self.cc.EXPECTED_CONFLICTS))
 
-    def test_ci_runs_it_in_both_extra_venvs(self):
-        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
-            text = f.read()
+    def test_ci_the_live_eval_workflow_and_the_local_run_all_run_it_in_the_extra_venvs(self):
+        def text(*parts):
+            with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+                return f.read()
+        ci = text(".github", "workflows", "ci.yml")
         for venv in ("venv-history", "venv-evals"):
-            self.assertIn(f'"$RUNNER_TEMP/{venv}/bin/python" -B scripts/ci-checks.py pip-check', text)
+            self.assertIn(f'"$RUNNER_TEMP/{venv}/bin/python" -B scripts/ci-checks.py pip-check', ci)
+        # The live-eval workflow installs exactly what ci.yml's evals-offline job does, and checks it before the run.
+        evals = text(".github", "workflows", "evals.yml")
+        check = '"$RUNNER_TEMP/venv-evals/bin/python" -B scripts/ci-checks.py pip-check'
+        self.assertIn(check, evals)
+        self.assertLess(evals.index("-r config/requirements-history.txt"), evals.index(check))
+        self.assertLess(evals.index(check), evals.index("name: Live run"))
+        local = text("scripts", "ci-local.sh")
+        for name, venv in (("pip-check-history", "HISTORYV"), ("pip-check-evals", "EVALS")):
+            with self.subTest(step=name):
+                self.assertIn(f'step {name} "${venv}/bin/python" -B scripts/ci-checks.py pip-check', local)
+                self.assertIn(f'skip {name} "no ', local)
 
 
 class Licenses(unittest.TestCase):
