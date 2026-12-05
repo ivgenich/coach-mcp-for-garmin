@@ -21,6 +21,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   CONTRIBUTING.md name it. The README and the docs no longer describe the unpublished Railway template as if
   it existed, and the bug form drops its "Railway (template)" choice until the templates are published. The
   1.2.3 entry's README paragraph now says what shipped: the Quickstart deploys with `scripts/deploy.sh`.
+- Render: the Blueprint names the service `coach-mcp-for-garmin` (was `garmin-coach`, the name of Garmin's own
+  coaching feature). A service deployed before keeps its name and address; if its Blueprint still syncs, turn
+  Auto Sync off before you update ([Deploy on Render](docs/deploy-render.md#updates)).
 
 ### Fixed
 

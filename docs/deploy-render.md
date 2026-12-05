@@ -32,7 +32,7 @@ page.
 
 1. Open the **Deploy to Render** link:
    `https://render.com/deploy?repo=https://github.com/ivgenich/coach-mcp-for-garmin`.
-   Render reads `render.yaml` from the repository and shows one web service, `garmin-coach`, with
+   Render reads `render.yaml` from the repository and shows one web service, `coach-mcp-for-garmin`, with
    a disk.
 2. Type your time zone in `REPORT_TZ`. Leave the other values as they are. Render generates the
    owner secret (`OWNER_SECRET`) itself.
@@ -98,6 +98,11 @@ deploy steps turn the Blueprint's Auto Sync off. If you skipped that, a release 
 After reading the [CHANGELOG](../CHANGELOG.md), change the image tag: the service's **Settings**,
 **Image URL**, `ghcr.io/ivgenich/coach-mcp-for-garmin:<new version>`, save, then **Manual
 Deploy**. The disk keeps the Garmin login and the sign-ins, so Claude stays connected.
+
+A service deployed before 1.2.4 is named `garmin-coach` (1.2.4 renamed the Blueprint's service to
+`coach-mcp-for-garmin`): keep it, its name and its address. If its Blueprint's Auto Sync is still
+**Yes**, set it to **No** before you update, or Render may create a second service under the new name,
+with a new disk and a new owner secret.
 
 Render snapshots the disk once a day and keeps the snapshots for 7 days.
 
