@@ -1,9 +1,11 @@
 """Tests for scripts/ci-checks.py's feature checks: the hashed feature files in pin-drift, the licence
 table (licenses), the audit's file list and the Grafana dashboard rule in text-scan.
 
-Standard library only; no network, no pip-audit run (its command line is checked with a stub).
+Standard library only; no network, no pip-audit or grype run (pip-audit's command line is checked with a
+stub; image-scan reads inline grype reports).
 """
 
+import datetime as dt
 import email.message
 import importlib.util
 import io
@@ -1169,6 +1171,128 @@ class Complexity(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("complexity: FAIL", r.stdout)
         self.assertNotIn("Traceback", r.stderr)
+
+
+def grype_match(vid, severity="High", state="fixed", versions=("2.0",), related=(), name="pkg", version="1.0",
+                kind="deb"):
+    return {"vulnerability": {"id": vid, "severity": severity, "fix": {"state": state, "versions": list(versions)}},
+            "relatedVulnerabilities": [{"id": r} for r in related],
+            "artifact": {"name": name, "version": version, "type": kind}}
+
+
+class ImageScan(unittest.TestCase):
+    """image-scan: grype's reports fail on a fixable High or Critical, unless a dated exception names it."""
+
+    def setUp(self):
+        self.cc = load()
+        self.tmp = tempfile.mkdtemp(prefix="ci-image-scan-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.today = dt.date.today()
+
+    def report(self, matches, name="r.json"):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"matches": matches, "descriptor": {"name": "grype", "version": "0.122.1"},
+                       "source": {"type": "image"}}, f)
+        return path
+
+    def day(self, days):
+        return (self.today + dt.timedelta(days=days)).isoformat()
+
+    def scan(self, *paths, ignores=(), summary=None):
+        out = io.StringIO()
+        env = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}
+        if summary:
+            env["GITHUB_STEP_SUMMARY"] = summary
+        with mock.patch.object(self.cc, "IMAGE_SCAN_IGNORES", ignores), mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "image-scan", *paths]), redirect_stdout(out):
+            code = self.cc.main()
+        return code, out.getvalue()
+
+    def test_the_repository_exceptions_are_dated_within_the_window(self):
+        reasons, problems = self.cc.image_scan_exceptions(self.today)
+        self.assertEqual(problems, [])
+        for vuln, review_by, reason in self.cc.IMAGE_SCAN_IGNORES:
+            with self.subTest(vuln=vuln):
+                self.assertTrue(reason.strip())
+                self.assertRegex(review_by, r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_a_fixable_high_or_critical_fails(self):
+        for severity in ("High", "Critical"):
+            with self.subTest(severity=severity):
+                code, out = self.scan(self.report([grype_match("CVE-0000-1", severity)]))
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"known fixable vulnerability: pkg 1.0 (deb): CVE-0000-1 {severity}; fixed in 2.0", out)
+
+    def test_an_unfixed_high_passes_and_is_listed(self):
+        for state in ("not-fixed", "wont-fix", "unknown"):
+            with self.subTest(state=state):
+                code, out = self.scan(self.report([grype_match("CVE-0000-2", "High", state, versions=())]))
+                self.assertEqual(code, 0, out)
+                self.assertIn("no fix yet (information): pkg 1.0 (deb): CVE-0000-2 High; fixed in no release yet", out)
+
+    def test_a_fixable_medium_passes_and_is_counted(self):
+        code, out = self.scan(self.report([grype_match("CVE-0000-3", "Medium")]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("Medium 1/0", out)
+
+    def test_an_exception_by_its_id_or_a_related_id_passes(self):
+        match = grype_match("CVE-0000-4", related=("GHSA-aaaa-bbbb-cccc", "GO-0000-4"), kind="go-module")
+        for vuln in ("CVE-0000-4", "GHSA-aaaa-bbbb-cccc"):
+            with self.subTest(vuln=vuln):
+                code, out = self.scan(self.report([match]), ignores=((vuln, self.day(10), "reviewed"),))
+                self.assertEqual(code, 0, out)
+                self.assertIn(f"reviewed exception {vuln}: pkg 1.0 (go-module): CVE-0000-4 High", out)
+
+    def test_an_expired_far_or_unused_exception_fails(self):
+        path = self.report([grype_match("CVE-0000-5")])
+        code, out = self.scan(path, ignores=(("CVE-0000-5", self.day(-1), "reviewed"),))
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"passed its review date {self.day(-1)}", out)
+        code, out = self.scan(path, ignores=(("CVE-0000-5", self.day(31), "reviewed"),))
+        self.assertEqual(code, 1, out)
+        self.assertIn("more than 30 days ahead", out)
+        code, out = self.scan(path, ignores=(("CVE-0000-5", self.day(30), "reviewed"),))
+        self.assertEqual(code, 0, out)
+        code, out = self.scan(self.report([]), ignores=(("CVE-0000-5", self.day(5), "reviewed"),))
+        self.assertEqual(code, 1, out)
+        self.assertIn("matches no fixable High or Critical finding any more: remove it from IMAGE_SCAN_IGNORES", out)
+        # an exception for a finding that has no fix any more is unused too
+        unfixed = self.report([grype_match("CVE-0000-5", state="not-fixed", versions=())], "u.json")
+        code, out = self.scan(unfixed, ignores=(("CVE-0000-5", self.day(5), "reviewed"),))
+        self.assertEqual(code, 1, out)
+
+    def test_a_missing_unreadable_or_foreign_report_fails(self):
+        bad = os.path.join(self.tmp, "bad.json")
+        with open(bad, "w", encoding="utf-8") as f:
+            f.write("{not json")
+        foreign = os.path.join(self.tmp, "foreign.json")
+        with open(foreign, "w", encoding="utf-8") as f:
+            json.dump({"dependencies": []}, f)
+        for path in (os.path.join(self.tmp, "missing.json"), bad, foreign):
+            with self.subTest(path=os.path.basename(path)):
+                code, out = self.scan(self.report([]), path)
+                self.assertEqual(code, 1, out)
+                self.assertIn(path, out)
+
+    def test_the_same_finding_in_two_reports_counts_once(self):
+        a = self.report([grype_match("CVE-0000-6")], "a.json")
+        b = self.report([grype_match("CVE-0000-6")], "b.json")
+        code, out = self.scan(a, b)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.count("known fixable vulnerability: pkg 1.0 (deb): CVE-0000-6 High"), 1)
+        self.assertIn("2 report(s), 1 distinct findings", out)
+
+    def test_the_job_summary_gets_a_table(self):
+        summary = os.path.join(self.tmp, "summary.md")
+        code, _ = self.scan(self.report([grype_match("CVE-0000-7", "Critical"), grype_match("CVE-0000-8", "Low")]),
+                            summary=summary)
+        self.assertEqual(code, 1)
+        with open(summary, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("| Critical | 1 | 0 |", text)
+        self.assertIn("| Low | 1 | 0 |", text)
+        self.assertIn("- fails: pkg 1.0 (deb): CVE-0000-7 Critical; fixed in 2.0", text)
 
 
 class ImageTags(unittest.TestCase):

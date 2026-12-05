@@ -317,9 +317,12 @@ jobs:
         run: python -B scripts/ci-checks.py audit
 
   smoke:
+    # The container smoke test, then grype on both built images (on every push, pull request and the Monday
+    # cron), and on Mondays the published images too: a High or Critical finding with a fixed version fails,
+    # unless scripts/ci-checks.py lists it in IMAGE_SCAN_IGNORES (docs/maintenance.md, "Image scan findings").
     name: container smoke test
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -342,6 +345,29 @@ jobs:
         run: scripts/ci-smoke.sh
       - name: The history image builds too (HISTORY=1; build only)
         run: docker build --build-arg HISTORY=1 -t coach-mcp:history .
+      - name: "Known vulnerabilities in both built images (grype): a fixable High or Critical fails"
+        env:
+          GRYPE_CHECK_FOR_APP_UPDATE: "false"
+        run: |
+          scripts/ci-tools.sh "$RUNNER_TEMP/bin" grype
+          for image in coach-mcp-for-garmin:smoke coach-mcp:history; do
+            "$RUNNER_TEMP/bin/grype" "docker:$image" --by-cve -o json --file "$RUNNER_TEMP/grype-${image%%:*}.json"
+          done
+          python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json
+      # Mondays (and a manual run on main): the published images as users pull them, anonymously, with the
+      # same policy. Not on a manual run of another branch: an rc's fixes reach :latest only with its release.
+      - name: "Known vulnerabilities in the published images (grype, :latest)"
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+        env:
+          GRYPE_CHECK_FOR_APP_UPDATE: "false"
+        run: |
+          scripts/ci-tools.sh "$RUNNER_TEMP/bin" grype
+          mkdir -p "$RUNNER_TEMP/published"
+          for name in coach-mcp-for-garmin coach-mcp-for-garmin-history; do
+            "$RUNNER_TEMP/bin/grype" "registry:ghcr.io/ivgenich/$name:latest" --by-cve -o json \
+              --file "$RUNNER_TEMP/published/grype-$name.json"
+          done
+          python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/published/grype-*.json
 
   compose:
     # The Docker path as a user runs it, built from source (compose.build.yaml: build: .): it starts with fake

@@ -127,6 +127,15 @@
         feature files and the test-only file, with the
         reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
         that matches no finding any more fails, so it gets removed).
+    python -B scripts/ci-checks.py image-scan REPORT...
+        The grype JSON reports (`grype <image> --by-cve -o json`) of the
+        images: a High or Critical finding with a fixed version fails, unless
+        IMAGE_SCAN_IGNORES names it (by id or related id) with a review-by date
+        that has not passed and is at most 30 days ahead; an exception that
+        matches no such finding any more fails too. A missing or unreadable
+        report fails. The other findings (no fix yet, or below High) are
+        counted, and the unfixed High and Critical ones listed. With
+        GITHUB_STEP_SUMMARY set, a table goes to the job summary.
 
 Each command prints one line per problem and a last line that ends in PASS or
 FAIL. Exit status 0 means PASS.
@@ -224,6 +233,24 @@ EXTRA_EXPECTED_CONFLICTS = (
 # (garminconnect<=0.3.4 wrote its token file with mode 0644) was skipped until 1.2.1 and is closed by the
 # garminconnect pin of 1.2.2.
 AUDIT_IGNORES: tuple[tuple[str, str, str], ...] = ()
+# Image scan findings (grype, fixable High or Critical) the image-scan command may let pass: (id, review-by
+# date, reason). The date is at most IMAGE_SCAN_REVIEW_DAYS ahead; after it the scan fails until someone
+# reviews the entry: a bump that fixes it (then remove the entry) or a new date. docs/maintenance.md, "Image
+# scan findings". Both below are Go modules compiled into /usr/bin/caddy: caddy 2.11.9 is the newest release
+# (2026-12-05), and the image copies the official binary unchanged.
+IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
+    ("CVE-2026-116591", "2027-01-04",
+     "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
+     "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
+     "response body; remove once a caddy release carries 1.20.2 or later."),
+    ("CVE-2026-78661", "2027-01-04",
+     "GO-2026-6860, golang.org/x/net 0.60.0 in /usr/bin/caddy (fixed in 0.62.0): slow HTML parsing of many "
+     "short text runs. The image's Caddyfile parses no HTML (no templates, no markdown); remove once a caddy "
+     "release carries x/net 0.62.0 or later."),
+)
+IMAGE_SCAN_REVIEW_DAYS = 30
+IMAGE_SCAN_BLOCKING = ("Critical", "High")
+IMAGE_SCAN_SEVERITIES = ("Critical", "High", "Medium", "Low", "Negligible", "Unknown")
 # Hash-pinned files of the optional features, installed after constraints.txt's packages: (path, whether
 # constraints.txt must pin every package of it). The telemetry pins go in every image, so the full test
 # leg's verify-env needs them in constraints.txt; the history pins only in HISTORY=1 images.
@@ -1486,6 +1513,110 @@ def cmd_audit(args) -> int:
     return finish("audit", problems)
 
 
+def image_scan_exceptions(today: dt.date) -> tuple[dict[str, str], list[str]]:
+    """IMAGE_SCAN_IGNORES as {id: reason}, and the problems with the entries themselves: a review date that
+    passed, lies more than IMAGE_SCAN_REVIEW_DAYS ahead, or is no date."""
+    reasons, problems = {}, []
+    for vuln, review_by, reason in IMAGE_SCAN_IGNORES:
+        reasons[vuln] = reason
+        try:
+            when = dt.date.fromisoformat(review_by)
+        except ValueError:
+            problems.append(f"the exception for {vuln} has no review date YYYY-MM-DD ({review_by!r})")
+            continue
+        if when < today:
+            problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
+        elif (when - today).days > IMAGE_SCAN_REVIEW_DAYS:
+            problems.append(f"the exception for {vuln} is dated {review_by}, more than {IMAGE_SCAN_REVIEW_DAYS} "
+                            "days ahead: review it sooner")
+    return reasons, problems
+
+
+def image_scan_report(path: str) -> tuple[list, str]:
+    """The matches of one grype JSON report and a problem ("" when none): a report that is missing, is not
+    JSON, or has no `matches` list and `descriptor` fails closed."""
+    try:
+        data = json.loads(read(path))
+    except (OSError, ValueError) as e:
+        return [], f"cannot read the grype report {path}: {e}"
+    if not isinstance(data, dict) or not isinstance(data.get("matches"), list) \
+            or not isinstance(data.get("descriptor"), dict):
+        return [], f"{path} is no grype JSON report (no matches list and descriptor)"
+    return data["matches"], ""
+
+
+def image_scan_finding(match) -> tuple[str, set[str], str, bool]:
+    """One grype match: its line, its ids (the vulnerability's and the related ones), its severity, and whether
+    a fixed version exists."""
+    vuln = match.get("vulnerability") or {}
+    art = match.get("artifact") or {}
+    fix = vuln.get("fix") or {}
+    ids = {vuln.get("id")} | {r.get("id") for r in match.get("relatedVulnerabilities") or []}
+    severity = vuln.get("severity") or "Unknown"
+    fixable = fix.get("state") == "fixed"
+    line = (f"{art.get('name')} {art.get('version')} ({art.get('type')}): {vuln.get('id')} {severity}; "
+            f"fixed in {', '.join(fix.get('versions') or []) or 'no release yet'}")
+    return line, {i for i in ids if i}, severity, fixable
+
+
+def image_scan_summary(counts: dict[tuple[str, bool], int], blocking: list[str], excepted: list[str]) -> None:
+    """A short table for the GitHub job summary, when GITHUB_STEP_SUMMARY names a file."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    rows = ["### Image scan (grype)", "", "| Severity | Fixed version exists | No fix |", "| --- | --- | --- |"]
+    rows += [f"| {sev} | {counts.get((sev, True), 0)} | {counts.get((sev, False), 0)} |"
+             for sev in IMAGE_SCAN_SEVERITIES if counts.get((sev, True)) or counts.get((sev, False))]
+    rows += [""] + [f"- fails: {line}" for line in blocking] + [f"- reviewed exception: {line}" for line in excepted]
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(rows) + "\n\n")
+    except OSError as e:
+        say(f"image-scan: cannot write the job summary: {e}")
+
+
+def cmd_image_scan(args) -> int:
+    """grype's JSON reports of the images (one per image, --by-cve): a High or Critical finding with a fixed
+    version fails unless IMAGE_SCAN_IGNORES names it; findings repeated across reports count once."""
+    reasons, problems = image_scan_exceptions(dt.date.today())
+    seen, counts, used = set(), {}, set()
+    blocking, excepted, unfixed = [], [], []
+    for path in args.reports:
+        matches, problem = image_scan_report(path)
+        if problem:
+            problems.append(problem)
+            continue
+        for match in matches:
+            line, ids, severity, fixable = image_scan_finding(match)
+            if line in seen:
+                continue
+            seen.add(line)
+            counts[(severity, fixable)] = counts.get((severity, fixable), 0) + 1
+            if severity not in IMAGE_SCAN_BLOCKING:
+                continue
+            if not fixable:
+                unfixed.append(line)
+                continue
+            hit = sorted(ids & set(reasons))
+            if hit:
+                used.update(hit)
+                excepted.append(line)
+                say(f"image-scan: reviewed exception {hit[0]}: {line}")
+            else:
+                blocking.append(line)
+                problems.append(f"known fixable vulnerability: {line}")
+    for vuln in sorted(set(reasons) - used):
+        problems.append(f"the exception for {vuln} matches no fixable High or Critical finding any more: "
+                        "remove it from IMAGE_SCAN_IGNORES")
+    for line in sorted(unfixed):
+        say(f"image-scan: no fix yet (information): {line}")
+    say("image-scan: findings by severity (fixed version exists / no fix): " + ", ".join(
+        f"{sev} {counts.get((sev, True), 0)}/{counts.get((sev, False), 0)}" for sev in IMAGE_SCAN_SEVERITIES))
+    say(f"image-scan: {len(args.reports)} report(s), {len(seen)} distinct findings")
+    image_scan_summary(counts, blocking, excepted)
+    return finish("image-scan", problems)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1508,12 +1639,14 @@ def main() -> int:
     s.add_argument("--update", action="store_true", help="rewrite ruff-ratchet.json from what ruff measures")
     sub.add_parser("audit")
     sub.add_parser("licenses")
+    s = sub.add_parser("image-scan")
+    s.add_argument("reports", nargs="+", metavar="REPORT", help="grype JSON reports (grype <image> --by-cve -o json)")
     args = p.parse_args()
     return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "pip-check": cmd_pip_check,
             "text-scan": cmd_text_scan,
             "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
             "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses,
-            "complexity": cmd_complexity}[args.cmd](args)
+            "complexity": cmd_complexity, "image-scan": cmd_image_scan}[args.cmd](args)
 
 
 if __name__ == "__main__":

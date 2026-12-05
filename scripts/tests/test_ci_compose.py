@@ -355,9 +355,12 @@ class Workflow(unittest.TestCase):
         for use in re.findall(r"uses: (\S+)", self.job):
             with self.subTest(uses=use):
                 self.assertRegex(use, r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
+        # The one registry name allowed: grype's anonymous read of the published images (the Monday scan).
+        reads = '"registry:ghcr.io/ivgenich/$name:latest"'
+        self.assertEqual(self.text.count(reads), 1)
         for banned in ("docker push", "ghcr.io", "packages: write", "docker/login-action"):
             with self.subTest(banned=banned):
-                self.assertNotIn(banned, self.text)
+                self.assertNotIn(banned, self.text.replace(reads, ""))
         self.assertRegex(self.text, r"(?m)^permissions:\n  contents: read$")
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install pinned CI tools into one folder, each download checked by SHA-256.
 #   scripts/ci-tools.sh DIR TOOL...
-#   TOOL: actionlint caddy gitleaks hadolint shellcheck
+#   TOOL: actionlint caddy gitleaks grype hadolint shellcheck
 # Platforms: Linux x86_64 (GitHub's ubuntu-24.04 runner) and aarch64, macOS
 # arm64 and x86_64.
 # Add DIR to PATH afterwards. A tool already in DIR at the pinned version is
@@ -25,6 +25,10 @@ gitleaks 8.30.1 linux-x86_64 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e
 gitleaks 8.30.1 darwin-arm64 b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz
 gitleaks 8.30.1 linux-aarch64 e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz
 gitleaks 8.30.1 darwin-x86_64 dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_x64.tar.gz
+grype 0.122.1 linux-x86_64 f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538 https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_amd64.tar.gz
+grype 0.122.1 darwin-arm64 8bbb3c01695d1e954875cf9f7403c5d3cdb652caf763867955fad520e3cd6c00 https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_darwin_arm64.tar.gz
+grype 0.122.1 linux-aarch64 819e5be3d9516432fedb7b6b56df7306c3a16607606dfc05826eefbb00e471da https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_arm64.tar.gz
+grype 0.122.1 darwin-x86_64 8063aef11b52e6da342068aa6980e92f40b28849eff990c8375a0a8e6b6dfbc5 https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_darwin_amd64.tar.gz
 hadolint 2.15.1 linux-x86_64 c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507 https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
 hadolint 2.15.1 darwin-arm64 5c09f3213f8e40406abe048233d985eebef336d4a6a20021be47fadb6cf480a2 https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-macos-arm64
 hadolint 2.15.1 linux-aarch64 f6198ef8090f404dbb771abfee086eb8c48ac177f30da7fd3510aca35b344b5d https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-arm64
@@ -40,7 +44,7 @@ die() {
 	exit 1
 }
 
-[ $# -ge 2 ] || die "usage: $0 DIR TOOL... (TOOL: actionlint caddy gitleaks hadolint shellcheck)"
+[ $# -ge 2 ] || die "usage: $0 DIR TOOL... (TOOL: actionlint caddy gitleaks grype hadolint shellcheck)"
 dir=$1
 shift
 case "$(uname -s)-$(uname -m)" in

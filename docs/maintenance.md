@@ -248,6 +248,45 @@ days old, and put in the version and the digest that
 `docker buildx imagetools inspect <image>:<version>` prints (the multi-platform index digest). Then
 start a dry run of the release workflow (below): it builds with them.
 
+## Image scan findings (for maintainers)
+
+grype (pinned by sha256 in `scripts/ci-tools.sh`) scans the container images, and
+`python -B scripts/ci-checks.py image-scan` decides on its JSON reports:
+
+- CI's smoke job scans the two images it built, on every push, pull request and the Monday cron;
+  on Mondays (and on a manual run on `main`) it also scans the published
+  `ghcr.io/ivgenich/coach-mcp-for-garmin:latest` and `-history:latest`, anonymously.
+- The release workflow's build job (the dry run too) scans both tested images on each platform,
+  before the login: a failure there stops the release before anything is pushed.
+
+A High or Critical finding with a fixed version fails the step. Findings with no fix yet, and
+the ones below High, do not fail it: the step counts them by severity and lists the unfixed High
+and Critical ones. Read the findings in the step's log and in the job summary (a table).
+
+To clear a failure, in this order:
+
+1. A Debian package or Python itself: a new `python` base image. Dependabot's docker pull request
+   moves the tag or the digest; by hand, see the base images above (the Python version goes into
+   `FULL_PYTHON` in the three workflows).
+2. A Go module in `/usr/bin/caddy`: a Caddy release that carries the fix. Change the Dockerfile's
+   `FROM caddy:`, `compose.caddy.yaml` and the four caddy lines of `scripts/ci-tools.sh` together
+   (`ci-checks.py pin-drift` checks them), and Caddy's license (above).
+3. A Python package of the image: its pin in `constraints.txt` and the requirement files
+   (`scripts/lock.sh`), or an upstream garmin_mcp fix ("Upstream update" above).
+
+When no fix can ship yet, add an entry to `IMAGE_SCAN_IGNORES` in `scripts/ci-checks.py`:
+`(id, review-by date, reason)`. The id is the finding's (a CVE id with `--by-cve`) or one of its
+related ids (GHSA, GO-); the date is at most 30 days ahead; the reason says where the package
+is, why the risk is acceptable here, and what removes the entry. After the date the scan fails
+until someone reviews the entry; an entry that matches no fixable High or Critical finding any
+more fails too, so it gets removed.
+
+To bump grype: take the four lines (Linux x86_64 and aarch64, macOS arm64 and x86_64) from the
+release's `grype_<version>_checksums.txt` and change them in `scripts/ci-tools.sh` (Dependabot
+does not read that file). grype downloads its vulnerability database on each run; a database
+older than grype accepts fails the scan, so a failing download shows up as a failed step, not as
+a pass.
+
 ## Release (for maintainers)
 
 Set `VERSION` in `ext/version.py` to the new version (the release check fails if it

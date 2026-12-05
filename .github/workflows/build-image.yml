@@ -21,6 +21,12 @@
 # the build itself pulls besides the Dockerfile's are pinned by version and
 # digest too: BuildKit (the builder) and the SBOM scanner. Dependabot does not
 # read them: docs/maintenance.md, "Dockerfile pins", says how to move them.
+#
+# Both tested images are scanned for known vulnerabilities (grype, pinned by
+# sha256 in scripts/ci-tools.sh) before the login, in the dry run as in the
+# release: a High or Critical finding with a fixed version fails the job unless
+# scripts/ci-checks.py lists it in IMAGE_SCAN_IGNORES with a review-by date
+# (docs/maintenance.md, "Image scan findings").
 name: Build image
 
 on:
@@ -140,6 +146,15 @@ jobs:
               -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import version; print(version.VERSION)")
             [ "$baked" = "$VERSION" ] || { echo "::error::$image holds version $baked, not $VERSION"; exit 1; }
           done
+      - name: "Known vulnerabilities in both images (grype): a fixable High or Critical fails"
+        env:
+          GRYPE_CHECK_FOR_APP_UPDATE: "false"
+        run: |
+          scripts/ci-tools.sh "$RUNNER_TEMP/bin" grype
+          for image in "$TEST_IMAGE" "$TEST_HISTORY_IMAGE"; do
+            "$RUNNER_TEMP/bin/grype" "docker:$image" --by-cve -o json --file "$RUNNER_TEMP/grype-${image%%:*}.json"
+          done
+          python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json
 
       # --- from here on only a release tag, after the tests: credentials, then the push ---
       - name: Log in to GHCR with this job's token
