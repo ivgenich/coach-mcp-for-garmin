@@ -285,13 +285,14 @@ class KnownWebMergeTest(Base):
     """R6 exempts exactly the commits in KNOWN_WEB_MERGES, by full id, and nothing else."""
 
     WEB_MERGE = "61e69215e49dc451c275cfd652b9dfca521cc0b8"
+    API_MERGE = "c952cad9f25ff199a44b95340d6b5b885cf4caa3"
 
     def setUp(self):
         super().setUp()
         self.mod = load_release_check()
 
-    def test_set_holds_only_the_release_1_2_0_merge(self):
-        self.assertEqual(self.mod.KNOWN_WEB_MERGES, frozenset({self.WEB_MERGE}))
+    def test_set_holds_only_the_release_1_2_0_and_1_2_3_merges(self):
+        self.assertEqual(self.mod.KNOWN_WEB_MERGES, frozenset({self.WEB_MERGE, self.API_MERGE}))
 
     def test_count_bad_mail(self):
         ok = "a@users.noreply.github.com"

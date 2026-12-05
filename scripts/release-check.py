@@ -48,14 +48,17 @@ FORBIDDEN_DIRS = ("tokens", "garmin-key", "__pycache__")
 # exists, only the commits after the newest tag. A repository without this
 # commit (a fork with new history, the tests) is checked in full.
 BASELINE = "7b9c03e68a509715a04cc4ddc49b3d0c9179ff74"
-# Commits R6 lets carry an email that is not a GitHub noreply address. The one
-# entry is the "Release 1.2.0" squash commit on main, made with GitHub's web
-# merge button, which stamped the account's personal address on it. Rewriting
-# main to fix it is not worth it; the owner decided on 2026-12-03 to keep the
-# history and exempt exactly this commit. Full commit ids only, never a pattern
-# or an address: any other commit with that address still fails. Releases are
-# merged with `gh pr merge --squash` from a noreply CLI (docs/maintenance.md).
-KNOWN_WEB_MERGES = frozenset({"61e69215e49dc451c275cfd652b9dfca521cc0b8"})
+# Commits R6 lets carry an email that is not a GitHub noreply address (and a local time zone offset).
+# Both are squash commits on main that GitHub made itself and stamped with the account's personal address
+# and local time: "Release 1.2.0" (the web merge button) and "Release 1.2.3" (`gh pr merge --squash`, which
+# merges through the API: a local noreply identity does not help while the account's "Keep my email
+# addresses private" is off). main's rules refuse a force-push, and the owner decided on 2026-12-03 to keep
+# the history and exempt exactly these commits. Full commit ids only, never a pattern or an address: any
+# other commit with that address still fails (docs/maintenance.md, "History and the merge rule").
+KNOWN_WEB_MERGES = frozenset({
+    "61e69215e49dc451c275cfd652b9dfca521cc0b8",   # Release 1.2.0
+    "c952cad9f25ff199a44b95340d6b5b885cf4caa3",   # Release 1.2.3
+})
 
 
 class GitError(Exception):
@@ -510,8 +513,9 @@ def main(argv=None):
         rows = [x for x in repo.out("log", "--branches", "--tags", "--format=%H%x00%ae%x00%ce").splitlines() if x]
         bad_mail = count_bad_mail(rows)
         span, scope = offset_scope(repo, tag, args.since)
-        offsets = [x for x in repo.out("log", "--format=%ad %cd", "--date=format:%z", span, "--").splitlines() if x]
-        bad_zone = sum(1 for r in offsets if any(o != "+0000" for o in r.split()))
+        offsets = [x for x in repo.out("log", "--format=%H %ad %cd", "--date=format:%z", span, "--").splitlines() if x]
+        offsets = [x for x in offsets if x.split()[0] not in KNOWN_WEB_MERGES]   # their offset is GitHub's too
+        bad_zone = sum(1 for r in offsets if any(o != "+0000" for o in r.split()[1:]))
         if bad_mail:
             problems.append(f"{bad_mail} of {len(rows)} commits carry an email that is not a GitHub noreply address")
         if bad_zone:

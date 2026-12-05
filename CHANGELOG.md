@@ -8,6 +8,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
+  `KNOWN_WEB_MERGES` (`gh pr merge --squash` merges through GitHub's API, which stamped the account's
+  personal address and local time on it while "Keep my email addresses private" was off; `main` refuses a
+  force-push). The exception now covers the commits' time zone offset as well as their email.
+  docs/maintenance.md says to check that setting before a release merge and the squash commit's author
+  before tagging.
+
 ## [1.2.3] - 2026-12-03
 
 A browser setup page (`/setup`) to finish the setup without a terminal; the product name "Coach MCP for
