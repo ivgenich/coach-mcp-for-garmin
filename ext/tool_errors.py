@@ -253,10 +253,6 @@ _GARMIN_MODULES = ("garminconnect", "garth", "requests", "urllib3", "httpx", "ht
                    "garmin_personal_api")
 
 
-def _is_int(value):
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
 def _safe_str(value):
     if isinstance(value, str):
         return value
@@ -325,7 +321,7 @@ _STATUS_TEXT_RE = re.compile(r"\bapi error (\d{3})(?!\d)|\bclient error \((\d{3}
 def _status_group(status):
     """(group, detail) for an HTTP status of a failed Garmin request, or None for a status that is no failure
     (below 400) or no status. 427 is the non-standard status Garmin's sign-in also uses for "too many"."""
-    if not _is_int(status) or not 400 <= status <= 599:
+    if not text_hygiene.is_int(status) or not 400 <= status <= 599:
         return None
     if status == 400:
         return BAD_INPUT, GARMIN_400_DETAIL
@@ -351,7 +347,7 @@ def _response_status(chain):
     for link in chain:
         for holder in (_attr(link, "response"), link):
             status = _attr(holder, "status_code") if holder is not None else None
-            if _is_int(status) and 100 <= status <= 599:
+            if text_hygiene.is_int(status) and 100 <= status <= 599:
                 return status
     return None
 
@@ -623,6 +619,11 @@ def client_text(group, *, ref=None, detail=None, today=None, key_mode=False) -> 
     return _CLIENT_TEXTS[group]
 
 
+def bad_input_text(detail: str) -> str:
+    """The bad-input client text for a tool's own validation `detail` (fixed words, never the value)."""
+    return client_text(BAD_INPUT, ref=None, detail=detail, today=None, key_mode=False)
+
+
 def source_phrase(group, ref=None) -> str:
     """The phrase for a status report's sources[*].error. INTERNAL gives "internal error (ref
     <ref>)" with a valid ref and "internal error" without one; an unknown group gives "internal error" too.
@@ -733,7 +734,7 @@ def redact(text, limit=2000) -> str:
     after the last space, quote or & , ; < > becomes the ellipsis (all of it when there is none), so no part of a
     secret the patterns no longer recognise reaches the line, even in a body with no spaces. URLs and Garmin API
     paths stay. Linear time. Never raises."""
-    limit = limit if _is_int(limit) else 2000
+    limit = limit if text_hygiene.is_int(limit) else 2000
     line = _safe_str(text)
     bound = 4 * max(limit, 0) + 256
     clipped = len(line) > bound

@@ -1979,7 +1979,6 @@ MULTI_RULES: Dict[str, Any] = {
 }
 SPORT_ORDER: Tuple[str, ...] = ("run", "bike", "swim")   # ties in the load cut; the answer's by_sport order
 PLACE_ORDER: Tuple[str, ...] = ("swim", "bike", "run")   # placement: swims (the fewest days), rides, runs
-TRI_ALIASES = ("tri", "triathlon")
 TEXT_TRI_ONLY = "tri_preset, legs and brick_day are for a triathlon (sport tri)"
 # the per-sport invariants each planner checks on its own sessions (ids prefixed "<sport>.")
 SPORT_INVARIANTS: Tuple[str, ...] = ("growth_cap", "deload_depth", "deload_lower", "long_cap", "long_step", "peak_long_timing",

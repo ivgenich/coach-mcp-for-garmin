@@ -35,6 +35,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - A weekly CI job (`upstream lag`) reports when upstream garmin_mcp has commits the image does not have yet,
   flags the files the image depends on, and fails when the oldest one is over 30 days old or upstream's
   `pyproject.toml` or `uv.lock` changed; a newer `garminconnect` on PyPI is a warning.
+- Code cleanup, no behaviour change: 12 names nothing used and an unused ride fixture
+  (`bike_zones_readback.json`) are gone; `bad_input_text` lives once, in `tool_errors` (it had three
+  copies), and `text_hygiene.is_int` is the one int-but-not-bool check (`tool_errors` had its own).
 
 ### Security
 

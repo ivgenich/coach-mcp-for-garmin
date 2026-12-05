@@ -602,10 +602,8 @@ def _root_resource_metadata(auth: OwnerAuth) -> Callable:
 # --- the consent page -------------------------------------------------------------------
 
 # The page itself, its headers and the form reader are secure_form's, shared with the setup page.
-_PAGE_HEADERS = secure_form.PAGE_HEADERS
 _REDIRECT_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache", "Referrer-Policy": "no-referrer"}
 HSTS_VALUE = secure_form.HSTS_VALUE   # HSTS on the page where the owner secret is typed (see secure_form)
-_STYLE = secure_form.STYLE
 
 
 _WRITE_STYLE = (

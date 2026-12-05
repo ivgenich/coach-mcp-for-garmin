@@ -20,6 +20,7 @@ import plan_tools as pt
 import plan_writes as pw
 import test_plan_tools as tpt
 import test_plan_writes as tpw
+import tool_errors
 
 BUILT = tpt.TODAY                       # 2027-11-24, a Wednesday: the plan is built and committed
 REVIEW = dt.date(2027, 12, 6)           # the Monday after week 1 (2027-11-29): nothing was run in it
@@ -213,7 +214,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(run(self.review_svc.review(week_start="  ")), text)
         self.assertEqual(len(self.garmin.reads.calls), reads)
         self.assertEqual(run(self.review_svc.review(week_start="2027-11-15")),
-                         pt.bad_input_text("week_start is not a week of this plan"))
+                         tool_errors.bad_input_text("week_start is not a week of this plan"))
         self.assertEqual(prt.not_yet_text(self.store.get_plan(self.store.account_fp("123456"), self.pid),
                                           dt.date(2027, 11, 22)), None)   # week 0 is a week of the plan
         # the load step answers the same (the plan found again by the account Garmin answers for)
@@ -232,9 +233,9 @@ class Flow(unittest.TestCase):
         self.review_svc._client = lambda: clients.append(1) or real()
         for week in ("0001-01-01", "0001-01-08", "1900-01-01", "2025-12-01", "2027-11-15"):
             self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)),
-                             pt.bad_input_text("week_start is not a week of this plan"), week)
+                             tool_errors.bad_input_text("week_start is not a week of this plan"), week)
             self.assertEqual(run(self.review_svc.review(week_start=week)),
-                             pt.bad_input_text("week_start is not a week of this plan"), week)
+                             tool_errors.bad_input_text("week_start is not a week of this plan"), week)
         self.assertEqual((clients, len(self.garmin.reads.calls), len(self.garmin.calls)), ([], reads, calls))
         self.assertEqual(self.store.changes_of(self.pid), [])
         # a week of the plan still reads Garmin and reviews
@@ -249,7 +250,7 @@ class Flow(unittest.TestCase):
             self.assertEqual(run(self.review_svc.review(week_start=week)), pt.TEXT_NO_ACCOUNT, week)
         for week in ("1900-01-01", "0001-01-01"):
             self.assertEqual(run(self.review_svc.review(plan_id=self.pid, week_start=week)),
-                             pt.bad_input_text("week_start is not a week of this plan"), week)
+                             tool_errors.bad_input_text("week_start is not a week of this plan"), week)
         self.assertEqual(len(clients), 1)   # only the reviewed week read Garmin
 
     def test_no_such_plan_reads_no_garmin(self):

@@ -442,7 +442,6 @@ PATH_REFUSED_TEXT = garmin_paths.PATH_REFUSED_TEXT
 GarminPathRefused = garmin_paths.GarminPathRefused
 garmin_path_ok = garmin_paths.garmin_path_ok
 check_garmin_path = garmin_paths.check_garmin_path
-_path_guarded_run_request = garmin_paths.path_guarded_run_request
 _path_guard_installed = garmin_paths.path_guard_installed
 _check_path_guard_hook = garmin_paths.check_path_guard_hook
 _install_path_guard = garmin_paths.install_path_guard
@@ -1243,7 +1242,6 @@ _plan_tools_wanted = feature_startup.plan_tools_wanted
 _register_plan_tools = feature_startup.register_plan_tools
 _build_guard = feature_startup.build_guard
 _forget_history = feature_startup.forget_history
-_removed_text = feature_startup.removed_text
 _run_role = feature_startup.run_role
 _app_garmin_client = feature_startup.app_garmin_client
 TOKEN_CLEANUP_HISTORY_OFF = feature_startup.TOKEN_CLEANUP_HISTORY_OFF
@@ -1351,7 +1349,6 @@ def _start_token_cleanup(features, reason=TOKEN_CLEANUP_HISTORY_OFF):
 LOG_FORMAT = launch_logging.LOG_FORMAT
 _LineHandler = launch_logging._LineHandler
 _configure_logging = launch_logging.configure_logging
-_uvicorn_line_handler = launch_logging.uvicorn_line_handler
 _split_uvicorn_logs = launch_logging.split_uvicorn_logs
 
 

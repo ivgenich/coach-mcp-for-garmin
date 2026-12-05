@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 import plan_store as ps
 import plan_tools as pt
 import status_common as sc
+import tool_errors
 
 log = logging.getLogger("garmin_ext.plans")
 
@@ -102,7 +103,7 @@ class ActivateService:
         try:
             pid, ver, act = parse_args(plan_id, version, action)
         except pt.BadInput as exc:
-            return pt.bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         store = None
         try:
             store = self._store()

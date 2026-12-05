@@ -22,6 +22,7 @@ import plan_writes as pw
 import test_plan_review_tools as tprt
 import test_plan_tools as tpt
 import test_plan_writes as tpw
+import tool_errors
 
 
 class Spy:
@@ -639,7 +640,7 @@ class WhatIfWithEdits(tpt.Base):
     def test_the_override_cap_is_refused_by_name(self):
         edits = [{"kind": "rest", "date": tpt.RACE}] * (pt.MAX_OVERRIDES + 1)
         out = self.preview(overrides=json.dumps(edits))
-        self.assertEqual(out, pt.bad_input_text(f"overrides takes at most {pt.MAX_OVERRIDES} edits"))
+        self.assertEqual(out, tool_errors.bad_input_text(f"overrides takes at most {pt.MAX_OVERRIDES} edits"))
         self.assertEqual(self.spy.calls, 0)
 
 
