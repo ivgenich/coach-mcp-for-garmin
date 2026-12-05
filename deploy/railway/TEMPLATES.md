@@ -113,7 +113,8 @@ Railway account that publishes them. For each template:
    **Share**) and put the template buttons back: into README step 1 (deploy from the Railway
    template, no terminal; deploy.sh stays as the other way) and into the two template names in
    `docs/deploy-railway.md` ("Deploy with the Railway template", which then stops saying the
-   templates are not published, and its row in `docs/README.md`). Put back the bug form's
+   templates are not published, and its row in `docs/README.md`; `docs/updates.md`'s "How to
+   update" bullet for the template says the same). Put back the bug form's
    "Railway (template)" option (`.github/ISSUE_TEMPLATE/bug.yml`) and the README's two template
    sentences: Garmin modes (the template sets `GARMIN_AUTH` to `full`) and Updates and versions (a
    template's server installs patch releases by itself unless you turn that off).
