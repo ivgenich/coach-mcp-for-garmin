@@ -623,6 +623,11 @@ def client_text(group, *, ref=None, detail=None, today=None, key_mode=False) -> 
     return _CLIENT_TEXTS[group]
 
 
+def bad_input_text(detail: str) -> str:
+    """The bad-input client text for a tool's own validation `detail` (fixed words, never the value)."""
+    return client_text(BAD_INPUT, ref=None, detail=detail, today=None, key_mode=False)
+
+
 def source_phrase(group, ref=None) -> str:
     """The phrase for a status report's sources[*].error. INTERNAL gives "internal error (ref
     <ref>)" with a valid ref and "internal error" without one; an unknown group gives "internal error" too.

@@ -119,10 +119,6 @@ class BadInput(ValueError):
     """A bad argument; str() is the detail for tool_errors' bad-input text (fixed words and code ids)."""
 
 
-def bad_input_text(detail: str) -> str:
-    return tool_errors.client_text(tool_errors.BAD_INPUT, ref=None, detail=detail, today=None, key_mode=False)
-
-
 def _parse_date(value: Any, name: str) -> Optional[dt.date]:
     if value in (None, ""):
         return None
@@ -412,7 +408,7 @@ class HistoryService:
             if lo and hi and hi < lo:
                 raise BadInput("date_to must be on or after date_from")
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         try:
             return self._find_similar_weeks(ref_day, focus, k, lo, hi)
         except _db_errors() as exc:  # every database read: a fixed text; anything else is a bug for launch
@@ -493,7 +489,7 @@ class HistoryService:
             if not words and not wanted:
                 raise BadInput("give query words or flags")
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         try:
             return self._search_history(words, kind, wanted, lo, hi, order, k)
         except _db_errors() as exc:  # every database read: a fixed text; anything else is a bug for launch

@@ -951,10 +951,6 @@ class Executor:
 
 # --- the tools -----------------------------------------------------------------------------------------------
 
-def bad_input_text(detail: str) -> str:
-    return tool_errors.client_text(tool_errors.BAD_INPUT, ref=None, detail=detail, today=None, key_mode=False)
-
-
 TEXT_DB = "No data: the plan database did not answer; nothing was written to Garmin. Try again in a few minutes."
 
 
@@ -1060,7 +1056,7 @@ class WriteService:
             pid = _parse_plan_id(plan_id)
             token = _parse_token(cancel_token, "cancel", optional=True)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         if not self._may_write():
             return sc.compact_json(refused(pid, "no_write_permission"))
         if token is None:
@@ -1074,7 +1070,7 @@ class WriteService:
             token = _parse_token(apply_token, "apply")
             ids = parse_change_ids(change_ids)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         assert token is not None
         if not self._may_write():
             return sc.compact_json(refused(pid, "no_write_permission"))
@@ -1148,7 +1144,7 @@ class WriteService:
             pid = _parse_plan_id(plan_id)
             token = _parse_token(token_text, action)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         assert token is not None
         if not self._may_write():
             return sc.compact_json(refused(pid, "no_write_permission"))

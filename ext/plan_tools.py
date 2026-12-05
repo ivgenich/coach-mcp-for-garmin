@@ -255,10 +255,6 @@ class BadInput(ValueError):
     """A bad argument; str() is a fixed detail without the value."""
 
 
-def bad_input_text(detail: str) -> str:
-    return tool_errors.client_text(tool_errors.BAD_INPUT, ref=None, detail=detail, today=None, key_mode=False)
-
-
 # --- arguments -------------------------------------------------------------------------------------------------
 
 _DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
@@ -1655,7 +1651,7 @@ class PlanService:
         try:
             inputs = plan_inputs(today, **args)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         if build_queue_full():
             return TEXT_BUSY
         try:
@@ -1687,7 +1683,7 @@ class PlanService:
             pid = parse_plan_id(plan_id)
             days = _commit_days(commit_days) if self.commit_hook is not None else None
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         if build_queue_full():
             return TEXT_BUSY
         try:
@@ -1698,7 +1694,7 @@ class PlanService:
         prior, ended = (await asyncio.to_thread(self._prior_state, pid, profile, today)) if pid is not None \
             else (None, None)
         if prior is not None and plan_fitness.is_fitness(prior) != (inputs.goal == plan_fitness.GOAL):
-            return bad_input_text(TEXT_GOAL_CHANGED)   # 1.2.2: a stored plan keeps its goal
+            return tool_errors.bad_input_text(TEXT_GOAL_CHANGED)   # 1.2.2: a stored plan keeps its goal
         # Live test A4/B11: a new version of a stored plan built from the call's inputs alone lost the edits the
         # stored version had applied. With no overrides argument they are carried into the rebuild (the ones
         # that no longer apply are refused with CARRIED_REASON); given overrides replace them (overrides.dropped).
@@ -1714,7 +1710,7 @@ class PlanService:
         try:
             built, kept_inputs = await off_loop(self._built, inputs, snap, prior, pid, profile, carried, dropped)
         except pe.PlanError as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         except Busy:
             return TEXT_BUSY
         if kept_inputs is None:
@@ -1817,9 +1813,9 @@ class PlanService:
             ids = plan_writes.parse_change_ids(accept_changes)
             days = _commit_days(commit_days) if self.commit_hook is not None else None
         except plan_writes.BadInput as exc:
-            return bad_input_text(str(exc).replace("change_ids", "accept_changes"))
+            return tool_errors.bad_input_text(str(exc).replace("change_ids", "accept_changes"))
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         if build_queue_full():
             return TEXT_BUSY
         rows = await asyncio.to_thread(self._accept_rows, pid, ids)
@@ -1829,7 +1825,7 @@ class PlanService:
         try:
             inputs = pr.inputs_from_echo(row["version_row"]["inputs"])
         except (KeyError, ValueError, TypeError):
-            return bad_input_text("the stored plan's inputs are from an older release: call plan_preview with them")
+            return tool_errors.bad_input_text("the stored plan's inputs are from an older release: call plan_preview with them")
         unknown = [{"change_id": c, "rule": "unknown_change", "value": c, "limit": "a change_id from plan_review_week"}
                    for c in ids if c not in {r["change_id"] for r in found}]
         try:
@@ -2020,7 +2016,7 @@ class PlanService:
         try:
             pid = parse_plan_id(plan_id)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         store = None
         try:
             store = self._store()
@@ -2069,7 +2065,7 @@ class PlanService:
             key, values = feedback_args(workout_key, rpe, pain, pain_location, sharp)
             pid = parse_plan_id(plan_id)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         store = None
         try:
             store = self._store()
@@ -2083,14 +2079,14 @@ class PlanService:
                 return TEXT_DRAFT
             session = next((s for s in _all_sessions(row["version_row"].get("body")) if s.get("key") == key), None)
             if session is None:
-                return bad_input_text("workout_key is not a session of the plan; use a key from plan_get")
+                return tool_errors.bad_input_text("workout_key is not a session of the plan; use a key from plan_get")
             if str(session.get("date") or "") > (self._today() + dt.timedelta(days=1)).isoformat():
-                return bad_input_text("workout_key names a session after tomorrow; give feedback once it is done")
+                return tool_errors.bad_input_text("workout_key names a session after tomorrow; give feedback once it is done")
             old = next((f for f in store.feedback(row["plan_id"]) if f.get("workout_key") == key), None)
             try:   # the record this call leaves, checked before the write (the store merges the same way)
                 merged = ps.merge_feedback(old, *values)
             except ps.FeedbackError as exc:
-                return bad_input_text(str(exc))
+                return tool_errors.bad_input_text(str(exc))
             created = store.save_feedback(row["plan_id"], key, *values)
         except ps.PlanNotFound:
             return TEXT_NOT_FOUND if pid else TEXT_NO_PLAN
