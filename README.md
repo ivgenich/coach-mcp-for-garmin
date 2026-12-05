@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml/badge.svg)](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ivgenich/coach-mcp-for-garmin/badge)](https://scorecard.dev/viewer/?uri=github.com/ivgenich/coach-mcp-for-garmin)
 
 Your Garmin data and a training coach in Claude. This is an MCP server you deploy for yourself.
 MCP (Model Context Protocol) is the open standard Claude uses to call tools on servers like this

@@ -1314,6 +1314,9 @@ HEADING = re.compile(r"(?m)^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
 SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 # The README's CI status badge and its link: GitHub serves them only by absolute URL.
 CI_BADGE = re.compile(r"^https://github\.com/[^/]+/coach-mcp-for-garmin/actions/workflows/[a-z0-9_-]+\.yml(/badge\.svg)?$")
+# The OpenSSF Scorecard badge and its viewer page (scorecard.yml publishes the results they show).
+SCORECARD_BADGE = re.compile(r"^https://(api\.scorecard\.dev/projects/github\.com/[^/]+/coach-mcp-for-garmin/badge"
+                             r"|scorecard\.dev/viewer/\?uri=github\.com/[^/]+/coach-mcp-for-garmin)$")
 
 
 def strip_code(text):
@@ -1359,7 +1362,8 @@ def link_problems(paths, root=ROOT):
             if SCHEME.match(target):
                 if not target.lower().startswith(("https://", "mailto:")):
                     problems.append("%s: link is not https: %s" % (name, target))
-                elif "coach-mcp-for-garmin" in target.lower() and not CI_BADGE.search(target):
+                elif ("coach-mcp-for-garmin" in target.lower() and not CI_BADGE.search(target)
+                      and not SCORECARD_BADGE.search(target)):
                     problems.append("%s: absolute link to this repository (use a relative link): %s" % (name, target))
                 continue
             part, _, anchor = target.partition("#")
@@ -1491,6 +1495,8 @@ class DocLinks(unittest.TestCase):
                         "`[code](missing.md)`\n\n```\n[fence](missing.md)\n```\n<!-- [c](missing.md) -->\n\n"
                         "# A\n\n[x](missing.md) [x](docs/b.md#nope) [x](docs/b.md#dup-2) [x](/abs.md)\n"
                         "[x](http://example.com) [x](https://github.com/someone/coach-mcp-for-garmin)\n"
+                        "[ok](https://scorecard.dev/viewer/?uri=github.com/someone/coach-mcp-for-garmin)\n"
+                        "![ok](https://api.scorecard.dev/projects/github.com/someone/coach-mcp-for-garmin/badge)\n"
                         "[x](../../outside.md)\n")
             problems = link_problems([page], root=tmp)
         self.assertEqual(len(problems), 7, "\n".join(problems))

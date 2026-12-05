@@ -1,0 +1,67 @@
+# OpenSSF Scorecard (https://scorecard.dev): checks the repository's supply-chain
+# practices (pinned actions and dependencies, token permissions, branch
+# protection, code review, signed releases, a security policy, ...). It runs on
+# main only: weekly (the Maintained check counts recent activity), on each push
+# to main and when a branch protection rule changes (the Branch-Protection
+# check). Its findings go to GitHub code scanning (Security > Code scanning,
+# tool "Scorecard") and its score to api.scorecard.dev, which the README badge
+# shows. What stays low on purpose: docs/maintenance.md, "OpenSSF Scorecard".
+#
+# Made from ossf/scorecard-action's examples/scorecard.yml (v2.6.0), with this
+# repository's pins. publish_results: true makes scorecard-action refuse a job
+# that is not like that example: no top-level env or defaults, and no steps but
+# checkout, upload-artifact, codeql-action/upload-sarif and scorecard-action
+# itself. The example's top-level `cache-mode: none` is left out (no step uses
+# a cache, and the actionlint pin may not know the key).
+#
+# Rights: none at the top. The one job gets security-events: write (to upload
+# the SARIF to code scanning) and id-token: write (to sign the results it
+# publishes to api.scorecard.dev with GitHub's OIDC token); it is the only
+# workflow besides release-image.yml with id-token: write.
+name: Scorecard
+
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: "15 14 * * 0"
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Scorecard supports the default branch only.
+    if: github.event.repository.default_branch == github.ref_name
+    permissions:
+      security-events: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: true
+      - name: Keep the SARIF file as an artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-sarif
+          path: results.sarif
+          retention-days: 5
+      - name: Upload to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: results.sarif
