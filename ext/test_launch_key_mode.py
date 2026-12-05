@@ -30,6 +30,11 @@ from test_launch_support import (A2, A3, call_tools, captured_records, ConfigCom
     enabled_tools, ENTRYPOINT_FILE, ERAS, fake_key, handshake, HAVE_STATUS_MODULES, HAVE_UPSTREAM, key_env,
     KEY_MODE_TOOL_NAMES, load_launch, read, RealServerCase, ROOT, serve_key_mode, sign_in_env, Stubs, temp_dir,
     tool_error_records, UPSTREAM_MODULES, UpstreamCase)
+
+# launch.py's serverInfo title and websiteUrl.
+TITLE = "Coach MCP for Garmin"
+WEBSITE = "https://github.com/ivgenich/coach-mcp-for-garmin"
+
 AUTH_UNSET = ("GARMIN_AUTH is not set: set it to full (log in to Garmin once with your email and password; every "
               "tool) or key (a Garmin Personal API key; fewer tools and less data), then restart the server")
 AUTH_INVALID = "GARMIN_AUTH must be full or key; the value set is neither (it is not shown)"
@@ -249,8 +254,9 @@ class KeyModeMain(UpstreamCase):
         self.assertEqual(stubs.key_mode, {"daily_status": True, "weekly_status": True})
         self.assertEqual(server.instructions, server_instructions.INSTRUCTIONS_KEY)
         self.assertEqual((server.name, server.version), ("coach-mcp-for-garmin", version.VERSION))
-        self.assertEqual(mcp2_compat._server_overrides, {"name": "coach-mcp-for-garmin", "version": version.VERSION,
-                                                         "instructions": server_instructions.INSTRUCTIONS_KEY})
+        self.assertEqual(mcp2_compat._server_overrides,
+                         {"name": "coach-mcp-for-garmin", "title": TITLE, "website_url": WEBSITE,
+                          "version": version.VERSION, "instructions": server_instructions.INSTRUCTIONS_KEY})
         ((key, cache_file, seen, _),) = installed
         self.assertEqual((key, cache_file), (env["GARMIN_PERSONAL_API_KEY"], env["GARMIN_KEY_TOKEN_CACHE"]))
         # Gone from the environment before install() runs; the cache path stays (internal, not a secret).

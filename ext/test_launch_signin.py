@@ -31,6 +31,11 @@ import tool_errors
 
 from test_launch_support import (A2, A3, A5, A8, fake_secret, FULL, HAVE_UPSTREAM, KEY_VARS, load_launch,
     sign_in_env, Stubs, temp_dir, UPSTREAM_MODULES, UpstreamCase)
+
+# launch.py's serverInfo title and websiteUrl.
+TITLE = "Coach MCP for Garmin"
+WEBSITE = "https://github.com/ivgenich/coach-mcp-for-garmin"
+
 A12 = "GARMIN_MCP_TRANSPORT=sse cannot be used with the built-in sign-in: use streamable-http"
 FRESH_START = "; deleting the file signs everyone out and starts fresh"
 # Every path the sign-in serves.
@@ -260,8 +265,8 @@ class SignInMain(UpstreamCase):
         self.assertIs(fake.middleware_auth, fake.auth)
         # The overrides carry the instructions and the sign-in's settings and provider into the server.
         self.assertEqual(mcp2_compat._server_overrides,
-                         {"name": "coach-mcp-for-garmin", "version": version.VERSION,
-                          "instructions": server_instructions.INSTRUCTIONS,
+                         {"name": "coach-mcp-for-garmin", "title": TITLE, "website_url": WEBSITE,
+                          "version": version.VERSION, "instructions": server_instructions.INSTRUCTIONS,
                           "auth": fake.settings, "auth_server_provider": fake.provider})
         self.assertEqual(server.instructions, server_instructions.INSTRUCTIONS)
         self.assertEqual(server.settings.auth, fake.settings)
@@ -300,8 +305,8 @@ class SignInMain(UpstreamCase):
         self.assertIsNone(self.launch._AUTH)
         self.assertIsNone(server.settings.auth)
         self.assertEqual(mcp2_compat._server_overrides,
-                         {"name": "coach-mcp-for-garmin", "version": version.VERSION,
-                          "instructions": server_instructions.INSTRUCTIONS})
+                         {"name": "coach-mcp-for-garmin", "title": TITLE, "website_url": WEBSITE,
+                          "version": version.VERSION, "instructions": server_instructions.INSTRUCTIONS})
         self.assertEqual(mcp2_compat._asgi_middleware, [])
 
     def test_main_with_the_real_owner_auth(self):
