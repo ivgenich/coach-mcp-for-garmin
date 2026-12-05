@@ -104,8 +104,7 @@ the weeks a given quality count cannot keep named, and the reason runs or rides 
   `v1.1.1`.
 - **Plan rules version in the docs (for 1.2.3).** The texts that name the current plan rules say version 6
   (`docs/training-plan.md`, the docstring of `plan_engine.py`, `ext/README.md`; `plan_multi.py`'s followed in
-  1.2.4), and
-  [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
+  1.2.4), and [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
 - **Bug reports and pull requests (for 1.2.3).** The bug form asks for the image tag the platform shows (or
   `git describe --tags`) and offers Railway (template), Railway (deploy.sh), Render, Fly.io, Coolify/VPS,
   Docker Compose and Other; a new pull request template asks for the why, the linked issue and the checks.
