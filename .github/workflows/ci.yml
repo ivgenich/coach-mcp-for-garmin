@@ -1,7 +1,8 @@
 # CI: unit tests (two legs; the full one with a coverage floor), the sign-in end
 # to end, the eval tests offline, lint and the type check, secrets, known
 # vulnerabilities, a container smoke test and the Docker Compose path on amd64
-# and arm64. Nothing here needs a secret or a
+# and arm64; weekly and on demand only, the upstream lag (upstream-lag, the last
+# job). Nothing here needs a secret or a
 # Garmin login. Every action is pinned to a full commit SHA; the tools are
 # pinned in scripts/ci-tools.sh and .github/ci-requirements.txt.
 # The same steps without Docker or GitHub: scripts/ci-local.sh
@@ -380,3 +381,27 @@ jobs:
           # The upgrade leg fetches the previous release's tag (one commit) and pulls its published image.
           COMPOSE_TEST_UPGRADE: require
         run: scripts/ci-compose.sh
+
+  upstream-lag:
+    # Weekly (the Monday schedule) and on demand only, never on a push or pull request: how far upstream
+    # garmin_mcp's main is ahead of the Dockerfile's GARMIN_MCP_REF (GitHub's compare API, read-only), and
+    # garminconnect's newest release against constraints.txt. A lag warns; the job fails when the oldest
+    # commit the image lacks is over 30 days old or upstream's pyproject.toml or uv.lock changed, so the
+    # red scheduled run reaches the owner. A network error only warns.
+    name: upstream lag
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.TOOLS_PYTHON }}
+      - name: Upstream garmin_mcp and garminconnect against the image's pins
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -B scripts/ci-checks.py upstream-lag

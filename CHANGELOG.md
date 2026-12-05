@@ -32,6 +32,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `.gitattributes` keeps every text file at LF line endings and marks the generated lock files; `.editorconfig`
   gives editors the repository's indentation (4 spaces in Python, tabs in shell scripts and Caddyfiles but for
   the three scripts written with 2 spaces), UTF-8 and a final newline.
+- A weekly CI job (`upstream lag`) reports when upstream garmin_mcp has commits the image does not have yet,
+  flags the files the image depends on, and fails when the oldest one is over 30 days old or upstream's
+  `pyproject.toml` or `uv.lock` changed; a newer `garminconnect` on PyPI is a warning.
 
 ## [1.2.3] - 2026-12-03
 

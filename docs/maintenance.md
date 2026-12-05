@@ -181,6 +181,16 @@ Keep the `mcp==2.3.0` pin and its 2.x dependencies when you regenerate: upstream
 `uv.lock` still pins mcp 1.x (see [MCP protocol](protocol.md)). Once upstream itself
 moves to mcp 2.x (its issue #344), `ext/mcp2_compat.py` can go.
 
+What tells you upstream moved: CI's weekly `upstream lag` job (Mondays, with the scheduled run; start it
+any time with Actions > CI > Run workflow). It runs `python -B scripts/ci-checks.py upstream-lag`, which
+asks GitHub how many commits upstream's `main` has after `GARMIN_MCP_REF`, and lists the files they change,
+flagging the ones the image depends on (`src/garmin_mcp/__init__.py` and `tool_annotations.py`, which
+`ext/` hooks, and `pyproject.toml` and `uv.lock`, whose pins `constraints.txt` follows). Any lag is a
+warning on the run and in its summary. The job fails, and so the red run reaches you by email, when the
+oldest commit the image lacks is more than 30 days old or upstream's `pyproject.toml` or `uv.lock` changed.
+It also says when PyPI has a newer `garminconnect` than the pin, as a warning only (next section). A
+network or API error is a warning, never a failure.
+
 ## garminconnect update (for maintainers)
 
 `garminconnect` is the library that logs in to Garmin and sends every request in full mode. Since

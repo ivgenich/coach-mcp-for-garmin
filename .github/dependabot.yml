@@ -3,8 +3,10 @@
 #
 # What Dependabot cannot do here:
 # - bump ARG GARMIN_MCP_REF in the Dockerfile (an upstream commit, not a
-#   release): check upstream by hand and bump it with GARMIN_MCP_SHA256 (the
-#   archive's digest) and constraints.txt;
+#   release): CI's weekly upstream-lag job (scripts/ci-checks.py upstream-lag)
+#   says when upstream has commits the image lacks; bump it by hand with
+#   GARMIN_MCP_SHA256 (the archive's digest) and constraints.txt
+#   (docs/maintenance.md, "Upstream update");
 # - keep paired pins in step. CI's pin-drift check fails a pull request that
 #   moves one side only: the caddy image tag and scripts/ci-tools.sh (and the
 #   same caddy tag and digest in compose.caddy.yaml, which this docker entry
