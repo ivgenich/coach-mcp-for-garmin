@@ -240,19 +240,25 @@ else
 	skip e2e "no full venv (run scripts/ci-local.sh --setup)"
 fi
 
+# pip check in the venvs with the history, test-only and eval packages on top of the image's (installed
+# with --no-deps): only the deliberate conflicts, as CI's tests-history and evals-offline jobs check.
 if [ -x "$HISTORYV/bin/python" ]; then
+	step pip-check-history "$HISTORYV/bin/python" -B scripts/ci-checks.py pip-check
 	# With COACH_TEST_DATABASE_URL set, the Postgres tests must run too.
 	require_db=0
 	if [ -n "${COACH_TEST_DATABASE_URL:-}" ]; then require_db=1; fi
 	step tests-history env PATH="$BIN:$PATH" REQUIRE_UPSTREAM=1 REQUIRE_TELEMETRY=1 REQUIRE_HISTORY=1 REQUIRE_DATABASE="$require_db" \
 		CADDY="$(tool caddy)" "$HISTORYV/bin/python" -B scripts/ci-unittest.py
 else
+	skip pip-check-history "no history venv (run --setup)"
 	skip tests-history "no history venv (run --setup)"
 fi
 
 if [ -x "$EVALS/bin/python" ]; then
+	step pip-check-evals "$EVALS/bin/python" -B scripts/ci-checks.py pip-check
 	step evals-offline evals_offline
 else
+	skip pip-check-evals "no evals venv (run --setup)"
 	skip evals-offline "no evals venv (run --setup)"
 fi
 

@@ -27,6 +27,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - A minimal `pyproject.toml` (name, version, Python 3.10 or newer; nothing builds the repository as a
   package) now holds coverage's settings, which were in `.coveragerc`; CI checks that its version equals
   `ext/version.py`.
+- `pip check` also runs in the live-eval workflow and in `scripts/ci-local.sh`'s history and eval venvs, as
+  the 1.2.3 entry said it did.
 
 ## [1.2.3] - 2026-12-03
 
