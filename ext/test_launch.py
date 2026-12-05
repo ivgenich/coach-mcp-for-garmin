@@ -284,6 +284,9 @@ class MainServesOnlyReadOnlyTools(UpstreamCase):
         _, _, code = self.serve()
         self.assertIsNone(code)
         self.assertEqual(self.server.name, "coach-mcp-for-garmin")
+        # 1.2.4: serverInfo.title is the product name, websiteUrl the project's page.
+        self.assertEqual((self.server.title, self.server.website_url),
+                         ("Coach MCP for Garmin", "https://github.com/ivgenich/coach-mcp-for-garmin"))
         # serverInfo.version is this project's (ext/version.py), not the mcp SDK's.
         import version
 

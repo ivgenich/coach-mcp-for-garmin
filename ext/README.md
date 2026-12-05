@@ -207,7 +207,8 @@ and text from Garmin" above). It raises `ShimError` unless mcp is 2.x with the e
 - `set_server_overrides()` sets constructor arguments that win over upstream's own:
   `launch.py` uses it so `serverInfo.name` is `coach-mcp-for-garmin`, not upstream's
   "Garmin Connect v1.0" (`serverInfo.version` is this project's release version, `VERSION`
-  in `version.py`), and, with the
+  in `version.py`; `serverInfo.title` is "Coach MCP for Garmin" and `websiteUrl` the
+  project's GitHub page, from 1.2.4), and, with the
   sign-in on, to pass `auth` and `auth_server_provider`, so the SDK adds the OAuth routes
   and the bearer check on `/mcp`.
 - `set_asgi_middleware()` adds ASGI middleware to the app the SDK builds

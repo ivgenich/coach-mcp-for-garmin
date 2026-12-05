@@ -24,6 +24,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Render: the Blueprint names the service `coach-mcp-for-garmin` (was `garmin-coach`, the name of Garmin's own
   coaching feature). A service deployed before keeps its name and address; if its Blueprint still syncs, turn
   Auto Sync off before you update ([Deploy on Render](docs/deploy-render.md#updates)).
+- The setup page and `setup.sh` fill in the connector name "Coach MCP for Garmin" (was "Garmin", which looked
+  like an official Garmin connector), and the server's MCP `serverInfo` carries the title "Coach MCP for
+  Garmin" and the project's URL (`websiteUrl`). A connector you already added keeps its name.
 
 ### Fixed
 

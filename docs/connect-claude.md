@@ -23,9 +23,10 @@ the name and URL filled in; in that dialog choose **Sign in now**, add the conne
 the sign-in, as the steps below describe. By hand:
 
 1. **Customize → Connectors → Add → Add custom connector**
-2. Name: `Garmin`. URL: the **connector URL** your deploy printed
+2. Name: `Coach MCP for Garmin`. URL: the **connector URL** your deploy printed
    (`https://<your-host>/mcp`), exactly as printed, with no trailing slash.
-   Click **Continue**.
+   Click **Continue**. A connector you already added keeps the name you gave it (before 1.2.4 the
+   setup page filled in `Garmin`): nothing to change.
 3. Authentication: **Sign in now**. OAuth client: **Register automatically** (keep them
    if Claude marks them **Detected**). Click **Add**, then **Connect** if Claude shows it.
    These settings can't be changed later; to change them, remove the connector and add it

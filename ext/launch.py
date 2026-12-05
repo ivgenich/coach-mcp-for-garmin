@@ -211,6 +211,9 @@ _CALL_GROUP = contextvars.ContextVar("coach_call_group", default=None)
 # serverInfo.name for clients. Upstream's main() names its server
 # "Garmin Connect v1.0", Garmin's product name; main() overrides it.
 SERVER_NAME = "coach-mcp-for-garmin"
+# serverInfo.title and websiteUrl (1.2.4): the product name a client may show, and the project's page.
+SERVER_TITLE = "Coach MCP for Garmin"
+SERVER_URL = "https://github.com/ivgenich/coach-mcp-for-garmin"
 # serverInfo.version is this project's version (ext/version.py, one line), not
 # upstream's or the mcp SDK's; the same number heads the CHANGELOG and tags the
 # release.
@@ -1567,7 +1570,8 @@ def main(argv=None):
         name = "INSTRUCTIONS_PLAN_TRACKING" if tracking else "INSTRUCTIONS_PLAN"
         instructions = getattr(server_instructions, name, instructions)
         garmin_paths.allow_plan_writes(set(garmin_paths.WRITE_PATHS))
-    overrides = {"name": SERVER_NAME, "version": SERVER_VERSION, "instructions": instructions}
+    overrides = {"name": SERVER_NAME, "title": SERVER_TITLE, "website_url": SERVER_URL, "version": SERVER_VERSION,
+                 "instructions": instructions}
     middleware = ()
     if auth_config.auth_required(os.environ):
         config, errors = auth_config.config_from_environ(os.environ)
