@@ -131,6 +131,19 @@
         reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
         that matches no finding any more fails, so it gets removed).
 
+    python -B scripts/ci-checks.py upstream-lag [--max-days N] [--summary FILE]
+        How far upstream garmin_mcp's main is ahead of the Dockerfile's
+        GARMIN_MCP_REF (GitHub's compare API, read-only; $GITHUB_TOKEN when
+        set): the number of commits, the oldest one's date and the files they
+        change, the ones the image's hooks depend on flagged (WATCHED_UPSTREAM).
+        It warns (a ::warning:: line and, with --summary or
+        $GITHUB_STEP_SUMMARY, a job summary) on any lag, and fails when the
+        oldest commit the image lacks is over N days old (default 30) or when
+        upstream's pyproject.toml or uv.lock changed (its pins move: a bump
+        needs a re-lock). It also compares garminconnect's newest release on
+        PyPI with constraints.txt's pin, as a warning only. A network or API
+        error is a warning, never a failure. CI's weekly upstream-lag job.
+
 Each command prints one line per problem and a last line that ends in PASS or
 FAIL. Exit status 0 means PASS.
 """
@@ -149,6 +162,8 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+import urllib.error
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCKERFILE = os.path.join(ROOT, "Dockerfile")
@@ -1542,6 +1557,121 @@ def cmd_audit(args) -> int:
     return finish("audit", problems)
 
 
+# --- upstream lag ------------------------------------------------------------------------
+
+UPSTREAM_REPO = "Taxuspt/garmin_mcp"
+UPSTREAM_BRANCH = "main"
+# Upstream files the image depends on beyond its tools: ext/ hooks its server module and the tool
+# annotations, and the image installs its pyproject's pins (constraints.txt follows uv.lock's versions).
+WATCHED_UPSTREAM = ("src/garmin_mcp/__init__.py", "src/garmin_mcp/tool_annotations.py", "pyproject.toml", "uv.lock")
+# A change to these fails the check at once: upstream's pins moved, so a bump needs constraints.txt re-checked.
+FAIL_ON_UPSTREAM = ("pyproject.toml", "uv.lock")
+LAG_MAX_DAYS = 30
+
+
+def fetch_json(url: str, token: str = "") -> object:
+    """GET URL and parse its JSON (GitHub's REST API or PyPI). Raises OSError (urllib's errors) or ValueError."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "coach-mcp-ci-checks"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    # The callers build https URLs from constants and the Dockerfile's 40-hex commit, never from input.
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _when(text: object) -> dt.datetime | None:
+    try:
+        return dt.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def upstream_lag(compare: object, now: dt.datetime,
+                 max_days: int = LAG_MAX_DAYS) -> tuple[list[str], list[str], list[str]]:
+    """(report lines, warnings, problems) from GitHub's compare answer for GARMIN_MCP_REF...main. A warning for
+    any lag; a problem when the oldest commit the image lacks is over MAX_DAYS old or upstream's pins moved
+    (FAIL_ON_UPSTREAM). The oldest commit's date is its committer date (when it reached a branch)."""
+    if not isinstance(compare, dict) or not isinstance(compare.get("ahead_by"), int):
+        return [], ["could not check upstream: GitHub's compare answer has no ahead_by"], []
+    status, ahead, behind = compare.get("status"), compare["ahead_by"], compare.get("behind_by") or 0
+    warnings: list[str] = []
+    problems: list[str] = []
+    if behind:
+        warnings.append(f"GARMIN_MCP_REF is not on upstream {UPSTREAM_BRANCH} ({status}, {behind} commit(s) of "
+                        "the pin are not there): check that the pinned commit still exists upstream")
+    if not ahead:
+        return [f"upstream {UPSTREAM_BRANCH} has no commit the image lacks"], warnings, problems
+    dates = [d for c in compare.get("commits") or [] if isinstance(c, dict)
+             for d in [_when(((c.get("commit") or {}).get("committer") or {}).get("date"))] if d]
+    files = sorted({f.get("filename") for f in compare.get("files") or [] if isinstance(f, dict)
+                    and isinstance(f.get("filename"), str)})
+    watched = [f for f in WATCHED_UPSTREAM if f in files]
+    lines = [f"upstream {UPSTREAM_BRANCH} is {ahead} commit(s) ahead of GARMIN_MCP_REF"]
+    days = None
+    if dates:
+        oldest = min(dates)
+        days = (now - oldest).days
+        lines.append(f"the oldest commit the image lacks is from {oldest.date().isoformat()} ({days} days ago)")
+    lines.append(f"{len(files)} file(s) changed" + (f"; the ones the image depends on: {', '.join(watched)}"
+                                                    if watched else "; none the image's hooks depend on"))
+    lines += [f"  {f}" + ("  <- watched" if f in watched else "") for f in files]
+    warnings.append(f"upstream garmin_mcp is {ahead} commit(s) ahead of the image's GARMIN_MCP_REF"
+                    + (f" (oldest {days} days)" if days is not None else "")
+                    + (f"; changed: {', '.join(watched)}" if watched else ""))
+    if days is not None and days > max_days:
+        problems.append(f"the oldest upstream commit the image lacks is {days} days old (over {max_days}): bump "
+                        "GARMIN_MCP_REF (docs/maintenance.md, Upstream update)")
+    moved = [f for f in FAIL_ON_UPSTREAM if f in files]
+    if moved:
+        problems.append(f"upstream changed {' and '.join(moved)}: its pins moved, so bump GARMIN_MCP_REF with "
+                        "constraints.txt re-checked (docs/maintenance.md, Upstream update)")
+    return lines, warnings, problems
+
+
+def garminconnect_lag(pin: str | None, pypi: object) -> list[str]:
+    """Warnings when PyPI has a garminconnect release newer than constraints.txt's pin (never a failure: it
+    moves by hand, with the hook tests and a live login)."""
+    latest = (pypi.get("info") or {}).get("version") if isinstance(pypi, dict) else None
+    if not pin or not isinstance(latest, str):
+        return ["could not compare garminconnect with PyPI"]
+    if latest == pin:
+        return []
+    return [f"garminconnect {latest} is on PyPI; constraints.txt pins {pin} (a bump needs the hook tests and a "
+            "live login: docs/maintenance.md)"]
+
+
+def cmd_upstream_lag(args, fetch=fetch_json, now: dt.datetime | None = None) -> int:
+    now = now or dt.datetime.now(dt.timezone.utc)
+    try:
+        ref = dockerfile_ref(read(DOCKERFILE))
+        pin: str | None = constraints().get("garminconnect")
+    except (OSError, ValueError) as e:
+        return finish("upstream-lag", [str(e)])
+    say(f"upstream-lag: GARMIN_MCP_REF {ref[:12]}")
+    url = f"https://api.github.com/repos/{UPSTREAM_REPO}/compare/{ref}...{UPSTREAM_BRANCH}"
+    try:
+        compare = fetch(url, os.environ.get("GITHUB_TOKEN", ""))
+    except (OSError, ValueError) as e:
+        lines, warnings, problems = [], [f"could not check upstream ({type(e).__name__}: {e}); try again later"], []
+    else:
+        lines, warnings, problems = upstream_lag(compare, now, args.max_days)
+    try:
+        warnings += garminconnect_lag(pin, fetch("https://pypi.org/pypi/garminconnect/json", ""))
+    except (OSError, ValueError) as e:
+        warnings.append(f"could not compare garminconnect with PyPI ({type(e).__name__})")
+    for line in lines:
+        say(f"upstream-lag: {line}")
+    for w in warnings:
+        print(f"::warning title=upstream lag::{w}", flush=True)
+    summary = args.summary or os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("## Upstream garmin_mcp\n\n" + "".join(f"- {x}\n" for x in warnings + problems)
+                    + ("\n```\n" + "\n".join(lines) + "\n```\n" if lines else ""))
+    return finish("upstream-lag", problems)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1564,12 +1694,16 @@ def main() -> int:
     s.add_argument("--update", action="store_true", help="rewrite ruff-ratchet.json from what ruff measures")
     sub.add_parser("audit")
     sub.add_parser("licenses")
+    s = sub.add_parser("upstream-lag")
+    s.add_argument("--max-days", type=int, default=LAG_MAX_DAYS,
+                   help=f"fail when the oldest commit the image lacks is older (default {LAG_MAX_DAYS})")
+    s.add_argument("--summary", help="append a Markdown summary to this file (default: $GITHUB_STEP_SUMMARY)")
     args = p.parse_args()
     return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "pip-check": cmd_pip_check,
             "text-scan": cmd_text_scan,
             "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
             "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses,
-            "complexity": cmd_complexity}[args.cmd](args)
+            "complexity": cmd_complexity, "upstream-lag": cmd_upstream_lag}[args.cmd](args)
 
 
 if __name__ == "__main__":

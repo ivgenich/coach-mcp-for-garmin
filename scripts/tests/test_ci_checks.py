@@ -1120,6 +1120,112 @@ class PyprojectVersion(unittest.TestCase):
         self.assertRegex(text, r'(?m)^requires-python = ">=3\.10"$')
 
 
+class UpstreamLag(unittest.TestCase):
+    """upstream-lag: canned answers of GitHub's compare API and PyPI; no request leaves the machine."""
+
+    def setUp(self):
+        self.cc = load()
+        self.now = self.cc.dt.datetime(2026, 12, 7, 5, 17, tzinfo=self.cc.dt.timezone.utc)
+
+    def compare(self, ahead=2, days_old=(10, 3), files=("README.md",), behind=0, status=None):
+        commits = [{"commit": {"committer": {"date": (self.now - self.cc.dt.timedelta(days=d)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")}}} for d in days_old]
+        return {"status": status or ("identical" if not ahead and not behind else "ahead"), "ahead_by": ahead,
+                "behind_by": behind, "commits": commits if ahead else [],
+                "files": [{"filename": f} for f in files] if ahead else []}
+
+    def run_cmd(self, compare, pypi=None, max_days=30):
+        calls = []
+
+        def fetch(url, token=""):
+            calls.append(url)
+            answer = compare if "api.github.com" in url else (pypi or {"info": {"version": "0.3.21"}})
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = os.path.join(tmp, "summary.md")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = self.cc.cmd_upstream_lag(mock.Mock(max_days=max_days, summary=summary), fetch=fetch,
+                                                now=self.now)
+            with open(summary, encoding="utf-8") as f:
+                written = f.read()
+        ref = self.cc.dockerfile_ref(self.cc.read(self.cc.DOCKERFILE))
+        self.assertEqual(calls, [f"https://api.github.com/repos/Taxuspt/garmin_mcp/compare/{ref}...main",
+                                 "https://pypi.org/pypi/garminconnect/json"])
+        return code, out.getvalue(), written
+
+    def test_no_lag_passes_quietly(self):
+        code, out, summary = self.run_cmd(self.compare(ahead=0))
+        self.assertEqual(code, 0, out)
+        self.assertIn("has no commit the image lacks", out)
+        self.assertNotIn("::warning", out)
+
+    def test_recent_lag_in_files_the_image_does_not_use_is_a_warning(self):
+        code, out, summary = self.run_cmd(self.compare(files=("README.md", "tests/unit/test_x.py")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("::warning title=upstream lag::upstream garmin_mcp is 2 commit(s) ahead", out)
+        self.assertIn("(oldest 10 days)", out)
+        self.assertIn("none the image's hooks depend on", out)
+        self.assertIn("## Upstream garmin_mcp", summary)
+        self.assertIn("tests/unit/test_x.py", summary)
+        self.assertIn("upstream-lag: PASS", out)
+
+    def test_a_change_to_a_hooked_module_is_flagged_but_passes_while_recent(self):
+        code, out, _ = self.run_cmd(self.compare(files=("src/garmin_mcp/__init__.py", "README.md")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("changed: src/garmin_mcp/__init__.py", out)
+        self.assertIn("src/garmin_mcp/__init__.py  <- watched", out)
+
+    def test_an_old_lag_fails(self):
+        code, out, summary = self.run_cmd(self.compare(days_old=(31, 2)))
+        self.assertEqual(code, 1, out)
+        self.assertIn("31 days old (over 30)", out)
+        self.assertIn("31 days old", summary)
+        self.assertEqual(self.run_cmd(self.compare(days_old=(30, 2)))[0], 0)  # 30 days is still within
+        self.assertEqual(self.run_cmd(self.compare(days_old=(31, 2)), max_days=40)[0], 0)
+
+    def test_moved_upstream_pins_fail_at_once(self):
+        for name in ("pyproject.toml", "uv.lock"):
+            with self.subTest(file=name):
+                code, out, _ = self.run_cmd(self.compare(days_old=(1,), files=(name,)))
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"upstream changed {name}: its pins moved", out)
+
+    def test_a_network_or_api_error_is_a_warning_not_a_lag_alarm(self):
+        for answer in (OSError("HTTP Error 503"), ValueError("not JSON"), {"message": "API rate limit exceeded"}):
+            with self.subTest(answer=answer):
+                code, out, _ = self.run_cmd(answer)
+                self.assertEqual(code, 0, out)
+                self.assertIn("::warning title=upstream lag::could not check upstream", out)
+
+    def test_a_pin_that_left_upstream_main_is_a_warning(self):
+        code, out, _ = self.run_cmd(self.compare(ahead=0, behind=3, status="behind"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("GARMIN_MCP_REF is not on upstream main", out)
+
+    def test_a_newer_garminconnect_is_a_warning_only(self):
+        code, out, _ = self.run_cmd(self.compare(ahead=0), pypi={"info": {"version": "9.9.9"}})
+        self.assertEqual(code, 0, out)
+        self.assertIn("::warning title=upstream lag::garminconnect 9.9.9 is on PyPI; constraints.txt pins", out)
+        code, out, _ = self.run_cmd(self.compare(ahead=0), pypi=OSError("offline"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("could not compare garminconnect with PyPI", out)
+        self.assertEqual(self.cc.garminconnect_lag("0.3.21", {"info": {"version": "0.3.21"}}), [])
+
+    def test_ci_runs_it_weekly_and_on_demand_only_with_read_access(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            text = f.read()
+        job = text[text.index("\n  upstream-lag:\n"):]   # the last job of the file
+        self.assertIn("if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", job)
+        self.assertIn("permissions:\n      contents: read\n", job)
+        self.assertIn("timeout-minutes: 5", job)
+        self.assertIn("python -B scripts/ci-checks.py upstream-lag", job)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", job)
+
+
 class Complexity(unittest.TestCase):
     """The size ratchet: every file ruff.toml lets over its size limits is held to its own recorded values."""
 
