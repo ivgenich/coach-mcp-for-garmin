@@ -158,7 +158,8 @@ def _char_pass(text):
     return _phase2(_phase1(text))
 
 
-def _is_int(value):
+def is_int(value):
+    """True for an int that is not a bool (tool_errors uses it too)."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
@@ -174,7 +175,7 @@ def clean_text(value, max_chars=None):
     if "  " in text:
         text = _MULTI_SPACE_RE.sub(" ", text)
     text = text.strip(" ")
-    if _is_int(max_chars) and len(text) > max_chars:
+    if is_int(max_chars) and len(text) > max_chars:
         text = cap(text, max_chars)
     return text
 
@@ -223,7 +224,7 @@ def cap(text, max_chars):
     unit (a mark, a joiner, a variation selector, a skin tone or a tag stays with what it modifies) and never
     keeps half a flag. Unchanged when it fits, when `text` is not a str or `max_chars` not an int.
     `max_chars` should be at least 2: 1 gives just the ellipsis, 0 or less an empty string."""
-    if not isinstance(text, str) or not _is_int(max_chars) or len(text) <= max_chars:
+    if not isinstance(text, str) or not is_int(max_chars) or len(text) <= max_chars:
         return text
     if max_chars < 1:
         return ""
@@ -233,7 +234,7 @@ def cap(text, max_chars):
 def cut(text, n):
     """The longest prefix of `text` of at most `n` code points that does not end inside a visible unit (the
     cap() rule, with no ellipsis and no trim). Unchanged when it fits or when the input is not (str, int)."""
-    if not isinstance(text, str) or not _is_int(n) or len(text) <= n:
+    if not isinstance(text, str) or not is_int(n) or len(text) <= n:
         return text
     if n <= 0:
         return ""

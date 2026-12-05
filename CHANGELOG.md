@@ -16,6 +16,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   force-push). The exception now covers the commits' time zone offset as well as their email.
   docs/maintenance.md says to check that setting before a release merge and the squash commit's author
   before tagging.
+- Code cleanup, no behaviour change: 12 names nothing used and an unused ride fixture
+  (`bike_zones_readback.json`) are gone; `bad_input_text` lives once, in `tool_errors` (it had three
+  copies), and `text_hygiene.is_int` is the one int-but-not-bool check (`tool_errors` had its own).
 
 ## [1.2.3] - 2026-12-03
 
