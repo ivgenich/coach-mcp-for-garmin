@@ -36,7 +36,7 @@ defaults:
     shell: bash
 
 env:
-  FULL_PYTHON: "3.12.15" # the image's Python, as in ci.yml
+  FULL_PYTHON: "3.12.16" # the image's Python, as in ci.yml
   PYTHONDONTWRITEBYTECODE: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 

@@ -30,7 +30,7 @@ defaults:
     shell: bash
 
 env:
-  FULL_PYTHON: "3.12.15" # the image's Python (Dockerfile: FROM python:3.12.15-slim)
+  FULL_PYTHON: "3.12.16" # the image's Python (Dockerfile: FROM python:3.12.16-slim)
   STDLIB_PYTHON: "3.10"
   TOOLS_PYTHON: "3.12"
   PYTHONDONTWRITEBYTECODE: "1"

@@ -1,4 +1,4 @@
-# Exact runtime pins for the image (python:3.12.15-slim), applied with
+# Exact runtime pins for the image (python:3.12.16-slim), applied with
 # `pip install -c` by the Dockerfile. garmin-mcp itself is installed with
 # --no-deps, so nothing here pins it.
 #
