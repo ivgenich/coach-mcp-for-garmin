@@ -9,9 +9,10 @@
 # The order on a tag (docs/maintenance.md, "Release"):
 #   check       the tag is vX.Y.Z and equals ext/version.py, the compose files
 #               name that version, CHANGELOG.md has its heading, the commit is
-#               on main, and the environment "release" has a required reviewer
-#               (GitHub creates a missing environment empty and asks nobody).
-#               Read-only.
+#               on main, the commit and the tag carry a GitHub noreply
+#               identity in UTC (scripts/ci-checks.py identity), and the
+#               environment "release" has a required reviewer (GitHub creates
+#               a missing environment empty and asks nobody). Read-only.
 #   ci-passed   waits until CI (ci.yml) has passed on exactly the tagged
 #               commit, and fails if every CI run on it ended without
 #               passing. Read-only. The owner is asked only after it.
