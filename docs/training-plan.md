@@ -1262,7 +1262,7 @@ plan kept is undone and refused with that rule.
   plan, its `dates` the edited week). After a move the load cap cuts again where the move raised the planned ratio
   (only ever cuts).
 
-### Triathlon and plans of several sports (step D)
+### Triathlon and plans of several sports
 
 A triathlon A race (`sport` `tri`; the tools also take `triathlon`) and any race that schedules more than one
 sport (`plan_sports` lists them, with the race's own sport, for example a half marathon with `run,bike`) are built

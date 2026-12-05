@@ -6317,7 +6317,7 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
         import plan_multi   # lazily, as check_inputs
         multi = plan_multi.build_multi(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
         if what_if_runs and inputs.sport in WHAT_IF_SPORT_UNITS and not plan_multi.combined(inputs):
-            # v4 step E: a bike or swim plan's variants (a plan of several sports has none yet)
+            # v4 step E: a bike or swim plan's variants (a plan of several sports gets what_if_combined in build_multi)
             multi["what_if"] = what_if_sport(inputs, snap, multi, rules, born, history)
         return multi
     rules = rules_for(rules, inputs)

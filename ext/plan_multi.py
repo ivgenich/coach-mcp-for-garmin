@@ -1,9 +1,9 @@
-"""The multisport coordinator (plan rules v4, 1.2.0): the plans plan_engine's run planner does not build.
+"""The multisport planner and coordinator (plan rules v6; since v4, 1.2.0): the plans plan_engine's run planner does not build.
 
 plan_engine.build_plan hands a plan to build_multi() when its A race is not a run or it schedules another sport
-than running (plan_engine.multisport). Step B builds a bike A race with rides only (plan_sports "bike"; runs and
-swims on the Garmin calendar stay fixed sessions, as today); step C hands a swim A race (plan_sports "swim") to
-plan_swim, which builds it whole; the triathlon steps extend this module. Pure and standard library only, like
+than running (plan_engine.multisport). A bike A race plans rides (plan_sports "bike"; runs and swims on the Garmin
+calendar stay fixed sessions: step B); a swim A race goes to plan_swim, which builds it whole (step C);
+build_combined coordinates triathlons and plans of several sports (step D). Pure and standard library only, like
 plan_engine; plan_bike holds the bike rules and the ride library, plan_swim the swim planner.
 
 A bike plan, by the same fixed rules as a run plan where they apply (docs/training-plan.md, "Plan rules v6"):
@@ -22,8 +22,9 @@ A bike plan, by the same fixed rules as a run plan where they apply (docs/traini
  8. feasibility from the weeks, the start, the peak week and the long ride against the event's duration;
  9. the invariants checked on the finished plan; 12. the planned all-sport ACWR, ride minutes x the ride load per
     minute (the all-sport rate without one: warning load_rate_fallback), cut like the run planner's.
-Step E: B races (plan_bike, the B races block) and overrides (plan_sport_overrides). Not yet for a bike plan (later
-steps): race pacing, what-if variants and the weekly review.
+Step E: B races (plan_bike, the B races block), overrides (plan_sport_overrides), the what-if variants
+(plan_engine.what_if_sport, which build_plan adds) and the weekly review in minutes (plan_review). Race pacing
+(course_id) stays for running races (check_inputs refuses it).
 """
 
 from __future__ import annotations
@@ -1553,7 +1554,7 @@ def build_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
         swim: Dict[str, Any] = plan_swim.build(inputs, snap, rules, what_if_runs=what_if_runs, born=born,
                                                history=history)
         return swim
-    del what_if_runs   # no what-if variants for a bike plan yet
+    del what_if_runs   # a bike plan's what-if variants: plan_engine.what_if_sport (build_plan adds them)
     bp, all_weeks = bike_weeks(inputs, snap, rules, born=born, history=history)
     return bike_answer(bp, all_weeks)
 

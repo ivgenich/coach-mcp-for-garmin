@@ -1,4 +1,4 @@
-"""Triathlon pieces of plan rules v4 (step D), pure and standard library only.
+"""Triathlon pieces of plan rules v6 (since v4 step D, 1.2.0), pure and standard library only.
 
 Step D of release 1.2.0 plans a triathlon A race. This module holds its self-contained parts, which the
 coordinator (plan_multi) and the tools call; nothing here reads Garmin or writes anything:

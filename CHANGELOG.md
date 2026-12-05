@@ -17,6 +17,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   docs/maintenance.md says to check that setting before a release merge and the squash commit's author
   before tagging.
 
+### Fixed
+
+- Docs: `plan_multi.py` names plan rules v6 and says what a bike plan has today (the what-if variants and the
+  weekly review came in 1.2.0's step E; race pacing stays for runs); the plan modules' first lines name v6; the
+  training-plan heading "Triathlon and plans of several sports" drops "(step D)" (its anchor changed and the
+  CHANGELOG links follow). The 1.2.3 entry no longer says `plan_multi.py`'s docstring named v6 then.
+
 ## [1.2.3] - 2026-12-03
 
 A browser setup page (`/setup`) to finish the setup without a terminal; the product name "Coach MCP for
@@ -75,7 +82,8 @@ the weeks a given quality count cannot keep named, and the reason runs or rides 
   guide shows the template names without placeholder links. The deploy guides check out `v1.2.3`, not
   `v1.1.1`.
 - **Plan rules version in the docs (for 1.2.3).** The texts that name the current plan rules say version 6
-  (`docs/training-plan.md`, the docstrings of `plan_engine.py` and `plan_multi.py`, `ext/README.md`), and
+  (`docs/training-plan.md`, the docstring of `plan_engine.py`, `ext/README.md`; `plan_multi.py`'s followed in
+  1.2.4), and
   [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
 - **Bug reports and pull requests (for 1.2.3).** The bug form asks for the image tag the platform shows (or
   `git describe --tags`) and offers Railway (template), Railway (deploy.sh), Render, Fly.io, Coolify/VPS,
@@ -650,7 +658,7 @@ earlier test rules (for example brick runs in seconds); preview it again. Plans 
   athlete gave never does (`no_week_layout`). Bricks (the long ride, then a 15-45 minute run) in build and peak
   weeks; each sport's peak from the preset's hours and its own history; the race time estimated with the
   fallback speeds named; one combined load cap with each sport's load rate
-  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports-step-d)).
+  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports)).
 - Any race can schedule other sports beside its own: `plan_sports` takes any set that includes the race's sport
   (for example a half marathon with rides, or a swim race with runs); the sports left out stay fixed sessions
   from the calendar. Week answers carry a `sports` block per planned sport other than the run (`unit`, `target`,
@@ -664,7 +672,7 @@ earlier test rules (for example brick runs in seconds); preview it again. Plans 
   otherwise `sport_required`) and are refused when they break a plan-wide rule or raise any sport's week or
   long session. `what_if` has the goal +-5% (not for a triathlon, whose goal shapes no session yet) and a
   quality session fewer or more per sport. Golden plan G16 (a 70.3 with an olympic B race and an override)
-  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports-step-d)).
+  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports)).
 - Tracking in every sport: each planned session is matched with activities of its own sport (a ride
   includes indoor and virtual rides, a swim pool and open water; a brick's run, key `-brick`, is a run), and a
   triathlon race (`sport` `tri`) with Garmin's multisport activity. Another sport's activity never replaces a
