@@ -151,20 +151,17 @@ gitleaks_files() { # the files git would commit: tracked and new, ignored ones l
 	return "$rc"
 }
 
-# ruff three times: the rules of ruff.toml, the size ceiling for the files ruff.toml lets over its limits,
-# and each of those files against its own recorded size (ruff-ratchet.json).
+# ruff twice: the rules of ruff.toml, then each file ruff.toml lets over its size limits against its own
+# recorded size (ruff-ratchet.json) and the repository's ceiling (SIZE_CEILING in scripts/ci-checks.py).
 lint_steps() {
 	if [ -x "$TOOLS/bin/ruff" ]; then
 		step ruff "$TOOLS/bin/ruff" check --no-cache .
-		step ruff-ceiling "$TOOLS/bin/ruff" check --no-cache --config ruff-ceiling.toml .
 		step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity --ruff "$TOOLS/bin/ruff"
 	elif have ruff; then
 		step ruff ruff check --no-cache .
-		step ruff-ceiling ruff check --no-cache --config ruff-ceiling.toml .
 		step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity
 	else
 		skip ruff "no ruff (run --setup)"
-		skip ruff-ceiling "no ruff (run --setup)"
 		skip ruff-ratchet "no ruff (run --setup)"
 	fi
 	if [ -x "$TOOLS/bin/mypy" ]; then

@@ -70,8 +70,10 @@
         The size ratchet for the files ruff.toml lets over its size limits
         (C901 branches, PLR0915 statements): ruff-ratchet.json records each
         such file's largest value per lifted rule, and the check fails when
-        a file's largest function is now larger than recorded, when the
-        table and ruff.toml's list differ, or when a listed file is gone. It
+        a file's largest function is now larger than recorded, when a
+        recorded or measured value is over the repository's ceiling
+        (SIZE_CEILING, CEILING_EXEMPT), when the table and ruff.toml's list
+        differ, or when a listed file is gone. It
         runs ruff (--ruff, $RUFF, or `ruff` on PATH) over the listed files
         with both limits at 0 and reads the numbers from its JSON output.
         --update rewrites the table from what it measures: use it after a
@@ -939,6 +941,15 @@ RUFF_TOML = os.path.join(ROOT, "ruff.toml")
 RATCHET = os.path.join(ROOT, "ruff-ratchet.json")
 # The two size rules, and the setting of ruff.toml that holds each one's limit for every other file.
 SIZE_RULES = {"C901": "max-complexity", "PLR0915": "max-statements"}
+# The repository's ceiling: no function of a listed file may pass it (every other file keeps ruff.toml's
+# lower limits). The largest values in the repository, measured 5 Dec 2026 with ruff 0.17.6: C901 67
+# (ext/plan_engine.py's _invariant_problems) and PLR0915 215 (ext/plan_multi.py's _build_combined; 73 / 233
+# when the limits came in, 1 Dec 2026). Lower a value when the largest function shrinks (the check says
+# so), never raise it. It was ruff-ceiling.toml, a second ruff run, until 1.2.4.
+SIZE_CEILING = {"C901": 67, "PLR0915": 215}
+# (file, rule) pairs the ceiling leaves out: check_plan, a test's one long list of plan checks (C901 81). It
+# is a test, so it is not what the ceiling protects; its statements stay capped.
+CEILING_EXEMPT = frozenset({("ext/test_deep_engine_matrix.py", "C901")})
 
 
 def size_exempt(ruff_toml: str) -> dict[str, list[str]]:
@@ -974,12 +985,17 @@ def size_measured(ruff_json: str, root: str) -> dict[str, dict[str, int]]:
     return worst
 
 
-def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict) -> tuple[list[str], list[str]]:
+def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict, ceiling: dict | None = None,
+                     ceiling_exempt: frozenset = CEILING_EXEMPT) -> tuple[list[str], list[str]]:
     """(problems, notes) of the size ratchet: EXEMPT from ruff.toml, RECORDED from ruff-ratchet.json,
-    MEASURED now. A problem: the two lists differ, or a file's largest value is above the recorded one.
-    A note: a value went down (record it), or a file now fits ruff.toml's limit (take it off the list)."""
+    MEASURED now, CEILING the repository's (SIZE_CEILING; CEILING_EXEMPT leaves (file, rule) pairs out).
+    A problem: the two lists differ, a file's largest value is above the recorded one, or a recorded or
+    measured value is over the ceiling. A note: a value went down (record it), a file now fits ruff.toml's
+    limit (take it off the list), or the largest value is below the ceiling (lower the ceiling)."""
     problems, notes = [], []
     how = "python -B scripts/ci-checks.py complexity --update"
+    ceiling = SIZE_CEILING if ceiling is None else ceiling
+    largest: dict[str, int] = {}
     for rel in sorted(set(exempt) | set(recorded)):
         want, have = exempt.get(rel, []), recorded.get(rel)
         if not isinstance(have, dict) or sorted(have) != want:
@@ -989,6 +1005,14 @@ def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict)
             continue
         for rule in want:
             now, was = measured.get(rel, {}).get(rule), have[rule]
+            if (rel, rule) not in ceiling_exempt and rule in ceiling:
+                over = [v for v in (was, now) if isinstance(v, int) and not isinstance(v, bool) and v > ceiling[rule]]
+                if over:
+                    problems.append(f"{rel}: {rule} {max(over)} is over the repository's ceiling ({ceiling[rule]}, "
+                                    "SIZE_CEILING in scripts/ci-checks.py). Split the function; never raise the "
+                                    "ceiling")
+                if isinstance(now, int):
+                    largest[rule] = max(largest.get(rule, 0), now)
             if now is None:
                 problems.append(f"{rel}: ruff measured no {rule} value (is the file gone? take it off ruff.toml's "
                                 "list and the table)")
@@ -1000,6 +1024,10 @@ def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict)
                              f"line in ruff.toml, then {how}")
             elif now < was:
                 notes.append(f"{rel}: {rule} {now}, recorded {was}: lower the record ({how})")
+    for rule, top in sorted(largest.items()):
+        if top < ceiling[rule]:
+            notes.append(f"the largest {rule} is {top}, under the ceiling ({ceiling[rule]}): lower SIZE_CEILING's "
+                         f"{rule} to {top} in scripts/ci-checks.py")
     return problems, notes
 
 

@@ -1072,16 +1072,17 @@ class Complexity(unittest.TestCase):
         self.recorded = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
         self.limits = {"C901": 25, "PLR0915": 80}
 
-    def problems(self, measured, exempt=None, recorded=None):
+    def problems(self, measured, exempt=None, recorded=None, ceiling=None, ceiling_exempt=frozenset()):
+        # No ceiling unless a test gives one: these tests are about each file's own record.
         return self.cc.ratchet_problems(exempt or self.exempt, self.recorded if recorded is None else recorded,
-                                        measured, self.limits)
+                                        measured, self.limits, {} if ceiling is None else ceiling, ceiling_exempt)
 
     def test_a_file_at_its_recorded_values_passes(self):
         self.assertEqual(self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30, "PLR0915": 9}}),
                          ([], []))
 
     def test_a_listed_file_that_grew_fails_though_it_is_under_the_global_ceiling(self):
-        # ruff-ceiling.toml (the repository's largest, far above) would pass this: 31 against a recorded 30.
+        # The repository's ceiling (its largest, far above) would pass this: 31 against a recorded 30.
         problems, notes = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 121}, "ext/b.py": {"C901": 31}})
         self.assertEqual(len(problems), 2, problems)
         self.assertIn("ext/a.py: PLR0915 121, recorded 120: its largest function grew", problems[0])
@@ -1118,6 +1119,32 @@ class Complexity(unittest.TestCase):
                                            recorded=dict(self.recorded, **{"ext/b.py": {"C901": bad}}))[0]
                 self.assertIn("ext/b.py: C901 30, recorded", problem)
 
+    def test_a_value_over_the_ceiling_fails_unless_the_pair_is_exempt(self):
+        measured = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
+        problems, notes = self.problems(measured, ceiling={"C901": 35, "PLR0915": 120})
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("ext/a.py: C901 40 is over the repository's ceiling (35, SIZE_CEILING", problems[0])
+        self.assertEqual(notes, [])
+        # A record raised over the ceiling fails too, though the function is under it today.
+        (problem,), _ = self.problems({"ext/a.py": {"C901": 30, "PLR0915": 120}, "ext/b.py": {"C901": 30}},
+                                      recorded=dict(self.recorded, **{"ext/a.py": {"C901": 50, "PLR0915": 120}}),
+                                      ceiling={"C901": 40, "PLR0915": 120})
+        self.assertIn("ext/a.py: C901 50 is over the repository's ceiling (40", problem)
+        self.assertEqual(self.problems(measured, ceiling={"C901": 35, "PLR0915": 120},
+                                       ceiling_exempt=frozenset({("ext/a.py", "C901")}))[0], [])
+
+    def test_the_largest_value_under_the_ceiling_is_a_note_to_lower_it(self):
+        measured = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
+        problems, notes = self.problems(measured, ceiling={"C901": 45, "PLR0915": 120})
+        self.assertEqual(problems, [])
+        self.assertEqual(notes, ["the largest C901 is 40, under the ceiling (45): lower SIZE_CEILING's C901 to 40 "
+                                 "in scripts/ci-checks.py"])
+        # An exempt pair does not count as the largest: b's 30 is.
+        problems, notes = self.problems(measured, ceiling={"C901": 45, "PLR0915": 120},
+                                        ceiling_exempt=frozenset({("ext/a.py", "C901")}))
+        self.assertEqual(problems, [])
+        self.assertIn("lower SIZE_CEILING's C901 to 30", notes[0])
+
     def test_reading_ruff_toml_and_ruffs_output(self):
         toml = ('[lint.mccabe]\nmax-complexity = 25\n\n[lint.pylint]\nmax-statements = 80\n\n[lint.per-file-ignores]\n'
                 '"ext/test_*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
@@ -1141,18 +1168,24 @@ class Complexity(unittest.TestCase):
             recorded = json.load(f)
         self.assertGreater(len(exempt), 10)
         self.assertEqual({rel: sorted(rules) for rel, rules in recorded.items()}, exempt)
-        with open(os.path.join(ROOT, "ruff-ceiling.toml"), encoding="utf-8") as f:
-            ceiling = self.cc.size_limits(f.read())
+        ceiling = self.cc.SIZE_CEILING
+        self.assertEqual(self.cc.CEILING_EXEMPT, {("ext/test_deep_engine_matrix.py", "C901")})
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "ruff-ceiling.toml")))
         for rel, rules in recorded.items():
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)
             for rule, value in rules.items():
                 with self.subTest(file=rel, rule=rule):
                     self.assertIs(type(value), int)
-                    # Over ruff.toml's limit (or it would not be listed) and, but for the one test file
-                    # ruff-ceiling.toml leaves out, within the repository's ceiling.
+                    # Over ruff.toml's limit (or it would not be listed) and, but for the pair CEILING_EXEMPT
+                    # leaves out, within the repository's ceiling.
                     self.assertGreater(value, {"C901": 25, "PLR0915": 80}[rule])
-                    if (rel, rule) != ("ext/test_deep_engine_matrix.py", "C901"):
+                    if (rel, rule) not in self.cc.CEILING_EXEMPT:
                         self.assertLessEqual(value, ceiling[rule])
+        # The ceiling is the largest recorded value, not above it (the check notes when it is).
+        for rule, top in ceiling.items():
+            with self.subTest(ceiling=rule):
+                self.assertEqual(top, max(v[rule] for rel, v in recorded.items()
+                                          if rule in v and (rel, rule) not in self.cc.CEILING_EXEMPT))
 
     def test_ci_and_the_local_run_both_run_the_ratchet(self):
         with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
