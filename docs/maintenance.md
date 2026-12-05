@@ -235,6 +235,15 @@ Dependabot proposes new ones; to bump by hand, change the tag and put in the dig
 `scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in
 `.github/workflows/ci.yml`.
 
+The compose files at the top run three more images, pinned by tag and digest the same way, and
+Dependabot proposes them too (its docker-compose entry; never the project's own images). Each pull
+request is a reminder: apply it on the release branch together with its partners, then close it.
+`caddy` in `compose.caddy.yaml` stays equal to the Dockerfile's `FROM caddy:` and
+`scripts/ci-tools.sh`; `pgvector/pgvector` in `compose.history.yaml` stays equal to the postgres
+service in `.github/workflows/ci.yml` and the `SMOKE_PG_IMAGE` default in `scripts/ci-smoke.sh` (CI's
+pin-drift check fails until all of them move); `cloudflare/cloudflared` in `compose.yaml` has no
+partner.
+
 Two more images take part in a release build and are pinned the same way, in the `env:` block of
 `.github/workflows/build-image.yml`: `BUILDKIT_IMAGE` (the builder, `moby/buildkit`) and
 `SBOM_SCANNER` (`docker/buildkit-syft-scanner`, which writes the SBOM). Dependabot does not read

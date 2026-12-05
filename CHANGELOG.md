@@ -27,6 +27,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - The setup page and `setup.sh` fill in the connector name "Coach MCP for Garmin" (was "Garmin", which looked
   like an official Garmin connector), and the server's MCP `serverInfo` carries the title "Coach MCP for
   Garmin" and the project's URL (`websiteUrl`). A connector you already added keeps its name.
+- Dependabot also reads the compose files. Weekly, after a 14-day cooldown, it proposes new cloudflared
+  (`compose.yaml`), Caddy (`compose.caddy.yaml`) and pgvector (`compose.history.yaml`) images, never the
+  project's own. As with its other pull requests, the update is applied by hand on the release branch,
+  together with the pins that must move with it ([Maintenance](docs/maintenance.md)).
 
 ### Fixed
 

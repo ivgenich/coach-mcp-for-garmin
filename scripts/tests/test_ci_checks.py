@@ -1063,6 +1063,38 @@ class ImagePins(unittest.TestCase):
                          ("1.2.2", []))
 
 
+class DependabotCompose(unittest.TestCase):
+    """dependabot.yml reads the compose files at the top, and every image there is one it can bump and keep pinned."""
+
+    def test_the_docker_compose_entry(self):
+        with open(os.path.join(ROOT, ".github", "dependabot.yml"), encoding="utf-8") as f:
+            text = f.read()
+        entries = re.split(r"(?m)^  - package-ecosystem: ", text)[1:]
+        compose = [e for e in entries if e.startswith("docker-compose\n")]
+        self.assertEqual(len(compose), 1, "one docker-compose entry")
+        entry = compose[0]
+        self.assertRegex(entry, r'(?m)^    directory: "/"$')
+        self.assertRegex(entry, r"(?m)^    cooldown:\n      default-days: 14$")
+        self.assertRegex(entry, r'(?m)^    ignore:\n      - dependency-name: "ivgenich/\*"$')
+
+    def test_every_root_compose_image_is_ours_or_pinned_by_digest(self):
+        own = re.compile(r"^\$\{COACH(?:_HISTORY)?_IMAGE:-ghcr\.io/ivgenich/coach-mcp-for-garmin(?:-history)?:[^}]+\}$")
+        pinned = re.compile(r"^[a-z0-9][a-z0-9./-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$")
+        paths = sorted(p for p in os.listdir(ROOT) if re.fullmatch(r"compose(?:\.[\w-]+)?\.ya?ml", p))
+        self.assertIn("compose.history.yaml", paths)
+        seen = 0
+        for name in paths:
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                for line in f:
+                    match = re.match(r"^\s*(?:image|x-history-image):\s*(?:&[\w-]+\s+)?(.+?)\s*$", line)
+                    if not match or match.group(1) in ("!reset null", "*history-image"):
+                        continue
+                    seen += 1
+                    with self.subTest(file=name, image=match.group(1)):
+                        self.assertTrue(own.match(match.group(1)) or pinned.match(match.group(1)))
+        self.assertGreaterEqual(seen, 5)
+
+
 class Complexity(unittest.TestCase):
     """The size ratchet: every file ruff.toml lets over its size limits is held to its own recorded values."""
 
