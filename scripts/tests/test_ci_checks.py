@@ -1063,6 +1063,50 @@ class ImagePins(unittest.TestCase):
                          ("1.2.2", []))
 
 
+class PyprojectVersion(unittest.TestCase):
+    """version: pyproject.toml's [project].version equals ext/version.py's VERSION."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_the_project_tables_version_is_read_and_no_other(self):
+        read = self.cc.pyproject_version
+        self.assertEqual(read('[project]\nname = "x"\nversion = "1.2.3"\n\n[tool.coverage.run]\n'), "1.2.3")
+        self.assertEqual(read('[project]\nversion = "1.2.3"  # with ext/version.py\n'), "1.2.3")
+        # Only the [project] table counts: not a version under another table, nor a commented-out one.
+        self.assertIsNone(read('[project]\nname = "x"\n[tool.x]\nversion = "1.2.3"\n'))
+        self.assertIsNone(read('[tool.x]\nversion = "9.9.9"\n'))
+        self.assertIsNone(read('[project]\n# version = "1.2.3"\n'))
+        self.assertIsNone(read('[project.urls]\nversion = "1.2.3"\n'))
+        self.assertEqual(read('[tool.x]\nversion = "9.9.9"\n[project]\nversion = "1.2.3"\n'), "1.2.3")
+
+    def test_a_different_or_missing_version_is_a_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "pyproject.toml")
+            with mock.patch.object(self.cc, "PYPROJECT", path):
+                (problem,) = self.cc.pyproject_problems("1.2.3")
+                self.assertIn("cannot read pyproject.toml", problem)
+                for text, want in (('[project]\nversion = "1.2.2"\n', "is 1.2.2, ext/version.py's VERSION is 1.2.3"),
+                                   ('[project]\nname = "x"\n', "has no version")):
+                    with self.subTest(text=text):
+                        with open(path, "w", encoding="utf-8") as f:
+                            f.write(text)
+                        (problem,) = self.cc.pyproject_problems("1.2.3")
+                        self.assertIn(want, problem)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write('[project]\nversion = "1.2.3"\n')
+                self.assertEqual(self.cc.pyproject_problems("1.2.3"), [])
+
+    def test_the_repository_keeps_them_equal_and_builds_no_package(self):
+        version, problem = self.cc.read_version()
+        self.assertEqual(problem, "")
+        self.assertEqual(self.cc.pyproject_problems(version), [])
+        with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotRegex(text, r"(?m)^\[build-system\]")
+        self.assertRegex(text, r'(?m)^requires-python = ">=3\.10"$')
+
+
 class Complexity(unittest.TestCase):
     """The size ratchet: every file ruff.toml lets over its size limits is held to its own recorded values."""
 

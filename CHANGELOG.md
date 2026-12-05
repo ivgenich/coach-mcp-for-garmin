@@ -24,6 +24,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   over its size limits under the repository's ceiling (`SIZE_CEILING`: C901 67, PLR0915 215, the largest
   values measured with ruff 0.17.6; it was 70 / 227), which was all that second ruff run added, and notes
   when the ceiling can come down. `ruff-ratchet.json` records `ext/plan_multi.py` at its present 62 / 215.
+- A minimal `pyproject.toml` (name, version, Python 3.10 or newer; nothing builds the repository as a
+  package) now holds coverage's settings, which were in `.coveragerc`; CI checks that its version equals
+  `ext/version.py`.
 
 ## [1.2.3] - 2026-12-03
 
