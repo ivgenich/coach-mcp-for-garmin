@@ -45,10 +45,9 @@ is not the full set: a test that reaches your change only through another module
 
 - Plain, short English in docs, comments and messages. Say what the code does.
 - Python 3.10 compatible; `ruff check .` passes (`ruff.toml`), and so does
-  `ruff check --config ruff-ceiling.toml .` (no function grows past the largest one) and
   `python3 -B scripts/ci-checks.py complexity` (no file that `ruff.toml` lets over the size limits grows
-  past its own recorded size, `ruff-ratchet.json`). Shell scripts
-  pass `shellcheck`.
+  past its own recorded size, `ruff-ratchet.json`, and no function there past the repository's ceiling,
+  `SIZE_CEILING` in that script). Shell scripts pass `shellcheck`.
 - Every behaviour change comes with a test, and with the doc page that describes it.
 - Every tool stays read-only, except the plan write tools behind `PLAN_WRITES=on` (`plan_commit`,
   `plan_cancel`): they write only through a token's ops and only the server's own workouts

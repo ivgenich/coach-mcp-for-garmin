@@ -20,6 +20,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   pydantic 2.14.4 (pydantic-core 2.50.5) and python-multipart 0.0.34 in the image; langchain-core 1.8.3,
   langsmith 0.15.0, onnxruntime 1.32.0, numpy 2.5.5, psycopg 3.3.9, SQLAlchemy 2.1.9 and their small
   companions in the history image; coverage 7.17.3 and ruff 0.17.6 in CI.
+- `ruff-ceiling.toml` is gone: `scripts/ci-checks.py complexity` now also holds every file `ruff.toml` lets
+  over its size limits under the repository's ceiling (`SIZE_CEILING`: C901 67, PLR0915 215, the largest
+  values measured with ruff 0.17.6; it was 70 / 227), which was all that second ruff run added, and notes
+  when the ceiling can come down. `ruff-ratchet.json` records `ext/plan_multi.py` at its present 62 / 215.
 
 ## [1.2.3] - 2026-12-03
 
