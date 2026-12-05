@@ -343,6 +343,14 @@ def count_bad_mail(rows):
     return bad
 
 
+def count_bad_zone(rows):
+    """(rows with an offset other than +0000, rows checked) of `%H %ad %cd` log rows (--date=format:%z), skipping
+    KNOWN_WEB_MERGES: their offset is GitHub's too."""
+    rows = [r.split() for r in rows if r.strip()]
+    rows = [r for r in rows if r[0] not in KNOWN_WEB_MERGES]
+    return sum(1 for r in rows if any(o != "+0000" for o in r[1:])), len(rows)
+
+
 def offset_scope(repo, tag, since):
     """(revision range, words for the output) of the commits whose offsets R6 checks."""
     if since is None:
@@ -515,13 +523,12 @@ def main(argv=None):
         rows = [x for x in repo.out("log", "--branches", "--tags", "--format=%H%x00%ae%x00%ce").splitlines() if x]
         bad_mail = count_bad_mail(rows)
         span, scope = offset_scope(repo, tag, args.since)
-        offsets = [x for x in repo.out("log", "--format=%H %ad %cd", "--date=format:%z", span, "--").splitlines() if x]
-        offsets = [x for x in offsets if x.split()[0] not in KNOWN_WEB_MERGES]   # their offset is GitHub's too
-        bad_zone = sum(1 for r in offsets if any(o != "+0000" for o in r.split()[1:]))
+        bad_zone, checked = count_bad_zone(repo.out("log", "--format=%H %ad %cd", "--date=format:%z", span,
+                                                    "--").splitlines())
         if bad_mail:
             problems.append(f"{bad_mail} of {len(rows)} commits carry an email that is not a GitHub noreply address")
         if bad_zone:
-            problems.append(f"{bad_zone} of {len(offsets)} commits {scope} carry a local time zone offset; commit "
+            problems.append(f"{bad_zone} of {checked} commits {scope} carry a local time zone offset; commit "
                             "with TZ=UTC")
         if args.expect_tag and exists:
             tagger = repo.out("for-each-ref", f"refs/tags/{tag}",
@@ -536,7 +543,7 @@ def main(argv=None):
         else:
             extra = "; the tag's tagger too" if args.expect_tag and exists else ""
             add("PASS", "R6 identity:", f"repo-local user.email is a GitHub noreply address; every author and "
-                f"committer email in {len(rows)} commits is one too; every date offset in the {len(offsets)} commits "
+                f"committer email in {len(rows)} commits is one too; every date offset in the {checked} commits "
                 f"{scope} is +0000{extra}")
 
         # R7 tracked files. `ls-files -s` also gives each entry's mode: 160000 is a gitlink (a submodule,
