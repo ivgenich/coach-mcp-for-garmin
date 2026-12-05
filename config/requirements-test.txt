@@ -17,6 +17,7 @@
 #     -c constraints.txt coverage hypothesis
 # then, for each pin, the sha256 of every cp312/abi3/py3 wheel PyPI lists for
 # manylinux and macOS (PyPI JSON API). Regenerate the same way when bumping.
+# Bumped 5 Dec 2026 (1.2.4, Dependabot PR #29, scripts/lock.sh): coverage 7.17.3.
 coverage==7.17.3 \
     --hash=sha256:0860a5f27ceccd53ee4070acc182588ed4f15b7401cdcca09d8c0cece9c2ad7d \
     --hash=sha256:203aa5e42c88e9accfa18a0cc91950499efaa5b179a1da14bcbf5b995afdbcb6 \

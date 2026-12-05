@@ -23,6 +23,10 @@
 # bumping; keep langchain-postgres' caps (pgvector<0.4, psycopg<4) in mind.
 # Bumped 25 Nov 2026 (1.0.3): jsonpatch 1.46, jsonpointer 3.11 and langchain-core
 # 1.7.7, all uploaded 10 Nov 2026; their declared dependencies are unchanged.
+# Bumped 5 Dec 2026 (1.2.4, Dependabot PR #29, applied with scripts/lock.sh):
+# jsonpatch 1.47, jsonpointer 3.12, langchain-core 1.8.3, langchain-protocol
+# 0.0.22, langsmith 0.15.0, numpy 2.5.5, onnxruntime 1.32.0, psycopg[binary]
+# 3.3.9 and sqlalchemy 2.1.9; pip check in the history venv is unchanged.
 #
 # Where things live in LangChain 1.x (checked on these wheels):
 #   langchain-core      Embeddings, BaseRetriever, Document, BaseCrossEncoder

@@ -16,6 +16,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   force-push). The exception now covers the commits' time zone offset as well as their email.
   docs/maintenance.md says to check that setting before a release merge and the squash commit's author
   before tagging.
+- Dependencies (Dependabot PR #29, applied with `scripts/lock.sh`): httpx2 and httpcore2 2.16.2,
+  pydantic 2.14.4 (pydantic-core 2.50.5) and python-multipart 0.0.34 in the image; langchain-core 1.8.3,
+  langsmith 0.15.0, onnxruntime 1.32.0, numpy 2.5.5, psycopg 3.3.9, SQLAlchemy 2.1.9 and their small
+  companions in the history image; coverage 7.17.3 and ruff 0.17.6 in CI.
 
 ## [1.2.3] - 2026-12-03
 
