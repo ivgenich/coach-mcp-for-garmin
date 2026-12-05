@@ -1,0 +1,40 @@
+# Editor settings for this repository (https://editorconfig.org). ruff.toml,
+# shellcheck and the tests are what CI checks; this only keeps editors in step.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Python: 4 spaces, lines up to 120 characters (ruff.toml's line-length).
+[*.py]
+indent_style = space
+indent_size = 4
+max_line_length = 120
+
+# Shell scripts and Caddyfiles indent with tabs ...
+[{*.sh,Caddyfile,*.Caddyfile}]
+indent_style = tab
+
+# ... but for these three, written with 2 spaces.
+[{scripts/deploy.sh,scripts/test-connector.sh,scripts/test-edge-ip.sh}]
+indent_style = space
+indent_size = 2
+
+[*.{yml,yaml,toml}]
+indent_style = space
+indent_size = 2
+
+# ruff.toml's lists continue with 4 spaces.
+[ruff.toml]
+indent_size = 4
+
+# JSON: spaces; the width varies (the fixtures use 1), so none is set.
+[*.json]
+indent_style = space
+
+# Markdown: two trailing spaces can be a line break.
+[*.md]
+trim_trailing_whitespace = false
