@@ -499,7 +499,7 @@ class Run(unittest.TestCase):
         self.assertIsNone(cu.coverage_base({"COVERAGE_FILE": "/x/.coverage"}))  # not under coverage
         self.assertEqual(cu.coverage_base({"COVERAGE_PROCESS_CONFIG": "[run]", "COVERAGE_FILE": "/x/.coverage"}),
                          "/x/.coverage")
-        self.assertEqual(cu.coverage_base({"COVERAGE_PROCESS_START": ".coveragerc"}), os.path.abspath(".coverage"))
+        self.assertEqual(cu.coverage_base({"COVERAGE_PROCESS_START": "pyproject.toml"}), os.path.abspath(".coverage"))
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
         self.addCleanup(shutil.rmtree, tmp)
         base = os.path.join(tmp, ".coverage")

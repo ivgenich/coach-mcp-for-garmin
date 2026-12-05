@@ -27,7 +27,7 @@
 # ones included (tests-full requires them); venv-history adds the history
 # packages of an image built with HISTORY=1 (tests-history). Both also get the
 # test-only pins (config/requirements-test.txt: coverage, hypothesis); tests-full
-# runs under coverage and fails under the floor in .coveragerc (coverage data in
+# runs under coverage and fails under the floor in pyproject.toml (coverage data in
 # CI_CACHE). The type check (mypy, strict, the modules in mypy.ini) runs from
 # venv-tools. The Postgres tests
 # need a database: they run only when COACH_TEST_DATABASE_URL is set (CI's
@@ -129,8 +129,8 @@ evals_offline() { # the eval tests, then each committed baseline graded into a t
 	return "$rc"
 }
 coverage_report() { # coverage_report PYTHON DATAFILE: combine the per-process files, report, check the floor
-	COVERAGE_FILE="$2" "$1" -B -m coverage combine --rcfile=.coveragerc --quiet &&
-		COVERAGE_FILE="$2" "$1" -B -m coverage report --rcfile=.coveragerc
+	COVERAGE_FILE="$2" "$1" -B -m coverage combine --rcfile=pyproject.toml --quiet &&
+		COVERAGE_FILE="$2" "$1" -B -m coverage report --rcfile=pyproject.toml
 }
 tests_in_ext() { # tests_in_ext PYTHON MODULE...: the named test modules of ext/, run from inside it
 	local py=$1
@@ -221,7 +221,7 @@ if [ -x "$FULL/bin/python" ]; then
 		mkdir -p "$CACHE/coverage"
 		step tests-full env PATH="$BIN:$PATH" REQUIRE_UPSTREAM=1 REQUIRE_TELEMETRY=1 CADDY="${caddy:-}" \
 			COVERAGE_FILE="$CACHE/coverage/.coverage" \
-			"$FULL/bin/python" -B -m coverage run --rcfile=.coveragerc scripts/ci-unittest.py
+			"$FULL/bin/python" -B -m coverage run --rcfile=pyproject.toml scripts/ci-unittest.py
 		step coverage coverage_report "$FULL/bin/python" "$CACHE/coverage/.coverage"
 	else
 		step tests-full env PATH="$BIN:$PATH" REQUIRE_UPSTREAM=1 REQUIRE_TELEMETRY=1 CADDY="${caddy:-}" \

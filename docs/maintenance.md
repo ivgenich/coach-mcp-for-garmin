@@ -247,7 +247,8 @@ start a dry run of the release workflow (below): it builds with them.
 ## Release (for maintainers)
 
 Set `VERSION` in `ext/version.py` to the new version (the release check fails if it
-differs), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
+differs), and `version` in `pyproject.toml`'s `[project]` table to the same (CI's
+`scripts/ci-checks.py version` fails while they differ), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
 with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone offsets on
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a

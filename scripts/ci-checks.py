@@ -62,7 +62,8 @@
         metadata. Packages not installed here are checked from the table.
     python -B scripts/ci-checks.py version [--print]
         ext/version.py holds one VERSION = "X.Y.Z"; on a tag push
-        (GITHUB_REF_TYPE=tag) the tag must be vX.Y.Z. With --print: print
+        (GITHUB_REF_TYPE=tag) the tag must be vX.Y.Z, and pyproject.toml's
+        [project].version must be X.Y.Z always. With --print: print
         X.Y.Z alone (for scripts/ci-smoke.sh). compose.yaml and
         compose.history.yaml name the published images by one exact version,
         never "latest"; on a tag push that version must be X.Y.Z too.
@@ -157,6 +158,8 @@ BUILD_REQUIREMENTS = os.path.join(ROOT, "config", "requirements-build.txt")
 CI_TOOLS = os.path.join(ROOT, "scripts", "ci-tools.sh")
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 VERSION_FILE = os.path.join(ROOT, "ext", "version.py")
+# Project metadata only (nothing builds the repository as a package); its [project].version equals VERSION_FILE's.
+PYPROJECT = os.path.join(ROOT, "pyproject.toml")
 COMPOSE = os.path.join(ROOT, "compose.yaml")
 # Stub settings for the compose check: nothing secret. PORT and
 # EDGE_CLIENT_IP_HEADER here must lose to the values compose.yaml fixes.
@@ -827,6 +830,29 @@ def read_version() -> tuple[str, str]:
     return values[0], ""
 
 
+def pyproject_version(text: str) -> str | None:
+    """pyproject.toml's [project].version, read with a regular expression: the stdlib leg runs Python 3.10,
+    which has no tomllib (ruff.toml is read the same way). None when the [project] table has no plain
+    version = "..." line."""
+    m = re.search(r"(?ms)^\[project\][ \t]*$(.*?)(?=^\[|\Z)", text)
+    v = re.search(r'(?m)^version\s*=\s*"([^"]*)"\s*(?:#.*)?$', m.group(1)) if m else None
+    return v.group(1) if v else None
+
+
+def pyproject_problems(version: str) -> list[str]:
+    """Why pyproject.toml's [project].version is not ext/version.py's VERSION (none when it is)."""
+    try:
+        found = pyproject_version(read(PYPROJECT))
+    except OSError as e:
+        return [f"cannot read pyproject.toml: {e.strerror or e}"]
+    if found is None:
+        return ['pyproject.toml has no version = "X.Y.Z" in its [project] table']
+    if found != version:
+        return [f"pyproject.toml's [project].version is {found}, ext/version.py's VERSION is {version}: bump both "
+                "together (docs/maintenance.md, Release)"]
+    return []
+
+
 def compose_image_pins(compose: str, compose_history: str) -> tuple[str, list[str]]:
     """(the version both files pin, problems). compose.yaml's app runs ${COACH_IMAGE:-IMAGE:X.Y.Z} and
     compose.history.yaml's app, worker and scheduler ${COACH_HISTORY_IMAGE:-HISTORY_IMAGE:X.Y.Z}: one exact
@@ -856,8 +882,8 @@ def repo_image_pins() -> tuple[str, list[str]]:
 
 
 def cmd_version(args) -> int:
-    """ext/version.py holds one VERSION literal X.Y.Z; on a tag push the tag is vX.Y.Z, and so is the version of
-    the published images the compose files name."""
+    """ext/version.py holds one VERSION literal X.Y.Z, and pyproject.toml's [project].version is the same; on a
+    tag push the tag is vX.Y.Z, and so is the version of the published images the compose files name."""
     version, problem = read_version()
     if problem:
         return finish("version", [problem])
@@ -866,12 +892,14 @@ def cmd_version(args) -> int:
         return 0
     say(f"version: ext/version.py says {version}")
     pinned, problems = repo_image_pins()
+    problems = pyproject_problems(version) + problems
     if pinned:
         say(f"version: compose.yaml and compose.history.yaml run the published images at {pinned}")
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
         tag = os.environ.get("GITHUB_REF_NAME", "")
         if tag != f"v{version}":
-            return finish("version", [f"the tag {tag} is not v{version}; move the tag or fix ext/version.py"])
+            return finish("version", [f"the tag {tag} is not v{version}; move the tag or fix ext/version.py"]
+                          + problems)
         if pinned and pinned != version:
             problems.append(f"the compose files pin the images at {pinned}, not {version}; a release names its "
                             "own images")

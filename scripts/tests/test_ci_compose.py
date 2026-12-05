@@ -423,13 +423,15 @@ class TestLegTimeLimits(unittest.TestCase):
 
     def test_the_full_leg_still_measures_coverage_and_checks_the_floor(self):
         body = "\n".join(self.jobs["tests-full"])
-        self.assertIn("python -B -m coverage run --rcfile=.coveragerc scripts/ci-unittest.py", body)
-        self.assertLess(body.index("coverage run"), body.index("coverage combine --rcfile=.coveragerc"))
-        self.assertLess(body.index("coverage combine"), body.index("coverage report --rcfile=.coveragerc"))
+        self.assertIn("python -B -m coverage run --rcfile=pyproject.toml scripts/ci-unittest.py", body)
+        self.assertLess(body.index("coverage run"), body.index("coverage combine --rcfile=pyproject.toml"))
+        self.assertLess(body.index("coverage combine"), body.index("coverage report --rcfile=pyproject.toml"))
         self.assertIn('REQUIRE_UPSTREAM: "1"', body)
-        rc = read(os.path.join(ROOT, ".coveragerc"))
+        self.assertFalse(os.path.exists(os.path.join(ROOT, ".coveragerc")))  # one place for the settings
+        rc = read(os.path.join(ROOT, "pyproject.toml"))
+        self.assertRegex(rc, r"(?m)^\[tool\.coverage\.run\]$")
         self.assertRegex(rc, r"(?m)^parallel = true$")  # one data file per worker process
-        self.assertRegex(rc, r"(?m)^patch = subprocess$")  # the workers are child processes
+        self.assertRegex(rc, r'(?m)^patch = \["subprocess"\]$')  # the workers are child processes (a list in TOML)
         self.assertRegex(rc, r"(?m)^fail_under = \d+$")
 
 

@@ -39,7 +39,8 @@ updates:
     # files), and the lock generator's own tools (scripts/lock-tools.txt). The
     # "/" entry also reads the hashed files in config/ (the core lock and the
     # feature files): a "/config" entry beside it opened every config/ update
-    # twice (uuid-utils in #7 and #10), so there is none.
+    # twice (uuid-utils in #7 and #10), so there is none. pyproject.toml there
+    # lists no dependencies, so it adds nothing to update.
     directories: ["/", "/.github", "/evals", "/scripts"]
     schedule:
       interval: weekly

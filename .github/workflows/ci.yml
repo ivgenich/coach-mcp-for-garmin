@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-24.04
     # The full leg runs under coverage with the Hypothesis suites. In one process it took 34.0 minutes on a
     # slow runner at 1.2.0 (a fast one: about 21). Since 1.2.2 scripts/ci-unittest.py runs the test modules side
-    # by side, one worker per CPU (4 here), and coverage measures with sys.monitoring (.coveragerc: core =
+    # by side, one worker per CPU (4 here), and coverage measures with sys.monitoring (pyproject.toml: core =
     # sysmon). Expected now: about 9 minutes for the job. A slow runner is about 1.55x a fast one (the same
     # commit 08fc58f took 17.4 and 26.5 minutes then), so 30 leaves over 2x; the script itself kills a worker
     # whose module runs over 10 minutes and names the module, and fails the run when a worker left no
@@ -112,17 +112,17 @@ jobs:
           COVERAGE_FILE: ${{ runner.temp }}/coverage/.coverage
         run: |
           mkdir -p "$RUNNER_TEMP/coverage"
-          python -B -m coverage run --rcfile=.coveragerc scripts/ci-unittest.py \
+          python -B -m coverage run --rcfile=pyproject.toml scripts/ci-unittest.py \
             --write-timings "$RUNNER_TEMP/timings.json"
           echo "::group::Seconds per module on this runner (the full table of scripts/ci-unittest-timings.json)"
           cat "$RUNNER_TEMP/timings.json"
           echo "::endgroup::"
-      - name: Coverage of ext/ (every worker's data combined; test files left out); fails under the floor in .coveragerc
+      - name: Coverage of ext/ (every worker's data combined; test files left out); fails under the floor in pyproject.toml
         env:
           COVERAGE_FILE: ${{ runner.temp }}/coverage/.coverage
         run: |
-          python -B -m coverage combine --rcfile=.coveragerc --quiet
-          python -B -m coverage report --rcfile=.coveragerc
+          python -B -m coverage combine --rcfile=pyproject.toml --quiet
+          python -B -m coverage report --rcfile=pyproject.toml
       - name: Sign-in end to end on 127.0.0.1 (fake secrets, no Garmin login)
         run: python -B scripts/e2e-local.py --work "$RUNNER_TEMP/e2e" --caddy "$RUNNER_TEMP/bin/caddy"
 

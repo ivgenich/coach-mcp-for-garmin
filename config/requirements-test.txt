@@ -1,4 +1,4 @@
-# Test-only packages: coverage (the full leg's coverage floor, .coveragerc) and
+# Test-only packages: coverage (the full leg's coverage floor, pyproject.toml) and
 # hypothesis (property tests; they skip with "needs hypothesis" without it).
 # NEVER installed in the image. The CI test legs that run the full and history
 # suites install them AFTER `ci-checks.py verify-env`, into their own venv:

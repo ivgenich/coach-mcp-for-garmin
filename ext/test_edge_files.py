@@ -2025,7 +2025,7 @@ class IgnoreFiles(unittest.TestCase):
                 with self.subTest(ignored=path):
                     self.assertTrue(ignored(path))
             for path in (".claude/settings.json", ".claude/agents/reviewer.md", ".claude/commands/x.md",
-                         ".coveragerc"):
+                         "pyproject.toml"):
                 with self.subTest(kept=path):
                     self.assertFalse(ignored(path))
 
