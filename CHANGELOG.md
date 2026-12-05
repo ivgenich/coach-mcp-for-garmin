@@ -72,7 +72,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   fails the build, unless `scripts/ci-checks.py` lists it as a reviewed exception with a review-by date, as the
   pip-audit exceptions are. The first scan of the 1.2.3 images moved the base image to Python 3.12.16
   (`python:3.12.16-slim`: a Critical CPython fix and newer Debian `libc6`, `zlib1g` and `apt`), and lists two
-  Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes.
+  Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes, and the
+  base image's Debian openssl 3.5.9 (fixed in Debian on the day of the first scan, not yet in the python image)
+  until 12 December.
   ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
 
 ### Fixed

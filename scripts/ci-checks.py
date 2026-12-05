@@ -262,12 +262,30 @@ EXTRA_EXPECTED_CONFLICTS = (
 # (garminconnect<=0.3.4 wrote its token file with mode 0644) was skipped until 1.2.1 and is closed by the
 # garminconnect pin of 1.2.2.
 AUDIT_IGNORES: tuple[tuple[str, str, str], ...] = ()
+
+# The base image's Debian openssl, fixed in Debian before the python image was rebuilt.
+_OPENSSL_3_5_9 = (
+    "Debian openssl 3.5.9-1~deb13u1 (libssl3t64, openssl, openssl-provider-legacy) in the python:3.12.16-slim "
+    "base image (fixed in 3.5.10-1~deb13u1, not yet in the official image: its digest is unchanged on "
+    "2026-12-05). Python's ssl uses libssl for the outbound HTTPS calls to Garmin; Caddy uses Go's own TLS. "
+    "Not assessed per CVE: a short date so the next python image (Dependabot's docker update) replaces it; "
+    "remove the entries then.")
 # Image scan findings (grype, fixable High or Critical) the image-scan command may let pass: (id, review-by
 # date, reason). The date is at most IMAGE_SCAN_REVIEW_DAYS ahead; after it the scan fails until someone
 # reviews the entry: a bump that fixes it (then remove the entry) or a new date. docs/maintenance.md, "Image
-# scan findings". Both below are Go modules compiled into /usr/bin/caddy: caddy 2.11.9 is the newest release
-# (2026-12-05), and the image copies the official binary unchanged.
+# scan findings". The first nine are the base image's openssl (above). The last two are Go modules compiled
+# into /usr/bin/caddy: caddy 2.11.9 is the newest release (2026-12-05), and the image copies the official
+# binary unchanged.
 IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
+    ("CVE-2026-84786", "2026-12-12", _OPENSSL_3_5_9),
+    ("CVE-2026-88823", "2026-12-12", _OPENSSL_3_5_9),
+    ("CVE-2026-95691", "2026-12-12", _OPENSSL_3_5_9),
+    ("CVE-2026-95692", "2026-12-12", _OPENSSL_3_5_9),
+    ("CVE-2026-107493", "2026-12-12", _OPENSSL_3_5_9),
+    ("CVE-2026-107494", "2026-12-12", _OPENSSL_3_5_9),
+    ("CVE-2026-107496", "2026-12-12", _OPENSSL_3_5_9),
+    ("CVE-2026-121482", "2026-12-12", _OPENSSL_3_5_9),
+    ("CVE-2026-124709", "2026-12-12", _OPENSSL_3_5_9),
     ("CVE-2026-116591", "2027-01-04",
      "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
      "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
