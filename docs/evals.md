@@ -184,6 +184,38 @@ Read the transcripts of failed cases before you trust a number: a grader bug loo
 like a model failure. Compare runs case by case, not by headline: 120 trials have a noise
 floor of about 9 points on a pass rate.
 
+## Before and after: compare_periods and the daily "why" fields (1.2.4)
+
+1.2.4 adds `compare_periods` (the server adds up training between two date ranges) and the
+`in_range` and `plan_context` fields of `get_daily_status`, and tells the model to call the tool
+instead of doing its own sums. Whether that helps is measured, not assumed: the same cases run
+about 10 times each on the commit before (`1c3fa91`, rc-1.2.4 before the change) and on the
+commit after (the branch `feat/1.2.4-compute-tool`, or rc-1.2.4 once it is merged). The cases:
+P03 (Sonnet invented a "+13%" there), F01 and F03 (a level and recommendation reported as given)
+and the missing-value cases F05 and F06; P04 (this week against last, every number from
+`compare_periods`: the `numbers_from` check) runs after only, because the tool does not exist
+before. Not run yet: the owner starts it.
+
+```bash
+export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
+git worktree add ../coach-before 1c3fa91          # the code before; this checkout is the code after
+(cd ../coach-before && scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2)
+scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2
+scripts/evals.sh run --cases P04 --trials 10 --max-usd 1
+# Grade the "before" transcripts with this checkout's grader too, so only the server differs:
+scripts/evals.sh grade ../coach-before/evals/runs/<before-id> --out evals/runs/<before-id>-regraded
+scripts/evals.sh compare evals/runs/<before-id>-regraded evals/runs/<after-id>
+git worktree remove ../coach-before
+```
+
+Cost, from the 2026-11-24 Sonnet 5.5 baseline's token counts priced with `evals/cost.py`
+(about $0.013-0.015 a trial, the judge $0.0005): 70 trials before ~$1.0, 70 after ~$1.1 (a
+larger tool list and `compare_periods`' answer of about 5.6 KB), P04's 20 trials ~$0.5;
+about $2.5 in all, under $3 with the caps above. With `--model claude-opus-5-5` (and the caps
+raised to 4, 4 and 2) about $7. Read it case by case: 10 trials per case and variant move
+in steps of 10 points, so a single flip is noise; P03's `no_invented_numbers` and P04's
+`numbers_from` are the numbers to watch.
+
 ## Judge calibration
 
 The judge's verdicts are reported but never fail a case until their rubric item is calibrated.

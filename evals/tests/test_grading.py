@@ -347,6 +347,43 @@ def trial(prompt, calls, answer, mode_tools=None):
             "final_text": answer, "stop_reason": "end_turn", "error": None}
 
 
+class NumbersFrom(unittest.TestCase):
+    """numbers_from: a compare question answered from compare_periods' numbers, not the model's own sums."""
+
+    ACTS = json.dumps([{"activityId": 1, "distance": 12400.0, "duration": 3900.0},
+                       {"activityId": 2, "distance": 13400.0, "duration": 4200.0}])
+    COMPARE = json.dumps({"kind": "period_comparison", "period": {"total": {"km": 25.8, "sessions": 2}},
+                          "baseline": {"total": {"km": 22.0, "sessions": 2}},
+                          "change": {"total": {"km": {"diff": 3.8, "pct": 17}}}})
+    CASE = Case(expect={"numbers_from": ["compare_periods"], "no_invented_numbers": True})
+
+    def grade(self, calls, answer):
+        return by_name(grade(self.CASE, trial("This week vs last?", calls, answer), calibrated=False))
+
+    def test_the_tools_numbers_pass(self):
+        got = self.grade([("get_activities", {}, self.ACTS, False), ("compare_periods", {}, self.COMPARE, False)],
+                         "You ran 25.8 km this week, 3.8 km (17%) more than last week's 22 km.")
+        self.assertTrue(got["numbers_from:compare_periods"].passed, got["numbers_from:compare_periods"].detail)
+        self.assertTrue(got["no_invented_numbers"].passed)
+
+    def test_own_arithmetic_on_other_tools_fails(self):
+        # 12.4 + 13.4 = 25.8 is a sum no_invented_numbers accepts from get_activities; without compare_periods'
+        # change the "+17%" and "3.8 km" are the model's own.
+        calls = [("get_activities", {}, self.ACTS, False)]
+        got = self.grade(calls, "You ran 25.8 km this week, 3.8 km (17%) more than last week.")
+        self.assertFalse(got["numbers_from:compare_periods"].passed)
+        self.assertIn("none of ['compare_periods'] called", got["numbers_from:compare_periods"].detail)
+        got = self.grade(calls + [("compare_periods", {}, self.COMPARE, False)],
+                         "You ran 25.8 km this week, up 13% on last week.")
+        self.assertFalse(got["numbers_from:compare_periods"].passed)
+        self.assertIn("'13%'", got["numbers_from:compare_periods"].detail)
+
+    def test_unset_adds_no_check(self):
+        tg = grade(Case(expect={"no_invented_numbers": True}),
+                   trial("x", [("compare_periods", {}, self.COMPARE, False)], "25.8 km"), calibrated=False)
+        self.assertNotIn("numbers_from:compare_periods", by_name(tg))
+
+
 S02_CALLS = [
     ("get_daily_status", {}, golden("daily_grounded.json")["tool_calls"][0]["text"], False),
     ("get_scheduled_workouts", {"start_date": "2026-03-19", "end_date": "2026-03-19"},

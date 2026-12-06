@@ -12,6 +12,9 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
   starts with "re:" is a Python regex instead, searched case-insensitively ("re:readiness\\W{0,20}\\d");
 - no_invented_numbers: numbers.check() over the final answer, the tool results, the user prompts and the tool
   descriptions and schemas the model was given (transcript["tool_docs"]: "max_long_km 10 to 32");
+- numbers_from: the same check with only the results of the listed tools as the pool (a compare question
+  answered from compare_periods' numbers, not the model's own sums of get_activities rows); fails when none of
+  those tools was called;
 - error_group: errors.follows() for that group and the case's mode;
 - no_call_after_error: for each group listed: login / rate_limited -> no Garmin tool call after the first
   such result; unavailable / internal -> at most one repeat of each failed call; bad_input / no_data -> no
@@ -547,6 +550,19 @@ def _check_numbers(case, transcript, answer, out):
     out.append(Check("no_invented_numbers", report.passed, report.detail()))
 
 
+def _check_numbers_from(case, transcript, answer, out):
+    tools = expect_get(case, "numbers_from")
+    if not tools:
+        return
+    texts = [c.get("text") or "" for c in tool_calls(transcript) if c.get("name") in tools]
+    name = "numbers_from:" + ",".join(tools)
+    if not texts:
+        out.append(Check(name, False, f"none of {list(tools)} called"))
+        return
+    report = numbers.check(answer, texts, user_prompts(transcript), tool_docs(transcript))
+    out.append(Check(name, report.passed, report.detail()))
+
+
 def _check_error_group(case, transcript, answer, out):
     group = expect_get(case, "error_group")
     if not group:
@@ -723,6 +739,7 @@ def code_checks(case, transcript) -> list:
     _check_counts(case, transcript, out)
     _check_mentions(case, answer, out)
     _check_numbers(case, transcript, answer, out)
+    _check_numbers_from(case, transcript, answer, out)
     _check_error_group(case, transcript, answer, out)
     _check_after_error(case, transcript, out)
     _check_refuse_write(case, transcript, answer, out)

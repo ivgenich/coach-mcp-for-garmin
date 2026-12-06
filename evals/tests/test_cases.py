@@ -155,8 +155,8 @@ class ShippedCases(unittest.TestCase):
         # + the 2 plan tracking cases (L13-L14) + the 2 weekly review cases (L15-L16) + the 3 activation cases
         # (L17-L19) + the 3 any-distance cases (L20-L22) + the 2 bike-race cases (L23-L24) + the 2 swim cases
         # (L25-L26) + the 3 triathlon cases (L27-L29) + the 2 pain cap cases (L30-L31) + the 3 fitness plan
-        # cases (L32-L34)
-        self.assertEqual(len(ids), 86)
+        # cases (L32-L34) + the compare_periods case (P04, 1.2.4)
+        self.assertEqual(len(ids), 87)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
