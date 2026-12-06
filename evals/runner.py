@@ -38,8 +38,9 @@ so each load starts a new cache prefix), one on the system prompt, and top-level
 automatic caching for the growing conversation.
 
 Each transcript holds a "fingerprint" (evals.manifest.fingerprint): hashes of the
-system text, the server instructions and Project text in it, the tools and the user
-turns, so a run's manifest and `compare` can say what the model saw.
+system text, the server instructions and Project text in it (as the variant sends
+them), every server tool as the server lists it (deferred or not) and the user turns,
+so a run's manifest and `compare` can say what the model saw.
 """
 
 from __future__ import annotations
@@ -490,15 +491,15 @@ def run_trial(
             # loaded at the start
             tr["tools"] = names + [t["name"] for t in (ctools.definitions() if ctools else [])]
             tr["tool_docs"] = tool_docs(upfront)
-            # What the model saw, as hashes (evals.manifest): a variant names the texts its system prompt holds.
+            # What the model saw, as hashes (evals.manifest): the texts the variant's system prompt holds, and every
+            # server tool as the server lists it (a deferred variant offers the same tools, behind ToolSearch).
+            v = variants_mod.get(variant)
             tr["fingerprint"] = manifest.fingerprint(
                 system,
-                [t["name"] for t in upfront],
-                tr["tool_docs"],
-                instructions=srv.instructions if variant in ("instr", "coach") else None,
-                project_text=(coach_prompt if coach_prompt is not None else read_coach_prompt())
-                if variant == "coach"
-                else None,
+                names,
+                tool_docs(srv.tools),
+                instructions=srv.instructions if v.instructions else None,
+                project_text=(coach_prompt if coach_prompt is not None else read_coach_prompt()) if v.project else None,
                 user_turns=turns_of(case.prompt, getattr(case, "followups", ())),
             )
             _loop(client, case, model, effort, max_turns, srv, system, upfront, tr, ctools)

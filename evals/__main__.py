@@ -188,15 +188,37 @@ def _key_problem() -> str | None:
     return next(iter(tracing.problems()), None)
 
 
-def _config(args, run_id: str, model: str, judge_model: str, plan, est: dict) -> dict:
-    """config.json at the start of a run: its settings, the plan, the estimate and the manifest (evals.manifest);
-    "commit" is the manifest's git commit."""
+def _project_text(args, plan):
+    """(ok, the run's Project text or None). The coach, project and project_deferred variants send the working
+    tree's Project text, or --project-file's (a file, or REF:PATH from git) for an A/B in one tree; its record()
+    goes into the manifest. Not ok (the refusal printed) for --project-file without such a variant or a source
+    that cannot be read. A dry run checks it too."""
+    with_project = any(variants.uses_project(v) for _, vs, _ in plan for v in vs)
+    if args.project_file and not with_project:
+        say("refused: --project-file needs a variant with the Project text (coach, project or project_deferred)")
+        return False, None
+    try:
+        project = variants.load_project_text(args.project_file) if with_project else None
+    except variants.ProjectTextError as e:
+        say(f"refused: --project-file {e}")
+        return False, None
+    if project is not None and args.project_file:
+        say(
+            f"Project text: {project.source} (sha256 {project.sha256[:12]}; the working tree's {project.tree_sha256[:12]})"
+        )
+    return True, project
+
+
+def _config(args, run_id: str, model: str, judge_model: str, plan, est: dict, project=None) -> dict:
+    """config.json at the start of a run: its settings, the plan, the estimate and the manifest (evals.manifest,
+    with the Project text's record when a variant sends one); "commit" is the manifest's git commit."""
     man = manifest.build(
         model=model,
         judge_model=judge_model,
         cases_dir=args.cases_dir,
         harness_version=runner.HARNESS_VERSION,
         root=ROOT,
+        project_text=project.record() if project is not None else None,
     )
     return {
         "run_id": run_id,
@@ -222,6 +244,9 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     plan = _plan(args) if judge_model else None
     if not judge_model or not plan:
         return 2
+    ok, project = _project_text(args, plan)
+    if not ok:
+        return 2
     est = estimate(plan, model, judge_model)
     _say_estimate(args, plan, est)
     if args.dry_run:
@@ -233,21 +258,6 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     if problem:
         say(f"refused: {problem}")
         return 2
-    # The Project text of the coach, project and project_deferred variants: the working tree's, or --project-file
-    # (a file, or REF:PATH from git) for an A/B in one tree. project.record() is what the run records about it.
-    with_project = any(variants.uses_project(v) for _, vs, _ in plan for v in vs)
-    if args.project_file and not with_project:
-        say("refused: --project-file needs a variant with the Project text (coach, project or project_deferred)")
-        return 2
-    try:
-        project = variants.load_project_text(args.project_file) if with_project else None
-    except variants.ProjectTextError as e:
-        say(f"refused: --project-file {e}")
-        return 2
-    if project is not None and args.project_file:
-        say(
-            f"Project text: {project.source} (sha256 {project.sha256[:12]}; the working tree's {project.tree_sha256[:12]})"
-        )
 
     run_id = args.run_id or f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{model}"
     run_dir = os.path.join(args.runs_dir, run_id)
@@ -260,7 +270,7 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
         tracing.set_run(run_id)
         say("eval traces: on (docs/tracing.md, Eval runs)")
     coach = project.text if project is not None else None
-    config = _config(args, run_id, model, judge_model, plan, est)
+    config = _config(args, run_id, model, judge_model, plan, est, project)
     write_json(os.path.join(run_dir, "config.json"), config)
     if config["manifest"]["git"]["dirty"]:
         say("the checkout has uncommitted changes: the manifest's commit is not all this run ran")

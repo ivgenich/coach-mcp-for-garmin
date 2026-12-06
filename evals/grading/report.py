@@ -504,6 +504,10 @@ def setup_differences(base_dir, new_dir) -> list:
         a, b = (_path(c, keys) for c in configs)
         if a is not None and b is not None and a != b:
             lines.append(f"{label}: {_change(a, b)}")
+    project = [_path(c, ("manifest", "project_text")) for c in configs]
+    if all(isinstance(p, dict) for p in project) and project[0].get("sha256") != project[1].get("sha256"):
+        a, b = (f"{p.get('source')} ({str(p.get('sha256'))[:12]})" for p in project)
+        lines.append(f"Project text (the change under test in an A/B): {a} -> {b}")
     dirty = [name for name, c in zip(("base", "new"), configs) if _path(c, ("manifest", "git", "dirty"))]
     if dirty:
         lines.append(f"uncommitted changes in the checkout of: {', '.join(dirty)}")
@@ -522,6 +526,11 @@ def _prompt_differences(base_trs, new_trs) -> list:
     for kind in manifest_mod.FINGERPRINT_KINDS:
         known = [k for k in both if kind in fb[k] and kind in fn[k]]
         differ = [k for k in known if fb[k][kind] != fn[k][kind]]
+        if kind == "system":  # the Project text is part of the system text: a new one changes both
+            with_project = [k for k in differ if fb[k].get("project_text") != fn[k].get("project_text")]
+            differ = [k for k in differ if k not in with_project]
+            if with_project:
+                lines.append(f"system: differs with its Project text in {len(with_project)} case-variants")
         if differ:
             lines.append(f"{kind}: differs in {len(differ)} of {len(known)} case-variants ({_listed(differ)})")
     shared = set(both)  # a case-variant in one run only says nothing about a changed setup

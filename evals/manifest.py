@@ -6,11 +6,11 @@ rules. The manifest records them, so two runs can be compared and a change other
 up (evals.grading.report.compare).
 
 - build(): the manifest known before the first trial: git (commit, tree, dirty), the harness version, the
-  models, the server's version and rules versions, the judge's prompt, rubric and calibration, and hashes of
-  the case files and fixtures.
+  models, the server's version and rules versions, the judge's prompt, rubric and calibration, hashes of the
+  case files and fixtures, and the Project text's source and SHA-256 (--project-file in an A/B).
 - fingerprint(): the hashes of what one trial's model saw: the system text after the clock line, the server
-  instructions and the Project text it holds (None when the variant leaves them out), the server tools as sent
-  and the user turns. The runner stores it in each transcript as "fingerprint". A variant that builds the
+  instructions and the Project text it holds (None when the variant leaves them out), the server tools as the
+  server lists them (up front or behind ToolSearch) and the user turns. The runner stores it in each transcript as "fingerprint". A variant that builds the
   system prompt from other texts passes them here.
 - transcript_fingerprint(): the stored fingerprint, or for a transcript written before the manifest (1.2.5)
   the parts its system text and tool docs still give ("system" and "tools").
@@ -116,6 +116,16 @@ def fingerprint(
     }
 
 
+def documented_tools(transcript: dict) -> list:
+    """The names of the server tools whose texts are in the transcript's tool_docs, in the same order: a deferred
+    variant's loaded_tools (its "tools" lists every server tool, its tool_docs only the loaded ones), else the
+    first names of "tools" (the server tools come first there, the client tools after them)."""
+    docs = transcript.get("tool_docs") or []
+    if transcript.get("deferred_tools") is not None:
+        return list(transcript.get("loaded_tools") or [])[: len(docs)]
+    return list(transcript.get("tools") or [])[: len(docs)]
+
+
 def transcript_fingerprint(transcript: dict) -> dict:
     """The transcript's fingerprint; for one written before the manifest, only what its own fields give: the
     system text after the clock line and, when it holds "tool_docs" (the 2026-11-24 baselines do not), the
@@ -126,8 +136,8 @@ def transcript_fingerprint(transcript: dict) -> dict:
         return {k: stored.get(k) for k in FINGERPRINT_KINDS}
     out = {"system": text_hash(after_clock(transcript.get("system") or ""))}
     docs = transcript.get("tool_docs") or []
-    if docs:
-        out["tools"] = tools_hash((transcript.get("tools") or [])[: len(docs)], docs)
+    if docs and transcript.get("deferred_tools") is None:  # a deferred trial's docs are not every tool it had
+        out["tools"] = tools_hash(documented_tools(transcript), docs)
     return out
 
 
@@ -144,12 +154,11 @@ def prompts(fingerprints) -> dict:
 
 
 def tool_hashes(transcripts) -> dict:
-    """{tool name: hash of its description and input schema} over transcripts (their "tools" and "tool_docs":
-    the server tools come first in "tools"). A tool sent with two different texts in one run gets a sorted list."""
+    """{tool name: hash of its description and input schema} over transcripts (their "tool_docs", named by
+    documented_tools()). A tool sent with two different texts in one run gets a sorted list."""
     seen: dict = {}
     for tr in transcripts:
-        docs = tr.get("tool_docs") or []
-        for name, doc in zip((tr.get("tools") or [])[: len(docs)], docs):
+        for name, doc in zip(documented_tools(tr), tr.get("tool_docs") or []):
             seen.setdefault(str(name), set()).add(text_hash(str(doc)))
     return {name: (next(iter(h)) if len(h) == 1 else sorted(h)) for name, h in sorted(seen.items())}
 
@@ -238,8 +247,19 @@ def judge_state(model: str | None) -> dict:
     return out
 
 
-def build(*, model: str, judge_model: str | None, cases_dir, harness_version: int, root=REPO, env=None) -> dict:
-    """The manifest known before the first trial (prompts and served models are added at the end)."""
+def build(
+    *,
+    model: str,
+    judge_model: str | None,
+    cases_dir,
+    harness_version: int,
+    root=REPO,
+    env=None,
+    project_text: dict | None = None,
+) -> dict:
+    """The manifest known before the first trial (prompts and served models are added at the end). project_text is
+    evals.variants.ProjectText.record() of the Project text the run sends ({"source", "sha256", "tree_sha256"}:
+    the working tree's, or --project-file's in an A/B), None when no variant of the run sends one."""
     root = Path(root)
     cases_dir = Path(cases_dir)
     case_files = sorted(cases_dir.glob("*.toml")) if cases_dir.is_dir() else []
@@ -253,6 +273,7 @@ def build(*, model: str, judge_model: str | None, cases_dir, harness_version: in
         "judge": judge_state(judge_model),
         "cases": {p.name: file_hash(p) for p in case_files},
         "fixtures": tree_hash(root / "evals" / "fixtures"),
+        "project_text": project_text,
     }
 
 

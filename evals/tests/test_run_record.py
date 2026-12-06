@@ -201,6 +201,30 @@ class Intervals(unittest.TestCase):
         self.assertIn("Check rates changed", text)
         self.assertIn("\n  none\n", text.split("Check rates changed", 1)[1])  # only the pass flag changed
 
+    def test_compare_names_the_project_text_of_an_a_b(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runs = [self.copy_run(tmp, "base"), self.copy_run(tmp, "new")]
+            for run, text, record in (
+                (runs[0], "OLD PROJECT", {"source": "v1.2.4:p.md", "sha256": "a" * 64}),
+                (runs[1], "NEW PROJECT", {"source": "p.md", "sha256": "b" * 64}),
+            ):
+                config = json.loads((run / "config.json").read_text(encoding="utf-8"))
+                config["manifest"] = {"git": {"commit": "c" * 40, "dirty": False}, "project_text": record}
+                (run / "config.json").write_text(json.dumps(config), encoding="utf-8")
+                for path in sorted((run / "transcripts").glob("*.json")):
+                    tr = json.loads(path.read_text(encoding="utf-8"))
+                    project = text if path.name.startswith("E06__") else "SAME PROJECT"
+                    tr["system"] += "\n\n" + project
+                    tr["fingerprint"] = manifest.fingerprint(tr["system"], [], [], project_text=project)
+                    path.write_text(json.dumps(tr), encoding="utf-8")
+            lines = report.setup_differences(*runs)
+        self.assertEqual(
+            lines[0], f"Project text (the change under test in an A/B): v1.2.4:p.md ({'a' * 12}) -> p.md ({'b' * 12})"
+        )
+        self.assertIn("system: differs with its Project text in 1 case-variants", lines)
+        self.assertIn("project_text: differs in 1 of 2 case-variants (E06/bare)", lines)
+        self.assertFalse([line for line in lines if line.startswith("system: differs in")], lines)
+
     def test_check_rates_count_judge_items_by_name_and_code_checks_by_kind(self):
         def row(case_id, variant, checks, status="ok"):
             return {

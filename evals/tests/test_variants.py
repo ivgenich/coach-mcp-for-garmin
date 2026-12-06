@@ -19,7 +19,7 @@ import unittest
 from unittest import mock
 
 from evals import cases as cs
-from evals import runner, tool_search, variants
+from evals import manifest, runner, tool_search, variants
 from evals.grading import checks as C
 from evals.tests import test_runner as tr_stubs
 
@@ -314,6 +314,34 @@ class DeferredTrial(unittest.TestCase):
         self.assertEqual(tr["loaded_tools"], ["get_stats"])
         self.assertIn("db", tr)
 
+    def test_the_fingerprint_names_what_each_variant_sent(self):
+        all_tools = manifest.tools_hash(SERVER_NAMES, runner.tool_docs(tr_stubs.TOOLS))
+        instr, project = manifest.text_hash("SERVER INSTRUCTIONS"), manifest.text_hash("PROJECT TEXT B")
+        for variant, want_instr, want_project in (
+            ("bare", None, None),
+            ("instr", instr, None),
+            ("coach", instr, project),
+            ("project", None, project),
+            ("project_deferred", None, project),
+            ("deferred", None, None),
+        ):
+            tr, _ = self.run_one(tr_stubs.FakeClient(tr_stubs.answer("ok")), variant, coach_prompt="PROJECT TEXT B")
+            fp = tr["fingerprint"]
+            self.assertEqual((fp["instructions"], fp["project_text"]), (want_instr, want_project), variant)
+            self.assertEqual(fp["tools"], all_tools, variant)  # a deferred variant had the same tools to load
+
+    def test_a_deferred_trial_s_tool_docs_are_named_by_the_tools_it_loaded(self):
+        client = tr_stubs.FakeClient(
+            tr_stubs.tool_use(("ToolSearch", {"query": "select:get_stats"})),
+            tr_stubs.answer("ok"),
+        )
+        tr, _ = self.run_one(client)
+        self.assertEqual(tr["tools"][:2], SERVER_NAMES)  # get_daily_status first: not the tool whose doc is kept
+        self.assertEqual(manifest.documented_tools(tr), ["get_stats"])
+        self.assertEqual(manifest.tool_hashes([tr]), {"get_stats": manifest.text_hash('Stats.\n{"type": "object"}')})
+        no_fp = dict(tr, fingerprint=None)  # a trial that broke before its fingerprint: no partial tools hash
+        self.assertNotIn("tools", manifest.transcript_fingerprint(no_fp))
+
     def test_defer_needs_tool_search(self):
         with self.assertRaises(ValueError):
             runner.ClientTools(("ArtifactData",)).defer(tr_stubs.TOOLS)
@@ -387,6 +415,36 @@ class ProjectFileCli(unittest.TestCase):
             tr = json.load(f)
         self.assertTrue(tr["system"].endswith("\n\nDRAFT PROJECT TEXT"))
         self.assertEqual(len(client.requests), 1)
+        with open(os.path.join(self.runs, "r1", "config.json"), encoding="utf-8") as f:
+            recorded = json.load(f)["manifest"]["project_text"]
+        self.assertEqual(
+            recorded,
+            {
+                "source": path,
+                "sha256": variants.text_sha256("DRAFT PROJECT TEXT"),
+                "tree_sha256": variants.text_sha256(runner.read_coach_prompt()),
+            },
+        )
+        self.assertEqual(tr["fingerprint"]["project_text"], manifest.text_hash("DRAFT PROJECT TEXT"))
+
+    def test_a_run_without_the_project_text_records_none(self):
+        client = tr_stubs.FakeClient(tr_stubs.answer("Train as planned."))
+        code, out = self.cli(
+            self.run_argv("--cases", "T01", "--variants", "bare"),
+            env={"ANTHROPIC_API_KEY": tr_stubs.KEY},
+            client=client,
+        )
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.runs, "r1", "config.json"), encoding="utf-8") as f:
+            self.assertIsNone(json.load(f)["manifest"]["project_text"])
+
+    def test_a_dry_run_checks_the_project_file(self):
+        cases = [_case(variants=("project",))]
+        with mock.patch.object(tr_stubs.cli, "load_cases", lambda path=None: cases):
+            code, out = self.cli(self.run_argv("--dry-run", "--project-file", "no-such-file.md"))
+        self.assertEqual(code, 2)
+        self.assertIn("refused: --project-file no-such-file.md", out)
+        self.assertNotIn("dry run", out)
 
     def test_refusals(self):
         env = {"ANTHROPIC_API_KEY": tr_stubs.KEY}

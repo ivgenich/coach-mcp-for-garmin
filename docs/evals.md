@@ -245,11 +245,16 @@ the code, a prompt, the model or claude.ai change:
 - `judge`: its prompt version when the judge exposes one, and hashes of its system prompt, of
   `evals/grading/judge.py`, of the rubric and other prompt files, and the calibrated items.
 - `cases` and `fixtures`: a hash of each case file and one of the fixtures.
+- `project_text`: the Project text the `coach`, `project` and `project_deferred` variants sent:
+  its `source` (`recipes/coach-project/instructions.md`, or `--project-file`'s file or
+  `REF:PATH`), its full SHA-256 and the working tree's (`tree_sha256`); null when no variant
+  sent one.
 - `prompts`: per kind (`system`, `instructions`, `project_text`, `tools`, `user`) each hash and
   how many trials sent it; `tool_docs`: each tool's description and schema as a hash.
 
 A hash is the first 16 hex characters of a SHA-256. Each transcript's `fingerprint` holds the
-same hashes for that trial (the system text without its clock line). Runs before 1.2.5 have no
+same hashes for that trial (the system text without its clock line; in a deferred variant, the
+server tools it could load, as in the others). Runs before 1.2.5 have no
 manifest and no fingerprints: `compare` says so and uses what their transcripts still hold.
 
 ### Trials
@@ -323,9 +328,10 @@ in steps of 10 points, so a single flip is noise; P03's `no_invented_numbers` an
 A change to the Project text is measured without a second checkout: `--project-file` gives the
 `coach`, `project` and `project_deferred` variants another text, from a file or from git
 (`REF:PATH`, read with `git show`). The server, the cases and the graders stay this checkout's,
-so only the text differs. The run prints the text's SHA-256 next to the working tree's, and
-`variants.load_project_text(...).record()` holds both (the source, `sha256`, `tree_sha256`) for
-the run's record.
+so only the text differs. The run prints the text's SHA-256 next to the working tree's, and its
+manifest records both (`project_text`: the source, `sha256`, `tree_sha256`). `compare` names the
+Project text as the change under test, and counts the case-variants whose system text changed
+with their Project text on a line of their own.
 
 ```bash
 CASES=F01,F02,F03,F07,L13,L30                  # the green-day cases
