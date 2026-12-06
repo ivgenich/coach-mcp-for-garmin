@@ -4,7 +4,8 @@ The unit tests check the server's code. The evals check something else: how a Cl
 behaves with this server's real tools. Does it pick the right tool, report the numbers the
 tools give and invent none, do what the server's error texts say, stay inside key mode's
 limits, ignore instructions planted in Garmin text, admit the server is read-only, and
-answer with few calls? The evals live in `evals/` and are not part of the server image.
+answer with few calls? The evals live in `evals/` and are not part of the server image. What they
+have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 

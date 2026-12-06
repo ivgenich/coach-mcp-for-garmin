@@ -14,6 +14,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   never imports), its data and their labelling bias, SFT and GRPO, the recorded cost, the results with their
   uncertainty, the one unsafe persona answer, why GRPO added little, and that a new run must rebuild its data
   on plan rules v6.
+- An evals report ([Evals report](docs/evals-report.md)), dated 2026-12-06: what the 86 cases measure, the
+  graders and the judge's per-item calibration, the 2026-11-24 Sonnet 5.5 and Opus 5.5 baselines with Wilson
+  intervals, their failures by kind, the known gaps, and marked places for the 1.2.4 results. The docs index
+  and docs/evals.md link it.
 
 ### Changed
 

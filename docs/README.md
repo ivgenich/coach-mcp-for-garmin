@@ -46,6 +46,7 @@ Docker are the tested paths.
 | [How it works](how-it-works.md) | Architecture, the sign-in, security, what leaves your server |
 | [MCP protocol](protocol.md) | Protocol versions, server instructions, checking a deploy |
 | [Evals](evals.md) | How a Claude model behaves with the tools: cases, running, cost, results |
+| [Evals report](evals-report.md) | What the evals have shown so far, dated: the baselines, the judge, the failures, the known gaps |
 | [ext/README.md](../ext/README.md) | The modules and the tests |
 
 Also: [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md) and
