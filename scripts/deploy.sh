@@ -545,6 +545,18 @@ remove_stage() {
     STAGE=""
   fi
 }
+# Unpacks the committed files of DEPLOY_COMMIT into a new temporary folder,
+# STAGE, or stops. tar (bsdtar on macOS) may stop reading at the archive's
+# end marker while git still writes the padding after it: git then dies of
+# SIGPIPE and pipefail would take a good copy for a failed one, so cat reads
+# what tar leaves.
+stage_commit() {
+  if ! STAGE="$(mktemp -d "${TMPDIR:-/tmp}/coach-deploy.XXXXXX")" ||
+    ! git --no-optional-locks archive --format=tar "$DEPLOY_COMMIT" | { tar -x -f - -C "$STAGE" && cat >/dev/null; }; then
+    warn "Could not unpack commit ${DEPLOY_COMMIT:0:12} into a temporary folder (disk full?). Nothing was deployed."
+    exit 1
+  fi
+}
 
 # --worker and --scheduler: the history services (docs/history-worker.md),
 # deployed from the same commit and with the same checks as the app. Nothing
@@ -571,11 +583,7 @@ deploy_history_service() {
   freeze_guard "$LINK_PROJECT" "$TARGET"
   say "Building and deploying $TARGET (a few minutes)"
   trap remove_stage EXIT
-  if ! STAGE="$(mktemp -d "${TMPDIR:-/tmp}/coach-deploy.XXXXXX")" ||
-    ! git --no-optional-locks archive --format=tar "$DEPLOY_COMMIT" | tar -x -f - -C "$STAGE"; then
-    warn "Could not unpack commit ${DEPLOY_COMMIT:0:12} into a temporary folder (disk full?). Nothing was deployed."
-    exit 1
-  fi
+  stage_commit
   railway "${up[@]}" --service "$TARGET" --path-as-root "$STAGE"
   remove_stage
   trap - EXIT
@@ -1167,11 +1175,7 @@ say "Building and deploying (a few minutes; stops here if the build or the deplo
 if [[ "$(trap -p EXIT)" != *stopped_early* ]]; then
   trap remove_stage EXIT
 fi
-if ! STAGE="$(mktemp -d "${TMPDIR:-/tmp}/coach-deploy.XXXXXX")" ||
-  ! git --no-optional-locks archive --format=tar "$DEPLOY_COMMIT" | tar -x -f - -C "$STAGE"; then
-  warn "Could not unpack commit ${DEPLOY_COMMIT:0:12} into a temporary folder (disk full?). Nothing was deployed."
-  exit 1
-fi
+stage_commit
 railway up --ci --service "$SERVICE" --path-as-root "$STAGE"
 remove_stage
 echo "Deployed: Railway reports the new deployment as live (${RELEASE_TAG:-not a release}, commit ${DEPLOY_COMMIT:0:12})."

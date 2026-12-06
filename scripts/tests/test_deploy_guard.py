@@ -450,6 +450,26 @@ class HistoryServices(_Case):
         self.check(rc == 1 and "not linked to a Railway project" in out and "up " not in log, out, log)
 
 
+class Staging(_Case):
+    def test_a_tar_that_stops_reading_early_does_not_fail_the_copy(self):
+        """bsdtar may exit 0 at the archive's end marker while git still writes the padding.
+
+        git then dies of SIGPIPE, which pipefail took for a failed copy ("disk full?"), at random.
+        This tar stops reading after 10 KB of a 2 MB archive, so the race always happens.
+        """
+        c = self.clone(history=("worker",))
+        c.commit("big.txt", "a" * (2 * 1024 * 1024))
+        c.release("v9.9.9")
+        tar = os.path.join(c.root, "bin", "tar")
+        with open(tar, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\nhead -c 10240 >/dev/null\nexit 0\n")
+        os.chmod(tar, 0o755)
+        for args, up in (((), "up --ci --service " + APP), (("--worker",), "up --ci --service worker")):
+            with self.subTest(args=args):
+                rc, out, log = c.run(*args)
+                self.check(rc == 0 and "Could not unpack" not in out and up in log, out, log)
+
+
 class Arguments(_Case):
     def test_wrong_combinations_print_the_usage(self):
         c = self.clone()
