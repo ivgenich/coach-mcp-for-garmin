@@ -203,7 +203,7 @@ class Permissions(unittest.TestCase):
         self.assertEqual(code.count("permissions:"), 1)
         self.assertIn(
             "    secrets:\n      registry-token:\n"
-            "        description: \"Only the release passes it: the caller's GITHUB_TOKEN, which may write packages\"\n"
+            '        description: "Only the release passes it: the caller\'s GITHUB_TOKEN, which may write packages"\n'
             "        required: false\n",
             build,
         )

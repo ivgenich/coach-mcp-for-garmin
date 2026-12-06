@@ -634,7 +634,10 @@ class InstallFull(unittest.TestCase):
 
     def test_an_index_install_before_the_hashed_one_fails(self):
         run = (
-            self.GUARD + "pip install --require-hashes --no-deps " + self.UPSTREAM + " \\\n    && export PIP_NO_INDEX=1 \\\n"
+            self.GUARD
+            + "pip install --require-hashes --no-deps "
+            + self.UPSTREAM
+            + " \\\n    && export PIP_NO_INDEX=1 \\\n"
             "    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0 \\\n"
             "    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt\n"
         )
@@ -668,7 +671,8 @@ class InstallFull(unittest.TestCase):
             "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0\n"
         )
         unhashed = (
-            self.GUARD + 'pip install --require-hashes --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
+            self.GUARD
+            + 'pip install --require-hashes --no-deps "garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/'
             '${GARMIN_MCP_REF}.tar.gz"' + tail
         )
         with self.assertRaisesRegex(ValueError, "SHA-256"):
@@ -684,14 +688,25 @@ class InstallFull(unittest.TestCase):
         head = self.GUARD + "pip install --require-hashes --no-deps -r /tmp/requirements-build.txt \\\n    && "
         good_up = "pip install --require-hashes --no-deps --no-build-isolation " + self.UPSTREAM
         hashed = " \\\n    && pip install --require-hashes --no-deps -r /tmp/requirements-core.txt \\\n"
-        good_c = "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0\n"
+        good_c = (
+            "    && export PIP_NO_INDEX=1 \\\n    && pip install -c /tmp/constraints.txt --require-hashes mcp==2.3.0\n"
+        )
         self.assertTrue(self.cc.dockerfile_installs(self.dockerfile(head + good_up + hashed + good_c)))
         cases = (
             ("upstream", good_up.replace("--require-hashes ", ""), good_c, "pip install --require-hashes --no-deps"),
-            ("upstream, flag last", good_up.replace("--require-hashes ", "") + " --require-hashes", good_c, "nothing else"),
+            (
+                "upstream, flag last",
+                good_up.replace("--require-hashes ", "") + " --require-hashes",
+                good_c,
+                "nothing else",
+            ),
             ("re-check", good_up, good_c.replace(" --require-hashes", ""), "-c /tmp/constraints.txt --require-hashes"),
-            ("re-check, flag last", good_up, good_c.replace(" --require-hashes mcp==2.3.0", " mcp==2.3.0 --require-hashes"),
-             "-c /tmp/constraints.txt --require-hashes"),
+            (
+                "re-check, flag last",
+                good_up,
+                good_c.replace(" --require-hashes mcp==2.3.0", " mcp==2.3.0 --require-hashes"),
+                "-c /tmp/constraints.txt --require-hashes",
+            ),
             ("re-check, no list", good_up, good_c.replace(" mcp==2.3.0", ""), "<requirements>"),
         )
         for name, up, c, message in cases:
