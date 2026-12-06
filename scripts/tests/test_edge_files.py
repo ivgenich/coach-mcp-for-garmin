@@ -1968,6 +1968,23 @@ class ChangelogFile(unittest.TestCase):
         self.assertTrue(version_problems("## [Unreleased]\n\n## [0.9.0] - 2026-11-01\n", (1, 0, 0)))
 
 
+class ReleaseTagInDocs(unittest.TestCase):
+    """The deploy guides check out the release (`git checkout vX.Y.Z`) and the bug form's example and placeholder
+    name it: the release step moves them with ext/version.py, as it moves the compose files' image versions
+    (docs/maintenance.md, "Release"), and no other check reads them."""
+
+    def test_guides_and_bug_form_name_this_version(self):
+        version = ".".join(map(str, code_version()))
+        for rel in ("docs/deploy-docker.md", "docs/deploy-railway.md"):
+            with self.subTest(doc=rel):
+                text = read(os.path.join(ROOT, rel))
+                self.assertEqual(set(re.findall(r"git checkout (v\d+\.\d+\.\d+)\b", text)), {"v" + version})
+                self.assertEqual(set(re.findall(r"in place of `(v\d+\.\d+\.\d+)`", text)), {"v" + version})
+        bug = read(os.path.join(ROOT, ".github", "ISSUE_TEMPLATE", "bug.yml"))
+        self.assertIn(f"placeholder: {version}\n", bug)
+        self.assertEqual(set(re.findall(r"coach-mcp-for-garmin:(\d+\.\d+\.\d+)", bug)), {version})
+
+
 def service_lines(code, name):
     """The stripped code lines of one compose service (indented under `  <name>:`)."""
     out, inside, indent = [], False, 0
