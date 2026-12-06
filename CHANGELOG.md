@@ -282,9 +282,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Release check R9: a private denylist line `history-ok:VALUE` marks a value that old public history already
   holds. R9 still looks for it in the HEAD tree, file names and commit and tag metadata, but in the history only
   in the commits after the previous release tag (on every branch), so the old commits pass and a new copy fails.
-  The device id and fitness totals in `v1.0.4:ext/test_launch.py` and `v1.0.5:ext/test_launch_answers.py`
-  (test data, replaced in 1.1.0) are accepted as they are, history unchanged; the guide shows how to add them to
-  your denylist with the prefix
+  The test data of releases 1.0.4 and 1.0.5 that 1.1.0 replaced is accepted as it is, history unchanged; the
+  guide shows how to add its values to your denylist with the prefix
   ([The private denylist](docs/maintenance.md#the-private-denylist-release-check-r9)).
 
 ## [1.2.3] - 2026-12-03
