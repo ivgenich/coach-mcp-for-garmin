@@ -11,8 +11,8 @@ one. You add your server to Claude as a connector, then ask "How am I today?" in
 and Claude answers from your own Garmin numbers: sleep, HRV, training load, activities, planned
 workouts and more. On top of the tools of [Taxuspt/garmin_mcp](https://github.com/Taxuspt/garmin_mcp)
 it adds a daily status (a green, yellow or red level and a recommendation for today, by fixed
-rules), a weekly status, a course climb profile and optional training plans. By default every tool
-only reads.
+rules), a weekly status, a comparison of two periods, a course climb profile and optional training
+plans. By default every tool only reads.
 
 > **Read this first.** This project is not affiliated with or endorsed by Garmin. In `full` mode
 > it reaches Garmin through an unofficial interface that may stop working, may breach Garmin's
@@ -61,8 +61,8 @@ and [Connect Claude](docs/connect-claude.md).
 
 | `GARMIN_AUTH` | What you get | How the server reaches Garmin |
 |---|---|---|
-| `full` | Every tool: activities with laps and time in zones, sleep and recovery, training readiness, status and load, planned workouts, courses, records, the daily and weekly status | You log in once on your server's setup page with your Garmin email, password and code; the server keeps Garmin's login tokens. An unofficial interface |
-| `key` | Less: activities, sleep, HRV, daily stats, Body Battery, heart-rate zones and VO2max, and the daily and weekly status. No laps or time in zones, weekly stress, training readiness, training status or load, endurance score, lactate threshold, cycling FTP, progress summaries, planned workouts, courses, race predictions, records or training plans | A Garmin Personal API key you create on the Garmin Connect website and paste on the setup page; Garmin's official API, which the server only reads with |
+| `full` | Every tool: activities with laps and time in zones, sleep and recovery, training readiness, status and load, planned workouts, courses, records, the daily and weekly status, period comparisons | You log in once on your server's setup page with your Garmin email, password and code; the server keeps Garmin's login tokens. An unofficial interface |
+| `key` | Less: activities, sleep, HRV, daily stats, Body Battery, heart-rate zones and VO2max, the daily and weekly status and period comparisons. No laps or time in zones, weekly stress, training readiness, training status or load, endurance score, lactate threshold, cycling FTP, progress summaries, planned workouts, courses, race predictions, records or training plans | A Garmin Personal API key you create on the Garmin Connect website and paste on the setup page; Garmin's official API, which the server only reads with |
 
 Upkeep: `full`, log in again on the setup page about every 6 months; `key`, a new key before it
 expires. [More](docs/garmin-login.md).
@@ -131,7 +131,9 @@ server, with their own Garmin login or key and their own owner secret.
 - **`key` mode uses Garmin's official Personal API**, under terms you accept when you create the
   key. Treat the key like a password.
 - **Not medical advice.** The levels and recommendations are fixed rules over Garmin's numbers,
-  for general fitness only.
+  for general fitness only. When you tell Claude about chest pain, fainting or another warning
+  sign, the tool descriptions and the coach Project tell it to give no training advice for the day
+  and to send you to a doctor: an instruction to the model, not a guarantee.
 - **What leaves your server.** Your AI client receives the data you ask about and sends it to its
   provider, for example Anthropic for Claude, under that provider's terms and your settings. Your
   host carries the traffic. The server itself calls only Garmin. It sends no telemetry by
@@ -182,11 +184,11 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
   each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
   The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of
   that day (no history or plan cases yet), Sonnet 5.5 and Opus 5.5 each passed 50 of 53 case-variants
-  ([baselines](evals/baselines/README.md)).
+  ([baselines](evals/baselines/README.md); what they have shown so far: [Evals report](docs/evals-report.md)).
 - **Lab:** Qwen3-1.7B with LoRA (SFT, then GRPO with the plan engine as the reward, tracked in MLflow)
   learns to turn an athlete's request into plan edits, and to work as an agent that asks before it saves.
   Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU
-  ([lab/README.md](lab/README.md)). Not part of the product.
+  ([lab/README.md](lab/README.md), [model card](lab/MODEL_CARD.md)). Not part of the product.
 - **Supply chain:** the images are built by a tag-triggered workflow after the owner's approval, signed
   keyless with cosign, and attested with build provenance and an SBOM
   ([Verify the image](docs/deploy-docker.md#verify-the-image)). Every package the image installs is pinned
