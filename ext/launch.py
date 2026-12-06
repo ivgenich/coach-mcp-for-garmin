@@ -56,7 +56,8 @@ isError true for every group but "no data", and one redacted line on the
 garmin_ext.tools log; the original text never reaches the client. A
 successful upstream answer has its free text cleaned in a worker thread
 (text_hygiene.clean_tool_answer); this repo's own tools (OWN_TOOLS) clean
-their own read points or answer no Garmin text (ext/README.md lists them). main() also sends server_instructions.INSTRUCTIONS at the handshake,
+their own read points or answer no Garmin text (ext/README.md lists them).
+main() also sends server_instructions.INSTRUCTIONS at the handshake,
 add_tool() ends the descriptions of the tools whose answers carry names and
 notes with server_instructions.FREE_TEXT_NOTE, and gate() fails the build if
 the SDK stops sending tools/call through MCPServer.call_tool().

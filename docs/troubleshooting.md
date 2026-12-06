@@ -65,7 +65,8 @@ or `railway environment config --json` into an issue or a chat: they show your s
 Each failed tool call writes one line to the server log:
 `tool error: tool=<name> group=<group>: <original error>`, with `ref=<ref>` and a traceback
 for internal errors. The original error is redacted: no tokens, keys or emails, no query strings,
-and a Garmin request path keeps only its service (`/usersummary-service/…`). A missing record answers `No data: ...`, which is not an error.
+and a Garmin request path keeps only its service (`/usersummary-service/…`). A missing record
+answers `No data: ...`, which is not an error.
 
 ## By platform
 
