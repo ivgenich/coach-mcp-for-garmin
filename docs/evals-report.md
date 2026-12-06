@@ -103,17 +103,13 @@ P03 3, E02 2, F03, K02 and T04 1 each).
 
 ## Pending
 
-These are filled by the 1.2.4 work, with their dates. Nothing here has been run yet.
+These are filled by the 1.2.4 work, with their dates. Nothing here has been run yet, and one item will not be.
 
 - **Pending: judge calibration.** The owner's hand labels on the 2026-11-24 Sonnet baseline; then each item's
   n, agreement, kappa and whether it is calibrated, from `evals/judge/calibration.json`.
-- **Pending: the 1.2.4 Sonnet baseline.** The full suite (91 cases, 3 trials, Sonnet 5.5, judge Haiku 5.5),
-  run by the owner after the code freeze, committed under `evals/baselines/`:
-
-  | Run | Case-variants passed | Trials passed (pass@1) | Plan group | Cost |
-  |---|---|---|---|---|
-  | Sonnet 5.5, 2026-12-DD | Pending | Pending | Pending | Pending |
-
+- **Not run for 1.2.4: a full Sonnet baseline.** The owner decided on 2026-12-06 not to run the full suite
+  for this release, so the newest full-suite numbers stay the 2026-11-24 baselines above (40 of today's 91
+  cases, no history or plan case).
 - **Pending: the compute-tool before-and-after.** P03, F01, F03, F05 and F06 on Sonnet 5.5, 10 trials each, on
   the `v1.2.3` tag (before `compare_periods`) and on 1.2.4, and P04 on 1.2.4 only, compared case by case with
   `scripts/evals.sh compare` ([Before and after](evals.md#before-and-after-compare_periods-and-the-daily-why-fields-124)).
