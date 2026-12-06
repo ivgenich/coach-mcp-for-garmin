@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies (Dependabot PRs #30 and #31, applied with `scripts/lock.sh`): certifi 2026.11.20 in the image
+  and CI (it drops five root certificates; Garmin's hosts still verify with it), PyYAML 6.0.4 in the history
+  image, and cloudflared 2026.11.1 for the Docker path's tunnel. `config/image-digests.txt` records the 1.2.4
+  images, so `setup.sh` pulls them by digest once 1.2.5 is on `main`.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its
