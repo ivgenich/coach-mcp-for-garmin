@@ -53,8 +53,10 @@ session went and drafts a weekly note for your coach.
 - Deploy before your race's freeze window. Railway with `deploy.sh`: write your race dates file
   first, check out the release (`git fetch --tags origin`, then `git checkout v1.2.5`), and deploy
   the app, then `--worker` and `--scheduler`, so the record knows each service
-  ([The pre-race freeze](maintenance.md#the-pre-race-freeze)). A server on 1.2.4 has no plan
-  export yet: back up as before, then answer yes once when `deploy.sh` asks to go on without it.
+  ([The pre-race freeze](maintenance.md#the-pre-race-freeze)). With history search on, a server on
+  1.2.4 has no plan export yet: answer yes once when `deploy.sh` asks to go on without it. The
+  update only adds a table; for a copy of the database first, use the Postgres service's backups
+  on Railway.
 - Migration 005: with history search on, the server adds the table for feedback by date
   (`history.day_feedback`) by itself when it starts; nothing to do. Rolling back to 1.2.4
   is safe: it never reads that table, and pain logged by date then caps nothing until you update
