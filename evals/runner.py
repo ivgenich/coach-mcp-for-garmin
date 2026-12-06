@@ -33,8 +33,9 @@ start_server(history=...) when it is not "off"; other cases call start_server as
 same goes for Case.plan (plan=...) and Case.writes (writes=..., the plan write tools).
 
 Prompt caching: one breakpoint on the last tool definition (tools are identical for
-every case of a mode), one on the system prompt, and top-level automatic caching for
-the growing conversation.
+every case of a mode; in a deferred variant the list grows as ToolSearch loads tools,
+so each load starts a new cache prefix), one on the system prompt, and top-level
+automatic caching for the growing conversation.
 """
 
 from __future__ import annotations
