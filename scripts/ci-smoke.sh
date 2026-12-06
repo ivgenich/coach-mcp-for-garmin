@@ -354,7 +354,7 @@ PLAN_REVIEW_TOOLS="plan_review_week"
 PLAN_WRITE_TOOLS="log_feedback plan_activate plan_apply_changes plan_cancel plan_commit"
 PLAN_GARMIN_WRITE_TOOLS="plan_apply_changes plan_cancel plan_commit"
 # upstream garmin_mcp prints this without a Garmin login (every full-mode leg); any other ERROR line fails.
-NO_LOGIN_LINE="ERROR: OAuth tokens not found and no interactive terminal available."
+NO_LOGIN_LINE="ERROR: Garmin login from saved tokens failed and no credentials were provided."
 # Distinct argument values: the log must not carry them (tool arguments are never logged).
 ARG_DATE=2019-03-17
 ARG_PLAN=$(openssl rand -hex 16)
@@ -366,7 +366,7 @@ csv() { printf '%s\n' "$@" | sort -u | paste -sd, -; }
 # fire first; Caddy logs a 5xx answer at level error). The healthy and probe checks cover the app being up.
 log_errors() {
 	# Upstream's no-login line comes from a background thread, so on stderr it can land inside another line
-	# ("Tool filter: ...).ERROR: OAuth tokens not found ..."): cut it out wherever it sits, then look again.
+	# ("Tool filter: ...).ERROR: Garmin login from saved ..."): cut it out wherever it sits, then look again.
 	{ grep -E 'ERROR|CRITICAL|Traceback|"level":"(error|fatal|panic)"' "$1" || true; } |
 		awk -v drop="$NO_LOGIN_LINE" '{ while ((i = index($0, drop)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(drop)); print }' |
 		{ grep -E 'ERROR|CRITICAL|Traceback|"level":"(error|fatal|panic)"' || true; } |
