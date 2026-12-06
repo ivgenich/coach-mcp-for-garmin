@@ -359,6 +359,17 @@
     ],
     "detail": "the long ride holds at 110 min in 6 normal weeks in a row (weeks 1 to 7): the week's ride time holds at 186 min in those weeks (the peak ceiling or the ramp), and the long session is its share of them",
     "id": "long_held"
+   },
+   {
+    "dates": [
+     "2027-12-20",
+     "2027-12-27",
+     "2028-01-03",
+     "2028-01-10",
+     "2028-01-17"
+    ],
+    "detail": "5 week(s) plan fewer easy runs than their free run days would hold (weeks 4-8): split over every free run day the easy runs would be under the 4 km easy minimum, so the same km are on fewer run days; the long run and the quality runs stay as they are",
+    "id": "fewer_run_days"
    }
   ],
   "weeks": [

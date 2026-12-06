@@ -405,6 +405,20 @@
     ],
     "detail": "the long run holds at 13.0 km in 7 normal weeks in a row (weeks 3 to 11): the week's km hold at 26.0 km in those weeks (the peak ceiling or the ramp), and the long session is its share of them",
     "id": "long_held"
+   },
+   {
+    "dates": [
+     "2027-11-29",
+     "2027-12-06",
+     "2027-12-13",
+     "2027-12-20",
+     "2027-12-27",
+     "2028-01-03",
+     "2028-01-10",
+     "2028-01-24"
+    ],
+    "detail": "8 week(s) plan fewer easy runs than their free run days would hold (weeks 1-7 and 9): split over every free run day the easy runs would be under the 4 km easy minimum, so the same km are on fewer run days; the long run and the quality runs stay as they are",
+    "id": "fewer_run_days"
    }
   ],
   "weeks": [
