@@ -33,9 +33,10 @@ Never arithmetic on computed numbers ("a percent of a percent"), and never a per
 fields, whose keys carry no unit word. A computed value is matched with the same rounding rule as a tool value:
 the answer may round it to the precision it shows, no further, and only in a unit of its own dimension, converted
 exactly (a sum of metres as m, km or mi; a sum of heart rates is never a pace, a sum of seconds never "8 s" by way
-of milliseconds); with no unit, only in its key's own unit, and never as a count of days. A start/end span keeps
-the unit conversions of a tool number: its keys name no unit. Not derived: differences of paces ("8 s/km
-slower"), sums across results, and any other subset of a list.
+of milliseconds); with no unit, only in its key's own unit, and never as a count of days. The average of a key
+with no unit word (a load, a score) matches only a number with no unit, or with "%" for a percent field. A
+start/end span keeps the unit conversions of a tool number: its keys name no unit. Not derived: differences of
+paces ("8 s/km slower"), sums across results, and any other subset of a list.
 
 An answer number with no unit takes the unit of its markdown table column header ("| km |", "Pace (min/km)")
 or a "km"/"mi" written before it ("km 7.7 to 14") or after the range it starts ("from 13.4 to 15.2 km"). General guidance about sleep, drink and fuel amounts ("aim for
@@ -446,13 +447,15 @@ _DIM_FACTORS: dict[str, dict[str | None, tuple[float, ...]]] = {
 # Keys that name a thing rather than measure it: no average of them.
 _ID_KEY_RE = re.compile(r"(?:^|_)ids?$|[a-z]Id$|^(?:index|rank|page|page_size|count)$")
 _ANCHOR_KEY_RE = re.compile(r"start|end|date|today|since|until", _I)
+_PCT_KEY_RE = re.compile(r"pct|percent", _I)  # a percent field: its average may be written with "%"
 _DATE_RE = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})(?:[T ]|$)")
 
 
 class Derived(NamedTuple):
     """One computed value. kind: "any" (a start/end span, whose unit the keys do not say: the unit conversions
     of a tool number), "qty" (a sum, difference, total, first/last-N sum or average: value in the base unit of
-    `dim` (metres, seconds), matched only in a unit of `dim`; a plain number of the same value when dim is None),
+    `dim` (metres, seconds), matched only in a unit of `dim`; when dim is None, a plain number of the same value with
+    no unit, or with "%" for a percent field),
     "days" (a date span: only a number followed by days or weeks), "pct" (only a "%" number) or "ratio" (only an
     "x" number). how is the derivation, for the report (describe())."""
 
@@ -832,8 +835,9 @@ def computed_matches(num, d) -> bool:
     if d.kind == "any":
         return matches(num, [d.value])
     if d.kind == "qty":
-        if d.dim is None:
-            return num.kind == "plain" and num.span is None and _close(num.value, d.value, tol)
+        if d.dim is None:  # the average of a key with no unit word: no unit, or "%" for a percent field
+            unit_ok = num.unit is None or (num.unit == "%" and _PCT_KEY_RE.search(str(d.how[1])) is not None)
+            return num.kind == "plain" and num.span is None and unit_ok and _close(num.value, d.value, tol)
         return _in_dim(num, d)
     if num.kind != "plain":
         return False

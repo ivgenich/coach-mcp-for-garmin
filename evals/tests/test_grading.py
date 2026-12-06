@@ -287,6 +287,15 @@ class ComputedNumbers(unittest.TestCase):
         self.invented("three of them total 29.0 km")
         # A value another unit only matches: 19,450 s of running is not "19.45 km".
         self.invented("19.45 km")
+        # The average of a key with no unit word (a load, a score) has no unit: (96 + 66 + 84) / 3 = 82 is "82",
+        # never "82 km", "82 bpm" or "82%"; a percent field's average may be written with "%".
+        loads = json.dumps({"items": [{"training_load": 96}, {"training_load": 66}, {"training_load": 84}]})
+        self.computed("an average load of 82", loads)
+        for bad in ("you ran 82 km", "an average of 82 bpm", "fitness is up 82%"):
+            self.invented(bad, loads)
+        spo2 = json.dumps({"items": [{"avg_spo2_percent": 95.0}, {"avg_spo2_percent": 94.0}]})
+        self.computed("SpO2 averaged 94.5%", spo2)
+        self.invented("SpO2 averaged 94.5 km", spo2)
 
     def test_small_whole_numbers_stay_soft(self):
         report = self.check("You ran 6 times.")
