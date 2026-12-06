@@ -177,6 +177,21 @@
         needs a re-lock). It also compares garminconnect's newest release on
         PyPI with constraints.txt's pin, as a warning only. A network or API
         error is a warning, never a failure. CI's weekly upstream-lag job.
+    python -B scripts/ci-checks.py canary-install [--dry-run]
+        install-full's steps with upstream garmin_mcp at its main's newest
+        commit (GitHub's API, read-only; $GITHUB_TOKEN when set) instead of
+        GARMIN_MCP_REF, then garminconnect's newest release on PyPI over the
+        pins, with what it needs. Those two installs are not hashed: neither
+        has a recorded hash yet. It names both versions (also in
+        $GITHUB_STEP_SUMMARY) and prints `pip check`'s lines, a report only.
+        For the weekly canary (.github/workflows/canary.yml), in a throwaway
+        venv: never in a Python you keep.
+    python -B scripts/ci-checks.py canary-selfcheck
+        The Dockerfile's own self-checks (the RUN that writes
+        garmin_mcp2_compat.pth: the .pth file, then its `python -c` checks and
+        garmin-mcp-auth), with this checkout's ext/ in place of the image's
+        copy; the HISTORY=1 checks are left out. Only in a venv: it writes the
+        .pth file into the venv's site-packages and removes it at the end.
 
 Each command prints one line per problem and a last line that ends in PASS or
 FAIL. Exit status 0 means PASS.
@@ -195,6 +210,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import unicodedata
 import urllib.error
@@ -756,18 +772,23 @@ def metadata_families(meta) -> set[str]:
 # --- commands ----------------------------------------------------------------------------
 
 
+def run_pip_steps(name: str, steps: list[tuple[list[str], dict[str, str]]], dry_run: bool) -> list[str]:
+    """Run each pip step in this Python, in order, each printed first; [] or the problem that stopped the run."""
+    for words, env in steps:
+        cmd = [sys.executable, "-m", "pip", words[0], "--disable-pip-version-check"] + words[1:]
+        shown = " ".join(f"{k}={v}" for k, v in env.items())
+        say(f"{name}: " + (shown + " " if shown else "") + " ".join(shlex.quote(c) for c in cmd[1:]))
+        if not dry_run and subprocess.run(cmd, check=False, env={**os.environ, **env}).returncode != 0:
+            return [f"pip {words[0]} failed"]
+    return []
+
+
 def cmd_install_full(args) -> int:
     try:
         steps = dockerfile_installs(read(DOCKERFILE))
     except (OSError, ValueError) as e:
         return finish("install-full", [str(e)])
-    for words, env in steps:
-        cmd = [sys.executable, "-m", "pip", words[0], "--disable-pip-version-check"] + words[1:]
-        shown = " ".join(f"{k}={v}" for k, v in env.items())
-        say("install-full: " + (shown + " " if shown else "") + " ".join(shlex.quote(c) for c in cmd[1:]))
-        if not args.dry_run and subprocess.run(cmd, check=False, env={**os.environ, **env}).returncode != 0:
-            return finish("install-full", [f"pip {words[0]} failed"])
-    return finish("install-full", [])
+    return finish("install-full", run_pip_steps("install-full", steps, args.dry_run))
 
 
 def pip_output(*args: str) -> list[str]:
@@ -2264,6 +2285,149 @@ def cmd_upstream_lag(args, fetch=fetch_json, now: dt.datetime | None = None) -> 
     return finish("upstream-lag", problems)
 
 
+# --- canary ------------------------------------------------------------------------------
+
+# The weekly canary (.github/workflows/canary.yml) puts upstream's main and garminconnect's newest release over
+# the image's pins. A PyPI version it installs must be a plain release number: no pre-release, no URL.
+RELEASE_NUMBER = re.compile(r"\d+(\.\d+)*")
+# The Dockerfile's self-check RUN writes this .pth file (every Python process then serves upstream's
+# `mcp.server.fastmcp` import from ext/mcp2_compat.py) and runs its checks with ext/ copied to EXT_IN_IMAGE.
+COMPAT_PTH = "garmin_mcp2_compat.pth"
+EXT_IN_IMAGE = "/opt/garmin-ext"
+# The console scripts that RUN calls (upstream's sign-in command: does it start at all).
+SELFCHECK_SCRIPTS = ("garmin-mcp-auth",)
+
+
+def canary_steps(
+    steps: list[tuple[list[str], dict[str, str]]], ref: str, garminconnect: str
+) -> list[tuple[list[str], dict[str, str]]]:
+    """install-full's STEPS with upstream at commit REF instead of GARMIN_MCP_REF and without the #sha256=
+    fragment (a new commit's archive has no recorded digest), so also without --require-hashes in that step,
+    then garminconnect==GARMINCONNECT from the index over the pins, with whatever that release needs beside
+    them."""
+    pinned = f"{UPSTREAM} @ "
+
+    def swap(words: list[str]) -> list[str]:
+        if not any(w.startswith(pinned) for w in words):
+            return words
+        url = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref=ref)}"
+        return [url if w.startswith(pinned) else w for w in words if w != "--require-hashes"]
+
+    swapped = [(swap(words), env) for words, env in steps]
+    return swapped + [(["install", f"garminconnect=={garminconnect}"], {})]
+
+
+def dockerfile_selfchecks(text: str) -> tuple[str, list[list[str]]]:
+    """(the line of the .pth file, the checks) of the Dockerfile's self-check RUN (the one that writes
+    COMPAT_PTH), with this checkout's ext/ in place of EXT_IN_IMAGE and this Python in place of `python`: its
+    `python -c` checks and the console scripts it runs, in order. The HISTORY=1 checks (inside an `if`; the
+    canary has no history packages) and the bytecode compile are left out. Raises ValueError for a command it
+    does not know, or when the RUN, the .pth line or a check is missing."""
+    ext = os.path.join(ROOT, "ext")
+    if "'" in ext:
+        raise ValueError("the checkout's path has a ' in it: the checks name ext/ in Python quotes")
+    runs = [
+        line[4:] for line in re.sub(r"\\\n", " ", text).splitlines() if line.startswith("RUN ") and COMPAT_PTH in line
+    ]
+    if len(runs) != 1:
+        raise ValueError(f"the Dockerfile must have exactly one RUN that writes {COMPAT_PTH}")
+    pth = ""
+    checks: list[list[str]] = []
+    for command in runs[0].split("&&"):
+        words = shlex.split(command)
+        if words[:2] == ["printf", "%s\\n"] and len(words) > 2 and COMPAT_PTH in command:
+            pth = words[2].replace(EXT_IN_IMAGE, ext)
+        elif words[:2] == ["python", "-c"] and len(words) == 3:
+            checks.append([sys.executable, "-c", words[2].replace(EXT_IN_IMAGE, ext)])
+        elif words[:1] == ["if"] or words[:3] == ["python", "-m", "compileall"]:
+            continue
+        elif words[:1] and words[0] in SELFCHECK_SCRIPTS:
+            args = [w for w in words[1:] if not w.startswith(">")]
+            checks.append([os.path.join(os.path.dirname(sys.executable), words[0]), *args])
+        else:
+            raise ValueError(f"the self-check RUN runs a command the canary does not know: {command.strip()[:80]!r}")
+    if not pth or not any(c[1:2] == ["-c"] for c in checks):
+        raise ValueError(f"the self-check RUN must write {COMPAT_PTH} with printf and run `python -c` checks")
+    return pth, checks
+
+
+def cmd_canary_install(args, fetch=fetch_json) -> int:
+    try:
+        text = read(DOCKERFILE)
+        steps, ref = dockerfile_installs(text), dockerfile_ref(text)
+        pin = constraints().get("garminconnect")
+    except (OSError, ValueError) as e:
+        return finish("canary-install", [str(e)])
+    try:
+        head = fetch(
+            f"https://api.github.com/repos/{UPSTREAM_REPO}/commits/{UPSTREAM_BRANCH}",
+            os.environ.get("GITHUB_TOKEN", ""),
+        )
+        pypi = fetch("https://pypi.org/pypi/garminconnect/json", "")
+    except (OSError, ValueError) as e:
+        return finish("canary-install", [f"cannot ask GitHub or PyPI ({type(e).__name__}: {e}); run it again later"])
+    sha = head.get("sha") if isinstance(head, dict) else None
+    version = (pypi.get("info") or {}).get("version") if isinstance(pypi, dict) else None
+    problems = []
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        problems.append(f"GitHub's answer for upstream {UPSTREAM_BRANCH} has no commit id")
+    if not isinstance(version, str) or not RELEASE_NUMBER.fullmatch(version):
+        problems.append("PyPI's answer for garminconnect has no plain release number")
+    if problems or not isinstance(sha, str) or not isinstance(version, str):
+        return finish("canary-install", problems)
+    lines = [
+        f"upstream garmin_mcp {UPSTREAM_BRANCH} at {sha[:12]} "
+        + ("(the image's own GARMIN_MCP_REF)" if sha == ref else f"(the image pins {ref[:12]})"),
+        f"garminconnect {version} from PyPI "
+        + ("(constraints.txt's own pin)" if version == pin else f"(constraints.txt pins {pin})"),
+    ]
+    for line in lines:
+        say(f"canary-install: {line}")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("## Canary\n\n" + "".join(f"- {line}\n" for line in lines))
+    problems = run_pip_steps("canary-install", canary_steps(steps, sha, version), args.dry_run)
+    if not problems and not args.dry_run:
+        # Reported, never a failure: a conflict with a pin is what a bump would meet, and the tests say if it matters.
+        for line in pip_output("check"):
+            say(f"canary-install: pip check: {line}")
+    return finish("canary-install", problems)
+
+
+def cmd_canary_selfcheck(args) -> int:
+    if sys.prefix == sys.base_prefix:
+        return finish(
+            "canary-selfcheck",
+            ["it writes a .pth file into this Python's site-packages: run it in a throwaway venv (python -m venv)"],
+        )
+    try:
+        pth, checks = dockerfile_selfchecks(read(DOCKERFILE))
+    except (OSError, ValueError) as e:
+        return finish("canary-selfcheck", [str(e)])
+    path = os.path.join(sysconfig.get_paths()["purelib"], COMPAT_PTH)
+    problems = []
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(pth + "\n")
+        # From an empty folder, as the image runs them from /: nothing of the checkout is found by accident.
+        with tempfile.TemporaryDirectory(prefix="canary-") as work:
+            for argv in checks:
+                shown = " ".join([os.path.basename(argv[0]), *argv[1:]])
+                shown = shown if len(shown) <= 160 else shown[:157] + "..."
+                say(f"canary-selfcheck: {shown}")
+                # A console script's own output goes nowhere, as in the Dockerfile (`>/dev/null`): only its exit status counts.
+                quiet = subprocess.DEVNULL if argv[1:2] != ["-c"] else None
+                code = subprocess.run(argv, cwd=work, check=False, stdout=quiet).returncode
+                if code:
+                    problems.append(f"exit status {code}: {shown}")
+    finally:
+        # The test leg that follows runs as CI's full leg does: without the image's .pth file.
+        if os.path.exists(path):
+            os.remove(path)
+    return finish("canary-selfcheck", problems)
+
+
 def image_scan_exceptions(today: dt.date) -> tuple[dict[str, str], list[str]]:
     """IMAGE_SCAN_IGNORES as {id: reason}, and the problems with the entries themselves: a review date that
     passed, lies more than IMAGE_SCAN_REVIEW_DAYS ahead, or is no date."""
@@ -2416,6 +2580,9 @@ def main() -> int:
         help=f"fail when the oldest commit the image lacks is older (default {LAG_MAX_DAYS})",
     )
     s.add_argument("--summary", help="append a Markdown summary to this file (default: $GITHUB_STEP_SUMMARY)")
+    s = sub.add_parser("canary-install")
+    s.add_argument("--dry-run", action="store_true", help="ask GitHub and PyPI, print the pip commands only")
+    sub.add_parser("canary-selfcheck")
     s = sub.add_parser("image-scan")
     s.add_argument("reports", nargs="+", metavar="REPORT", help="grype JSON reports (grype <image> --by-cve -o json)")
     s = sub.add_parser("identity")
@@ -2436,6 +2603,8 @@ def main() -> int:
         "complexity": cmd_complexity,
         "mypy-loose": cmd_mypy_loose,
         "upstream-lag": cmd_upstream_lag,
+        "canary-install": cmd_canary_install,
+        "canary-selfcheck": cmd_canary_selfcheck,
         "image-scan": cmd_image_scan,
         "identity": cmd_identity,
     }[args.cmd](args)

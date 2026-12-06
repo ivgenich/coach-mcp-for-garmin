@@ -139,7 +139,9 @@ jobs:
     # Postgres with pgvector. These tests skip everywhere else (no COACH_TEST_DATABASE_URL): here a skip fails.
     name: tests (postgres)
     runs-on: ubuntu-24.04
-    # The whole full leg again, with the history packages and the database, no coverage: about 13 minutes in
+    # The whole full leg again, with the history packages and the database, no coverage. Every module, not only
+    # the 14 that use the database or history: with the history packages installed, the optional imports of
+    # the other modules resolve differently (as in an image built with HISTORY=1). About 13 minutes in
     # one process at 1.2.0. Now one worker per CPU (4 here); the modules that use the database stay together
     # in one worker (they share its tables), dealt by the "database" table of scripts/ci-unittest-timings.json
     # (recorded from this job's log). Expected: about 7 minutes. The script kills a worker
@@ -211,12 +213,11 @@ jobs:
           cat "$RUNNER_TEMP/timings.json" || true
           echo "::endgroup::"
           exit "$code"
-      - name: History eval tests, and the retrieval gate without a model (memory, then Postgres)
+      # The history eval tests and the in-memory gate (their test_gate_without_model_passes) run in
+      # evals-offline, which has the history packages too; only the Postgres gate needs this job's database.
+      - name: The retrieval gate without a model, on Postgres
         run: |
-          py="$RUNNER_TEMP/venv-history/bin/python"
-          "$py" -B -m unittest discover -s evals/tests -t . -p 'test_history_*.py'
-          "$py" -B -m evals.history --embeddings none --gate
-          "$py" -B -m evals.history --backend postgres --embeddings none --gate
+          "$RUNNER_TEMP/venv-history/bin/python" -B -m evals.history --backend postgres --embeddings none --gate
 
   evals-offline:
     name: evals (offline)

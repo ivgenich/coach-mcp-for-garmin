@@ -42,7 +42,9 @@ Docker: `scripts/ci-smoke.sh`; so does the Docker Compose path test, `scripts/ci
 
 Before a commit, the quick check is `scripts/ci-local.sh --changed`: only the test modules your
 change touches (the tests that load a changed module or name a changed file; everything that
-differs from `origin/main`, or from another base with `--changed=<ref>`), then ruff and mypy. It
+differs from `origin/main`, or from another base with `--changed=<ref>`; a test module added or
+removed also runs the timings test, which wants its row in `scripts/ci-unittest-timings.json`), then
+ruff and mypy. It
 is not the full set: a test that reaches your change only through another module runs with
 `scripts/ci-local.sh` and in CI.
 

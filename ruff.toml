@@ -101,27 +101,27 @@ max-statements = 80
 "evals/history/*.py" = ["S311"]
 # The lab notebooks import in later cells, after a cell set sys.path or installed the packages.
 "lab/cloud/*.ipynb" = ["E402", "S311"]
-# Over the size limits when they came in, measured 1 Dec 2026 with ruff 0.17.4
-# (the file's largest C901 / PLR0915 then; ruff-ratchet.json has today's).
+# Over the size limits when they came in (ruff-ratchet.json has each file's
+# largest values; no number here, so none goes stale).
 # Only the rule a file is over is lifted; `scripts/ci-checks.py complexity`
 # still caps it at the repository's largest and at the file's own.
-"ext/plan_multi.py" = ["C901", "PLR0915"]            # 70 / 227 (build_combined; 73 / 233 on 1 Dec)
-"ext/plan_ride.py" = ["C901", "PLR0915"]             # 39 / 137 (bike_invariants; out of plan_multi.py in 1.2.4)
-"ext/plan_engine.py" = ["C901", "PLR0915"]           # 67 / 193
-"ext/plan_swim.py" = ["C901", "PLR0915"]             # 55 / 189
-"ext/weekly_status.py" = ["C901", "PLR0915"]         # 41 / 147
-"ext/feature_config.py" = ["C901", "PLR0915"]        # 34 / 94
-"ext/plan_sport_overrides.py" = ["C901"]             # 43
-"ext/telemetry.py" = ["C901"]                        # 36
-"ext/plan_tri.py" = ["C901"]                         # 33
-"ext/launch.py" = ["C901"]                           # 30
-"ext/plan_review.py" = ["PLR0915"]                   # 85
-"ext/daily_status.py" = ["PLR0915"]                  # 82
-"ext/tests/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]  # 81 / 178 (check_plan)
-"scripts/release-check.py" = ["C901", "PLR0915"]     # 63 / 224
-"scripts/live-check.py" = ["C901", "PLR0915"]        # 54 / 189
-"scripts/ci-checks.py" = ["C901"]                    # 28
-"scripts/ci-smoke-probe.py" = ["PLR0915"]            # 87
-"evals/cases.py" = ["C901", "PLR0915"]               # 34 / 88
-"evals/grading/numbers.py" = ["C901"]                # 32
-"lab/testsets/check_testset.py" = ["C901"]           # 30
+"ext/plan_multi.py" = ["C901", "PLR0915"]
+"ext/plan_ride.py" = ["C901", "PLR0915"]  # out of plan_multi.py in 1.2.4
+"ext/plan_engine.py" = ["C901", "PLR0915"]
+"ext/plan_swim.py" = ["C901", "PLR0915"]
+"ext/weekly_status.py" = ["C901", "PLR0915"]
+"ext/feature_config.py" = ["C901", "PLR0915"]
+"ext/plan_sport_overrides.py" = ["C901"]
+"ext/telemetry.py" = ["C901"]
+"ext/plan_tri.py" = ["C901"]
+"ext/launch.py" = ["C901"]
+"ext/plan_review.py" = ["PLR0915"]
+"ext/daily_status.py" = ["PLR0915"]
+"ext/tests/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]
+"scripts/release-check.py" = ["C901", "PLR0915"]
+"scripts/live-check.py" = ["C901", "PLR0915"]
+"scripts/ci-checks.py" = ["C901"]
+"scripts/ci-smoke-probe.py" = ["PLR0915"]
+"evals/cases.py" = ["C901", "PLR0915"]
+"evals/grading/numbers.py" = ["C901"]
+"lab/testsets/check_testset.py" = ["C901"]

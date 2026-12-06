@@ -7,7 +7,9 @@ import importlib.util
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(ROOT, "scripts", "ci-changed.py")
@@ -92,6 +94,47 @@ class Select(unittest.TestCase):
             notes,
             ["LICENSE: no test names it", "ext/alpha.py: 2 test module(s)", "ext/delta.py: no test loads or names it"],
         )
+
+    def test_a_test_module_added_or_removed_also_selects_the_timings_tests(self):
+        timings = "scripts/tests/test_ci_unittest_parallel.py"
+        note = f"a test module was added or removed: {timings} (its rows in the timings file)"
+        # Added: a new test module (in the sources and among the added paths).
+        chosen, notes = self.cc.select(["ext/tests/test_beta.py"], SOURCES, {"ext/tests/test_beta.py"})
+        self.assertEqual(chosen, ["ext/tests/test_beta.py", timings])
+        self.assertEqual(notes[-1], note)
+        # Removed: a test module gone from the sources.
+        chosen, notes = self.cc.select(["scripts/tests/test_gone.py"], SOURCES)
+        self.assertEqual(chosen, [timings])
+        self.assertEqual(notes, ["scripts/tests/test_gone.py: no test loads or names it", note])
+        # An edited test module, a new helper or fixture, or a new server module: not a new row.
+        for changed in ("ext/tests/test_beta.py", "ext/tests/fakes.py", "ext/delta.py", "ext/tests/fixtures/x.json"):
+            with self.subTest(changed=changed):
+                self.assertNotIn(timings, self.cc.select([changed], SOURCES, {"ext/tests/fakes.py", "ext/delta.py"})[0])
+
+    def test_changed_files_names_the_new_files_as_added(self):
+        _base, changed, added = self.cc.changed_files("HEAD")
+        self.assertLessEqual(added, set(changed))
+
+    def test_a_renamed_test_module_is_its_old_path_and_its_new_one(self):
+        # git diff finds renames by default and would name only the new path: the timings row of the old one
+        # would then go stale without the timings test being selected.
+        with tempfile.TemporaryDirectory() as repo:
+            os.makedirs(os.path.join(repo, "scripts", "tests"))
+            with open(os.path.join(repo, "scripts", "tests", "test_old.py"), "w", encoding="utf-8") as f:
+                f.write("import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n")
+            ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+            for args in (
+                ["init", "-q"],
+                ["add", "."],
+                [*ident, "commit", "-q", "-m", "a"],
+                ["mv", "scripts/tests/test_old.py", "scripts/tests/test_new.py"],
+                [*ident, "commit", "-q", "-m", "b"],
+            ):
+                subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True)
+            with mock.patch.object(self.cc, "ROOT", repo):
+                _base, changed, added = self.cc.changed_files("HEAD~1")
+        self.assertEqual(changed, ["scripts/tests/test_new.py", "scripts/tests/test_old.py"])
+        self.assertEqual(added, {"scripts/tests/test_new.py"})
 
     def test_a_file_that_does_not_parse_loads_everything(self):
         self.assertEqual(self.cc.loads("def (:\n", {"alpha", "beta"}), {"alpha", "beta"})

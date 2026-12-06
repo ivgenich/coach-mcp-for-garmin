@@ -10,8 +10,7 @@ Standard library only; Python 3.10 or newer. Two suites:
     ext            the tests in ext/tests/ that
                    `cd ext && python -m unittest discover -s tests -t tests` runs
     scripts/tests  the tests `python -m unittest discover -s scripts/tests -t scripts/tests`
-                   runs from the repository root (a note, not a failure, while
-                   the folder does not exist)
+                   runs from the repository root
 
 A suite runs in its working directory with that directory on sys.path, as
 `python -m` puts it there: the ext tests import the server modules from ext/.
