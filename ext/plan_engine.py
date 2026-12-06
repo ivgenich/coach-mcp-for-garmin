@@ -66,7 +66,8 @@ import itertools
 import json
 import math
 import re
-from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, NewType, Optional, Sequence, Set, Tuple
+from typing import (Any, Callable, Dict, FrozenSet, Iterable, List, Literal, Mapping, NewType, Optional, Protocol,
+                    Sequence, Set, Tuple, overload)
 
 import plan_sports
 
@@ -466,8 +467,7 @@ class PlanInputs:
         if self.quality_given:
             out["quality_given"] = sorted(set(self.quality_given))
         if self.goal != "race":   # 1.2.2: a fitness plan's echo has its own fields and no race field
-            import plan_fitness
-            return plan_fitness.echo(self, out)
+            return _planner("fitness").echo(self, out)
         return out
 
     def _swim_echo(self) -> Dict[str, Any]:
@@ -1209,8 +1209,7 @@ def skeleton(inputs: PlanInputs, today: dt.date, rules: Mapping[str, Any], first
              ) -> Tuple[List[Week], List[BWindow], List[Dict[str, Any]]]:
     """The weeks from `first` (default: week 1 of a plan built today) to the race week."""
     if rules.get("fitness") is not None:   # 1.2.2: a fitness plan's block (no taper, peak or race week)
-        import plan_fitness
-        return plan_fitness.skeleton(inputs, today, rules, first)
+        return _planner("fitness").skeleton(inputs, today, rules, first)
     first = first or week1_start(today)
     last = monday(inputs.race_date)
     if inputs.race_date <= today or last < first:
@@ -3551,6 +3550,101 @@ TEXT_QUALITY_GIVEN = ("quality_given is for a plan of several sports (run, bike 
                       "bike with bike_quality)")
 
 
+# --- the other planners --------------------------------------------------------------------------------------
+#
+# plan_engine reaches the other planners through _planner() only. Each of them imports plan_engine, so a top-level
+# import would be a cycle; and a run plan must not load the multisport modules (the lab bundle's closure,
+# lab/make_bundle.py --check, is the run planner's). _planner() imports only the module it is asked for, and the
+# protocols below say what plan_engine calls in each: mypy checks every module against its protocol in _planner(),
+# so a call site keeps its types. test_plan_dispatch holds both: no other function here imports a planner, and a
+# run plan leaves plan_multi, plan_ride, plan_swim, plan_fitness and plan_bike unloaded.
+
+class _FitnessPlanner(Protocol):
+    """plan_fitness: a fitness plan (goal other than race)."""
+
+    def echo(self, i: PlanInputs, race_echo: Mapping[str, Any]) -> Dict[str, Any]: ...
+
+    def skeleton(self, inputs: PlanInputs, today: dt.date, rules: Mapping[str, Any], first: Optional[dt.date] = ...,
+                 ) -> Tuple[List[Week], List[BWindow], List[Dict[str, Any]]]: ...
+
+    def check_inputs(self, i: PlanInputs) -> None: ...
+
+    def build(self, inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = ..., *, what_if_runs: bool = ...,
+              born: Optional[dt.date] = ..., history: Optional[Mapping[str, Any]] = ...) -> Dict[str, Any]: ...
+
+    def assess(self, inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = ...) -> Dict[str, Any]: ...
+
+
+class _MultiPlanner(Protocol):
+    """plan_multi: a race of another sport, or a plan that schedules other sports (multisport())."""
+
+    def check_inputs(self, i: PlanInputs) -> None: ...
+
+    def build_multi(self, inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = ..., *,
+                    what_if_runs: bool = ..., born: Optional[dt.date] = ...,
+                    history: Optional[Mapping[str, Any]] = ...) -> Dict[str, Any]: ...
+
+    def combined(self, i: PlanInputs) -> bool: ...
+
+    def assess_multi(self, inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = ...) -> Dict[str, Any]: ...
+
+
+class _SwimPlanner(Protocol):
+    """plan_swim: a swim's load and a swim race's goal bounds."""
+
+    def session_load(self, s: Session, ctx: Context) -> float: ...
+
+    def goal_bounds(self, inputs: PlanInputs, rules: Mapping[str, Any] = ...) -> Tuple[int, int]: ...
+
+
+class _RidePlanner(Protocol):
+    """plan_ride: the bike planner (a bike plan's quality rides a week)."""
+
+    def bike_quality(self, i: PlanInputs) -> int: ...
+
+
+class _BikeRules(Protocol):
+    """plan_bike: the ride rules (a bike event's duration bounds)."""
+
+    @property
+    def RULES(self) -> Mapping[str, Any]: ...
+
+
+@overload
+def _planner(name: Literal["fitness"]) -> _FitnessPlanner: ...
+@overload
+def _planner(name: Literal["multi"]) -> _MultiPlanner: ...
+@overload
+def _planner(name: Literal["swim"]) -> _SwimPlanner: ...
+@overload
+def _planner(name: Literal["ride"]) -> _RidePlanner: ...
+@overload
+def _planner(name: Literal["bike"]) -> _BikeRules: ...
+def _planner(name: str) -> object:
+    """The planner module `name` (imported on first use; see above)."""
+    if name == "fitness":
+        import plan_fitness
+        fitness: _FitnessPlanner = plan_fitness
+        return fitness
+    if name == "multi":
+        import plan_multi
+        multi: _MultiPlanner = plan_multi
+        return multi
+    if name == "swim":
+        import plan_swim
+        swim: _SwimPlanner = plan_swim
+        return swim
+    if name == "ride":
+        import plan_ride
+        ride: _RidePlanner = plan_ride
+        return ride
+    if name == "bike":
+        import plan_bike
+        bike: _BikeRules = plan_bike
+        return bike
+    raise ValueError(f"no planner {name!r}")
+
+
 def multisport(i: PlanInputs) -> bool:
     """v4: a plan another planner builds (plan_multi): a race of another sport, or other sports scheduled."""
     return i.sport != "run" or i.sports != ("run",) or i.goal != "race"
@@ -3558,12 +3652,10 @@ def multisport(i: PlanInputs) -> bool:
 
 def check_inputs(i: PlanInputs) -> None:
     if i.goal != "race":   # 1.2.2: a fitness plan (plan_fitness)
-        import plan_fitness
-        plan_fitness.check_inputs(i)
+        _planner("fitness").check_inputs(i)
         return
     if multisport(i):
-        import plan_multi   # lazily: the run planner stays free of the multisport modules
-        plan_multi.check_inputs(i)
+        _planner("multi").check_inputs(i)
         return
     if i.tri_preset is not None or i.legs_m is not None or i.brick_day is not None:
         raise PlanError("tri_preset, legs and brick_day are for a triathlon (sport tri)")
@@ -4382,8 +4474,7 @@ def session_load(s: Session, ctx: Context) -> float:
         rate = model.lpm.get("all")
         return b_race_minutes(b, model, ctx.rules) * rate if b is not None and rate is not None else 0.0
     if s.sport == "swim":   # v4 (step C): a swim's estimated minutes x the swim load per minute
-        import plan_swim
-        return plan_swim.session_load(s, ctx)
+        return _planner("swim").session_load(s, ctx)
     if s.counts and s.sport != "run":
         # v4: another sport's session (plan_multi): its timed steps' minutes x its sport's load per minute, the
         # all-sport rate without one
@@ -6311,10 +6402,9 @@ def build_plan(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RU
     its B races up to today still count (rule 7); the merged plan is checked whole, and a rule only the kept
     days break is a warning (history_rule), not a failed invariant."""
     if inputs.goal != "race":   # 1.2.2: a fitness plan (plan_fitness: the coordinator under its own rules)
-        import plan_fitness
-        return plan_fitness.build(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
+        return _planner("fitness").build(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
     if multisport(inputs):
-        import plan_multi   # lazily, as check_inputs
+        plan_multi = _planner("multi")
         multi = plan_multi.build_multi(inputs, snap, rules, what_if_runs=what_if_runs, born=born, history=history)
         if what_if_runs and inputs.sport in WHAT_IF_SPORT_UNITS and not plan_multi.combined(inputs):
             # v4 step E: a bike or swim plan's variants (a plan of several sports gets what_if_combined in build_multi)
@@ -6666,18 +6756,15 @@ WHAT_IF_SPORT_UNITS: Dict[str, Tuple[str, str, str]] = {"bike": ("min", "peak_mi
 
 def _sport_goal_bounds(inputs: PlanInputs) -> Tuple[int, int]:
     if inputs.sport == "swim":
-        import plan_swim
-        return plan_swim.goal_bounds(inputs)
-    import plan_bike
-    lo, hi = (int(x) for x in plan_bike.RULES["event_s"])
+        return _planner("swim").goal_bounds(inputs)
+    lo, hi = (int(x) for x in _planner("bike").RULES["event_s"])
     return lo, hi
 
 
 def _sport_quality(inputs: PlanInputs) -> Tuple[str, int]:
     if inputs.sport == "swim":
         return "swim_quality", int(inputs.swim_quality)
-    import plan_ride
-    return "bike_quality", int(plan_ride.bike_quality(inputs))
+    return "bike_quality", int(_planner("ride").bike_quality(inputs))
 
 
 def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],
@@ -6733,11 +6820,9 @@ def assess(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any] = RULES)
     """plan_assess' numbers: the history, the start values and the feasibility of the goal (with the peak
     and longest run the engine would plan), and what is missing."""
     if inputs.goal != "race":   # 1.2.2: a fitness plan (plan_fitness)
-        import plan_fitness
-        return plan_fitness.assess(inputs, snap, rules)
+        return _planner("fitness").assess(inputs, snap, rules)
     if multisport(inputs):
-        import plan_multi   # lazily, as check_inputs
-        return plan_multi.assess_multi(inputs, snap, rules)
+        return _planner("multi").assess_multi(inputs, snap, rules)
     check_inputs(inputs)
     weeks_m = list(snap.week_m)
     recent = weeks_m[-int(rules["km0_weeks"]):]

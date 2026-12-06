@@ -132,7 +132,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   guard's shared state now declares the `force` its heartbeat takes, and the guard no longer falls back to an
   unforced heartbeat on a `TypeError`.
 - The bike planner moved from `ext/plan_multi.py` to its own module, `ext/plan_ride.py`; `plan_multi` keeps the
-  entries and the coordinator of the plans of several sports. Plans are unchanged (the golden plans are
+  entries and the coordinator of the plans of several sports, and `plan_engine` reaches the other planners
+  through one typed entry that imports only the planner a plan needs. Plans are unchanged (the golden plans are
   identical).
 
 ### Security
