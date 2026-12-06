@@ -449,6 +449,7 @@ class Audit(unittest.TestCase):
                 ["scripts/lock-tools.txt"],
                 ["config/requirements-build.txt"],
                 ["lab/cloud/requirements-notebook.txt"],
+                ["config/requirements-fuzz.txt"],
             ],
         )
 
@@ -456,7 +457,7 @@ class Audit(unittest.TestCase):
         """A file of `name==version` pins that git tracks is audited, unless constraints.txt pins all of it at
         the same versions (the image's hashed core file and Garmin's key client, which verify-env holds to it).
         The CI tools, the eval harness, the lock tools, the image's build backends and the lab notebook were
-        once left out (scan F2-02)."""
+        once left out (scan F2-02); the fuzz job's atheris came in with the job."""
         cc = load()
         tracked = subprocess.run(
             ["git", "ls-files", "-z", "*.txt"], cwd=ROOT, capture_output=True, text=True, check=True

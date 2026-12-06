@@ -151,8 +151,8 @@
         pip-audit (installed in this Python) on constraints.txt, the hashed
         feature files, the test-only file and every other pinned file (the
         CI tools, the eval harness, the lock tools, the image's build
-        backends, the lab notebook), one run each, with the
-        reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
+        backends, the lab notebook, the fuzz job's atheris), one run each,
+        with the reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
         that matches no finding any more fails, so it gets removed).
     python -B scripts/ci-checks.py image-scan REPORT...
         The grype JSON reports (`grype <image> --by-cve -o json`) of the
@@ -349,14 +349,16 @@ TEST_REQUIREMENTS = os.path.join(ROOT, "config", "requirements-test.txt")
 # The other pinned requirements files the audit reads, one run each. None of them is in the image's packages,
 # but each installs code: the CI tools (pip-audit itself among them), the eval harness (in the job that holds
 # ANTHROPIC_API_KEY), scripts/lock.sh's tools, the image build's backends (as root, before its two source
-# builds) and the lab's cloud notebook (pinned without hashes). config/requirements-core.txt and
-# config/garmin-key-client.txt need no run: constraints.txt pins all of them at the same versions.
+# builds), the lab's cloud notebook (pinned without hashes) and CI's fuzz job (atheris).
+# config/requirements-core.txt and config/garmin-key-client.txt need no run: constraints.txt pins all of them at
+# the same versions.
 AUDIT_MORE_REQUIREMENTS = (
     os.path.join(ROOT, ".github", "ci-requirements.txt"),
     os.path.join(ROOT, "evals", "requirements.txt"),
     os.path.join(ROOT, "scripts", "lock-tools.txt"),
     BUILD_REQUIREMENTS,
     os.path.join(ROOT, "lab", "cloud", "requirements-notebook.txt"),
+    os.path.join(ROOT, "config", "requirements-fuzz.txt"),
 )
 # Licence families allowed for the feature packages (SPDX ids, compared case-insensitively).
 ALLOWED_LICENSES = {

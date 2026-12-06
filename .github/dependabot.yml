@@ -48,8 +48,9 @@ updates:
   - package-ecosystem: pip
     # constraints.txt at the top, the CI tools and the eval harness (pip-compile
     # files), and the lock generator's own tools (scripts/lock-tools.txt). The
-    # "/" entry also reads the hashed files in config/ (the core lock and the
-    # feature files): a "/config" entry beside it opened every config/ update
+    # "/" entry also reads the hashed files in config/ (the core lock, the
+    # feature files, the test-only file and the fuzz job's atheris,
+    # requirements-fuzz.txt): a "/config" entry beside it opened every config/ update
     # twice (uuid-utils in #7 and #10), so there is none. pyproject.toml there
     # lists no dependencies, so it adds nothing to update.
     directories: ["/", "/.github", "/evals", "/scripts"]

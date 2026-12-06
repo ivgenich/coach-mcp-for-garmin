@@ -19,6 +19,7 @@ The files (NAME: file):
     telemetry  config/requirements-telemetry.txt   the OpenTelemetry SDK and OTLP/HTTP exporter
     history    config/requirements-history.txt     history search (HISTORY=1 images)
     test       config/requirements-test.txt        coverage and hypothesis
+    fuzz       config/requirements-fuzz.txt        atheris, for CI's fuzz job (Linux x86_64 only)
     ci         .github/ci-requirements.txt         pip-compile of .github/ci-requirements.in
     evals      evals/requirements.txt              pip-compile of evals/requirements.in
 
@@ -149,13 +150,21 @@ RECIPES = {
         "minus": ("core",),
         "cooldown": True,
     },
+    # atheris has wheels for Linux x86_64 only, and no dependency: resolved for that platform, from any machine.
+    "fuzz": {
+        "file": "config/requirements-fuzz.txt",
+        "requirements": ("atheris",),
+        "target": LINUX_TARGET,
+        "scope": "posix",
+        "cooldown": True,
+    },
 }
 PIP_COMPILE = {
     "ci": (".github/ci-requirements.txt", ".github/ci-requirements.in"),
     "evals": ("evals/requirements.txt", "evals/requirements.in"),
 }
 PIP_COMPILE_ARGS = ("--allow-unsafe", "--generate-hashes", "--no-emit-index-url", "--strip-extras")
-ORDER = ("tools", "build", "core", "key", "telemetry", "history", "test", "ci", "evals")
+ORDER = ("tools", "build", "core", "key", "telemetry", "history", "test", "fuzz", "ci", "evals")
 
 PIN_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;]+)")
 HASH_RE = re.compile(r"--hash=sha256:([0-9a-f]{64})")

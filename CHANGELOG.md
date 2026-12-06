@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Fuzz testing: four targets (the Origin header check, the cleaning of Garmin text and JSON answers, the log
+  redaction) run under atheris for 60 seconds each in CI's new `fuzz` job, and on their seeds and random
+  inputs in every unit-test run (`ext/tests/fuzz/`, CONTRIBUTING.md "Fuzz targets"); OpenSSF Scorecard's
+  Fuzzing check now passes.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate, or check, every hash-pinned requirements file (the image's five
-# in config/, Garmin's key client, the CI tools, the eval harness and this
-# script's own tools). What each file is made from is in scripts/lock.py.
+# in config/, Garmin's key client, the CI tools, CI's fuzz job, the eval
+# harness and this script's own tools). What each file is made from is in
+# scripts/lock.py.
 #   scripts/lock.sh                    rewrite all of them
 #   scripts/lock.sh --check            write nothing; exit 1 when one would change
 #   scripts/lock.sh core telemetry     only these (names: scripts/lock.py --help)

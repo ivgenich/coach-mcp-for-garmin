@@ -568,3 +568,11 @@ their alerts with that reason rather than chase them:
   attested on GHCR (Releasing the images, above).
 - **Token-Permissions** may name `build-image.yml`: it declares no permissions on purpose, as a
   reusable workflow it gets exactly its caller's (`release-image.yml`'s per-job) token.
+
+**Fuzzing** is covered, and for real: CI's `fuzz` job runs the targets of
+`ext/tests/fuzz/fuzz_targets.py` under [atheris](https://github.com/google/atheris) for 60 seconds each
+(the Origin header check on `/mcp` and the setup page, the cleaning of Garmin text and JSON answers, the
+log redaction), and every unit-test run runs them on their seeds and on random inputs
+([CONTRIBUTING.md](../CONTRIBUTING.md#fuzz-targets)). Scorecard finds the `import atheris` in
+`ext/tests/fuzz/fuzz_atheris.py`. atheris is pinned by hash in `config/requirements-fuzz.txt`
+(`scripts/lock.sh fuzz`), never in the image or a test leg.

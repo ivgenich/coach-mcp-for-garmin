@@ -46,6 +46,32 @@ differs from `origin/main`, or from another base with `--changed=<ref>`), then r
 is not the full set: a test that reaches your change only through another module runs with
 `scripts/ci-local.sh` and in CI.
 
+### Fuzz targets
+
+`ext/tests/fuzz/fuzz_targets.py` holds the fuzz targets: each takes any bytes, feeds them to code that reads
+outside input (the Origin header check, the cleaning of Garmin text and JSON answers, the log redaction) and
+asserts what that code promises, not only that nothing crashed. Each target has a seed folder and a libFuzzer
+dictionary in `ext/tests/fixtures/fuzz/`. `ext/tests/test_fuzz_targets.py` runs every target on its seeds and
+on 300 fixed-seed random inputs in every test run, and checks that each target fails when the code it tests
+is broken. A test marked `expectedFailure` there is a defect a target found, left to fix.
+
+CI's `fuzz` job runs each target for 60 seconds under [atheris](https://github.com/google/atheris), a
+coverage-guided fuzzer built on libFuzzer. atheris has wheels for Linux x86_64 only (Python 3.12 or newer),
+so it is pinned by hash in a file of its own, `config/requirements-fuzz.txt`. On such a machine:
+
+```bash
+python3.12 -m venv /tmp/fuzz-venv
+/tmp/fuzz-venv/bin/pip install --require-hashes --no-deps -r config/requirements-fuzz.txt
+mkdir -p /tmp/fuzz-corpus   # new inputs go into the first folder, not into the repository
+/tmp/fuzz-venv/bin/python -B ext/tests/fuzz/fuzz_atheris.py log_redact /tmp/fuzz-corpus \
+  ext/tests/fixtures/fuzz/log_redact -dict=ext/tests/fixtures/fuzz/log_redact.dict -max_total_time=60
+```
+
+An input that fails a target is written as `crash-<sha1>` (CI keeps them as the artifact `fuzz-failures`).
+Fix the code, then keep the input so the unit test replays it: in the target's seed folder, or, when it
+holds hidden characters (`scripts/ci-checks.py text-scan` refuses them in a text file), as a bytes literal in
+`KNOWN` of `test_fuzz_targets.py`. Never put a real secret, key or Garmin value in a seed.
+
 ## Style
 
 - Plain, short English in docs, comments and messages. Say what the code does.

@@ -219,6 +219,17 @@ class Recipes(unittest.TestCase):
         self.assertTrue(text.endswith(f"{pkg}=={version} --hash=sha256:{'a' * 64}\n"))
         self.assertTrue(text.startswith("#"))  # the header is kept
 
+    def test_the_fuzz_file_is_atheris_resolved_for_linux_from_any_machine(self):
+        """atheris has wheels for Linux x86_64 only (no macOS wheel): its resolve names that platform, so a Mac
+        locks it too, and constraints.txt has no say (atheris is in no other file). Only the cp312 wheel."""
+        name = "atheris-3.1.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+        files = {("atheris", "3.1.0"): [wheel(name, "a"), wheel(name.replace("cp312", "cp313"), "b")]}
+        text, seen = self.build("fuzz", {"atheris": ("3.1.0", "atheris")}, files)
+        self.assertEqual(seen["requirements"], ["atheris"])
+        self.assertEqual(seen["extra"], lock.LINUX_TARGET)
+        self.assertEqual(seen["constraints"], ["atheris==3.1.0\n"])  # the file's own pin, not constraints.txt
+        self.assertTrue(text.endswith(f"atheris==3.1.0 \\\n    --hash=sha256:{'a' * 64}\n"))
+
     def test_a_plain_run_holds_the_files_own_versions_and_an_upgrade_applies_the_cooldown(self):
         resolved = {"coverage": ("7.0", "coverage")}
         files = {("coverage", "7.0"): [wheel("coverage-7.0-py3-none-any.whl", "a")]}
