@@ -1533,8 +1533,8 @@ def _nothing_to_write(rows: Sequence[Mapping[str, Any]], today: dt.date, days: i
     many = "s" if len(unsettled) > 1 else ""
     return (f"an earlier plan_commit stopped before Garmin confirmed {len(unsettled)} session{many} of the window "
             f"({', '.join(unsettled)}): nothing else is left to write. Send that commit's token again to settle "
-            "them (it can be resumed for 24 hours after it was issued); otherwise any later plan_commit of this "
-            "plan checks them first.")
+            "them (it can be resumed for 24 hours after that commit started); otherwise any later plan_commit of "
+            "this plan checks them first.")
 
 
 def commit_section(store: ps.PlanStore, answer: Mapping[str, Any], snap: Any, saved: Mapping[str, Any], today: dt.date,

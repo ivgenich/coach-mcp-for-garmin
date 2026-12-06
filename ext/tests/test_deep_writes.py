@@ -179,6 +179,12 @@ class LateLanding(b.DeepBase):
         self.assertIsNone(again["token"])
         self.assertNotIn("already on Garmin", again["why"])
         self.assertIn(f"stopped before Garmin confirmed 1 session of the window ({day})", again["why"])
+        # The window the text names is the store's: 24 hours from the token's first use (the commit's start), not
+        # from its issue.
+        self.assertIn("resumed for 24 hours after that commit started", again["why"])
+        row = self.store.tokens[ps.token_hash(c["token"])]
+        self.assertEqual((ps.TOKEN_RESUME, row["expires_at"]), (dt.timedelta(hours=24),
+                                                                 row["first_used_at"] + ps.TOKEN_RESUME))
         # The remedy the text names works: the earlier token again settles the day, with no second copy.
         svc = self.service()   # a new process: no lock, no thread registry entry for the row
         for _ in range(3):
