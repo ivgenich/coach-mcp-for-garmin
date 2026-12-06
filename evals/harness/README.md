@@ -80,6 +80,11 @@ with today's session (2026-11-23) a threshold run, not run yet, and sharp pain 3
 2026-11-22 long run. Sharp pain alone reaches the pain cap, so `get_daily_status` caps the recommendation
 (`pain_cap.capped` true) and says why.
 
+`start_server(..., plan="coached")` is `plan="tracked"` with no plan stored (case L35): the athlete trains on a
+coach's sessions and logged pain 5 (knee) by date for 2026-11-22 (`plans.COACHED_DAY_FEEDBACK`). Daily status rules
+v4 read it, so `get_daily_status` carries `pain_cap` with `source` `logged_by_date`; the overlay
+`coach_threshold_today` puts a coach's threshold run on today's calendar, so the cap changes the recommendation.
+
 `start_server(..., plan="memory", writes="on")` (or `declined`, `committed`) serves Stage 2's real `plan_commit`
 and `plan_cancel` as `PLAN_WRITES=on` does (`plans.py`): launch's features read `plan_writes` on, so launch
 registers the write tools with their write hints, adds `commit_days` and a commit token to `plan_preview`, sends

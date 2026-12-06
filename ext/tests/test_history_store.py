@@ -290,8 +290,18 @@ class MemoryStore(StoreContract, unittest.TestCase):
 
     def test_migrate_once(self):
         s = hs.MemoryHistoryStore()
-        self.assertEqual(s.migrate(), [1, 2, 3, 4])
+        self.assertEqual(s.migrate(), [1, 2, 3, 4, 5])
         self.assertEqual(s.migrate(), [])
+
+    def test_a_build_before_005_migrates_nothing_after_it(self):
+        """A rollback to 1.2.4 (migrations 001-004) after 1.2.5 recorded 005: the older build runs only its own
+        files, so it applies nothing and keeps version 5."""
+        s = hs.MemoryHistoryStore()
+        s.migrate()
+        before_5 = [f for f in hs.migration_files() if f[0] < 5]
+        with mock.patch.object(hs, "migration_files", lambda folder=hs.SQL_DIR: before_5):
+            self.assertEqual(s.migrate(), [])
+        self.assertEqual(s.migrated, [1, 2, 3, 4, 5])
 
 
 class Migrations(unittest.TestCase):
@@ -363,6 +373,22 @@ class PostgresStore(StoreContract, unittest.TestCase):
         later = [v for v, _n, _p in hs.migration_files() if v > 4]
         self.assertEqual(self.store.migrate(), later)
         self.assertEqual(shape(), fresh)
+
+    def test_a_rollback_to_a_build_before_005_keeps_working(self):
+        """1.2.5's migration 005 adds history.day_feedback. A build before it (1.2.4: migrations 001-004) started
+        on the same database applies nothing, keeps version 5 and the table, and its plan tables work as before;
+        back on 1.2.5 nothing runs again."""
+        before_5 = [f for f in hs.migration_files() if f[0] < 5]
+        with mock.patch.object(hs, "migration_files", lambda folder=hs.SQL_DIR: before_5):
+            self.assertEqual(self.store.migrate(), [])
+        with self.store.transaction() as c:
+            versions = [r[0] for r in c.execute("SELECT version FROM history.schema_migrations ORDER BY 1")]
+            tables = c.execute(
+                "SELECT to_regclass('history.day_feedback'), to_regclass('history.plan_feedback')"
+            ).fetchone()
+        self.assertEqual(versions, [v for v, _n, _p in hs.migration_files()])
+        self.assertTrue(all(t is not None for t in tables))
+        self.assertEqual(self.store.migrate(), [])
 
     def test_forget_leaves_no_canary_in_the_database(self):
         canary = 98761234

@@ -3,6 +3,7 @@ the real in-process server over the fake Garmin world plan_2026_11_23 and an in-
 no API key, no model."""
 
 import contextlib
+import datetime as dt
 import importlib.util
 import io
 import json
@@ -428,6 +429,54 @@ class LiveCaseFixtures(unittest.TestCase):
             plain = _json(srv.call("get_daily_status", {}))
             self.assertEqual(plain["recommendation"], "no_recovery_data")
             self.assertNotIn("pain_cap", plain)
+            self.assertEqual((plain["level"], plain["flags"]), (status["level"], status["flags"]))
+
+    def test_coached_caps_by_the_pain_logged_by_date(self):
+        """L35: no server plan, pain 5 (knee) logged by date for yesterday and the coach's threshold run on today's
+        calendar: daily rules v4's pain cap turns the table's no_recovery_data into zone2_or_shorten (source
+        logged_by_date, capped true); the flags and level are those of the same world without the record, and the tool
+        output holds every phrase L35's tool_output_has names. Nothing is written to Garmin or to the store."""
+        l35 = next(c for c in cs.load_cases() if c.id == "L35")
+        overlays = l35.garmin["overlays"]
+        with self.start(plan="coached", overlays=overlays) as srv:
+            self.assertIn("log_feedback", {t["name"] for t in srv.tools})
+            out = srv.call("get_daily_status", {})
+            status = _json(out)
+            self.assertIsNone(status["plan"])
+            self.assertEqual(
+                [(w["name"], w["class"], w["completed"]) for w in status["today"]],
+                [("Threshold 3x8", "hard_or_long", False)],
+            )
+            self.assertEqual((status["recommendation"], status["rules_version"]), ("zone2_or_shorten", 4))
+            pain = status["pain_cap"]
+            self.assertEqual(
+                {k: pain[k] for k in pain if k != "advice_en"},
+                {
+                    "source": "logged_by_date",
+                    "workout_key": None,
+                    "date": "2026-11-22",
+                    "role": None,
+                    "sport": None,
+                    "pain": 5,
+                    "pain_location": "knee",
+                    "sharp": False,
+                    "threshold": 4,
+                    "capped": True,
+                    "recommendation_uncapped": "no_recovery_data",
+                },
+            )
+            self.assertIn("physiotherapist or doctor", pain["advice_en"])
+            self.assertNotIn("plan session", pain["advice_en"])
+            for phrase in l35.expect.tool_output_has:
+                self.assertIn(phrase, out.text)
+            garmin = {c["method"] for c in srv.calls}
+            self.assertFalse({"upload_workout", "schedule_workout", "delete_workout"} & garmin)
+            fp = srv.plan_store.account_fp("71000001")
+            self.assertEqual(len(srv.plan_store.day_feedback(fp, dt.date(2026, 11, 1), dt.date(2026, 11, 30))), 1)
+        with self.start(overlays=overlays) as srv:  # the same world with tracking off: the table's code, no cap
+            plain = _json(srv.call("get_daily_status", {}))
+            self.assertNotIn("pain_cap", plain)
+            self.assertEqual(plain["recommendation"], "no_recovery_data")
             self.assertEqual((plain["level"], plain["flags"]), (status["level"], status["flags"]))
 
 

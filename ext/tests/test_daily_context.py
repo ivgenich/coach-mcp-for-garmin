@@ -194,7 +194,7 @@ class InRange(unittest.TestCase):
                     {k: v for k, v in now.items() if k not in strip},
                     {k: v for k, v in before.items() if k not in strip},
                 )
-        self.assertEqual(ds.RULES_VERSION, 3)
+        self.assertEqual(ds.RULES_VERSION, 4)  # in_range changed no rule; v4 (1.2.5) is the pain cap by date
 
 
 def stored(body, sessions):

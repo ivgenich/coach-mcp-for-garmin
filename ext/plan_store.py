@@ -30,8 +30,14 @@ An active plan becomes `finished` once its A race's date (race_date) has passed:
 history_jobs.sweep and by move_plan(..., today=) before a plan_commit activates another plan, so a finished
 plan never blocks the next one.
 
+Effort and pain by date (1.2.5, migration 005): log_feedback's date form stores rpe, pain, pain_location and
+sharp for a session that is not one of the plan's own (a coach's workout on the Garmin calendar, another calendar
+workout, an unplanned session) in day_feedback, one record per account and local date, with the same checks and
+merge rules as a plan session's feedback (merge_feedback). It needs no plan; clear_day_feedback removes one day.
+
 Retention (history_jobs.sweep): drafts untouched for 30 days, cancelled or finished plans 392 days after
-they ended (with their versions, workouts, feedback and changes), tokens 7 days after they expired.
+they ended (with their versions, workouts, feedback and changes), tokens 7 days after they expired, feedback by
+date 392 days after its day. HISTORY_FORGET drops the schema with all of them.
 """
 
 from __future__ import annotations
@@ -85,6 +91,7 @@ MAX_JSON_BYTES = 1_000_000
 DRAFT_DAYS = 30
 ENDED_DAYS = 392
 TOKEN_DAYS = 7
+DAY_FEEDBACK_DAYS = ENDED_DAYS  # feedback by date (D7, 1.2.5): kept as long as an ended plan's
 
 
 class StoreError(RuntimeError):
@@ -166,6 +173,17 @@ class PlanStore(Protocol):
         sharp: Optional[bool] = None,
     ) -> bool: ...
     def feedback(self, plan_id: str) -> List[Dict[str, Any]]: ...
+    def save_day_feedback(
+        self,
+        account_fp: str,
+        day: dt.date,
+        rpe: Optional[int] = None,
+        pain: Optional[int] = None,
+        pain_location: Optional[str] = None,
+        sharp: Optional[bool] = None,
+    ) -> bool: ...
+    def day_feedback(self, account_fp: str, date_from: dt.date, date_to: dt.date) -> List[Dict[str, Any]]: ...
+    def clear_day_feedback(self, account_fp: str, day: dt.date) -> bool: ...
     def links(self, plan_id: str) -> List[Dict[str, Any]]: ...
     def save_changes(
         self, plan_id: str, week_start: dt.date, changes: List[Dict[str, Any]]
@@ -381,6 +399,30 @@ def check_feedback(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> Tuple
     if not isinstance(sharp, bool):
         raise ValueError("plans: sharp must be true or false")
     return rpe, pain, pain_location, sharp
+
+
+def _check_given(rpe: Any, pain: Any, pain_location: Any, sharp: Any) -> None:
+    """The values given (not None) of a feedback call, each checked as check_feedback does, before any read."""
+    if rpe is not None:
+        _small_int(rpe, 1, 10, "rpe")
+    if pain is not None:
+        _small_int(pain, 0, 10, "pain")
+    if pain_location is not None and (not isinstance(pain_location, str) or pain_location not in PAIN_LOCATIONS):
+        raise ValueError("plans: unknown pain location")
+    if sharp is not None and not isinstance(sharp, bool):
+        raise ValueError("plans: sharp must be true or false")
+
+
+DAY_FEEDBACK_KEYS = ("day", "rpe", "pain", "pain_location", "sharp", "created_at", "updated_at")
+
+
+def _day_args(account_fp: Any, day: Any) -> Tuple[str, dt.date]:
+    return _fp(account_fp), _date_arg(day, "day")
+
+
+def _day_cutoff(now: dt.datetime) -> dt.date:
+    """Feedback by date before this day is swept (DAY_FEEDBACK_DAYS after its day)."""
+    return (now - dt.timedelta(days=DAY_FEEDBACK_DAYS)).date()
 
 
 # --- Stage 4 checks: weekly changes ----------------------------------------------------------------------------
@@ -685,6 +727,7 @@ class MemoryPlanStore:
         self.workout_rows: Dict[Tuple[str, str], Dict[str, Any]] = {}
         self.tokens: Dict[str, Dict[str, Any]] = {}
         self.feedback_rows: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        self.day_feedback_rows: Dict[Tuple[str, dt.date], Dict[str, Any]] = {}
         self.changes: Dict[str, Dict[str, Any]] = {}
         self.is_ready = True
 
@@ -854,7 +897,10 @@ class MemoryPlanStore:
             tokens = [h for h, t in self.tokens.items() if t["expires_at"] < now - dt.timedelta(days=TOKEN_DAYS)]
             for h in tokens:
                 del self.tokens[h]
-        return {"plans": len(gone), "tokens": len(tokens)}
+            days = [k for k in self.day_feedback_rows if k[1] < _day_cutoff(now)]
+            for k in days:
+                del self.day_feedback_rows[k]
+        return {"plans": len(gone), "tokens": len(tokens), "day_feedback": len(days)}
 
     def _delete_plan(self, pid: str) -> None:
         self.plans.pop(pid, None)
@@ -949,6 +995,41 @@ class MemoryPlanStore:
         with self._lock:
             rows = [copy.deepcopy(r) for (p, _k), r in self.feedback_rows.items() if p == pid]
         return sorted(rows, key=lambda r: r["workout_key"])
+
+    # --- 1.2.5: feedback by date (no plan) ---
+
+    def save_day_feedback(self, account_fp, day, rpe=None, pain=None, pain_location=None, sharp=None):
+        """Upsert the account's feedback of one local date, merged like a session's (merge_feedback); True when
+        it is new."""
+        fp, day = _day_args(account_fp, day)
+        _check_given(rpe, pain, pain_location, sharp)
+        now = self._clock()
+        with self._lock:
+            old = self.day_feedback_rows.get((fp, day))
+            rpe, pain, location, sharp = merge_feedback(old, rpe, pain, pain_location, sharp)
+            self.day_feedback_rows[(fp, day)] = {
+                "day": day,
+                "rpe": rpe,
+                "pain": pain,
+                "pain_location": location,
+                "sharp": sharp,
+                "created_at": old["created_at"] if old else now,
+                "updated_at": now,
+            }
+        return old is None
+
+    def day_feedback(self, account_fp, date_from, date_to):
+        """The account's feedback by date from date_from to date_to (both included), by date."""
+        fp, first, last = _fp(account_fp), _date_arg(date_from, "date_from"), _date_arg(date_to, "date_to")
+        with self._lock:
+            rows = [copy.deepcopy(r) for (f, d), r in self.day_feedback_rows.items() if f == fp and first <= d <= last]
+        return sorted(rows, key=lambda r: r["day"])
+
+    def clear_day_feedback(self, account_fp, day):
+        """Remove the account's feedback of one date; True when there was one."""
+        fp, day = _day_args(account_fp, day)
+        with self._lock:
+            return self.day_feedback_rows.pop((fp, day), None) is not None
 
     # --- Stage 4: weekly changes ---
 
@@ -1417,9 +1498,15 @@ class PgPlanStore:
                 f"DELETE FROM {SCHEMA}.plan_tokens WHERE expires_at < %s RETURNING 1",
                 (now - dt.timedelta(days=TOKEN_DAYS),),
             )
-        if plans or tokens:
-            LOG.info("plans: retention removed %d plan(s) and %d token(s)", len(plans), len(tokens))
-        return {"plans": len(plans), "tokens": len(tokens)}
+            days = self._rows(c, f"DELETE FROM {SCHEMA}.day_feedback WHERE day < %s RETURNING 1", (_day_cutoff(now),))
+        if plans or tokens or days:
+            LOG.info(
+                "plans: retention removed %d plan(s), %d token(s) and %d day(s) of feedback by date",
+                len(plans),
+                len(tokens),
+                len(days),
+            )
+        return {"plans": len(plans), "tokens": len(tokens), "day_feedback": len(days)}
 
     # --- Stage 2: tokens and the plan's workouts on Garmin ---------------------------------------------------
     # Times come from Python (now()), like MemoryPlanStore's clock, so a token's windows read the same on both.
@@ -1664,6 +1751,49 @@ class PgPlanStore:
                 (check_plan_id(plan_id),),
             )
         return [dict(zip(self._FEEDBACK_COLS.split(", "), r)) for r in rows]
+
+    # --- 1.2.5: feedback by date (no plan) ---
+
+    def save_day_feedback(self, account_fp, day, rpe=None, pain=None, pain_location=None, sharp=None):
+        fp, day = _day_args(account_fp, day)
+        _check_given(rpe, pain, pain_location, sharp)
+        sql = (
+            f"INSERT INTO {SCHEMA}.day_feedback (account_fp, day, rpe, pain, pain_location, sharp) "
+            "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (account_fp, day) DO UPDATE SET rpe = EXCLUDED.rpe, "
+            "pain = EXCLUDED.pain, pain_location = EXCLUDED.pain_location, sharp = EXCLUDED.sharp, "
+            "updated_at = now() RETURNING (xmax = 0)"
+        )
+        with self.transaction() as c:
+            # the fields not given keep their stored values (merge_feedback), read under a row lock
+            got = self._rows(
+                c,
+                f"SELECT rpe, pain, pain_location, sharp FROM {SCHEMA}.day_feedback "
+                "WHERE account_fp = %s AND day = %s FOR UPDATE",
+                (fp, day),
+            )
+            old = dict(zip(("rpe", "pain", "pain_location", "sharp"), got[0])) if got else None
+            rpe, pain, location, sharp = merge_feedback(old, rpe, pain, pain_location, sharp)
+            rows = self._rows(c, sql, (fp, day, rpe, pain, location, sharp))
+        return bool(rows[0][0])
+
+    def day_feedback(self, account_fp, date_from, date_to):
+        fp, first, last = _fp(account_fp), _date_arg(date_from, "date_from"), _date_arg(date_to, "date_to")
+        with self.transaction() as c:
+            rows = self._rows(
+                c,
+                f"SELECT {', '.join(DAY_FEEDBACK_KEYS)} FROM {SCHEMA}.day_feedback "
+                "WHERE account_fp = %s AND day BETWEEN %s AND %s ORDER BY day",
+                (fp, first, last),
+            )
+        return [dict(zip(DAY_FEEDBACK_KEYS, r)) for r in rows]
+
+    def clear_day_feedback(self, account_fp, day):
+        fp, day = _day_args(account_fp, day)
+        with self.transaction() as c:
+            rows = self._rows(
+                c, f"DELETE FROM {SCHEMA}.day_feedback WHERE account_fp = %s AND day = %s RETURNING 1", (fp, day)
+            )
+        return bool(rows)
 
     # --- Stage 4: weekly changes ---
 

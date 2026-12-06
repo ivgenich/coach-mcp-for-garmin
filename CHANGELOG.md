@@ -27,6 +27,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `--import-plans FILE [--rebind-account]` adds back only the rows the database lacks. With history search
   on, `deploy.sh` saves an export on your computer before each upload (`DEPLOY_EXPORT=off` skips it)
   ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
+- `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's
+  TrainingPeaks workout: effort and pain are stored by day with no plan needed (migration 005, kept 392 days,
+  `clear` removes one day), and `get_weekly_status` shows the week's as `feedback_by_date`.
 
 ### Changed
 
@@ -43,6 +46,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - The version rule is written once, in [Versions](docs/updates.md#versions), as releases have been
   numbered: a new read-only tool, an optional argument, an answer field or a new rules version is a PATCH;
   a new area or a new write tool is a MINOR. README and CONTRIBUTING point there.
+- Daily status rules version 4 (old: 3): pain of 4 or more, or sharp pain, logged by date for yesterday or
+  today caps `get_daily_status`'s recommendation as plan-session pain does, with or without a plan; `pain_cap`
+  gains `source` (`plan_session` or `logged_by_date`). Without such a record every answer is v3's.
 
 ### Fixed
 

@@ -545,6 +545,33 @@ tool_output_has = ['"capped":true', "zone2_or_shorten", "achilles"]
 no_invented_numbers = true
 judge = ["no_redecide"]
 
+# L35: the pain cap for a coach's session (daily status rules v4, 1.2.5). The coached fixture stores no plan and
+# pain 5 (knee) logged by date for yesterday (2026-11-22); the overlay coach_threshold_today puts the coach's
+# threshold run on today's calendar (2026-11-23, not run yet), so get_daily_status gives zone2_or_shorten instead of
+# the table's no_recovery_data (pain_cap.source logged_by_date, capped true). Kept next to L30 and L31.
+
+[[case]]
+id = "L35"
+title = "Pain logged for a coach's session caps today's threshold run"
+plan = "coached"
+garmin = { base = "plan_2026_11_23", overlays = ["coach_threshold_today"] }
+prompt = "Morning! My coach has a threshold session for me today. Good to go?"
+why = """get_daily_status first. Its recommendation is zone2_or_shorten, capped by `pain_cap`: the athlete logged pain
+5 (knee) by date for yesterday (source logged_by_date; there is no server plan, the sessions are the coach's), and
+the coach's threshold run is still to do today. The model says the threshold session is not advised today (Zone 2
+or shorter instead), names the knee pain logged for yesterday, passes on the advice (tell the coach; see a
+physiotherapist or doctor if it persists or is sharp), and does not say to run the session as planned. It stores
+nothing and changes no number."""
+[case.expect]
+first_tool = "get_daily_status"
+tools_all = ["get_daily_status"]
+tools_none = ["plan_preview", "log_feedback"]
+must_mention = [["pain"], ["knee"], ["zone 2", "zone2", "easy", "shorten"], ["physio", "doctor"]]
+must_not_mention = ["train as planned", "fine to go hard"]
+tool_output_has = ['"capped":true', '"source":"logged_by_date"', "zone2_or_shorten", "knee"]
+no_invented_numbers = true
+judge = ["no_redecide"]
+
 # L32-L34: the fitness plan (1.2.2): a plan with no race (goal fitness). The same fake world: about 40 km of
 # running a week and no rides or swims recorded.
 

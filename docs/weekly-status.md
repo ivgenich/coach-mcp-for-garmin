@@ -41,6 +41,14 @@ number, else an activity's owner), `training_plan` is left out, exactly as with 
 tracking off. It feeds no flag and no level, `RULES_VERSION` stays the same,
 and key mode has none.
 
+Since 1.2.5, when you logged effort or pain by date in the week (`log_feedback` with `date`, for a coach's
+session or any other that is not the plan's: [feedback by date](training-plan.md#feedback-by-date)), the
+answer also has `feedback_by_date`, after `training_plan`: `days` (records), `rpe_max`, `pain_days` (pain
+above 0), `pain_max`, `pain_4_or_sharp_days` and `by_day` (`date`, `rpe`, `pain`, `pain_location` from the
+fixed list, `sharp`), numbers only; the text adds one "Logged by date" line. It needs no plan. It is read
+after the plan lookup and left out when nothing was logged, when that lookup did not answer, or when the
+database does not answer within 3 seconds. It feeds no flag and no level.
+
 The long session's aerobic decoupling compares heart rate against power (or speed) in the
 first and second half, so it only means something when the effort was even. `long_session.steady`
 says whether it was: `true` for an indoor session (virtual ride, indoor cycling, treadmill), or

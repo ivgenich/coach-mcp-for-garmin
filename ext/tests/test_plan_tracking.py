@@ -541,6 +541,34 @@ class Readers(Base):
         self.assertIsNone(tr.account_fp(self.store, None))
         self.assertEqual(tr.account_fp(self.store, 123456), self.fp)
 
+    def test_recent_day_pain_reads_yesterday_and_today_by_date(self):
+        """Daily status rules v4: the record by date with pain of PAIN_CAP or more, or sharp pain, of `day` or the
+        day before; hard_left from the plan's sessions of `day` (False without a plan). Failures answer None and log
+        the type only."""
+        day = WEEK1 + dt.timedelta(days=1)
+        self.assertIsNone(tr.recent_day_pain(self.store, self.fp, day))
+        self.store.save_day_feedback(self.fp, WEEK1 - dt.timedelta(days=1), 7, 9, "knee", True)  # two days back
+        self.store.save_day_feedback(self.fp, WEEK1, 6, 3, "calf", False)  # under the cap
+        self.assertIsNone(tr.recent_day_pain(self.store, self.fp, day))
+        self.store.save_day_feedback(self.fp, day, 6, 4, "hip", False)
+        found = tr.recent_day_pain(self.store, self.fp, day, state=None)
+        self.assertEqual(
+            found, {"date": day.isoformat(), "pain": 4, "pain_location": "hip", "sharp": False, "hard_left": False}
+        )
+        self.store.save_day_feedback(self.fp, WEEK1, sharp=True)  # pain 3 and sharp: under 4, sharp reaches it
+        self.assertEqual(tr.recent_day_pain(self.store, self.fp, day)["date"], day.isoformat())  # pain 4 > 3
+        self.assertIsNone(tr.recent_day_pain(self.store, self.store.account_fp("999"), day))  # another account
+        self.assertIsNone(tr.recent_day_pain(None, self.fp, day))
+        self.assertIsNone(tr.recent_day_pain(self.store, None, day))
+
+        class Broken:
+            def day_feedback(self, fp, first, last):
+                raise ps.StoreError("plans: database error SECRET-ROW")
+
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            self.assertIsNone(tr.recent_day_pain(Broken(), self.fp, day))
+        self.assertFalse(any("SECRET" in line for line in logs.output))
+
     def test_a_programming_error_is_an_error_line_with_its_place_and_no_value(self):
         """A database failure is a warning (above). Anything else a reader catches (a changed session shape, a
         bug) still gives the fallback answer, but as an ERROR with the class and where it was raised."""

@@ -5,6 +5,18 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.5
+
+**Changed**
+
+- **Daily status rules version 4 (old: 3): pain you log for a coach's session caps the advice.** With
+  plan tracking on, pain of 4 or more, or sharp pain, that you log by date (`log_feedback` with
+  `date`, for yesterday or today) now caps `get_daily_status`'s recommendation the way pain after a
+  plan session does, with or without a plan: no hard session today while a hard or long workout is
+  still on the calendar. `pain_cap` gains `source` (`plan_session` or `logged_by_date`), and its
+  advice names no plan session. Flags and levels never change, and without such a record every
+  answer is as before ([Rules version 4](daily-status.md#rules-version-4)).
+
 ### 1.2.4: comparing two periods, red flags, and plan rules version 7
 
 1.2.4 adds a tool that adds up your training of two periods and compares them, so Claude quotes
