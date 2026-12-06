@@ -91,6 +91,15 @@ Details a report may depend on:
   that new pair is still unused. The server keeps that window in memory only, so after a restart
   or a redeploy any second use of a refresh token revokes the sign-in, and the client signs in
   again.
+- **Registered clients.** The server keeps at most 200 registered clients. A new registration
+  past that removes a stale one: registered more than 10 minutes ago and holding no sign-in
+  (no live refresh token, no unused code), least recently used first; after that, a client
+  whose sign-in has not been used for 7 days. A sign-in in progress is never removed: a client
+  registered in the last 10 minutes, or one that signed in before and has its consent page
+  open. While the table is full of those, a new registration gets `400` ("too many registered
+  clients; try again later") and the log says `dcr: registration refused`, so strangers'
+  registrations can delay a new sign-in by up to 10 minutes but never cancel one in progress
+  or end a working one.
 - **Origin.** On `/mcp`, a request with an `Origin` header gets `403` unless the origin is the
   server's own (`PUBLIC_URL`), `https://claude.ai`, `https://claude.com`, or one listed in
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code

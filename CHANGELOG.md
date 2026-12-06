@@ -158,6 +158,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
+- A stranger could cancel the owner's sign-in in progress: about 400 requests from ten addresses, all inside
+  the rate limits, registered enough clients to push the owner's new client out of the 200-client table, and
+  its consent page then failed (working sign-ins, data and secrets were never touched; a retry worked). A sign-in
+  in progress (a client registered in the last 10 minutes, or one that signed in before and has its consent
+  page open) is now never evicted; only stale registrations go, then week-idle sign-ins as before, and while
+  the table is full of sign-ins in progress a new registration is refused (`400`, "too many registered clients;
+  try again later", and a `dcr: registration refused` log line) instead
+  ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
 - OpenSSF Scorecard checks the repository's supply-chain practices every week and on each push to main; the
   score is in a README badge and the findings in GitHub code scanning.
 - The container images are scanned for known vulnerabilities (grype) on every CI run, every Monday (the

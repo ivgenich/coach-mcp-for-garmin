@@ -513,9 +513,9 @@ class AuthStore:
                    pending_ttl: float = 600.0) -> List[Dict[str, Any]]:
         """Store a client. At max_clients, evict first (tier 1, then tier 2) and return
         what was evicted ({client_id, tier, revoked_grants}); ClientLimitError if nothing may go.
-        A client registered less than pending_ttl seconds ago with a live consent
-        request counts as a sign-in in flight: tier 1 takes those last, and after
-        them a client of any age with a live consent request and a grant row."""
+        A sign-in in flight is never evicted: a client registered less than pending_ttl
+        seconds ago, or one with a grant row and a live consent request. While one is
+        in the table, tier 2 is not used either (ClientLimitError instead)."""
         with self._tx() as db:
             now = self.clock()
             evicted = []
@@ -530,46 +530,49 @@ class AuthStore:
                        (client_id, info_json, now, now))
         return evicted
 
-    @staticmethod
-    def _eviction_candidate(db: sqlite3.Connection, now: float, idle_days: float,
+    # A sign-in in flight (never evicted): registered less than :young ago (claude.ai registers right before
+    # it opens /authorize, and the consent request lives PENDING_TTL), or a live consent request on a client
+    # with a grant row (live, expired or revoked: only the owner secret makes one, so this is the owner's own
+    # client reconnecting, after an OWNER_SECRET change say). A consent request on an old client without a
+    # grant row protects nothing, or a stranger could shield old clients for free by re-authorizing them.
+    _IN_FLIGHT = (
+        "(c.created_at > :young OR (EXISTS (SELECT 1 FROM pending p "
+        "  WHERE p.client_id = c.client_id AND p.expires_at > :now) "
+        "  AND EXISTS (SELECT 1 FROM grants g WHERE g.client_id = c.client_id)))")
+    # What only the owner can create: an unused, unexpired refresh token in a grant that is not revoked, or an
+    # unused, unexpired code.
+    _OWNER_STATE = (
+        "(EXISTS (SELECT 1 FROM tokens t JOIN grants g ON g.grant_id = t.grant_id "
+        "  WHERE t.client_id = c.client_id AND t.kind = 'refresh' AND t.used_at IS NULL "
+        "  AND t.expires_at > :now AND g.revoked_at IS NULL) "
+        " OR EXISTS (SELECT 1 FROM codes k WHERE k.client_id = c.client_id "
+        "  AND k.used_at IS NULL AND k.expires_at > :now))")
+
+    @classmethod
+    def _eviction_candidate(cls, db: sqlite3.Connection, now: float, idle_days: float,
                             pending_ttl: float) -> Optional[Tuple[str, int]]:
-        # Tier 1: any client that holds nothing only the owner can create, that is
-        # no unused, unexpired refresh token in a grant that is not revoked and no
-        # unused, unexpired code. Anyone can register a client and open a consent
-        # request without the owner secret, so neither keeps a client out of tier 1:
-        # a stranger's clients could otherwise fill the table and push tier 2 onto
-        # the owner's working sign-in. Order: clients with no sign-in in flight
-        # first, least recently used first; then sign-ins in flight (a live consent
-        # request on a client registered less than pending_ttl ago, as claude.ai
-        # registers right before it signs in), oldest first, so the newest sign-in
-        # goes last of all; last, a live consent request on a client that has a
-        # grant row (live, expired or revoked), oldest first. A consent request on
-        # an old client alone protects nothing, or a stranger could shield old
-        # clients for free; a grant row needs the owner secret, so only the
-        # owner's own client reconnecting (after an OWNER_SECRET change, say) is
-        # protected, however old it is. The trade-off: an old client that never
-        # signed in, or whose grants were purged (30 days after revocation, or a
-        # day after its last token expired), is not.
+        # Tier 1: a stale registration: no sign-in in flight and nothing only the
+        # owner can create, least recently used first. Anyone can register a client
+        # and open a consent request without the owner secret, which is why a
+        # sign-in in flight is bounded in time (pending_ttl from registration) and
+        # why a consent request alone keeps no old client.
+        params = {"now": now, "young": now - pending_ttl}
         row = db.execute(
-            "SELECT client_id FROM ("
-            "  SELECT c.client_id, c.created_at, c.last_used_at, c.rowid AS seq, "
-            "    CASE WHEN NOT EXISTS (SELECT 1 FROM pending p "
-            "        WHERE p.client_id = c.client_id AND p.expires_at > :now) THEN 0 "
-            "      WHEN EXISTS (SELECT 1 FROM grants g WHERE g.client_id = c.client_id) THEN 2 "
-            "      WHEN c.created_at > :young THEN 1 ELSE 0 END AS in_flight "
-            "  FROM clients c WHERE "
-            "  NOT EXISTS (SELECT 1 FROM tokens t JOIN grants g ON g.grant_id = t.grant_id "
-            "    WHERE t.client_id = c.client_id AND t.kind = 'refresh' AND t.used_at IS NULL "
-            "    AND t.expires_at > :now AND g.revoked_at IS NULL) "
-            "  AND NOT EXISTS (SELECT 1 FROM codes k WHERE k.client_id = c.client_id "
-            "    AND k.used_at IS NULL AND k.expires_at > :now)) "
-            "ORDER BY in_flight, CASE WHEN in_flight THEN created_at ELSE last_used_at END, created_at, seq "
-            "LIMIT 1", {"now": now, "young": now - pending_ttl}).fetchone()
+            f"SELECT c.client_id FROM clients c WHERE NOT {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE} "
+            "ORDER BY c.last_used_at, c.created_at, c.rowid LIMIT 1", params).fetchone()
         if row is not None:
             return row["client_id"], 1
-        # Tier 2: every client now holds something only the owner can create.
-        # Take the one whose newest activity (its grants' last use or its own last
-        # /authorize or /token) is oldest, if that is more than idle_days ago.
+        # A sign-in in flight that holds nothing only the owner can create could be
+        # a stranger's: the table full of them refuses the newcomer (they age out
+        # within pending_ttl) rather than push tier 2 onto the owner's working
+        # sign-in.
+        if db.execute(f"SELECT 1 FROM clients c WHERE {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE} LIMIT 1",
+                      params).fetchone() is not None:
+            return None
+        # Tier 2: every client now holds something only the owner can create (or is
+        # the owner's own client reconnecting). Take the one whose newest activity
+        # (its grants' last use or its own last /authorize or /token) is oldest, if
+        # that is more than idle_days ago.
         row = db.execute(
             "SELECT c.client_id, MAX(c.last_used_at, COALESCE((SELECT MAX(g.last_used_at) FROM grants g "
             "  WHERE g.client_id = c.client_id), c.last_used_at)) AS active "
