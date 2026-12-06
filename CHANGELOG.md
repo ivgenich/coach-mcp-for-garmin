@@ -131,6 +131,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `owner_auth`) and the Garmin call guard (`garmin_guard`, `garmin_guard_pg`), with type-only changes. The
   guard's shared state now declares the `force` its heartbeat takes, and the guard no longer falls back to an
   unforced heartbeat on a `TypeError`.
+- A second mypy pass (`check_untyped_defs`, `python -B scripts/ci-checks.py mypy-loose`) covers every other
+  module of `ext/`, `evals/` and `lab/` (tests left out), and CI and `scripts/ci-local.sh` fail on its errors;
+  it takes mypy.ini's strict list as the one to leave out, so a new module is always in one of the two. Eleven
+  more modules are strictly typed (`compare_periods`, `course_profile`, `client_probe`, `log_privacy`,
+  `launch_logging`, `history_docs`, `history_extract`, `history_jobs`, `own_data`, `server_instructions`,
+  `version`). Type-only changes, no behaviour change.
 - The bike planner moved from `ext/plan_multi.py` to its own module, `ext/plan_ride.py`; `plan_multi` keeps the
   entries and the coordinator of the plans of several sports. Plans are unchanged (the golden plans are
   identical).

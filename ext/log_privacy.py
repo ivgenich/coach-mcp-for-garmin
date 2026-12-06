@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import sys
 import traceback
+from typing import TextIO
 
 import tool_errors
 
@@ -30,7 +31,7 @@ API_LOGGER_PREFIX = "garminconnect.api"
 HIDDEN_LINE = "garmin library: one %s line of %s was hidden (it may quote a Garmin path or answer)%s"
 
 
-class LevelStreamHandler(logging.StreamHandler):
+class LevelStreamHandler(logging.StreamHandler):  # type: ignore[type-arg]  # no [TextIO] before Python 3.11
     """One line per record: below WARNING on stdout, WARNING and above on stderr (split=False: all on stderr).
 
     The streams are looked up when a record is written (as logging.lastResort does), so a test's
@@ -45,10 +46,10 @@ class LevelStreamHandler(logging.StreamHandler):
         self.split = split
 
     @property
-    def stream(self):
+    def stream(self) -> TextIO:
         return sys.stderr
 
-    def emit(self, record):
+    def emit(self, record: logging.LogRecord) -> None:
         try:
             out = sys.stdout if self.split and record.levelno < logging.WARNING else sys.stderr
             out.write(self.format(record) + self.terminator)
@@ -59,7 +60,7 @@ class LevelStreamHandler(logging.StreamHandler):
             self.handleError(record)
 
 
-def _exc_name(record) -> str:
+def _exc_name(record: logging.LogRecord) -> str:
     exc = record.exc_info[1] if record.exc_info and len(record.exc_info) > 1 else None
     return f"; exception {type(exc).__name__}" if exc is not None else ""
 
@@ -70,11 +71,11 @@ class _LibraryHandler(logging.Handler):
 
     coach_library_handler = True
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(logging.WARNING)
         self._out = logging.getLogger(OUT_LOGGER)
 
-    def handle(self, record):
+    def handle(self, record: logging.LogRecord) -> bool:
         if record.levelno < self.level:
             return False
         try:
@@ -86,7 +87,7 @@ class _LibraryHandler(logging.Handler):
             pass
         return True
 
-    def emit(self, record):  # handle() does the work
+    def emit(self, record: logging.LogRecord) -> None:  # handle() does the work
         pass
 
 
@@ -96,7 +97,7 @@ class SecretFilter(logging.Filter):
 
     coach_secret_filter = True
 
-    def filter(self, record):
+    def filter(self, record: logging.LogRecord) -> bool:
         try:
             if not tool_errors._SECRETS:
                 return True

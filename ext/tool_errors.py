@@ -724,7 +724,7 @@ def secret_scope(*values):
                     _SECRETS = tuple(s for s in _SECRETS if s != value)
 
 
-def _hide_secrets(line):
+def _hide_secrets(line: str) -> str:
     for secret in _SECRETS:
         if secret in line:
             line = line.replace(secret, "<redacted>")

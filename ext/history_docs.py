@@ -299,7 +299,7 @@ def build_document(store: hs.HistoryStore, account_fp: str, kind: str, start: An
     raise ValueError("history: kind must be day or week")
 
 
-def to_langchain(doc: Mapping[str, Any]):
+def to_langchain(doc: Mapping[str, Any]) -> Any:
     """A langchain_core Document (needs the history dependencies)."""
     from langchain_core.documents import Document
 
