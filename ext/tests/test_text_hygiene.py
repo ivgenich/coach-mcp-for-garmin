@@ -664,6 +664,17 @@ class Links(unittest.TestCase):
         self.assertEqual(th.clean_free_text("Race data:" + ELL, 11), "Race data:" + ELL)
         self.assertEqual(th.clean_free_text("see www. now", 9), "see www." + ELL)
         self.assertEqual(th.clean_free_text("see www." + ELL, 9), "see www." + ELL)
+        # The fuzz job (free_text): "//2.5min" is no link, but cut to "//2.5..." its last label was all digits (an
+        # IP address) and the next cleaning turned it into [link]. A numeric or 0x label right before the ellipsis
+        # of a cut value is not a host either.
+        note = "FTP:280W WS:150 file:2 of 3 6x800 //2.5min jog"
+        self.assertEqual(th.clean_free_text(note, 40), "FTP:280W WS:150 file:2 of 3 6x800 //2.5" + ELL)
+        for cut in ("6x800 //2.5" + ELL, "go //1.0x" + ELL):
+            with self.subTest(cut):
+                self.assertEqual(th.clean_free_text(cut, 40), cut)
+        # Still links: an IP address or a host that is not cut.
+        self.assertEqual(th.neutralize_links("see //10.0.0.1/x now"), "see [link] now")
+        self.assertEqual(th.neutralize_links("see //evil.example" + ELL), "see [link]")
 
     def test_html_spans_match_the_regex_form(self):
         pattern = re.compile(th._HTML_START_RE.pattern + r"[^>\n]*>" + th._PARENS_RE.pattern)

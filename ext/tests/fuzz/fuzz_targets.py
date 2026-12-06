@@ -137,16 +137,25 @@ def _depth(tree: Any) -> int:
     return deepest
 
 
+def _dumped_key(key: str) -> str:
+    """A key as a JSON dump and reload give it back. clean_tool_answer leaves keys alone, but the dump writes a
+    lone surrogate as an escape, and the reload joins a high one with the low one right after it into one
+    character. Text read from Garmin never holds such a pair (json.loads has joined it already); the fuzz input
+    does, since its undecodable bytes are read as lone low surrogates (CI fuzz finding, rc-1.2.5)."""
+    return json.loads(json.dumps(key))
+
+
 def _same_tree(old: Any, new: Any) -> None:
-    """`new` is `old` with only its strings cleaned: the same types, keys in the same order, the same list
-    lengths and other values; a string under a free-text key is clean_free_text() of the old one with that
-    key's cap, any other string strip_invisible() of it (a list item counts under its list's key). Walked with
-    a stack: a deep tree never hits the recursion limit."""
+    """`new` is `old` with only its strings cleaned: the same types, keys in the same order (each as a JSON dump
+    and reload give it back: _dumped_key), the same list lengths and other values; a string under a free-text
+    key is clean_free_text() of the old one with that key's cap, any other string strip_invisible() of it (a list
+    item counts under its list's key). Walked with a stack: a deep tree never hits the recursion limit."""
     stack: List[Tuple[Any, Any, Optional[str]]] = [(old, new, None)]
     while stack:
         a, b, key = stack.pop()
         assert type(a) is type(b), (type(a), type(b))
         if isinstance(a, dict):
+            a = {_dumped_key(k): v for k, v in a.items()}  # keys joined into one keep the first place, the last value
             assert list(a) == list(b), "keys changed"
             stack.extend((a[k], b[k], k) for k in a)
         elif isinstance(a, list):

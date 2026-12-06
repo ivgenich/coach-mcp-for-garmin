@@ -58,6 +58,10 @@ KNOWN = {
         "\x02 \u200b \u202e x \u2066".encode(),
         "\x09https&colon;&sol;&sol;e.x [\uff3bt\uff3d](u) <\uff41 href=x>".encode(),
         b"\x00" + b"\xff\xfe" * 20,
+        # CI fuzz findings (rc-1.2.5): a cut "//2.5min" became "//2.5..." and then [link] on the next cleaning.
+        b"(FTP:280W WS:150 file:2 of 3 6x800 //2.5min" + b"\xc7" * 18 + b" jog",
+        b'(FT!140W\x00:21\xe2\x80\x8cta:1W  file:2 o\x00\x00\x00\x00\x00\x00\x00I hzef="\x00L\xff\xff\x00\x00 //2.5mm'
+        b"\x00\x00i\xef\xbc\xbbn j\xef\xb8\x8fog",
     ),
     "tool_answer": (
         b"[" * 3000 + b"]" * 3000,
@@ -66,6 +70,10 @@ KNOWN = {
         b'{"a": 1, "a": "\\u200b"}',
         b"[" * 400 + b'"\\u200b"' + b"]" * 400,
         b"\xef\xbb\xbf{}",
+        # CI fuzz findings (rc-1.2.5): a key with an escaped lone high surrogate right before an undecodable byte
+        # (read as a lone low surrogate); the dump writes both as escapes and the reload joins them into one.
+        b'{"activityId":123,"' + b"\xff" * 14 + b"\\ud800" + b"\xff" * 17 + b'act\x81vtyName":"Easy ![x](y.pnn)"}',
+        b'[{"ae\xff\xff\\ud800\xff\xffion": "wwTempo\\\\n028r\xff\xffun", "notes": "x\\u0000yts",\n  "owner\xff": null}]',
     ),
     "log_redact": (
         # The short secret planted at 0, split by a zero-width space, in a text cut at the bound (limit 0).

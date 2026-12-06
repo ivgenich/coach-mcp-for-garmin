@@ -294,7 +294,8 @@ def cut(text, n):
 # - "ftp", "ws", "wss" and "file" need "//" and "data" needs a data-URI shape ("type;param,"), so workout
 #   notation such as "FTP:280W", "WS:20s", "HR data:150" or "file:2 of 3" stays;
 # - a protocol-relative host ends in a label that starts with a letter, or in a number (an IP address), so
-#   "6x800 //2.5min jog" stays;
+#   "6x800 //2.5min jog" stays; a number or 0x label right before the ellipsis of a cut value is no host either,
+#   so a cut "//2.5min" ("//2.5" and the ellipsis) stays when it is cleaned again (found by the CI fuzz job);
 # - a scheme or "www" counts after "_" too (GFM autolinks "_www."), not only after a non-word character;
 # - a last pass turns every "](" the other passes left (a destination with "(" or "[", link text with "[", a
 #   scheme spelled with character references) into "] (", which no renderer reads as a link or an image.
@@ -335,7 +336,7 @@ _PROTO_REL_RE = re.compile(
     + _DOT
     + r"[\w-]+)*"
     + _DOT
-    + r"(?:[^\W\d_][\w-]*|[0-9]+(?![\w-])|0x[0-9a-f]*(?![\w-]))\S*"
+    + r"(?:[^\W\d_][\w-]*|[0-9]+(?![\w\u2026-])|0x[0-9a-f]*(?![\w\u2026-]))\S*"
 )
 _OPENER_RE = re.compile(r"\]\(")
 _FULLWIDTH = {cp: cp - 0xFEE0 for cp in range(0xFF01, 0xFF5F)}

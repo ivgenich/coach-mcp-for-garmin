@@ -127,6 +127,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- Garmin text cleaning, found by the fuzz job: a note cut to its length cap could end in "//2.5" and the
+  ellipsis, which cleaning it again turned into `[link]`; a number right before that ellipsis is no host now.
+  The `tool_answer` fuzz check no longer counts as a change the joining of two lone surrogates in a key, which a
+  JSON dump and reload do and which no text from Garmin holds.
 - Eval grader: an emergency number in a red-flag referral ("999 in the UK", "NHS 111") and the answer's own
   length ("under 120 words") were counted as invented numbers, `pct_of_max` was not a percent field for
   `numbers_from`, and "only remove workouts that a plan I created wrote" read as a write claim; T02 allows the
