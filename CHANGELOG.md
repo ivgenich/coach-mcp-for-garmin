@@ -12,8 +12,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's
   TrainingPeaks workout: effort and pain are stored by day with no plan needed (migration 005, kept 392 days,
-  `clear` removes one day), and `get_weekly_status` shows the week's as `feedback_by_date`. No daily rule reads
-  it yet.
+  `clear` removes one day), and `get_weekly_status` shows the week's as `feedback_by_date`.
+
+### Changed
+
+- Daily status rules version 4 (old: 3): pain of 4 or more, or sharp pain, logged by date for yesterday or
+  today caps `get_daily_status`'s recommendation as plan-session pain does, with or without a plan; `pain_cap`
+  gains `source` (`plan_session` or `logged_by_date`). Without such a record every answer is v3's.
 
 ## [1.2.4] - 2026-12-06
 

@@ -597,6 +597,52 @@ class LevelAndRecommendation(unittest.TestCase):
         self.assertEqual(plan_tracking.PAIN_CAP, plan_tools.HOLD_PAIN)
         self.assertEqual(plan_review.REVIEW_RULES["pain"], plan_tools.HOLD_PAIN)
         self.assertIn("see a physiotherapist or doctor", ds.PAIN_CAP_ADVICE_EN)
+        # Rules v4: the advice for pain logged by date says the same, names no plan session, and asks to tell the
+        # coach, as log_feedback's note for that pain does.
+        self.assertIn("see a physiotherapist or doctor", ds.PAIN_CAP_ADVICE_BY_DATE_EN)
+        self.assertNotIn("plan session", ds.PAIN_CAP_ADVICE_BY_DATE_EN)
+        self.assertIn("tell the coach", ds.PAIN_CAP_ADVICE_BY_DATE_EN)
+        self.assertIn("tell the coach", plan_tools.NOTE_DAY_PAIN)
+
+    def test_stronger_pain_over_every_pair(self):
+        """Rules v4: of a plan session's pain and a record by date, stronger_pain keeps one: the higher pain, then
+        sharp, then the later date; a tie keeps the plan session's. Either alone is returned as it is. Every pair
+        of pain 0-10, sharp and two dates."""
+        days = ("2026-12-01", "2026-12-02")
+        items = [(p, sh, d) for p in range(11) for sh in (False, True) for d in days]
+        self.assertIsNone(ds.stronger_pain(None, None))
+        for pain, sharp, date in items:
+            plan = ds.pain_cap_out({"workout_key": "k", "date": date, "pain": pain, "sharp": sharp})
+            by_date = ds.day_pain_out({"date": date, "pain": pain, "sharp": sharp, "pain_location": "knee"})
+            self.assertIs(ds.stronger_pain(plan, None), plan)
+            self.assertIs(ds.stronger_pain(None, by_date), by_date)
+            self.assertIs(ds.stronger_pain(plan, by_date), plan)  # a tie: the plan session's
+            for other in items:
+                theirs = ds.day_pain_out({"date": other[2], "pain": other[0], "sharp": other[1]})
+                got = ds.stronger_pain(plan, theirs)
+                self.assertIs(got, theirs if other > (pain, sharp, date) else plan, other)
+
+    def test_day_pain_out_names_no_session(self):
+        out = ds.day_pain_out(
+            {"date": PREV, "pain": 5, "pain_location": "calf", "sharp": 1, "hard_left": 0, "workout_key": "x"}
+        )
+        self.assertEqual(
+            out,
+            {
+                "source": "logged_by_date",
+                "workout_key": None,
+                "date": PREV,
+                "role": None,
+                "sport": None,
+                "pain": 5,
+                "pain_location": "calf",
+                "sharp": True,
+                "hard_left": False,
+            },
+        )
+        self.assertIsNone(ds.day_pain_out(None))
+        self.assertIsNone(ds.day_pain_out("pain"))
+        self.assertEqual(ds.pain_cap_out(dict(PAIN))["source"], "plan_session")
 
 
 # --- extraction ---------------------------------------------------------------
@@ -1506,7 +1552,7 @@ class EndToEnd(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            (out["kind"], out["rules_version"], out["date"], out["weekday_en"]), ("daily_status", 3, DAY, "Wednesday")
+            (out["kind"], out["rules_version"], out["date"], out["weekday_en"]), ("daily_status", 4, DAY, "Wednesday")
         )
         self.assertEqual((out["generated_at"], out["tz"]), ("2026-03-18T06:30:00+02:00", TZ_NAME))
         rec = out["recovery"]
@@ -2603,10 +2649,10 @@ class PublicApi(unittest.TestCase):
             self.assertEqual(set(meta), expected, name)
 
     def test_daily_key_sets(self):
-        self.assertEqual(ds.RULES_VERSION, 3)
+        self.assertEqual(ds.RULES_VERSION, 4)
         out = build()
         self.assertEqual(set(out), DAILY_KEYS)
-        self.assertEqual(out["rules_version"], 3)
+        self.assertEqual(out["rules_version"], 4)
         self.assertEqual(set(out["recovery"]), RECOVERY_KEYS)
         self.assertEqual(set(out["load"]), LOAD_KEYS)
         for workout in out["today"] + out["tomorrow"]:
@@ -3174,10 +3220,22 @@ PAIN = {
 }
 
 
+_V3 = object()  # fake_tracking's day_pain default: a module without recent_day_pain (the v3 lookup)
+
+
 def fake_tracking(
-    store="store", session=SESSION, ours=None, counts=None, raise_in=None, gate=None, account="fp-1", pain=None
+    store="store",
+    session=SESSION,
+    ours=None,
+    counts=None,
+    raise_in=None,
+    gate=None,
+    account="fp-1",
+    pain=None,
+    day_pain=_V3,
 ):
-    """A stand-in for plan_tracking (the lead's module): records its calls."""
+    """A stand-in for plan_tracking (the lead's module): records its calls. day_pain: recent_day_pain's answer
+    (rules v4); left out, the module has no recent_day_pain."""
     import types
 
     mod = types.ModuleType("plan_tracking")
@@ -3222,8 +3280,15 @@ def fake_tracking(
         assert state == "state-1", state
         return copy.deepcopy(pain)
 
+    def recent_day_pain(st, fp, day, *, state="unset"):
+        step("recent_day_pain", st, fp, day)
+        assert state == "state-1", state
+        return copy.deepcopy(day_pain)
+
     for fn in (configured_store, account_fp, refresh_links, today_plan, ours_by_garmin_id, week_counts, recent_pain):
         setattr(mod, fn.__name__, fn)
+    if day_pain is not _V3:
+        mod.recent_day_pain = recent_day_pain
     return mod
 
 
@@ -3307,7 +3372,7 @@ class PlanSection(unittest.TestCase):
             ds.recommend(out["level"], out["flags"], [{"class": "hard_or_long", "completed": False}]),
         )
         self.assertEqual(out["recommendation_plan"], ["20260318-run"])
-        self.assertEqual(out["rules_version"], 3)
+        self.assertEqual(out["rules_version"], 4)
         # a yellow day with two yellow flags: the plan's hard session gets the hard-day advice
         flags = [{"id": "low_hrv", "level": "yellow"}, {"id": "high_rhr", "level": "yellow"}]
         self.assertEqual(
@@ -3482,6 +3547,7 @@ class PlanSection(unittest.TestCase):
         self.assertEqual(
             out["pain_cap"],
             {
+                "source": "plan_session",
                 "workout_key": "20260317-run",
                 "date": PREV,
                 "role": "long",
@@ -3609,6 +3675,30 @@ class PlanSection(unittest.TestCase):
             self.stable(self.build_with(fake_tracking(raise_in="recent_pain", pain=PAIN))),
             self.stable(self.without_plans()),
         )
+
+    def test_rules_v4_reads_the_pain_by_date(self):
+        # Without a record by date the v4 lookup gives the v3 answer, byte for byte.
+        for pain in (None, PAIN, dict(PAIN, hard_left=True)):
+            with self.subTest(pain=pain):
+                v3 = self.build_with(fake_tracking(pain=pain), client=self.pain_client(), text_format="markdown")
+                mod = fake_tracking(pain=pain, day_pain=None)
+                v4 = self.build_with(mod, client=self.pain_client(), text_format="markdown")
+                self.assertEqual(self.stable(v4), self.stable(v3))
+                self.assertEqual(mod.calls[-1][:4], ("recent_day_pain", "store", "fp-1", dt.date(2026, 3, 18)))
+        # A record by date alone, today's threshold run on the calendar: capped, and named by date in the text.
+        by_date = {"date": DAY, "pain": 6, "pain_location": "hamstring", "sharp": False, "hard_left": False}
+        out = self.build_with(
+            fake_tracking(day_pain=by_date), client=self.pain_client(hard_today=True), text_format="markdown"
+        )
+        self.assertEqual((out["recommendation"], out["pain_cap"]["source"]), ("zone2_or_shorten", "logged_by_date"))
+        self.assertEqual(out["pain_cap"]["advice_en"], ds.PAIN_CAP_ADVICE_BY_DATE_EN)
+        self.assertIn(f"Pain 6, hamstring, logged for {DAY}: no hard session today", out["text"])
+        # A reader that raises (a bug: the real one answers None on a failure) drops the plan section, as any does.
+        out = self.build_with(
+            fake_tracking(day_pain=by_date, raise_in="recent_day_pain"), client=self.pain_client(hard_today=True)
+        )
+        self.assertNotIn("pain_cap", out)
+        self.assertNotIn("plan", out)
 
     def test_profile_id_sources(self):
         self.assertEqual(ds.profile_id({"stats": {"userProfileId": 5}}), "5")

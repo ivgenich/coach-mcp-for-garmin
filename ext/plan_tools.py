@@ -285,9 +285,9 @@ NOTE_HOLD = (
 )
 NOTE_DAY = "Feedback for this date stored. Numbers only; nothing else from the conversation is kept."
 NOTE_DAY_PAIN = (
-    "Feedback for this date stored. Pain of 4 or more, or sharp pain: tell the coach who sets the sessions before "
-    "the next hard one. If the pain persists or is sharp, see a physiotherapist or doctor. Training guidance, not "
-    "medical advice."
+    "Feedback for this date stored. Pain of 4 or more, or sharp pain: get_daily_status advises no hard session on "
+    "this date and the next (its pain cap); tell the coach who sets the sessions before the next hard one. If the "
+    "pain persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical advice."
 )
 NOTE_DAY_PLAN = (
     "The active plan has a session on this date (plan_sessions): if this was that session, also log it with its "

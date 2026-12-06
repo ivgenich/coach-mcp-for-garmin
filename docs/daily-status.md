@@ -28,8 +28,8 @@ The tool returns JSON with:
   [Training plans](training-plan.md)): today's session of the stored training plan, or
   `null` without an active plan (a draft is never shown), outside its weeks, or when its database read failed. See "Training plan" below.
 - `pain_cap`, only with plan tracking on and only when you logged pain of 4 or more, or sharp
-  pain, for a plan session of yesterday or today: the pain behind the
-  [pain cap](#pain-cap), whether it changed the recommendation, and advice.
+  pain, for yesterday or today, for a plan session or (since rules version 4) by date: the pain
+  behind the [pain cap](#pain-cap), its `source`, whether it changed the recommendation, and advice.
 
 ### Training plan
 
@@ -79,7 +79,8 @@ long when the plan marks them so (its long and quality sessions), done once trac
 them, and `recommendation_plan` lists their `workout_key`s. A session whose Garmin workout is
 on the calendar counts once, as that calendar workout. Before 1.2.0's app test a plan without
 plan writes got `no_planned_workout` on its hard days. Since rules version 3, the
-[pain cap](#pain-cap): pain you logged with `log_feedback`. `plan`, `plan_context` and `pain_cap` are never
+[pain cap](#pain-cap): pain you logged with `log_feedback` (since version 4 also pain logged by date, which
+needs no plan). `plan`, `plan_context` and `pain_cap` are never
 listed in `missing`. In key mode and in the probe there is no plan and no pain cap.
 
 Garmin writes several Training Readiness readings a day. `recovery.readiness` (and its
@@ -126,7 +127,7 @@ tool answers with that error instead of a status. A rate limit on any later call
 starts the server's 15-minute call guard ([Troubleshooting](troubleshooting.md)). The calibration recipe then ends with
 "calibration failed: no thresholds": fix the Garmin login and run it again.
 
-## Daily status rules v3
+## Daily status rules v4
 
 Baselines are your own: Garmin's 7-day averages. The thresholds are starting values (see
 "Calibration"); each status carries them under `thresholds`, and the lactate threshold
@@ -210,7 +211,8 @@ workouts drop out of the hard-day rules: the table's hard column and
 New in rules v3 (1.2.1; v2 had the same flags, levels, thresholds and table, and no pain cap).
 With plan tracking on, when you logged pain of 4 or more (0-10), or sharp pain, with
 `log_feedback` for a session of the active plan that was planned or done yesterday or today (by
-the report's date; a session done a day early or late counts on the day it was done too), the
+the report's date; a session done a day early or late counts on the day it was done too), or
+(since [rules version 4](#rules-version-4)) by date for yesterday or today, the
 recommendation must not be a hard session. When a hard or long session is still to do today, on
 Garmin's calendar (as in the table; an unreadable calendar counts as hard) or the plan's own
 session of today (role long, threshold, intervals, marathon pace or race, or one the plan marks
@@ -221,20 +223,52 @@ hard or long, not yet done or partly done), any code that allows more than Zone 
 an easy session is no hard session. Flags and level are never changed by the cap.
 
 The 4 is the same number as `log_feedback`'s `progression_hold` and the weekly review's rule A6;
-those keep working as before. Only the plan's own sessions have feedback: a coach's workout gets
-the capped recommendation, and the server never changes a Garmin workout. `pain_cap` then says
-why: `workout_key`, `date`, `role` and `sport` of the session, its `pain`, `pain_location` and
-`sharp` (of several sessions in the window, the highest pain, then sharp, then the latest),
-`threshold` (4), `capped` (`true` when the cap changed the recommendation),
+those keep working as before. A coach's workout on the calendar gets the capped recommendation, and the
+server never changes a Garmin workout. `pain_cap` then says why: `source` (`plan_session`, or
+`logged_by_date` since rules version 4), `workout_key`, `date`, `role` and `sport` of the session, its
+`pain`, `pain_location` and `sharp` (of several sessions in the window, the highest pain, then sharp,
+then the latest), `threshold` (4), `capped` (`true` when the cap changed the recommendation),
 `recommendation_uncapped` (the table's code) and `advice_en` ("if it persists or is sharp, see a
 physiotherapist or doctor"). The report text adds one "Pain" line. Without such feedback, with
-plan tracking off, without an active plan, or when the plan's database does not answer within 3
-seconds, there is no `pain_cap` and the recommendation is the table's.
+plan tracking off, without an active plan and no pain logged by date, or when the plan's database does
+not answer within 3 seconds, there is no `pain_cap` and the recommendation is the table's.
 
-Since 1.2.5 `log_feedback` also stores effort and pain by date, for a coach's session or any other that is
-not the plan's ([feedback by date](training-plan.md#feedback-by-date)). It is stored and shown in the
-weekly status (`feedback_by_date`); in rules v3 no daily rule reads it, so it never caps the
-recommendation here.
+### Rules version 4
+
+New in 1.2.5. The only change from version 3: the pain cap also reads the effort and pain that
+`log_feedback` stored by date ([feedback by date](training-plan.md#feedback-by-date)), for a coach's
+session (from TrainingPeaks, say), another calendar workout or an unplanned session. Flags, levels,
+thresholds, the table and the cap's own rule are those of version 3.
+
+- **Which records:** the records by date for the report's date or the day before (yesterday or today)
+  with pain of 4 or more, or sharp pain: the same test as for a plan session. Of two, the higher pain,
+  then sharp, then the later date. Pain 3 that is not sharp, or a record two days old, caps nothing.
+- **No plan needed:** the lookup runs with plan tracking on whether or not a plan is active. Without a
+  plan, `plan` is `null` as before, there is no `plan_context`, and only Garmin's calendar decides
+  whether a hard or long session is still to do today. With an active plan, its own hard session of
+  today counts too, as for plan feedback.
+- **What it caps:** the same as version 3: a code that allows more than Zone 2 becomes
+  `zone2_or_shorten` (`short_zone2_or_rest` on a red day) when a hard or long session is still to do
+  today; with only easy sessions left, or none (a rest day), the code stays and `pain_cap` still says
+  why (`capped` false). The day the pain was logged for may be a rest day: it still counts.
+- **What `pain_cap` says:** `source` is `logged_by_date`; `workout_key`, `role` and `sport` are `null`
+  (a record by date names no session); `date` is the day it was logged for. `advice_en` names no plan
+  session: "Pain of 4 or more, or sharp pain, logged for yesterday or today: no hard session today,
+  and tell the coach who sets the sessions. If it persists or is sharp, see a physiotherapist or
+  doctor. Training guidance, not medical advice." The "Pain" line reads "Pain 5, knee, logged for
+  2026-12-01: no hard session today; ...".
+- **A plan session and a record by date at once:** one cap, never two. The stronger record sets it:
+  the higher pain, then sharp, then the later date; on a tie the plan session's, which names the
+  session. The recommendation is the same either way, since the cap has one result; only `pain_cap`'s
+  fields differ. `plan_context.pain_cap` is true when either applies, and `plan_context.last_pain`
+  still reads the plan's own feedback only.
+- **Never the level or flags:** like version 3, the cap changes `recommendation` and
+  `recommendation_en` only.
+- **Without a record by date** every answer is version 3's, apart from `rules_version` (4) and
+  `pain_cap.source` (`plan_session` when plan feedback set the cap). With plan tracking off there is
+  no plan store, so nothing is read (`log_feedback` is served only with plan tracking on). Key mode and
+  the probe have no pain cap. The lookup adds one read of the database, inside the same 3-second limit;
+  when it fails, the plan feedback's cap still applies.
 
 ## Calibration
 

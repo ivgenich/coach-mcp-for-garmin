@@ -2625,8 +2625,10 @@ The answer gives the values now stored (`stored`, `updated`, `date`, `rpe`, `pai
 session and to see a physiotherapist or doctor if it persists or is sharp. There is no `progression_hold`: no plan is
 held by it. On a day the active plan has sessions, `plan_sessions` names their keys, so the session that
 was done can also be logged with its key (the plan's hold and the weekly review read only that). The
-plan path above is unchanged, and no daily rule reads feedback by date yet; `get_weekly_status` shows the
-week's records as `feedback_by_date` ([weekly status](weekly-status.md)).
+plan path above is unchanged. Pain of 4 or more, or sharp pain, logged by date for yesterday or today caps
+`get_daily_status`'s recommendation as plan feedback does, with or without a plan
+([daily status rules version 4](daily-status.md#rules-version-4)); the note says so.
+`get_weekly_status` shows the week's records as `feedback_by_date` ([weekly status](weekly-status.md)).
 
 ## Weekly review
 

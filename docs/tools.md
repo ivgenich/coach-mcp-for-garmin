@@ -136,7 +136,8 @@ for one session of the plan (a later call changes only the values it gives). Sin
 `date` (yesterday or today) instead of a session key, for any session that is not the plan's: a coach's
 workout synced to the Garmin calendar, another calendar workout or an unplanned session; it needs no plan,
 keeps one record per day, and `clear` removes that day's record
-([Feedback by date](training-plan.md#feedback-by-date)). It writes only the app's own database, never Garmin (the server's
+([Feedback by date](training-plan.md#feedback-by-date)); pain of 4 or more, or sharp, caps that day's and the
+next day's `get_daily_status` advice ([rules version 4](daily-status.md#rules-version-4)). It writes only the app's own database, never Garmin (the server's
 instructions say so instead of "No tool changes any data."), so it is annotated additive, idempotent and local-only (never read-only); only the switch adds
 it (`config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name it). The same switch links finished
 activities to the plan's sessions; `plan_get` shows those links. Tracking follows the active plan only, so

@@ -582,6 +582,7 @@ class ByDate(ByDateBase):
                 self.assertEqual(out["note"], note)
                 self.assertNotIn("progression_hold", out)  # no plan holds anything here
         self.assertIn("physiotherapist or doctor", pt.NOTE_DAY_PAIN)
+        self.assertIn("pain cap", pt.NOTE_DAY_PAIN)  # daily status rules v4 read it
 
     def test_one_record_per_day(self):
         self.ok(rpe=5)

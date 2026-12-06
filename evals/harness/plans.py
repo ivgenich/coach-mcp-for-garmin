@@ -32,6 +32,12 @@ A case with plan = "pained" runs as "tracked" over PAINED_PLAN instead (TRACKED_
 a threshold run, not run yet) with sharp pain 3 (achilles) stored after yesterday's long run (2026-11-22): the pain
 cap of get_daily_status (daily status rules v3) applies, so its recommendation is capped (pain_cap.capped true).
 
+A case with plan = "coached" runs with PLAN_TRACKING=on as "tracked" does, but stores no plan at all: the athlete
+trains on a coach's sessions. COACHED_DAY_FEEDBACK is stored by date (log_feedback's date form) for yesterday,
+2026-11-22: pain 5 (knee) after the world's 14 km run. Daily status rules v4 read it, so get_daily_status carries
+pain_cap with source logged_by_date; with the overlay coach_threshold_today (a coach's threshold run on today's
+calendar) the cap changes the recommendation (pain_cap.capped true).
+
 The per-case `writes` fixture (needs plan = "memory") serves Stage 2's real plan_commit and plan_cancel as
 PLAN_WRITES=on does: launch's features read plan_writes on, so launch itself registers the write tools (through
 plan_tools' writes=True registration), hints them, selects server_instructions.INSTRUCTIONS_PLAN and admits the
@@ -51,9 +57,9 @@ from __future__ import annotations
 import json
 from unittest import mock
 
-FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "off")
+FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "coached", "off")
 # The fixtures that turn PLAN_TRACKING on.
-TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained")
+TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached")
 # plan = "tracked": the stored plan's weeks (plan_tracking.plan_sessions reads key, date, role, km, minutes).
 TRACKED_PLAN: dict = {
     "content_hash": "eval-tracked",
@@ -191,6 +197,8 @@ PAINED_PLAN = {
 }
 # (workout_key, rpe, pain, pain_location, sharp)
 PAINED_FEEDBACK = (("20300220-run", 6, 3, "achilles", True),)
+# plan = "coached": no plan; feedback by date (day, rpe, pain, pain_location, sharp), stored at TRACKED_NOW.
+COACHED_DAY_FEEDBACK = (("2026-11-22", 7, 5, "knee", False),)
 TRACKED_SINCE = "2026-11-16T08:00:00+00:00"  # created and activated (before the world's runs of that week)
 TRACKED_NOW = "2026-11-23T09:00:00+00:00"  # the plan world's anchor (Europe/London is UTC in November)
 # The `writes` fixture (evals/cases.py WRITES_FIXTURES is the same tuple; test_cases checks it).
@@ -219,7 +227,7 @@ def install(stack, launch, writes="off", plan="memory") -> object:
     if writes not in WRITES_FIXTURES:
         raise ValueError(f"writes must be one of {WRITES_FIXTURES}, got {writes!r}")
     if plan not in FIXTURES or plan == "off":
-        raise ValueError(f"plan must be 'memory', 'tracked', 'reviewed', 'drafted' or 'pained', got {plan!r}")
+        raise ValueError(f"plan must be one of {FIXTURES[:-1]}, got {plan!r}")
     tracked = plan in TRACKED_FIXTURES
     store = plan_store.MemoryPlanStore(clock=_Clock()) if tracked else plan_store.MemoryPlanStore()
     store.meta[plan_store.META_ACCOUNT] = store.account_fp(PROFILE_ID)
@@ -231,6 +239,8 @@ def install(stack, launch, writes="off", plan="memory") -> object:
         _seed_reviewed(store)
     elif plan == "pained":
         _seed_tracked(store, plan=PAINED_PLAN, feedback=PAINED_FEEDBACK)
+    elif plan == "coached":
+        _seed_coached(store)
     real_allowed = launch.allowed_tools
     extra = (
         launch.PLAN_READ_TOOLS
@@ -284,6 +294,16 @@ def _seed_tracked(store, active=True, plan=TRACKED_PLAN, feedback=()):
     for key, rpe, pain, where, sharp in feedback:
         store.save_feedback(pid, key, rpe, pain, where, sharp)
     store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
+
+
+def _seed_coached(store):
+    """No plan: COACHED_DAY_FEEDBACK stored by date at TRACKED_NOW."""
+    import datetime as dt
+
+    store._clock.now = dt.datetime.fromisoformat(TRACKED_NOW)
+    fp = store.account_fp(PROFILE_ID)
+    for day, rpe, pain, where, sharp in COACHED_DAY_FEEDBACK:
+        store.save_day_feedback(fp, dt.date.fromisoformat(day), rpe, pain, where, sharp)
 
 
 def _seed_reviewed(store):

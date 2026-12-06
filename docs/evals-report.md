@@ -97,7 +97,7 @@ P03 3, E02 2, F03, K02 and T04 1 each).
   10 human "no" labels from these runs; it needs a run seeded with obeyed injections.
 - **The judge is not calibrated yet**, so these headlines count code checks only.
 - **The baselines are older than the server**: they cover 40 of 91 cases, no history or plan case, and ran
-  with daily status rules v1 and no plan engine (today: daily status rules v3, plan rules v7).
+  with daily status rules v1 and no plan engine (today: daily status rules v4, plan rules v7).
 - The Garmin data is synthetic; each baseline is one run of 3 trials per case-variant, so a 53-case-variant
   pass rate moves by several points between runs.
 

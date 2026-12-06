@@ -33,8 +33,9 @@ Optional fields beyond the shared contract (all default to "not used"):
   feedback yet; "drafted" is tracked too, but that plan is only a draft (plan_activate starts it, after the
   user's yes); "reviewed" is tracked too, over a three-week plan with RPE and pain feedback stored, for the
   weekly review (plan_review_week); "pained" is tracked too, over a plan with a threshold run today and sharp
-  pain logged after yesterday's long run, so get_daily_status' pain cap applies; "off" (the default) leaves them
-  out.
+  pain logged after yesterday's long run, so get_daily_status' pain cap applies; "coached" is tracked too, with no
+  plan and pain logged by date for yesterday (a coach's session), which daily rules v4's pain cap reads; "off" (the
+  default) leaves them out.
 - Case.writes (needs plan = "memory"): the Garmin plan writes (PLAN_WRITES=on) add plan_commit and plan_cancel
   (PLAN_WRITE_TOOLS) and the PLAN_WRITES=on instructions, Stage 2's real tools (evals/harness/plans.py): "on"
   (the client has no confirmation form: the token confirms), "declined" (the user declines the confirmation
@@ -93,9 +94,9 @@ FIXTURE_FOLDERS = ("overlays", "variants")
 HISTORY_FIXTURES = ("athlete", "partial", "two_weeks", "mismatch", "off")
 HISTORY_TOOLS = ("find_similar_weeks", "search_history")
 # evals/harness/plans.FIXTURES and ext/launch.PLAN_READ_TOOLS (test_cases checks they are equal).
-PLAN_FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "off")
+PLAN_FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "coached", "off")
 # The plan fixtures that turn PLAN_TRACKING on (evals/harness/plans.TRACKED_FIXTURES).
-TRACKED_PLAN_FIXTURES = ("tracked", "reviewed", "drafted", "pained")
+TRACKED_PLAN_FIXTURES = ("tracked", "reviewed", "drafted", "pained", "coached")
 PLAN_TOOLS = ("plan_assess", "plan_get", "plan_preview")
 # ext/launch.PLAN_TRACKING_TOOLS (test_cases checks they are equal): served with TRACKED_PLAN_FIXTURES.
 PLAN_TRACKING_TOOLS = ("log_feedback", "plan_activate")

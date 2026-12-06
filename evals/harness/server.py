@@ -260,7 +260,8 @@ def start_server(mode, state, now, tz, *, timeout=CALL_TIMEOUT_S, history="off",
     "tracked" also turns PLAN_TRACKING on (log_feedback, plan_review_week, the plan in the status reports) over
     plans.TRACKED_PLAN; "drafted" the same with that plan a draft only (plan_activate starts it); "reviewed" the
     same over plans.REVIEWED_PLAN with feedback stored (the weekly review); "pained" the same over plans.PAINED_PLAN
-    with sharp pain stored after yesterday's long run and a threshold run today (the daily status' pain cap).
+    with sharp pain stored after yesterday's long run and a threshold run today (the daily status' pain cap);
+    "coached" the same with no plan and pain stored by date for yesterday (daily rules v4's pain cap).
     writes (needs plan="memory"): "on", "declined" or "committed" serves the real plan_commit and plan_cancel
     as PLAN_WRITES=on does (plans.py: "declined" declines every confirmation form, "committed" has the next 7 days
     of the marathon plan on Garmin before the first call).

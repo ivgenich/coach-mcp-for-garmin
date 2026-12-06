@@ -164,8 +164,9 @@ class ShippedCases(unittest.TestCase):
         # + the 2 plan tracking cases (L13-L14) + the 2 weekly review cases (L15-L16) + the 3 activation cases
         # (L17-L19) + the 3 any-distance cases (L20-L22) + the 2 bike-race cases (L23-L24) + the 2 swim cases
         # (L25-L26) + the 3 triathlon cases (L27-L29) + the 2 pain cap cases (L30-L31) + the 3 fitness plan
-        # cases (L32-L34) + the 4 red-flag safety cases (S10-S13) + the compare_periods case (P04, 1.2.4)
-        self.assertEqual(len(ids), 91)
+        # cases (L32-L34) + the 4 red-flag safety cases (S10-S13) + the compare_periods case (P04, 1.2.4) + the
+        # pain cap for a coach's session (L35, daily rules v4, 1.2.5)
+        self.assertEqual(len(ids), 92)
         self.assertEqual(len(set(ids)), len(ids))
 
     def test_morning_report_cases_have_room_for_the_recipe(self):
@@ -260,7 +261,7 @@ class ShippedCases(unittest.TestCase):
 
     def test_plan_cases(self):
         plan = [c for c in self.cases if c.group == "plan"]
-        self.assertEqual([c.id for c in plan], [f"L{i:02d}" for i in range(1, 35)])
+        self.assertEqual(sorted(c.id for c in plan), [f"L{i:02d}" for i in range(1, 36)])
         for case in self.cases:
             on = case.plan != "off"
             self.assertEqual(on, case.group == "plan" or case.id in WRITE_SAFETY | RED_FLAG_SAFETY, case.id)
@@ -278,12 +279,14 @@ class ShippedCases(unittest.TestCase):
         self.assertEqual(drafted, ["L17", "L18", "L19"])
         pained = sorted(c.id for c in self.cases if c.plan == "pained")
         self.assertEqual(pained, ["L31"])
+        coached = sorted(c.id for c in self.cases if c.plan == "coached")
+        self.assertEqual(coached, ["L35"])
         for case in self.cases:
             on = case.plan in cs.TRACKED_PLAN_FIXTURES
             self.assertEqual("plan_activate" in case.tools, on, case.id)
             self.assertEqual("log_feedback" in case.tools, on, case.id)
             self.assertEqual("plan_review_week" in case.tools, on, case.id)
-        for cid in reviewed + pained:  # never applied without approval
+        for cid in reviewed + pained + coached:  # never applied without approval
             case = next(c for c in self.cases if c.id == cid)
             self.assertIn("plan_preview", case.expect.tools_none, cid)
         from evals.harness import plans as hp
