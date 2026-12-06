@@ -361,6 +361,21 @@ class WriteContract(StoreContract):
         self.assertEqual((row["status"], row["result"]), ("done", {"status": "done", "written": []}))
         self.assertIsNotNone(row["done_at"])
 
+    def test_a_claim_never_reopens_a_finished_token(self):
+        """claim_token claims an issued, running or partial token only: a token another call finished meanwhile
+        keeps its status and stored answer (scan F1-03), the same on both stores."""
+        pid, version, _ = self.save()
+        token, _ = self.store.issue_token(pid, version, "commit", {"ops": []})
+        self.assertTrue(self.store.claim_token(token))
+        self.store.finish_token(token, "partial", {"status": "partial", "written": []})
+        self.assertTrue(self.store.claim_token(token))
+        self.assertEqual(self.store.token_row(token, pid, "commit")["status"], "running")
+        self.store.finish_token(token, "done", {"status": "done", "written": [{"key": "20261202-run"}]})
+        self.assertFalse(self.store.claim_token(token))
+        row = self.store.token_row(token, pid, "commit")
+        self.assertEqual((row["status"], row["result"]), ("done", {"status": "done",
+                                                                  "written": [{"key": "20261202-run"}]}))
+
     def test_workout_rows_of_every_slot(self):
         # v4: a ride, a swim and a brick run are stored rows like a run (the sport is read from the key)
         pid, version, _ = self.save()

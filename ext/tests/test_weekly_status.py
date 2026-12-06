@@ -574,6 +574,29 @@ class OtherSections(unittest.TestCase):
         only_now = ws.hrv_section([weeks[0], ws.parse_hrv({}), ws.parse_hrv(None), ws.parse_hrv({})])
         self.assertEqual((only_now["avg_7d"], only_now["avg_28d"], only_now["delta_ms"]), (70, None, None))
 
+    def test_a_zero_hrv_is_no_value_as_in_the_daily_status(self):
+        """Garmin sends 0 or a negative for "no value": the weekly status reads hrvSummary as the daily status
+        does (daily_status._pos_int), never as a measured 0 ms (scan V2-N02)."""
+        def week(avg, low=48, upper=60):
+            return {"hrvSummary": {"weeklyAvg": avg, "status": "BALANCED",
+                                   "baseline": {"balancedLow": low, "balancedUpper": upper}}}
+
+        zero_now = ws.hrv_section([ws.parse_hrv(week(0)), ws.parse_hrv(week(52)), ws.parse_hrv(week(51)),
+                                   ws.parse_hrv(week(53))])
+        self.assertEqual((zero_now["avg_7d"], zero_now["avg_28d"], zero_now["delta_ms"]), (None, 52, None))
+        self.assertNotIn("hrv_down", flag_ids(neutral(hrv=zero_now)))
+        # Zeros before: the 28-day average is over the measured weeks only.
+        drop = ws.hrv_section([ws.parse_hrv(week(40)), ws.parse_hrv(week(52)), ws.parse_hrv(week(0)),
+                               ws.parse_hrv(week(-1))])
+        self.assertEqual((drop["avg_7d"], drop["avg_28d"], drop["weeks_in_avg_28d"]), (40, 46, 2))
+        self.assertIn("hrv_down", flag_ids(neutral(hrv=drop)))
+        # The balanced range likewise; the daily parser agrees on every field.
+        no_range = ws.parse_hrv(week(50, low=0, upper=-1))
+        self.assertEqual((no_range["balanced_low"], no_range["balanced_upper"]), (None, None))
+        daily = ws.ds.extract_hrv(week(0))
+        self.assertEqual((daily["hrv_7d"], ws.ds.extract_hrv(week(50, low=0, upper=-1))["hrv_range"]["balanced_low"]),
+                         (None, None))
+
     def test_sleep_counts_only_synced_nights(self):
         night = FX["sleep"]["2026-03-02"]
         shell = {"dailySleepDTO": {"calendarDate": "2026-03-03", "sleepTimeSeconds": None}}

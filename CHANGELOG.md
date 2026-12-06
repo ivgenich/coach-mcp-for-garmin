@@ -172,6 +172,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- Plan writes read the day, the token and the plan again under the plan's lock, after the user's
+  confirmation: a `plan_cancel` accepted just after local midnight keeps the workout that became today's; a
+  token another call finished meanwhile replays its stored answer instead of running again and storing an
+  empty one over it; a token first used after its 30-minute window closed during the confirmation is
+  `expired`. Both plan stores claim a token only while it is not finished. `get_weekly_status`, and the weekly
+  plan review that reads it, take a weekly HRV average or balanced range of 0 as no value, as
+  `get_daily_status` does, not as 0 ms (it raised `hrv_down` and an early deload). The daily status counts the
+  time since a readiness row that has only the watch's clock in real hours, not an hour off on the night the
+  clocks change. No rule, threshold or rules version changes.
 - `get_lactate_threshold` (upstream's) calls Garmin's threshold power `functional_threshold_power_watts`
   whatever its sport, so a running threshold power (often what Garmin keeps) read as a cycling FTP. When the
   record's `sport` is `RUNNING`, the answer now also gives it as `running_threshold_power_watts`, and the

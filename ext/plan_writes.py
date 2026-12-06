@@ -998,6 +998,12 @@ def refused(plan_id: Optional[str], reason: str, **fields: Any) -> Dict[str, Any
     return _answer("refused", plan_id, reason=reason, note=REFUSED_REASONS.get(reason, NOTE_REFUSED), **fields)
 
 
+def _replay(row: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """A done token's stored answer, marked replayed (no Garmin call), else None."""
+    result = row.get("result")
+    return {**result, "replayed": True} if row.get("status") == "done" and isinstance(result, dict) else None
+
+
 def _parse_plan_id(value: Any) -> str:
     text = str(value or "").strip()
     if not ps.PLAN_ID_RE.fullmatch(text):
@@ -1120,8 +1126,9 @@ class WriteService:
         payload = row["ops"] if isinstance(row.get("ops"), dict) else {}
         if sorted(ids) != sorted(payload.get("change_ids") or []):
             return sc.compact_json(refused(pid, "changes_mismatch"))
-        if row["status"] == "done" and isinstance(row.get("result"), dict):
-            return sc.compact_json({**row["result"], "replayed": True})
+        replay = _replay(row)
+        if replay is not None:
+            return sc.compact_json(replay)
         if plan is None or plan["status"] not in ps.OPEN_STATUSES:
             return sc.compact_json(refused(pid, "unknown_plan"))
         current = plan.get("version_row") or {}
@@ -1191,8 +1198,9 @@ class WriteService:
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_%s could not read the store (%s)", action, type(exc).__name__)
             return TEXT_DB
-        if row["status"] == "done" and isinstance(row.get("result"), dict):
-            return sc.compact_json({**row["result"], "replayed": True})
+        replay = _replay(row)
+        if replay is not None:
+            return sc.compact_json(replay)
         if plan is None or plan["status"] not in ps.OPEN_STATUSES:
             return sc.compact_json(refused(pid, "unknown_plan"))
         if int(row["version"]) != int(plan["current_version"]) and not _proposal(action, plan, row):
@@ -1227,15 +1235,23 @@ class WriteService:
         if not lock.acquire(blocking=False):
             return refused(pid, "busy")
         try:
-            # The plan was read before the user's confirmation: read it again under the lock, and write nothing
-            # when it changed meanwhile (plan_activate started or stopped it, or a preview stored a new version).
+            # The token and the plan were read before the user's confirmation: read both again under the lock.
+            # Replay the token when another call finished it meanwhile, refuse it when its first-use window
+            # closed meanwhile, and write nothing when the plan changed meanwhile (plan_activate started or
+            # stopped it, or a preview stored a new version).
             try:
                 store = self._store()
+                current = store.token_row(token, pid, action)
                 fp = store.history_account()
                 fresh = store.get_plan(fp, pid) if fp is not None else None
+            except ps.TokenRefused as exc:
+                return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
             except (ps.StoreError, ValueError) as exc:
-                log.warning("plans: plan_%s could not read the plan again (%s)", action, type(exc).__name__)
+                log.warning("plans: plan_%s could not read the token and the plan again (%s)", action, type(exc).__name__)
                 return {"status": "refused", "plan_id": pid, "reason": "database", "note": TEXT_DB}
+            replay = _replay(current)
+            if replay is not None:
+                return replay
             if fresh is None or fresh.get("status") != plan.get("status") \
                     or int(fresh.get("current_version") or 0) != int(plan.get("current_version") or 0) \
                     or int(fresh.get("latest_version") or 0) != int(plan.get("latest_version") or 0):
@@ -1250,6 +1266,9 @@ class WriteService:
                     return {"status": "refused", "plan_id": pid, "reason": "database", "note": TEXT_DB}
                 if fresh is None or int(fresh.get("current_version") or 0) != int(row["version"]):
                     return refused(pid, "plan_changed")
+            # Midnight may have passed during the confirmation: every op is checked against the day it runs. A
+            # later day only skips more ops (skip_reason), never writes more.
+            today = max(today, self._today())
             return self._execute(action, fresh, row, token, ops, today, confirmed_by)
         finally:
             lock.release()
@@ -1279,7 +1298,9 @@ class WriteService:
                 # then its workouts; the changes are approved now and applied once every write is done.
                 version = _apply_version(store, plan, row["ops"])
                 store.set_change_status(pid, list(row["ops"].get("change_ids") or []), "approved")
-            store.claim_token(token)
+            if not store.claim_token(token):
+                # finished meanwhile by a call this process's lock does not cover: its stored answer
+                return _replay(store.token_row(token, pid, action)) or refused(pid, "busy")
             claimed = True
             ex.run(ops, version)
             status = ex.status()
@@ -1301,6 +1322,8 @@ class WriteService:
             return refused(pid, "another_plan_active")
         except ps.PlanNotFound:
             return refused(pid, "unknown_plan")
+        except ps.TokenRefused as exc:
+            return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
         except Exception as exc:  # noqa: BLE001 - never raise from a write: say what may have happened
             log.error("plans: plan_%s stopped (%s)", action, type(exc).__name__)
             result = _answer("unknown", pid, confirmed_by=confirmed_by,
