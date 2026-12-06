@@ -155,10 +155,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   whatever its sport, so a running threshold power (often what Garmin keeps) read as a cycling FTP. When the
   record's `sport` is `RUNNING`, the answer now also gives it as `running_threshold_power_watts`, and the
   tool's description says which power it is.
-- Docs: `plan_multi.py` names plan rules v6 and says what a bike plan has today (the what-if variants and the
-  weekly review came in 1.2.0's step E; race pacing stays for runs); the plan modules' first lines name v6; the
-  training-plan heading "Triathlon and plans of several sports" drops "(step D)" (its anchor changed and the
-  CHANGELOG links follow). The 1.2.3 entry no longer says `plan_multi.py`'s docstring named v6 then.
+- Docs: `plan_multi.py` names the current plan rules and says what a bike plan has today (the what-if variants
+  and the weekly review came in 1.2.0's step E; race pacing stays for runs); the plan modules' first lines name
+  the current rules version (v7, below); the training-plan heading "Triathlon and plans of several sports"
+  drops "(step D)" (its anchor changed and the CHANGELOG links follow). The 1.2.3 entry no longer says
+  `plan_multi.py`'s docstring named v6 then.
 - Plan rules version 7 (old: 6): a run plan's first threshold run no longer falls in a base deload. Base weeks
   run strides in the first half of the base phase and threshold after, and a deload counted in that half, so a
   half marathon ran strides in weeks 1-3 and its first threshold run in week 4, a reduced week (the 1.2.3 app
