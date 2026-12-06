@@ -107,9 +107,9 @@ class SharedState(Protocol):
     def clear_cooldown(self, group: str) -> None:
         """End a cooldown of `group` (a live call succeeded after a login cooldown)."""
 
-    def heartbeat_live(self) -> None:
-        """Record that a live call runs now. A state may take `force=True` (the end of a live call: write it
-        even when it wrote one a moment ago); the guard falls back to the plain call when it does not."""
+    def heartbeat_live(self, force: bool = False) -> None:
+        """Record that a live call runs now. `force` (the end of a live call): write it even when the state
+        wrote one a moment ago; a state that never skips a write may ignore it."""
 
     def last_live(self) -> Optional[float]:
         """The epoch second of the last live heartbeat, or None."""
@@ -363,13 +363,7 @@ class GarminGuard:
         if not self._shared:
             return
         try:
-            if force:
-                try:
-                    self._state.heartbeat_live(force=True)
-                except TypeError:   # a state without the keyword
-                    self._state.heartbeat_live()
-            else:
-                self._state.heartbeat_live()
+            self._state.heartbeat_live(force=force)
         except Exception as exc:  # noqa: BLE001
             self._shared_failed(exc)
 

@@ -51,6 +51,7 @@ class SharedFake(gg.MemoryState):
         super().__init__(clock)
         self.broken = False
         self.calls = []
+        self.forces = []   # heartbeat_live's force, call by call
 
     def _check(self, name):
         self.calls.append(name)
@@ -69,9 +70,10 @@ class SharedFake(gg.MemoryState):
         self._check("clear_cooldown")
         return super().clear_cooldown(group)
 
-    def heartbeat_live(self):
+    def heartbeat_live(self, force=False):
         self._check("heartbeat_live")
-        return super().heartbeat_live()
+        self.forces.append(force)
+        return super().heartbeat_live(force=force)
 
     def last_live(self):
         self._check("last_live")
@@ -239,6 +241,9 @@ class SharedAcrossProcesses(unittest.TestCase):
         self.clock.tick(1)
         self.worker.before_call("worker")
         self.assertGreaterEqual(self.shared.calls.count("heartbeat_live"), 3)
+        # The start's write may be skipped by a state that wrote a moment ago; the end's is forced.
+        self.assertIs(self.shared.forces[0], False)
+        self.assertIn(True, self.shared.forces)
 
     def test_the_background_heartbeat_thread_runs_only_while_live_calls_do(self):
         self.app.live_call_started()
