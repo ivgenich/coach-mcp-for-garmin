@@ -105,7 +105,7 @@
    }
   },
   "b_races": [],
-  "content_hash": "5850e55c7ed396f34364b906f5953b46c9b38d7c19498de999f763821877af95",
+  "content_hash": "2c4126e0a8cc4ac32a144bfa972d68f1cdbfbff3362d128a9407914543a5c59d",
   "feasibility": {
    "checks": [
     {
@@ -743,69 +743,60 @@
     "kind": "deload",
     "long_km": 18.4,
     "phase": "base",
-    "planned_km": 39.8,
+    "planned_km": 40.0,
     "sessions": [
      {
       "date": "2027-12-21",
-      "hard_or_long": true,
+      "hard_or_long": false,
       "key": "20271221-run",
-      "km": 8.5,
-      "minutes": 46,
-      "pace": "4:22-4:39",
-      "role": "threshold",
+      "km": 5.4,
+      "minutes": 32,
+      "pace": "5:48-6:38",
+      "role": "strides",
       "steps": [
        {
-        "distance_m": 2000,
+        "distance_m": 3800,
         "pace": "5:48-6:38",
         "speed_mps": [
          2.515,
          2.874
         ],
-        "type": "warmup"
+        "type": "interval"
        },
        {
         "steps": [
          {
-          "distance_m": 2000,
-          "pace": "4:22-4:39",
+          "distance_m": 100,
+          "pace": "4:06-4:17",
           "speed_mps": [
-           3.589,
-           3.811
+           3.885,
+           4.07
           ],
           "type": "interval"
          },
          {
-          "time_s": 90,
+          "time_s": 60,
           "type": "recovery"
          }
         ],
-        "times": 2,
+        "times": 6,
         "type": "repeat"
-       },
-       {
-        "distance_m": 2000,
-        "pace": "5:48-6:38",
-        "speed_mps": [
-         2.515,
-         2.874
-        ],
-        "type": "cooldown"
        }
       ],
-      "structure": "2.0 km warm-up at 5:48-6:38/km, 2 x (2.0 km threshold at 4:22-4:39/km, 90 s jog), 2.0 km cool-down at 5:48-6:38/km",
+      "structure": "3.8 km easy at 5:48-6:38/km, 6 x (100 m strides at 4:06-4:17/km, 60 s jog)",
       "weekday": "tue"
      },
      {
       "date": "2027-12-22",
       "hard_or_long": false,
       "key": "20271222-run",
-      "km": 4.3,
-      "minutes": 27,
+      "km": 5.4,
+      "minutes": 33,
       "pace": "5:48-6:38",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4300,
+        "distance_m": 5400,
         "pace": "5:48-6:38",
         "speed_mps": [
          2.515,
@@ -814,20 +805,20 @@
         "type": "interval"
        }
       ],
-      "structure": "4.3 km easy at 5:48-6:38/km",
+      "structure": "5.4 km easy at 5:48-6:38/km",
       "weekday": "wed"
      },
      {
       "date": "2027-12-23",
       "hard_or_long": false,
       "key": "20271223-run",
-      "km": 4.3,
-      "minutes": 27,
+      "km": 5.4,
+      "minutes": 33,
       "pace": "5:48-6:38",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4300,
+        "distance_m": 5400,
         "pace": "5:48-6:38",
         "speed_mps": [
          2.515,
@@ -836,20 +827,20 @@
         "type": "interval"
        }
       ],
-      "structure": "4.3 km easy at 5:48-6:38/km",
+      "structure": "5.4 km easy at 5:48-6:38/km",
       "weekday": "thu"
      },
      {
       "date": "2027-12-25",
       "hard_or_long": false,
       "key": "20271225-run",
-      "km": 4.3,
-      "minutes": 27,
+      "km": 5.4,
+      "minutes": 33,
       "pace": "5:48-6:38",
       "role": "easy",
       "steps": [
        {
-        "distance_m": 4300,
+        "distance_m": 5400,
         "pace": "5:48-6:38",
         "speed_mps": [
          2.515,
@@ -858,7 +849,7 @@
         "type": "interval"
        }
       ],
-      "structure": "4.3 km easy at 5:48-6:38/km",
+      "structure": "5.4 km easy at 5:48-6:38/km",
       "weekday": "sat"
      },
      {
