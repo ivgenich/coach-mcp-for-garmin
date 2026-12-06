@@ -67,10 +67,6 @@ class FakeGuard:
             self.shared.set_cooldown(self.shared._clock() + jobqueue.COOLDOWN_S[group], group)
 
 
-class RateLimited(Exception):
-    pass
-
-
 class FakeGarmin:
     def __init__(self, clock):
         self.clock = clock

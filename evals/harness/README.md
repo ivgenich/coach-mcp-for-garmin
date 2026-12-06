@@ -15,7 +15,6 @@ with start_server("full", state, now="2026-03-18T06:30", tz="Europe/Athens") as 
     out = srv.call("get_daily_status", {})   # ToolOutcome(text=..., is_error=False); TimeoutError after 60 s
     srv.calls          # Garmin client calls so far: [{"tool", "method", "args", "kwargs"}], JSON-safe
     srv.missing        # client names a tool asked for that the client lacks (key mode refuses some by design)
-    srv.log_lines      # the server's own garmin_ext.* log lines ("WARNING garmin_ext.tools: tool error: ...")
 ```
 
 | Piece | File |

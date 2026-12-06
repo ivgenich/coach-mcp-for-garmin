@@ -1765,14 +1765,10 @@ class PlanService:
             check_final_days(answer)
         return with_dto_checks(answer, snap.lt_speed_mps, snap.ftp_w), inputs
 
-    def _prior(self, pid: str, profile: Optional[str]) -> Optional[Dict[str, Any]]:
-        """The stored body of open plan `pid` of this account (None: none, or the store did not answer; the
-        save then says why)."""
-        return self._prior_state(pid, profile, None)[0]
-
     def _prior_state(self, pid: str, profile: Optional[str], today: Optional[dt.date]
                      ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-        """(_prior's body, None) for an open plan. 1.2.2, a fitness plan's next block: a finished fitness plan
+        """(the stored body of plan `pid` of this account, None) for an open plan (None, None when the store
+        did not answer; the save then says why). 1.2.2, a fitness plan's next block: a finished fitness plan
         whose block ended at most plan_fitness.CONTINUE_DAYS before `today` gives (its body, "continued"), so
         the preview goes on from it on its week grid and the save makes it a draft again; one that ended
         earlier gives (None, the text that says so): the preview is a new plan's and is not stored. A finished

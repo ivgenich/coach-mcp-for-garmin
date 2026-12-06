@@ -291,10 +291,6 @@ class LangSmithOff(unittest.TestCase):
             self.assertEqual(os.environ["LANGCHAIN_TRACING_V2"], "false")
 
 
-class FakeStoreCtx:
-    pass
-
-
 @unittest.skipUnless(HAVE_LC, LC_SKIP)
 class EmbedDocJob(unittest.TestCase):
     def setUp(self):

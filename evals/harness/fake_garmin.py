@@ -357,12 +357,6 @@ def _connectapi_default(path):
     return NOT_FOUND
 
 
-def graphql_root(query):
-    text = query.get("query") if isinstance(query, dict) else query
-    m = _GRAPHQL_ROOT_RE.search(text if isinstance(text, str) else "")
-    return m.group(1) if m else None
-
-
 # --- full mode ---------------------------------------------------------------------------------------------
 
 def _garminconnect():

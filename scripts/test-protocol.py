@@ -147,11 +147,6 @@ def tool_names(path: str = ENABLED_TOOLS_FILE) -> set[str] | None:
     return toolsfile.names(path)
 
 
-def enabled_tool_count(path: str = ENABLED_TOOLS_FILE) -> int | None:
-    names = tool_names(path)
-    return None if names is None else len(names)
-
-
 def checkout_version(path: str = VERSION_FILE) -> str | None:
     """VERSION in ext/version.py, read with ast (never imported): exactly one
     top-level VERSION = "<str>". None if the file is missing; ValueError if it
