@@ -1274,11 +1274,8 @@ class ServerJson(unittest.TestCase):
         self.assertEqual(entry["websiteUrl"], constants["SERVER_URL"])
         self.assertEqual(entry["repository"], {"url": constants["SERVER_URL"], "source": "github"})
         self.assertEqual(entry["name"], "io.github." + constants["SERVER_URL"].split("github.com/", 1)[1])
-        # Every person deploys their own server: the remote is a template on the host they chose.
-        (remote,) = entry["remotes"]
-        self.assertEqual(remote["url"], "https://{host}/mcp")
-        self.assertTrue(remote["variables"]["host"]["isRequired"])
-        self.assertNotIn("default", remote["variables"]["host"])
+        # Every person deploys their own server: there is no shared hosted one, so no remotes, only the image.
+        self.assertNotIn("remotes", entry)
 
     def test_the_variables_are_the_servers(self):
         (package,) = self.entry["packages"]
