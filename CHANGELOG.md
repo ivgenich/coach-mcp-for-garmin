@@ -158,6 +158,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Railway: `scripts/deploy.sh` uploads 3 MB, not 11: `.railwayignore` also leaves out what the Dockerfile never
   reads (the tests and their fixtures, the scripts, the docs, CI, the deploy templates and compose files, and the
   root files for people and tools). A test keeps the upload to what the build reads.
+- Release check R11 and R12 fail when a compose file or deploy template they read is missing from the release
+  tree (they passed, so a moved or renamed one would have been released unchecked).
 
 ### Security
 

@@ -227,10 +227,29 @@ class GitRepo:
         return (self.git("status", "--porcelain"), self.git("for-each-ref"))
 
 
+def release_image_files(version="1.0.0"):
+    """{path: text} of the compose files (R11) and deploy templates (R12) that release-check reads, each naming
+    the published images at `version` and setting nothing a template must not set."""
+    image = "ghcr.io/ivgenich/coach-mcp-for-garmin"
+    return {
+        "compose.yaml": f"services:\n  app:\n    image: ${{COACH_IMAGE:-{image}:{version}}}\n",
+        "compose.history.yaml": f"x-history-image: &history-image ${{COACH_HISTORY_IMAGE:-{image}-history:{version}}}\n",
+        "render.yaml": (f"services:\n  - type: web\n    runtime: image\n    image:\n      url: {image}:{version}\n"
+                        "    envVars:\n      - key: OWNER_SECRET\n        generateValue: true\n"),
+        "fly.toml": f'[build]\n  image = "{image}:{version}"\n[env]\n  GARMIN_AUTH = "full"\n',
+        "deploy/coolify/compose.yaml": (f"services:\n  app:\n    image: {image}:{version}\n    environment:\n"
+                                        "      OWNER_SECRET: ${SERVICE_PASSWORD_64_OWNERSECRET}\n"),
+        "deploy/railway/TEMPLATES.md": (f"Image `{image}:{version}`.\n\n| Variable | Value |\n|---|---|\n"
+                                        "| `OWNER_SECRET` | `${{secret(48, \"abcdefghijklmnopqrstuvwxyz0123456789\")}}` |\n"),
+    }
+
+
 def good_repo(path, version="1.0.0", changelog_day=None):
     """A repository that passes release-check (with a fake gitleaks that finds nothing)."""
     repo = GitRepo(path)
     repo.write("ext/version.py", f'VERSION = "{version}"\n')
+    for rel, text in release_image_files(version).items():
+        repo.write(rel, text)
     repo.write(".gitignore", "__pycache__/\n*.pyc\n.env\n")
     repo.write("LICENSE", "MIT License\n")
     repo.write("README.md", "# test project\n")

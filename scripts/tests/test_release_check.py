@@ -252,7 +252,7 @@ class FailureTest(Base):
             return self.rc()
 
         code, out = self.rc()
-        self.assertIn("PASS R11 images: no compose.yaml in the HEAD tree", out)
+        self.assertIn("PASS R11 images: compose.yaml and compose.history.yaml name the published images at 1.0.0", out)
         code, out = write()
         self.assertEqual(code, 0, out)
         self.assertIn("PASS R11 images: compose.yaml and compose.history.yaml name the published images at 1.0.0", out)
@@ -271,6 +271,30 @@ class FailureTest(Base):
         self.repo.sync_changelog()
         code, out = self.rc()
         self.assertOnlyFails(out, "R11")
+
+    def test_a_missing_compose_file_fails(self):
+        # A moved or renamed compose file would otherwise be released with its image never looked at (scan V3-N03).
+        self.repo.git("rm", "-q", "compose.history.yaml")
+        self.repo.commit("rm")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R11 images: compose.history.yaml is not in the HEAD tree", out)
+        self.assertOnlyFails(out, "R11")
+        self.repo.git("rm", "-q", "compose.yaml")
+        self.repo.commit("rm")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R11 images: compose.yaml is not in the HEAD tree; compose.history.yaml is not in the "
+                      "HEAD tree", out)
+        self.assertOnlyFails(out, "R11")
+
+    def test_a_missing_template_fails(self):
+        self.repo.git("rm", "-q", "deploy/railway/TEMPLATES.md")
+        self.repo.commit("rm")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R12 templates: deploy/railway/TEMPLATES.md is not in the HEAD tree", out)
+        self.assertOnlyFails(out, "R12")
 
     def test_script_mode(self):
         self.repo.write("scripts/new.sh", "#!/bin/sh\n", 0o644)
@@ -636,7 +660,18 @@ class TemplateTest(unittest.TestCase):
     def test_r12_in_a_release_run(self):
         repo = livefakes.good_repo(os.path.join(livefakes.temp_dir(self), "repo"))
         ok, detail = self.rc.check_templates(repo.path, "1.0.0")
-        self.assertEqual((ok, detail), (True, "no deploy templates in the HEAD tree"))
+        self.assertEqual((ok, detail), (True, "4 deploy templates name the images at 1.0.0 and set nothing they "
+                                              "must not"))
+
+    def test_a_missing_template_is_a_problem(self):
+        # deploy/railway/TEMPLATES.md is read by no other test: R12 is its only guard (scan V3-N03).
+        repo = livefakes.good_repo(os.path.join(livefakes.temp_dir(self), "repo"))
+        for rel in self.rc.TEMPLATE_FILES:
+            os.remove(os.path.join(repo.path, rel))
+            ok, detail = self.rc.check_templates(repo.path, "1.0.0")
+            with self.subTest(rel=rel):
+                self.assertFalse(ok)
+                self.assertIn(f"{rel} is not in the HEAD tree", detail)
 
 
 class StaticTest(unittest.TestCase):
