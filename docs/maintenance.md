@@ -164,6 +164,59 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
    the morning report recipe, and the owner secret in your password manager.
 
+## Back up before a deploy (Railway)
+
+With history search on, the Postgres database holds your training plans, the feedback you logged after
+each session and the feedback by date. Two things need a copy before a deploy, and they are in two places:
+
+- **The plans and the feedback** (in the database). From 1.2.5 on, `./scripts/deploy.sh` exports them
+  before each upload when `HISTORY_SEARCH=on`: the running server writes them as JSON over `railway ssh`,
+  and the file lands on your computer only, mode 600, in `~/.local/state/coach-mcp/exports/`
+  (`DEPLOY_EXPORT_DIR` picks another folder; never one inside the clone). The script prints the counts,
+  never the content. If the export fails, a terminal asks whether to deploy anyway; without a terminal the
+  script stops. `DEPLOY_EXPORT=off` skips it. The server you deploy over must have the export: the first
+  deploy of 1.2.5 over 1.2.4 has none, so answer yes once and rely on the manual backup below.
+- **The Garmin login and the sign-ins** (on the `/data` volume, not in the database). Before a deploy that
+  changes the login or the sign-in, copy them on the volume: run `railway ssh`, then
+
+  ```bash
+  umask 077
+  cp -a /data/tokens /data/tokens.bak
+  python -c "import sqlite3; sqlite3.connect('/data/auth.sqlite').backup(sqlite3.connect('/data/auth.sqlite.bak'))"
+  ```
+
+  Delete the copies once the new version has run for a week without a rollback.
+
+The file holds health numbers (effort, pain and where it hurts) and the salt of your account's
+fingerprint: keep it like a password manager export. Never put it in the repository, an issue or a chat. It
+holds no token, no history days or vectors (the worker fetches those from Garmin again), no sign-in and no
+Garmin login.
+
+By hand, from your computer (the export is what deploy.sh runs; use your service's name):
+
+```bash
+(umask 077; railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py --export-plans - > plans.json)
+railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py --import-plans - < plans.json
+```
+
+The export is one line of JSON; a terminal on the server can add a line of counts next to it, which the
+import skips. On the server itself, `--export-plans FILE` writes a file with mode 600.
+
+The import adds only the rows the database does not have, so running it twice adds nothing the second time
+and never overwrites a newer row. It first creates the tables when the database is empty. It refuses, and
+changes nothing, when:
+
+- a value in the file is not valid (it names the table, the row and the column, never the value);
+- the database has another fingerprint salt: a new database the server has already used. Wait until the
+  history worker has indexed a day (a few minutes after the first start; the import says when it has not),
+  then run it again with `--rebind-account`: the file's plans and feedback move to this database's account;
+- the file belongs to another Garmin account than the database's;
+- the database already has another active plan of the same account.
+
+A full restore on a new Postgres: deploy with the new `DATABASE_URL`, run the import (with
+`--rebind-account` if it asks for it), then check `plan_get` in Claude. `plan_get` shows the plans once the
+history worker has indexed its first day.
+
 ## Upstream update (for maintainers)
 
 The Dockerfile pins `GARMIN_MCP_REF` to a commit and `GARMIN_MCP_SHA256` to the SHA-256 of

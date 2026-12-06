@@ -824,6 +824,95 @@ else
   fi
 fi
 
+# --- Plan export before the upload (1.2.5) ------------------------------------
+# With history search on, the server's database holds the training plans,
+# their feedback and the feedback by date. Before the upload, the running
+# server writes them as one JSON line (launch.py --export-plans -) over
+# `railway ssh`, and this computer keeps the file, mode 600, in
+# DEPLOY_EXPORT_DIR (default ~/.local/state/coach-mcp/exports; never inside
+# this clone). DEPLOY_EXPORT=off skips it. If it fails (a server older than
+# 1.2.5 has no export, or `railway ssh` does not work), a terminal asks
+# whether to deploy anyway; without one the script stops. The file holds
+# health numbers: it is never printed, only counted
+# (docs/maintenance.md#back-up-before-a-deploy-railway).
+export_plans_before_upload() {
+  local history dir file part answer
+  history="$(lower_trim "$(sed -n 's/^HISTORY_SEARCH=//p' < <(printf '%s\n' "$EXISTING"))")"
+  [[ $history == on ]] || return 0
+  if [[ "$(lower_trim "${DEPLOY_EXPORT:-}")" == off ]]; then
+    echo "Plan export skipped (DEPLOY_EXPORT=off)."
+    return 0
+  fi
+  say "Plan export (history search is on: plans and feedback, before the upload)"
+  dir="${DEPLOY_EXPORT_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/coach-mcp/exports}"
+  file="$dir/plans-$(date -u +%Y%m%dT%H%M%SZ).json"
+  part="$file.part"
+  # The folder must not be inside this clone, where git could commit the file.
+  if ! (umask 077 && mkdir -p "$dir") 2>/dev/null ||
+    ! python3 -I -c '
+import os, sys
+
+folder, repo = os.path.realpath(sys.argv[1]), sys.argv[2]
+while True:
+    if os.path.samefile(folder, repo):
+        sys.exit(1)
+    if os.path.dirname(folder) == folder:
+        break
+    folder = os.path.dirname(folder)
+' "$dir" "$REPO_DIR" 2>/dev/null; then
+    warn "Cannot use the plan export folder (DEPLOY_EXPORT_DIR): it must be a folder outside this clone"
+    warn "that this computer can create. Nothing was deployed."
+    exit 1
+  fi
+  # The JSON line is picked out of what `railway ssh` prints (a terminal on the
+  # server may add carriage returns and the export's own count line), checked,
+  # and written with mode 600; python3 prints the counts only.
+  if (umask 077 && railway ssh --service "$SERVICE" -- python /opt/garmin-ext/launch.py --export-plans - >"$part") &&
+    python3 -I -c '
+import json, os, sys
+
+part, final = sys.argv[1], sys.argv[2]
+with open(part, "rb") as f:
+    lines = f.read().decode("utf-8", "replace").replace("\r", "").split("\n")
+found = []
+for line in lines:
+    if line.startswith("{"):
+        try:
+            doc = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(doc, dict) and doc.get("format") == "coach-mcp-plans":
+            found.append((line, doc))
+if len(found) != 1:
+    sys.exit(1)
+line, doc = found[0]
+fd = os.open(final, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    f.write(line + "\n")
+counts = ", ".join("%d %s" % (len(doc.get(t) or []), t) for t in ("plans", "plan_feedback", "day_feedback") if t in doc)
+print("Saved the plan export (%s) to %s" % (counts, final))
+' "$part" "$file"; then
+    rm -f "$part"
+    return 0
+  fi
+  rm -f "$part"
+  warn "The plan export did not work: a server older than 1.2.5 has none, and railway ssh must work"
+  warn "(docs/garmin-login.md). The database is not changed by it."
+  if [[ -t 0 && -t 1 ]]; then
+    answer=""
+    IFS= read -rp 'Deploy without a plan export? [y/N] ' answer || answer=n
+    case "$(lower_trim "$answer")" in
+      y | yes) return 0 ;;
+    esac
+  else
+    warn "Set DEPLOY_EXPORT=off to deploy without it."
+  fi
+  warn "Nothing was deployed."
+  exit 1
+}
+export_plans_before_upload
+# --- end of the plan export ---------------------------------------------------
+
 say "Building and deploying (a few minutes; stops here if the build or the deploy fails)"
 # The committed files of DEPLOY_COMMIT, unpacked in a new temporary folder:
 # `railway up` uploads that folder, its last argument, as the project root

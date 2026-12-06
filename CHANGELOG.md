@@ -8,6 +8,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Plan export and import: `launch.py --export-plans FILE` writes the training plans, their versions,
+  sessions and links, feedback, weekly changes and feedback by date to one JSON file (mode 600, no token);
+  `--import-plans FILE [--rebind-account]` adds back only the rows the database lacks. With history search
+  on, `deploy.sh` saves an export on your computer before each upload (`DEPLOY_EXPORT=off` skips it)
+  ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its
