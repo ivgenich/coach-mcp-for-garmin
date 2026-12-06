@@ -503,6 +503,127 @@ class SportAccept(unittest.TestCase):
         self.assertGreaterEqual(total(week_of(less_done, start), "swim"), total(week_of(as_planned, start), "swim"))
 
 
+# Each rule the review checks a patch by and the engine invariant it is ("session_min": the planner builds no ride
+# or swim under its smallest, so the engine has no invariant of it and the review finds none on a built plan).
+REVIEW_RULES_OF = {"run": {"long_step": "long_step", "easy_min_km": "long_cap", "easy_share": "easy_share"},
+                   "bike": {"bike_long_step": "long_step", "bike_session_min": None, "bike_easy_share": "easy_share"},
+                   "swim": {"swim_long_step": "long_step", "swim_session_min": None, "swim_easy_share": "easy_share"}}
+
+
+def first_day(plan):
+    return dt.date.fromisoformat(next(w["start"] for w in plan["weeks"] if w["kind"] != "week0"))
+
+
+class EngineRules(unittest.TestCase):
+    """Review 1.2.4: the review checks a patch by the engine's own rules (plan_engine.stored_run_problems,
+    plan_ride.stored_ride_problems, plan_swim.stored_swim_problems) week by week, so it reads a plan as the engine
+    does. Before, its own copies of three rules found problems on 6 of the 19 goldens the engine passed (G1's
+    strides runs and the triathlons' brick runs under the easy minimum, G4's 80% easy counted without the timed
+    jogs, G16's long ride after the B race stepped from the one rule 7 held), cut G16's long rides after the B
+    race when a ride change was accepted, and let a change break 80% easy in one week once another week broke
+    it."""
+
+    def test_every_golden_reads_as_the_engine_reads_it(self):
+        for n in range(1, 20):
+            plan = golden(f"g{n}")
+            failed = {str(f["id"]) for f in plan["invariants"]["failed"]}
+            checked = set(plan["invariants"]["checked"]) | failed
+            # from the plan's first day on: every week is after today
+            found = set(pr.all_patch_problems(plan, first_day(plan) - dt.timedelta(days=1)))
+            for sport in pr.plan_sports_of(plan):
+                for rule, engine in REVIEW_RULES_OF[sport].items():
+                    with self.subTest(plan=f"G{n}", rule=rule):
+                        if engine is None:
+                            self.assertNotIn(rule, found)
+                            continue
+                        own = f"{sport}.{engine}" if f"{sport}.{engine}" in checked else engine
+                        self.assertIn(own, checked)
+                        self.assertEqual(rule in found, own in failed)
+
+    def test_stored_runs_time_and_step_as_the_built_plan(self):
+        """The stored sessions give the engine's own numbers: each week's quality and total time (hard_seconds)
+        and which long runs the 2 km step counts from (late_long_days, rule 7's B-race holds)."""
+        import test_plan_engine as tpe
+
+        for name, case in tpe.GOLDEN.items():
+            with self.subTest(plan=name):
+                built = pe.build_plan(case["inputs"], case["snapshot"], what_if_runs=False)
+                ctx, weeks = built["_check"]["ctx"], built["_check"]["weeks"]
+                answer = pe.plan_answer(built)
+                inputs = pr.stored_inputs(answer)
+                self.assertIsNotNone(inputs)
+                plan_bands = {}
+                for w in answer["weeks"]:
+                    for raw in pe.stored_sessions(w, "run"):
+                        pe._stored_bands(raw.get("steps"), pe.history_session(raw).steps, plan_bands)
+                rules = pe.rules_for(pe.RULES, inputs)
+                for w, wj in zip(weeks, answer["weeks"]):
+                    hard = sum(pe.hard_seconds(s, ctx.paces)[0] for s in w.sessions if s.counts)
+                    whole = sum(pe.hard_seconds(s, ctx.paces)[1] for s in w.sessions if s.counts)
+                    got = pe.stored_run_hard(pe.stored_sessions(wj, "run"), plan_bands, bool(plan_bands), rules)
+                    self.assertAlmostEqual(got[0], hard, places=6)
+                    self.assertAlmostEqual(got[1], whole, places=6)
+                    longs = [s for s in w.sessions if s.role == "long"]
+                    if w.kind == "normal" and longs:
+                        engine = (ctx.inputs.race_date - longs[0].date).days >= int(ctx.rules["late_long_days"]) \
+                            and pe.step_counts(dataclasses.replace(ctx, rules=ctx.rules), longs[0], weeks)
+                        stored = (inputs.race_date - longs[0].date).days >= int(rules["late_long_days"]) and all(
+                            pe.b_window_side(rules, bw, longs[0].date, pe.long_run_weekday(inputs)) is None
+                            for bw in pe.b_windows_of_answer(answer.get("b_races")))
+                        self.assertEqual(stored, engine, longs[0].date)
+
+    def test_a_ride_change_keeps_the_long_rides_after_a_b_race(self):
+        """G16 (a 70.3 with an olympic B race): rule 7 holds the long ride 8 days before the B race at 120 min and
+        the long rides after it return to 180, 185, 185 min, stepping from the 175 min before it (rules v5, C5).
+        A ride change accepted before the race leaves them so (before: 140, 160, 180, unnamed)."""
+        def after_race(p):
+            return {s["date"]: s["minutes"] for w in p["weeks"] for s in w["sessions"]
+                    if pr.session_sport(s) == "bike" and s["role"] == "long" and "2028-04-30" < s["date"] < "2028-05-22"}
+
+        plan = golden("g16")
+        self.assertEqual(sorted(after_race(plan).values()), [180, 185, 185])
+        change = {"change_id": "c" + "2" * 16, "kind": "cut_week",
+                  "edits": [{"op": "cap_long", "sport": "bike", "week_start": "2027-12-27", "amount": 130}]}
+        new, accepted, refused, applied = pr.apply_changes(plan, [change], dt.date(2027, 12, 19))
+        self.assertEqual((refused, applied), ([], [change["change_id"]]))
+        self.assertEqual(after_race(new), after_race(plan))
+        self.assertEqual(pr.applied_weeks(new, applied), {change["change_id"]: ["2027-12-27"]})
+
+    def test_every_week_a_change_alters_is_named(self):
+        """A long ride cut from 150 to 120 min is the next normal week's step reference: its 155 min long ride
+        becomes 140 (+20 min), the one after it (160) keeps the step. The answer names both weeks."""
+        plan = golden("g16")
+        cid = "c" + "3" * 16
+        change = {"change_id": cid, "kind": "cut_week",
+                  "edits": [{"op": "cap_long", "sport": "bike", "week_start": "2028-01-24", "amount": 120}]}
+        new, _accepted, refused, applied = pr.apply_changes(plan, [change], dt.date(2027, 12, 19))
+        self.assertEqual((refused, applied), ([], [cid]))
+        self.assertEqual(pr.applied_weeks(new, applied), {cid: ["2028-01-24", "2028-01-31"]})
+        self.assertEqual(pr.changed_weeks(plan, new), ["2028-01-24", "2028-01-31"])
+        longs = {s["date"]: s["minutes"] for w in new["weeks"] for s in w["sessions"]
+                 if pr.session_sport(s) == "bike" and s["role"] == "long"}
+        self.assertEqual((longs["2028-01-29"], longs["2028-02-05"], longs["2028-02-12"]), (120, 140, 160))
+        self.assertEqual(pr.no_raise_all(plan, new, dt.date(2027, 12, 19)), [])
+
+    def test_a_change_is_checked_week_by_week(self):
+        """G3 with its deload week capped by hand (its long run and easy runs gone: 69% easy). A week cap that
+        breaks 80% easy in another week is still refused; one that keeps it applies."""
+        stored = copy.deepcopy(golden("g3"))
+        held = week_of(stored, "2027-12-20")
+        held["sessions"] = [s for s in held["sessions"] if s["role"] not in ("easy", "long")]
+        today = dt.date(2027, 12, 12)
+        self.assertEqual(set(pr.patch_problems(stored, today)), {"easy_share"})
+        low = {"change_id": "c" + "4" * 16, "kind": "cut_week",
+               "edits": [{"op": "cap_week", "week_start": "2027-12-13", "km": 31.4}]}
+        _new, _accepted, refused, applied = pr.apply_changes(stored, [low], today)
+        self.assertEqual(applied, [])
+        self.assertEqual([(r["rule"], r["value"]) for r in refused], [("easy_share", "week of 2027-12-13: 76% easy")])
+        mild = {"change_id": "c" + "5" * 16, "kind": "cut_week",
+                "edits": [{"op": "cap_week", "week_start": "2027-12-13", "km": 40.0}]}
+        _new, _accepted, refused, applied = pr.apply_changes(stored, [mild], today)
+        self.assertEqual((refused, applied), ([], [mild["change_id"]]))
+
+
 class WhatIf(unittest.TestCase):
     """v4 step E: a bike or swim plan's what-if variants (goal +-5%, one quality session fewer or more)."""
 

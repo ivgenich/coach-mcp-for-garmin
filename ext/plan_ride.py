@@ -621,11 +621,15 @@ def _long_moved_text(bp: BikePlan, pref: dt.date, day: Optional[dt.date], gap: i
     return f"the long ride moved off its day {where}: {why}"
 
 
-def _hard_share_ok(sessions: Sequence[pe.Session]) -> bool:
+def ride_hard_share(sessions: Sequence[pe.Session]) -> Tuple[float, float]:
+    """(quality seconds, all seconds) of the rides among `sessions` (the races left out)."""
     rides = [s for s in sessions if s.counts and s.sport == pb.SPORT]
-    total = sum(pb.ride_seconds(s) for s in rides)
-    hard = sum(pb.quality_seconds(s) for s in rides)
-    return total <= 0 or hard / total <= 1 - float(pb.RULES["easy_share_min"]) + 1e-6
+    return sum(pb.quality_seconds(s) for s in rides), sum(pb.ride_seconds(s) for s in rides)
+
+
+def _hard_share_ok(sessions: Sequence[pe.Session]) -> bool:
+    hard, total = ride_hard_share(sessions)
+    return not pe.easy_share_over(hard, total, float(pb.RULES["easy_share_min"]))
 
 
 def fill_week(bp: BikePlan, w: pe.Week, hard_before: Set[dt.date]) -> None:
@@ -1868,3 +1872,72 @@ def assess_ride(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
         "feasibility": feas,
         "missing": sorted(set(missing + feas["missing"])),
     }
+
+
+# --- the plan rules on a stored plan (plan_review; plan_engine's "the plan rules on a stored plan") ----------------
+
+def stored_ride(s: Mapping[str, Any]) -> pe.Session:
+    """A stored ride as the planner's Session: its timed steps, a quality ride's work steps at its own band (the
+    stored JSON names a power or heart-rate target, not the band; pe.history_session would read a sweetspot ride's
+    work as easy)."""
+    role = str(s.get("role"))
+
+    def band_of(st: Mapping[str, Any]) -> Optional[str]:
+        if st.get("type") == "interval" and role in pb.QUALITY_ROLES:
+            return role
+        return str(st["target"]) if st.get("target") else None
+
+    return pe.Session(str(s.get("key")), dt.date.fromisoformat(str(s.get("date"))), role, pe.Meters(0.0),
+                      pe.stored_steps(s.get("steps"), band_of), sport=pb.SPORT)
+
+
+def stored_ride_steps(plan: Mapping[str, Any]) -> Tuple[Dict[str, Tuple[float, float]], Dict[str, float]]:
+    """Rule 3's long-ride step on a stored plan's rides, as bike_invariants checks it (pe.long_step_chain in
+    seconds): from the longest ride of the last 8 weeks (long_start_s when that is under easy_min_s), the reference
+    the last normal week's long ride 14 or more days before the race that rule 7 does not hold (step_counts: 5-13
+    days before a B race, or the first long ride after one; rules v5, C5). (problems, limits) by week start."""
+    br = pb.RULES
+    race_day = pe.stored_race_day(plan)
+    windows = pe.b_windows_of_answer(plan.get("b_races"))
+    weeks = pe.stored_weeks(plan)
+    long_days = [dt.date.fromisoformat(str(s.get("date"))) for w in weeks for s in pe.stored_sessions(w, pb.SPORT)
+                 if s.get("role") == "long"]
+    chain: List[pe.LongWeek] = []
+    for w in weeks:
+        longs = [stored_ride(s) for s in pe.stored_sessions(w, pb.SPORT) if s.get("role") == "long"]
+        lmax = max((pb.ride_seconds(s) for s in longs), default=None)
+        counts = peak = False
+        if longs:
+            day = longs[0].date
+            peak = race_day is None or (race_day - day).days >= int(br["late_long_days"])
+            others = [d for d in long_days if d != day]
+            counts = peak and all(pb.b_window_side_s(pe.RULES, bw, day, others) is None for bw in windows)
+        chain.append(pe.LongWeek(str(w.get("start")), str(w.get("kind")), lmax, counts, peak))
+    raw = plan.get("start")
+    longest = raw.get("longest_ride_8w_min") if isinstance(raw, dict) else None
+    first: Optional[float] = None
+    if isinstance(longest, (int, float)) and not isinstance(longest, bool):
+        first = float(longest) * 60.0
+        first = max(first, float(br["long_start_s"])) if first < float(br["easy_min_s"]) else first
+    return pe.long_step_chain(chain, float(br["long_step_s"]), first, EPS_S)
+
+
+def stored_ride_problems(plan: Mapping[str, Any]) -> Dict[str, Dict[str, str]]:
+    """Rules 3 and 9 on a stored plan's rides, and the shortest ride: long_step (stored_ride_steps), session_min
+    (an easy or long ride under easy_min_s, which the planner never builds; 1 min of rounding slack) and easy_share
+    (ride_hard_share of each week's rides, 80% easy). {rule: {week start, or a ride's date: detail}}."""
+    br = pb.RULES
+    out: Dict[str, Dict[str, str]] = {"long_step": {}, "session_min": {}, "easy_share": {}}
+    for w in pe.stored_weeks(plan):
+        if w.get("kind") == "week0":
+            continue
+        rides = [stored_ride(s) for s in pe.stored_sessions(w, pb.SPORT)]
+        for s in rides:
+            if s.role in ("easy", "long") and pb.ride_seconds(s) < float(br["easy_min_s"]) - 60.0:
+                out["session_min"][s.date.isoformat()] = f"{s.date.isoformat()}: {pb.minutes(pb.ride_seconds(s))} min"
+        hard, total = ride_hard_share(rides)
+        if pe.easy_share_over(hard, total, float(br["easy_share_min"])):
+            out["easy_share"][str(w.get("start"))] = f"week of {w.get('start')}: {round(100 * (1 - hard / total))}% easy"
+    for start, (long, limit) in stored_ride_steps(plan)[0].items():
+        out["long_step"][start] = f"week of {start}: long ride {pb.minutes(long)} min > {pb.minutes(limit)} min"
+    return out

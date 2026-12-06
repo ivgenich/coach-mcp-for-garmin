@@ -12,8 +12,11 @@ A change never raises load: every proposal targets the week after the reviewed o
 proposed only when its value is below the plan's (A6's advice is a change of its own when nothing is left to
 hold or drop). apply_changes() patches the stored version the athlete reviewed: every stored session stays as
 it is, and only the sessions after today a change targets are shortened, dropped or eased (today's only for
-A8), at the bands the stored plan already uses. The patch is checked again: patch_problems() (the plan rules a
-shortening can break) and no_raise() against the stored plan refuse a change, with the rule that blocks it.
+A8), at the bands the stored plan already uses; a shortened long session is the next normal week's step
+reference, so the later long sessions the step then holds lower are shortened too, and the version records every
+week each change altered (review "weeks"). The patch is checked again: rule_problems() (the plan rules a
+shortening can break, by the planners' own checks on the stored sessions, week by week) and no_raise() against
+the stored plan refuse a change, with the rule that blocks it.
 The patched version's plan_basis counts each cut week at its cut size and keeps a cap with its week
 (_review_basis), so a later rebuild of the plan keeps the cut and grows the weeks after it from it.
 
@@ -673,44 +676,41 @@ def _cap_week(body: Dict[str, Any], week: Dict[str, Any], limit_km: float, today
     return changed
 
 
-def _long_steps(base: Mapping[str, Any], after: str, km: float) -> List[Tuple[str, float]]:
-    """A shorter long run on `after` keeps the plan's 2 km long-run step: each later long run of a normal
-    week is capped at the shortened one plus one step per such long run since (only where the plan has more),
-    so the step rule never refuses the change. [(date, km)]; they only lower load."""
-    step = float(pe.RULES["long_step_m"]) / 1000.0
-    out: List[Tuple[str, float]] = []
-    limit = km
-    for w in _weeks(base):
-        if w.get("kind") != "normal":   # a reduced week's long run is held under the longest so far anyway
-            continue
-        for s in _runs(w):
-            if s.get("role") != "long" or str(s.get("date")) <= after:
-                continue
-            limit = round(limit + step, 1)
-            if float(s.get("km") or 0.0) <= limit + EPS_KM:
-                return out
-            out.append((str(s["date"]), limit))
-    return out
+def stored_inputs(body: Mapping[str, Any]) -> Optional[pe.PlanInputs]:
+    """The stored plan's inputs (its echo), or None when they are not an echo (a plan of an older release: the
+    plan rules then read the general rules)."""
+    raw = body.get("inputs")
+    try:
+        return inputs_from_echo(raw) if isinstance(raw, Mapping) else None
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
-def _keep_long_steps(body: Dict[str, Any], today: dt.date) -> bool:
-    """After a long run got shorter (or was dropped): each later long run of a normal week at most the longest
-    run before it + 2 km (plan_engine's long_step), so the shortening never breaks the step rule further on.
-    Only lowers; True when a run changed."""
-    step = float(pe.RULES["long_step_m"]) / 1000.0
-    start = body.get("start") if isinstance(body.get("start"), dict) else {}
-    longest = float((start or {}).get("longest_run_8w_km") or 0.0)
+def _keep_long_steps(body: Dict[str, Any], today: dt.date, base: Optional[Mapping[str, Any]] = None) -> bool:
+    """After a long run got shorter (or was dropped): each later long run the engine's step rule now holds lower
+    (plan_engine.stored_run_steps: the last normal week's long run that counts + 2 km, or a reduced week's under
+    the peak one) is cut to its limit, so the shortening never breaks the step further on. Only the weeks `base`
+    (the stored plan; default `body` as it was) kept the rule in, and only long runs after today; a limit under the
+    easy minimum is left (the check then refuses the change). Only lowers; True when a run changed."""
+    inputs = stored_inputs(body)
+    kept = set(pe.stored_run_steps(base if base is not None else body, inputs)[0])
+    easy_min = float(pe.RULES["easy_min_km"])
     changed = False
-    for w in _weeks(body):
-        if w.get("kind") != "normal":
-            continue
-        for s in [x for x in _runs(w) if x.get("role") == "long"]:
-            limit = round(longest + step, 1) if longest else None
-            if limit is not None and str(s["date"]) > today.isoformat() and float(s.get("km") or 0.0) > limit + EPS_KM \
-                    and limit >= float(pe.RULES["easy_min_km"]):
-                changed = _cap_run(body, str(s["date"]), limit) or changed
-        lmax = max((float(x.get("km") or 0.0) for x in _runs(w) if x.get("role") == "long"), default=0.0)
-        longest = max(longest, lmax)
+    for _ in range(len(_weeks(body)) + 1):
+        problems = pe.stored_run_steps(body, inputs)[0]
+        cut = False
+        for start, (_long, limit) in sorted(problems.items()):
+            week = _week_of(body, start)
+            longs = [s for s in _runs(week or {}) if s.get("role") == "long" and str(s.get("date")) > today.isoformat()]
+            km_limit = _floor_m(limit) / 1000.0
+            if start in kept or not longs or km_limit < easy_min:
+                continue
+            long = max(longs, key=lambda s: float(s.get("km") or 0.0))
+            cut = _cap_run(body, str(long["date"]), km_limit) or cut
+            break   # the next week's limit counts from this one: the chain again
+        if not cut:
+            break
+        changed = True
     return changed
 
 
@@ -821,14 +821,14 @@ def _apply_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date,
             start = str(week.get("start"))
             caps[start] = min(caps.get(start, round(limit, 1)), round(limit, 1))
         if changed and long_before != [s for s in _runs(week) if s.get("role") == "long"]:
-            _keep_long_steps(body, today)
+            _keep_long_steps(body, today, stored)
         return changed
     if op == "cap_long":
         long = next((s for s in _runs(week) if s.get("role") == "long" and str(s["date"]) > today.isoformat()), None)
         if long is None or float(e["km"]) >= float(long.get("km") or 0.0) - EPS_KM:
             return False
         changed = _cap_run(body, str(long["date"]), float(e["km"]))
-        return _keep_long_steps(body, today) or changed
+        return _keep_long_steps(body, today, stored) or changed
     changed = False
     for s in list(_runs(week)):
         if s.get("role") in pe.QUALITY_ROLES and str(s["date"]) > today.isoformat():
@@ -878,61 +878,58 @@ def no_raise(base: Mapping[str, Any], new: Mapping[str, Any], today: dt.date) ->
     return problems
 
 
-def _step_time(step: Mapping[str, Any], by_time: bool) -> float:
-    if step.get("type") == "repeat":
-        return float(step.get("times") or 1) * sum(_step_time(c, by_time) for c in step.get("steps") or []
-                                                   if isinstance(c, dict))
-    if "time_s" in step:
-        return float(step["time_s"]) if by_time else 0.0
-    dist = float(step.get("distance_m") or 0.0)
-    speed = _speed(step)
-    return dist / ((speed[0] + speed[1]) / 2) if by_time and speed else dist
+ProblemKey = Tuple[str, str]   # (rule, the week start or the session date it is in)
+RUN_RULES = ("long_step", "easy_min_km", "easy_share")
 
 
-def _hard_time(step: Mapping[str, Any], by_time: bool, quality: bool) -> float:
-    if step.get("type") == "repeat":
-        return float(step.get("times") or 1) * sum(_hard_time(c, by_time, quality) for c in step.get("steps") or []
-                                                   if isinstance(c, dict))
-    return _step_time(step, by_time) if quality and step.get("type") == "interval" else 0.0
+def rule_problems(body: Mapping[str, Any]) -> Dict[ProblemKey, str]:
+    """The plan rules a patch that only shortens, drops or eases sessions can break, checked on the stored session
+    JSON by the planners' own rules (plan_engine.stored_run_problems, plan_ride.stored_ride_problems,
+    plan_swim.stored_swim_problems; review 1.2.4: the review's own copies disagreed with the engine on 6 of the 19
+    golden plans), week by week: {(rule, week start or date): detail}. The runs' rules are long_step, easy_min_km
+    and easy_share; a ride's and a swim's are named after the sport (bike_long_step, swim_session_min, ...)."""
+    import plan_ride
+    import plan_swim
+
+    out: Dict[ProblemKey, str] = {}
+    for sport in plan_sports_of(body):
+        if sport == "run":
+            found = pe.stored_run_problems(body, stored_inputs(body))
+        elif sport == "bike":
+            found = {f"bike_{k}": v for k, v in plan_ride.stored_ride_problems(body).items()}
+        else:
+            found = {f"swim_{k}": v for k, v in plan_swim.stored_swim_problems(body).items()}
+        for rule, items in found.items():
+            for key, detail in items.items():
+                out[(rule, key)] = detail
+    return out
+
+
+def _later_keys(body: Mapping[str, Any], sport: str, today: dt.date) -> Set[str]:
+    """The week starts with a session of `sport` after today, and the dates after today."""
+    out: Set[str] = set()
+    for w in _weeks(body):
+        own = _runs(w) if sport == "run" else _sport_sessions(w, sport)
+        for s in own:
+            if str(s.get("date")) > today.isoformat():
+                out.update({str(w.get("start")), str(s.get("date"))})
+    return out
+
+
+def _joined(problems: Mapping[ProblemKey, str], rules: Iterable[str], later: Set[str]) -> Dict[str, str]:
+    grouped: Dict[str, List[str]] = {}
+    for (rule, key), detail in sorted(problems.items()):
+        if rule in rules and key in later:
+            grouped.setdefault(rule, []).append(detail)
+    return {k: "; ".join(v[:5]) for k, v in grouped.items()}
 
 
 def patch_problems(body: Mapping[str, Any], today: dt.date) -> Dict[str, str]:
-    """The plan rules a patch that only shortens or eases sessions could break, checked on the stored session
-    JSON from today on: long_step (a normal week's long run at most the longest run so far + 2 km), easy_min_km
-    (no easy, strides or long run under the easy minimum) and easy_share (quality work at most 20% of a week's
-    time). {rule: detail}."""
-    rules = pe.RULES
-    out: Dict[str, List[str]] = {}
-    step_km = float(rules["long_step_m"]) / 1000.0
-    start = body.get("start") if isinstance(body.get("start"), dict) else {}
-    longest = float((start or {}).get("longest_run_8w_km") or 0.0)
-    by_time = all(_speed(st) is not None or "time_s" in st or st.get("type") == "repeat"
-                  for w in _weeks(body) for s in _runs(w) for st in s.get("steps") or [] if isinstance(st, dict))
-    for w in _weeks(body):
-        runs = _runs(w)
-        later = [s for s in runs if str(s.get("date")) > today.isoformat()]
-        lmax = max((float(s.get("km") or 0.0) for s in runs if s.get("role") == "long"), default=0.0)
-        if w.get("kind") == "normal":
-            if later and longest and lmax > longest + step_km + EPS_KM:
-                out.setdefault("long_step", []).append(f"week of {w.get('start')}: long {lmax} km > "
-                                                       f"{round(longest, 1)} + {step_km} km")
-            longest = max(longest, lmax)
-        for s in later:
-            if s.get("role") in ("easy", "strides", "long") and float(s.get("km") or 0.0) < \
-                    float(rules["easy_min_km"]) - EPS_KM:
-                out.setdefault("easy_min_km", []).append(f"{s.get('date')}: {s.get('km')} km")
-        if not later:
-            continue
-        hard = total = 0.0
-        for s in runs:
-            quality = s.get("role") in pe.QUALITY_ROLES
-            for st in s.get("steps") or []:
-                if isinstance(st, dict):
-                    hard += _hard_time(st, by_time, quality)
-                    total += _step_time(st, by_time)
-        if total > 0 and hard / total > 1 - float(rules["easy_share_min"]) + 1e-6:
-            out.setdefault("easy_share", []).append(f"week of {w.get('start')}: {round(100 * (1 - hard / total))}% easy")
-    return {k: "; ".join(v[:5]) for k, v in out.items()}
+    """rule_problems of the runs in the weeks with a run after today: {rule: detail} (long_step: a long run over
+    the engine's step; easy_min_km: a long run under the easy minimum; easy_share: quality work over 20% of a week's
+    time, by distance without paces)."""
+    found = {k: v for k, v in rule_problems(body).items() if k[0] in RUN_RULES}
+    return _joined(found, RUN_RULES, _later_keys(body, "run", today))
 
 
 def _review_basis(work: Dict[str, Any], stored: Mapping[str, Any], caps: Mapping[str, float], today: dt.date) -> None:
@@ -984,6 +981,21 @@ def _review_basis(work: Dict[str, Any], stored: Mapping[str, Any], caps: Mapping
         work["basis"] = basis
 
 
+def changed_weeks(old: Mapping[str, Any], new: Mapping[str, Any]) -> List[str]:
+    """The starts of the weeks whose sessions differ between two versions of a plan."""
+    before = {str(w.get("start")): w.get("sessions") for w in _weeks(old)}
+    return [str(w.get("start")) for w in _weeks(new) if before.get(str(w.get("start"))) != w.get("sessions")]
+
+
+def applied_weeks(body: Mapping[str, Any], change_ids: Iterable[str]) -> Dict[str, List[str]]:
+    """{change_id: the starts of the weeks it changed} of a patched version (apply_changes' review "weeks"), for
+    `change_ids`, so an answer names every week a change alters."""
+    review = body.get("review")
+    raw = review.get("weeks") if isinstance(review, dict) else None
+    weeks: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
+    return {c: list(weeks[c]) for c in change_ids if isinstance(weeks.get(c), list)}
+
+
 def apply_changes(body: Mapping[str, Any], changes: Sequence[Mapping[str, Any]], today: dt.date,
                   done: Optional[Mapping[str, float]] = None
                   ) -> Tuple[Dict[str, Any], List[str], List[Dict[str, Any]], List[str]]:
@@ -999,11 +1011,12 @@ def apply_changes(body: Mapping[str, Any], changes: Sequence[Mapping[str, Any]],
 
     stored = dict(body)
     work: Dict[str, Any] = copy.deepcopy(stored)
-    before = all_patch_problems(stored, today)
+    before = rule_problems(stored)
     accepted: List[str] = []
     applied: List[str] = []
     refused: List[Dict[str, Any]] = []
     caps: Dict[str, float] = {}
+    weeks: Dict[str, List[str]] = {}
     for c in changes:
         cid = str(c["change_id"])
         trial = copy.deepcopy(work)
@@ -1019,16 +1032,20 @@ def apply_changes(body: Mapping[str, Any], changes: Sequence[Mapping[str, Any]],
             refused.append({"change_id": cid, "rule": "bad_edit", "value": None, "limit": None})
             continue
         if changed:
-            new = {k: v for k, v in all_patch_problems(trial, today).items() if k not in before}
+            # week by week (review 1.2.4): a rule another week already breaks still holds this one
+            new = sorted((k, v) for k, v in rule_problems(trial).items() if k not in before)
             raised = no_raise_all(stored, trial, today)
             if new:
-                rule = sorted(new)[0]
-                refused.append({"change_id": cid, "rule": rule, "value": new[rule], "limit": "the plan's rules"})
+                rule = new[0][0][0]
+                refused.append({"change_id": cid, "rule": rule,
+                                "value": "; ".join([v for k, v in new if k[0] == rule][:5]),
+                                "limit": "the plan's rules"})
                 continue
             if raised:
                 refused.append({"change_id": cid, "rule": "raises_load", "value": raised[0],
                                 "limit": "never above the plan"})
                 continue
+            weeks[cid] = changed_weeks(work, trial)
             work = trial
             caps = trial_caps
             applied.append(cid)
@@ -1037,6 +1054,9 @@ def apply_changes(body: Mapping[str, Any], changes: Sequence[Mapping[str, Any]],
         review = dict(work.get("review") or {}) if isinstance(work.get("review"), dict) else {}
         review["rules_version"] = REVIEW_RULES_VERSION
         review["applied"] = list(review.get("applied") or []) + applied
+        # every week each change altered: its own target and the later long sessions the step rule held lower
+        earlier = review.get("weeks")
+        review["weeks"] = {**(earlier if isinstance(earlier, dict) else {}), **weeks}
         work["review"] = review
         _review_basis(work, stored, caps, today)
         work["content_hash"] = pe.content_hash(int(work.get("rules_version") or pe.RULES_VERSION),
@@ -1619,51 +1639,49 @@ class _Remaker:
         return out if amount_of(out, "swim") >= float(sr["session_min_m"]) - 101.0 else None
 
 
-def _sport_long_steps(body: Dict[str, Any], sport: str, today: dt.date, fix: bool) -> List[str]:
-    """The long-session step of the rides (+20 min) or swims (+400 m): a normal week's long session at most the
-    last normal week's long one (not one within 14 days of the race) + the step. fix: each later one that breaks
-    it is built shorter (only lowers; one that cannot be built shorter stays and is reported). The problems of
-    the sessions after today."""
-    import plan_bike
+def sport_steps(body: Mapping[str, Any], sport: str) -> Tuple[Dict[str, Tuple[float, float]], Dict[str, float]]:
+    """The engine's long-session step on a stored plan's rides or swims (plan_ride.stored_ride_steps,
+    plan_swim.stored_swim_steps): (problems {week start: (long, limit)}, limits), in minutes or metres."""
+    import plan_ride
     import plan_swim
 
     if sport == "bike":
-        step, late = float(plan_bike.RULES["long_step_s"]) / 60.0, int(plan_bike.RULES["late_long_days"])
-    else:
-        sr = plan_swim.SWIM_RULES
-        step, late = float(sr["long_step_m"]), int(sr["late_long_days"])
-    raw = body.get("race")
-    race: Mapping[str, Any] = raw if isinstance(raw, dict) else {}
-    try:
-        race_day: Optional[dt.date] = dt.date.fromisoformat(str(race.get("date")))
-    except ValueError:
-        race_day = None
+        problems, limits = plan_ride.stored_ride_steps(body)
+        return ({k: (a / 60.0, b / 60.0) for k, (a, b) in problems.items()},
+                {k: v / 60.0 for k, v in limits.items()})
+    return plan_swim.stored_swim_steps(body)
+
+
+def _sport_long_steps(body: Dict[str, Any], sport: str, today: dt.date, base: Optional[Mapping[str, Any]] = None
+                      ) -> bool:
+    """_keep_long_steps for the rides or swims: each later long session the engine's step rule now holds lower
+    (sport_steps: the last normal week's long session that counts + 20 min or + 400 m; rule 7's holds around a B
+    race are no reference, rules v5) is built shorter at its limit, in the weeks `base` (the stored plan; default
+    `body` as it was) kept the rule in, after today. One that cannot be built shorter stays (the check then refuses
+    the change). Only lowers; True when a session changed."""
+    kept = set(sport_steps(base if base is not None else body, sport)[0])
     remaker: Optional[_Remaker] = None
-    last: Optional[float] = None
-    out: List[str] = []
-    eps = SPORT_EPS[sport]
-    for w in _weeks(body):
-        if w.get("kind") != "normal":
-            continue
-        longs = [s for s in _sport_sessions(w, sport) if s.get("role") == "long"]
-        if not longs:
-            continue
-        s = max(longs, key=lambda x: amount_of(x, sport))
-        lmax = amount_of(s, sport)
-        if last is not None and lmax > last + step + eps and str(s.get("date")) > today.isoformat():
-            if fix:
-                remaker = remaker or _Remaker(body, sport)
-                new = remaker.make(s, "long", last + step)
-                if new is not None and amount_of(new, sport) < lmax:
-                    w["sessions"][w["sessions"].index(s)] = new
-                    _sport_totals(w, sport)
-                    s, lmax = new, amount_of(new, sport)
-            if lmax > last + step + eps:
-                out.append(f"week of {w.get('start')}: long {_fmt_u(lmax, sport)} > {_fmt_u(last, sport)} + "
-                           f"{_fmt_u(step, sport)}")
-        if race_day is None or (race_day - dt.date.fromisoformat(str(s.get("date")))).days >= late:
-            last = lmax
-    return out
+    changed = False
+    for _ in range(len(_weeks(body)) + 1):
+        cut = False
+        for start, (_long, limit) in sorted(sport_steps(body, sport)[0].items()):
+            week = _week_of(body, start)
+            longs = [s for s in _sport_sessions(week or {}, sport)
+                     if s.get("role") == "long" and str(s.get("date")) > today.isoformat()]
+            if start in kept or week is None or not longs:
+                continue
+            s = max(longs, key=lambda x: amount_of(x, sport))
+            remaker = remaker or _Remaker(body, sport)
+            new = remaker.make(s, "long", limit)
+            if new is not None and amount_of(new, sport) < amount_of(s, sport):
+                week["sessions"][week["sessions"].index(s)] = new
+                _sport_totals(week, sport)
+                cut = True
+            break   # the next week's limit counts from this one: the chain again
+        if not cut:
+            break
+        changed = True
+    return changed
 
 
 def _sport_cap_week(body: Dict[str, Any], week: Dict[str, Any], sport: str, limit: float, today: dt.date,
@@ -1751,7 +1769,7 @@ def _apply_sport_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date
             key = sport_cap_key(sport, str(week.get("start")))
             caps[key] = min(caps.get(key, limit), limit)
         if changed and longs_before != [s for s in _sport_sessions(week, sport) if s.get("role") == "long"]:
-            _sport_long_steps(body, sport, today, fix=True)
+            _sport_long_steps(body, sport, today, stored)
         return changed
     if op == "cap_long":
         long = next((s for s in _sport_sessions(week, sport)
@@ -1764,7 +1782,7 @@ def _apply_sport_edit(body: Dict[str, Any], e: Mapping[str, Any], today: dt.date
             raise _Refused(f"{sport}_long_min", amount, "the planner's shortest long session")
         week["sessions"][week["sessions"].index(long)] = new
         _sport_totals(week, sport)
-        _sport_long_steps(body, sport, today, fix=True)
+        _sport_long_steps(body, sport, today, stored)
         return True
     changed = False
     for s in list(_sport_sessions(week, sport)):
@@ -1806,57 +1824,13 @@ def _review_basis_sport(entry: Dict[str, Any], basis: Mapping[str, Any], old: Ma
             entry["base_m"] = max(0.0, min(float(base) - removed, after))
 
 
-def _sport_hard_work(s: Mapping[str, Any], sport: str) -> Tuple[float, float]:
-    """(quality work, all) of a ride (seconds) or a swim (metres), from its stored steps."""
-    hard = total = 0.0
-    quality = s.get("role") in SPORT_QUALITY[sport]
-    for st, times in _steps_time(s.get("steps")):
-        size = float(st.get("time_s" if sport == "bike" else "distance_m") or 0.0) * times
-        total += size
-        if not quality or st.get("type") != "interval":
-            continue
-        if sport == "bike" or "speed_mps" in st or st.get("target") in SPORT_QUALITY["swim"]:
-            hard += size
-    return hard, total
-
-
 def sport_patch_problems(body: Mapping[str, Any], sport: str, today: dt.date) -> Dict[str, str]:
-    """patch_problems for the rides or swims, from today on: {<sport>_long_step, <sport>_session_min,
-    <sport>_easy_share: detail} (the long-session step, a session under the planner's smallest, quality work
-    above the sport's share of a week: a ride's time 20%, a swim's metres 30%)."""
-    import plan_bike
-    import plan_swim
-
-    out: Dict[str, List[str]] = {}
-    steps = _sport_long_steps(dict(body), sport, today, fix=False)
-    if steps:
-        out[f"{sport}_long_step"] = steps
-    # the smallest easy or long session (a swim: 100 m of slack, a yard pool's sets round down in yards)
-    if sport == "bike":
-        smallest, share = float(plan_bike.RULES["easy_min_s"]) / 60.0, float(plan_bike.RULES["easy_share_min"])
-    else:
-        sr = plan_swim.SWIM_RULES
-        smallest, share = float(sr["session_min_m"]) - 100.0, float(sr["easy_share_min"])
-    for w in _weeks(body):
-        own = _sport_sessions(w, sport)
-        later = [s for s in own if str(s.get("date")) > today.isoformat()]
-        if not later:
-            continue
-        # a swim race week's openers are shorter (plan_swim's race_week_session_min_m; live test A9)
-        least = float(plan_swim.SWIM_RULES["race_week_session_min_m"]) - 100.0 \
-            if sport == "swim" and w.get("kind") == "race" else smallest
-        for s in later:
-            if s.get("role") in SPORT_EASY[sport] + ("long",) and amount_of(s, sport) < least - 1.0:
-                out.setdefault(f"{sport}_session_min", []).append(
-                    f"{s.get('date')}: {_fmt_u(amount_of(s, sport), sport)}")
-        hard = total = 0.0
-        for s in own:
-            h, t = _sport_hard_work(s, sport)
-            hard, total = hard + h, total + t
-        if total > 0 and hard / total > 1 - share + 1e-6:
-            out.setdefault(f"{sport}_easy_share", []).append(
-                f"week of {w.get('start')}: {round(100 * (1 - hard / total))}% easy")
-    return {k: "; ".join(v[:5]) for k, v in out.items()}
+    """patch_problems for the rides or swims, in the weeks with one after today: {<sport>_long_step,
+    <sport>_session_min, <sport>_easy_share: detail} (the engine's long-session step, a session under the planner's
+    smallest, quality work above the sport's share of a week: a ride's time 20%, a swim's metres 30%)."""
+    rules = tuple(f"{sport}_{k}" for k in ("long_step", "session_min", "easy_share"))
+    found = {k: v for k, v in rule_problems(body).items() if k[0] in rules}
+    return _joined(found, rules, _later_keys(body, sport, today))
 
 
 def all_patch_problems(body: Mapping[str, Any], today: dt.date) -> Dict[str, str]:

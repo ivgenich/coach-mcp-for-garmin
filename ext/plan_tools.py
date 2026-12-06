@@ -200,7 +200,8 @@ ACCEPT_NOTE = (
     "proposal (stored.proposed): the plan follows it only after plan_activate start with that version (or its "
     "commit token, when Garmin writes are on). Use it only for changes the user approved in this conversation.")
 NOTE_ACCEPT = ("This is the stored version with the accepted changes patched in (only the sessions they target "
-               "changed; the other arguments were not used).")
+               "changed, and the later long sessions the long-session step then holds lower; changes.weeks names "
+               "every week each change altered; the other arguments were not used).")
 NOTE_NO_CHANGE = ("None of the accepted changes changes a session (advice only, or the plan is already at or below "
                   "them), so no new plan version was stored. Training guidance, not medical advice.")
 HOLD_PAIN = 4   # pain at or above this, or sharp pain: progression_hold
@@ -1876,7 +1877,10 @@ class PlanService:
                 await asyncio.to_thread(store.set_change_status, pid, accepted, "approved")
             except (ps.StoreError, ValueError) as exc:
                 log.warning("plans: the accepted changes were not marked (%s)", type(exc).__name__)
-        answer["changes"] = {"accepted": accepted, "applied": applied, "refused": refused + gone + unknown}
+        answer["changes"] = {"accepted": accepted, "applied": applied, "refused": refused + gone + unknown,
+                             # every week each applied change altered (its own, and the later long sessions the
+                             # step rule held lower: review 1.2.4)
+                             "weeks": pr.applied_weeks(answer, applied)}
         if carried:
             answer["changes"]["carried"] = carried
             answer["commit"] = await asyncio.to_thread(self._commit, answer, snap, saved, today, days, profile)

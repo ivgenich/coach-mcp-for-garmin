@@ -318,20 +318,35 @@ def b_ref_s(weeks: Sequence[pe.Week], day: dt.date, race_date: dt.date, longest:
     return max([float(longest)] + [ride_seconds(s) for s, _k in longs])
 
 
+def b_window_side_s(rules: Mapping[str, Any], bw: pe.BWindow, day: dt.date, long_days: Sequence[dt.date]
+                    ) -> Optional[str]:
+    """Rule 7's dates for a long ride on `day` around the B race of `bw` (b_long_limit_s's windows): "before"
+    5-13 days before the B race (of any kind), "after" after it when no long ride of `long_days` (the plan's long
+    rides, the one on `day` left out) lies between the race and `day`, None outside both."""
+    lo, hi = (int(x) for x in rules["b_race"]["long_before_days"])
+    before = (bw.race.date - day).days
+    if lo <= before <= hi:
+        return "before"
+    if before < 0 and not any(bw.race.date < d < day for d in long_days):
+        return "after"
+    return None
+
+
 def b_long_limit_s(ctx: pe.Context, day: dt.date, weeks: Sequence[pe.Week], ref: float,
                    skip: Optional[pe.Session] = None) -> Tuple[Optional[float], Optional[pe.BRace]]:
     """(the longest the long ride on `day` may be, or None; the B race it is too soon after, or None)."""
     br = ctx.rules["b_race"]
-    lo, hi = (int(x) for x in br["long_before_days"])
     limit: Optional[float] = None
     soon: Optional[pe.BRace] = None
+    longs = [s.date for w in weeks for s in w.sessions if s.role == "long" and s.sport == SPORT and s is not skip] \
+        if ctx.windows else []
     for bw in ctx.windows:
         b = bw.race
         before = (b.date - day).days
-        if lo <= before <= hi:
+        side = b_window_side_s(ctx.rules, bw, day, longs)
+        if side == "before":
             f = float(br["long_before_of_peak"])
-        elif before < 0 and not any(s.role == "long" and s.sport == SPORT and b.date < s.date < day and s is not skip
-                                    for w in weeks for s in w.sessions):
+        elif side == "after":
             f = float(br["long_after_of_peak"][b.kind])
             if soon is None and -before < int(br["long_after_min_days"][b.kind]):
                 soon = b
@@ -348,16 +363,16 @@ def b_long_reason_s(ctx: pe.Context, day: dt.date, weeks: Sequence[pe.Week]) -> 
     reads for the day, the one with the smaller share of the peak; "" when none does. As the run's
     plan_engine.b_long_reason (1.2.0 app test: "held around a B race" named neither the race nor the rule)."""
     br = ctx.rules["b_race"]
-    lo, hi = (int(x) for x in br["long_before_days"])
     best: Optional[Tuple[float, str]] = None
+    longs = [s.date for w in weeks for s in w.sessions if s.role == "long" and s.sport == SPORT] if ctx.windows else []
     for bw in ctx.windows:
         b = bw.race
         before = (b.date - day).days
         what = f"{pe.B_KIND_TEXT.get(b.kind, b.kind)} B race on {b.date.isoformat()}"
-        if lo <= before <= hi:
+        side = b_window_side_s(ctx.rules, bw, day, longs)
+        if side == "before":
             f, text = float(br["long_before_of_peak"]), f"{before} days before the {what}"
-        elif before < 0 and not any(s.role == "long" and s.sport == SPORT and b.date < s.date < day
-                                    for w in weeks for s in w.sessions):
+        elif side == "after":
             f, text = float(br["long_after_of_peak"][b.kind]), f"the first long ride after the {what}"
         else:
             continue

@@ -1294,7 +1294,7 @@ def _cap_days(weeks: Sequence[pe.Week], ctx: pe.Context, days: Optional[List[dt.
 
 def _hard_share_ok(sessions: Sequence[pe.Session], rules: Mapping[str, Any]) -> bool:
     hard, total = week_hard_m(sessions)
-    return total <= 0 or hard / total <= 1 - float(swim_rules(rules)["easy_share_min"]) + 1e-6
+    return not pe.easy_share_over(hard, total, float(swim_rules(rules)["easy_share_min"]))
 
 
 def week_hard_m(sessions: Sequence[pe.Session]) -> Tuple[float, float]:
@@ -2255,7 +2255,7 @@ def invariant_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RU
             if lmax > ref_l + EPS:
                 p["long_step"].append(f"week {w.number}: long {int(lmax)} m in a reduced week")
         hard_m, total = week_hard_m(swims(w))
-        if total > 0 and hard_m / total > 1 - float(sr["easy_share_min"]) + 1e-6:
+        if pe.easy_share_over(hard_m, total, float(sr["easy_share_min"])):
             p["easy_share"].append(f"week {w.number}: {round(100 * (1 - hard_m / total))}% easy")
         for s in swims(w):
             if s.role in QUALITY_SWIMS and not s.history:   # a carried swim was checked against its own week
@@ -2486,3 +2486,64 @@ def swim_ops(ctx: pe.Context, start: _Start) -> pso.SportOps:
     ops = pso.SportOps(SPORT, "m", size, resize, easy, float(sr["session_min_m"]), day_ok, problems, QUALITY_SWIMS,
                        ("easy", "long", "technique"), reenforce, easy_share_min=float(sr["easy_share_min"]))
     return ops
+
+
+# --- the plan rules on a stored plan (plan_review; plan_engine's "the plan rules on a stored plan") ----------------
+
+def stored_swims(week: Mapping[str, Any]) -> List[pe.Session]:
+    """A stored week's swims as a rebuild reads them (pe.history_session, then stored_swim: a quality swim's
+    untargeted interval easy), each at its stored metres ("m"; history_session reads the km, rounded to 100 m)."""
+    out: List[pe.Session] = []
+    for raw in pe.stored_sessions(week, SPORT):
+        s = pe.history_session(raw)
+        if s is None:
+            continue
+        m = raw.get("m")
+        if isinstance(m, (int, float)) and not isinstance(m, bool):
+            s = dataclasses.replace(s, distance=pe.Meters(float(m)))
+        out.append(stored_swim(s))
+    return out
+
+
+def stored_swim_steps(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RULES
+                      ) -> Tuple[Dict[str, Tuple[float, float]], Dict[str, float]]:
+    """Rule 3's long-swim step on a stored plan's swims, as invariant_problems checks it (pe.long_step_chain in
+    metres): from the longest swim of the last 8 weeks, the reference the last normal week's long swim late_long_days
+    or more before the race, never under long_min_m - long_step_m. (problems, limits) by week start."""
+    sr = swim_rules(rules)
+    race_day = pe.stored_race_day(plan)
+    chain: List[pe.LongWeek] = []
+    for w in pe.stored_weeks(plan):
+        longs = [s for s in stored_swims(w) if s.role == "long"]
+        lmax = max((float(s.distance) for s in longs), default=None)
+        late = bool(longs) and (race_day is None
+                                or (race_day - min(s.date for s in longs)).days >= int(sr["late_long_days"]))
+        chain.append(pe.LongWeek(str(w.get("start")), str(w.get("kind")), lmax, late, late))
+    raw = plan.get("start")
+    longest = raw.get("longest_swim_8w_m") if isinstance(raw, dict) else None
+    first = float(longest) if isinstance(longest, (int, float)) and not isinstance(longest, bool) else None
+    return pe.long_step_chain(chain, float(sr["long_step_m"]), first, EPS,
+                              floor=float(sr["long_min_m"]) - float(sr["long_step_m"]))
+
+
+def stored_swim_problems(plan: Mapping[str, Any], rules: Mapping[str, Any] = pe.RULES) -> Dict[str, Dict[str, str]]:
+    """Rules 3 and 9 on a stored plan's swims, and the shortest swim: long_step (stored_swim_steps), session_min (an
+    easy, technique or long swim under session_min_m, a race week's under race_week_session_min_m, with 100 m of
+    slack: a yard pool's sets round down in yards; the planner builds none) and easy_share (week_hard_m of each
+    week's swims, 70% easy). {rule: {week start, or a swim's date: detail}}."""
+    sr = swim_rules(rules)
+    out: Dict[str, Dict[str, str]] = {"long_step": {}, "session_min": {}, "easy_share": {}}
+    for w in pe.stored_weeks(plan):
+        if w.get("kind") == "week0":
+            continue
+        swims = stored_swims(w)
+        least = float(sr["race_week_session_min_m" if w.get("kind") == "race" else "session_min_m"]) - 100.0
+        for s in swims:
+            if s.role in ("easy", "technique", "long") and float(s.distance) < least - 1.0:
+                out["session_min"][s.date.isoformat()] = f"{s.date.isoformat()}: {int(round(s.distance))} m"
+        hard, total = week_hard_m(swims)
+        if pe.easy_share_over(hard, total, float(sr["easy_share_min"])):
+            out["easy_share"][str(w.get("start"))] = f"week of {w.get('start')}: {round(100 * (1 - hard / total))}% easy"
+    for start, (long, limit) in stored_swim_steps(plan, rules)[0].items():
+        out["long_step"][start] = f"week of {start}: long {int(round(long))} m > {int(round(limit))} m"
+    return out
