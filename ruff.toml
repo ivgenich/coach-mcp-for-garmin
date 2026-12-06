@@ -114,5 +114,4 @@ max-statements = 80
 "scripts/ci-checks.py" = ["C901"]                    # 28
 "scripts/ci-smoke-probe.py" = ["PLR0915"]            # 87
 "evals/cases.py" = ["C901", "PLR0915"]               # 34 / 88
-"evals/grading/numbers.py" = ["C901"]                # 32
 "lab/testsets/check_testset.py" = ["C901"]           # 30

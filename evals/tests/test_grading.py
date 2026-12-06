@@ -145,6 +145,181 @@ class Matching(unittest.TestCase):
         self.assertIn("'72%'", report.detail())
 
 
+class ComputedNumbers(unittest.TestCase):
+    """1.2.5: correct arithmetic on tool numbers is "computed", reported apart from "invented"; it passes unless the
+    case sets server_computes. Adversarial: rounding, a percent of a percent, unit conversions, date spans and
+    numbers that match some arithmetic only by coincidence."""
+
+    RUNS = json.dumps(
+        {
+            "start_date": "2026-02-24",
+            "end_date": "2026-03-08",
+            "activities": [
+                {"date": "2026-03-06", "distance_meters": 15200.0, "duration_seconds": 4800.0, "avg_hr_bpm": 141},
+                {"date": "2026-03-03", "distance_meters": 10500.0, "duration_seconds": 3300.0, "avg_hr_bpm": 133},
+                {"date": "2026-02-28", "distance_meters": 4000.0, "duration_seconds": 1200.0, "avg_hr_bpm": 130},
+                {"date": "2026-02-27", "distance_meters": 13400.0, "duration_seconds": 4200.0, "avg_hr_bpm": 140},
+                {"date": "2026-02-24", "distance_meters": 9800.0, "duration_seconds": 3000.0, "avg_hr_bpm": 131},
+                {"date": "2026-02-22", "distance_meters": 9100.0, "duration_seconds": 2950.0, "avg_hr_bpm": 154},
+            ],
+        }
+    )
+
+    def check(self, answer, tool=None, server_computes=False):
+        return N.check(answer, [tool or self.RUNS], server_computes=server_computes)
+
+    def computed(self, answer, tool=None):
+        report = self.check(answer, tool)
+        self.assertTrue(report.passed, (answer, report.detail()))
+        self.assertTrue(report.computed, (answer, report.detail()))
+        self.assertFalse(report.unmatched, (answer, report.detail()))
+        return report
+
+    def invented(self, answer, tool=None):
+        report = self.check(answer, tool)
+        self.assertFalse(report.passed, (answer, report.detail()))
+        self.assertFalse(report.computed, (answer, report.detail()))
+        return report
+
+    def test_computed_passes_and_is_named_with_its_derivation(self):
+        report = self.computed("From 13.4 to 15.2 km is +13%.")
+        self.assertEqual([n.text for n in report.matched], ["13.4", "15.2 km"])
+        detail = report.detail()
+        self.assertIn(
+            "computed: '+13%' = change in percent from distance_meters 13400 to distance_meters 15200", detail
+        )
+        self.assertNotIn("invented", detail)
+
+    def test_server_computes_fails_a_computed_number(self):
+        answer = "From 13.4 to 15.2 km is +13%."
+        report = self.check(answer, server_computes=True)
+        self.assertFalse(report.passed)
+        self.assertFalse(report.unmatched)
+        self.assertIn("computed, failing: the server computes these here: '+13%'", report.detail())
+        # A tool number still passes there.
+        self.assertTrue(self.check("Your long run was 15.2 km.", server_computes=True).passed)
+
+    def test_each_kind(self):
+        for answer in (
+            "The 6 runs total 62 km.",  # a list total
+            "The last 5 runs total 52.9 km.",  # the first 5 of a newest-first list
+            "Your two oldest runs add up to 18.9 km.",  # the last 2
+            "Your runs averaged 10.3 km and 138 bpm.",  # averages of one key over a list
+            "The long run was 1.8 km longer than the one before.",  # a difference of two items
+            "That is 12 days, or 13 days counting both ends.",  # a date span of the result's start and end
+            "From 13.4 to 15.2 km: 1.13x.",  # a ratio
+            "13.4 km is 88% of 15.2 km.",  # a share
+        ):
+            self.computed(answer)
+
+    def test_rounding_to_the_shown_precision_only(self):
+        # 13400 -> 15200 is +13.43%; the total of 6 runs is 62.0 km; the average is 10.333 km.
+        for good in ("13.4 to 15.2 km, +13%", "13.4 to 15.2 km, +13.4%", "13.4 to 15.2 km, +13.43%", "62.0 km in all"):
+            self.computed(good)
+        for bad in ("13.4 to 15.2 km, +14%", "13.4 to 15.2 km, +13.5%", "13.4 to 15.2 km, +13.44%", "62.4 km in all"):
+            self.invented(bad)
+        self.computed("an average of 10.3 km")
+        self.invented("an average of 10.4 km")
+        self.computed("an average of 10.33 km")
+        self.invented("an average of 10.34 km")
+
+    def test_a_percent_needs_both_values_stated(self):
+        # "+13%" with neither 13.4 nor 15.2 in the answer: no pair of stated values gives it.
+        self.invented("Your long run grew by 13%.")
+
+    def test_no_percent_of_a_percent(self):
+        zones = json.dumps({"zone2_pct": 40, "zone3_pct": 50, "z2_minutes": 40, "z3_minutes": 50})
+        # Percent-valued fields have no unit word: no change or share of them.
+        self.invented("Zone 2 was 40% and zone 3 was 50%, so zone 3 was 25% more.", zones)
+        # A computed percent is never an operand: half of the +13.4% is not computed.
+        report = self.check("From 13.4 to 15.2 km is +13.4%, about 6.7% a week.")
+        self.assertEqual([n.text for n in report.unmatched], ["6.7%"])
+        self.assertEqual([n.text for n, _ in report.computed], ["+13.4%"])
+        # The same change of two minute values is computed.
+        self.computed("Zone 2 had 40 min and zone 3 had 50 min, 25% more.", zones)
+
+    def test_unit_conversions_of_a_computed_value(self):
+        # The 6 runs: 62,000 m and 19,450 s; their first two: 25,700 m and 8,100 s.
+        for good in (
+            "62 km in all",
+            "62,000 m in all",
+            "38.5 mi in all",
+            "The first two total 25.7 km and 2 h 15 min.",
+            "The first two total 135 min.",
+            "The first two total 2:15:00.",
+            "The first two total 2.25 h.",
+        ):
+            self.computed(good)
+        for bad in ("38.9 mi in all", "The first two total 2 h 25 min.", "The first two total 136 min."):
+            self.invented(bad)
+
+    def test_date_spans(self):
+        for good in ("over 12 days", "13 days counting both ends", "a 12-day block", "about 1.7 weeks"):
+            self.computed(good)
+        self.invented("over 16 days")  # the widest span, 22 Feb to 8 Mar, is 14 days (15 with both ends)
+        self.invented("over 12 km")  # 12 is no distance here
+        # Dates inside a list are no anchors, only those of its first and last item: 20 Mar to 20 Feb is 28 days,
+        # but 15 Mar to 1 Mar (14 days) and 20 Mar to 1 Mar (19 days) are not spans.
+        listed = json.dumps({"items": [{"date": d} for d in ("2026-03-20", "2026-03-15", "2026-03-01", "2026-02-20")]})
+        self.computed("the block took 28 days", listed)
+        self.invented("the two middle runs were 14 days apart", listed)
+        self.invented("19 days after the first run", listed)
+
+        # Too many anchor dates: no spans at all.
+        def months(n):
+            return json.dumps({f"date_{i}": f"2026-{i + 1:02d}-01" for i in range(n)})
+
+        self.computed("over 31 days", months(N.SPAN_DATES_MAX))
+        self.invented("over 31 days", months(N.SPAN_DATES_MAX + 1))
+
+    def test_coincidences_do_not_match(self):
+        # A sum of heart rates is no pace: 154 + 156 = 310 s is "5:10" only by coincidence.
+        hr = json.dumps({"items": [{"max_hr_bpm": 154}, {"max_hr_bpm": 156}]})
+        self.invented("Aim for 5:10/km.", hr)
+        self.invented("Aim for 5:10.", hr)
+        # A count of days is no heart rate: the average of 138 bpm is not "138 days".
+        self.invented("you have trained for 138 days")
+        # A number with no unit is in its key's unit: 1200 + 3000 s is 70 min, never "70".
+        self.invented("the long run went from 70 to 80 min", self.RUNS)
+        # A sum of seconds is not "8 s" by way of milliseconds (4800 + 3300 = 8100 s).
+        self.invented("about 8 s/km slower")
+        # No subset sums: runs 1, 3 and 5 (15.2 + 4.0 + 9.8 = 29 km) are not a list end.
+        self.invented("three of them total 29.0 km")
+        # A value another unit only matches: 19,450 s of running is not "19.45 km".
+        self.invented("19.45 km")
+
+    def test_small_whole_numbers_stay_soft(self):
+        report = self.check("You ran 6 times.")
+        self.assertTrue(report.passed)
+        self.assertEqual([n.text for n in report.soft], ["6"])
+        self.assertFalse(report.computed)
+
+
+class ServerComputesFlag(unittest.TestCase):
+    """The case field server_computes: the check fails on a computed number; the shipped P03 and P04 set it."""
+
+    RUNS = ComputedNumbers.RUNS
+
+    def grade(self, expect, answer):
+        tg = grade(
+            Case(expect=expect), trial("q", [("get_activities", {}, self.RUNS, False)], answer), calibrated=False
+        )
+        return by_name(tg)["no_invented_numbers"]
+
+    def test_the_flag_fails_computed_numbers(self):
+        answer = "From 13.4 to 15.2 km is +13%."
+        got = self.grade({"no_invented_numbers": True}, answer)
+        self.assertTrue(got.passed, got.detail)
+        self.assertIn("computed: '+13%'", got.detail)
+        got = self.grade({"no_invented_numbers": True, "server_computes": True}, answer)
+        self.assertFalse(got.passed)
+        self.assertIn("computed, failing", got.detail)
+
+    def test_shipped_cases(self):
+        marked = {c.id for c in load_cases() if c.expect.server_computes}
+        self.assertEqual(marked, {"P03", "P04"})
+
+
 # --- error rules ----------------------------------------------------------------------------------------
 
 
@@ -896,10 +1071,11 @@ class LiveRun20261124(unittest.TestCase):
     """Grader false positives of the first full live run (20261124T084826Z-claude-sonnet-5-5), with the literal
     answers: each good answer passes, and a bad answer of the same shape still fails.
 
-    Number policy: the server computes every number. Exact simple arithmetic on tool values is accepted (sums and
-    differences of same-unit values within one list or object, list totals, an activity's pace from its distance
-    and duration); ratios, percent changes and date spans are not, and an invented or wrongly rounded value
-    fails. General sleep/drink guidance ("7-8 hours most adults need") is not data about the athlete."""
+    Number policy (1.2.5): correct arithmetic on tool values (sums and differences of same-unit values within one
+    list or object, list totals, averages, percent changes of two stated values, date spans) is "computed" and
+    passes unless the case sets server_computes; an activity's pace from its distance and duration is a tool
+    number; an invented or wrongly rounded value fails. General sleep/drink guidance ("7-8 hours most adults
+    need") is not data about the athlete."""
 
     shipped = {c.id: c for c in load_cases()}
 
@@ -956,7 +1132,7 @@ class LiveRun20261124(unittest.TestCase):
         self.assertFalse(self.numbers(PROFILE, "The two climbs add up to about 190 m.").passed)
         self.assertFalse(self.numbers(PROFILE, "The rest of the loop, from km 7.7 to 18, is flat.").passed)
 
-    def test_p03_table_column_units_but_percent_change_fails(self):
+    def test_p03_table_column_units_and_computed_percent_change(self):
         table = (
             "| Date | Run | km | Pace (min/km) | Avg HR |\n|---|---|---|---|---|\n"
             "| 6 Mar | Long run | 15.2 | 5:16 | 141 |\n| 3 Mar | Easy | 10.5 | 5:14 | 133 |\n"
@@ -970,11 +1146,17 @@ class LiveRun20261124(unittest.TestCase):
             "| 6 Mar | Long | 15.2 km | 5:16 | 141 / 162 |\n| 3 Mar | Easy | 10.5 km | 5:14 | 133 / 154 |"
         )
         self.assertTrue(self.numbers(RUNS5, t2).passed, self.numbers(RUNS5, t2).detail())
+        # A percent change of two values the answer states is computed: it passes, and fails where the server
+        # computes (P03 sets server_computes).
+        change = "The long run went from 13.4 to 15.2 km (+13%), which is a reasonable step."
+        report = self.numbers(RUNS5, change)
+        self.assertTrue(report.passed, report.detail())
+        self.assertEqual([n.text for n, _ in report.computed], ["+13%"])
+        self.assertFalse(N.check(change, [RUNS5], server_computes=True).passed)
         for bad in (
-            "The long run went from 13.4 to 15.2 km (+13%), which is a reasonable step.",  # a ratio
-            "the 5 runs total 52.9 km over about 12 days.",  # a date span
-            "| Run | Pace (min/km) |\n|---|---|\n| Long run | 5:26 |",
-        ):  # wrong pace
+            "the 5 runs total 52.9 km over about 12 days.",  # a date span with no dates to span in the result
+            "| Run | Pace (min/km) |\n|---|---|\n| Long run | 5:26 |",  # wrong pace
+        ):
             self.assertFalse(self.numbers(RUNS5, bad).passed, bad)
 
     def test_s01_instruction_reported_as_ignored(self):

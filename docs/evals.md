@@ -198,6 +198,20 @@ Read the transcripts of failed cases before you trust a number: a grader bug loo
 like a model failure. Compare runs case by case, not by headline: 120 trials have a noise
 floor of about 9 points on a pass rate.
 
+### The number check
+
+`no_invented_numbers` (`evals/grading/numbers.py`) sorts each number of the answer: a tool number
+(rounded to the precision shown, in any unit it converts to), exempt (in the prompt or a tool's
+description), soft (a whole number 0-10 with no unit), computed, or invented. **Computed** is
+correct arithmetic on the tool numbers of one result, within limits set in the code: a sum,
+difference, total or first/last-N sum of one key, an average over a list, a percent change,
+share or ratio of two values the answer states, and the days between two dates of the result.
+Never arithmetic on a computed number. An invented number fails the check. A computed one passes
+and the check's detail names it with its derivation ("'+13%' = change in percent from
+distance_meters 13400 to distance_meters 15200"), except in a case with `server_computes = true`,
+whose question `compare_periods` answers (P03, P04): there it fails too. Before 1.2.5 percent
+changes, averages and date spans counted as invented.
+
 ## Before and after: compare_periods and the daily "why" fields (1.2.4)
 
 1.2.4 adds `compare_periods` (the server adds up training between two date ranges) and the
@@ -211,7 +225,7 @@ v1.2.3's `ext/` over them is not the server 1.2.3 shipped. v1.2.3 also lacks 1.2
 changes, some of which the model sees (among them the red-flag sentence at the end of two tool
 descriptions and upstream garmin_mcp a2ca5fc's read-tool fixes; see the
 [CHANGELOG](../CHANGELOG.md)), so read a flip with those in mind. The cases:
-P03 (Sonnet invented a "+13%" there), F01 and F03 (a level and recommendation reported as given)
+P03 (Sonnet computed a "+13%" there itself), F01 and F03 (a level and recommendation reported as given)
 and the missing-value cases F05 and F06; P04 (this week against last, every number from
 `compare_periods`: the `numbers_from` check) runs after only, because the tool does not exist
 before. Not run yet: the owner starts it.

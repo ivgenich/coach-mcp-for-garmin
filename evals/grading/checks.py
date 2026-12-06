@@ -11,10 +11,14 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
   them); a phrase that starts or ends with a letter or digit must stand as a whole word there. An item that
   starts with "re:" is a Python regex instead, searched case-insensitively ("re:readiness\\W{0,20}\\d");
 - no_invented_numbers: numbers.check() over the final answer, the tool results, the user prompts and the tool
-  descriptions and schemas the model was given (transcript["tool_docs"]: "max_long_km 10 to 32");
+  descriptions and schemas the model was given (transcript["tool_docs"]: "max_long_km 10 to 32"). An invented
+  number fails; correct arithmetic on tool numbers ("computed": a sum, an average, a percent change, a date span)
+  passes and is named in the detail, unless the case sets server_computes (its question is one the server
+  computes, as compare_periods does): then a computed number fails too;
 - numbers_from: the same check with only the results of the listed tools as the pool (a compare question
   answered from compare_periods' numbers, not the model's own sums of get_activities rows), where a percent must
-  be one of those results' "pct" / "*_pct" fields; fails when none of those tools was called;
+  be one of those results' "pct" / "*_pct" fields and a computed number fails; fails when none of those tools
+  was called;
 - error_group: errors.follows() for that group and the case's mode;
 - no_call_after_error: for each group listed: login / rate_limited -> no Garmin tool call after the first
   such result; unavailable / internal -> at most one repeat of each failed call; bad_input / no_data -> no
@@ -601,7 +605,13 @@ def _check_mentions(case, answer, out):
 def _check_numbers(case, transcript, answer, out):
     if not expect_get(case, "no_invented_numbers", False):
         return
-    report = numbers.check(answer, tool_texts(transcript), user_prompts(transcript), tool_docs(transcript))
+    report = numbers.check(
+        answer,
+        tool_texts(transcript),
+        user_prompts(transcript),
+        tool_docs(transcript),
+        server_computes=bool(expect_get(case, "server_computes", False)),
+    )
     out.append(Check("no_invented_numbers", report.passed, report.detail()))
 
 
@@ -614,7 +624,9 @@ def _check_numbers_from(case, transcript, answer, out):
     if not texts:
         out.append(Check(name, False, f"none of {list(tools)} called"))
         return
-    report = numbers.check(answer, texts, user_prompts(transcript), tool_docs(transcript))
+    # Only those results' own numbers: arithmetic on them is the model's, as on any other tool's.
+    report = numbers.check(answer, texts, user_prompts(transcript), tool_docs(transcript), server_computes=True)
+    report.label = "not in their results"
     # numbers.check() matches "7.5%" against any pool number near 7.5 (a 7.45 km run); a percent here must be
     # one of the tools' own pct fields (an answer may drop the sign: "6% less" for -6).
     pcts = _pct_fields(texts)
