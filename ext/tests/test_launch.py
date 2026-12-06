@@ -61,8 +61,8 @@ import text_hygiene
 import tool_errors
 
 from test_launch_support import (A2, A3, A5, A8, ACTIVITY, answers, call_tools, captured_records,
-    ConfigCommandRunner, DOCKERFILE_FILE, enabled_tools, ENABLED_TOOLS_FILE, ENTRYPOINT_FILE, ERAS, fake_secret,
-    FakeServer, FULL, get_daily_status, handshake, HAVE_STATUS_MODULES, HAVE_UPSTREAM, HERE, KEY_VARS, LINE_RE,
+    ConfigCommandRunner, DOCKERFILE_FILE, enabled_tools, ENABLED_TOOLS_FILE, ENTRYPOINT_FILE, ERAS, EXT,
+    fake_secret, FakeServer, FULL, get_daily_status, handshake, HAVE_STATUS_MODULES, HAVE_UPSTREAM, KEY_VARS, LINE_RE,
     load_launch, LOGIN_TEXT, quiet, RATE_TEXT, RAW_ACTIVITY, read, READ_ONLY, RealServerCase, REMOVED, ROOT,
     sign_in_env, STATUS_MODULES, Stubs, temp_dir, tool_error_records, upstream_answer, UPSTREAM_MODULES,
     UpstreamCase)
@@ -534,7 +534,7 @@ class ToolPolicy(unittest.TestCase):
         self.assertEqual(self.launch.ENABLED_TOOLS_FILE, os.path.normpath(ENABLED_TOOLS_FILE))
         self.assertEqual(self.launch.read_enabled_tools_file(), enabled_tools())
         with self.assertRaises(self.launch.ConfigError):
-            self.launch.read_enabled_tools_file(os.path.join(HERE, "no-such-file.txt"))
+            self.launch.read_enabled_tools_file(os.path.join(EXT, "no-such-file.txt"))
 
 
 class RegistrationGate(unittest.TestCase):
@@ -640,7 +640,7 @@ class ConfigFile(unittest.TestCase):
         self.assertFalse(any(docker_ignores(p, "config/enabled-tools.txt") for p in patterns))
         for name in SIGN_IN_MODULES:
             with self.subTest(module=name):
-                self.assertTrue(os.path.exists(os.path.join(HERE, name)), name)
+                self.assertTrue(os.path.exists(os.path.join(EXT, name)), name)
                 self.assertFalse(any(docker_ignores(p, "ext/" + name) for p in patterns), name)
 
     def test_image_ships_the_tool_error_modules(self):
@@ -649,16 +649,16 @@ class ConfigFile(unittest.TestCase):
         # launch.py or of one of its parts, so the Dockerfile's `import launch` fails the build without it.
         with open(DOCKERIGNORE_FILE, encoding="utf-8") as f:
             patterns = [line.strip() for line in f if line.strip() and not line.startswith("#")]
-        launch_source = read(os.path.join(HERE, "launch.py"))
+        launch_source = read(os.path.join(EXT, "launch.py"))
         for name in LAUNCH_PARTS:
             with self.subTest(module=name):
-                self.assertTrue(os.path.exists(os.path.join(HERE, name)), name)
+                self.assertTrue(os.path.exists(os.path.join(EXT, name)), name)
                 self.assertFalse(any(docker_ignores(p, "ext/" + name) for p in patterns), name)
                 self.assertRegex(launch_source, rf"(?m)^import {name[:-3]}\b")
-        sources = launch_source + "".join(read(os.path.join(HERE, name)) for name in LAUNCH_PARTS)
+        sources = launch_source + "".join(read(os.path.join(EXT, name)) for name in LAUNCH_PARTS)
         for name in TOOL_ERROR_MODULES:
             with self.subTest(module=name):
-                self.assertTrue(os.path.exists(os.path.join(HERE, name)), name)
+                self.assertTrue(os.path.exists(os.path.join(EXT, name)), name)
                 self.assertFalse(any(docker_ignores(p, "ext/" + name) for p in patterns), name)
                 self.assertRegex(sources, rf"(?m)^import {name[:-3]}\b")
 

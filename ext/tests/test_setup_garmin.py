@@ -23,8 +23,8 @@ import unittest
 from unittest import mock
 from urllib.parse import quote
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+sys.path.insert(0, EXT)
 
 import auth_store
 import garmin_guard

@@ -14,8 +14,8 @@ import subprocess
 import sys
 import unittest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+sys.path.insert(0, EXT)
 
 import auth_config
 import auth_http
@@ -601,7 +601,7 @@ print(which, sum(isinstance(f, auth_http.DropQueryString) for f in access.filter
 access.info('%s - "%s %s HTTP/%s" %d', "127.0.0.1:50000", "GET", "/authorize?state=STATE-VALUE&x=1", "1.1", 302)
 """
         env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
-        proc = subprocess.run([sys.executable, "-c", script, HERE], env=env, capture_output=True, text=True,
+        proc = subprocess.run([sys.executable, "-c", script, EXT], env=env, capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=60)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         which, count = proc.stderr.split()

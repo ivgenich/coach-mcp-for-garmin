@@ -17,7 +17,7 @@ import client_probe as cp
 
 from test_launch_support import captured_records, ERAS, handshake, RealServerCase
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 INIT = {"protocolVersion": "2025-11-25", "clientInfo": {"name": "claude-ai", "version": "0.1.0"},
         "capabilities": {"elicitation": {"form": {}, "url": {}}, "roots": {"listChanged": True},
                          "extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html"]}}}}
@@ -143,7 +143,7 @@ class Middleware(unittest.TestCase):
 
     def test_launch_imports_it_at_the_top(self):
         # The image's build step imports launch, so a missing module fails the build, not a session.
-        with open(os.path.join(HERE, "launch.py"), encoding="utf-8") as f:
+        with open(os.path.join(EXT, "launch.py"), encoding="utf-8") as f:
             self.assertRegex(f.read(), r"(?m)^import client_probe\b")
 
 

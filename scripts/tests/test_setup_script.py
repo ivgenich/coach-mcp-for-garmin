@@ -33,14 +33,14 @@ try:
 except ImportError:  # not on Windows
     pty = None
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, os.pardir))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EXT = os.path.join(ROOT, "ext")
 SETUP = os.path.join(ROOT, "scripts", "setup.sh")
 BASH = shutil.which("bash")
 GIT = shutil.which("git")
 HAVE_PTY = pty is not None and os.name == "posix" and BASH is not None
 
-sys.path.insert(0, HERE)
+sys.path.insert(0, EXT)
 import auth_config
 
 # The fake docker, a python3 script. FAKE_COMPOSE_VERSION (default 2.29.7),
@@ -178,7 +178,7 @@ class ConnectorPrefill(unittest.TestCase):
     def test_the_prefill_matches_the_setup_page(self):
         # setup_page.py is read, not imported (it needs the server's packages): CONNECTOR_NAME is PRODUCT_NAME,
         # and CLAUDE_ADD_URL percent-encodes it the way connector_link() encodes the URL.
-        with open(os.path.join(HERE, "setup_page.py"), encoding="utf-8") as f:
+        with open(os.path.join(EXT, "setup_page.py"), encoding="utf-8") as f:
             text = f.read()
         name = re.search(r'(?m)^PRODUCT_NAME = "([^"]+)"$', text)
         self.assertIsNotNone(name)

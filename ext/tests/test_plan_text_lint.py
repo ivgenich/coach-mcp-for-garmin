@@ -19,6 +19,7 @@ import plan_engine as pe
 import plan_multi as pm
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 D = dt.date
 TODAY = D(2027, 11, 24)
 RUN_KM = [25, 28, 26, 30, 27, 29, 28, 30]
@@ -90,7 +91,7 @@ class ArticlesInSource(unittest.TestCase):
     def test_no_hard_coded_article_before_a_placeholder(self):
         found = []
         for name in TEXT_MODULES:
-            with open(os.path.join(HERE, name), encoding="utf-8") as fh:
+            with open(os.path.join(EXT, name), encoding="utf-8") as fh:
                 for n, line in enumerate(fh, 1):
                     if HARD_ARTICLE.search(line):
                         found.append(f"{name}:{n}: {line.strip()}")

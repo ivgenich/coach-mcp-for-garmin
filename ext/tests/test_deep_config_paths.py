@@ -27,7 +27,7 @@ import tool_errors
 from test_launch_support import (captured_records, FULL, HAVE_UPSTREAM, load_launch, quiet, Stubs, tool_error_records,
                                  UpstreamCase)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 GRAPHQL = garmin_paths.GRAPHQL_PATH
 HAVE_REQUESTS = importlib.util.find_spec("requests") is not None
 ALL_KINDS = frozenset(garmin_paths.WRITE_PATHS)
@@ -352,7 +352,7 @@ class WorkerNeverWrites(unittest.TestCase):
     def test_no_worker_module_admits_writes(self):
         for name in ("worker.py", "worker_garmin.py", "enqueue.py", "history_jobs.py", "jobqueue.py",
                      "history_store.py", "history_extract.py", "feature_startup.py"):
-            with self.subTest(module=name), open(os.path.join(HERE, name), encoding="utf-8") as f:
+            with self.subTest(module=name), open(os.path.join(EXT, name), encoding="utf-8") as f:
                 self.assertNotIn("allow_plan_writes", f.read())
 
     def test_main_hands_the_worker_off_before_any_write_is_admitted(self):

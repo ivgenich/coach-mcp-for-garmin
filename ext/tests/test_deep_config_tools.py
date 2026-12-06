@@ -21,8 +21,8 @@ import key_mode
 from test_launch_support import (enabled_tools, fake_db_url, FULL, HAVE_UPSTREAM, key_env, KEY_MODE_TOOL_NAMES,
                                  load_launch, Stubs, UpstreamCase)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-KEY_FILE = os.path.join(HERE, os.pardir, "config", "enabled-tools-key.txt")
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+KEY_FILE = os.path.join(EXT, os.pardir, "config", "enabled-tools-key.txt")
 OWN_WRITES = frozenset({"plan_commit", "plan_cancel", "plan_apply_changes", "log_feedback", "plan_activate"})
 SWITCH_TOOLS = frozenset({"find_similar_weeks", "search_history", "plan_assess", "plan_preview", "plan_get",
                           "plan_review_week"}) | OWN_WRITES

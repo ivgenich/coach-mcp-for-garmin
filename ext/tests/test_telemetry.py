@@ -24,8 +24,8 @@ import types
 import unittest
 from unittest import mock
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+sys.path.insert(0, EXT)
 
 import telemetry as t
 import tool_errors
@@ -78,7 +78,7 @@ class OffPath(unittest.TestCase):
                 "n = threading.active_count(); "
                 "t.setup(types.SimpleNamespace(tracing=False, otlp_endpoint='https://x.example', role='app')); "
                 "print(sorted(m for m in sys.modules if m.startswith('opentelemetry')), threading.active_count() - n)"
-                % HERE)
+                % EXT)
         env = {k: v for k, v in os.environ.items() if not k.startswith("OTEL_")}
         out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, env=env, check=True)
         self.assertEqual(out.stdout.strip(), "[] 0")
@@ -847,7 +847,7 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(t.selfcheck(), [])
 
 
-ROOT = os.path.dirname(HERE)
+ROOT = os.path.dirname(EXT)
 DASHBOARD = os.path.join(ROOT, "dashboards", "grafana", "coach-mcp.json")
 
 

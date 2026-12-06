@@ -32,8 +32,7 @@ try:
 except ImportError:  # not on Windows
     pty = None
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, os.pardir))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEPLOY = os.path.join(ROOT, "scripts", "deploy.sh")
 BASH = shutil.which("bash")
 GIT = shutil.which("git")

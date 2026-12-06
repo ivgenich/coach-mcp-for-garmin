@@ -14,14 +14,14 @@ import re
 import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+sys.path.insert(0, EXT)
 
 import server_instructions
 import tool_errors
 from test_launch_support import enabled_tools   # config/enabled-tools.txt as the server reads it
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, os.pardir)
+ROOT = os.path.join(EXT, os.pardir)
 TEST_PROTOCOL_FILE = os.path.join(ROOT, "scripts", "test-protocol.py")
 
 # The phrases scripts/test-protocol.py requires in the served instructions.

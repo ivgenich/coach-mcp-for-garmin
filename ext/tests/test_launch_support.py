@@ -35,15 +35,15 @@ import status_common
 # the adapter, as the image's .pth file does; a no-op on mcp 1.x.
 mcp2_compat.register_finder()
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, os.pardir)
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+ROOT = os.path.join(EXT, os.pardir)
 ENABLED_TOOLS_FILE = os.path.join(ROOT, "config", "enabled-tools.txt")
 STATUS_MODULES = ("daily_status", "weekly_status")
 # launch.patch() installs the mcp 2.x adapter and refuses any other mcp (the
 # image pins mcp 2.3.0), so under mcp 1.x the tests that call it are skipped.
 HAVE_UPSTREAM = (importlib.util.find_spec("garmin_mcp") is not None
                  and mcp2_compat._mcp_major() == "2")
-HAVE_STATUS_MODULES = all(os.path.exists(os.path.join(HERE, m + ".py")) for m in STATUS_MODULES)
+HAVE_STATUS_MODULES = all(os.path.exists(os.path.join(EXT, m + ".py")) for m in STATUS_MODULES)
 
 READ_ONLY = {"compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"}
 # Tools that are gone; none may come back by accident.
@@ -257,7 +257,7 @@ class ConfigCommandRunner:
             base.update((key, os.environ[key]) for key in PASSED_ENV if key in os.environ)
             # A value of None leaves the variable out (GARMIN_AUTH unset).
             full = {key: value for key, value in {**base, **env}.items() if value is not None}
-            proc = subprocess.run([sys.executable, os.path.join(HERE, "launch.py"), "--check-config"],
+            proc = subprocess.run([sys.executable, os.path.join(EXT, "launch.py"), "--check-config"],
                                   env=full, stdin=subprocess.DEVNULL, capture_output=True,
                                   text=True, timeout=120)
         return proc.returncode, proc.stdout, proc.stderr

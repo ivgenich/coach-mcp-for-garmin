@@ -33,14 +33,15 @@ import unicodedata
 import unittest
 import urllib.parse
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, os.pardir))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EXT = os.path.join(ROOT, "ext")
+sys.path.insert(0, EXT)  # the server modules some tests import (feature_config, telemetry)
 CADDYFILE = os.path.join(ROOT, "Caddyfile")
 DEPLOY = os.path.join(ROOT, "scripts", "deploy.sh")
 CONNECTOR = os.path.join(ROOT, "scripts", "test-connector.sh")
 ENV_EXAMPLE = os.path.join(ROOT, ".env.example")
 README = os.path.join(ROOT, "README.md")
-EXT_README = os.path.join(HERE, "README.md")
+EXT_README = os.path.join(EXT, "README.md")
 COMPOSE = os.path.join(ROOT, "compose.yaml")
 DOCKERIGNORE = os.path.join(ROOT, ".dockerignore")
 GITIGNORE = os.path.join(ROOT, ".gitignore")
@@ -50,8 +51,8 @@ SECURITY_MD = os.path.join(ROOT, "SECURITY.md")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
 AGENTS_MD = os.path.join(ROOT, "AGENTS.md")
 CONSTRAINTS = os.path.join(ROOT, "constraints.txt")
-VERSION_PY = os.path.join(HERE, "version.py")
-KEY_MODE_PY = os.path.join(HERE, "key_mode.py")
+VERSION_PY = os.path.join(EXT, "version.py")
+KEY_MODE_PY = os.path.join(EXT, "key_mode.py")
 NOTICE = os.path.join(ROOT, "NOTICE")
 CADDY_LICENSE = os.path.join(ROOT, "licenses", "caddy", "LICENSE")
 # The git blob id of caddyserver/caddy's LICENSE at each Caddy tag the Dockerfile has pinned. A Caddy bump adds
@@ -521,11 +522,11 @@ class DeployScript(unittest.TestCase):
         import secrets
         import sys
 
-        sys.path.insert(0, HERE)
+        sys.path.insert(0, EXT)
         try:
             import auth_config
         finally:
-            sys.path.remove(HERE)
+            sys.path.remove(EXT)
         for url in ("https://coach.example.com", "https://Coach.Example.com/", "HTTPS://coach.example.com:443",
                     " https://coach.example.com:8443 ", "https://[2001:db8::1]", "http://coach.example.com",
                     "https://coach.example.com/mcp", "https://coach.example.com//", "https://u@coach.example.com",
@@ -933,7 +934,7 @@ class EntrypointEdgeHeader(unittest.TestCase):
 
     def test_exports_pythons_answer_on_each_platform(self):
         python = (f'"{sys.executable}" -I -c "import os, sys; sys.path.insert(0, sys.argv[1]); import auth_config; '
-                  f'print(auth_config.effective_edge_header(os.environ))" "{HERE}"')
+                  f'print(auth_config.effective_edge_header(os.environ))" "{EXT}"')
         cases = (({}, "X-Real-IP"), ({"RAILWAY_SERVICE_ID": "svc"}, "X-Real-IP"),
                  ({"RENDER": "true", "RENDER_SERVICE_ID": "srv"}, "CF-Connecting-IP"),
                  ({"FLY_APP_NAME": "app", "FLY_MACHINE_ID": "m"}, "Fly-Client-IP"),
@@ -959,11 +960,11 @@ class EntrypointEdgeHeader(unittest.TestCase):
         self.assertIn("entrypoint: FATAL: configuration check failed", proc.stderr)
 
     def test_the_whitelist_is_python_s_list(self):
-        sys.path.insert(0, HERE)
+        sys.path.insert(0, EXT)
         try:
             import auth_config
         finally:
-            sys.path.remove(HERE)
+            sys.path.remove(EXT)
         (line,) = [x.strip() for x in self.block.splitlines() if x.strip().startswith("X-Real-IP |")]
         self.assertEqual(line, " | ".join(auth_config.EDGE_HEADERS) + ") ;;")
         # The Caddyfile reads only the variable, which the entrypoint always exports before Caddy starts.
@@ -1592,7 +1593,7 @@ class DocIndex(unittest.TestCase):
     def test_readme_and_docs_index_carry_the_product_name(self):
         # 1.2.4: the README title said coach-mcp-for-garmin after 1.2.3 renamed the product (e9f778d). The name is
         # read from setup_page.py's text, not imported, so this test needs no server modules.
-        match = re.search(r'(?m)^PRODUCT_NAME = "([^"]+)"$', read(os.path.join(HERE, "setup_page.py")))
+        match = re.search(r'(?m)^PRODUCT_NAME = "([^"]+)"$', read(os.path.join(EXT, "setup_page.py")))
         self.assertIsNotNone(match, "setup_page.py has no PRODUCT_NAME")
         name = match.group(1)
         h1 = re.search(r"(?m)^# (.+)$", read(README))
@@ -1734,7 +1735,7 @@ class DocsMatchConfig(unittest.TestCase):
                                            ("plan_engine.py", "training-plan", "Plan rules", "RULES_VERSION"),
                                            ("plan_review.py", "training-plan", "Plan review rules",
                                             "REVIEW_RULES_VERSION")):
-            match = re.search(r"(?m)^%s = (\d+)$" % const, read(os.path.join(HERE, module)))
+            match = re.search(r"(?m)^%s = (\d+)$" % const, read(os.path.join(EXT, module)))
             with self.subTest(page=page):
                 self.assertIsNotNone(match, module + " has no RULES_VERSION line")
                 self.assertRegex(read(doc(page)), r"(?m)^## %s v%s$" % (title, match.group(1)))
@@ -1787,7 +1788,7 @@ class DocsMatchConfig(unittest.TestCase):
         # no setup text or startup error may send a user to a template.
         if section(read(doc("deploy-railway")), "## Deploy with the Railway template") is not None:
             return
-        for path in (ENV_EXAMPLE, DEPLOY, os.path.join(HERE, "auth_config.py"), os.path.join(ROOT, "entrypoint.sh"),
+        for path in (ENV_EXAMPLE, DEPLOY, os.path.join(EXT, "auth_config.py"), os.path.join(ROOT, "entrypoint.sh"),
                      README, doc("deploy-railway"), doc("deploy-docker"), doc("troubleshooting")):
             with self.subTest(file=rel(path)):
                 self.assertNotRegex(read(path), r"(?i)\btemplate\b")
@@ -1795,7 +1796,7 @@ class DocsMatchConfig(unittest.TestCase):
     def test_ext_readme_has_a_row_for_every_module(self):
         text = read(EXT_README)
         self.assertNotIn("stays the mcp version", flat(text))
-        for path in sorted(glob.glob(os.path.join(HERE, "*.py"))):
+        for path in sorted(glob.glob(os.path.join(EXT, "*.py"))):
             name = os.path.basename(path)
             if name.startswith("test_"):
                 continue
@@ -1812,6 +1813,10 @@ class DocPaths(unittest.TestCase):
     def test_paths_named_in_the_docs_exist(self):
         for path in doc_files():
             text = read(path)
+            if path == CHANGELOG:
+                # A released section names the paths of its release (the tests were in ext/ until 1.2.4).
+                released = re.search(r"(?m)^## \[\d", text)
+                text = text[:released.start()] if released else text
             for match in PATH_RE.finditer(text):
                 name = match.group(1).rstrip(".")
                 if text[match.end():match.end() + 1] in ("*", "<") or name.endswith(".local.md"):
@@ -1823,7 +1828,7 @@ class DocPaths(unittest.TestCase):
         files = [os.path.join(ROOT, name) for name in ("Caddyfile", "Dockerfile", "entrypoint.sh", ".env.example",
                                                        "compose.yaml", "railway.json", "railway.toml")]
         files += glob.glob(os.path.join(ROOT, "scripts", "*.sh")) + glob.glob(os.path.join(ROOT, "scripts", "*.py"))
-        files += [p for p in glob.glob(os.path.join(HERE, "*.py")) if not os.path.basename(p).startswith("test_")]
+        files += [p for p in glob.glob(os.path.join(EXT, "*.py")) if not os.path.basename(p).startswith("test_")]
         files += glob.glob(os.path.join(ROOT, "config", "*"))
         for path in sorted(p for p in files if os.path.isfile(p)):
             text = read(path)
@@ -2042,9 +2047,13 @@ class IgnoreFiles(unittest.TestCase):
                         "LICENSE", "NOTICE", "licenses/caddy/LICENSE"):
             with self.subTest(shipped=shipped):
                 self.assertFalse(dockerignore_hides(lines, shipped))
-        for shipped in ("ext/key_mode.py", "ext/version.py"):
+        for shipped in ("ext/key_mode.py", "ext/version.py", "ext/history_sql/001_history_store.sql"):
             with self.subTest(shipped=shipped):
                 self.assertFalse(dockerignore_hides(lines, shipped))
+        # ext/ is copied whole: its tests and their fixtures stay out of the build context.
+        for hidden in ("ext/tests/test_launch.py", "ext/tests/fixtures/plan/g1.json", "ext/README.md"):
+            with self.subTest(hidden=hidden):
+                self.assertTrue(dockerignore_hides(lines, hidden))
         # Claude Code's folder: the agent worktrees are whole copies of the repository (about 1.5 GB on a
         # maintainer's machine), and settings.local.json is one person's.
         for hidden in CLAUDE_LOCAL:

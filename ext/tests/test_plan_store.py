@@ -22,7 +22,7 @@ DB_URL = os.environ.get("COACH_TEST_DATABASE_URL", "").strip()
 HAVE_PSYCOPG = importlib.util.find_spec("psycopg") is not None
 PG_SKIP = "needs psycopg and COACH_TEST_DATABASE_URL (Postgres with pgvector)"
 RACE = dt.date(2027, 3, 5)
-HERE = os.path.dirname(os.path.abspath(__file__))
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 
 
 def h(text):
@@ -843,7 +843,7 @@ class SweepRetention(unittest.TestCase):
 
 class Migration(unittest.TestCase):
     def setUp(self):
-        with open(os.path.join(HERE, "history_sql", "003_training_plans.sql"), encoding="ascii") as fh:
+        with open(os.path.join(EXT, "history_sql", "003_training_plans.sql"), encoding="ascii") as fh:
             self.sql = fh.read()
 
     def test_creates_every_stage_table_without_checks(self):
@@ -862,7 +862,7 @@ class Migration(unittest.TestCase):
         self.assertIn(3, [v for v, _n, _p in hs.migration_files()])
 
     def test_004_matches_plan_store(self):
-        with open(os.path.join(HERE, "history_sql", "004_date_session_keys.sql"), encoding="ascii") as fh:
+        with open(os.path.join(EXT, "history_sql", "004_date_session_keys.sql"), encoding="ascii") as fh:
             sql = fh.read()
         self.assertIn(4, [v for v, _n, _p in hs.migration_files()])
         code = "\n".join(line.split("--")[0] for line in sql.splitlines())
@@ -896,7 +896,7 @@ class PostgresStore(WriteContract, unittest.TestCase):
                       (old, pid, new))
 
     def upgrade_keys(self):
-        with open(os.path.join(HERE, "history_sql", "004_date_session_keys.sql"), encoding="ascii") as fh:
+        with open(os.path.join(EXT, "history_sql", "004_date_session_keys.sql"), encoding="ascii") as fh:
             sql = fh.read()
         with self.store.transaction() as c:
             c.execute(sql)

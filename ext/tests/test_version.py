@@ -14,12 +14,12 @@ import re
 import sys
 import unittest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+sys.path.insert(0, EXT)
 
 import version
 
-VERSION_FILE = os.path.join(HERE, "version.py")
+VERSION_FILE = os.path.join(EXT, "version.py")
 
 
 def read():

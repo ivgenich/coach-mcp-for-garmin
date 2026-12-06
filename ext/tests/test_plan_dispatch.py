@@ -17,7 +17,8 @@ import unittest
 import plan_engine as pe
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ENGINE = os.path.join(HERE, "plan_engine.py")
+EXT = os.path.dirname(HERE)  # ext/: the modules under test
+ENGINE = os.path.join(EXT, "plan_engine.py")
 ENTRY = "_planner"
 PLANNERS = {"fitness": "plan_fitness", "multi": "plan_multi", "swim": "plan_swim", "ride": "plan_ride",
             "bike": "plan_bike"}
@@ -46,9 +47,10 @@ def _planner_imports() -> list:
 
 
 # A fresh interpreter: the run goldens built, assessed and checked as plan_tools does, then the plan modules loaded.
+# Its arguments: ext/ (plan_engine) and ext/tests/ (test_plan_engine's goldens).
 _PROBE = r"""
 import json, sys
-sys.path.insert(0, sys.argv[1])
+sys.path[:0] = sys.argv[1:]
 import plan_engine as pe
 import test_plan_engine as t
 for name, case in t.GOLDEN.items():
@@ -79,8 +81,8 @@ class TestOneEntry(unittest.TestCase):
 
 class TestRunPlanLoadsNoOtherPlanner(unittest.TestCase):
     def test_a_run_plan_leaves_the_other_planners_unloaded(self):
-        out = subprocess.run([sys.executable, "-B", "-c", _PROBE, HERE], capture_output=True, text=True,
-                             check=True, cwd=HERE, timeout=300)
+        out = subprocess.run([sys.executable, "-B", "-c", _PROBE, EXT, HERE], capture_output=True, text=True,
+                             check=True, cwd=EXT, timeout=300)
         loaded = set(json.loads(out.stdout.strip().splitlines()[-1]))
         self.assertIn("plan_engine", loaded)
         self.assertEqual(loaded & set(PLANNERS.values()), set(), loaded)

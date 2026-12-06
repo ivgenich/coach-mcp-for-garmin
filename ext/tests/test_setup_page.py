@@ -30,8 +30,8 @@ import unittest
 from unittest import mock
 from urllib.parse import quote, urlencode
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+sys.path.insert(0, EXT)
 
 import auth_config
 import auth_store
@@ -889,7 +889,7 @@ class Selfcheck(unittest.TestCase):
                 setup_page.selfcheck()
 
     def test_the_image_build_runs_it(self):
-        with open(os.path.join(HERE, os.pardir, "Dockerfile"), encoding="utf-8") as handle:
+        with open(os.path.join(EXT, os.pardir, "Dockerfile"), encoding="utf-8") as handle:
             self.assertIn("setup_page.selfcheck();", handle.read())
 
 

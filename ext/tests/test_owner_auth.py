@@ -36,8 +36,8 @@ import unittest
 from unittest import mock
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+sys.path.insert(0, EXT)
 
 import auth_config
 import auth_store
@@ -1950,7 +1950,7 @@ class SelfCheck(SignInCase):
 
     def test_it_passes_in_a_fresh_interpreter_with_no_output(self):
         code = "import owner_auth; owner_auth.selfcheck()"
-        result = subprocess.run([sys.executable, "-c", code], cwd=HERE, capture_output=True, text=True, timeout=120,
+        result = subprocess.run([sys.executable, "-c", code], cwd=EXT, capture_output=True, text=True, timeout=120,
                                 env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 

@@ -35,8 +35,8 @@ import key_mode as km
 import status_common as sc
 import tool_errors as te
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
+ROOT = os.path.dirname(EXT)
 HAVE_CLIENT = importlib.util.find_spec("garmin_personal_api") is not None
 HAVE_UPSTREAM = (importlib.util.find_spec("garmin_mcp") is not None
                  and importlib.util.find_spec("garminconnect") is not None)
@@ -1167,7 +1167,7 @@ class Leaks(TempDir, unittest.TestCase):
 
 class Imports(unittest.TestCase):
     def test_no_top_level_client_import(self):
-        with open(os.path.join(HERE, "key_mode.py"), encoding="utf-8") as fh:
+        with open(os.path.join(EXT, "key_mode.py"), encoding="utf-8") as fh:
             tree = ast.parse(fh.read())
         top = set()
         for node in tree.body:
@@ -1186,7 +1186,7 @@ class Imports(unittest.TestCase):
                 "    import launch\n"
                 "print(sorted(m for m in sys.modules if m.split('.')[0] == 'garmin_personal_api'))\n")
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        out = subprocess.run([sys.executable, "-B", "-c", code], cwd=HERE, env=env, capture_output=True, text=True,
+        out = subprocess.run([sys.executable, "-B", "-c", code], cwd=EXT, env=env, capture_output=True, text=True,
                              timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
         self.assertEqual(out.stdout.strip(), "[]")
