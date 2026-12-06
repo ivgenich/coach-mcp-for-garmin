@@ -22,6 +22,8 @@ doc page.
   Grafana dashboards.
 - `evals/`: the live eval suite. A live run calls the Claude API and bills `ANTHROPIC_API_KEY`.
 - `lab/`: the model-training lab. It is not part of the product and never ships in the image.
+- `licenses/`: third-party licence texts the image ships (Caddy's).
+- `.github/`: the CI, image build and release workflows, and Dependabot's settings.
 
 Some files stay at the root because their tools look for them there:
 
