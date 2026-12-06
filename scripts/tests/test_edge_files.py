@@ -2516,7 +2516,13 @@ class IgnoreFiles(unittest.TestCase):
                 self.assertFalse(dockerignore_hides(lines, shipped))
         # ext/ is copied whole: its tests and their fixtures stay out of the build context. (A made-up fixture
         # name: naming a real golden here would make the changed-tests picker choose only this test for it.)
-        for hidden in ("ext/tests/test_launch.py", "ext/tests/fixtures/plan/example.json", "ext/README.md"):
+        # The fuzz harness (ext/tests/fuzz/) is test code too.
+        for hidden in (
+            "ext/tests/test_launch.py",
+            "ext/tests/fixtures/plan/example.json",
+            "ext/tests/fuzz/fuzz_atheris.py",
+            "ext/README.md",
+        ):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
         # Claude Code's folder: the agent worktrees are whole copies of the repository (about 1.5 GB on a

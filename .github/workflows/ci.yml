@@ -1,10 +1,11 @@
 # CI: unit tests (two legs; the full one with a coverage floor), the sign-in end
 # to end, the eval tests offline, lint and the type check, secrets, known
 # vulnerabilities, a container smoke test and the Docker Compose path on amd64
-# and arm64; weekly and on demand only, the upstream lag (upstream-lag, the last
-# job). Nothing here needs a secret or a
+# and arm64, the fuzz targets under atheris; weekly and on demand only, the
+# upstream lag (upstream-lag, the last job). Nothing here needs a secret or a
 # Garmin login. Every action is pinned to a full commit SHA; the tools are
-# pinned in scripts/ci-tools.sh and .github/ci-requirements.txt.
+# pinned in scripts/ci-tools.sh, .github/ci-requirements.txt and
+# config/requirements-fuzz.txt.
 # The same steps without Docker or GitHub: scripts/ci-local.sh
 name: CI
 
@@ -423,6 +424,50 @@ jobs:
           # The upgrade leg fetches the previous release's tag (one commit) and pulls its published image.
           COMPOSE_TEST_UPGRADE: require
         run: scripts/ci-compose.sh
+
+  fuzz:
+    # The fuzz targets of ext/tests/fuzz/fuzz_targets.py (the Origin header check, the cleaning of Garmin text and
+    # JSON answers, the log redaction) under atheris, a coverage-guided fuzzer built on libFuzzer: 60 seconds
+    # each, from the target's seed folder and dictionary in ext/tests/fixtures/fuzz/. atheris has wheels for
+    # Linux x86_64 only; the unit tests run the same targets on their seeds and random inputs everywhere
+    # (ext/tests/test_fuzz_targets.py). An input that fails a target is kept as the artifact fuzz-failures
+    # (CONTRIBUTING.md, "Fuzz targets"). About 5 minutes.
+    name: fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.FULL_PYTHON }}
+          cache: pip
+          cache-dependency-path: config/requirements-fuzz.txt
+      - name: Install atheris (hashed pin; never in the image or a test leg)
+        run: python -m pip install --require-hashes --no-deps -r config/requirements-fuzz.txt
+      - name: Each fuzz target for 60 seconds, from its seed folder and dictionary
+        run: |
+          rc=0
+          mkdir -p "$RUNNER_TEMP/fuzz/failures"
+          for seeds in ext/tests/fixtures/fuzz/*/; do
+            name="$(basename "$seeds")"
+            mkdir -p "$RUNNER_TEMP/fuzz/corpus/$name"
+            echo "::group::fuzz $name"
+            python -B ext/tests/fuzz/fuzz_atheris.py "$name" "$RUNNER_TEMP/fuzz/corpus/$name" "$seeds" \
+              -dict="ext/tests/fixtures/fuzz/$name.dict" -max_total_time=60 -timeout=20 -print_final_stats=1 \
+              -artifact_prefix="$RUNNER_TEMP/fuzz/failures/$name-" || rc=1
+            echo "::endgroup::"
+          done
+          exit "$rc"
+      - name: Keep the inputs that failed a target
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failures
+          path: ${{ runner.temp }}/fuzz/failures/
+          if-no-files-found: warn
+          retention-days: 14
 
   upstream-lag:
     # Weekly (the Monday schedule) and on demand only, never on a push or pull request: how far upstream

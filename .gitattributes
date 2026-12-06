@@ -17,3 +17,7 @@ evals/baselines/** linguist-generated=true
 scripts/ci-unittest-timings.json linguist-generated=true
 ruff-ratchet.json linguist-generated=true
 # Not the plan goldens (ext/tests/fixtures/plan/): their diffs are reviewed.
+
+# Fuzz inputs (the seed folders and dictionaries of ext/tests/fixtures/fuzz/): kept byte for byte, never a
+# line ending converted, so a saved failing input still fails the same way.
+ext/tests/fixtures/fuzz/** -text

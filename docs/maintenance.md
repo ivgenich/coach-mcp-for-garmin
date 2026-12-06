@@ -598,3 +598,11 @@ their alerts with that reason rather than chase them:
   and only the login and a probe before it read that (Releasing the images, above). It is a secret
   rather than the called workflow's own right because GitHub refuses a called workflow that asks for
   more than its caller grants, and the dry run grants `contents: read` only.
+
+**Fuzzing** is covered, and for real: CI's `fuzz` job runs the targets of
+`ext/tests/fuzz/fuzz_targets.py` under [atheris](https://github.com/google/atheris) for 60 seconds each
+(the Origin header check on `/mcp` and the setup page, the cleaning of Garmin text and JSON answers, the
+log redaction), and every unit-test run runs them on their seeds and on random inputs
+([CONTRIBUTING.md](../CONTRIBUTING.md#fuzz-targets)). Scorecard finds the `import atheris` in
+`ext/tests/fuzz/fuzz_atheris.py`. atheris is pinned by hash in `config/requirements-fuzz.txt`
+(`scripts/lock.sh fuzz`), never in the image or a test leg.

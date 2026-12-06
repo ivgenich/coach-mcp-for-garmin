@@ -1,0 +1,16 @@
+# atheris, the coverage-guided fuzzer (libFuzzer) of CI's fuzz job, which runs the targets of
+# ext/tests/fuzz/fuzz_targets.py (ext/tests/fuzz/fuzz_atheris.py). NEVER installed in the image or in a CI
+# test leg: only the fuzz job installs it, into its own Python:
+#   pip install --require-hashes --no-deps -r config/requirements-fuzz.txt
+# atheris has no dependency, and wheels for Linux x86_64 only (CPython 3.12 and newer): there is no macOS
+# wheel, so it is not in .github/ci-requirements.txt. The unit tests run the same targets without it.
+#
+# GENERATED, never edit by hand. Generated 6 Dec 2026 on Python 3.12 by scripts/lock.sh --upgrade fuzz,
+# which resolves for Linux x86_64 from any machine:
+#   pip install --dry-run --ignore-installed --report r.json \
+#     --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
+#     --python-version 3.12 --implementation cp --only-binary=:all: \
+#     --target /tmp/t --uploaded-prior-to <14 days ago> atheris
+# and takes the pin's cp312 wheel hash from PyPI's JSON API.
+atheris==3.1.0 \
+    --hash=sha256:ec5e11f21a4c197fe91f7aea2b2de88e623c73a21fc07b105ac6329a1588457b

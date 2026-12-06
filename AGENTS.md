@@ -13,8 +13,8 @@ doc page.
 ## Layout
 
 - `ext/`: the server modules and the history SQL in `ext/history_sql/`; their tests in
-  `ext/tests/` (`test_*.py`), with the test data in `ext/tests/fixtures/`. The image leaves
-  `ext/tests/` out.
+  `ext/tests/` (`test_*.py`), with the test data in `ext/tests/fixtures/` and the fuzz targets in
+  `ext/tests/fuzz/` (CONTRIBUTING.md, "Fuzz targets"). The image leaves `ext/tests/` out.
 - `config/`: the hash-pinned requirement files that `scripts/lock.sh` writes (never edit them by
   hand), and the enabled tool lists.
 - `scripts/`: CI checks, the release check, setup, deploy and locking scripts; their tests (and

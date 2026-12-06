@@ -12,6 +12,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - The evals report has the `compare_periods` before and after (2026-12-06, Sonnet 5.5, 10 trials): on P03,
   Claude's own month-on-month sums went from 10 of 10 trials to 1 of 10, and P04 took every number from the tool.
+- Fuzz testing: four targets (the Origin header check, the cleaning of Garmin text and JSON answers, the log
+  redaction) run under atheris for 60 seconds each in CI's new `fuzz` job, and on their seeds and random
+  inputs in every unit-test run (`ext/tests/fuzz/`, CONTRIBUTING.md "Fuzz targets"); OpenSSF Scorecard's
+  Fuzzing check now passes.
 
 ### Changed
 
