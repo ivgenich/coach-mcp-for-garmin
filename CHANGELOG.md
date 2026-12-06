@@ -8,6 +8,19 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- A read-only tool, `compare_periods`, adds up training on the server: per sport and in total, the sessions,
+  km, hours, average and longest session, duration-weighted average heart rate, load and pace or speed of a
+  date range (default: the last 7 days) against another (default: the same number of days right before), and
+  each change as a difference and a whole percent, with the activities it counted and the days without one.
+  A period whose activity search failed or filled its page has no totals, and a metric some sessions lack
+  (load) is null and listed in `missing`, never estimated. It makes the same activity search as
+  `get_weekly_status`, under the same call guard, in full and key mode. The server instructions and the
+  coach Project send sums, averages and changes to it instead of the model's own arithmetic (eval case P03
+  invented a "+13%" and a "52.9 km"); to fit the sentence, the first paragraphs of the plan and tracking
+  instructions list Garmin's data more briefly ([Tools](docs/tools.md)).
+
 ### Changed
 
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in

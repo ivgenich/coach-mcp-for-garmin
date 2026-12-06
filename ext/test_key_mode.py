@@ -1209,7 +1209,7 @@ class Files(unittest.TestCase):
         names = _names(os.path.join(ROOT, "config", "enabled-tools-key.txt"))
         self.assertEqual(len(names), len(set(names)))
         self.assertEqual(set(names), km.KEY_MODE_TOOLS)
-        self.assertEqual(len(names), 13)
+        self.assertEqual(len(names), 14)
         self.assertLessEqual(set(names), set(_names(os.path.join(ROOT, "config", "enabled-tools.txt"))))
 
     def test_hash_pin(self):

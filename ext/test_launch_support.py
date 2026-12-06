@@ -45,7 +45,7 @@ HAVE_UPSTREAM = (importlib.util.find_spec("garmin_mcp") is not None
                  and mcp2_compat._mcp_major() == "2")
 HAVE_STATUS_MODULES = all(os.path.exists(os.path.join(HERE, m + ".py")) for m in STATUS_MODULES)
 
-READ_ONLY = {"get_course_profile", "get_daily_status", "get_weekly_status"}
+READ_ONLY = {"compare_periods", "get_course_profile", "get_daily_status", "get_weekly_status"}
 # Tools that are gone; none may come back by accident.
 REMOVED = {"send_daily_status_now"}
 # The modules upstream's main() registers, in its order.
@@ -518,7 +518,7 @@ def read(path):
 KEY_MODE_TOOL_NAMES = frozenset({
     "get_activities", "get_activities_by_date", "get_activity", "get_activity_fit_data", "get_stats",
     "get_sleep_summary", "get_sleep_summary_range", "get_hrv_trend", "get_body_battery", "get_heart_rate_zones",
-    "get_vo2max_trend", "get_daily_status", "get_weekly_status"})
+    "get_vo2max_trend", "get_daily_status", "get_weekly_status", "compare_periods"})
 
 
 def fake_key():

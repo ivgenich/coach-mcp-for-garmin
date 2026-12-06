@@ -344,8 +344,8 @@ class ShippedCases(unittest.TestCase):
 
     def test_key_mode_cases_name_only_key_mode_tools(self):
         key_tools = cs.tool_names("key")
-        self.assertEqual(len(key_tools), 13)
-        self.assertEqual(len(cs.tool_names("full")), 31)
+        self.assertEqual(len(key_tools), 14)
+        self.assertEqual(len(cs.tool_names("full")), 32)
         for case in self.cases:
             if case.mode == "key":
                 e = case.expect

@@ -26,7 +26,7 @@ only the tools marked `yes` in the `key` column below, the names in
 (and `deploy.sh` stops before deploying). Delete it:
 `railway variable delete GARMIN_DISABLED_TOOLS`.
 
-`get_course_profile`, `get_daily_status` and `get_weekly_status` are not upstream's: this
+`get_course_profile`, `get_daily_status`, `get_weekly_status` and `compare_periods` are not upstream's: this
 repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). After adding a tool, open the Garmin
 connector on claude.ai (Customize → Connectors), choose **Refresh tools list** from the
 menu next to Disconnect, and start a new chat; claude.ai keeps the tool list it saw when
@@ -51,6 +51,7 @@ list** the same way, since claude.ai keeps the old descriptions too.
 | `get_course_profile` | One course's climbs and elevation profile (this project) | yes | no |
 | `get_daily_status` | One day's level, flags and recommendation (this project) | yes | yes |
 | `get_weekly_status` | A week against the week before (this project) | yes | yes |
+| `compare_periods` | Totals, averages and changes between two date ranges, per sport (this project) | yes | yes |
 | `get_stats` | One day's summary: resting heart rate, stress, Body Battery | yes | yes |
 | `get_sleep_summary` | One night's sleep | yes | yes |
 | `get_sleep_summary_range` | Sleep over several nights | yes | yes |
