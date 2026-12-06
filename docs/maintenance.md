@@ -130,40 +130,6 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 `GARMIN_AUTH` is required (`full` or `key`, no default). Copies from before 1.0.0: set
 `GARMIN_AUTH=full` before you update, or the server does not start.
 
-## Uninstall and revoke
-
-1. **Remove the connector from Claude.** On claude.ai: **Customize → Connectors**, select the
-   connector, and click **Remove** (or find it in the three-dot menu). On Team and Enterprise, an Owner
-   removes it in **Organization settings → Connectors**. If you added the server to Claude Code
-   with `claude mcp add`, run `claude mcp logout garmin`, then `claude mcp remove garmin`.
-2. **Delete the server and its volume.** That deletes the Garmin login or key, the owner secret
-   and every sign-in.
-   - Railway: open the volume's **Settings** tab and click **Wipe Volume**: Railway deletes its
-     data and its backups and restarts the service. Then delete the volume
-     (`railway volume delete --volume <name>` in your clone, or from the project canvas), and
-     then the project: its **Settings**, **Danger** tab, **Delete Project**, or
-     `railway delete --project <name>`, which asks you to confirm (with 2FA on, have your code
-     ready). Railway keeps a deleted volume for up to 48 hours and emails you a link to restore
-     it; the wipe has already emptied it.
-   - Docker: in the project folder, run `docker compose down --volumes --rmi all`. It removes
-     the containers, the `coach-data` volume (the Garmin login or key cache, and every sign-in)
-     and the images. Then run `rm .env tunnel.env`. In the Cloudflare dashboard, delete the
-     tunnel (**Networking → Tunnels**) and the DNS record of its hostname if one is left.
-   - Render, Fly.io and Coolify: the **Remove** part of each guide
-     ([Render](deploy-render.md#remove), [Fly.io](deploy-fly.md#remove)); in Coolify, delete the
-     resource with its volumes.
-3. **Revoke Garmin access.** `key` mode: delete the key on the Garmin Connect website (the
-   Personal API Key page); Garmin says a deleted key and its access tokens stop working. `full`
-   mode: deleting the volume deleted the server's Garmin tokens. If you think they leaked, also
-   change your Garmin password; Garmin does not document whether that ends sessions that already
-   exist.
-4. **Optional features.** History search: delete the Postgres, worker and cron services with the
-   project; Postgres backups can still hold copies, so check your Railway backup settings
-   ([History search](history-search.md#forgetting)). Tracing: delete the tracing project or stack
-   at your tracing service and revoke its token.
-5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
-   the morning report recipe, and the owner secret in your password manager.
-
 ## Back up before a deploy (Railway)
 
 With history search on, the Postgres database holds your training plans, the feedback you logged after
@@ -203,8 +169,9 @@ The export is one line of JSON; a terminal on the server can add a line of count
 import skips. On the server itself, `--export-plans FILE` writes a file with mode 600.
 
 The import adds only the rows the database does not have, so running it twice adds nothing the second time
-and never overwrites a newer row. It first creates the tables when the database is empty. It refuses, and
-changes nothing, when:
+and never overwrites a newer row. It first creates the tables when the database is empty. Import the newest
+export: an older file also adds back what was removed since (a plan the retention removed, a proposal
+the weekly review dropped). It refuses, and changes nothing, when:
 
 - a value in the file is not valid (it names the table, the row and the column, never the value);
 - the database has another fingerprint salt: a new database the server has already used. Wait until the
@@ -216,6 +183,40 @@ changes nothing, when:
 A full restore on a new Postgres: deploy with the new `DATABASE_URL`, run the import (with
 `--rebind-account` if it asks for it), then check `plan_get` in Claude. `plan_get` shows the plans once the
 history worker has indexed its first day.
+
+## Uninstall and revoke
+
+1. **Remove the connector from Claude.** On claude.ai: **Customize → Connectors**, select the
+   connector, and click **Remove** (or find it in the three-dot menu). On Team and Enterprise, an Owner
+   removes it in **Organization settings → Connectors**. If you added the server to Claude Code
+   with `claude mcp add`, run `claude mcp logout garmin`, then `claude mcp remove garmin`.
+2. **Delete the server and its volume.** That deletes the Garmin login or key, the owner secret
+   and every sign-in.
+   - Railway: open the volume's **Settings** tab and click **Wipe Volume**: Railway deletes its
+     data and its backups and restarts the service. Then delete the volume
+     (`railway volume delete --volume <name>` in your clone, or from the project canvas), and
+     then the project: its **Settings**, **Danger** tab, **Delete Project**, or
+     `railway delete --project <name>`, which asks you to confirm (with 2FA on, have your code
+     ready). Railway keeps a deleted volume for up to 48 hours and emails you a link to restore
+     it; the wipe has already emptied it.
+   - Docker: in the project folder, run `docker compose down --volumes --rmi all`. It removes
+     the containers, the `coach-data` volume (the Garmin login or key cache, and every sign-in)
+     and the images. Then run `rm .env tunnel.env`. In the Cloudflare dashboard, delete the
+     tunnel (**Networking → Tunnels**) and the DNS record of its hostname if one is left.
+   - Render, Fly.io and Coolify: the **Remove** part of each guide
+     ([Render](deploy-render.md#remove), [Fly.io](deploy-fly.md#remove)); in Coolify, delete the
+     resource with its volumes.
+3. **Revoke Garmin access.** `key` mode: delete the key on the Garmin Connect website (the
+   Personal API Key page); Garmin says a deleted key and its access tokens stop working. `full`
+   mode: deleting the volume deleted the server's Garmin tokens. If you think they leaked, also
+   change your Garmin password; Garmin does not document whether that ends sessions that already
+   exist.
+4. **Optional features.** History search: delete the Postgres, worker and cron services with the
+   project; Postgres backups can still hold copies, so check your Railway backup settings
+   ([History search](history-search.md#forgetting)). Tracing: delete the tracing project or stack
+   at your tracing service and revoke its token.
+5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
+   the morning report recipe, and the owner secret in your password manager.
 
 ## Upstream update (for maintainers)
 
