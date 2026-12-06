@@ -198,9 +198,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   fails the build, unless `scripts/ci-checks.py` lists it as a reviewed exception with a review-by date, as the
   pip-audit exceptions are. The first scan of the 1.2.3 images moved the base image to Python 3.12.16
   (`python:3.12.16-slim`: a Critical CPython fix and newer Debian `libc6`, `zlib1g` and `apt`), and lists two
-  Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes, and the
-  base image's Debian openssl 3.5.9 (fixed in Debian on the day of the first scan, not yet in the python image)
-  until 12 December.
+  Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes.
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+- The images ship Debian's fixed openssl: the Dockerfile installs `libssl3t64`, `openssl` and
+  `openssl-provider-legacy` 3.5.10-1~deb13u1 from `trixie-security` (DSA-6682-1, nine High advisories) over the
+  python base image's 3.5.9, which Python's `ssl` uses for the calls to Garmin, so the image scan needs no
+  exception for them. `ci-checks.py pin-drift` fails as soon as the base image's digest moves, so the pins are
+  dropped once a rebuilt python image has the fix itself.
   ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
 - Docker and CI: Caddy no longer gets `POSTGRES_PASSWORD` once history search is turned off (`.env` keeps it
   for the kept database volume); `entrypoint.sh` unsets it with the other secrets, and CI's compose test checks
@@ -275,6 +279,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   that cannot store its partial answer now logs it. `ext/README.md` names the 15 own tools the answer cleaner
   skips (it said 3), and SECURITY.md says the 30-second refresh retry checks the new refresh token, not the
   whole pair.
+- Release check R9: a private denylist line `history-ok:VALUE` marks a value that old public history already
+  holds. R9 still looks for it in the HEAD tree, file names and commit and tag metadata, but in the history only
+  in the commits after the previous release tag (on every branch), so the old commits pass and a new copy fails.
+  The test data of releases 1.0.4 and 1.0.5 that 1.1.0 replaced is accepted as it is, history unchanged; the
+  guide shows how to add its values to your denylist with the prefix
+  ([The private denylist](docs/maintenance.md#the-private-denylist-release-check-r9)).
 
 ## [1.2.3] - 2026-12-03
 

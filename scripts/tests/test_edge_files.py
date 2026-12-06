@@ -1280,6 +1280,24 @@ class DockerfileFeatures(unittest.TestCase):
         others.add("garmin-connect-personal-api-python")
         self.assertEqual(set(pins) - set(locked), others)
 
+    def test_openssl_is_installed_again_at_the_debian_fix_first(self):
+        """The base image's openssl is older than Debian's security fix: the first RUN installs exactly its three
+        packages again, all at the one fixed version, from the suites the base image lists, and leaves no apt
+        lists behind (scripts/ci-checks.py pin-drift ties the pins to the base digest)."""
+        text = read(os.path.join(ROOT, "Dockerfile"))
+        runs = [" ".join(line.split()) for line in text.replace("\\\n", " ").splitlines() if line.startswith("RUN ")]
+        apt = [run for run in runs if "apt-get" in run or "dpkg" in run]
+        self.assertEqual(apt, runs[:1], apt)  # one apt step, before every pip step
+        found = re.fullmatch(r"RUN apt-get update && apt-get install --yes --no-install-recommends "
+                             r"libssl3t64=(\S+) openssl=(\S+) openssl-provider-legacy=(\S+) "
+                             r"&& rm -rf /var/lib/apt/lists/\*", apt[0])
+        self.assertIsNotNone(found, apt[0])
+        self.assertEqual(len(set(found.groups())), 1, found.groups())
+        self.assertLess(text.index("\nFROM python:"), text.index("\nRUN apt-get update"))
+        for other in ("sources.list", "--target-release", "--allow-downgrades", "apt-get upgrade"):
+            with self.subTest(other=other):
+                self.assertNotIn(other, text)
+
     def test_base_images_are_pinned_by_digest(self):
         froms = [line for line in read(os.path.join(ROOT, "Dockerfile")).splitlines() if line.startswith("FROM ")]
         self.assertEqual(len(froms), 2)
@@ -1830,6 +1848,8 @@ class DocPaths(unittest.TestCase):
                 name = match.group(1).rstrip(".")
                 if text[match.end():match.end() + 1] in ("*", "<") or name.endswith(".local.md"):
                     continue  # a glob or a placeholder
+                if re.search(r"(?<![\w.])v\d+\.\d+\.\d+:$", text[max(0, match.start() - 24):match.start()]):
+                    continue  # `vX.Y.Z:path` (git show): the file of an old release, not of this tree
                 with self.subTest(file=rel(path), path=name):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, name)))
 

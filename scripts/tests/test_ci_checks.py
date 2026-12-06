@@ -857,6 +857,66 @@ class ComposeRules(unittest.TestCase):
                          [])
 
 
+BASE = "sha256:" + "5" * 64
+
+
+class DebianPins(unittest.TestCase):
+    """pin-drift: the Debian packages the Dockerfile pins on top of the python base image were chosen for that
+    base's digest (DEBIAN_PINS_BASE); a moved digest fails until someone looks whether the pins can go."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def dockerfile(self, digest=BASE, run="RUN apt-get update \\\n    && apt-get install --yes --no-install-recommends "
+                   "\\\n        libssl3t64=3.5.10-1~deb13u1 \\\n        openssl=3.5.10-1~deb13u1 \\\n"
+                   "    && rm -rf /var/lib/apt/lists/*\n"):
+        return f"FROM {CADDY} AS caddy\n\nFROM python:3.12.16-slim@{digest}\n\n{run}\nRUN pip install -r /x\n"
+
+    def test_the_pins_are_read_from_apt_get_install_only(self):
+        self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile()),
+                         {"libssl3t64": "3.5.10-1~deb13u1", "openssl": "3.5.10-1~deb13u1"})
+        self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile(run="RUN apt-get -y install a=1 b\n")),
+                         {"a": "1"})
+        self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile(run="# apt-get install a=1\nENV X=1\n")), {})
+
+    def test_the_base_the_pins_were_made_for(self):
+        self.assertEqual(self.cc.debian_pin_problems(self.dockerfile(), BASE), [])
+        moved = "sha256:" + "6" * 64
+        (problem,) = self.cc.debian_pin_problems(self.dockerfile(moved), BASE)
+        self.assertIn(f"the python base image is now {moved}", problem)
+        self.assertIn("(libssl3t64=3.5.10-1~deb13u1, openssl=3.5.10-1~deb13u1) were made for " + BASE, problem)
+        self.assertIn("remove the Dockerfile's apt-get RUN and empty DEBIAN_PINS_BASE", problem)
+        (problem,) = self.cc.debian_pin_problems(self.dockerfile(), "")
+        self.assertIn("were made for no base", problem)
+
+    def test_no_pins_need_no_base(self):
+        self.assertEqual(self.cc.debian_pin_problems(self.dockerfile(run=""), ""), [])
+        (problem,) = self.cc.debian_pin_problems(self.dockerfile(run=""), BASE)
+        self.assertIn("pins no Debian package any more: set DEBIAN_PINS_BASE", problem)
+        (problem,) = self.cc.debian_pin_problems("FROM python:3.12.16-slim\n", "")
+        self.assertIn("cannot read one 'FROM python:<tag>@sha256:<digest>' line", problem)
+
+    def test_the_repository_pins_openssl_for_its_base_and_lists_no_exception_for_it(self):
+        text = self.cc.read(self.cc.DOCKERFILE)
+        self.assertEqual(self.cc.debian_pin_problems(text, self.cc.DEBIAN_PINS_BASE), [])
+        pins = self.cc.dockerfile_debian_pins(text)
+        self.assertEqual(sorted(pins), ["libssl3t64", "openssl", "openssl-provider-legacy"])
+        self.assertEqual(len(set(pins.values())), 1, pins)  # one source package, one version
+        # A pinned package needs no image-scan exception: the pin is the fix.
+        for vuln, _, reason in self.cc.IMAGE_SCAN_IGNORES:
+            for name in pins:
+                with self.subTest(vuln=vuln, name=name):
+                    self.assertNotRegex(reason, rf"(?<![\w-]){re.escape(name)}(?![\w-])")
+
+    def test_pin_drift_fails_when_the_base_moves(self):
+        out = io.StringIO()
+        with mock.patch.object(self.cc, "DEBIAN_PINS_BASE", "sha256:" + "0" * 64), \
+                mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "pin-drift"]), redirect_stdout(out):
+            code = self.cc.main()
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn("the python base image is now sha256:", out.getvalue())
+
+
 PGVECTOR = "pgvector/pgvector:0.8.7-pg17@sha256:" + "e" * 64
 
 

@@ -13,8 +13,10 @@ emails in every commit, +0000 offsets in the commits since the previous release
 tag (before the first tag: since BASELINE, or --since COMMIT) and on the
 tag itself, tracked-file hygiene (no secrets, caches, settings.local.json or
 gitlinks), gitleaks on the HEAD tree and the history, a private denylist (kept
-outside the repository; its entries are never printed), script modes, and the
-version of the published images that compose.yaml and compose.history.yaml name
+outside the repository; its entries are never printed; for an entry marked
+`history-ok:`, a value old public history already holds, the history is searched
+only after the previous release tag), script modes, and the version of the
+published images that compose.yaml and compose.history.yaml name
 (the release's own: the tag publishes exactly those images), and the deploy
 templates (render.yaml, fly.toml, deploy/coolify/compose.yaml and the spec
 deploy/railway/TEMPLATES.md): the same image version, and none of the settings
@@ -64,6 +66,14 @@ KNOWN_WEB_MERGES = frozenset({
     "61e69215e49dc451c275cfd652b9dfca521cc0b8",   # Release 1.2.0
     "c952cad9f25ff199a44b95340d6b5b885cf4caa3",   # Release 1.2.3
 })
+
+# A denylist line `history-ok:VALUE` marks a value that old public history already holds and that the owner
+# accepted there (docs/maintenance.md, "The private denylist"): R9 still looks for it in the HEAD tree, file
+# names and commit and tag metadata, but in the history only after the previous release tag (scope_base), so
+# the old commits pass and a new copy in any later commit, on any branch, fails.
+HISTORY_OK = "history-ok:"
+# A line that starts like HISTORY_OK in another case or spelling (`History-OK:`, `history ok:`, `historyok:`).
+_NEAR_HISTORY_OK = re.compile(r"history[\s_-]*ok\s*:", re.I)
 
 
 class GitError(Exception):
@@ -390,22 +400,93 @@ def count_bad_zone(rows):
     return sum(1 for r in rows if any(o != "+0000" for o in r[1:])), len(rows)
 
 
-def offset_scope(repo, tag, since):
-    """(revision range, words for the output) of the commits whose offsets R6 checks."""
+def scope_base(repo, tag, since):
+    """(the commit the checked commits come after, words for the output): the newest release tag in HEAD's
+    history other than `tag`, else `since` or BASELINE when HEAD's history holds it. None: the whole history.
+    R6 checks offsets, and R9 the history of HISTORY_OK entries, only after it."""
     if since is None:
         code, prev = repo.git("describe", "--tags", "--abbrev=0", "--match", "v*", "--exclude", tag, "HEAD",
                               check=False)
         if code == 0 and prev.strip():
             prev = prev.strip()
-            return f"refs/tags/{prev}..HEAD", f"since {prev}" if re.match(r"^[A-Za-z0-9_.-]{1,64}$", prev) else \
+            return f"refs/tags/{prev}", f"since {prev}" if re.match(r"^[A-Za-z0-9_.-]{1,64}$", prev) else \
                 "since the previous tag"
         since = BASELINE
     code, base = repo.git("rev-parse", "-q", "--verify", f"{since}^{{commit}}", check=False)
     if code == 0:
         base = base.strip()
         if repo.git("merge-base", "--is-ancestor", base, "HEAD", check=False)[0] == 0:
-            return f"{base}..HEAD", f"after commit {base[:7]}"
-    return "HEAD", "of HEAD's history"
+            return base, f"after commit {base[:7]}"
+    return None, "of HEAD's history"
+
+
+def offset_scope(repo, tag, since):
+    """(revision range, words for the output) of the commits whose offsets R6 checks."""
+    base, words = scope_base(repo, tag, since)
+    return (f"{base}..HEAD" if base else "HEAD"), words
+
+
+def read_denylist(path):
+    """The denylist's entries as (value, history_ok), one a non-empty line, or a problem (str). A line
+    `history-ok:VALUE` (HISTORY_OK) marks a value that old public history already holds."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = [x.strip() for x in f.read().splitlines() if x.strip()]
+    except OSError:
+        return "the denylist is not readable"
+    entries = []
+    for i, line in enumerate(lines, 1):
+        ok = line.startswith(HISTORY_OK)
+        if not ok and _NEAR_HISTORY_OK.match(line):
+            # Read as a value, the line would never match: R9 would pass without looking for what follows.
+            return f"denylist entry #{i} starts like {HISTORY_OK} but not exactly: write the prefix as {HISTORY_OK}"
+        value = line[len(HISTORY_OK):].strip() if ok else line
+        if not value:
+            return f"denylist entry #{i} has nothing after {HISTORY_OK}"
+        entries.append((value, ok))
+    return entries
+
+
+def denylist_hits(repo, tree_dir, tree_files, entries, base):
+    """R9: "entry #N found in <where>" for each denylist entry found in the HEAD tree (contents or a file name),
+    commit or tag metadata, or the history (`git log -p --all`); a HISTORY_OK entry only in the history after
+    `base` (scope_base: every ref, minus what `base` reaches; None: the whole history). Never the entry itself."""
+    places = []
+    for f in sorted(tree_files):
+        try:
+            with open(os.path.join(tree_dir, f), "rb") as fh:
+                places.append((f, fh.read().decode("utf-8", "replace").lower(), f.lower()))
+        except OSError:
+            continue
+    meta = repo.out("log", "--all", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B%x01").lower()
+    tags = repo.out("for-each-ref", "refs/tags",
+                    "--format=%(refname:short)%00%(taggername)%00%(taggeremail)%00%(contents)").lower()
+    log_format = "--format=%an%x00%ae%x00%cn%x00%ce%x00%B"
+    history = repo.out("log", "-p", "--all", log_format).lower()
+    recent = history
+    if base and any(ok for _, ok in entries):
+        recent = repo.out("log", "-p", "--all", f"^{base}", log_format).lower()
+    hits = []
+    for i, (entry, ok) in enumerate(entries, 1):
+        e = entry.lower()
+        where = None
+        for name, text, lname in places:
+            if e in lname:
+                where = "a file name (HEAD tree)"
+                break
+            if e in text:
+                where = (name if re.match(r"^[A-Za-z0-9_./ -]{1,200}$", name) and e not in lname
+                         else "a file") + " (HEAD tree)"
+                break
+        if where is None and e in meta:
+            where = "commit metadata"
+        if where is None and e in tags:
+            where = "tag metadata"
+        if where is None and e in (recent if ok else history):
+            where = "history"
+        if where is not None:
+            hits.append(f"entry #{i}{' (history-ok)' if ok else ''} found in {where}")
+    return hits
 
 
 def script_modes(repo, tree_dir):
@@ -446,7 +527,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R13).")
     p.add_argument("--version", required=True, help="the release version, e.g. 1.0.0")
     p.add_argument("--denylist", metavar="FILE", help="personal details to look for, one per line (kept outside "
-                   "the repository; never printed)")
+                   f"the repository; never printed); a line {HISTORY_OK}VALUE: a value old public history already "
+                   "holds, looked for in the history only after the previous release tag")
     p.add_argument("--expect-tag", action="store_true", help="v<version> must exist, be annotated and point at HEAD")
     p.add_argument("--since", metavar="COMMIT", help="check date offsets only in the commits after this one (default: "
                    "the newest release tag, else the built-in baseline)")
@@ -466,11 +548,9 @@ def main(argv=None):
         if os.path.commonpath([deny_path, repo_path]) == repo_path:
             print("release-check: keep the denylist outside the repository")
             return 2
-        try:
-            with open(deny_path, encoding="utf-8") as f:
-                entries = [x.strip() for x in f.read().splitlines() if x.strip()]
-        except OSError:
-            print("release-check: the denylist is not readable")
+        entries = read_denylist(deny_path)
+        if isinstance(entries, str):
+            print(f"release-check: {entries}")
             return 2
     repo = Repo(repo_path)
     try:
@@ -648,42 +728,16 @@ def main(argv=None):
         if not args.denylist:
             add("SKIP", "R9 personal details:", "no --denylist given (run it before tagging)")
         else:
-            places = []
-            for f in sorted(tree_files):
-                try:
-                    with open(os.path.join(tree_dir, f), "rb") as fh:
-                        places.append((f, fh.read().decode("utf-8", "replace").lower(), f.lower()))
-                except OSError:
-                    continue
-            meta = repo.out("log", "--all", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B%x01").lower()
-            tags = repo.out("for-each-ref", "refs/tags",
-                            "--format=%(refname:short)%00%(taggername)%00%(taggeremail)%00%(contents)").lower()
-            history = repo.out("log", "-p", "--all", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B").lower()
-            hits = []
-            for i, entry in enumerate(entries, 1):
-                e = entry.lower()
-                where = None
-                for name, text, lname in places:
-                    if e in lname:
-                        where = "a file name (HEAD tree)"
-                        break
-                    if e in text:
-                        where = (name if re.match(r"^[A-Za-z0-9_./ -]{1,200}$", name) and e not in lname
-                                 else "a file") + " (HEAD tree)"
-                        break
-                if where is None and e in meta:
-                    where = "commit metadata"
-                if where is None and e in tags:
-                    where = "tag metadata"
-                if where is None and e in history:
-                    where = "history"
-                if where is not None:
-                    hits.append(f"entry #{i} found in {where}")
+            base, words = scope_base(repo, tag, args.since)
+            hits = denylist_hits(repo, tree_dir, tree_files, entries, base)
+            accepted = sum(1 for _, ok in entries if ok)
+            scope = f"only in the commits {words}" if base else "in the whole history"
             if hits:
                 add("FAIL", "R9 personal details:", "; ".join(hits))
             else:
                 add("PASS", "R9 personal details:", f"{len(entries)} denylist entries, 0 hits in the HEAD tree, "
-                    "commit metadata and history")
+                    "commit metadata and history" + (f" ({accepted} history-ok: searched {scope})" if accepted
+                                                     else ""))
 
         # R10 modes
         scripts, not_exec = script_modes(repo, tree_dir)

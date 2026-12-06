@@ -265,6 +265,20 @@ differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--j
 Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new
 version in `NOTICE`.
 
+On top of the python base, the Dockerfile's first `RUN` installs Debian's openssl again at a fixed
+version: `libssl3t64`, `openssl` and `openssl-provider-legacy` (the three packages of Debian's openssl
+in the base image) at `3.5.10-1~deb13u1` from `trixie-security` (DSA-6682-1, nine High advisories),
+because `python:3.12.16-slim` still has `3.5.9-1~deb13u1`. Those pins were made for the base image's
+digest, which `DEBIAN_PINS_BASE` in `scripts/ci-checks.py` records: `ci-checks.py pin-drift` fails as
+soon as the Dockerfile's python digest moves (Dependabot's docker pull request included). Then look at
+the new image's openssl:
+`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libssl3t64 openssl openssl-provider-legacy`.
+At the pinned version or later, delete the `RUN apt-get ...` step and the comment above it and set
+`DEBIAN_PINS_BASE = ""` (a later version would fail the build anyway: apt refuses to downgrade). Still
+older, put the new digest into `DEBIAN_PINS_BASE` and keep the step. A build that fails with
+`Version '3.5.10-1~deb13u1' for 'libssl3t64' was not found` means Debian has published a newer
+openssl update, which replaces this one in `trixie-security`: pin all three packages at that version.
+
 The compose files at the top run three more images, pinned by tag and digest the same way, and
 Dependabot proposes them too (its docker-compose entry; never the project's own images). Each pull
 request is a reminder: apply it on the release branch together with its partners, then close it.
@@ -302,7 +316,10 @@ To clear a failure, in this order:
 
 1. A Debian package or Python itself: a new `python` base image. Dependabot's docker pull request
    moves the tag or the digest; by hand, see the base images above (the Python version goes into
-   `FULL_PYTHON` in the three workflows).
+   `FULL_PYTHON` in the three workflows). When Debian has the fix but no rebuilt python image does
+   yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in the
+   Dockerfile's `apt-get` step, and record the base digest in `DEBIAN_PINS_BASE`, as is done for
+   openssl now (the base images above). That ships the fix instead of an exception.
 2. A Go module in `/usr/bin/caddy`: a Caddy release that carries the fix. Change the Dockerfile's
    `FROM caddy:`, `compose.caddy.yaml` and the four caddy lines of `scripts/ci-tools.sh` together
    (`ci-checks.py pin-drift` checks them), and Caddy's license (above).
@@ -386,6 +403,36 @@ that is not in the release commit's history.
 Two GitHub account settings (Settings, Emails) back this up: **Keep my email addresses private**
 (GitHub then uses the noreply address for what it commits on your behalf) and **Block command line
 pushes that expose my email** (a push whose commits carry your private address is refused).
+
+### The private denylist (release check R9)
+
+`scripts/release-check.py --denylist FILE` looks for personal details that must not be in the
+repository: one value a line, in a file outside the repository (the check refuses one inside). It
+searches the HEAD tree (contents and file names), the metadata of every commit and tag, and the whole
+history (`git log -p --all`), ignoring case, and never prints an entry: a hit names only the entry's
+number and where it was found.
+
+A line `history-ok:VALUE` marks a value that old public history already holds and that the owner
+has accepted there (the prefix exactly so: the check refuses a line that starts like it in another
+case or spelling, which would otherwise be a value that never matches). R9 still searches the HEAD tree, the file names and every commit's and tag's
+metadata for it, but in the history only the commits after the previous release tag: every ref,
+minus what the newest `v*` tag in HEAD's history reaches (`--since COMMIT` moves that start, as for
+R6; with no release tag and no baseline commit, the whole history). The old commits pass, and a new
+copy in any commit since the last release, on any branch, fails; each release's check covers the
+commits made since the one before. Prefer values that cannot occur by chance: a short number can
+match a hash or eval data, and R9 does not show what it matched.
+
+Accepted on 2026-12-06: the device id and fitness totals in `v1.0.4:ext/test_launch.py` and
+`v1.0.5:ext/test_launch_answers.py`, test data of those two releases that the 1.2.4 review scan
+found. Release 1.1.0 replaced them with made-up values, but the commits stay: `main` refuses a
+force-push, and rewriting it would cut the signed images off from their commits. The owner accepted
+them as test data. To stop a new copy, put them in your denylist with the prefix. From a checkout
+that has the tags, this appends the device id and the largest distance total without printing them:
+
+```sh
+DENYLIST=/path/to/your/denylist   # outside the repository
+{ git show v1.0.4:ext/test_launch.py | sed -nE 's/.*"deviceId": ([0-9]{10}), "primaryDevice": True.*/history-ok:\1/p' | head -1; git show v1.0.4:ext/test_launch.py | awk '/^PROGRESS_ROWS = [{]/{getline a; getline b; print a; print b; exit}' | grep -oE '[0-9]+\.[0-9]+' | sort -n | tail -1 | sed -E 's/^([0-9]+)\..*/history-ok:\1/'; } >> "$DENYLIST"
+```
 
 ### Releasing the images
 

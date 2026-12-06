@@ -44,6 +44,10 @@
         compose.caddy.yaml's edge runs the Dockerfile's Caddy image (the same
         tag and digest), and compose.history.yaml's database runs the
         pgvector tag of CI's Postgres tests and scripts/ci-smoke.sh. The
+        Debian packages the Dockerfile pins on top of the python base image
+        (`apt-get install name=version`) were chosen for that image's digest
+        (DEBIAN_PINS_BASE): when the digest moves this fails, until someone
+        checks whether the new base has the fix itself and drops the pins. The
         hashed feature files (config/requirements-telemetry.txt and
         config/requirements-history.txt) pin every package with a hash, at
         the version constraints.txt pins when it pins it too (the telemetry
@@ -277,29 +281,19 @@ EXTRA_EXPECTED_CONFLICTS = (
 # garminconnect pin of 1.2.2.
 AUDIT_IGNORES: tuple[tuple[str, str, str], ...] = ()
 
-# The base image's Debian openssl, fixed in Debian before the python image was rebuilt.
-_OPENSSL_3_5_9 = (
-    "Debian openssl 3.5.9-1~deb13u1 (libssl3t64, openssl, openssl-provider-legacy) in the python:3.12.16-slim "
-    "base image (fixed in 3.5.10-1~deb13u1, not yet in the official image: its digest is unchanged on "
-    "2026-12-05). Python's ssl uses libssl for the outbound HTTPS calls to Garmin; Caddy uses Go's own TLS. "
-    "Not assessed per CVE: a short date so the next python image (Dependabot's docker update) replaces it; "
-    "remove the entries then.")
+# Debian packages the Dockerfile installs again on top of the python base image, at exactly the version of a
+# Debian security fix the base image does not have yet (its apt-get RUN, `name=version` each): the base image's
+# digest the pins were made for. pin-drift fails as soon as the Dockerfile's python digest differs: the new
+# image may have the fix itself, and then the RUN goes, and this becomes "" (docs/maintenance.md, "Image scan
+# findings"). Now: Debian's openssl 3.5.10-1~deb13u1 (DSA-6682-1) over the base image's 3.5.9-1~deb13u1.
+DEBIAN_PINS_BASE = "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+
 # Image scan findings (grype, fixable High or Critical) the image-scan command may let pass: (id, review-by
 # date, reason). The date is at most IMAGE_SCAN_REVIEW_DAYS ahead; after it the scan fails until someone
 # reviews the entry: a bump that fixes it (then remove the entry) or a new date. docs/maintenance.md, "Image
-# scan findings". The first nine are the base image's openssl (above). The last two are Go modules compiled
-# into /usr/bin/caddy: caddy 2.11.9 is the newest release (2026-12-05), and the image copies the official
-# binary unchanged.
+# scan findings". Both are Go modules compiled into /usr/bin/caddy: caddy 2.11.9 is the newest release
+# (2026-12-05), and the image copies the official binary unchanged.
 IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
-    ("CVE-2026-84786", "2026-12-12", _OPENSSL_3_5_9),
-    ("CVE-2026-88823", "2026-12-12", _OPENSSL_3_5_9),
-    ("CVE-2026-95691", "2026-12-12", _OPENSSL_3_5_9),
-    ("CVE-2026-95692", "2026-12-12", _OPENSSL_3_5_9),
-    ("CVE-2026-107493", "2026-12-12", _OPENSSL_3_5_9),
-    ("CVE-2026-107494", "2026-12-12", _OPENSSL_3_5_9),
-    ("CVE-2026-107496", "2026-12-12", _OPENSSL_3_5_9),
-    ("CVE-2026-121482", "2026-12-12", _OPENSSL_3_5_9),
-    ("CVE-2026-124709", "2026-12-12", _OPENSSL_3_5_9),
     ("CVE-2026-116591", "2027-01-04",
      "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
      "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
@@ -876,6 +870,11 @@ def cmd_pin_drift(args) -> int:
         problems += edge
         if not edge:
             say("pin-drift: the Caddy image (tag and digest) in the Dockerfile and compose.caddy.yaml")
+    deb = debian_pin_problems(docker, DEBIAN_PINS_BASE)
+    problems += deb
+    if not deb:
+        say(f"pin-drift: {len(dockerfile_debian_pins(docker))} Debian package(s) pinned on top of the python base "
+            "image the pins were made for")
     try:
         pins = constraints()
     except (OSError, ValueError) as e:
@@ -1333,6 +1332,46 @@ def caddy_pin_problems(dockerfile: str, compose_caddy: str) -> list[str]:
         if found != image[0]:
             return [f"compose.caddy.yaml's edge runs {found} but the Dockerfile pins {image[0]}; "
                     "change them together (same tag and digest)"]
+    return []
+
+
+def dockerfile_debian_pins(dockerfile: str) -> dict[str, str]:
+    """{name: version} for each `name=version` word of an `apt-get install` in the Dockerfile's RUN lines: the
+    Debian packages it installs again on top of the python base image, at a fixed version."""
+    pins = {}
+    for line in re.sub(r"\\\n", " ", dockerfile).splitlines():
+        if not line.startswith("RUN "):
+            continue
+        for command in line[4:].split("&&"):
+            words = command.split()
+            if words[:1] != ["apt-get"] or "install" not in words:
+                continue
+            for word in words[words.index("install") + 1:]:
+                name, eq, version = word.partition("=")
+                if eq and not name.startswith("-"):
+                    pins[name] = version
+    return pins
+
+
+def debian_pin_problems(dockerfile: str, pinned_base: str) -> list[str]:
+    """The Dockerfile's Debian pins were made for the python base image it builds on (DEBIAN_PINS_BASE, its
+    digest; "" with no pins). A moved digest fails, as the reminder to check whether the new base has the fix
+    itself: then the pins go."""
+    pins = dockerfile_debian_pins(dockerfile)
+    bases = re.findall(r"^FROM python:\S+@(sha256:[0-9a-f]{64})$", dockerfile, re.M)
+    if len(bases) != 1:
+        return [f"cannot read one 'FROM python:<tag>@sha256:<digest>' line from the Dockerfile ({bases})"]
+    if not pins:
+        if pinned_base:
+            return ['the Dockerfile pins no Debian package any more: set DEBIAN_PINS_BASE in scripts/ci-checks.py '
+                    'to ""']
+        return []
+    if bases[0] != pinned_base:
+        listed = ", ".join(f"{name}={version}" for name, version in sorted(pins.items()))
+        return [f"the python base image is now {bases[0]}, but the Dockerfile's Debian pins ({listed}) were made "
+                f"for {pinned_base or 'no base'}: if the new image has these versions or later, remove the "
+                "Dockerfile's apt-get RUN and empty DEBIAN_PINS_BASE; if not, set DEBIAN_PINS_BASE to the new "
+                'digest (docs/maintenance.md, "Image scan findings")']
     return []
 
 
