@@ -1,4 +1,4 @@
-# gitleaks configuration: the default rules, plus one narrow allowlist.
+# gitleaks configuration: the default rules, plus two narrow allowlists.
 # Training-plan session keys ("20280415-brick", see docs/training-plan.md "Session keys") look like
 # generic API keys to the entropy rule. Only a JSON "key"/"workout_key" whose value is exactly a
 # date and a session slot (optionally a retired "~hash" suffix) is allowed; nothing else changes.
@@ -9,3 +9,10 @@ useDefault = true
 description = "training-plan session keys (YYYYMMDD-slot)"
 regexTarget = "match"
 regexes = ['''(?:workout_)?key"\s*:\s*"\d{8}-(?:run|race|b|bike|swim|brick)(?:~[0-9a-f]+)?"''']
+
+# The "Release 1.2.3" commit id in scripts/tests/test_release_check.py sits in a constant
+# named API_MERGE, which the generic-api-key rule reads as a key. Only that exact public commit id.
+[[allowlists]]
+description = "release 1.2.3 squash commit id (KNOWN_WEB_MERGES test)"
+regexTarget = "match"
+regexes = ['''API_MERGE = "c952cad9f25ff199a44b95340d6b5b885cf4caa3"''']

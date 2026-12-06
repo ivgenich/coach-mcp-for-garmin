@@ -26,7 +26,6 @@ import history_store as hs
 import status_common as sc
 
 TEXT_VERSION = 1
-COLLECTION_NAME = hs.COLLECTION_NAME
 DOC_NAMESPACE = uuid.UUID("6f3c2a4e-9b1d-5c7e-8a2f-0d4b6e8c1a3f")
 
 WEEK_TAGS = (
@@ -132,7 +131,8 @@ def week_tags(n: Mapping[str, Any], before: Sequence[Mapping[str, Any]] = ()) ->
         if n.get("sessions") == 0 and (n.get("days_with_data") or 0) >= t["gap_days"]:
             tags.add("no_training")
         prior = [w.get("total_hours") for w in list(before)[:4] if w.get("total_hours") is not None]
-        if len(prior) >= 2 and total <= t["taper_ratio"] * (sum(prior) / len(prior)) and n.get("level") != "red":
+        # The comprehension dropped the None values.
+        if len(prior) >= 2 and total <= t["taper_ratio"] * (sum(prior) / len(prior)) and n.get("level") != "red":  # type: ignore[arg-type]
             tags.add("taper")
     pct, prev = n.get("change_pct"), n.get("prev_total_hours")
     if pct is not None and prev is not None and prev >= 3 and pct <= t["volume_drop_pct"]:
@@ -288,17 +288,17 @@ def build_document(store: hs.HistoryStore, account_fp: str, kind: str, start: An
         before = [r["numbers"] for r in reversed(rows) if r["start"] < start]
         return week_document(row, before)
     if kind == "day":
-        rows = {r["date"]: r for r in store.days(account_fp, start - dt.timedelta(days=2), start, conn=conn)}
-        row = rows.get(start)
+        by_date = {r["date"]: r for r in store.days(account_fp, start - dt.timedelta(days=2), start, conn=conn)}
+        row = by_date.get(start)
         if row is None:
             return None
-        prev = rows.get(start - dt.timedelta(days=1))
-        prev2 = rows.get(start - dt.timedelta(days=2))
+        prev = by_date.get(start - dt.timedelta(days=1))
+        prev2 = by_date.get(start - dt.timedelta(days=2))
         return day_document(row, prev and prev["numbers"], prev2 and prev2["numbers"])
     raise ValueError("history: kind must be day or week")
 
 
-def to_langchain(doc: Mapping[str, Any]):
+def to_langchain(doc: Mapping[str, Any]) -> Any:
     """A langchain_core Document (needs the history dependencies)."""
     from langchain_core.documents import Document
 

@@ -49,7 +49,11 @@ PLAIN_FAILURE_PREFIXES = ("Invalid date format:", "Date range too large", "end_d
 # Upstream failure texts that write the caller's value before their colon, known by how they start whatever that
 # value holds (a long id, a colon, a line break): the FIT tools (UP/activity_analysis.py:1835, :1946).
 ECHO_FAILURE_PREFIXES = ("Error downloading FIT data for activity ",)
-UPSTREAM_HINTS = ("Garmin Connect may be unreachable; check your network connection or try again later",)
+# Upstream's _GarminProxy adds a hint after the failure; the rows never read one (upstream #456 added the last two,
+# after "Garmin rejected the request (HTTP NNN)" and "Garmin Connect server error").
+UPSTREAM_HINTS = ("Garmin Connect may be unreachable; check your network connection or try again later",
+                  "Check the request arguments and account permissions",
+                  "Garmin returned a server error; try again later")
 
 # Bad-input details.
 DETAIL_UNKNOWN_TOOL = "there is no tool with that name; check the tool list"
@@ -201,6 +205,7 @@ _TABLE = (
                 r"|failed to establish a new connection|name resolution|nodename nor servname"
                 r"|name or service not known|connection refused|connection reset|connection aborted"
                 r"|remote end closed|network is unreachable|service unavailable|bad gateway|gateway time-?out"
+                r"|garmin connect server error"   # upstream's proxy for a 5xx (#456), when no status follows
                 # The same failures as the raw client raises them, with no "Connection error:" in front (the
                 # plan's writes and the course read use it): a broken or cut answer, a TLS failure, and a
                 # 200 whose body is no JSON (requests' JSONDecodeError; json's own is this server's bug and
@@ -251,10 +256,6 @@ _CHAIN_MAX = 6
 # past key_mode's mapping is still read by the table.
 _GARMIN_MODULES = ("garminconnect", "garth", "requests", "urllib3", "httpx", "httpcore", "curl_cffi",
                    "garmin_personal_api")
-
-
-def _is_int(value):
-    return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _safe_str(value):
@@ -313,19 +314,21 @@ def _anchored(prepared):
 
 # The status the library puts in front of Garmin's own words: garminconnect's Client writes "API Error NNN"
 # (then " - " and a message from the answer's body), its wrappers "<label> client error (NNN): ...", and its
-# profile loads "... (HTTP NNN)" and "...: HTTP NNN". The first one in a text is the library's; a number
-# further on may be Garmin's.
+# profile loads "... (HTTP NNN)" and "...: HTTP NNN". Upstream's _GarminProxy (#456) puts "Garmin rejected the
+# request (HTTP NNN)" in front of a 4xx other than 401 and 429, with the library's own status. The first one in a
+# text is the library's (or upstream's copy of it); a number further on may be Garmin's.
 # This repository's own texts with a status in them (key mode's "... (HTTP 403 for this activity)") are not
 # among these: their words are ours and pick the group as before.
 _STATUS_TEXT_RE = re.compile(r"\bapi error (\d{3})(?!\d)|\bclient error \((\d{3})\)"
                              r"|\b(?:token rejected|rate limited) \(http (\d{3})\)"
+                             r"|\bgarmin rejected the request \(http (\d{3})\)"
                              r"|\bfailed to retrieve [a-z ]{1,40}: http (\d{3})(?!\d)", _I)
 
 
 def _status_group(status):
     """(group, detail) for an HTTP status of a failed Garmin request, or None for a status that is no failure
     (below 400) or no status. 427 is the non-standard status Garmin's sign-in also uses for "too many"."""
-    if not _is_int(status) or not 400 <= status <= 599:
+    if not text_hygiene.is_int(status) or not 400 <= status <= 599:
         return None
     if status == 400:
         return BAD_INPUT, GARMIN_400_DETAIL
@@ -351,7 +354,7 @@ def _response_status(chain):
     for link in chain:
         for holder in (_attr(link, "response"), link):
             status = _attr(holder, "status_code") if holder is not None else None
-            if _is_int(status) and 100 <= status <= 599:
+            if text_hygiene.is_int(status) and 100 <= status <= 599:
                 return status
     return None
 
@@ -414,7 +417,7 @@ def classify_text(text) -> tuple:
 
 def _chain(exc):
     """exc, then each __cause__ (else __context__ when not suppressed); at most 6 links, stops on a repeat."""
-    chain = []
+    chain: list[BaseException] = []
     seen = set()
     link = exc
     while isinstance(link, BaseException) and id(link) not in seen and len(chain) < _CHAIN_MAX:
@@ -538,6 +541,7 @@ _FIELD_JUNK_RE = re.compile(r"[^A-Za-z0-9_.\[\]]")
 
 
 def _field(loc):
+    parts: list | tuple
     if loc is None:
         parts = ()
     elif isinstance(loc, (list, tuple)):
@@ -623,6 +627,11 @@ def client_text(group, *, ref=None, detail=None, today=None, key_mode=False) -> 
     return _CLIENT_TEXTS[group]
 
 
+def bad_input_text(detail: str) -> str:
+    """The bad-input client text for a tool's own validation `detail` (fixed words, never the value)."""
+    return client_text(BAD_INPUT, ref=None, detail=detail, today=None, key_mode=False)
+
+
 def source_phrase(group, ref=None) -> str:
     """The phrase for a status report's sources[*].error. INTERNAL gives "internal error (ref
     <ref>)" with a valid ref and "internal error" without one; an unknown group gives "internal error" too.
@@ -647,7 +656,17 @@ def new_ref() -> str:
 #   once, not once per position (a per-position form took 32 s for 100,000 characters).
 # The first row hides a Personal API key in Garmin's "Authorization: ApiKey <key>" header form, and row 3's
 # names gain api_?key (GARMIN_PERSONAL_API_KEY=..., "apiKey": "...").
+# Two rows come first, for paths and URLs. A Garmin request path keeps its service only ("/usersummary-service/…"):
+# the rest can hold the account's display name (garminconnect puts it in a dozen paths, percent-encoded, so never
+# with a space, quote or bracket) and the dates asked for, and the tool's name in the same line says what failed.
+# Any other URL or path loses its query string ("?…"). Both start only where a path starts (a slash after no path
+# character), so a long path is read once, not once per slash.
+_ELLIPSIS = text_hygiene.ELLIPSIS
 _REDACT = (
+    (re.compile(r"/([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:service|gateway))(?=[/?])[^\s\"'<>()\[\]{},;]*"),
+     r"/\1/" + _ELLIPSIS),
+    (re.compile(r"(?<![\w.~%/:-])((?:https?://[\w.-]+(?::\d+)?)?/[\w.~%/-]*)\?[^\s\"'<>()\[\]{}]*"),
+     r"\1?" + _ELLIPSIS),
     (re.compile(r"(?i)\bapikey\s+[^\s\"'&,;<>]+"), "ApiKey <redacted>"),
     (re.compile(r"(?i)\bbearer\s+[\w.~+/=-]+"), "Bearer <redacted>"),
     (re.compile(r"(?i)(access_token|refresh_token|id_token|client_secret|password|secret|token|api_?key)"
@@ -662,7 +681,7 @@ _SPACES_RE = re.compile(" {2,}")
 _CUT_STOPS = (" ", "\"", "'", "&", ",", ";", "<", ">")
 # Exact secret values redact() always hides (register_secret()), longest first. A tuple swapped whole under a lock,
 # so redact() reads it without one.
-_SECRETS = ()
+_SECRETS: tuple[str, ...] = ()
 _SECRET_MIN = 8
 _SECRETS_LOCK = threading.Lock()
 _SCOPED: dict = {}   # value -> how many open secret_scope() blocks hold it (never a value registered for good)
@@ -715,7 +734,7 @@ def secret_scope(*values):
                     _SECRETS = tuple(s for s in _SECRETS if s != value)
 
 
-def _hide_secrets(line):
+def _hide_secrets(line: str) -> str:
     for secret in _SECRETS:
         if secret in line:
             line = line.replace(secret, "<redacted>")
@@ -727,13 +746,15 @@ def redact(text, limit=2000) -> str:
     at most `limit` long, so a multi-megabyte argument costs no more than a short one), text_hygiene.
     strip_invisible() (controls, line breaks and bidi become spaces or vanish, so a zero-width character cannot
     split a token), runs of spaces collapsed, every registered secret (register_secret()) replaced with
-    "<redacted>", the _REDACT patterns in order ("ApiKey <key>", bearer tokens, key=value secrets, email
-    addresses, long tokens; "rate limit:" becomes "rate limit -"), runs of spaces collapsed again,
+    "<redacted>", the _REDACT patterns in order (a Garmin request path cut to its service, the query string of
+    any other URL or path, "ApiKey <key>", bearer tokens, key=value secrets, email addresses, long tokens;
+    "rate limit:" becomes "rate limit -"), runs of spaces collapsed again,
     trimmed, then cut to `limit` (2000 when it is not an int) with an ellipsis. When the input was cut, the text
     after the last space, quote or & , ; < > becomes the ellipsis (all of it when there is none), so no part of a
-    secret the patterns no longer recognise reaches the line, even in a body with no spaces. URLs and Garmin API
-    paths stay. Linear time. Never raises."""
-    limit = limit if _is_int(limit) else 2000
+    secret the patterns no longer recognise reaches the line, even in a body with no spaces. A Garmin request
+    path keeps its service ("/usersummary-service/…": the rest can hold the display name and dates), and any
+    other URL or path its address without the query ("?…"). Linear time. Never raises."""
+    limit = limit if text_hygiene.is_int(limit) else 2000
     line = _safe_str(text)
     bound = 4 * max(limit, 0) + 256
     clipped = len(line) > bound

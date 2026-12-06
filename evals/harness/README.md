@@ -15,7 +15,6 @@ with start_server("full", state, now="2026-03-18T06:30", tz="Europe/Athens") as 
     out = srv.call("get_daily_status", {})   # ToolOutcome(text=..., is_error=False); TimeoutError after 60 s
     srv.calls          # Garmin client calls so far: [{"tool", "method", "args", "kwargs"}], JSON-safe
     srv.missing        # client names a tool asked for that the client lacks (key mode refuses some by design)
-    srv.log_lines      # the server's own garmin_ext.* log lines ("WARNING garmin_ext.tools: tool error: ...")
 ```
 
 | Piece | File |
@@ -23,12 +22,12 @@ with start_server("full", state, now="2026-03-18T06:30", tz="Europe/Athens") as 
 | `start_server`, `Server`, `ToolOutcome`, `clock_line`, `FIXED_REF` | `server.py` |
 | `load_state`, the state format, merging, checks | `state.py` |
 | The fake client (both modes), the call log, the faults | `fake_garmin.py` |
-| `evals/fixtures/base/*.json` built from `ext/fixtures/` | `base_sets.py` (`python -m evals.harness.base_sets` rewrites them) |
+| `evals/fixtures/base/*.json` built from `ext/tests/fixtures/` | `base_sets.py` (`python -m evals.harness.base_sets` rewrites them) |
 
 ## How the server is built
 
 `start_server(mode, state, now, tz)` runs `ext/launch.py`'s `main()` with `GARMIN_AUTH=<mode>`,
-`GARMIN_MCP_TRANSPORT=stdio` and `REPORT_TZ=<tz>`, as `RealServerCase.serve()` in `ext/test_launch_support.py` does:
+`GARMIN_MCP_TRANSPORT=stdio` and `REPORT_TZ=<tz>`, as `RealServerCase.serve()` in `ext/tests/test_launch_support.py` does:
 upstream's `main()` builds the server, `MCPServer.run` is captured, and the official `mcp.client.Client` talks to it
 in memory (the 2026-07-28 era, `mode="auto"`). Everything between the model and Garmin is the product's own code:
 the read-only tool policy, `ReadOnlyFastMCP` (fixed error texts, `isError`, the no-sleep text, hygiene of upstream
@@ -186,7 +185,7 @@ A fault on a write name takes a write group, optionally `@N` (the first N such w
 `<arg>` is the state key (the first positional argument as a string); `*` means the call has none.
 Verified by `EveryToolAnswers` in `evals/tests/test_harness.py` (every tool, both modes, no method the fake lacks).
 
-### Full mode (31 tools)
+### Full mode (32 tools)
 
 | Tool | Garmin calls (state key) |
 |---|---|
@@ -221,10 +220,11 @@ Verified by `EveryToolAnswers` in `evals/tests/test_harness.py` (every tool, bot
 | `get_progress_summary_between_dates` | `get_progress_summary_between_dates(<start date>, end, metric)` |
 | `get_daily_status` | `get_stats(<D>)`, `get_sleep_data(<D>)` and `(<D-1>)`, `get_training_readiness(<D>)`, `get_hrv_data(<D>)`, `(<D-1>)`, `(<D-2>)`, `get_training_status(<D>)`, `query_garmin_graphql(<workoutScheduleSummariesScalar>)` for D..D+1, the activity list for D-1 and D, `get_workout_by_id(<id>)` per planned workout; `get_lactate_threshold(*)` / `get_cycling_ftp(*)` only for a pace/HR or power range target. `probe=true`: sleep and readiness only |
 | `get_weekly_status` | `get_device_last_used(*)`, `get_devices(*)`, `get_hrv_data(<E>)`, `(<E-7>)`, `(<E-14>)`, `(<E-21>)`, `get_sleep_data(<day>)` x7, the activity list for E-13..E, `get_training_status(<E>)` and `(<E-7>)`, `query_garmin_graphql(<workoutScheduleSummariesScalar>)`, `get_weigh_ins(<E-89>, E)`, `get_gear(<userProfileNumber>)`, `get_gear_stats(<gear uuid>)`, `download_activity(<long session id>)` then `get_activity_details(<id>)` if the FIT gives no drift |
+| `compare_periods` | the activity list for the period (`connectapi(activity-list path, params startDate/endDate/start/limit)`), then for the baseline (default: the same number of days right before) |
 
 D = the asked date (default today); E = the week's end (default yesterday).
 
-### Key mode (13 tools)
+### Key mode (14 tools)
 
 Same state keys: `FakePersonalApiHttp` maps each Personal API path back to the garminconnect method key mode
 stands in for.
@@ -245,9 +245,9 @@ stands in for.
 
 | Tool | Garmin calls (key mode) |
 |---|---|
-| `get_activities`, `get_activities_by_date`, `get_activity`, `get_stats`, `get_sleep_summary`, `get_sleep_summary_range`, `get_hrv_trend`, `get_body_battery`, `get_heart_rate_zones` | as in full mode |
+| `get_activities`, `get_activities_by_date`, `get_activity`, `get_stats`, `get_sleep_summary`, `get_sleep_summary_range`, `get_hrv_trend`, `get_body_battery`, `get_heart_rate_zones`, `compare_periods` | as in full mode |
 | `get_activity_fit_data` | `download_activity(<id>)`; `get_body_composition` -> `get_weigh_ins(<start>, end)` |
-| `get_vo2max_trend` | the maxmet path; `get_training_status` and `get_user_profile` are refused (fail closed, listed in `srv.missing`) |
+| `get_vo2max_trend` | the maxmet path; `get_training_status` is refused (fail closed, listed in `srv.missing`); with no reading in the range, `get_user_profile` is key mode's no data (no request) |
 | `get_daily_status` | `get_stats`, `get_sleep_data` (D, D-1), `get_hrv_data` (D..D-2), the activity list (D-1, D); readiness, training status and the calendar are skipped (`key_mode_note`) |
 | `get_weekly_status` | `get_hrv_data`, `get_sleep_data`, the activity list, `get_weigh_ins`, `download_activity` for the long session; devices, gear, training status and the calendar are skipped |
 
@@ -268,8 +268,8 @@ stands in for.
 
 | Name | Clock | What |
 |---|---|---|
-| `daily_2026_03_18` | 2026-03-18 06:30 Europe/Athens (Wed) | `ext/test_daily_status.py`'s `default_data()`: level green, "Train as planned.", sleep 6.25 h, HRV 58 vs 63, RHR 49 vs 46, readiness 52, recovery 8.5 h, Body Battery 71, ACWR 1.1. Workouts 7770001-7770005; yesterday's two activities got ids 8880001, 8880002 |
-| `weekly_2026_03_01` | 2026-03-08 06:30 Europe/Athens (Sun) | `ext/test_weekly_status.py`'s FakeClient: level yellow, flags short_nights + gear_near_limit, plan 7 of 8. No FIT file, so the long ride's decoupling comes from the details chart (-6.5 %, moderate drift; the unit test's -6.1 is its stubbed FIT parse) |
+| `daily_2026_03_18` | 2026-03-18 06:30 Europe/Athens (Wed) | `ext/tests/test_daily_status.py`'s `default_data()`: level green, "Train as planned.", sleep 6.25 h, HRV 58 vs 63, RHR 49 vs 46, readiness 52, recovery 8.5 h, Body Battery 71, ACWR 1.1. Workouts 7770001-7770005; yesterday's two activities got ids 8880001, 8880002 |
+| `weekly_2026_03_01` | 2026-03-08 06:30 Europe/Athens (Sun) | `ext/tests/test_weekly_status.py`'s FakeClient: level yellow, flags short_nights + gear_near_limit, plan 7 of 8. No FIT file, so the long ride's decoupling comes from the details chart (-6.5 %, moderate drift; the unit test's -6.1 is its stubbed FIT parse) |
 | `empty` | any | no answers: every tool says "no data" in its own words |
 
 Limits: the fixtures are synthetic Garmin shapes, not live answers; `get_activity_fit_data` has no FIT file unless

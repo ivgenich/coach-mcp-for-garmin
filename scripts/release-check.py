@@ -6,19 +6,24 @@
 
 Read-only: it never tags, commits or pushes, and every git call uses
 `git --no-optional-locks`. The HEAD tree is read from `git archive HEAD` into a
-temporary folder that is removed afterwards. Checks R1-R12: the version in
+temporary folder that is removed afterwards. Checks R1-R13: the version in
 ext/version.py (read with ast, never imported), the CHANGELOG heading with the
 UTC date of HEAD's commit, a clean tree on main, the tag state, GitHub noreply
 emails in every commit, +0000 offsets in the commits since the previous release
 tag (before the first tag: since BASELINE, or --since COMMIT) and on the
 tag itself, tracked-file hygiene (no secrets, caches, settings.local.json or
 gitlinks), gitleaks on the HEAD tree and the history, a private denylist (kept
-outside the repository; its entries are never printed), script modes, and the
-version of the published images that compose.yaml and compose.history.yaml name
+outside the repository; its entries are never printed; for an entry marked
+`history-ok:`, a value old public history already holds, the history is searched
+only after the previous release tag), script modes, and the version of the
+published images that compose.yaml and compose.history.yaml name
 (the release's own: the tag publishes exactly those images), and the deploy
 templates (render.yaml, fly.toml, deploy/coolify/compose.yaml and the spec
 deploy/railway/TEMPLATES.md): the same image version, and none of the settings
-a template must not set (check_templates).
+a template must not set (check_templates; a compose file or template missing
+from the HEAD tree fails its check), and no commit id in a tracked file that is
+not in HEAD's history (check_commit_ids: a release branch's ids do not survive
+the squash).
 Exit 0 only on RESULT: PASS. Standard library plus the git and gitleaks
 executables; any python3 3.10 or newer runs it.
 """
@@ -48,14 +53,27 @@ FORBIDDEN_DIRS = ("tokens", "garmin-key", "__pycache__")
 # exists, only the commits after the newest tag. A repository without this
 # commit (a fork with new history, the tests) is checked in full.
 BASELINE = "7b9c03e68a509715a04cc4ddc49b3d0c9179ff74"
-# Commits R6 lets carry an email that is not a GitHub noreply address. The one
-# entry is the "Release 1.2.0" squash commit on main, made with GitHub's web
-# merge button, which stamped the account's personal address on it. Rewriting
-# main to fix it is not worth it; the owner decided on 2026-12-03 to keep the
-# history and exempt exactly this commit. Full commit ids only, never a pattern
-# or an address: any other commit with that address still fails. Releases are
-# merged with `gh pr merge --squash` from a noreply CLI (docs/maintenance.md).
-KNOWN_WEB_MERGES = frozenset({"61e69215e49dc451c275cfd652b9dfca521cc0b8"})
+# Commits R6 lets carry an email that is not a GitHub noreply address (and a local time zone offset).
+# Both are squash commits on main that GitHub made itself and stamped with the account's personal address
+# and local time: "Release 1.2.0" (the web merge button) and "Release 1.2.3" (`gh pr merge --squash`, which
+# merges through the API: a local noreply identity does not help while the account's "Keep my email
+# addresses private" is off). main's rules refuse a force-push, and the owner decided on 2026-12-03 to keep
+# the history and exempt exactly these commits. Releases are now built locally (git commit-tree, TZ=UTC,
+# the noreply identity) and pushed to main as a fast-forward, so never add another id. Full commit ids
+# only, never a pattern or an address: any other commit with that address still fails
+# (docs/maintenance.md, "History and the merge rule").
+KNOWN_WEB_MERGES = frozenset({
+    "61e69215e49dc451c275cfd652b9dfca521cc0b8",   # Release 1.2.0
+    "c952cad9f25ff199a44b95340d6b5b885cf4caa3",   # Release 1.2.3
+})
+
+# A denylist line `history-ok:VALUE` marks a value that old public history already holds and that the owner
+# accepted there (docs/maintenance.md, "The private denylist"): R9 still looks for it in the HEAD tree, file
+# names and commit and tag metadata, but in the history only after the previous release tag (scope_base), so
+# the old commits pass and a new copy in any later commit, on any branch, fails.
+HISTORY_OK = "history-ok:"
+# A line that starts like HISTORY_OK in another case or spelling (`History-OK:`, `history ok:`, `historyok:`).
+_NEAR_HISTORY_OK = re.compile(r"history[\s_-]*ok\s*:", re.I)
 
 
 class GitError(Exception):
@@ -129,13 +147,14 @@ IMAGE_FILES = (("compose.yaml", "COACH_IMAGE", IMAGE), ("compose.history.yaml", 
 
 def check_images(tree_dir, version):
     """(ok, detail): each compose file in the HEAD tree names its published image once, as
-    ${VAR:-IMAGE:<version>}. A tree with no compose.yaml has nothing to name."""
+    ${VAR:-IMAGE:<version>}. A missing one fails: moved or renamed, it would be released unchecked."""
     found, problems = [], []
     for rel, var, image in IMAGE_FILES:
         try:
             with open(os.path.join(tree_dir, rel), encoding="utf-8") as f:
                 code = "\n".join(x for x in f.read().splitlines() if not x.lstrip().startswith("#"))
         except OSError:
+            problems.append(f"{rel} is not in the HEAD tree")
             continue
         found.append(rel)
         refs = re.findall(r"ghcr\.io/[^\s\"'}]+", code)
@@ -144,8 +163,6 @@ def check_images(tree_dir, version):
             problems.append(f"{rel} names {', '.join(refs) or 'no published image'}, not ${{{var}:-{want}}}")
     if problems:
         return False, "; ".join(problems)
-    if not found:
-        return True, "no compose.yaml in the HEAD tree"
     return True, f"{' and '.join(found)} name the published images at {version}"
 
 
@@ -243,22 +260,59 @@ def template_problems(rel, text, version):
 
 
 def check_templates(tree_dir, version):
-    """(ok, detail) for R12: every template file in the HEAD tree (TEMPLATE_FILES) passes template_problems. A
-    tree without them has nothing to check."""
+    """(ok, detail) for R12: every template file (TEMPLATE_FILES) is in the HEAD tree and passes
+    template_problems. A missing one fails: moved or renamed, it would be released unchecked."""
     found, problems = [], []
     for rel in TEMPLATE_FILES:
         try:
             with open(os.path.join(tree_dir, rel), encoding="utf-8") as f:
                 text = f.read()
         except OSError:
+            problems.append(f"{rel} is not in the HEAD tree")
             continue
         found.append(rel)
         problems += template_problems(rel, text, version)
     if problems:
         return False, "; ".join(problems)
-    if not found:
-        return True, "no deploy templates in the HEAD tree"
     return True, f"{len(found)} deploy templates name the images at {version} and set nothing they must not"
+
+
+# A word of 7 to 40 lowercase hex digits, with a letter and a digit (an abbreviated or full commit id).
+HEX_WORD_RE = re.compile(r"(?<![0-9A-Za-z_])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}(?![0-9A-Za-z_])")
+R13_SHOWN = 10
+
+
+def check_commit_ids(repo, tree_dir, files):
+    """(ok, detail) for R13: every word of the HEAD tree's text files that git resolves to a commit here is in
+    HEAD's history. A release branch's commit ids do not survive the squash (docs/maintenance.md, "History and
+    the merge rule"). A word that resolves to nothing here (an upstream commit, a hash, a UUID part) is not
+    checked."""
+    mentions = {}
+    for rel in sorted(files):
+        try:
+            with open(os.path.join(tree_dir, rel), "rb") as f:
+                data = f.read()
+        except OSError:
+            continue
+        if b"\0" in data:
+            continue
+        for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+            for word in HEX_WORD_RE.findall(line):
+                mentions.setdefault(word, []).append(f"{rel}:{number}")
+    outside = []
+    for word in sorted(mentions):
+        code, sha = repo.git("rev-parse", "-q", "--verify", f"{word}^{{commit}}", check=False)
+        if code != 0:
+            continue
+        if repo.git("merge-base", "--is-ancestor", sha.strip(), "HEAD", check=False)[0] != 0:
+            outside.extend(f"{where} ({word})" for where in mentions[word])
+    if not outside:
+        return True, "every commit id a tracked file names is in HEAD's history"
+    shown = sorted(outside)[:R13_SHOWN]
+    more = f" and {len(outside) - len(shown)} more" if len(outside) > len(shown) else ""
+    noun = "line names" if len(outside) == 1 else "lines name"
+    return False, (f"{len(outside)} tracked {noun} a commit outside HEAD's history (a branch commit id does not "
+                   f"survive the squash; name the release or describe the change): " + ", ".join(shown) + more)
 
 
 def check_changelog(text, version, day):
@@ -338,22 +392,115 @@ def count_bad_mail(rows):
     return bad
 
 
-def offset_scope(repo, tag, since):
-    """(revision range, words for the output) of the commits whose offsets R6 checks."""
+def count_bad_zone(rows):
+    """(rows with an offset other than +0000, rows checked) of `%H %ad %cd` log rows (--date=format:%z), skipping
+    KNOWN_WEB_MERGES: their offset is GitHub's too."""
+    rows = [r.split() for r in rows if r.strip()]
+    rows = [r for r in rows if r[0] not in KNOWN_WEB_MERGES]
+    return sum(1 for r in rows if any(o != "+0000" for o in r[1:])), len(rows)
+
+
+def scope_base(repo, tag, since):
+    """(the commit the checked commits come after, words for the output): the newest release tag in HEAD's
+    history other than `tag`, else `since` or BASELINE when HEAD's history holds it. None: the whole history.
+    R6 checks offsets, and R9 the history of HISTORY_OK entries, only after it."""
     if since is None:
         code, prev = repo.git("describe", "--tags", "--abbrev=0", "--match", "v*", "--exclude", tag, "HEAD",
                               check=False)
         if code == 0 and prev.strip():
             prev = prev.strip()
-            return f"refs/tags/{prev}..HEAD", f"since {prev}" if re.match(r"^[A-Za-z0-9_.-]{1,64}$", prev) else \
+            return f"refs/tags/{prev}", f"since {prev}" if re.match(r"^[A-Za-z0-9_.-]{1,64}$", prev) else \
                 "since the previous tag"
         since = BASELINE
     code, base = repo.git("rev-parse", "-q", "--verify", f"{since}^{{commit}}", check=False)
     if code == 0:
         base = base.strip()
         if repo.git("merge-base", "--is-ancestor", base, "HEAD", check=False)[0] == 0:
-            return f"{base}..HEAD", f"after commit {base[:7]}"
-    return "HEAD", "of HEAD's history"
+            return base, f"after commit {base[:7]}"
+    return None, "of HEAD's history"
+
+
+def offset_scope(repo, tag, since):
+    """(revision range, words for the output) of the commits whose offsets R6 checks."""
+    base, words = scope_base(repo, tag, since)
+    return (f"{base}..HEAD" if base else "HEAD"), words
+
+
+def read_denylist(path):
+    """The denylist's entries as (value, history_ok), one a non-empty line, or a problem (str). A line
+    `history-ok:VALUE` (HISTORY_OK) marks a value that old public history already holds."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = [x.strip() for x in f.read().splitlines() if x.strip()]
+    except OSError:
+        return "the denylist is not readable"
+    entries = []
+    for i, line in enumerate(lines, 1):
+        ok = line.startswith(HISTORY_OK)
+        if not ok and _NEAR_HISTORY_OK.match(line):
+            # Read as a value, the line would never match: R9 would pass without looking for what follows.
+            return f"denylist entry #{i} starts like {HISTORY_OK} but not exactly: write the prefix as {HISTORY_OK}"
+        value = line[len(HISTORY_OK):].strip() if ok else line
+        if not value:
+            return f"denylist entry #{i} has nothing after {HISTORY_OK}"
+        entries.append((value, ok))
+    return entries
+
+
+def without_known_identities(text):
+    """Log text whose records start with \x02, the full commit id and \x00 (`%x02%H%x00` then author, committer
+    and message): each record without its id, and a KNOWN_WEB_MERGES commit without its author and committer
+    (the owner accepted their address, as R6 does), so R9 still reads its message and diff. Records end in
+    \x01, so no entry matches across two of them."""
+    out = []
+    for rec in text.split("\x02"):
+        sha, sep, rest = rec.partition("\x00")
+        if sep and re.fullmatch(r"[0-9a-f]{40}", sha):
+            rec = rest.split("\x00", 4)[-1] if sha in KNOWN_WEB_MERGES else rest
+        out.append(rec)
+    return "\x01".join(out)
+
+
+def denylist_hits(repo, tree_dir, tree_files, entries, base):
+    """R9: "entry #N found in <where>" for each denylist entry found in the HEAD tree (contents or a file name),
+    commit or tag metadata, or the history (`git log -p --all`); a HISTORY_OK entry only in the history after
+    `base` (scope_base: every ref, minus what `base` reaches; None: the whole history). Never the entry itself."""
+    places = []
+    for f in sorted(tree_files):
+        try:
+            with open(os.path.join(tree_dir, f), "rb") as fh:
+                places.append((f, fh.read().decode("utf-8", "replace").lower(), f.lower()))
+        except OSError:
+            continue
+    log_format = "--format=%x02%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B"
+    meta = without_known_identities(repo.out("log", "--all", log_format)).lower()
+    tags = repo.out("for-each-ref", "refs/tags",
+                    "--format=%(refname:short)%00%(taggername)%00%(taggeremail)%00%(contents)").lower()
+    history = without_known_identities(repo.out("log", "-p", "--all", log_format)).lower()
+    recent = history
+    if base and any(ok for _, ok in entries):
+        recent = without_known_identities(repo.out("log", "-p", "--all", f"^{base}", log_format)).lower()
+    hits = []
+    for i, (entry, ok) in enumerate(entries, 1):
+        e = entry.lower()
+        where = None
+        for name, text, lname in places:
+            if e in lname:
+                where = "a file name (HEAD tree)"
+                break
+            if e in text:
+                where = (name if re.match(r"^[A-Za-z0-9_./ -]{1,200}$", name) and e not in lname
+                         else "a file") + " (HEAD tree)"
+                break
+        if where is None and e in meta:
+            where = "commit metadata"
+        if where is None and e in tags:
+            where = "tag metadata"
+        if where is None and e in (recent if ok else history):
+            where = "history"
+        if where is not None:
+            hits.append(f"entry #{i}{' (history-ok)' if ok else ''} found in {where}")
+    return hits
 
 
 def script_modes(repo, tree_dir):
@@ -384,11 +531,18 @@ def script_modes(repo, tree_dir):
     return scripts, not_exec
 
 
+def add_results(add, checks):
+    """add(PASS or FAIL, id, detail) for each (id, (ok, detail)) of `checks`, in order."""
+    for rid, (ok, detail) in checks:
+        add("PASS" if ok else "FAIL", rid, detail)
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R12).")
+    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R13).")
     p.add_argument("--version", required=True, help="the release version, e.g. 1.0.0")
     p.add_argument("--denylist", metavar="FILE", help="personal details to look for, one per line (kept outside "
-                   "the repository; never printed)")
+                   f"the repository; never printed); a line {HISTORY_OK}VALUE: a value old public history already "
+                   "holds, looked for in the history only after the previous release tag")
     p.add_argument("--expect-tag", action="store_true", help="v<version> must exist, be annotated and point at HEAD")
     p.add_argument("--since", metavar="COMMIT", help="check date offsets only in the commits after this one (default: "
                    "the newest release tag, else the built-in baseline)")
@@ -408,11 +562,9 @@ def main(argv=None):
         if os.path.commonpath([deny_path, repo_path]) == repo_path:
             print("release-check: keep the denylist outside the repository")
             return 2
-        try:
-            with open(deny_path, encoding="utf-8") as f:
-                entries = [x.strip() for x in f.read().splitlines() if x.strip()]
-        except OSError:
-            print("release-check: the denylist is not readable")
+        entries = read_denylist(deny_path)
+        if isinstance(entries, str):
+            print(f"release-check: {entries}")
             return 2
     repo = Repo(repo_path)
     try:
@@ -510,12 +662,12 @@ def main(argv=None):
         rows = [x for x in repo.out("log", "--branches", "--tags", "--format=%H%x00%ae%x00%ce").splitlines() if x]
         bad_mail = count_bad_mail(rows)
         span, scope = offset_scope(repo, tag, args.since)
-        offsets = [x for x in repo.out("log", "--format=%ad %cd", "--date=format:%z", span, "--").splitlines() if x]
-        bad_zone = sum(1 for r in offsets if any(o != "+0000" for o in r.split()))
+        bad_zone, checked = count_bad_zone(repo.out("log", "--format=%H %ad %cd", "--date=format:%z", span,
+                                                    "--").splitlines())
         if bad_mail:
             problems.append(f"{bad_mail} of {len(rows)} commits carry an email that is not a GitHub noreply address")
         if bad_zone:
-            problems.append(f"{bad_zone} of {len(offsets)} commits {scope} carry a local time zone offset; commit "
+            problems.append(f"{bad_zone} of {checked} commits {scope} carry a local time zone offset; commit "
                             "with TZ=UTC")
         if args.expect_tag and exists:
             tagger = repo.out("for-each-ref", f"refs/tags/{tag}",
@@ -530,7 +682,7 @@ def main(argv=None):
         else:
             extra = "; the tag's tagger too" if args.expect_tag and exists else ""
             add("PASS", "R6 identity:", f"repo-local user.email is a GitHub noreply address; every author and "
-                f"committer email in {len(rows)} commits is one too; every date offset in the {len(offsets)} commits "
+                f"committer email in {len(rows)} commits is one too; every date offset in the {checked} commits "
                 f"{scope} is +0000{extra}")
 
         # R7 tracked files. `ls-files -s` also gives each entry's mode: 160000 is a gitlink (a submodule,
@@ -590,42 +742,16 @@ def main(argv=None):
         if not args.denylist:
             add("SKIP", "R9 personal details:", "no --denylist given (run it before tagging)")
         else:
-            places = []
-            for f in sorted(tree_files):
-                try:
-                    with open(os.path.join(tree_dir, f), "rb") as fh:
-                        places.append((f, fh.read().decode("utf-8", "replace").lower(), f.lower()))
-                except OSError:
-                    continue
-            meta = repo.out("log", "--all", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B%x01").lower()
-            tags = repo.out("for-each-ref", "refs/tags",
-                            "--format=%(refname:short)%00%(taggername)%00%(taggeremail)%00%(contents)").lower()
-            history = repo.out("log", "-p", "--all", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B").lower()
-            hits = []
-            for i, entry in enumerate(entries, 1):
-                e = entry.lower()
-                where = None
-                for name, text, lname in places:
-                    if e in lname:
-                        where = "a file name (HEAD tree)"
-                        break
-                    if e in text:
-                        where = (name if re.match(r"^[A-Za-z0-9_./ -]{1,200}$", name) and e not in lname
-                                 else "a file") + " (HEAD tree)"
-                        break
-                if where is None and e in meta:
-                    where = "commit metadata"
-                if where is None and e in tags:
-                    where = "tag metadata"
-                if where is None and e in history:
-                    where = "history"
-                if where is not None:
-                    hits.append(f"entry #{i} found in {where}")
+            base, words = scope_base(repo, tag, args.since)
+            hits = denylist_hits(repo, tree_dir, tree_files, entries, base)
+            accepted = sum(1 for _, ok in entries if ok)
+            scope = f"only in the commits {words}" if base else "in the whole history"
             if hits:
                 add("FAIL", "R9 personal details:", "; ".join(hits))
             else:
                 add("PASS", "R9 personal details:", f"{len(entries)} denylist entries, 0 hits in the HEAD tree, "
-                    "commit metadata and history")
+                    "commit metadata and history" + (f" ({accepted} history-ok: searched {scope})" if accepted
+                                                     else ""))
 
         # R10 modes
         scripts, not_exec = script_modes(repo, tree_dir)
@@ -635,13 +761,10 @@ def main(argv=None):
         else:
             add("PASS", "R10 modes:", f"{scripts} scripts are executable in the index")
 
-        # R11 images
-        ok, detail = check_images(tree_dir, version)
-        add("PASS" if ok else "FAIL", "R11 images:", detail)
-
-        # R12 deploy templates
-        ok, detail = check_templates(tree_dir, version)
-        add("PASS" if ok else "FAIL", "R12 templates:", detail)
+        # R11 images, R12 deploy templates, R13 commit ids
+        add_results(add, (("R11 images:", check_images(tree_dir, version)),
+                          ("R12 templates:", check_templates(tree_dir, version)),
+                          ("R13 commit ids:", check_commit_ids(repo, tree_dir, tree_files))))
     except GitError as e:
         print(f"release-check: a git command failed ({e})")
         return 2

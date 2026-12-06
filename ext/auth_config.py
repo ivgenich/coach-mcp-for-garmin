@@ -28,7 +28,7 @@ import ipaddress
 import os
 import re
 from dataclasses import dataclass, field
-from typing import List, Mapping, Optional, Tuple
+from typing import FrozenSet, List, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 # --- fixed values ---------------------------------------------------------------
@@ -51,11 +51,10 @@ GRANT_TYPES = ("authorization_code", "refresh_token")
 VALID_SCOPES = ("offline_access",)
 DEFAULT_AUTH_DB = "/data/auth.sqlite"
 RAILWAY_DEPLOYMENT_VARS = ("RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_SERVICE_ID", "RAILWAY_DEPLOYMENT_ID")
-# The hosting platforms the server knows by their own variables (platform()), and their names in error lines.
+# The hosting platforms the server knows by their own variables (platform()), with their names in error lines.
 # Render sets RENDER=true and RENDER_SERVICE_ID (https://render.com/docs/environment-variables); Fly.io sets
 # FLY_APP_NAME and FLY_MACHINE_ID on every machine (https://fly.io/docs/machines/runtime-environment/). The
 # platform sets them, never a request.
-PLATFORMS = ("railway", "render", "fly")
 PLATFORM_NAMES = {"railway": "Railway", "render": "Render", "fly": "Fly.io"}
 ACCESS_TTL = 3600                 # seconds
 REFRESH_TTL = 30 * 86400          # from issue; every rotation issues a fresh one (sliding)
@@ -64,7 +63,7 @@ CODE_TTL = 300
 PENDING_TTL = 600
 MAX_SECRET_FAILURES = 3
 MAX_PENDING_PER_CLIENT = 5        # past it, that client's own oldest row is deleted
-MAX_CLIENTS = 200                 # registered clients; past it, one is evicted
+MAX_CLIENTS = 200                 # registered clients; past it, one is evicted or the newcomer refused (add_client)
 # Global; when full, authorize() refuses. It is at least MAX_CLIENTS x
 # MAX_PENDING_PER_CLIENT (evicting a client deletes its rows), so strangers'
 # clients can never fill it and refuse the owner's sign-in; it only bounds the
@@ -210,7 +209,7 @@ class AuthConfig:
         return self.public_url + CONSENT_PATH
 
     @property
-    def allowed_origins(self) -> frozenset:
+    def allowed_origins(self) -> FrozenSet[str]:
         """The browser origins /mcp accepts: PUBLIC_URL's, Claude's web apps and ALLOWED_ORIGINS."""
         return frozenset((self.public_url,) + CLAUDE_ORIGINS + tuple(self.extra_origins))
 
@@ -236,11 +235,8 @@ def on_railway(environ: Mapping[str, str]) -> bool:
     return any(_set(environ, name).strip() for name in RAILWAY_DEPLOYMENT_VARS)
 
 
-_on_railway = on_railway  # the older private name
-
-
 def platform_matches(environ: Mapping[str, str]) -> Tuple[str, ...]:
-    """Every platform whose own variables are set, in PLATFORMS order: Railway (any RAILWAY_DEPLOYMENT_VARS),
+    """Every platform whose own variables are set, in this order: Railway (any RAILWAY_DEPLOYMENT_VARS),
     Render (RENDER=true and RENDER_SERVICE_ID) and Fly.io (FLY_APP_NAME and FLY_MACHINE_ID). More than one means
     a copied environment (platform() is then None, and edge_header_errors() refuses it: ERR_P1)."""
     found = []
@@ -525,7 +521,7 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     if _set(environ, SETUP_ENV).strip().lower() not in ("", "on", "off"):
         errors.append(ERR_A16)
 
-    if errors:
+    if errors or public_url is None:   # _origin() gives no origin only with an error
         return None, errors
     return AuthConfig(
         public_url=public_url,

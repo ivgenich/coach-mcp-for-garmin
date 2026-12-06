@@ -12,9 +12,10 @@ server-side fallbacks (a silent switch to another judge model would invalidate c
 `model` must equal the requested one. The judge must not be the model under test: judge() raises ValueError
 when `model` equals the transcript's model (or `under_test`).
 
-Judge checks never fail a trial until the judge is calibrated: is_calibrated() reads
-evals/judge/calibration.json (written by evals/judge/label.py) and requires calibrated=true for the current
-rubric file's hash.
+Judge checks never fail a trial until their rubric item is calibrated: calibrated_items() reads
+evals/judge/calibration.json (written by evals/judge/label.py) and returns the items whose own gate passed
+for the item's current text (item_hash), so changing one item's wording sends only that item back to
+report-only. is_calibrated() is true when every rubric item is.
 """
 
 import hashlib
@@ -64,10 +65,34 @@ def load_calibration(path=CALIBRATION_PATH) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def is_calibrated(path=CALIBRATION_PATH, rubrics_path=RUBRICS_PATH) -> bool:
-    """True when the calibration file says calibrated for the current rubric file."""
-    data = load_calibration(path)
-    return bool(data.get("calibrated")) and data.get("rubric_hash") == rubric_hash(rubrics_path)
+def item_hash(item: dict) -> str:
+    """The first 16 hex characters of the SHA-256 of one rubric item (its keys sorted): a change to one item
+    changes only that item's hash."""
+    blob = json.dumps(item, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
+def item_hashes(rubrics_path=RUBRICS_PATH) -> dict:
+    """{item id: item_hash} for the rubric file."""
+    return {item_id: item_hash(item) for item_id, item in load_rubrics(rubrics_path).items()}
+
+
+def calibrated_items(path=CALIBRATION_PATH, rubrics_path=RUBRICS_PATH) -> frozenset:
+    """The rubric items whose own gate passed in the calibration file, for the item's current text."""
+    per_item = load_calibration(path).get("per_item")
+    if not isinstance(per_item, dict):
+        return frozenset()
+    return frozenset(item_id for item_id, current in item_hashes(rubrics_path).items()
+                     if isinstance(per_item.get(item_id), dict) and per_item[item_id].get("calibrated") is True
+                     and per_item[item_id].get("item_hash") == current)
+
+
+def is_calibrated(item=None, path=CALIBRATION_PATH, rubrics_path=RUBRICS_PATH) -> bool:
+    """True when `item` is calibrated; without `item`, when every rubric item is."""
+    done = calibrated_items(path, rubrics_path)
+    if item is not None:
+        return item in done
+    return bool(done) and done == frozenset(load_rubrics(rubrics_path))
 
 
 def _schema(ids):

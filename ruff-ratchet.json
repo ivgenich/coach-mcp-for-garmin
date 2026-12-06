@@ -21,11 +21,15 @@
   "PLR0915": 193
  },
  "ext/plan_multi.py": {
-  "C901": 67,
-  "PLR0915": 223
+  "C901": 62,
+  "PLR0915": 215
  },
  "ext/plan_review.py": {
   "PLR0915": 85
+ },
+ "ext/plan_ride.py": {
+  "C901": 39,
+  "PLR0915": 137
  },
  "ext/plan_sport_overrides.py": {
   "C901": 43
@@ -40,7 +44,7 @@
  "ext/telemetry.py": {
   "C901": 36
  },
- "ext/test_deep_engine_matrix.py": {
+ "ext/tests/test_deep_engine_matrix.py": {
   "C901": 81,
   "PLR0915": 178
  },
@@ -62,7 +66,7 @@
   "PLR0915": 189
  },
  "scripts/release-check.py": {
-  "C901": 56,
-  "PLR0915": 208
+  "C901": 46,
+  "PLR0915": 180
  }
 }

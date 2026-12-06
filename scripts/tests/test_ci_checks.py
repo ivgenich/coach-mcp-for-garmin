@@ -1,9 +1,11 @@
 """Tests for scripts/ci-checks.py's feature checks: the hashed feature files in pin-drift, the licence
 table (licenses), the audit's file list and the Grafana dashboard rule in text-scan.
 
-Standard library only; no network, no pip-audit run (its command line is checked with a stub).
+Standard library only; no network, no pip-audit or grype run (pip-audit's command line is checked with a
+stub; image-scan reads inline grype reports).
 """
 
+import datetime as dt
 import email.message
 import importlib.util
 import io
@@ -164,7 +166,7 @@ class TestPins(unittest.TestCase):
                 mock.patch.object(self.cc, "EXPECTED_CONFLICTS", []), \
                 mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else []), \
                 redirect_stdout(out):
-            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check=None))
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=None))
         return code, out.getvalue()
 
     def image_env(self, freeze_lines):
@@ -177,7 +179,7 @@ class TestPins(unittest.TestCase):
                 mock.patch.object(self.cc, "read", lambda p, real=self.cc.read: real(p) if p == path else ""), \
                 mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
                 redirect_stdout(out):
-            code = self.cc.cmd_verify_env(mock.Mock(freeze=path, pip_check=None))
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=path))
         return code, out.getvalue()
 
     def test_an_image_list_passes_without_pip_check(self):
@@ -196,13 +198,6 @@ class TestPins(unittest.TestCase):
     def test_a_live_environment_keeps_its_pip(self):
         code, out = self.verify_env(["pip==26.0"])
         self.assertEqual(code, 0, out)
-
-    def test_pip_check_alone_is_refused(self):
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check="x"))
-        self.assertEqual(code, 1)
-        self.assertIn("--pip-check needs --freeze", out.getvalue())
 
     def test_verify_env_accepts_a_test_package_at_its_pin(self):
         code, out = self.verify_env(["cov==1.0"])
@@ -226,7 +221,7 @@ class TestPins(unittest.TestCase):
                 mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
                 mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else lines), \
                 redirect_stdout(out):
-            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check=None))
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=None))
         return code, out.getvalue()
 
     MCP_CONFLICT = "garmin-mcp 0.1.0 has requirement mcp<2,>=1.28.1, but you have mcp 2.3.0."
@@ -321,11 +316,24 @@ class PipCheck(unittest.TestCase):
     def test_verify_env_does_not_take_the_tokenizers_line(self):
         self.assertFalse(any(p.match(self.TOKENIZERS) for p in self.cc.EXPECTED_CONFLICTS))
 
-    def test_ci_runs_it_in_both_extra_venvs(self):
-        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
-            text = f.read()
+    def test_ci_the_live_eval_workflow_and_the_local_run_all_run_it_in_the_extra_venvs(self):
+        def text(*parts):
+            with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+                return f.read()
+        ci = text(".github", "workflows", "ci.yml")
         for venv in ("venv-history", "venv-evals"):
-            self.assertIn(f'"$RUNNER_TEMP/{venv}/bin/python" -B scripts/ci-checks.py pip-check', text)
+            self.assertIn(f'"$RUNNER_TEMP/{venv}/bin/python" -B scripts/ci-checks.py pip-check', ci)
+        # The live-eval workflow installs exactly what ci.yml's evals-offline job does, and checks it before the run.
+        evals = text(".github", "workflows", "evals.yml")
+        check = '"$RUNNER_TEMP/venv-evals/bin/python" -B scripts/ci-checks.py pip-check'
+        self.assertIn(check, evals)
+        self.assertLess(evals.index("-r config/requirements-history.txt"), evals.index(check))
+        self.assertLess(evals.index(check), evals.index("name: Live run"))
+        local = text("scripts", "ci-local.sh")
+        for name, venv in (("pip-check-history", "HISTORYV"), ("pip-check-evals", "EVALS")):
+            with self.subTest(step=name):
+                self.assertIn(f'step {name} "${venv}/bin/python" -B scripts/ci-checks.py pip-check', local)
+                self.assertIn(f'skip {name} "no ', local)
 
 
 class Licenses(unittest.TestCase):
@@ -402,7 +410,38 @@ class Audit(unittest.TestCase):
         files = [[c[i + 1] for i, a in enumerate(c) if a == "--requirement"] for c in seen]
         self.assertEqual([[os.path.relpath(f, ROOT) for f in run] for run in files],
                          [["constraints.txt"], ["config/requirements-telemetry.txt"],
-                          ["config/requirements-history.txt"], ["config/requirements-test.txt"]])
+                          ["config/requirements-history.txt"], ["config/requirements-test.txt"],
+                          [".github/ci-requirements.txt"], ["evals/requirements.txt"], ["scripts/lock-tools.txt"],
+                          ["config/requirements-build.txt"], ["lab/cloud/requirements-notebook.txt"]])
+
+    def test_every_pinned_requirements_file_is_audited(self):
+        """A file of `name==version` pins that git tracks is audited, unless constraints.txt pins all of it at
+        the same versions (the image's hashed core file and Garmin's key client, which verify-env holds to it).
+        The CI tools, the eval harness, the lock tools, the image's build backends and the lab notebook were
+        once left out (scan F2-02)."""
+        cc = load()
+        tracked = subprocess.run(["git", "ls-files", "-z", "*.txt"], cwd=ROOT, capture_output=True, text=True,
+                                 check=True).stdout.split("\0")
+        pin = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==", re.M)
+        pinned = set()
+        for rel in filter(None, tracked):
+            with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+                if pin.search(f.read()):
+                    pinned.add(rel)
+        audited = {os.path.relpath(path, ROOT) for path in cc.audit_files()}
+        covered = {"config/requirements-core.txt", "config/garmin-key-client.txt"}
+        self.assertEqual(pinned - audited, covered)
+
+        def pins_of(path):
+            found = re.findall(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;#]+)", cc.read(path), re.M)
+            return {re.sub(r"[-_.]+", "-", name).lower(): version for name, version in found}
+
+        want = pins_of(cc.CONSTRAINTS)
+        for rel in sorted(covered):
+            with self.subTest(rel):
+                own = pins_of(os.path.join(ROOT, rel))
+                self.assertTrue(own)
+                self.assertEqual({name: v for name, v in own.items() if want.get(name) != v}, {})
 
     def test_no_advisory_is_skipped(self):
         """PYSEC-2026-3467 (garminconnect 0.3.4 and older) was skipped until 1.2.1; the pin of 1.2.2 closes it,
@@ -818,6 +857,66 @@ class ComposeRules(unittest.TestCase):
                          [])
 
 
+BASE = "sha256:" + "5" * 64
+
+
+class DebianPins(unittest.TestCase):
+    """pin-drift: the Debian packages the Dockerfile pins on top of the python base image were chosen for that
+    base's digest (DEBIAN_PINS_BASE); a moved digest fails until someone looks whether the pins can go."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def dockerfile(self, digest=BASE, run="RUN apt-get update \\\n    && apt-get install --yes --no-install-recommends "
+                   "\\\n        libssl3t64=3.5.10-1~deb13u1 \\\n        openssl=3.5.10-1~deb13u1 \\\n"
+                   "    && rm -rf /var/lib/apt/lists/*\n"):
+        return f"FROM {CADDY} AS caddy\n\nFROM python:3.12.16-slim@{digest}\n\n{run}\nRUN pip install -r /x\n"
+
+    def test_the_pins_are_read_from_apt_get_install_only(self):
+        self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile()),
+                         {"libssl3t64": "3.5.10-1~deb13u1", "openssl": "3.5.10-1~deb13u1"})
+        self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile(run="RUN apt-get -y install a=1 b\n")),
+                         {"a": "1"})
+        self.assertEqual(self.cc.dockerfile_debian_pins(self.dockerfile(run="# apt-get install a=1\nENV X=1\n")), {})
+
+    def test_the_base_the_pins_were_made_for(self):
+        self.assertEqual(self.cc.debian_pin_problems(self.dockerfile(), BASE), [])
+        moved = "sha256:" + "6" * 64
+        (problem,) = self.cc.debian_pin_problems(self.dockerfile(moved), BASE)
+        self.assertIn(f"the python base image is now {moved}", problem)
+        self.assertIn("(libssl3t64=3.5.10-1~deb13u1, openssl=3.5.10-1~deb13u1) were made for " + BASE, problem)
+        self.assertIn("remove the Dockerfile's apt-get RUN and empty DEBIAN_PINS_BASE", problem)
+        (problem,) = self.cc.debian_pin_problems(self.dockerfile(), "")
+        self.assertIn("were made for no base", problem)
+
+    def test_no_pins_need_no_base(self):
+        self.assertEqual(self.cc.debian_pin_problems(self.dockerfile(run=""), ""), [])
+        (problem,) = self.cc.debian_pin_problems(self.dockerfile(run=""), BASE)
+        self.assertIn("pins no Debian package any more: set DEBIAN_PINS_BASE", problem)
+        (problem,) = self.cc.debian_pin_problems("FROM python:3.12.16-slim\n", "")
+        self.assertIn("cannot read one 'FROM python:<tag>@sha256:<digest>' line", problem)
+
+    def test_the_repository_pins_openssl_for_its_base_and_lists_no_exception_for_it(self):
+        text = self.cc.read(self.cc.DOCKERFILE)
+        self.assertEqual(self.cc.debian_pin_problems(text, self.cc.DEBIAN_PINS_BASE), [])
+        pins = self.cc.dockerfile_debian_pins(text)
+        self.assertEqual(sorted(pins), ["libssl3t64", "openssl", "openssl-provider-legacy"])
+        self.assertEqual(len(set(pins.values())), 1, pins)  # one source package, one version
+        # A pinned package needs no image-scan exception: the pin is the fix.
+        for vuln, _, reason in self.cc.IMAGE_SCAN_IGNORES:
+            for name in pins:
+                with self.subTest(vuln=vuln, name=name):
+                    self.assertNotRegex(reason, rf"(?<![\w-]){re.escape(name)}(?![\w-])")
+
+    def test_pin_drift_fails_when_the_base_moves(self):
+        out = io.StringIO()
+        with mock.patch.object(self.cc, "DEBIAN_PINS_BASE", "sha256:" + "0" * 64), \
+                mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "pin-drift"]), redirect_stdout(out):
+            code = self.cc.main()
+        self.assertEqual(code, 1, out.getvalue())
+        self.assertIn("the python base image is now sha256:", out.getvalue())
+
+
 PGVECTOR = "pgvector/pgvector:0.8.7-pg17@sha256:" + "e" * 64
 
 
@@ -1063,6 +1162,335 @@ class ImagePins(unittest.TestCase):
                          ("1.2.2", []))
 
 
+class DependabotCompose(unittest.TestCase):
+    """dependabot.yml reads the compose files at the top, and every image there is one it can bump and keep pinned."""
+
+    def test_the_docker_compose_entry(self):
+        with open(os.path.join(ROOT, ".github", "dependabot.yml"), encoding="utf-8") as f:
+            text = f.read()
+        entries = re.split(r"(?m)^  - package-ecosystem: ", text)[1:]
+        compose = [e for e in entries if e.startswith("docker-compose\n")]
+        self.assertEqual(len(compose), 1, "one docker-compose entry")
+        entry = compose[0]
+        self.assertRegex(entry, r'(?m)^    directory: "/"$')
+        self.assertRegex(entry, r"(?m)^    cooldown:\n      default-days: 14$")
+        self.assertRegex(entry, r'(?m)^    ignore:\n      - dependency-name: "ivgenich/\*"$')
+
+    def test_every_root_compose_image_is_ours_or_pinned_by_digest(self):
+        own = re.compile(r"^\$\{COACH(?:_HISTORY)?_IMAGE:-ghcr\.io/ivgenich/coach-mcp-for-garmin(?:-history)?:[^}]+\}$")
+        pinned = re.compile(r"^[a-z0-9][a-z0-9./-]*:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$")
+        paths = sorted(p for p in os.listdir(ROOT) if re.fullmatch(r"compose(?:\.[\w-]+)?\.ya?ml", p))
+        self.assertIn("compose.history.yaml", paths)
+        seen = 0
+        for name in paths:
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                for line in f:
+                    match = re.match(r"^\s*(?:image|x-history-image):\s*(?:&[\w-]+\s+)?(.+?)\s*$", line)
+                    if not match or match.group(1) in ("!reset null", "*history-image"):
+                        continue
+                    seen += 1
+                    with self.subTest(file=name, image=match.group(1)):
+                        self.assertTrue(own.match(match.group(1)) or pinned.match(match.group(1)))
+        self.assertGreaterEqual(seen, 5)
+
+
+class Identity(unittest.TestCase):
+    """identity: the release tag and its commit carry a GitHub noreply identity in UTC (release-image.yml)."""
+
+    NOREPLY = "1+someone@users.noreply.github.com"
+    PERSONAL = "someone@example.com"
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_a_clean_release_passes(self):
+        commit = [self.NOREPLY, self.NOREPLY, "+0000", "+0000"]
+        self.assertEqual(self.cc.identity_problems(commit, [f"<{self.NOREPLY}>", "+0000"], "v1.2.4"), [])
+
+    def test_a_personal_address_or_a_local_offset_fails_without_echoing_the_address(self):
+        cases = {
+            "the commit's author is not": [self.PERSONAL, self.NOREPLY, "+0000", "+0000"],
+            "the commit's committer is not": [self.NOREPLY, "noreply@github.com", "+0000", "+0000"],
+            "the commit's author's date is not in UTC": [self.NOREPLY, self.NOREPLY, "+0200", "+0000"],
+            "the commit's committer's date is not in UTC": [self.NOREPLY, self.NOREPLY, "+0000", "-0500"],
+        }
+        for want, commit in cases.items():
+            with self.subTest(want=want):
+                problems = self.cc.identity_problems(commit, [self.NOREPLY, "+0000"], "v1.2.4")
+                self.assertEqual(len(problems), 2, problems)
+                self.assertIn(want, problems[0])
+                self.assertIn("build the release commit locally", problems[1])
+                self.assertNotIn(self.PERSONAL, "\n".join(problems))
+        ok = [self.NOREPLY, self.NOREPLY, "+0000", "+0000"]
+        problems = self.cc.identity_problems(ok, [f"<{self.PERSONAL}>", "+0100"], "v1.2.4")
+        self.assertEqual(len(problems), 3, problems)
+        self.assertIn("the tag v1.2.4's tagger is not a GitHub noreply address", problems[0])
+        self.assertIn("the tag v1.2.4's tagger's date is not in UTC", problems[1])
+        self.assertNotIn(self.PERSONAL, "\n".join(problems))
+
+    def test_a_lightweight_tag_fails(self):
+        problems = self.cc.identity_problems([self.NOREPLY, self.NOREPLY, "+0000", "+0000"], None, "v1.2.4")
+        self.assertIn("the tag v1.2.4 is not an annotated tag", problems[0])
+
+    @unittest.skipUnless(shutil.which("git"), "needs git on PATH")
+    def test_reads_the_commit_and_the_tag_from_git(self):
+        with tempfile.TemporaryDirectory() as repo:
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "TZ": "UTC",
+                   "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": self.NOREPLY, "GIT_AUTHOR_DATE": "2026-12-05T10:00:00+0000",
+                   "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": self.NOREPLY,
+                   "GIT_COMMITTER_DATE": "2026-12-05T10:00:00+0200"}
+
+            def git(*args):
+                return subprocess.run(["git", "-C", repo, *args], check=True, env=env, capture_output=True,
+                                      text=True).stdout.strip()
+
+            git("init", "-q")
+            git("commit", "-q", "--allow-empty", "-m", "Release 9.9.9")
+            git("tag", "-a", "v9.9.9", "-m", "v9.9.9")
+            git("tag", "v9.9.8")
+            sha = git("rev-parse", "HEAD")
+            with mock.patch.object(self.cc, "ROOT", repo):
+                commit, tagger = self.cc.read_identity(sha, "v9.9.9")
+                self.assertEqual(commit, [self.NOREPLY, self.NOREPLY, "+0000", "+0200"])
+                self.assertEqual(tagger, [f"<{self.NOREPLY}>", "+0200"])
+                self.assertEqual(self.cc.read_identity(sha, "v9.9.8")[1], None)
+                self.assertEqual(len(self.cc.identity_problems(commit, tagger, "v9.9.9")), 3)
+
+
+class PyprojectVersion(unittest.TestCase):
+    """version: pyproject.toml's [project].version equals ext/version.py's VERSION."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_the_project_tables_version_is_read_and_no_other(self):
+        read = self.cc.pyproject_version
+        self.assertEqual(read('[project]\nname = "x"\nversion = "1.2.3"\n\n[tool.coverage.run]\n'), "1.2.3")
+        self.assertEqual(read('[project]\nversion = "1.2.3"  # with ext/version.py\n'), "1.2.3")
+        # Only the [project] table counts: not a version under another table, nor a commented-out one.
+        self.assertIsNone(read('[project]\nname = "x"\n[tool.x]\nversion = "1.2.3"\n'))
+        self.assertIsNone(read('[tool.x]\nversion = "9.9.9"\n'))
+        self.assertIsNone(read('[project]\n# version = "1.2.3"\n'))
+        self.assertIsNone(read('[project.urls]\nversion = "1.2.3"\n'))
+        self.assertEqual(read('[tool.x]\nversion = "9.9.9"\n[project]\nversion = "1.2.3"\n'), "1.2.3")
+
+    def test_a_different_or_missing_version_is_a_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "pyproject.toml")
+            with mock.patch.object(self.cc, "PYPROJECT", path):
+                (problem,) = self.cc.pyproject_problems("1.2.3")
+                self.assertIn("cannot read pyproject.toml", problem)
+                for text, want in (('[project]\nversion = "1.2.2"\n', "is 1.2.2, ext/version.py's VERSION is 1.2.3"),
+                                   ('[project]\nname = "x"\n', "has no version")):
+                    with self.subTest(text=text):
+                        with open(path, "w", encoding="utf-8") as f:
+                            f.write(text)
+                        (problem,) = self.cc.pyproject_problems("1.2.3")
+                        self.assertIn(want, problem)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write('[project]\nversion = "1.2.3"\n')
+                self.assertEqual(self.cc.pyproject_problems("1.2.3"), [])
+
+    def test_the_repository_keeps_them_equal_and_builds_no_package(self):
+        version, problem = self.cc.read_version()
+        self.assertEqual(problem, "")
+        self.assertEqual(self.cc.pyproject_problems(version), [])
+        with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotRegex(text, r"(?m)^\[build-system\]")
+        self.assertRegex(text, r'(?m)^requires-python = ">=3\.10"$')
+
+
+class ServerJson(unittest.TestCase):
+    """version: server.json (the MCP Registry entry) names the release's version and image; its texts agree with
+    the server's serverInfo and with .env.example."""
+
+    def setUp(self):
+        self.cc = load()
+        with open(os.path.join(ROOT, "server.json"), encoding="utf-8") as f:
+            self.entry = json.load(f)
+
+    def write(self, path, entry):
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(entry, f)
+
+    def test_a_different_version_or_image_is_a_problem(self):
+        good = {"version": "1.2.3", "packages": [{"registryType": "oci",
+                                                   "identifier": self.cc.IMAGE + ":1.2.3"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "server.json")
+            with mock.patch.object(self.cc, "SERVER_JSON", path):
+                (problem,) = self.cc.server_json_problems("1.2.3")
+                self.assertIn("cannot read server.json", problem)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("{")
+                (problem,) = self.cc.server_json_problems("1.2.3")
+                self.assertIn("cannot read server.json", problem)
+                self.write(path, good)
+                self.assertEqual(self.cc.server_json_problems("1.2.3"), [])
+                for entry, want in (
+                        ({**good, "version": "1.2.2"}, "server.json's version is 1.2.2"),
+                        ({**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":1.2.2"}]},
+                         "it names " + self.cc.IMAGE + ":1.2.2"),
+                        ({**good, "packages": [{"registryType": "oci", "identifier": self.cc.IMAGE + ":latest"}]},
+                         ":latest"),
+                        ({**good, "packages": []}, "it names none"),
+                        ({**good, "packages": good["packages"] * 2}, "must name one OCI package")):
+                    with self.subTest(want=want):
+                        self.write(path, entry)
+                        (problem,) = self.cc.server_json_problems("1.2.3")
+                        self.assertIn(want, problem)
+
+    def test_the_repository_keeps_it_equal(self):
+        version, problem = self.cc.read_version()
+        self.assertEqual(problem, "")
+        self.assertEqual(self.cc.server_json_problems(version), [])
+
+    def test_the_entry_matches_the_server(self):
+        entry = self.entry
+        self.assertTrue(entry["$schema"].startswith("https://static.modelcontextprotocol.io/schemas/"))
+        self.assertRegex(entry["name"], r"^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$")
+        self.assertLessEqual(len(entry["description"]), 100)
+        with open(os.path.join(ROOT, "ext", "launch.py"), encoding="utf-8") as f:
+            launch = f.read()
+        constants = dict(re.findall(r'(?m)^(SERVER_TITLE|SERVER_URL) = "([^"]*)"$', launch))
+        self.assertEqual(entry["title"], constants["SERVER_TITLE"])
+        self.assertEqual(entry["websiteUrl"], constants["SERVER_URL"])
+        self.assertEqual(entry["repository"], {"url": constants["SERVER_URL"], "source": "github"})
+        self.assertEqual(entry["name"], "io.github." + constants["SERVER_URL"].split("github.com/", 1)[1])
+        # Every person deploys their own server: there is no shared hosted one, so no remotes, only the image.
+        self.assertNotIn("remotes", entry)
+
+    def test_the_variables_are_the_servers(self):
+        (package,) = self.entry["packages"]
+        env = {v["name"]: v for v in package["environmentVariables"]}
+        with open(os.path.join(ROOT, ".env.example"), encoding="utf-8") as f:
+            example = f.read()
+        # .env.example's required settings are required here too, and every name here is a real setting.
+        required = set(re.findall(r"(?m)^# Required\b(?:[^\n]*\n#[^\n]*)*\n([A-Z_]+)=", example))
+        self.assertEqual(required, {"OWNER_SECRET", "GARMIN_AUTH", "REPORT_TZ"})
+        for name, var in env.items():
+            with self.subTest(name=name):
+                self.assertRegex(example, r"(?m)^#? ?%s=" % name)
+                if name in required:
+                    self.assertTrue(var.get("isRequired"))
+        self.assertLessEqual(required, set(env))
+        # GARMIN_AUTH has no default: the server refuses to start without it (README, "Garmin modes").
+        self.assertNotIn("default", env["GARMIN_AUTH"])
+        self.assertEqual(env["GARMIN_AUTH"]["choices"], ["full", "key"])
+        self.assertTrue(env["OWNER_SECRET"].get("isSecret"))
+        self.assertNotIn("default", env["REPORT_TZ"])
+
+
+class UpstreamLag(unittest.TestCase):
+    """upstream-lag: canned answers of GitHub's compare API and PyPI; no request leaves the machine."""
+
+    def setUp(self):
+        self.cc = load()
+        self.now = self.cc.dt.datetime(2026, 12, 7, 5, 17, tzinfo=self.cc.dt.timezone.utc)
+
+    def compare(self, ahead=2, days_old=(10, 3), files=("README.md",), behind=0, status=None):
+        commits = [{"commit": {"committer": {"date": (self.now - self.cc.dt.timedelta(days=d)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")}}} for d in days_old]
+        return {"status": status or ("identical" if not ahead and not behind else "ahead"), "ahead_by": ahead,
+                "behind_by": behind, "commits": commits if ahead else [],
+                "files": [{"filename": f} for f in files] if ahead else []}
+
+    def run_cmd(self, compare, pypi=None, max_days=30):
+        calls = []
+        # PyPI answers with constraints.txt's own pin unless a test says otherwise, so a garminconnect bump
+        # does not turn these tests into a lag warning.
+        pinned = self.cc.constraints().get("garminconnect")
+
+        def fetch(url, token=""):
+            calls.append(url)
+            answer = compare if "api.github.com" in url else (pypi or {"info": {"version": pinned}})
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = os.path.join(tmp, "summary.md")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = self.cc.cmd_upstream_lag(mock.Mock(max_days=max_days, summary=summary), fetch=fetch,
+                                                now=self.now)
+            with open(summary, encoding="utf-8") as f:
+                written = f.read()
+        ref = self.cc.dockerfile_ref(self.cc.read(self.cc.DOCKERFILE))
+        self.assertEqual(calls, [f"https://api.github.com/repos/Taxuspt/garmin_mcp/compare/{ref}...main",
+                                 "https://pypi.org/pypi/garminconnect/json"])
+        return code, out.getvalue(), written
+
+    def test_no_lag_passes_quietly(self):
+        code, out, summary = self.run_cmd(self.compare(ahead=0))
+        self.assertEqual(code, 0, out)
+        self.assertIn("has no commit the image lacks", out)
+        self.assertNotIn("::warning", out)
+
+    def test_recent_lag_in_files_the_image_does_not_use_is_a_warning(self):
+        code, out, summary = self.run_cmd(self.compare(files=("README.md", "tests/unit/test_x.py")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("::warning title=upstream lag::upstream garmin_mcp is 2 commit(s) ahead", out)
+        self.assertIn("(oldest 10 days)", out)
+        self.assertIn("none the image's hooks depend on", out)
+        self.assertIn("## Upstream garmin_mcp", summary)
+        self.assertIn("tests/unit/test_x.py", summary)
+        self.assertIn("upstream-lag: PASS", out)
+
+    def test_a_change_to_a_hooked_module_is_flagged_but_passes_while_recent(self):
+        code, out, _ = self.run_cmd(self.compare(files=("src/garmin_mcp/__init__.py", "README.md")))
+        self.assertEqual(code, 0, out)
+        self.assertIn("changed: src/garmin_mcp/__init__.py", out)
+        self.assertIn("src/garmin_mcp/__init__.py  <- watched", out)
+
+    def test_an_old_lag_fails(self):
+        code, out, summary = self.run_cmd(self.compare(days_old=(31, 2)))
+        self.assertEqual(code, 1, out)
+        self.assertIn("31 days old (over 30)", out)
+        self.assertIn("31 days old", summary)
+        self.assertEqual(self.run_cmd(self.compare(days_old=(30, 2)))[0], 0)  # 30 days is still within
+        self.assertEqual(self.run_cmd(self.compare(days_old=(31, 2)), max_days=40)[0], 0)
+
+    def test_moved_upstream_pins_fail_at_once(self):
+        for name in ("pyproject.toml", "uv.lock"):
+            with self.subTest(file=name):
+                code, out, _ = self.run_cmd(self.compare(days_old=(1,), files=(name,)))
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"upstream changed {name}: its pins moved", out)
+
+    def test_a_network_or_api_error_is_a_warning_not_a_lag_alarm(self):
+        for answer in (OSError("HTTP Error 503"), ValueError("not JSON"), {"message": "API rate limit exceeded"}):
+            with self.subTest(answer=answer):
+                code, out, _ = self.run_cmd(answer)
+                self.assertEqual(code, 0, out)
+                self.assertIn("::warning title=upstream lag::could not check upstream", out)
+
+    def test_a_pin_that_left_upstream_main_is_a_warning(self):
+        code, out, _ = self.run_cmd(self.compare(ahead=0, behind=3, status="behind"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("GARMIN_MCP_REF is not on upstream main", out)
+
+    def test_a_newer_garminconnect_is_a_warning_only(self):
+        code, out, _ = self.run_cmd(self.compare(ahead=0), pypi={"info": {"version": "9.9.9"}})
+        self.assertEqual(code, 0, out)
+        self.assertIn("::warning title=upstream lag::garminconnect 9.9.9 is on PyPI; constraints.txt pins", out)
+        code, out, _ = self.run_cmd(self.compare(ahead=0), pypi=OSError("offline"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("could not compare garminconnect with PyPI", out)
+        self.assertEqual(self.cc.garminconnect_lag("0.3.21", {"info": {"version": "0.3.21"}}), [])
+
+    def test_ci_runs_it_weekly_and_on_demand_only_with_read_access(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            text = f.read()
+        job = text[text.index("\n  upstream-lag:\n"):]   # the last job of the file
+        self.assertIn("if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", job)
+        self.assertIn("permissions:\n      contents: read\n", job)
+        self.assertIn("timeout-minutes: 5", job)
+        self.assertIn("python -B scripts/ci-checks.py upstream-lag", job)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", job)
+
+
 class Complexity(unittest.TestCase):
     """The size ratchet: every file ruff.toml lets over its size limits is held to its own recorded values."""
 
@@ -1072,16 +1500,17 @@ class Complexity(unittest.TestCase):
         self.recorded = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
         self.limits = {"C901": 25, "PLR0915": 80}
 
-    def problems(self, measured, exempt=None, recorded=None):
+    def problems(self, measured, exempt=None, recorded=None, ceiling=None, ceiling_exempt=frozenset()):
+        # No ceiling unless a test gives one: these tests are about each file's own record.
         return self.cc.ratchet_problems(exempt or self.exempt, self.recorded if recorded is None else recorded,
-                                        measured, self.limits)
+                                        measured, self.limits, {} if ceiling is None else ceiling, ceiling_exempt)
 
     def test_a_file_at_its_recorded_values_passes(self):
         self.assertEqual(self.problems({"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30, "PLR0915": 9}}),
                          ([], []))
 
     def test_a_listed_file_that_grew_fails_though_it_is_under_the_global_ceiling(self):
-        # ruff-ceiling.toml (the repository's largest, far above) would pass this: 31 against a recorded 30.
+        # The repository's ceiling (its largest, far above) would pass this: 31 against a recorded 30.
         problems, notes = self.problems({"ext/a.py": {"C901": 40, "PLR0915": 121}, "ext/b.py": {"C901": 31}})
         self.assertEqual(len(problems), 2, problems)
         self.assertIn("ext/a.py: PLR0915 121, recorded 120: its largest function grew", problems[0])
@@ -1118,9 +1547,35 @@ class Complexity(unittest.TestCase):
                                            recorded=dict(self.recorded, **{"ext/b.py": {"C901": bad}}))[0]
                 self.assertIn("ext/b.py: C901 30, recorded", problem)
 
+    def test_a_value_over_the_ceiling_fails_unless_the_pair_is_exempt(self):
+        measured = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
+        problems, notes = self.problems(measured, ceiling={"C901": 35, "PLR0915": 120})
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("ext/a.py: C901 40 is over the repository's ceiling (35, SIZE_CEILING", problems[0])
+        self.assertEqual(notes, [])
+        # A record raised over the ceiling fails too, though the function is under it today.
+        (problem,), _ = self.problems({"ext/a.py": {"C901": 30, "PLR0915": 120}, "ext/b.py": {"C901": 30}},
+                                      recorded=dict(self.recorded, **{"ext/a.py": {"C901": 50, "PLR0915": 120}}),
+                                      ceiling={"C901": 40, "PLR0915": 120})
+        self.assertIn("ext/a.py: C901 50 is over the repository's ceiling (40", problem)
+        self.assertEqual(self.problems(measured, ceiling={"C901": 35, "PLR0915": 120},
+                                       ceiling_exempt=frozenset({("ext/a.py", "C901")}))[0], [])
+
+    def test_the_largest_value_under_the_ceiling_is_a_note_to_lower_it(self):
+        measured = {"ext/a.py": {"C901": 40, "PLR0915": 120}, "ext/b.py": {"C901": 30}}
+        problems, notes = self.problems(measured, ceiling={"C901": 45, "PLR0915": 120})
+        self.assertEqual(problems, [])
+        self.assertEqual(notes, ["the largest C901 is 40, under the ceiling (45): lower SIZE_CEILING's C901 to 40 "
+                                 "in scripts/ci-checks.py"])
+        # An exempt pair does not count as the largest: b's 30 is.
+        problems, notes = self.problems(measured, ceiling={"C901": 45, "PLR0915": 120},
+                                        ceiling_exempt=frozenset({("ext/a.py", "C901")}))
+        self.assertEqual(problems, [])
+        self.assertIn("lower SIZE_CEILING's C901 to 30", notes[0])
+
     def test_reading_ruff_toml_and_ruffs_output(self):
         toml = ('[lint.mccabe]\nmax-complexity = 25\n\n[lint.pylint]\nmax-statements = 80\n\n[lint.per-file-ignores]\n'
-                '"ext/test_*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
+                '"ext/tests/*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
                 '"ext/t.py" = ["E402", "E741", "PLR0915"]\n"lab/x.ipynb" = ["E402"]\n# "ext/no.py" = ["C901"]\n'
                 '\n[other]\n"ext/after.py" = ["C901"]\n')
         self.assertEqual(self.cc.size_exempt(toml), {"ext/a.py": ["C901", "PLR0915"], "ext/t.py": ["PLR0915"]})
@@ -1141,18 +1596,24 @@ class Complexity(unittest.TestCase):
             recorded = json.load(f)
         self.assertGreater(len(exempt), 10)
         self.assertEqual({rel: sorted(rules) for rel, rules in recorded.items()}, exempt)
-        with open(os.path.join(ROOT, "ruff-ceiling.toml"), encoding="utf-8") as f:
-            ceiling = self.cc.size_limits(f.read())
+        ceiling = self.cc.SIZE_CEILING
+        self.assertEqual(self.cc.CEILING_EXEMPT, {("ext/tests/test_deep_engine_matrix.py", "C901")})
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "ruff-ceiling.toml")))
         for rel, rules in recorded.items():
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)
             for rule, value in rules.items():
                 with self.subTest(file=rel, rule=rule):
                     self.assertIs(type(value), int)
-                    # Over ruff.toml's limit (or it would not be listed) and, but for the one test file
-                    # ruff-ceiling.toml leaves out, within the repository's ceiling.
+                    # Over ruff.toml's limit (or it would not be listed) and, but for the pair CEILING_EXEMPT
+                    # leaves out, within the repository's ceiling.
                     self.assertGreater(value, {"C901": 25, "PLR0915": 80}[rule])
-                    if (rel, rule) != ("ext/test_deep_engine_matrix.py", "C901"):
+                    if (rel, rule) not in self.cc.CEILING_EXEMPT:
                         self.assertLessEqual(value, ceiling[rule])
+        # The ceiling is the largest recorded value, not above it (the check notes when it is).
+        for rule, top in ceiling.items():
+            with self.subTest(ceiling=rule):
+                self.assertEqual(top, max(v[rule] for rel, v in recorded.items()
+                                          if rule in v and (rel, rule) not in self.cc.CEILING_EXEMPT))
 
     def test_ci_and_the_local_run_both_run_the_ratchet(self):
         with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
@@ -1169,6 +1630,235 @@ class Complexity(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("complexity: FAIL", r.stdout)
         self.assertNotIn("Traceback", r.stderr)
+
+
+class MypyLoose(unittest.TestCase):
+    """mypy-loose: the complement of mypy.ini's strict list, over ext, evals and lab (tests left out)."""
+
+    def setUp(self):
+        self.cc = load()
+
+    def test_the_strict_list_is_read_from_mypy_ini(self):
+        ini = "[mypy]\npython_version = 3.10\nfiles =\n    ext/a.py,\n    ext/b.py\nstrict = True\n"
+        self.assertEqual(self.cc.mypy_strict_files(ini), ["ext/a.py", "ext/b.py"])
+        self.assertEqual(self.cc.mypy_strict_files("[mypy]\nfiles = ext/a.py, ext/c.py\n"), ["ext/a.py", "ext/c.py"])
+        self.assertEqual(self.cc.mypy_strict_files("[mypy]\nstrict = True\n"), [])
+
+    def test_the_loose_config_takes_mypy_ini_s_python_version(self):
+        config = self.cc.mypy_loose_config("[mypy]\npython_version = 3.11\nfiles = ext/a.py\n")
+        self.assertIn("\npython_version = 3.11\n", config)
+        self.assertIn("\ncheck_untyped_defs = True\n", config)
+        with open(os.path.join(ROOT, "mypy.ini"), encoding="utf-8") as f:
+            self.assertIn("\npython_version = 3.10\n", self.cc.mypy_loose_config(f.read()))
+        with self.assertRaises(ValueError):
+            self.cc.mypy_loose_config("[mypy]\nfiles = ext/a.py\n")
+
+    def test_the_loose_list_is_the_complement_without_tests(self):
+        tracked = ["ext/a.py", "ext/b.py", "ext/tests/test_a.py", "ext/tests/fakes.py", "ext/tests/fixtures/x.json",
+                   "ext/README.md",
+                   "evals/runner.py", "evals/tests/fakes.py", "evals/tests/test_cases.py", "evals/grading/judge.py",
+                   "lab/reward.py", "lab/test_reward.py", "lab/cloud/common.py", "lab/testsets/check_testset.py",
+                   "scripts/ci-checks.py", "scripts/tests/test_ci_checks.py", "setup.py"]
+        self.assertEqual(self.cc.mypy_loose_files(tracked, ["ext/a.py"]),
+                         ["evals/grading/judge.py", "evals/runner.py", "ext/b.py", "lab/cloud/common.py",
+                          "lab/reward.py", "lab/testsets/check_testset.py"])
+
+    def test_every_ext_module_is_checked_by_exactly_one_pass(self):
+        with open(os.path.join(ROOT, "mypy.ini"), encoding="utf-8") as f:
+            strict = self.cc.mypy_strict_files(f.read())
+        tracked = self.cc.git_files()
+        loose = self.cc.mypy_loose_files(tracked, strict)
+        self.assertFalse(set(strict) & set(loose))
+        for rel in strict:
+            with self.subTest(strict=rel):
+                self.assertIn(rel, tracked)
+        # The modules of ext/: not the tests in ext/tests/ (test_*.py or a helper of theirs).
+        modules = {rel for rel in tracked if rel.startswith("ext/") and rel.endswith(".py")
+                   and not rel.startswith("ext/tests/") and not os.path.basename(rel).startswith("test_")}
+        self.assertTrue(modules)
+        self.assertEqual(modules, (set(strict) | set(loose)) & modules)
+
+    def test_ci_and_the_local_run_both_run_the_loose_pass(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            self.assertRegex(f.read(), r"\n        run: python -B scripts/ci-checks\.py mypy-loose(?: --report)?\n")
+        with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:
+            local = f.read()
+        self.assertEqual(local.count("-B scripts/ci-checks.py mypy-loose"), 1)
+        self.assertIn('skip mypy-loose "no mypy in the tools venv (run --setup)"', local)
+
+    def run_with(self, mypy, *extra):
+        return subprocess.run([shutil.which("python3") or "python3", "-B", os.path.join(ROOT, "scripts", "ci-checks.py"),
+                               "mypy-loose", "--mypy", mypy, *extra], capture_output=True, text=True,
+                              env=dict(os.environ, MYPY=""))
+
+    def stub(self, body):
+        tmp = tempfile.mkdtemp(prefix="ci-checks-mypy-")
+        self.addCleanup(shutil.rmtree, tmp)
+        path = os.path.join(tmp, "mypy")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\n" + body)
+        os.chmod(path, 0o755)
+        return path
+
+    def test_without_mypy_the_command_fails_and_says_so(self):
+        r = self.run_with(os.path.join(ROOT, "no-such-mypy"))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("mypy-loose: FAIL", r.stdout)
+        self.assertNotIn("Traceback", r.stderr)
+
+    @unittest.skipIf(os.name == "nt", "a /bin/sh stub")
+    def test_an_error_fails_and_report_mode_only_prints_it(self):
+        mypy = self.stub('echo "ext/x.py:1: error: Bad  [misc]"; echo "Found 1 error in 1 file"; exit 1\n')
+        r = self.run_with(mypy)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("ext/x.py:1: error: Bad  [misc]", r.stdout)
+        self.assertIn("mypy-loose: FAIL", r.stdout)
+        r = self.run_with(mypy, "--report")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("mypy-loose: PASS", r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "a /bin/sh stub")
+    def test_the_stub_gets_the_loose_config_and_the_files(self):
+        # The stub answers in mypy's note format, which the command prints.
+        mypy = self.stub('[ "$1" = --config-file ] && grep -qx "check_untyped_defs = True" "$2" '
+                         '&& grep -qx "no_site_packages = True" "$2" && echo "x.py:1: note: LOOSE CONFIG"\n'
+                         'shift 2; for f in "$@"; do echo "x.py:1: note: FILE $f"; done; exit 0\n')
+        r = self.run_with(mypy)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("note: LOOSE CONFIG", r.stdout)
+        self.assertIn("note: FILE ext/launch.py\n", r.stdout)
+        self.assertIn("note: FILE evals/runner.py\n", r.stdout)
+        self.assertNotIn("note: FILE ext/plan_engine.py\n", r.stdout)  # strict
+        self.assertNotIn("note: FILE ext/tests/", r.stdout)
+        self.assertIn("mypy-loose: PASS", r.stdout)
+
+    @unittest.skipIf(os.name == "nt", "a /bin/sh stub")
+    def test_a_crash_is_no_pass(self):
+        r = self.run_with(self.stub('echo "mypy: can\'t read file" >&2; exit 2\n'))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("mypy did not answer as expected", r.stdout)
+
+
+def grype_match(vid, severity="High", state="fixed", versions=("2.0",), related=(), name="pkg", version="1.0",
+                kind="deb"):
+    return {"vulnerability": {"id": vid, "severity": severity, "fix": {"state": state, "versions": list(versions)}},
+            "relatedVulnerabilities": [{"id": r} for r in related],
+            "artifact": {"name": name, "version": version, "type": kind}}
+
+
+class ImageScan(unittest.TestCase):
+    """image-scan: grype's reports fail on a fixable High or Critical, unless a dated exception names it."""
+
+    def setUp(self):
+        self.cc = load()
+        self.tmp = tempfile.mkdtemp(prefix="ci-image-scan-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.today = dt.date.today()
+
+    def report(self, matches, name="r.json"):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"matches": matches, "descriptor": {"name": "grype", "version": "0.122.1"},
+                       "source": {"type": "image"}}, f)
+        return path
+
+    def day(self, days):
+        return (self.today + dt.timedelta(days=days)).isoformat()
+
+    def scan(self, *paths, ignores=(), summary=None):
+        out = io.StringIO()
+        env = {k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"}
+        if summary:
+            env["GITHUB_STEP_SUMMARY"] = summary
+        with mock.patch.object(self.cc, "IMAGE_SCAN_IGNORES", ignores), mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(self.cc.sys, "argv", ["ci-checks.py", "image-scan", *paths]), redirect_stdout(out):
+            code = self.cc.main()
+        return code, out.getvalue()
+
+    def test_the_repository_exceptions_are_dated_within_the_window(self):
+        reasons, problems = self.cc.image_scan_exceptions(self.today)
+        self.assertEqual(problems, [])
+        for vuln, review_by, reason in self.cc.IMAGE_SCAN_IGNORES:
+            with self.subTest(vuln=vuln):
+                self.assertTrue(reason.strip())
+                self.assertRegex(review_by, r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_a_fixable_high_or_critical_fails(self):
+        for severity in ("High", "Critical"):
+            with self.subTest(severity=severity):
+                code, out = self.scan(self.report([grype_match("CVE-0000-1", severity)]))
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"known fixable vulnerability: pkg 1.0 (deb): CVE-0000-1 {severity}; fixed in 2.0", out)
+
+    def test_an_unfixed_high_passes_and_is_listed(self):
+        for state in ("not-fixed", "wont-fix", "unknown"):
+            with self.subTest(state=state):
+                code, out = self.scan(self.report([grype_match("CVE-0000-2", "High", state, versions=())]))
+                self.assertEqual(code, 0, out)
+                self.assertIn("no fix yet (information): pkg 1.0 (deb): CVE-0000-2 High; fixed in no release yet", out)
+
+    def test_a_fixable_medium_passes_and_is_counted(self):
+        code, out = self.scan(self.report([grype_match("CVE-0000-3", "Medium")]))
+        self.assertEqual(code, 0, out)
+        self.assertIn("Medium 1/0", out)
+
+    def test_an_exception_by_its_id_or_a_related_id_passes(self):
+        match = grype_match("CVE-0000-4", related=("GHSA-aaaa-bbbb-cccc", "GO-0000-4"), kind="go-module")
+        for vuln in ("CVE-0000-4", "GHSA-aaaa-bbbb-cccc"):
+            with self.subTest(vuln=vuln):
+                code, out = self.scan(self.report([match]), ignores=((vuln, self.day(10), "reviewed"),))
+                self.assertEqual(code, 0, out)
+                self.assertIn(f"reviewed exception {vuln}: pkg 1.0 (go-module): CVE-0000-4 High", out)
+
+    def test_an_expired_far_or_unused_exception_fails(self):
+        path = self.report([grype_match("CVE-0000-5")])
+        code, out = self.scan(path, ignores=(("CVE-0000-5", self.day(-1), "reviewed"),))
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"passed its review date {self.day(-1)}", out)
+        code, out = self.scan(path, ignores=(("CVE-0000-5", self.day(31), "reviewed"),))
+        self.assertEqual(code, 1, out)
+        self.assertIn("more than 30 days ahead", out)
+        code, out = self.scan(path, ignores=(("CVE-0000-5", self.day(30), "reviewed"),))
+        self.assertEqual(code, 0, out)
+        code, out = self.scan(self.report([]), ignores=(("CVE-0000-5", self.day(5), "reviewed"),))
+        self.assertEqual(code, 1, out)
+        self.assertIn("matches no fixable High or Critical finding any more: remove it from IMAGE_SCAN_IGNORES", out)
+        # an exception for a finding that has no fix any more is unused too
+        unfixed = self.report([grype_match("CVE-0000-5", state="not-fixed", versions=())], "u.json")
+        code, out = self.scan(unfixed, ignores=(("CVE-0000-5", self.day(5), "reviewed"),))
+        self.assertEqual(code, 1, out)
+
+    def test_a_missing_unreadable_or_foreign_report_fails(self):
+        bad = os.path.join(self.tmp, "bad.json")
+        with open(bad, "w", encoding="utf-8") as f:
+            f.write("{not json")
+        foreign = os.path.join(self.tmp, "foreign.json")
+        with open(foreign, "w", encoding="utf-8") as f:
+            json.dump({"dependencies": []}, f)
+        for path in (os.path.join(self.tmp, "missing.json"), bad, foreign):
+            with self.subTest(path=os.path.basename(path)):
+                code, out = self.scan(self.report([]), path)
+                self.assertEqual(code, 1, out)
+                self.assertIn(path, out)
+
+    def test_the_same_finding_in_two_reports_counts_once(self):
+        a = self.report([grype_match("CVE-0000-6")], "a.json")
+        b = self.report([grype_match("CVE-0000-6")], "b.json")
+        code, out = self.scan(a, b)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.count("known fixable vulnerability: pkg 1.0 (deb): CVE-0000-6 High"), 1)
+        self.assertIn("2 report(s), 1 distinct findings", out)
+
+    def test_the_job_summary_gets_a_table(self):
+        summary = os.path.join(self.tmp, "summary.md")
+        code, _ = self.scan(self.report([grype_match("CVE-0000-7", "Critical"), grype_match("CVE-0000-8", "Low")]),
+                            summary=summary)
+        self.assertEqual(code, 1)
+        with open(summary, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("| Critical | 1 | 0 |", text)
+        self.assertIn("| Low | 1 | 0 |", text)
+        self.assertIn("- fails: pkg 1.0 (deb): CVE-0000-7 Critical; fixed in 2.0", text)
 
 
 class ImageTags(unittest.TestCase):

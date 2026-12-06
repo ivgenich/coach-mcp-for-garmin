@@ -2,9 +2,9 @@
 
     run [--smoke] [--cases ID,..] [--variants ..] [--model ..] [--trials N] [--max-usd X]
         [--judge-model ..] [--effort ..] [--run-id ..]      live: needs ANTHROPIC_API_KEY
-    grade <run_dir> [--out DIR]                               offline: code checks again
+    grade <run_dir> [--out DIR | --check]                     offline: code checks again
     compare <base_dir> <new_dir>                              offline: flips and deltas
-    label <run_dir>                                           hand labels for the judge
+    label <run_dir> [--item ID]                               hand labels for the judge
     list                                                      the cases
 
 Exit status: 0 done; 1 a step failed (missing grading, an unknown case, a trial error
@@ -20,6 +20,7 @@ import math
 import os
 import shutil
 import sys
+import tempfile
 from datetime import datetime, timezone
 
 from evals import cost as cost_mod
@@ -232,9 +233,79 @@ def _old_grades(path: str) -> dict:
     return rows
 
 
+# What `grade --check` compares with the run's own files.
+CHECKED_FILES = ("grades.jsonl", "summary.json", "summary.md")
+
+
+def _first_difference(old: bytes, new: bytes) -> str:
+    """Where two versions of a file first differ: the line, and for a grades row its case, variant and trial."""
+    a, b = old.decode("utf-8", "replace").splitlines(), new.decode("utf-8", "replace").splitlines()
+    n = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    where = f"from line {n + 1} ({len(a)} lines committed, {len(b)} graded now)"
+    line = b[n] if n < len(b) else a[n] if n < len(a) else ""
+    try:
+        row = json.loads(line)
+        where += f": {row['case_id']} {row['variant']} trial {row['trial']}"
+    except (ValueError, KeyError, TypeError):
+        pass
+    return where
+
+
+def _graded_name(run_dir: str) -> str:
+    """The folder name the run was last graded under: summary.json names the run by its folder, and a baseline
+    keeps the name of the run folder it came from (its run id). The run's own folder name when unknown."""
+    try:
+        with open(os.path.join(run_dir, "summary.json"), encoding="utf-8") as f:
+            name = json.load(f).get("run")
+    except (OSError, ValueError, AttributeError):
+        name = None
+    name = os.path.basename(name) if isinstance(name, str) else ""
+    return name if name not in ("", ".", "..") else os.path.basename(run_dir)
+
+
+def _grade_check(args) -> int:
+    """Grade a copy of the run in a temporary folder named as the run was graded (_graded_name) and compare
+    CHECKED_FILES with the run's own, byte for byte (a file neither has is the same). 0 the same; 1 a
+    difference (each file named, with its first differing line) or a grading failure. The run is never
+    written."""
+    if args.out:
+        say("refused: --check grades a temporary copy of its own; leave out --out")
+        return 2
+    run_dir = os.path.normpath(args.run_dir)
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = os.path.join(tmp, _graded_name(run_dir))
+        code = cmd_grade(argparse.Namespace(**{**vars(args), "check": False, "out": copy}))
+        if code != 0:
+            return code
+        differs = []
+        for name in CHECKED_FILES:
+            committed, graded = os.path.join(run_dir, name), os.path.join(copy, name)
+            if not os.path.isfile(committed) or not os.path.isfile(graded):
+                if os.path.isfile(committed) != os.path.isfile(graded):
+                    differs.append(f"{name} is {'missing from the run' if os.path.isfile(graded) else 'no longer written'}")
+                continue
+            with open(committed, "rb") as f:
+                old = f.read()
+            with open(graded, "rb") as f:
+                new = f.read()
+            if old != new:
+                differs.append(f"{name} differs {_first_difference(old, new)}")
+    for line in differs:
+        say(f"{run_dir}: {line}")
+    if differs:
+        say(f"{run_dir}: grading the transcripts again does not give the committed files; if a grader change "
+            "is meant, grade the run again in place (scripts/evals.sh grade <run_dir>) and commit the result")
+        return 1
+    say(f"{run_dir}: {', '.join(CHECKED_FILES)} the same as committed")
+    return 0
+
+
 def cmd_grade(args) -> int:
     """Code checks again over a run's transcripts, offline. The judge is not called again: the source run's
-    judge checks (and judge_* fields) are carried over into the new rows."""
+    judge checks (and judge_* fields) are carried over into the new rows. With --check, nothing is written:
+    see _grade_check."""
+    if getattr(args, "check", False):
+        return _grade_check(args)
     run_dir = args.run_dir
     if args.out:
         if os.path.exists(args.out):
@@ -301,8 +372,8 @@ def cmd_label(args) -> int:
         say(f"labelling tool not importable: {e}")
         return 1
     if hasattr(label, "main"):
-        return int(label.main([args.run_dir]) or 0)
-    return int(label.label(args.run_dir) or 0)
+        return int(label.main([args.run_dir] + (["--item", args.item] if args.item else [])) or 0)
+    return int(label.label(args.run_dir, item=args.item) or 0)
 
 
 def cmd_list(args) -> int:
@@ -336,11 +407,14 @@ def parser() -> argparse.ArgumentParser:
     g = sub.add_parser("grade", help="grade a run's transcripts again, offline")
     g.add_argument("run_dir")
     g.add_argument("--out", default=None, help="copy the run here first and grade the copy")
+    g.add_argument("--check", action="store_true",
+                   help="grade a temporary copy and fail unless its grades.jsonl and summaries equal the run's own")
     c = sub.add_parser("compare", help="cases that flipped between two graded runs")
     c.add_argument("base")
     c.add_argument("new")
     lab = sub.add_parser("label", help="hand-label a run's trials for judge calibration")
     lab.add_argument("run_dir")
+    lab.add_argument("--item", help="label only this rubric item")
     sub.add_parser("list", help="list the cases")
     return p
 

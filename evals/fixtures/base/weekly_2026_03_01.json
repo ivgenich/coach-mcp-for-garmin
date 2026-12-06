@@ -1,5 +1,5 @@
 {
- "note": "W0: the yellow week of ext/test_weekly_status.py (FakeClient), 2026-03-01..07, read on Sunday 2026-03-08 06:30 Europe/Athens. Flags short_nights and gear_near_limit; sleep 6:32 avg, 3 nights under 6 h; HRV 28-day avg 74; plan 7 of 8 (88%). Activities 2026-02-21..03-07 (ids 73000001-17).",
+ "note": "W0: the yellow week of ext/tests/test_weekly_status.py (FakeClient), 2026-03-01..07, read on Sunday 2026-03-08 06:30 Europe/Athens. Flags short_nights and gear_near_limit; sleep 6:32 avg, 3 nights under 6 h; HRV 28-day avg 74; plan 7 of 8 (88%). Activities 2026-02-21..03-07 (ids 73000001-17).",
  "anchor": {
   "now": "2026-03-08T06:30",
   "tz": "Europe/Athens"

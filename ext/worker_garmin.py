@@ -167,7 +167,7 @@ def unseal(key: bytes, nonce: bytes, sealed: bytes) -> Optional[bytes]:
 class PgTokenStore:
     """history.garmin_token: one sealed blob. `connect` is a zero-argument connection factory (tests pass a fake)."""
 
-    def __init__(self, dsn: str, key: bytes, *, connect: Optional[Callable] = None):
+    def __init__(self, dsn: Optional[str], key: bytes, *, connect: Optional[Callable] = None):
         self._key = key
         if connect is None:
             if not isinstance(dsn, str) or not dsn:
@@ -255,9 +255,9 @@ class TokenPublisher:
         self._path = os.path.join(token_dir, TOKEN_FILE)
         self._refresh = refresh
         self._every = every_s
-        self._last_digest = None
+        self._last_digest: Optional[str] = None
         self._stop = threading.Event()
-        self._thread = None
+        self._thread: Optional[threading.Thread] = None
 
     def publish_once(self) -> bool:
         """True when a new token was stored."""
@@ -510,7 +510,7 @@ class _Core:
                 if not _is_guard_block(exc) or getattr(exc, "group", None) not in INLINE_WAIT_GROUPS:
                     raise
                 try:
-                    wait = float(exc.until) - self.clock()
+                    wait = float(exc.until) - self.clock()  # type: ignore[attr-defined]  # caught below when absent
                 except (AttributeError, TypeError, ValueError):
                     raise exc from None
                 if wait > INLINE_WAIT_MAX_S or waited + max(wait, 0.0) > INLINE_WAIT_TOTAL_S or self.ending():
@@ -588,11 +588,6 @@ class GuardedGarmin:
         return call
 
 
-def inner_client(client):
-    """The client a GuardedGarmin wraps (tests and diagnostics; handlers never get it)."""
-    return _core(client).inner
-
-
 # --- building it from the environment ---------------------------------------------------------------------------------
 
 def _key_cache(environ) -> str:
@@ -616,6 +611,7 @@ def build(environ, guard, *, dsn: Optional[str] = None, token_store=None):
     import key_mode
 
     mode = key_mode.auth_mode(environ)
+    inner: key_mode.KeyModeGarmin | StoredTokenGarmin
     if mode == key_mode.MODE_KEY:
         cache = _key_cache(environ)
         errors = key_mode.check({**environ, key_mode.CACHE_ENV: cache})

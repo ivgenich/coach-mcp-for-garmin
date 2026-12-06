@@ -1,4 +1,4 @@
-"""Triathlon pieces of plan rules v4 (step D), pure and standard library only.
+"""Triathlon pieces of plan rules v7 (since v4 step D, 1.2.0), pure and standard library only.
 
 Step D of release 1.2.0 plans a triathlon A race. This module holds its self-contained parts, which the
 coordinator (plan_multi) and the tools call; nothing here reads Garmin or writes anything:
@@ -9,7 +9,7 @@ coordinator (plan_multi) and the tools call; nothing here reads Garmin or writes
 - a race-time estimate (race_estimate, estimate_race_s) with documented fallbacks for a missing speed, and
   nearest_preset, the preset a custom race follows;
 - the peak volume split per sport (split_peak);
-- the brick run's length (brick_run) and its checker (brick_problems, brick_ok);
+- the brick run's length (brick_run) and its checker (brick_problems);
 - the week layout search (week_layout_candidates): the days of the long sessions, the quality sessions of each
   sport and the brick, under the rest days, the allowed days, at most 2 sessions a day, at most 1 hard session a
   day (a brick is one) and the hard-day spacing of decision D5 (with long_pair, a triathlon's long ride and long
@@ -384,11 +384,6 @@ def brick_problems(sessions: Iterable[Tuple[dt.date, str, float]], cap_min: floa
         if any(m > cap_min + 1e-9 for m in bricks):
             problems.append(f"{day.isoformat()}: a brick run longer than {cap_min:g} min")
     return problems
-
-
-def brick_ok(sessions: Iterable[Tuple[dt.date, str, float]], cap_min: float) -> bool:
-    """True when brick_problems finds nothing."""
-    return not brick_problems(sessions, cap_min)
 
 
 # --- week layout -----------------------------------------------------------------------------------------------

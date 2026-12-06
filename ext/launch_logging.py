@@ -28,7 +28,7 @@ class _LineHandler(log_privacy.LevelStreamHandler):
         super().__init__(LOG_FORMAT, split=split)
 
 
-def configure_logging():
+def configure_logging() -> None:
     """INFO on the root logger, one plain line per record (_LineHandler), set
     up now so the sign-in's startup lines are not dropped.
 
@@ -56,13 +56,13 @@ def configure_logging():
     sdk_configure_logging("INFO")
 
 
-def uvicorn_line_handler(split=True):
+def uvicorn_line_handler(split: bool = True) -> log_privacy.LevelStreamHandler:
     """The handler uvicorn's dictConfig builds for its "default" handler: INFO on stdout, warnings and errors
     on stderr (log_privacy.LevelStreamHandler; uvicorn's own formatter replaces the format given here)."""
     return log_privacy.LevelStreamHandler(LOG_FORMAT, split=split)
 
 
-def split_uvicorn_logs(transport):
+def split_uvicorn_logs(transport: str | None) -> bool:
     """With a network transport, uvicorn's own lines ("INFO:     Started server process ...") go to stdout and
     only its warnings and errors to stderr, as _LineHandler splits ours: uvicorn's LOGGING_CONFIG sends its
     "default" handler to stderr, and Railway marks every stderr line as an error. Never on the stdio

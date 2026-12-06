@@ -13,6 +13,7 @@ get_activity_fit_data
 # This repo's status tools
 get_daily_status
 get_weekly_status
+compare_periods
 
 # Sleep, recovery and health
 get_stats

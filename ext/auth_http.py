@@ -71,14 +71,24 @@ import logging
 import math
 import time
 from dataclasses import dataclass
-from typing import Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
+from typing import Any, Awaitable, Callable, Deque, Dict, FrozenSet, List, MutableMapping, Optional, Sequence, Tuple, Union
 
 log = logging.getLogger("garmin_ext.http")
+
+# ASGI, as far as these middlewares read it (standard library only: no starlette types here).
+Scope = MutableMapping[str, Any]
+Message = MutableMapping[str, Any]
+Receive = Callable[[], Awaitable[Message]]
+Send = Callable[[Message], Awaitable[None]]
+ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
+IPAddress = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
+IPNetwork = Union[ipaddress.IPv4Network, ipaddress.IPv6Network]
 
 CLIENT_IP_HEADER = "x-client-ip"  # set by Caddy from {client_ip}; Python listens on 127.0.0.1 only
 
 # Anthropic's published outbound ranges; claude.ai's backend registers from them.
 ANTHROPIC_EGRESS = ("160.79.104.0/21", "153.61.208.0/20")
+_EGRESS_NETS: Tuple[IPNetwork, ...] = tuple(ipaddress.ip_network(net) for net in ANTHROPIC_EGRESS)
 
 
 @dataclass(frozen=True)
@@ -114,7 +124,7 @@ _UNKNOWN = "unknown"
 # (method, path) -> the Allow header for methods the SDK's sign-in routes take
 # that no client needs (see the module docstring). A CORS preflight OPTIONS
 # still passes.
-NOT_ALLOWED = {
+NOT_ALLOWED: Dict[Tuple[Optional[str], Optional[str]], str] = {
     ("HEAD", "/authorize"): "GET, POST",
     ("OPTIONS", "/register"): "POST",
     ("OPTIONS", "/token"): "POST",
@@ -122,7 +132,7 @@ NOT_ALLOWED = {
 }
 
 
-def _parse_ip(value):
+def _parse_ip(value: str) -> Optional[IPAddress]:
     """An ipaddress object for `value`, with an IPv4-mapped IPv6 address
     (::ffff:a.b.c.d) as its IPv4 address; None if it is not an IP address."""
     try:
@@ -134,14 +144,14 @@ def _parse_ip(value):
     return address
 
 
-def _peer(scope):
+def _peer(scope: Scope) -> Optional[str]:
     client = scope.get("client")
     if client and client[0]:
         return str(client[0])
     return None
 
 
-def _header(scope, name):
+def _header(scope: Scope, name: str) -> Optional[str]:
     """The last value of request header `name` (lowercase), or None."""
     found = None
     for key, value in scope.get("headers") or ():
@@ -150,7 +160,7 @@ def _header(scope, name):
     return None if found is None else found.decode("latin-1")
 
 
-def client_ip(scope: dict) -> str:
+def client_ip(scope: Scope) -> str:
     """The caller's IP address for rate limits and log lines.
 
     X-Client-IP counts only when the direct peer (scope["client"][0]) is a
@@ -174,7 +184,7 @@ def bucket_key(ip: str) -> str:
     """The rate-limit bucket for a client_ip() value: an IPv4 address as
     is (an IPv4-mapped IPv6 address counts as its IPv4 address); any other
     IPv6 address as its /64, since one host usually holds a whole /64; any
-    other text as is."""
+    other text as is. The client table counts callers wider: eviction_key."""
     address = _parse_ip(ip)
     if address is None:
         return ip
@@ -183,7 +193,23 @@ def bucket_key(ip: str) -> str:
     return str(ipaddress.IPv6Network((int(address) >> 64 << 64, 64)))
 
 
-def _in_nets(ip, nets):
+def eviction_key(ip: str) -> str:
+    """The caller a registered client counts for when a full client table
+    evicts (auth_store.add_client; owner_auth stores it with the client):
+    an IPv6 address as its /48, wider than bucket_key's /64. A home or an
+    office usually gets a whole /56 or /48, and each /64 in it has a
+    /register budget of its own, so its ~200 /64s count as one caller here.
+    Everything else as bucket_key counts it: an IPv4 address, any other
+    text, and an address inside Anthropic's egress ranges, which every
+    claude.ai user registers from, the owner too (a wider caller there
+    would count the owner's sign-in with theirs)."""
+    address = _parse_ip(ip)
+    if address is None or address.version == 4 or _in_nets(ip, _EGRESS_NETS):
+        return bucket_key(ip)
+    return str(ipaddress.IPv6Network((int(address) >> 80 << 80, 48)))
+
+
+def _in_nets(ip: str, nets: Sequence[IPNetwork]) -> bool:
     address = _parse_ip(ip)
     return address is not None and any(address in net for net in nets)
 
@@ -191,24 +217,24 @@ def _in_nets(ip, nets):
 class _Bucket:
     __slots__ = ("hits",)
 
-    def __init__(self):
-        self.hits = collections.deque()
+    def __init__(self) -> None:
+        self.hits: Deque[float] = collections.deque()
 
 
 class _RuleState:
     """One rule's buckets, least recently used first."""
 
-    def __init__(self, rule):
+    def __init__(self, rule: Rule) -> None:
         self.rule = rule
         self.nets = tuple(ipaddress.ip_network(net) for net in rule.wide_nets)
         self.buckets: "collections.OrderedDict[str, _Bucket]" = collections.OrderedDict()
 
-    def limit_for(self, ip):
+    def limit_for(self, ip: str) -> int:
         if self.rule.wide_limit is not None and self.nets and _in_nets(ip, self.nets):
             return self.rule.wide_limit
         return self.rule.limit
 
-    def bucket(self, key, max_keys):
+    def bucket(self, key: str, max_keys: int) -> _Bucket:
         bucket = self.buckets.get(key)
         if bucket is None:
             bucket = self.buckets[key] = _Bucket()
@@ -219,7 +245,7 @@ class _RuleState:
         return bucket
 
 
-def not_allowed(scope) -> Optional[str]:
+def not_allowed(scope: Scope) -> Optional[str]:
     """The Allow header value when the request's method on its path is in
     NOT_ALLOWED and it is not a CORS preflight (OPTIONS with both Origin and
     Access-Control-Request-Method, as the SDK's CORS layer tells one), else None."""
@@ -250,7 +276,7 @@ class SignInRateLimit:
     N-8: without the Docker edge, Railway or a tunnel, nothing else adds it).
     """
 
-    def __init__(self, app, rules: Sequence[Rule] = DEFAULT_RULES,
+    def __init__(self, app: ASGIApp, rules: Sequence[Rule] = DEFAULT_RULES,
                  clock: Callable[[], float] = time.monotonic, max_keys: int = 4096,
                  hsts_paths: Sequence[str] = ()) -> None:
         if max_keys < 1:
@@ -261,11 +287,11 @@ class SignInRateLimit:
         self.hsts_paths = frozenset(hsts_paths)
         self._rules: List[_RuleState] = [_RuleState(rule) for rule in rules]
 
-    def _matching(self, scope):
+    def _matching(self, scope: Scope) -> List[_RuleState]:
         method, path = scope.get("method"), scope.get("path")
         return [state for state in self._rules if path == state.rule.path and method in state.rule.methods]
 
-    async def __call__(self, scope, receive, send) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
@@ -312,7 +338,7 @@ class SignInRateLimit:
 HSTS_VALUE = "max-age=31536000"
 
 
-async def _too_many(send, seconds, hsts=False):
+async def _too_many(send: Send, seconds: int, hsts: bool = False) -> None:
     body = json.dumps({
         "error": "too_many_requests",
         "error_description": f"Too many sign-in requests. Try again in {seconds} seconds.",
@@ -333,7 +359,7 @@ async def _too_many(send, seconds, hsts=False):
     await send({"type": "http.response.body", "body": body})
 
 
-async def _method_not_allowed(send, allow):
+async def _method_not_allowed(send: Send, allow: str) -> None:
     body = json.dumps({"error": "invalid_request", "error_description": "method not allowed"},
                       separators=(",", ":")).encode("ascii")
     await send({
@@ -374,7 +400,7 @@ class BearerRefusalLog:
     "http" scopes on `paths` are watched.
     """
 
-    def __init__(self, app, paths: Sequence[str] = ("/mcp", "/mcp/"), max_addresses: int = BEARER_LOG_MAX,
+    def __init__(self, app: ASGIApp, paths: Sequence[str] = ("/mcp", "/mcp/"), max_addresses: int = BEARER_LOG_MAX,
                  window_s: float = BEARER_LOG_WINDOW_S, seen_max: int = BEARER_LOG_SEEN_MAX,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self.app = app
@@ -388,13 +414,13 @@ class BearerRefusalLog:
         self._lines = 0                         # address lines in the current window
         self._unlogged = 0                      # addresses past max_addresses in the current window
 
-    async def __call__(self, scope, receive, send) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if (scope.get("type") != "http" or scope.get("path") not in self.paths
                 or _header(scope, "authorization") is None):
             await self.app(scope, receive, send)
             return
 
-        async def watch(message):
+        async def watch(message: Message) -> None:
             if message.get("type") == "http.response.start" and message.get("status") == 401:
                 self._refused(client_ip(scope))
             await send(message)

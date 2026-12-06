@@ -1,6 +1,9 @@
 # Tools the CI lint and audit steps install (none of this goes into the image).
 # Lock with hashes: .github/ci-requirements.txt (see its header to regenerate).
-ruff==0.17.4
+ruff==0.17.6
 pip-audit==2.10.1
+# A floor for pip-audit's file lock (through cachecontrol): filelock 4.2.10 had 30 advisories (GHSA-386w-3w6q-9c53
+# and others), fixed in 4.3.0. The audit reads this file too (scripts/ci-checks.py audit).
+filelock>=4.3.0
 # The type check (mypy.ini lists the modules it covers).
 mypy==2.4.1

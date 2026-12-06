@@ -33,6 +33,7 @@ import plan_store as ps
 import plan_tools as pt
 import plan_tracking
 import status_common as sc
+import tool_errors
 import weekly_status as ws
 
 log = logging.getLogger("garmin_ext.plans")
@@ -277,7 +278,7 @@ class ReviewService:
             defaulted = not str(week_start or "").strip()
             early = await asyncio.to_thread(self._precheck, pid, week, defaulted)
         except pt.BadInput as exc:
-            return pt.bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         if early is not None:
             return early
         client = self._client()
@@ -296,7 +297,7 @@ class ReviewService:
             loaded = await asyncio.to_thread(self._load, profile, pid, week, today, data,
                                              "activities" not in failed, defaulted)
         except pt.BadInput as exc:
-            return pt.bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_review_week could not read the store (%s)", type(exc).__name__)
             return await asyncio.to_thread(self._store_error)
@@ -450,6 +451,8 @@ class ReviewService:
             out = {"token": None, "why": "the plan database did not answer"}
         if refused:
             out["refused"] = refused
+        if out.get("token"):   # every week each applied change alters (review 1.2.4)
+            out["weeks"] = pr.applied_weeks(answer, applied)
         return out
 
 

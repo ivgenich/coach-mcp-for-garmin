@@ -19,7 +19,10 @@ and writes nothing, the client calls again with the answer.
 The write path is a dedicated, sequential helper, not status_common.fetch_all (which abandons a timed-out call
 and leaves its thread running, so a POST could still land): each request runs on a thread of its own that this
 module keeps in a registry; the helper waits for it at most REQUEST_JOIN_S. It calls garminconnect's raw client
-(`client.client.post/delete`, as upstream's schedule_workout does), not upstream's _GarminProxy. A failure is
+(`client.client.post/delete`, as upstream's schedule_workout does), never through upstream's _GarminProxy: since
+upstream #456 the proxy wraps `client.client` in another proxy, which runs each request on a thread this module
+does not know (abandoned after GARMIN_MCP_CALL_TIMEOUT) and raises new exceptions in place of the library's, so
+raw_client() walks the wrappers' instance dicts to the library's own client. A failure is
 classified: never sent (connect timeout, refused before sending) -> the row keeps its previous state; may have
 landed (read timeout, 5xx, a request still running) -> `unknown`; 429 -> stop, `partial`, retry_after_s 900 (the
 call guard hears the rate limit and refuses live Garmin calls for 15 minutes). An `unknown` row is reconciled
@@ -50,6 +53,7 @@ import asyncio
 import contextvars
 import datetime as dt
 import hashlib
+import inspect
 import logging
 import os
 import re
@@ -66,8 +70,6 @@ import tool_errors
 
 log = logging.getLogger("garmin_ext.plans")
 
-WRITE_TOOL_NAMES = ("plan_commit", "plan_cancel")
-APPLY_TOOL_NAMES = ("plan_apply_changes",)   # PLAN_WRITES=on and PLAN_TRACKING=on (Stage 4)
 MAX_WRITES = 8
 REQUEST_TIMEOUT = (5.0, 8.0)        # requests' connect and read timeouts for one write
 REQUEST_JOIN_S = 15.0               # how long the helper waits for one write thread
@@ -184,6 +186,38 @@ def _group_of(exc: BaseException) -> Optional[str]:
         return group
     except Exception:  # noqa: BLE001 - a failure that cannot be classified has no group
         return None
+
+
+def _walk_to_raw(client: Any) -> Any:
+    """The first object from `client` inward, through the wrappers' instance dicts (`_client`, then `client`),
+    that has post and delete of its own; None when the walk ends first (a login still pending or failed)."""
+    obj = client
+    for _ in range(6):
+        if obj is None:
+            break
+        if all(callable(inspect.getattr_static(obj, name, None)) for name in ("post", "delete")):
+            return obj
+        inner = vars(obj) if hasattr(obj, "__dict__") else {}
+        obj = inner.get("_client", inner.get("client"))
+    return None
+
+
+def raw_client(client: Any) -> Any:
+    """garminconnect's own HTTP client (Garmin.client, with post and delete) behind `client`: upstream's
+    _GarminProxy around the pending-login holder around garminconnect.Garmin in the app, the Garmin itself in
+    --plan-cleanup. Walks the wrappers through their instance dicts (`_client`, then `client`), as
+    feature_startup.app_garmin_client does, so no wrapper's __getattr__ runs: since upstream #456 the proxy
+    answers `client` with a second _GarminProxy, whose own request thread and rewritten exceptions would hide a
+    still-running write from live_labels() and the library's error from classify(). While the login is pending
+    there is nothing to walk to: `client.client` waits for it (or raises a failed login's error), and then the
+    walk runs again, so a login that finishes meanwhile still gives the library's own client, not the proxy's.
+    `client.client` itself only when the second walk finds nothing either."""
+    found = _walk_to_raw(client)
+    if found is not None:
+        return found
+    waited = getattr(client, "client", None)
+    found = _walk_to_raw(client)
+    return found if found is not None else waited
 
 
 # --- the write helper ----------------------------------------------------------------------------------------
@@ -497,7 +531,7 @@ class Executor:
                  join_s: float = REQUEST_JOIN_S, max_writes: int = MAX_WRITES,
                  write_start_s: float = WRITE_START_S) -> None:
         self.client = client
-        self.raw: Any = getattr(client, "client", None)
+        self.raw: Any = raw_client(client)
         self.store = store
         self.plan = plan
         self.plan_id = str(plan["plan_id"])
@@ -835,8 +869,8 @@ class Executor:
             return
         item = {"key": key, "date": row["date_local"].isoformat(), "role": row["role"]}
         if not ps.key_ok(key):
-            # A row whose key the store does not take (none should be left after migration 004): its state could
-            # not be stored, so it is not touched; it counts as failed and the other deletes go on.
+            # A row whose key the store does not take (no release writes one): its state could not be stored, so
+            # it is not touched; it counts as failed and the other deletes go on.
             log.warning("plans: a stored workout row has an unexpected key; its delete counts as failed")
             self.out["failed"].append(item)
             return
@@ -874,7 +908,7 @@ class Executor:
                 self._save(key, state="unscheduling", garmin_schedule_id=sid)
                 outcome, _ = self._write(key, "DELETE", f"workout-service/schedule/{sid}")
                 if outcome not in ("ok", GONE):
-                    self._delete_failed(key, item, outcome)
+                    self._delete_failed(item, outcome)
                     return
                 self.entries = [e for e in self.entries if schedule_id_of(e) != sid]
             row = self._save(key, state="unscheduled")
@@ -884,14 +918,14 @@ class Executor:
         self._save(key, state="deleting")
         outcome, _ = self._write(key, "DELETE", f"workout-service/workout/{wid}")
         if outcome not in ("ok", GONE):
-            self._delete_failed(key, item, outcome)
+            self._delete_failed(item, outcome)
             return
         self._save(key, state="deleted")
         self.out["deleted"].append(item)
         if op.get("reason") == "replaced" and "~" in key:
             self.out["replaced"].append({"key": key.split("~")[0], "date": item["date"]})
 
-    def _delete_failed(self, key: str, item: Dict[str, Any], outcome: str) -> None:
+    def _delete_failed(self, item: Dict[str, Any], outcome: str) -> None:
         # A delete is repeated safely (404 = gone): the row keeps unscheduling/deleting, the next call retries.
         if outcome == REJECTED:
             self.out["failed"].append(item)
@@ -953,10 +987,6 @@ class Executor:
 
 # --- the tools -----------------------------------------------------------------------------------------------
 
-def bad_input_text(detail: str) -> str:
-    return tool_errors.client_text(tool_errors.BAD_INPUT, ref=None, detail=detail, today=None, key_mode=False)
-
-
 TEXT_DB = "No data: the plan database did not answer; nothing was written to Garmin. Try again in a few minutes."
 
 
@@ -966,6 +996,12 @@ def _answer(status: str, plan_id: Optional[str], **fields: Any) -> Dict[str, Any
 
 def refused(plan_id: Optional[str], reason: str, **fields: Any) -> Dict[str, Any]:
     return _answer("refused", plan_id, reason=reason, note=REFUSED_REASONS.get(reason, NOTE_REFUSED), **fields)
+
+
+def _replay(row: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """A done token's stored answer, marked replayed (no Garmin call), else None."""
+    result = row.get("result")
+    return {**result, "replayed": True} if row.get("status") == "done" and isinstance(result, dict) else None
 
 
 def _parse_plan_id(value: Any) -> str:
@@ -1062,7 +1098,7 @@ class WriteService:
             pid = _parse_plan_id(plan_id)
             token = _parse_token(cancel_token, "cancel", optional=True)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         if not self._may_write():
             return sc.compact_json(refused(pid, "no_write_permission"))
         if token is None:
@@ -1076,7 +1112,7 @@ class WriteService:
             token = _parse_token(apply_token, "apply")
             ids = parse_change_ids(change_ids)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         assert token is not None
         if not self._may_write():
             return sc.compact_json(refused(pid, "no_write_permission"))
@@ -1090,8 +1126,9 @@ class WriteService:
         payload = row["ops"] if isinstance(row.get("ops"), dict) else {}
         if sorted(ids) != sorted(payload.get("change_ids") or []):
             return sc.compact_json(refused(pid, "changes_mismatch"))
-        if row["status"] == "done" and isinstance(row.get("result"), dict):
-            return sc.compact_json({**row["result"], "replayed": True})
+        replay = _replay(row)
+        if replay is not None:
+            return sc.compact_json(replay)
         if plan is None or plan["status"] not in ps.OPEN_STATUSES:
             return sc.compact_json(refused(pid, "unknown_plan"))
         current = plan.get("version_row") or {}
@@ -1150,7 +1187,7 @@ class WriteService:
             pid = _parse_plan_id(plan_id)
             token = _parse_token(token_text, action)
         except BadInput as exc:
-            return bad_input_text(str(exc))
+            return tool_errors.bad_input_text(str(exc))
         assert token is not None
         if not self._may_write():
             return sc.compact_json(refused(pid, "no_write_permission"))
@@ -1161,8 +1198,9 @@ class WriteService:
         except (ps.StoreError, ValueError) as exc:
             log.warning("plans: plan_%s could not read the store (%s)", action, type(exc).__name__)
             return TEXT_DB
-        if row["status"] == "done" and isinstance(row.get("result"), dict):
-            return sc.compact_json({**row["result"], "replayed": True})
+        replay = _replay(row)
+        if replay is not None:
+            return sc.compact_json(replay)
         if plan is None or plan["status"] not in ps.OPEN_STATUSES:
             return sc.compact_json(refused(pid, "unknown_plan"))
         if int(row["version"]) != int(plan["current_version"]) and not _proposal(action, plan, row):
@@ -1197,15 +1235,23 @@ class WriteService:
         if not lock.acquire(blocking=False):
             return refused(pid, "busy")
         try:
-            # The plan was read before the user's confirmation: read it again under the lock, and write nothing
-            # when it changed meanwhile (plan_activate started or stopped it, or a preview stored a new version).
+            # The token and the plan were read before the user's confirmation: read both again under the lock.
+            # Replay the token when another call finished it meanwhile, refuse it when its first-use window
+            # closed meanwhile, and write nothing when the plan changed meanwhile (plan_activate started or
+            # stopped it, or a preview stored a new version).
             try:
                 store = self._store()
+                current = store.token_row(token, pid, action)
                 fp = store.history_account()
                 fresh = store.get_plan(fp, pid) if fp is not None else None
+            except ps.TokenRefused as exc:
+                return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
             except (ps.StoreError, ValueError) as exc:
-                log.warning("plans: plan_%s could not read the plan again (%s)", action, type(exc).__name__)
+                log.warning("plans: plan_%s could not read the token and the plan again (%s)", action, type(exc).__name__)
                 return {"status": "refused", "plan_id": pid, "reason": "database", "note": TEXT_DB}
+            replay = _replay(current)
+            if replay is not None:
+                return replay
             if fresh is None or fresh.get("status") != plan.get("status") \
                     or int(fresh.get("current_version") or 0) != int(plan.get("current_version") or 0) \
                     or int(fresh.get("latest_version") or 0) != int(plan.get("latest_version") or 0):
@@ -1220,6 +1266,9 @@ class WriteService:
                     return {"status": "refused", "plan_id": pid, "reason": "database", "note": TEXT_DB}
                 if fresh is None or int(fresh.get("current_version") or 0) != int(row["version"]):
                     return refused(pid, "plan_changed")
+            # Midnight may have passed during the confirmation: every op is checked against the day it runs. A
+            # later day only skips more ops (skip_reason), never writes more.
+            today = max(today, self._today())
             return self._execute(action, fresh, row, token, ops, today, confirmed_by)
         finally:
             lock.release()
@@ -1249,7 +1298,9 @@ class WriteService:
                 # then its workouts; the changes are approved now and applied once every write is done.
                 version = _apply_version(store, plan, row["ops"])
                 store.set_change_status(pid, list(row["ops"].get("change_ids") or []), "approved")
-            store.claim_token(token)
+            if not store.claim_token(token):
+                # finished meanwhile by a call this process's lock does not cover: its stored answer
+                return _replay(store.token_row(token, pid, action)) or refused(pid, "busy")
             claimed = True
             ex.run(ops, version)
             status = ex.status()
@@ -1271,6 +1322,8 @@ class WriteService:
             return refused(pid, "another_plan_active")
         except ps.PlanNotFound:
             return refused(pid, "unknown_plan")
+        except ps.TokenRefused as exc:
+            return refused(pid, "expired" if exc.reason == "expired" else "unknown_token")
         except Exception as exc:  # noqa: BLE001 - never raise from a write: say what may have happened
             log.error("plans: plan_%s stopped (%s)", action, type(exc).__name__)
             result = _answer("unknown", pid, confirmed_by=confirmed_by,
@@ -1281,8 +1334,10 @@ class WriteService:
             if claimed:
                 try:
                     store.finish_token(token, "partial", result)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as stored:  # noqa: BLE001 - the answer still goes out
+                    # The token stays `running` until it is sent again (a resume within 24 hours settles it).
+                    log.warning("plans: plan_%s: the token's partial answer was not stored (%s)", action,
+                                type(stored).__name__)
             return result
 
     def _result(self, action: str, pid: str, ex: Executor, status: str, confirmed_by: str) -> Dict[str, Any]:
@@ -1481,6 +1536,30 @@ def parse_commit_days(value: Any) -> int:
     return days
 
 
+# Row states a write that has not finished leaves: a timed-out request (unknown), or a process stopped in the middle
+# of one (uploading, scheduling: SIGKILL on a redeploy). Only a token run of the plan settles them (reconcile()).
+UNSETTLED_STATES = ("unknown", "uploading", "scheduling")
+
+
+def _nothing_to_write(rows: Sequence[Mapping[str, Any]], today: dt.date, days: int) -> str:
+    """Why a preview has no commit token when commit_ops found nothing to write. A session of the window whose
+    write never finished is not on Garmin for sure: the answer says so, and how it is settled, instead of saying
+    every session is on Garmin (scan V1-L05). Counts and dates only, in the log too."""
+    last = today + dt.timedelta(days=days - 1)
+    unsettled = [r for r in rows if r["state"] in UNSETTLED_STATES and today <= r["date_local"] <= last
+                 and "~" not in str(r["workout_key"])]
+    if not unsettled:
+        return "every session of the window is already on Garmin"
+    log.warning("plans: preview: %d session(s) of the window wait for an earlier commit to finish; no token",
+                len(unsettled))
+    days_named = ", ".join(sorted({r["date_local"].isoformat() for r in unsettled}))
+    many = "s" if len(unsettled) > 1 else ""
+    return (f"an earlier plan_commit stopped before Garmin confirmed {len(unsettled)} session{many} of the window "
+            f"({days_named}): nothing else is left to write. Send that commit's token again to settle "
+            "them (it can be resumed for 24 hours after that commit started); otherwise any later plan_commit of "
+            "this plan checks them first.")
+
+
 def commit_section(store: ps.PlanStore, answer: Mapping[str, Any], snap: Any, saved: Mapping[str, Any], today: dt.date,
                    days: int, profile: Optional[str] = None) -> Dict[str, Any]:
     """The preview's "commit" object: a token and its ops, or token null and why. `profile` is the Garmin
@@ -1505,7 +1584,7 @@ def commit_section(store: ps.PlanStore, answer: Mapping[str, Any], snap: Any, sa
         ops = commit_ops(answer, rows, today=today, days=days, tag=store.install_tag(), plan_id=pid,
                          fixed_hard=fixed, lt_speed=float(lt) if lt else None)
         if not ops["ops"]:
-            return {"token": None, "why": "every session of the window is already on Garmin", "ops": []}
+            return {"token": None, "why": _nothing_to_write(rows, today, days), "ops": []}
         ops["plan_status"] = plan["status"]
         token, expires = store.issue_token(pid, int(version), "commit", ops)
     except (ps.StoreError, ValueError, ps.PlanNotFound) as exc:
@@ -1727,7 +1806,7 @@ def cleanup(store: ps.PlanStore, client: Any, today: dt.date, *, dry_run: bool, 
     counts["orphans"] = len(orphan_ids)
     if dry_run:
         return counts
-    raw = client.client
+    raw = raw_client(client)
     first = True
 
     def send(path: str) -> str:

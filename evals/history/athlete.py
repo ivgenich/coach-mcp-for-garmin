@@ -227,7 +227,8 @@ def documents(athlete: Athlete, kinds: tuple = ("week", "day")) -> List[Any]:
     hi = athlete.today
     if "week" in kinds:
         for row in athlete.store.weeks(fp, athlete.week0, hi):
-            out.append(history_docs.to_langchain(history_docs.build_document(athlete.store, fp, "week",
+            # The row was just read, so its document exists.
+            out.append(history_docs.to_langchain(history_docs.build_document(athlete.store, fp, "week",  # type: ignore[arg-type]
                                                                               row["start"])))
     if "day" in kinds:
         for row in athlete.store.days(fp, athlete.week0, hi):

@@ -64,7 +64,7 @@ HELD_RETRY_S = 60                              # ... and asks Garmin again only 
 KEY_MODE_TOOLS = frozenset({
     "get_activities", "get_activities_by_date", "get_activity", "get_activity_fit_data",
     "get_stats", "get_sleep_summary", "get_sleep_summary_range", "get_hrv_trend", "get_body_battery",
-    "get_heart_rate_zones", "get_vo2max_trend", "get_daily_status", "get_weekly_status"})
+    "get_heart_rate_zones", "get_vo2max_trend", "get_daily_status", "get_weekly_status", "compare_periods"})
 
 # --- config error lines (4.2; printed by launch as "launch: config error: <line>"; never a secret value) -------
 
@@ -512,7 +512,7 @@ class TokenManager:
         fingerprint = hashlib.sha256(f"{base}\0{self._key}".encode()).hexdigest()
         token, expires = data.get("access_token"), data.get("expires_at")
         if data.get("fingerprint") == fingerprint and token_ok(token) and _expiry_ok(expires):
-            self._token, self._expires = token, float(expires)
+            self._token, self._expires = token, float(expires)  # type: ignore[arg-type]  # _expiry_ok: a number
 
     def _keep_held(self, now):
         """A refresh failed (not a refused key) while the held token is still good: keep it, retry later."""
@@ -554,7 +554,7 @@ class TokenManager:
             if self._held(now):
                 return self._keep_held(now)
             raise KeyModeGarminError(TEXT_BAD_TOKEN) from None
-        expires = float(expires)
+        expires = float(expires)  # type: ignore[arg-type]  # _expiry_ok: a number
         self._refused_until = None
         self._retry_at, self._holding = 0.0, False
         if before is not None and before == token:
@@ -671,7 +671,6 @@ def _query(params):
 
 _ACTIVITIES_PATH = "/activitylist-service/activities/search/activities"
 _METRICS_PATH = "/metrics-service/metrics/maxmet/daily"
-_ZONES_PATH = "/biometric-service/heartRateZones"
 _ZONES_V2_PATH = "/biometric-service/heartRateZones/v2"
 _ACTIVITIES_RE = re.compile(r"/?activitylist-service/activities/search/activities")
 _METRICS_RE = re.compile(r"/?metrics-service/metrics/maxmet/daily/([^/]+)/([^/]+)")
@@ -695,7 +694,7 @@ class KeyModeGarmin:
     garmin_connect_metrics_url = _METRICS_PATH
     _IMPLEMENTED = ("connectapi", "get_activities", "get_activity", "download_activity", "get_stats",
                     "get_user_summary", "get_sleep_data", "get_hrv_data", "get_body_battery", "get_weigh_ins",
-                    "get_body_composition")
+                    "get_body_composition", "get_user_profile")
 
     def __init__(self, tokens, http):
         self._tokens = tokens
@@ -827,6 +826,12 @@ class KeyModeGarmin:
         enddate = startdate if enddate is None else _date(enddate, "enddate")
         return self._get("/wellness-service/wellness/bodyBattery/reports/daily",
                          {"startDate": startdate, "endDate": enddate})
+
+    def get_user_profile(self):
+        """No data: the Personal API serves no user settings. Upstream's get_vo2max_trend asks for them only when
+        the range holds no VO2max reading; since upstream a2ca5fc (#465) it reports that call's failure, so
+        NotInKeyMode there would be an internal error where the answer is that Garmin has nothing (no request)."""
+        raise KeyModeNoData(TEXT_EMPTY_ANSWER)
 
     def get_weigh_ins(self, startdate, enddate):
         startdate = _date(startdate, "startdate")
@@ -1048,7 +1053,7 @@ def selfcheck():
         auth.close()
         params = inspect.signature(lib.PersonalApiAuthenticator.obtain_token).parameters
     except Exception:  # noqa: BLE001
-        params = {}
+        params = {}  # type: ignore[assignment]  # only read with `in`
     if "api_key" not in params:
         fail("PersonalApiAuthenticator(bearer_token_cache_file=...).obtain_token(api_key) no longer works")
     for name in ("get", "download_activity"):

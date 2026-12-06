@@ -1,17 +1,17 @@
-# Exact runtime pins for the image (python:3.12.15-slim), applied with
+# Exact runtime pins for the image (python:3.12.16-slim), applied with
 # `pip install -c` by the Dockerfile. garmin-mcp itself is installed with
 # --no-deps, so nothing here pins it.
 #
 # Why mcp 2.3.0 although upstream's pyproject says mcp>=1.28.1,<2:
 # claude.ai and Claude Code open with `server/discover` at protocol version
 # 2026-07-28, which only mcp 2.x serves (1.28.1 answers 400 "Unsupported
-# protocol version"). Upstream (garmin_mcp 202913fd, issue #344) is not ported
+# protocol version"). Upstream (garmin_mcp a2ca5fc, issue #344) is not ported
 # to 2.x; ext/mcp2_compat.py adapts mcp 2.x's MCPServer to the FastMCP API
 # upstream calls, so the cap is bypassed on purpose.
 #
 # Why garminconnect 0.3.21 although upstream's pyproject says
-# garminconnect==0.3.2 (checked 1 Dec 2026: the pinned commit and upstream's
-# main both still say so): 0.3.2 is open to PYSEC-2026-3467 (the token file
+# garminconnect==0.3.2 (checked 6 Dec 2026: the pinned commit a2ca5fc, which is
+# upstream's main, still says so): 0.3.2 is open to PYSEC-2026-3467 (the token file
 # readable by other users, fixed in 0.3.5), and later releases fix the login
 # (0.3.20: the mobile login; 0.3.21: a network error at login no longer
 # throws away working tokens). Upstream's code calls nothing 0.3.21 lacks, and
@@ -64,8 +64,8 @@ garmin-connect-personal-api-python==1.0.0
 garminconnect==0.3.21
 googleapis-common-protos==1.76.0
 h11==0.16.0
-httpcore2==2.16.0
-httpx2==2.16.0
+httpcore2==2.16.2
+httpx2==2.16.2
 idna==3.20
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
@@ -83,12 +83,12 @@ opentelemetry-sdk==1.45.2
 opentelemetry-semantic-conventions==0.66b2
 protobuf==7.36.2
 pycparser==3.12
-pydantic==2.14.3
-pydantic-core==2.50.4
+pydantic==2.14.4
+pydantic-core==2.50.5
 pygments==2.21.0
 pyjwt==2.15.1
 python-dotenv==1.2.2
-python-multipart==0.0.33
+python-multipart==0.0.34
 referencing==0.37.0
 requests==2.33.0
 rich==15.0.0

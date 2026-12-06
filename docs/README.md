@@ -1,13 +1,13 @@
-# Docs
+# Coach MCP for Garmin docs
 
-Every page, grouped by what you want to do. New here? Start with the
+Every page of Coach MCP for Garmin, grouped by what you want to do. New here? Start with the
 [Quickstart](../README.md#quickstart).
 
 ## Deploy
 
 | Page | What it covers |
 |---|---|
-| [Deploy on Railway](deploy-railway.md) | The Railway template, `scripts/deploy.sh`, the settings, the health check |
+| [Deploy on Railway](deploy-railway.md) | `scripts/deploy.sh` (the Railway template is not published yet), the settings, the health check |
 | [Deploy with Docker](deploy-docker.md) | Docker Compose on your own computer behind a Cloudflare Tunnel, or with a domain pointed at it; the image and how to verify it |
 | [Deploy on a VPS or Coolify](deploy-vps.md) | A rented server with Docker, a DigitalOcean Droplet, Coolify. Coolify is not yet tested |
 | [Deploy on Render](deploy-render.md) | The Render Blueprint. Not yet tested |
@@ -46,7 +46,10 @@ Docker are the tested paths.
 | [How it works](how-it-works.md) | Architecture, the sign-in, security, what leaves your server |
 | [MCP protocol](protocol.md) | Protocol versions, server instructions, checking a deploy |
 | [Evals](evals.md) | How a Claude model behaves with the tools: cases, running, cost, results |
+| [Claude surface check](claude-surface-check.md) | A 20-30 minute manual pass on claude.ai web, iOS and Android: instructions, deferred tools, cut descriptions, forms, skills and apps, the client log line |
+| [Evals report](evals-report.md) | What the evals have shown so far, dated: the baselines, the judge, the failures, the known gaps |
 | [ext/README.md](../ext/README.md) | The modules and the tests |
+| [Lab](../lab/README.md) | A learning project: a small open model trained to turn requests into plan edits, with the plan engine as the reward; not part of the product |
 
 Also: [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md) and
 [CHANGELOG.md](../CHANGELOG.md).

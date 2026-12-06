@@ -9,14 +9,15 @@ tool policy and the effect annotations apply to them like any upstream tool.
 they import or moves a sign-in route fails the build, not the live server.
 
 Tool policy (read-only, enforced in `launch.py`): the allowed set is the read-only tools
-(upstream's `tool_annotations.READ_ONLY_TOOLS` plus the three below, minus any name
+(upstream's `tool_annotations.READ_ONLY_TOOLS` plus the four below, minus any name
 upstream lists as a write tool) that are listed in `config/enabled-tools.txt`, which is
-baked into the image. In key mode the tools are further narrowed to the 13 that Garmin's
+baked into the image. In key mode the tools are further narrowed to the 14 that Garmin's
 Personal API can serve (`config/enabled-tools-key.txt`, equal to `key_mode.KEY_MODE_TOOLS`);
 `GARMIN_ENABLED_TOOLS` naming any other tool stops the server at startup.
 `GARMIN_ENABLED_TOOLS` can only narrow that set: every name in it
 must be in the file, so a write tool, an unknown name or a read-only tool the file leaves
-out is a startup error. `GARMIN_DISABLED_TOOLS` is refused: a set value stops startup. A
+out is a startup error. `GARMIN_DISABLED_TOOLS` is refused: a set value stops startup, and
+so do upstream's `GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` (`REFUSED_UPSTREAM_SETTINGS`). A
 second check at registration time drops any tool outside the set, so a write tool is
 never registered even if upstream changes. The one exception is this repo's own plan tools that change data
 (`OWN_WRITE_TOOLS`): `plan_commit` and `plan_cancel` (Garmin writes, only with `PLAN_WRITES=on`),
@@ -48,6 +49,7 @@ the server will (`auth_store.check_writable`). No line ever contains a secret.
 | `get_course_profile` | A course's climbs (start/end km, length, gain, average and steepest-100 m grade) and an elevation profile thinned to ~500 points. Upstream's `get_course_details` counts the geo points but returns none. |
 | `get_daily_status` | One day's status: a level (green, yellow, red, incomplete), a recommendation for today's planned workout, recovery metrics each beside your own baseline, training load, today's and tomorrow's planned workouts classed hard (relative to your lactate threshold and FTP, reported under `thresholds_athlete`) or long and marked done when a linked or same-day same-sport activity exists, the flags that fired and what data is missing. Done workouts no longer count for the hard-day rules; when all of today's are done the recommendation is `done_today`. Every number and decision is computed on the server by fixed rules ([Daily status rules v3](../docs/daily-status.md#daily-status-rules-v3)). `probe=true` only checks whether last night's sleep and Training Readiness have synced (2 Garmin calls); `text_format="markdown"` adds the English report text. Read-only. |
 | `get_weekly_status` | The 7 days ending `end_date` (default yesterday) against the 7 before: HRV trend, sleep, volume per sport, load, planned-workout completion over the workouts already due (linked by Garmin or matched by a same-sport activity from 1 day before to 2 days after the planned day, with how many were done on the planned day and how many still ahead are already linked), the week's long session, fitness, weight, gear mileage, flags. `text_format="markdown"` adds the English report text. Read-only. |
+| `compare_periods` | Totals, averages and changes between two date ranges (default: the last 7 days against the 7 before), per sport and in total: sessions, km, hours, average and longest session, duration-weighted average heart rate, load, pace or speed, and change = period minus baseline with a whole percent; the activities it counted and the days without one. A period whose activity search failed or filled its page has no totals and is listed in `missing`; a metric some sessions lack is null, never estimated. So a model reports sums instead of doing its own arithmetic. Read-only; key mode too. |
 
 Climbs on a course are found by distance (a course has no timing), using the same 100 m
 grade window and 3% start threshold as upstream's time-based detection on recorded rides;
@@ -60,6 +62,7 @@ a climb ends after 300 m below the threshold.
 | `tool_answers.py` | The description notes (`TOOL_NOTES`) and the fields added to upstream answers (`ANSWER_ADDITIONS`, `add_to_answer`), applied after the answer cleanup. Standard library only |
 | `feature_startup.py` | Startup of the optional features for `launch.py`: the call guard, the history forget, the startup catch-up and the Garmin token publisher and cleanup threads |
 | `launch_logging.py` | The log format and line handler (INFO on stdout, warnings and errors on stderr) and the uvicorn log split, used by `launch.py`. Standard library only |
+| `client_probe.py` | The surface probe: one INFO line per connecting MCP client (its name and version, the protocol version and the names of the declared capabilities, never their values or any data), a server middleware `launch.py` installs; [the owner's check-list](../docs/claude-surface-check.md). Standard library only |
 | `key_mode.py` | Key mode (`GARMIN_AUTH=key`): checks the key settings, gets and caches the 24-hour access token, and stands in for the Garmin client the tools call, backed by Garmin's official Personal API client. |
 | `version.py` | This project's version (`VERSION`): the one source for serverInfo.version, the CHANGELOG heading and the release tag. |
 | `mcp2_compat.py` | Runs upstream, written for mcp 1.x, on mcp 2.x (below) |
@@ -80,6 +83,7 @@ a climb ends after 300 m below the threshold.
 | `status_common.py` | Shared helpers: time zone (`REPORT_TZ`, required; `check_report_tz`), parallel Garmin calls with timeouts, rounding, error cleaning, matching planned workouts to activities |
 | `daily_status.py` | `get_daily_status`: the rules (`THRESHOLDS`, `RULES_VERSION`) and `render_text` |
 | `weekly_status.py` | `get_weekly_status`, same layout |
+| `compare_periods.py` | `compare_periods`: its rules (`RULES_VERSION`) in the module's docstring. Standard library only |
 | `history_extract.py` | History search (off by default): the numbers stored per day and per week, from the status tools' own parsers and weekly rules; the field allowlist (`DAY_FIELDS`, `WEEK_FIELDS`, `check_numbers`), Garmin status codes checked against `^[A-Z_]{1,40}$`, empty and final days, key-mode masks. Never names, ids, notes or GPS. Standard library only |
 | `history_store.py` | History search: `HistoryStore` with `MemoryHistoryStore` (tests) and `PgHistoryStore` (Postgres schema `history`, psycopg 3 imported only there); idempotent upserts, versioned SQL migrations in `history_sql/`, the account fingerprint (HMAC of the Garmin profile id with a stored salt), retention, and `forget_all` (drops the schema and the LangChain collection, then `VACUUM`) |
 | `history_docs.py` | History search: the fixed-template English text, tags and metadata of each day and week document LangChain indexes; no model writes any of it. Standard library only (LangChain only in `to_langchain`) |
@@ -87,7 +91,7 @@ a climb ends after 300 m below the threshold.
 | `feature_config.py` | The optional features' settings (`TRACING`, `HISTORY_SEARCH`, `ROLE`, `DATABASE_URL`, `HISTORY_FORGET`, `HISTORY_TOKEN_KEY`, `WORKER_CONCURRENCY`, the `OTEL_...` ones) and their `ERR_T*` / `ERR_H*` lines for `--check-config`; both features off by default; no line ever holds a value. Standard library only |
 | `garmin_guard.py` | The Garmin call guard, on in every install: a `rate_limited` outcome refuses live tool calls for 15 minutes in code (and pauses workers 6 h, `login` 24 h), live calls go before the worker, one token bucket and a 12:00-22:00 window for workers, and full mode's hooks on garminconnect: the lock around its token refresh, the atomic, owner-only, synced write of its token file, and its own retries turned off (one Garmin request per call). In-memory state here; `garmin_guard_pg.py` shares it through Postgres. Standard library only |
 | `telemetry.py` | Tracing (`TRACING=on`, off by default): OpenTelemetry spans and metrics over OTLP/HTTP, rebuilt from an attribute allowlist before export so no health value, name, id or token leaves; no-op without the SDK ([Tracing](../docs/tracing.md)) |
-| `garmin_guard_pg.py` | History search: the call guard's shared state in Postgres, so the app and every worker share one cooldown, heartbeat and token bucket |
+| `garmin_guard_pg.py` | History search: the call guard's shared state in Postgres, so the app and every worker share the cooldowns (one per kind: rate limit, login), the heartbeat and the token bucket |
 | `jobqueue.py` | History search: the Postgres job queue (`FOR UPDATE SKIP LOCKED`, leases, backoff, dead-letter, outbox) behind the `JobQueue` interface |
 | `worker.py` | History search: the job worker (`ROLE=worker`): claims jobs, runs the registered handlers under the call guard |
 | `worker_garmin.py` | History search: the worker's Garmin client (key mode from the key; full mode from the login the app stores in Postgres, sealed with `HISTORY_TOKEN_KEY`) and the app's token publisher |
@@ -95,12 +99,13 @@ a climb ends after 300 m below the threshold.
 | `history_embed.py` | History search: the local embedding model (int8 bge-small, onnxruntime) as a LangChain `Embeddings` class; the model file pinned by revision and SHA-256 |
 | `history_retrieval.py` | History search: the LangChain retrievers (PGVector, keyword, numbers) fused with `EnsembleRetriever` |
 | `history_tools.py` | History search: the tools `find_similar_weeks` and `search_history`, registered by `launch.py` with `HISTORY_SEARCH=on`; they read only Postgres |
-| `plan_engine.py` | Training plans: the plan engine (rules v6: a run A race at 5K, 10K, half, marathon or a custom distance), pure standard library: weeks, km targets, long runs, quality, pace bands, placement, B races, feasibility, invariants, what-if and overrides; the same inputs give the same plan (`content_hash`) |
+| `plan_engine.py` | Training plans: the plan engine (rules v7: a run A race at 5K, 10K, half, marathon or a custom distance), pure standard library: weeks, km targets, long runs, quality, pace bands, placement, B races, feasibility, invariants, what-if and overrides; the same inputs give the same plan (`content_hash`); it reaches the other planners (`plan_fitness`, `plan_multi`, `plan_ride`, `plan_swim`, `plan_bike`) through one entry, `_planner()`, that imports only the one a plan needs |
 | `plan_sports.py` | Training plans: the sport registry (`SportSpec`: unit, session-key slot, hard-day spacing group) and the session-key slots (`SESSION_SLOTS`: run, race, b, bike, swim, brick) the engine and `plan_store` share. Pure standard library |
-| `plan_bike.py` | Training plans, step B of rules v4 (1.2.0): the bike rules (`RULES`: ride time, long-ride caps, the quality-ride library, % FTP and heart-rate zone targets), the ride sessions and their answer JSON, and sample riders for tests. Pure standard library |
-| `plan_multi.py` | Training plans, rules v6: the planner for a plan that is not a run plan (`build_multi`, `assess_multi`, `check_inputs`): a bike A race's weekly ride targets, placement, the load cap, the bike invariants and feasibility; a swim A race is handed to `plan_swim`; a triathlon or a plan of several sports goes to the coordinator (`build_combined`: one week grid, the week layouts, each sport's planner, the bricks, the combined load cap, B races, overrides and what-if). `plan_engine.build_plan` hands such a plan to it. Pure standard library |
-| `plan_sport_overrides.py` | Training plans, step E of rules v4 (1.2.0): the coach critic's overrides on a bike or swim plan (move, swap, rest, easy, cap_week_km, cap_km, cap_long, long_run_day in the plan's unit, minutes or m), refused when they add load or break a rule; the rules that compare weeks count a reduced session as built. Pure standard library |
-| `plan_swim.py` | Training plans: the swim planner (step C of rules v4, 1.2.0): weekly metres, long swims, the session library (easy, technique, threshold, intervals, long), the threshold pace estimate, the pool (25 m, 50 m, 25 yd), the swim load cap and the swim invariants. Pure standard library |
+| `plan_bike.py` | Training plans, rules v7 (since v4 step B, 1.2.0): the bike rules (`RULES`: ride time, long-ride caps, the quality-ride library, % FTP and heart-rate zone targets), the ride sessions and their answer JSON, and sample riders for tests. Pure standard library |
+| `plan_multi.py` | Training plans, rules v7: the planner for a plan that is not a run plan (`build_multi`, `assess_multi`, `check_inputs`): a bike A race is handed to `plan_ride`, a swim A race to `plan_swim`; a triathlon or a plan of several sports goes to the coordinator (`build_combined`: one week grid, the week layouts, each sport's planner, the bricks, the combined load cap, B races, overrides and what-if). `plan_engine.build_plan` hands such a plan to it. Pure standard library |
+| `plan_ride.py` | Training plans: the bike planner (rules v7; since v4 step B, 1.2.0, its own module since 1.2.4): a bike A race's weekly ride targets, placement, the load cap, B races, overrides, the bike invariants and feasibility (`build_ride`, `assess_ride`, `check_ride_inputs`), and the rides of a multisport plan (`bike_weeks`, for `plan_multi`'s coordinator). Pure standard library |
+| `plan_sport_overrides.py` | Training plans, rules v7 (since v4 step E, 1.2.0): the coach critic's overrides on a bike or swim plan (move, swap, rest, easy, cap_week_km, cap_km, cap_long, long_run_day in the plan's unit, minutes or m), refused when they add load or break a rule; the rules that compare weeks count a reduced session as built. Pure standard library |
+| `plan_swim.py` | Training plans: the swim planner (rules v7; since v4 step C, 1.2.0): weekly metres, long swims, the session library (easy, technique, threshold, intervals, long), the threshold pace estimate, the pool (25 m, 50 m, 25 yd), the swim load cap and the swim invariants. Pure standard library |
 | `plan_fitness.py` | Training plans, the fitness plan (1.2.2: `goal` `fitness`, a plan with no race): the block's weeks (`skeleton`), each sport's share of the target hours in its own unit (`split`, `set_ceilings`), the rules a block changes (`fitness_rules`), the inputs' checks and echo, the answer's `fitness` block, its feasibility, what-if variants and invariants. It plans nothing itself: `plan_multi`'s coordinator builds every fitness plan with the sports' own planners (`plan_engine.build_plan` hands it over). Pure standard library |
 | `plan_tri.py` | Training plans, triathlon (step D, used by `plan_multi`'s coordinator): the presets, custom legs, the race-time estimate and nearest preset, the peak split per sport, the brick run, and the bounded week layout search with its checker. Pure standard library |
 | `plan_dto.py` | Training plans: each session as Garmin workout JSON with upstream's verified ids (a ride with % FTP or heart-rate zone targets, a swim in spike S1's pool-swim shape), checked by upstream's own validators and by `daily_status`'s classifier (`dto_valid`, `cross_engine`) |
@@ -150,11 +155,20 @@ apps and coaches linked to the account, so it can carry invisible characters, bi
 controls, links or instructions aimed at the model. `text_hygiene.py` cleans it. It never
 raises, and it keeps every script and emoji sequence readable.
 
-- Our 3 tools clean each name where they read it (`name_or_none()`, at most 100
-  characters), before `isolate()`, any shortening and the hard-name keyword match:
-  activity names (daily and weekly), planned workout names (daily), gear names (weekly)
-  and the course name. With `include_sources`, the `debug` subtree is cleaned too
-  (`clean_json`). The wrapper leaves their answers alone.
+- The wrapper leaves the answers of this repository's 15 own tools alone (`launch.OWN_TOOLS`):
+  `get_daily_status`, `get_weekly_status`, `get_course_profile`, `compare_periods`,
+  `find_similar_weeks`, `search_history`, `plan_assess`, `plan_preview`, `plan_get`,
+  `plan_review_week`, `plan_commit`, `plan_cancel`, `plan_apply_changes`, `log_feedback` and
+  `plan_activate`. Each cleans the Garmin text it reads itself, or puts none in its answer. The
+  three status tools clean each name where they read it (`name_or_none()`, at most 100
+  characters), before `isolate()`, any shortening and the hard-name keyword match: activity
+  names (daily and weekly), planned workout names (daily), gear names (weekly) and the course
+  name; with `include_sources`, the `debug` subtree is cleaned too (`clean_json`), and their
+  markdown keeps its bidi isolates. The history tools pass their own JSON through
+  `clean_tool_answer()`. `compare_periods` keeps only activity type keys that match
+  `[a-z][a-z0-9_]{0,59}`, and the plan tools answer no Garmin text (a workout name is read only
+  to test its prefix). A new own tool that answers Garmin text cleans it itself: the wrapper
+  will not.
 - Every other tool's successful answer passes through `clean_tool_answer()` in the
   wrapper, in a worker thread. In a JSON answer every string value loses invisible and
   control characters. Values under free-text keys (`name`, `description`, `notes`, keys
@@ -207,7 +221,8 @@ and text from Garmin" above). It raises `ShimError` unless mcp is 2.x with the e
 - `set_server_overrides()` sets constructor arguments that win over upstream's own:
   `launch.py` uses it so `serverInfo.name` is `coach-mcp-for-garmin`, not upstream's
   "Garmin Connect v1.0" (`serverInfo.version` is this project's release version, `VERSION`
-  in `version.py`), and, with the
+  in `version.py`; `serverInfo.title` is "Coach MCP for Garmin" and `websiteUrl` the
+  project's GitHub page, from 1.2.4), and, with the
   sign-in on, to pass `auth` and `auth_server_provider`, so the SDK adds the OAuth routes
   and the bearer check on `/mcp`.
 - `set_asgi_middleware()` adds ASGI middleware to the app the SDK builds
@@ -231,19 +246,27 @@ and text from Garmin" above). It raises `ShimError` unless mcp is 2.x with the e
 - When upstream ports to mcp 2.x itself (issue #344), delete the adapter, the `.pth`
   step and the `register_finder()` calls.
 
-Tests (standard library only; the ones that need upstream garmin_mcp or mcp 2.x are
-skipped without them, and `test_edge_files.py` runs `caddy validate` only where a caddy
-binary is found; each test sets its own time zone). A quick run of this folder's tests
-only: `cd ext && python3 -m unittest`
+Tests, in `tests/` with their fixtures (standard library only; the ones that need upstream
+garmin_mcp or mcp 2.x are skipped without them; each test sets its own time zone). A quick
+run of this folder's tests only: `cd ext && python3 -m unittest discover -s tests -t tests`,
+and one module: `cd ext && python3 -m unittest discover -s tests -t tests -p test_launch.py`.
+The checks of the files around the server (`scripts/tests/test_edge_files.py`, which runs
+`caddy validate` only where a caddy binary is found) and the setup and deploy script tests
+are in `scripts/tests/`.
 
 CI runs `scripts/ci-unittest.py` on two legs: it runs these tests and `scripts/tests/`,
 and fails on any skip the leg does not allow. It runs the test modules side by side in
 worker processes (`--jobs N`, default the CPU count; `--jobs 1` runs each suite whole in
 one process); a worker that crashes or whose module runs over `--module-timeout` fails the
-run. After adding or changing slow tests, refresh the recorded seconds the deal uses:
-`python3.10 -B scripts/ci-unittest.py --jobs 1 --write-timings scripts/ci-unittest-timings.json`
-(the stdlib table; the same with the full leg's Python and `REQUIRE_UPSTREAM=1` for the
-full table). A module the file does not know still runs: it counts as the median one. `scripts/ci-local.sh` runs every CI step but
+run. The deal uses the seconds per module in `scripts/ci-unittest-timings.json`, one table
+per CI job: stdlib (`tests (stdlib)`), full (`tests (full)`) and database
+(`tests (postgres)`). Each job prints its table in the log group "Seconds per module on
+this runner", also when a test failed. Every table needs a row for each test module and
+none for a module that is gone: `scripts/tests/test_ci_unittest_parallel.py` fails until
+it has, and names the module and the job to copy its row from. A module the file does not
+know still runs, weighed as the median one, and the run names it (on GitHub also as a
+warning). After adding or changing slow tests, copy the rows from the three jobs' logs.
+`scripts/ci-local.sh` runs every CI step but
 the container test on your computer (it needs `python3.10` and `python3.12`). It keeps its
 venvs and tools in `CI_CACHE`, by default `${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci`:
 

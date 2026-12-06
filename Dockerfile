@@ -9,12 +9,31 @@
 # Caddy release binary (static Go build) from the official image.
 FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b AS caddy
 
-FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704
+FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+# Debian fixed openssl in trixie-security (3.5.10-1~deb13u1, DSA-6682-1: nine High
+# advisories) before the python image above was rebuilt: it still has 3.5.9-1~deb13u1.
+# Python's ssl module uses libssl for the HTTPS calls to Garmin. So the three
+# packages of Debian's openssl the base image has are installed again, at exactly
+# the fixed version, from the security suite its apt sources already list; nothing
+# else is installed or upgraded. Remove this RUN once the python digest moves to an
+# image that has 3.5.10-1~deb13u1 or later (apt refuses to downgrade, so a newer base
+# fails the build here): scripts/ci-checks.py pin-drift fails as soon as the digest
+# moves, as a reminder (DEBIAN_PINS_BASE; docs/maintenance.md, "Image scan findings").
+# trixie-security lists only the newest version of a package: after Debian's next
+# openssl update this exact version is gone from it and the build fails here, so
+# move the three pins to the new version (or drop the RUN if the base has it).
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
 
 # Install from GitHub, not PyPI: the PyPI name "garmin-mcp" belongs to an
 # unrelated project (Tyler-Irving/garmin-mcp), and upstream's only tag, 0.1.0
 # (2026-05-08), predates the streamable-http transport and /healthz + /readyz.
-# Pinned to the main commit of 2026-10-15; the tarball needs no git in the image.
+# Pinned to the main commit of 2026-10-20; the tarball needs no git in the image.
 # Upstream caps mcp<2, but only mcp 2.x serves protocol 2026-07-28, so
 # garmin-mcp goes in with --no-deps and its dependencies (the list below is
 # upstream's pyproject at this commit, except mcp and garminconnect:
@@ -39,8 +58,8 @@ FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f59
 # shasum -a 256`), the list, constraints.txt, config/requirements-core.txt and
 # (when upstream's build-system changes) config/requirements-build.txt together;
 # scripts/lock.sh rewrites the hashed files from the list and constraints.txt.
-ARG GARMIN_MCP_REF=202913fde53c9d15890d661fc9748dc6d0d5af52
-ARG GARMIN_MCP_SHA256=4e4f2e8167325d60ba4e54957d21d7d4bfa369eeb762838777246976f713e4a5
+ARG GARMIN_MCP_REF=a2ca5fcac34524b83814fe2fcf3d479f8a75983f
+ARG GARMIN_MCP_SHA256=f4e9d7008da77ee400e3badfbd4a61c6820c5409a2dcd4d830620ed97fb00888
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -95,6 +114,9 @@ RUN python -m pip uninstall --yes pip setuptools wheel \
     && if python -c 'import pip' 2>/dev/null; then echo "pip is still installed" >&2; exit 1; fi
 
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
+# The official caddy image ships the binary without its license: the text is
+# vendored from the caddy tag above (licenses/caddy/LICENSE; NOTICE names it).
+COPY licenses/caddy/LICENSE /usr/share/licenses/caddy/LICENSE
 
 # Two unprivileged users: app runs the Python server (and the history worker),
 # caddy runs Caddy. entrypoint.sh starts as root only to give app the /data
@@ -144,7 +166,10 @@ ENV GARMIN_MCP_TRANSPORT=streamable-http \
 # the installed mcp (owner_auth.selfcheck() builds a throwaway sign-in on a
 # temporary database and checks that every sign-in path is served), the setup
 # page's routes are not all served or a key no longer seals and opens
-# (setup_page.selfcheck(); patch() checks upstream's login state it reads), Garmin's
+# (setup_page.selfcheck(); patch() checks upstream's login state it reads),
+# upstream no longer moves tool bodies to worker threads only through
+# _off_event_loop(), which patch() turns off so every tool stays on the tool
+# loop, one call at a time (_check_off_event_loop_hook()), Garmin's
 # Personal API client no longer has the classes, constants and errors key
 # mode uses, or upstream no longer logs in through init_api(email, password)
 # (key_mode.selfcheck()), or the status tools' time zone data is missing (any
@@ -176,6 +201,9 @@ RUN printf '%s\n' "import sys; sys.path.insert(0, '/opt/garmin-ext'); import mcp
 
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY entrypoint.sh /entrypoint.sh
+# This project's license and notice, one COPY per file.
+COPY LICENSE /usr/share/licenses/coach-mcp-for-garmin/LICENSE
+COPY NOTICE /usr/share/licenses/coach-mcp-for-garmin/NOTICE
 RUN chmod 0755 /entrypoint.sh \
     && caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 

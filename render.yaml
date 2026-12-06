@@ -17,13 +17,16 @@
 #   Docker for them).
 services:
   - type: web
-    name: garmin-coach
+    # Render matches a Blueprint to a service by this name: renamed in 1.2.4
+    # (was garmin-coach, the name of Garmin's own coaching feature); a service
+    # deployed before keeps its name and URL (docs/deploy-render.md, Updates).
+    name: coach-mcp-for-garmin
     runtime: image
     image:
       # The release's own image by its exact version (the release checks keep
       # it equal to compose.yaml's). To update, change the tag in the dashboard
       # after reading the CHANGELOG (docs/deploy-render.md, Updates).
-      url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.3
+      url: ghcr.io/ivgenich/coach-mcp-for-garmin:1.2.4
     # 0.5 CPU and 512 MB. If the logs show the server restarting out of memory,
     # move it to standard (2 GB) in the dashboard.
     plan: starter

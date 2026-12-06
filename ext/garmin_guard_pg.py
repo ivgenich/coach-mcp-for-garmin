@@ -1,7 +1,9 @@
 """The Garmin call guard's shared state in Postgres, and the same rules in memory.
 
-garmin_guard.GarminGuard asks its SharedState for: get_cooldown() -> (until, group) or (None, None),
-set_cooldown(until, group) (never shortens), clear_cooldown(group), heartbeat_live(force=False), last_live(),
+garmin_guard.GarminGuard asks its SharedState for: get_cooldowns() -> {group: until} (one slot per group in
+COOLDOWN_GROUPS; get_cooldown() -> (until, group) or (None, None) is the slot that keeps workers out longest),
+set_cooldown(until, group) (never shortens that group's slot, never touches the other), clear_cooldown(group)
+(that group's slot only), heartbeat_live(force=False), last_live(),
 take_token(now) -> bool and take_token_decision(now) -> Decision (the guard prefers the Decision: its reason and
 retry_at become GuardBlocked's group and until, so the daily cap waits for the next 12:00 local, not 5 s). With history on, every process (the MCP server and each worker) uses PgSharedState, so a
 rate limit seen anywhere pauses everyone and the workers share one token bucket. Times are epoch seconds.
@@ -10,7 +12,8 @@ One row, history.guard_state (id = 1), holds it all. take_token() locks that row
 however many workers run, these rules hold for all of them together (GarminGuard checks the first three before it
 asks for a token; take_token checks them again inside the lock, so a race between two processes cannot slip by):
 - the quiet window: tokens only from WINDOW_START to WINDOW_END local time (REPORT_TZ), 12:00-22:00;
-- no token while a cooldown runs (rate_limited 6 h, login 24 h, set by any process);
+- no token while a cooldown runs (rate_limited 6 h, login 24 h, set by any process; each in its own column, so a
+  login failure never ends a rate limit's block and a rate limit never ends a login pause);
 - no token while a live (MCP tool) call ran in the last LIVE_GAP_S seconds: live calls first;
 - at most one token every SPACING_S seconds (a bucket of one token refilled every 5 s);
 - at most DAY_CAP tokens a local day.
@@ -36,10 +39,12 @@ import logging
 import queue as queue_mod
 import threading
 import time
-from typing import Callable, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar, cast
 from zoneinfo import ZoneInfo
 
 log = logging.getLogger("garmin_ext.guard")
+
+T = TypeVar("T")
 
 SPACING_S = 5.0
 DAY_CAP = 300
@@ -54,6 +59,14 @@ REFRESH_S = 15.0              # the live path's copy of the shared row is at mos
 OK, WINDOW, COOLDOWN, LIVE, SPACING, DAY_CAP_REACHED = (
     "ok", "quiet_window", "cooldown", "live_busy", "bucket", "daily_cap")
 
+# The cooldown groups, each with its own column (garmin_guard's RATE_LIMITED and LOGIN).
+COOLDOWN_GROUPS = ("rate_limited", "login")
+_COLUMN = {"rate_limited": "rate_limited_until", "login": "login_until"}
+
+# cooldown_until/cooldown_group are the one slot 1.2.3 and older kept for both groups. They are still written
+# the way 1.2.3 wrote them (and read into their group's slot), so a process of an older version next to this
+# one, or a rollback, keeps working; the per-group columns are the ones this version decides by. The ALTERs
+# upgrade a table an older version made (CREATE TABLE IF NOT EXISTS leaves an existing one as it is).
 GUARD_DDL = """
 CREATE SCHEMA IF NOT EXISTS history;
 CREATE TABLE IF NOT EXISTS history.guard_state (
@@ -65,14 +78,15 @@ CREATE TABLE IF NOT EXISTS history.guard_state (
     day_key         date,
     day_count       integer NOT NULL DEFAULT 0
 );
+ALTER TABLE history.guard_state ADD COLUMN IF NOT EXISTS rate_limited_until double precision;
+ALTER TABLE history.guard_state ADD COLUMN IF NOT EXISTS login_until double precision;
 INSERT INTO history.guard_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 """
 
 
 @dataclasses.dataclass
 class State:
-    cooldown_until: Optional[float] = None
-    cooldown_group: Optional[str] = None
+    cooldowns: Dict[str, float] = dataclasses.field(default_factory=dict)   # group -> until, one slot each
     last_live_at: Optional[float] = None
     last_token_at: Optional[float] = None
     day_key: Optional[dt.date] = None
@@ -106,8 +120,9 @@ def decide(state: State, now: float, tz: ZoneInfo, *, spacing_s: float = SPACING
     """May a worker make one Garmin call at `now`? On yes, `state` is updated (the token is taken)."""
     if not window_open(now, tz):
         return Decision(False, WINDOW, next_window_start(now, tz))
-    if state.cooldown_until is not None and now < state.cooldown_until:
-        return Decision(False, COOLDOWN, state.cooldown_until)
+    running = [until for until in state.cooldowns.values() if now < until]
+    if running:
+        return Decision(False, COOLDOWN, max(running))
     if state.last_live_at is not None and now - state.last_live_at < live_gap_s:
         return Decision(False, LIVE, state.last_live_at + live_gap_s)
     today = _local(now, tz).date()
@@ -121,49 +136,64 @@ def decide(state: State, now: float, tz: ZoneInfo, *, spacing_s: float = SPACING
     return Decision(True, OK, None)
 
 
+def _check_group(group: str) -> None:
+    if group not in _COLUMN:
+        raise ValueError("garmin_guard_pg: a cooldown group is rate_limited or login")
+
+
 def _merge_cooldown(state: State, until: float, group: str) -> None:
-    """A cooldown only ever grows: a longer one already running is kept."""
-    if state.cooldown_until is None or until > state.cooldown_until:
-        state.cooldown_until, state.cooldown_group = float(until), group
+    """A group's cooldown only ever grows: a longer one already running in its slot is kept."""
+    old = state.cooldowns.get(group)
+    if old is None or until > old:
+        state.cooldowns[group] = float(until)
+
+
+def _longest(cooldowns: Dict[str, float]) -> Tuple[Optional[float], Optional[str]]:
+    if not cooldowns:
+        return None, None
+    group = max(cooldowns, key=lambda g: (cooldowns[g], g))
+    return cooldowns[group], group
 
 
 class LocalSharedState:
     """The same rules in one process, under a lock (tests; PgSharedState's copy)."""
 
     def __init__(self, tz: ZoneInfo, *, clock: Callable[[], float] = time.time, spacing_s: float = SPACING_S,
-                 day_cap: int = DAY_CAP, live_gap_s: float = LIVE_GAP_S):
+                 day_cap: int = DAY_CAP, live_gap_s: float = LIVE_GAP_S) -> None:
         self.tz = tz
         self._clock = clock
         self._lock = threading.Lock()
         self.state = State()
-        self._limits = {"spacing_s": spacing_s, "day_cap": day_cap, "live_gap_s": live_gap_s}
-        self.granted: list = []        # tests: the time of every token handed out
+        self._limits: Dict[str, Any] = {"spacing_s": spacing_s, "day_cap": day_cap, "live_gap_s": live_gap_s}
+        self.granted: List[float] = []        # tests: the time of every token handed out
 
-    def get_cooldown(self):
+    def get_cooldowns(self) -> Dict[str, float]:
+        """{group: until} of the cooldowns still running."""
         with self._lock:
-            s = self.state
-            if s.cooldown_until is None or s.cooldown_until <= self._clock():
-                return None, None
-            return s.cooldown_until, s.cooldown_group
+            now = self._clock()
+            return {g: u for g, u in self.state.cooldowns.items() if u > now}
 
-    def set_cooldown(self, until, group) -> None:
+    def get_cooldown(self) -> Tuple[Optional[float], Optional[str]]:
+        return _longest(self.get_cooldowns())
+
+    def set_cooldown(self, until: float, group: str) -> None:
+        _check_group(group)
         with self._lock:
             _merge_cooldown(self.state, until, group)
 
-    def clear_cooldown(self, group) -> None:
+    def clear_cooldown(self, group: str) -> None:
         with self._lock:
-            if self.state.cooldown_group == group:
-                self.state.cooldown_until = self.state.cooldown_group = None
+            self.state.cooldowns.pop(group, None)
 
     def heartbeat_live(self, force: bool = False) -> None:
         with self._lock:
             self.state.last_live_at = self._clock()
 
-    def last_live(self):
+    def last_live(self) -> Optional[float]:
         with self._lock:
             return self.state.last_live_at
 
-    def take_token_decision(self, now=None) -> Decision:
+    def take_token_decision(self, now: Optional[float] = None) -> Decision:
         with self._lock:
             now = self._clock() if now is None else now
             d = decide(self.state, now, self.tz, **self._limits)
@@ -171,30 +201,51 @@ class LocalSharedState:
                 self.granted.append(now)
             return d
 
-    def take_token(self, now=None) -> bool:
+    def take_token(self, now: Optional[float] = None) -> bool:
         return self.take_token_decision(now).ok
 
 
-_SQL_READ = ("SELECT cooldown_until, cooldown_group, last_live_at, last_token_at, day_key, day_count "
-             "FROM history.guard_state WHERE id = 1")
+_SQL_READ = ("SELECT cooldown_until, cooldown_group, last_live_at, last_token_at, day_key, day_count, "
+             "rate_limited_until, login_until FROM history.guard_state WHERE id = 1")
 _SQL_LOCK = _SQL_READ + " FOR UPDATE"
 _SQL_TAKE = ("UPDATE history.guard_state SET last_token_at = %(t)s, day_key = %(d)s, day_count = %(n)s "
              "WHERE id = 1")
-_SQL_COOLDOWN = (
-    "UPDATE history.guard_state SET cooldown_group = CASE WHEN cooldown_until IS NULL OR cooldown_until < %(u)s "
-    "THEN %(g)s ELSE cooldown_group END, cooldown_until = GREATEST(COALESCE(cooldown_until, %(u)s), %(u)s) "
-    "WHERE id = 1")
-_SQL_CLEAR = ("UPDATE history.guard_state SET cooldown_until = NULL, cooldown_group = NULL "
-              "WHERE id = 1 AND cooldown_group = %(g)s")
+
+
+def _sql_cooldown(group: str) -> str:
+    """Start a cooldown of `group`: its column grows to %(u)s. The 1.2.3 pair is written as 1.2.3 wrote it
+    (see GUARD_DDL); what it held first goes into its group's column (Postgres' GREATEST skips NULLs), so a
+    cooldown an older process wrote there is not lost when this one replaces the pair."""
+    slots = ", ".join(
+        f"{column} = GREATEST({column}, CASE WHEN cooldown_group = '{other}' THEN cooldown_until END"
+        + (", %(u)s)" if other == group else ")")
+        for other, column in _COLUMN.items())
+    return (f"UPDATE history.guard_state SET {slots}, "
+            "cooldown_group = CASE WHEN cooldown_until IS NULL OR cooldown_until < %(u)s "
+            "THEN %(g)s ELSE cooldown_group END, cooldown_until = GREATEST(COALESCE(cooldown_until, %(u)s), %(u)s) "
+            "WHERE id = 1")
+
+
+_SQL_COOLDOWN = {group: _sql_cooldown(group) for group in COOLDOWN_GROUPS}
+_SQL_CLEAR = {group: (
+    f"UPDATE history.guard_state SET {column} = NULL, "
+    "cooldown_until = CASE WHEN cooldown_group = %(g)s THEN NULL ELSE cooldown_until END, "
+    "cooldown_group = CASE WHEN cooldown_group = %(g)s THEN NULL ELSE cooldown_group END "
+    "WHERE id = 1") for group, column in _COLUMN.items()}
 _SQL_LIVE = ("UPDATE history.guard_state SET last_live_at = GREATEST(COALESCE(last_live_at, %(t)s), %(t)s) "
              "WHERE id = 1")
 
 
-def _row_state(row) -> State:
+def _row_state(row: Any) -> State:
     if row is None:
         return State()
-    return State(cooldown_until=row[0], cooldown_group=row[1], last_live_at=row[2], last_token_at=row[3],
-                 day_key=row[4], day_count=row[5] or 0)
+    state = State(last_live_at=row[2], last_token_at=row[3], day_key=row[4], day_count=row[5] or 0)
+    for group, until in zip(COOLDOWN_GROUPS, (row[6], row[7])):
+        if until is not None:
+            _merge_cooldown(state, until, group)
+    if row[0] is not None and row[1] in _COLUMN:      # the 1.2.3 pair, written by an older process
+        _merge_cooldown(state, row[0], row[1])
+    return state
 
 
 # The job that ends the background thread (PgSharedState.close()).
@@ -205,33 +256,34 @@ class PgSharedState:
     """SharedState in history.guard_state. `live=True` for the MCP server (never waits on Postgres)."""
 
     def __init__(self, dsn: str, tz: ZoneInfo, *, live: bool = False, clock: Callable[[], float] = time.time,
-                 connect: Optional[Callable] = None, spacing_s: float = SPACING_S, day_cap: int = DAY_CAP):
+                 connect: Optional[Callable[[], Any]] = None, spacing_s: float = SPACING_S,
+                 day_cap: int = DAY_CAP) -> None:
         if connect is None:
             if not isinstance(dsn, str) or not dsn:
                 raise ValueError("garmin_guard_pg: DATABASE_URL is not set")
             import jobqueue
 
-            def connect():
+            def connect() -> Any:
                 return jobqueue.connect(dsn, application_name="coach-mcp-guard")
         self.tz = tz
         self._live = live
         self._clock = clock
-        self._limits = {"spacing_s": spacing_s, "day_cap": day_cap}
+        self._limits: Dict[str, Any] = {"spacing_s": spacing_s, "day_cap": day_cap}
         self._connect = connect
         self.local = LocalSharedState(tz, clock=clock, spacing_s=spacing_s, day_cap=day_cap)
         self._logged = False
-        self._last_live_write = None
-        self._last_refresh = None
-        self._jobs: Optional[queue_mod.Queue] = None
+        self._last_live_write: Optional[float] = None
+        self._last_refresh: Optional[float] = None
+        self._jobs: Optional[queue_mod.Queue[Any]] = None
         self._thread: Optional[threading.Thread] = None
         self._start_lock = threading.Lock()
         self._closed = False
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return "PgSharedState(<dsn hidden>)"
 
     # --- database helpers
-    def _run(self, fn):
+    def _run(self, fn: Callable[[Any], T]) -> T:
         """fn(conn) in one transaction."""
         c = self._connect()
         try:
@@ -244,7 +296,7 @@ class PgSharedState:
             log.info("garmin guard: shared state available again")
         return out
 
-    def _background(self, fn) -> None:
+    def _background(self, fn: Callable[[Any], Any]) -> None:
         """Run fn(conn) in the background thread (live path); a full queue drops it, and after close() nothing
         runs (the local copy stays in charge)."""
         with self._start_lock:
@@ -255,7 +307,7 @@ class PgSharedState:
                 self._thread = threading.Thread(target=self._loop, name="garmin-guard-pg", daemon=True)
                 self._thread.start()
         try:
-            self._jobs.put_nowait(fn)
+            cast("queue_mod.Queue[Any]", self._jobs).put_nowait(fn)   # set with the thread, above
         except queue_mod.Full:
             pass
 
@@ -276,7 +328,7 @@ class PgSharedState:
 
     def _loop(self) -> None:
         while True:
-            fn = self._jobs.get()
+            fn = cast("queue_mod.Queue[Any]", self._jobs).get()   # set before this thread started
             if fn is _STOP:
                 return
             try:
@@ -287,18 +339,18 @@ class PgSharedState:
                     log.warning("garmin guard: shared state unavailable (%s); live calls use this process's copy",
                                 type(exc).__name__)
 
-    def _do(self, fn) -> None:
+    def _do(self, fn: Callable[[Any], Any]) -> None:
         if self._live:
             self._background(fn)
         else:
             self._run(fn)
 
-    def _pull(self, c) -> State:
+    def _pull(self, c: Any) -> State:
         """Copy the row's cooldown and live heartbeat into the local copy (the row is the truth)."""
         shared = _row_state(c.execute(_SQL_READ).fetchone())
         with self.local._lock:
             s = self.local.state
-            s.cooldown_until, s.cooldown_group = shared.cooldown_until, shared.cooldown_group
+            s.cooldowns = dict(shared.cooldowns)
             if shared.last_live_at is not None and (s.last_live_at is None or shared.last_live_at > s.last_live_at):
                 s.last_live_at = shared.last_live_at
         return shared
@@ -316,22 +368,28 @@ class PgSharedState:
     def migrate(self) -> None:
         import jobqueue
 
-        def ddl(c):
+        def ddl(c: Any) -> None:
             c.execute(jobqueue.MIGRATE_LOCK)
             c.execute(GUARD_DDL)
         self._run(ddl)
 
-    def get_cooldown(self):
+    def get_cooldowns(self) -> Dict[str, float]:
+        self._refresh()
+        return self.local.get_cooldowns()
+
+    def get_cooldown(self) -> Tuple[Optional[float], Optional[str]]:
         self._refresh()
         return self.local.get_cooldown()
 
-    def set_cooldown(self, until, group) -> None:
-        self.local.set_cooldown(until, group)
-        self._do(lambda c: c.execute(_SQL_COOLDOWN, {"u": float(until), "g": group}))
+    def set_cooldown(self, until: float, group: str) -> None:
+        self.local.set_cooldown(until, group)      # raises ValueError for another group
+        self._do(lambda c: c.execute(_SQL_COOLDOWN[group], {"u": float(until), "g": group}))
 
-    def clear_cooldown(self, group) -> None:
+    def clear_cooldown(self, group: str) -> None:
+        if group not in _COLUMN:
+            return
         self.local.clear_cooldown(group)
-        self._do(lambda c: c.execute(_SQL_CLEAR, {"g": group}))
+        self._do(lambda c: c.execute(_SQL_CLEAR[group], {"g": group}))
 
     def heartbeat_live(self, force: bool = False) -> None:
         """The live heartbeat; written to the row at most every LIVE_WRITE_S, unless `force` (the end of a live
@@ -343,16 +401,16 @@ class PgSharedState:
         self._last_live_write = now
         self._do(lambda c: c.execute(_SQL_LIVE, {"t": now}))
 
-    def last_live(self):
+    def last_live(self) -> Optional[float]:
         self._refresh()
         return self.local.last_live()
 
-    def take_token_decision(self, now=None) -> Decision:
+    def take_token_decision(self, now: Optional[float] = None) -> Decision:
         """decide() inside the row lock. A database error is raised (the guard refuses the worker)."""
         now = self._clock() if now is None else now
         own_live = self.local.last_live()
 
-        def take(c):
+        def take(c: Any) -> Decision:
             state = _row_state(c.execute(_SQL_LOCK).fetchone())
             if own_live is not None and (state.last_live_at is None or own_live > state.last_live_at):
                 state.last_live_at = own_live      # an app+worker process knows its own live calls first
@@ -363,5 +421,5 @@ class PgSharedState:
 
         return self._run(take)
 
-    def take_token(self, now=None) -> bool:
+    def take_token(self, now: Optional[float] = None) -> bool:
         return self.take_token_decision(now).ok

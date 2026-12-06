@@ -118,6 +118,8 @@ python3 scripts/test-signin.py --live --base https://<your-app>.up.railway.app
 If `/readyz` still fails, run `railway logs` and look for `Garmin tokens found` followed by
 `Garmin Connect client initialized successfully`. Do **not** re-run `garmin-mcp-auth`
 unless it printed an error, because repeated logins can get your Garmin account rate-limited.
+To see where the tokens are and whether they load, without a new login, run
+`garmin-mcp-auth --diagnose --token-path /data/tokens` in the same SSH session.
 
 ### With Docker
 

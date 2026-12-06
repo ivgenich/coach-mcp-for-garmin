@@ -206,7 +206,7 @@ def _unit_at(text, pos):
             m = None
     if not m:
         return None, pos
-    return _UNITS[int(m.lastgroup[1:])][0], m.end()
+    return _UNITS[int(m.lastgroup[1:])][0], m.end()  # type: ignore[index]  # every alternative is a named group
 
 
 _PACES = ("pace_km", "pace_mi", "pace_100m")
@@ -404,7 +404,7 @@ def derived_numbers(value) -> list:
             for x in node:
                 walk(x)
         elif isinstance(node, dict):
-            groups = {}
+            groups: dict = {}
             for k, v in node.items():
                 if _num(v) is not None and _unit_word(k):
                     groups.setdefault(_unit_word(k), []).append(_num(v))
@@ -435,7 +435,7 @@ def derived_numbers(value) -> list:
     walk(value)
     # Differences of two distances anywhere in the result, in metres:
     # "the last 6.3 km" = distance_m 14000 - end_km 7.7. Only when the result holds few such values.
-    dims = {}
+    dims: dict = {}
 
     def collect(node):
         if isinstance(node, dict):

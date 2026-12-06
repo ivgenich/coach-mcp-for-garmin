@@ -27,9 +27,10 @@
 # ones included (tests-full requires them); venv-history adds the history
 # packages of an image built with HISTORY=1 (tests-history). Both also get the
 # test-only pins (config/requirements-test.txt: coverage, hypothesis); tests-full
-# runs under coverage and fails under the floor in .coveragerc (coverage data in
-# CI_CACHE). The type check (mypy, strict, the modules in mypy.ini) runs from
-# venv-tools. The Postgres tests
+# runs under coverage and fails under the floor in pyproject.toml (coverage data in
+# CI_CACHE). The type checks (mypy, strict, the modules in mypy.ini; then
+# scripts/ci-checks.py mypy-loose, check_untyped_defs on the rest of ext/, evals/
+# and lab/) run from venv-tools. The Postgres tests
 # need a database: they run only when COACH_TEST_DATABASE_URL is set (CI's
 # Postgres job sets it) and are reported as allowed skips otherwise.
 set -euo pipefail
@@ -93,7 +94,7 @@ if [ "$SETUP" = yes ]; then
 	"$PY312" -m venv "$TOOLS"
 	"$TOOLS/bin/python" -m pip install --disable-pip-version-check --require-hashes -r .github/ci-requirements.txt
 	scripts/ci-tools.sh "$BIN" actionlint caddy gitleaks hadolint shellcheck
-	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.12.15; this one is $("$PY312" -V 2>&1))"
+	echo "ci-local: setup done in $CACHE (CI's full leg uses Python 3.12.16; this one is $("$PY312" -V 2>&1))"
 	exit 0
 fi
 
@@ -114,28 +115,26 @@ tool() { # the pinned binary from --setup, else the one on PATH, else nothing
 any_python() { if have "$PY310"; then echo "$PY310"; else echo python3; fi; }
 files() { git ls-files -z --cached --others --exclude-standard "$@"; }
 
-evals_offline() { # the eval tests, then each committed baseline graded into a temp folder
-	local tmp d rc=0
+evals_offline() { # the eval tests, then each committed baseline graded again and compared with its files
+	local d rc=0
 	# The history eval tests skip without the history packages: here a missing package fails.
 	"$EVALS/bin/python" -B -c 'import evals.harness.history as h; assert h.available(), "history packages missing"' ||
 		return 1
 	"$EVALS/bin/python" -B -m unittest discover -s evals/tests -t . || return 1
-	tmp=$(mktemp -d)
 	for d in evals/baselines/*/; do
 		[ -d "$d/transcripts" ] || continue
-		"$EVALS/bin/python" -B -m evals grade "$d" --out "$tmp/$(basename "$d")" || rc=1
+		"$EVALS/bin/python" -B -m evals grade "$d" --check || rc=1
 	done
-	rm -rf "$tmp"
 	return "$rc"
 }
 coverage_report() { # coverage_report PYTHON DATAFILE: combine the per-process files, report, check the floor
-	COVERAGE_FILE="$2" "$1" -B -m coverage combine --rcfile=.coveragerc --quiet &&
-		COVERAGE_FILE="$2" "$1" -B -m coverage report --rcfile=.coveragerc
+	COVERAGE_FILE="$2" "$1" -B -m coverage combine --rcfile=pyproject.toml --quiet &&
+		COVERAGE_FILE="$2" "$1" -B -m coverage report --rcfile=pyproject.toml
 }
-tests_in_ext() { # tests_in_ext PYTHON MODULE...: the named test modules of ext/, run from inside it
+tests_in_ext() { # tests_in_ext PYTHON MODULE...: the named test modules of ext/tests/, run from inside ext/
 	local py=$1
 	shift
-	(cd ext && "$py" -B -m unittest "$@")
+	(cd ext && PYTHONPATH="$PWD/tests${PYTHONPATH:+:$PYTHONPATH}" "$py" -B -m unittest "$@")
 }
 shellcheck_all() { files -- '*.sh' | xargs -0 "$1"; }
 gitleaks_files() { # the files git would commit: tracked and new, ignored ones left out
@@ -151,33 +150,32 @@ gitleaks_files() { # the files git would commit: tracked and new, ignored ones l
 	return "$rc"
 }
 
-# ruff three times: the rules of ruff.toml, the size ceiling for the files ruff.toml lets over its limits,
-# and each of those files against its own recorded size (ruff-ratchet.json).
+# ruff twice: the rules of ruff.toml, then each file ruff.toml lets over its size limits against its own
+# recorded size (ruff-ratchet.json) and the repository's ceiling (SIZE_CEILING in scripts/ci-checks.py).
 lint_steps() {
 	if [ -x "$TOOLS/bin/ruff" ]; then
 		step ruff "$TOOLS/bin/ruff" check --no-cache .
-		step ruff-ceiling "$TOOLS/bin/ruff" check --no-cache --config ruff-ceiling.toml .
 		step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity --ruff "$TOOLS/bin/ruff"
 	elif have ruff; then
 		step ruff ruff check --no-cache .
-		step ruff-ceiling ruff check --no-cache --config ruff-ceiling.toml .
 		step ruff-ratchet "$(any_python)" -B scripts/ci-checks.py complexity
 	else
 		skip ruff "no ruff (run --setup)"
-		skip ruff-ceiling "no ruff (run --setup)"
 		skip ruff-ratchet "no ruff (run --setup)"
 	fi
 	if [ -x "$TOOLS/bin/mypy" ]; then
 		step mypy "$TOOLS/bin/mypy"
+		step mypy-loose "$(any_python)" -B scripts/ci-checks.py mypy-loose --mypy "$TOOLS/bin/mypy"
 	else
 		skip mypy "no mypy in the tools venv (run --setup)"
+		skip mypy-loose "no mypy in the tools venv (run --setup)"
 	fi
 }
 
 PY=$(any_python)
 
 # --changed: the test modules scripts/ci-changed.py names, each suite in one process the way its tests are
-# written to run (ext/ from inside ext/, scripts/tests from the repository root), then the lint steps.
+# written to run (ext/tests from inside ext/, scripts/tests from the repository root), then the lint steps.
 if [ "$CHANGED" = yes ]; then
 	TEST_PY=$PY
 	if [ -x "$FULL/bin/python" ]; then TEST_PY="$FULL/bin/python"; fi
@@ -186,7 +184,7 @@ if [ "$CHANGED" = yes ]; then
 	script_mods=()
 	while IFS= read -r m; do
 		case "$m" in
-		ext/*) ext_mods+=("$(basename "$m" .py)") ;;
+		ext/tests/*) ext_mods+=("$(basename "$m" .py)") ;;
 		scripts/tests/*) script_mods+=("$m") ;;
 		esac
 	done <<<"$chosen"
@@ -224,7 +222,7 @@ if [ -x "$FULL/bin/python" ]; then
 		mkdir -p "$CACHE/coverage"
 		step tests-full env PATH="$BIN:$PATH" REQUIRE_UPSTREAM=1 REQUIRE_TELEMETRY=1 CADDY="${caddy:-}" \
 			COVERAGE_FILE="$CACHE/coverage/.coverage" \
-			"$FULL/bin/python" -B -m coverage run --rcfile=.coveragerc scripts/ci-unittest.py
+			"$FULL/bin/python" -B -m coverage run --rcfile=pyproject.toml scripts/ci-unittest.py
 		step coverage coverage_report "$FULL/bin/python" "$CACHE/coverage/.coverage"
 	else
 		step tests-full env PATH="$BIN:$PATH" REQUIRE_UPSTREAM=1 REQUIRE_TELEMETRY=1 CADDY="${caddy:-}" \
@@ -243,19 +241,25 @@ else
 	skip e2e "no full venv (run scripts/ci-local.sh --setup)"
 fi
 
+# pip check in the venvs with the history, test-only and eval packages on top of the image's (installed
+# with --no-deps): only the deliberate conflicts, as CI's tests-history and evals-offline jobs check.
 if [ -x "$HISTORYV/bin/python" ]; then
+	step pip-check-history "$HISTORYV/bin/python" -B scripts/ci-checks.py pip-check
 	# With COACH_TEST_DATABASE_URL set, the Postgres tests must run too.
 	require_db=0
 	if [ -n "${COACH_TEST_DATABASE_URL:-}" ]; then require_db=1; fi
 	step tests-history env PATH="$BIN:$PATH" REQUIRE_UPSTREAM=1 REQUIRE_TELEMETRY=1 REQUIRE_HISTORY=1 REQUIRE_DATABASE="$require_db" \
 		CADDY="$(tool caddy)" "$HISTORYV/bin/python" -B scripts/ci-unittest.py
 else
+	skip pip-check-history "no history venv (run --setup)"
 	skip tests-history "no history venv (run --setup)"
 fi
 
 if [ -x "$EVALS/bin/python" ]; then
+	step pip-check-evals "$EVALS/bin/python" -B scripts/ci-checks.py pip-check
 	step evals-offline evals_offline
 else
+	skip pip-check-evals "no evals venv (run --setup)"
 	skip evals-offline "no evals venv (run --setup)"
 fi
 

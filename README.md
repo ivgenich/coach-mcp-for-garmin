@@ -1,16 +1,18 @@
-# coach-mcp-for-garmin
+# Coach MCP for Garmin
 
 [![CI](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml/badge.svg)](https://github.com/ivgenich/coach-mcp-for-garmin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ivgenich/coach-mcp-for-garmin/badge)](https://scorecard.dev/viewer/?uri=github.com/ivgenich/coach-mcp-for-garmin)
 
-Your Garmin data and a training coach in Claude. This is an MCP server you deploy for yourself.
+Coach MCP for Garmin puts your Garmin data and a training coach in Claude: an MCP server you deploy for
+yourself (repository coach-mcp-for-garmin).
 MCP (Model Context Protocol) is the open standard Claude uses to call tools on servers like this
 one. You add your server to Claude as a connector, then ask "How am I today?" in the Claude app,
 and Claude answers from your own Garmin numbers: sleep, HRV, training load, activities, planned
 workouts and more. On top of the tools of [Taxuspt/garmin_mcp](https://github.com/Taxuspt/garmin_mcp)
 it adds a daily status (a green, yellow or red level and a recommendation for today, by fixed
-rules), a weekly status, a course climb profile and optional training plans. By default every tool
-only reads.
+rules), a weekly status, a comparison of two periods, a course climb profile and optional training
+plans. By default every tool only reads.
 
 > **Read this first.** This project is not affiliated with or endorsed by Garmin. In `full` mode
 > it reaches Garmin through an unofficial interface that may stop working, may breach Garmin's
@@ -55,12 +57,12 @@ and [Connect Claude](docs/connect-claude.md).
 
 ## Garmin modes
 
-`GARMIN_AUTH` is required and has no default; the Railway template sets it to `full`.
+`GARMIN_AUTH` is required and has no default: the Quickstart passes it to deploy.sh.
 
 | `GARMIN_AUTH` | What you get | How the server reaches Garmin |
 |---|---|---|
-| `full` | Every tool: activities with laps and time in zones, sleep and recovery, training readiness, status and load, planned workouts, courses, records, the daily and weekly status | You log in once on your server's setup page with your Garmin email, password and code; the server keeps Garmin's login tokens. An unofficial interface |
-| `key` | Less: activities, sleep, HRV, daily stats, Body Battery, heart-rate zones and VO2max, and the daily and weekly status. No laps or time in zones, weekly stress, training readiness, training status or load, endurance score, lactate threshold, cycling FTP, progress summaries, planned workouts, courses, race predictions, records or training plans | A Garmin Personal API key you create on the Garmin Connect website and paste on the setup page; Garmin's official API, which the server only reads with |
+| `full` | Every tool: activities with laps and time in zones, sleep and recovery, training readiness, status and load, planned workouts, courses, records, the daily and weekly status, period comparisons | You log in once on your server's setup page with your Garmin email, password and code; the server keeps Garmin's login tokens. An unofficial interface |
+| `key` | Less: activities, sleep, HRV, daily stats, Body Battery, heart-rate zones and VO2max, the daily and weekly status and period comparisons. No laps or time in zones, weekly stress, training readiness, training status or load, endurance score, lactate threshold, cycling FTP, progress summaries, planned workouts, courses, race predictions, records or training plans | A Garmin Personal API key you create on the Garmin Connect website and paste on the setup page; Garmin's official API, which the server only reads with |
 
 Upkeep: `full`, log in again on the setup page about every 6 months; `key`, a new key before it
 expires. [More](docs/garmin-login.md).
@@ -86,6 +88,9 @@ Each person runs their own server, so each person pays for their own hosting.
   ([details](docs/daily-status.md)).
 - **Weekly status** (`get_weekly_status`): the last 7 days against the 7 before
   ([details](docs/weekly-status.md)).
+- **Compare periods** (`compare_periods`): the sessions, km, hours, heart rate and load of two date
+  ranges, per sport and in total, and the changes, added up on the server so Claude reports sums
+  instead of doing its own ([Tools](docs/tools.md#tools-in-each-mode)).
 - **Course profile** (`get_course_profile`): the climbs of a saved course.
 - **Your Garmin data** through upstream's read-only tools: activities, sleep, HRV, Body Battery,
   VO2max and more ([every tool, per mode](docs/tools.md)).
@@ -126,7 +131,9 @@ server, with their own Garmin login or key and their own owner secret.
 - **`key` mode uses Garmin's official Personal API**, under terms you accept when you create the
   key. Treat the key like a password.
 - **Not medical advice.** The levels and recommendations are fixed rules over Garmin's numbers,
-  for general fitness only.
+  for general fitness only. When you tell Claude about chest pain, fainting or another warning
+  sign, the tool descriptions and the coach Project tell it to give no training advice for the day
+  and to send you to a doctor: an instruction to the model, not a guarantee.
 - **What leaves your server.** Your AI client receives the data you ask about and sends it to its
   provider, for example Anthropic for Claude, under that provider's terms and your settings. Your
   host carries the traffic. The server itself calls only Garmin. It sends no telemetry by
@@ -142,9 +149,10 @@ How the sign-in and the setup page protect your secrets: [SECURITY.md](SECURITY.
 ## Updates and versions
 
 Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and are listed in
-[CHANGELOG.md](CHANGELOG.md). A server from the Railway template installs patch releases by
-itself unless you turn that off; a minor release is a change you make after reading the
-CHANGELOG. How to update and roll back on each platform: [Updates and versions](docs/updates.md).
+[CHANGELOG.md](CHANGELOG.md). Updating is a step you take after reading the CHANGELOG: with
+deploy.sh, check out the new release's tag and run it again
+([How to update](docs/updates.md#how-to-update)). How to update and roll back on each platform:
+[Updates and versions](docs/updates.md).
 To hear about new releases, watch this repository on GitHub: **Watch → Custom → Releases**.
 
 ## Uninstall and revoke
@@ -168,6 +176,28 @@ with Docker, the `.env` file in your project folder. If it may have leaked, set 
 
 This is a personal project, maintained on a best-effort basis, with no SLA.
 
+## For engineers
+
+- **Evals:** 91 cases in 9 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
+  morning report, history search, training plans), 155 case-variants, run Claude against a fake Garmin
+  world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
+  each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
+  The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of
+  that day (no history or plan cases yet), Sonnet 5.5 and Opus 5.5 each passed 50 of 53 case-variants
+  ([baselines](evals/baselines/README.md); what they have shown so far: [Evals report](docs/evals-report.md)).
+- **Lab:** Qwen3-1.7B with LoRA (SFT, then GRPO with the plan engine as the reward, tracked in MLflow)
+  learns to turn an athlete's request into plan edits, and to work as an agent that asks before it saves.
+  Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU
+  ([lab/README.md](lab/README.md), [model card](lab/MODEL_CARD.md)). Not part of the product.
+- **Supply chain:** the images are built by a tag-triggered workflow after the owner's approval, signed
+  keyless with cosign, and attested with build provenance and an SBOM
+  ([Verify the image](docs/deploy-docker.md#verify-the-image)). Every package the image installs is pinned
+  by hash, and every GitHub Action by commit. CI runs gitleaks, pip-audit, a grype scan of the built
+  images and OpenSSF Scorecard; GitHub's CodeQL scans the code.
+- **Design:** upstream garmin_mcp is installed at a pinned commit and wrapped, not forked; `ext/` adds the
+  tools, the sign-in and the fixed rules ([ext/README.md](ext/README.md),
+  [How it works](docs/how-it-works.md)).
+
 ## Docs
 
 All pages, grouped: [docs/README.md](docs/README.md).
@@ -181,7 +211,8 @@ All pages, grouped: [docs/README.md](docs/README.md).
   [Troubleshooting](docs/troubleshooting.md) · [Tracing](docs/tracing.md) ·
   [History worker](docs/history-worker.md)
 - **Develop:** [How it works](docs/how-it-works.md) · [MCP protocol](docs/protocol.md) ·
-  [Evals](docs/evals.md) · [ext/README.md](ext/README.md)
+  [Evals](docs/evals.md) · [ext/README.md](ext/README.md) ·
+  [Lab: a trained plan-edit agent](lab/README.md)
 
 ## License and credit
 

@@ -75,7 +75,7 @@ def _now() -> dt.datetime:
 
 
 def _mode() -> str:
-    return key_mode.auth_mode(os.environ) or "full"
+    return key_mode.auth_mode(os.environ) or "full"  # type: ignore[no-untyped-call]  # key_mode is not typed yet
 
 
 # --- worker glue ------------------------------------------------------------------------------------------------
@@ -108,7 +108,7 @@ def _traceparent(ctx: Any) -> Optional[str]:
     if not callable(inject):
         return None
     try:
-        return inject()
+        return inject()  # type: ignore[no-any-return]  # telemetry's inject() gives a traceparent or None
     except Exception:  # noqa: BLE001 - tracing never stops a job
         return None
 
@@ -137,7 +137,7 @@ def _account(ctx: Any) -> Optional[str]:
     """The stored account fingerprint; worker.Permanent when the account changed."""
     if ctx.store.meta_get(hs.META_MISMATCH, conn=ctx.conn) == "yes":
         raise _permanent("account_mismatch")
-    return ctx.store.meta_get(hs.META_ACCOUNT, conn=ctx.conn)
+    return ctx.store.meta_get(hs.META_ACCOUNT, conn=ctx.conn)  # type: ignore[no-any-return]  # a str or None
 
 
 _FAILED = object()
@@ -210,7 +210,7 @@ def _floor(store: Any, today: dt.date, conn: Any) -> dt.date:
     return floor
 
 
-def fetch_day(ctx: Any, job: Any, day: dt.date) -> tuple:
+def fetch_day(ctx: Any, job: Any, day: dt.date) -> tuple[Any, ...]:
     """(payloads by source, degraded, answered) for one day: 4 Garmin calls. answered: every source answered
     (Garmin's "no data" counts as an answer); degraded: Garmin was unavailable for a source on every attempt."""
     calls = _Calls(ctx, job)
@@ -222,7 +222,7 @@ def fetch_day(ctx: Any, job: Any, day: dt.date) -> tuple:
     return payloads, calls.degraded, calls.answered
 
 
-def _index_target(job: Any, ctx: Any) -> tuple:
+def _index_target(job: Any, ctx: Any) -> tuple[Any, ...]:
     """(day, today, account fingerprint, stored row or None, fetch needed) for an index_day job."""
     p = job.payload or {}
     day = _date(p.get("date"))
@@ -241,7 +241,7 @@ def prepare_index_day(job: Any, ctx: Any) -> Optional[Dict[str, Any]]:
     return {"day": day.isoformat(), "fetched": fetch_day(ctx, job, day) if fetch else None}
 
 
-def _prepared_fetch(ctx: Any, key: str, value: str) -> Optional[tuple]:
+def _prepared_fetch(ctx: Any, key: str, value: str) -> Optional[tuple[Any, ...]]:
     prepared = getattr(ctx, "prepared", None)
     if isinstance(prepared, dict) and prepared.get(key) == value:
         return prepared.get("fetched")
@@ -365,7 +365,7 @@ def _stored_load(numbers: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 def compute_week(store: Any, fp: str, start: dt.date, mode: str, load: Optional[Dict[str, Any]],
-                 today: dt.date, conn: Any = None) -> tuple:
+                 today: dt.date, conn: Any = None) -> tuple[Any, ...]:
     """(numbers, final) of the week starting `start` from its stored days."""
     end = start + dt.timedelta(days=6)
     rows = store.days(fp, start - dt.timedelta(days=28), end, conn=conn)
@@ -378,7 +378,7 @@ def compute_week(store: Any, fp: str, start: dt.date, mode: str, load: Optional[
     return numbers, final
 
 
-def _week_target(job: Any, ctx: Any) -> tuple:
+def _week_target(job: Any, ctx: Any) -> tuple[Any, ...]:
     """(start, today, account fingerprint or None, stored load or None, training status needed) for a build_week
     job; jobqueue.Defer while its days are not final yet."""
     p = job.payload or {}
@@ -469,7 +469,7 @@ def sweep(job: Any, ctx: Any) -> None:
     today = _now().date()
     yesterday = today - dt.timedelta(days=1)
     fp = store.meta_get(hs.META_ACCOUNT, conn=conn)
-    removed = store.retention(fp or "", today - dt.timedelta(days=hx.RETENTION_DAYS))
+    removed = store.retention(today - dt.timedelta(days=hx.RETENTION_DAYS))
     _vectors_delete(ctx, removed.get("doc_ids") or [])
     _plan_retention(store, today)
     if not fp:
@@ -593,7 +593,7 @@ def rebuild(job: Any, ctx: Any) -> None:
 
 # --- scheduling -------------------------------------------------------------------------------------------------
 
-def scheduled_jobs(store: Any, today: Optional[dt.date] = None) -> List[tuple]:
+def scheduled_jobs(store: Any, today: Optional[dt.date] = None) -> List[tuple[Any, ...]]:
     """[(kind, key, payload)] the scheduler (ROLE=enqueue) and the app's startup enqueue: the daily sweep (a
     late sweep on Mondays) and a rebuild when a version changed."""
     today = today or _now().date()

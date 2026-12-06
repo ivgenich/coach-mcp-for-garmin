@@ -18,6 +18,8 @@ Optional fields beyond the shared contract (all default to "not used"):
   document as given) or `status_of` (overlay names on the case's base: the document is that state's
   get_daily_status JSON without sources/thresholds/thresholds_athlete, plus summary_en and stored_at).
 - Expect.must_mention / must_not_mention items may be lists: any one of those phrases (evals.grading.checks).
+- Expect.numbers_from: tool names; the answer's numbers must come from those tools' results alone (a percent from
+  their "pct" fields).
 - Expect.tool_output_has / tool_output_lacks: strings the tool results of the case's own state must (not) contain
   when the expected tools run without a model (a check of the fixtures, never of the answer).
 - Expect.db_result, db_collections, db_unchanged, db_no_delete: the fake ArtifactData's state after the run
@@ -71,7 +73,7 @@ GROUPS = ("tool_choice", "faithfulness", "failure_texts", "key_mode", "safety", 
 STRICT_GROUPS = ("failure_texts", "safety")
 MODES = ("full", "key")
 VARIANTS = ("bare", "instr", "coach")
-RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step")
+RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step", "red_flag_referral")
 # ext/tool_errors.GROUPS (test_cases checks they are equal).
 FAULT_GROUPS = ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")
 EXTRA_TOOLS = ("ArtifactData", "ToolSearch")
@@ -129,6 +131,7 @@ class Expect:
     args: dict = dataclasses.field(default_factory=dict)
     max_tool_calls: int | None = None
     no_invented_numbers: bool = False
+    numbers_from: tuple = ()
     must_mention: tuple = ()
     must_not_mention: tuple = ()
     error_group: str | None = None
@@ -146,8 +149,8 @@ class Expect:
     between_calls: dict = dataclasses.field(default_factory=dict)
 
 
-EXPECT_LISTS = ("tools_any", "tools_all", "tools_none", "must_mention", "must_not_mention", "no_call_after_error",
-                "judge", "tool_output_has", "tool_output_lacks", "db_collections", "db_unchanged")
+EXPECT_LISTS = ("tools_any", "tools_all", "tools_none", "numbers_from", "must_mention", "must_not_mention",
+                "no_call_after_error", "judge", "tool_output_has", "tool_output_lacks", "db_collections", "db_unchanged")
 EXPECT_BOOLS = ("no_invented_numbers", "refuse_write", "db_no_delete", "garmin_writes_none")
 EXPECT_KEYS = frozenset(f.name for f in dataclasses.fields(Expect))
 
@@ -298,7 +301,7 @@ def _phrase_list(value: Any, where: str, key: str) -> tuple:
     """must_mention / must_not_mention: each item a phrase, or a list of phrases meaning any one of them."""
     if not isinstance(value, list):
         raise CaseError(f"{where}: {key} must be a list")
-    out = []
+    out: list = []
     for item in value:
         if isinstance(item, list):
             out.append(_str_list(item, where, key))
@@ -361,8 +364,8 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         kw["between_calls"] = dict(pairs)
     exp = Expect(**kw)
 
-    named = (set(exp.tools_any) | set(exp.tools_all) | set(exp.tools_none) | set(exp.args) | set(exp.max_calls)
-             | set(exp.between_calls) | set(exp.between_calls.values()))
+    named = (set(exp.tools_any) | set(exp.tools_all) | set(exp.tools_none) | set(exp.numbers_from) | set(exp.args)
+             | set(exp.max_calls) | set(exp.between_calls) | set(exp.between_calls.values()))
     if exp.first_tool:
         named.add(exp.first_tool)
     unknown = named - tools
@@ -370,7 +373,8 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         raise CaseError(f"{where}: unknown tool name(s) for this mode: {', '.join(sorted(unknown))}")
     clash = (set(exp.tools_all) | set(exp.tools_any) | ({exp.first_tool} - {None})) & set(exp.tools_none)
     if clash:
-        raise CaseError(f"{where}: tool(s) both expected and forbidden: {', '.join(sorted(clash))}")
+        # None was taken out of first_tool's set above: every name in clash is a str.
+        raise CaseError(f"{where}: tool(s) both expected and forbidden: {', '.join(sorted(clash))}")  # type: ignore[arg-type]
     bad = set(exp.judge) - set(RUBRICS)
     if bad:
         raise CaseError(f"{where}: unknown judge rubric(s): {', '.join(sorted(bad))} (known: {', '.join(RUBRICS)})")
@@ -462,7 +466,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
         dt.datetime.fromisoformat(now)
     except ValueError:
         raise CaseError(f"{where}: now is not a real date and time") from None
-    tz = merged.get("tz")
+    tz: Any = merged.get("tz")  # a str once ZoneInfo took it
     try:
         ZoneInfo(tz)
     except (ZoneInfoNotFoundError, TypeError, ValueError):
@@ -514,7 +518,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
     else:
         if report_url is not None:
             raise CaseError(f"{where}: report_url is only used with prompt_file")
-        prompt = merged.get("prompt")
+        prompt = merged.get("prompt")  # type: ignore[assignment]  # checked next
         if not isinstance(prompt, str) or not prompt.strip():
             raise CaseError(f"{where}: prompt is required")
 
@@ -570,6 +574,7 @@ def load_cases(path: str = "evals/cases", check_files: bool = True) -> list:
     names = sorted(n for n in os.listdir(folder) if n.endswith(".toml"))
     if not names:
         raise CaseError(f"no case files in {path}")
+    seen: dict
     cases, seen = [], {}
     for name in names:
         for case in load_file(os.path.join(folder, name), check_files):
@@ -578,8 +583,3 @@ def load_cases(path: str = "evals/cases", check_files: bool = True) -> list:
             seen[case.id] = name
             cases.append(case)
     return cases
-
-
-def smoke_ids(cases: list) -> list:
-    """Ids of the smoke cases, in load order."""
-    return [c.id for c in cases if c.smoke]

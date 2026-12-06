@@ -127,7 +127,7 @@ class HistoryStore(Protocol):
     def meta_set(self, key: str, value: str, *, conn: Any = None) -> None: ...
     def meta_setdefault(self, key: str, value: str, *, conn: Any = None) -> str: ...
     def forget_all(self) -> Dict[str, Any]: ...
-    def retention(self, account_fp: str, cutoff: dt.date) -> Dict[str, Any]: ...
+    def retention(self, cutoff: dt.date) -> Dict[str, Any]: ...
     def coverage(self, account_fp: Optional[str] = None) -> Dict[str, Any]: ...
 
 
@@ -191,7 +191,7 @@ def account_check(store: HistoryStore, profile_id: Any, *, conn: Any = None) -> 
         if hmac.compare_digest(store.meta_setdefault(META_ACCOUNT, fp, conn=conn), fp):
             return fp, ACCOUNT_NEW
         stored = store.meta_get(META_ACCOUNT, conn=conn)
-    if hmac.compare_digest(stored, fp):
+    if hmac.compare_digest(stored, fp):  # type: ignore[type-var]  # setdefault kept another value: it is stored
         return fp, ACCOUNT_OK
     store.meta_set(META_MISMATCH, "yes", conn=conn)
     LOG.warning("history: the Garmin account changed; indexing stopped (set HISTORY_FORGET=yes to start over)")
@@ -354,7 +354,8 @@ class MemoryHistoryStore:
         LOG.info("history: forget removed %d days, %d weeks and the meta table", out["days"], out["weeks"])
         return out
 
-    def retention(self, account_fp, cutoff) -> Dict[str, Any]:
+    def retention(self, cutoff) -> Dict[str, Any]:
+        """Deletes days and weeks before cutoff (all accounts) and returns their doc ids (no vectors here)."""
         cut = _date(cutoff)
         with self._lock:
             days = [k for k in self._days if k[1] < cut]
@@ -404,19 +405,21 @@ class PgHistoryStore:
     """HistoryStore on Postgres (psycopg 3). One short connection per call, or the caller's `conn` (the job's
     transaction, so a job's rows and its follow-up jobs commit together)."""
 
-    def __init__(self, dsn: str, *, connect_timeout: int = 10) -> None:
+    def __init__(self, dsn: str) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
             raise ValueError("history: DATABASE_URL is empty")
         self._dsn = dsn
-        self._timeout = connect_timeout
         self._psycopg, self._Jsonb = _psycopg()
 
     def __repr__(self) -> str:  # never the URL
         return "PgHistoryStore()"
 
     def _connect(self, autocommit: bool = False, statement_timeout_ms: int = jobqueue.STATEMENT_TIMEOUT_MS):
+        """A connection with the limits every history connection carries (jobqueue: connect timeout, statement,
+        lock and idle-in-transaction limits), named in pg_stat_activity."""
         try:
-            return self._psycopg.connect(self._dsn, autocommit=autocommit, connect_timeout=self._timeout,
+            return self._psycopg.connect(self._dsn, autocommit=autocommit, connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
+                                         application_name="coach-mcp-history",
                                          options=jobqueue.pg_options(statement_timeout_ms))
         except self._psycopg.Error as exc:
             raise _db_error("history: cannot connect to the database", exc) from None
@@ -592,7 +595,7 @@ class PgHistoryStore:
 
     # -- deletion
 
-    def retention(self, account_fp, cutoff) -> Dict[str, Any]:
+    def retention(self, cutoff) -> Dict[str, Any]:
         """Deletes days and weeks before cutoff (all accounts), then their vectors in history.doc_vectors (own
         transaction, only when that table exists) and in the deprecated langchain_pg_* collection."""
         cut = _date(cutoff)

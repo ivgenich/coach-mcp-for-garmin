@@ -427,7 +427,7 @@ class MemoryJobQueue:
 
 def _stats(rows: Iterable[tuple], now: float) -> dict:
     counts: dict = {}
-    out = {"counts": counts, "queued": 0, "ready": 0, "running": 0, "done": 0, "failed": 0,
+    out: dict[str, Any] = {"counts": counts, "queued": 0, "ready": 0, "running": 0, "done": 0, "failed": 0,
            "oldest_ready_age_s": None, "waiting_by_group": {}}
     oldest = None
     for kind, status, next_run_at, group in rows:

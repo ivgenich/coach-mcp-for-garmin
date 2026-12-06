@@ -91,6 +91,7 @@ def split_cases(n_variants: int, n_test: int, n_val: int, seed: int, stats: Opti
 
 def sample_negative(rng: random.Random, base: ge.Base, kind: str) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
     """(implied edit, info for the template) for a negative of `kind`, or None when the plan has nothing for it."""
+    d: Any  # a date or its ISO text
     sessions = base.sessions
     if kind == "longer_long":
         pool = [s for s in sessions if s["role"] == "long"]

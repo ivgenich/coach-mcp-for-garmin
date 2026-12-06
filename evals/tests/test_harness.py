@@ -139,7 +139,7 @@ class ToolsAndInstructions(unittest.TestCase):
                 ("key", "config/enabled-tools-key.txt", ext.server_instructions.INSTRUCTIONS_KEY)):
             with self.subTest(mode=mode), start_server(mode, load_state("empty"), DAILY_NOW, TZ) as srv:
                 names = [tool["name"] for tool in srv.tools]
-                self.assertEqual(len(names), 31 if mode == "full" else 13)
+                self.assertEqual(len(names), 32 if mode == "full" else 14)
                 self.assertEqual(sorted(names), sorted(tool_names(path)))
                 if mode == "key":
                     self.assertEqual(set(names), set(ext.key_mode.KEY_MODE_TOOLS))

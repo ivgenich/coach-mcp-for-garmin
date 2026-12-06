@@ -16,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import livefakes
 
-ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11", "R12"]
+ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13"]
 
 
 class Base(unittest.TestCase):
@@ -252,7 +252,7 @@ class FailureTest(Base):
             return self.rc()
 
         code, out = self.rc()
-        self.assertIn("PASS R11 images: no compose.yaml in the HEAD tree", out)
+        self.assertIn("PASS R11 images: compose.yaml and compose.history.yaml name the published images at 1.0.0", out)
         code, out = write()
         self.assertEqual(code, 0, out)
         self.assertIn("PASS R11 images: compose.yaml and compose.history.yaml name the published images at 1.0.0", out)
@@ -272,6 +272,30 @@ class FailureTest(Base):
         code, out = self.rc()
         self.assertOnlyFails(out, "R11")
 
+    def test_a_missing_compose_file_fails(self):
+        # A moved or renamed compose file would otherwise be released with its image never looked at (scan V3-N03).
+        self.repo.git("rm", "-q", "compose.history.yaml")
+        self.repo.commit("rm")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R11 images: compose.history.yaml is not in the HEAD tree", out)
+        self.assertOnlyFails(out, "R11")
+        self.repo.git("rm", "-q", "compose.yaml")
+        self.repo.commit("rm")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R11 images: compose.yaml is not in the HEAD tree; compose.history.yaml is not in the "
+                      "HEAD tree", out)
+        self.assertOnlyFails(out, "R11")
+
+    def test_a_missing_template_fails(self):
+        self.repo.git("rm", "-q", "deploy/railway/TEMPLATES.md")
+        self.repo.commit("rm")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn("FAIL R12 templates: deploy/railway/TEMPLATES.md is not in the HEAD tree", out)
+        self.assertOnlyFails(out, "R12")
+
     def test_script_mode(self):
         self.repo.write("scripts/new.sh", "#!/bin/sh\n", 0o644)
         self.repo.commit("s")
@@ -281,17 +305,52 @@ class FailureTest(Base):
         self.assertOnlyFails(out, "R10")
 
 
+class CommitIdTest(Base):
+    """R13: a tracked file names only commits of HEAD's history. A branch commit id does not survive the squash
+    (scan finding 9 of 1.2.4: docs/evals.md's before/after procedure named one)."""
+
+    def branch_commit(self):
+        self.repo.git("checkout", "-q", "-b", "feature")
+        self.repo.write("feature.txt", "x\n")
+        self.repo.commit("feature")
+        sha = self.repo.git("rev-parse", "HEAD").strip()
+        self.repo.git("checkout", "-q", "main")
+        return sha
+
+    def test_a_branch_commit_id_fails_and_a_release_commit_id_passes(self):
+        branch = self.branch_commit()
+        released = self.repo.git("rev-parse", "HEAD~1").strip()
+        self.repo.write("docs/evals.md", f"# Evals\n\nRun before on `{branch[:7]}` and after.\n")
+        self.repo.write("ext/notes.py", f"# fixed after {released[:9]} (the release before)\n"
+                                        "UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'  # not a commit here\n"
+                                        f"PIN = '{'ab' * 32}'  # a sha256, too long to be an id\n")
+        self.repo.commit("docs")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn(f"FAIL R13 commit ids: 1 tracked line names a commit outside HEAD's history (a branch "
+                      f"commit id does not survive the squash; name the release or describe the change): "
+                      f"docs/evals.md:3 ({branch[:7]})", out)
+        self.assertOnlyFails(out, "R13")
+        self.repo.write("docs/evals.md", "# Evals\n\nRun before on the v0.9.0 tag and after.\n")
+        self.repo.commit("docs")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS R13 commit ids: every commit id a tracked file names is in HEAD's history", out)
+
+
 class KnownWebMergeTest(Base):
     """R6 exempts exactly the commits in KNOWN_WEB_MERGES, by full id, and nothing else."""
 
     WEB_MERGE = "61e69215e49dc451c275cfd652b9dfca521cc0b8"
+    API_MERGE = "c952cad9f25ff199a44b95340d6b5b885cf4caa3"
 
     def setUp(self):
         super().setUp()
         self.mod = load_release_check()
 
-    def test_set_holds_only_the_release_1_2_0_merge(self):
-        self.assertEqual(self.mod.KNOWN_WEB_MERGES, frozenset({self.WEB_MERGE}))
+    def test_set_holds_only_the_release_1_2_0_and_1_2_3_merges(self):
+        self.assertEqual(self.mod.KNOWN_WEB_MERGES, frozenset({self.WEB_MERGE, self.API_MERGE}))
 
     def test_count_bad_mail(self):
         ok = "a@users.noreply.github.com"
@@ -333,6 +392,32 @@ class KnownWebMergeTest(Base):
         out = self.r6_in_process({web})
         self.assertIn("FAIL R6 identity: 1 of 4 commits carry an email", out)
         self.assertNotIn("person@example.net", out)
+
+    def test_r9_skips_only_the_identity_of_an_exempt_commit(self):
+        person = {"GIT_AUTHOR_NAME": "Person Example", "GIT_AUTHOR_EMAIL": "person@example.net",
+                  "GIT_COMMITTER_NAME": "Person Example", "GIT_COMMITTER_EMAIL": "person@example.net"}
+        self.write_deny(["person@example.net", "Person Example", "Zq Secret Word"])
+        self.repo.write("web.txt", "w\n")
+        self.repo.commit("web merge", env=person)
+        web = self.repo.git("rev-parse", "HEAD").strip()
+        out = self.r6_in_process({web})
+        self.assertEqual(self.status(out, "R9"), "PASS", out)
+        out = self.r6_in_process(set())
+        self.assertIn("FAIL R9 personal details: entry #1 found in commit metadata; entry #2 found in commit "
+                      "metadata", out)
+        # The exempt commit's message and diff are still read.
+        self.repo.write("web2.txt", "Zq Secret Word\n")
+        self.repo.commit("web merge 2, thanks Person Example", env=person)
+        web2 = self.repo.git("rev-parse", "HEAD").strip()
+        out = self.r6_in_process({web, web2})
+        self.assertIn("FAIL R9 personal details: entry #2 found in commit metadata; entry #3 found in", out)
+        # The same identity on a commit that is not exempt still fails.
+        self.repo.remove("web2.txt")
+        self.repo.commit("again", env=person)
+        out = self.r6_in_process({web, web2})
+        self.assertIn("entry #1 found in commit metadata", out)
+        for value in ("person@example.net", "person example", "zq secret word"):
+            self.assertNotIn(value, out.lower())
 
 
 class DateTest(Base):
@@ -478,6 +563,102 @@ class DenylistTest(Base):
         self.write_deny(["Jane Example", "someone-else"])
         code, out = self.rc()
         self.assertEqual(self.status(out, "R9"), "PASS", out)
+
+
+class HistoryOkTest(Base):
+    """A denylist line `history-ok:VALUE`: a value that an old release's commits hold (and the next release
+    removed) passes; a new copy after the previous release tag fails, as an unmarked entry fails on any copy."""
+
+    def setUp(self):
+        super().setUp()
+        self.value = "Zq" + "Old Device 7"
+        self.repo.write("old_test.py", f"DEVICE = {self.value!r}\n")
+        self.repo.commit("old release")
+        self.old = self.repo.git("rev-parse", "HEAD").strip()
+        self.repo.git("tag", "-a", "v0.9.0", "-m", "0.9.0")
+        self.repo.write("old_test.py", "DEVICE = 'made-up'\n")  # the removal's diff holds the value too
+        self.repo.commit("made-up values")
+        self.repo.git("tag", "-a", "v0.9.1", "-m", "0.9.1")
+        self.repo.write("new.txt", "new\n")
+        self.repo.commit("new work")
+        self.repo.sync_changelog()
+        self.write_deny(["Jane Example", "history-ok:" + self.value.upper()])
+
+    def r9(self, *extra):
+        code, out = self.rc(*extra)
+        self.assertNotIn(self.value.lower(), out.lower())
+        return code, out
+
+    def test_the_old_tagged_copy_passes_and_an_unmarked_entry_still_fails(self):
+        code, out = self.r9()
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS R9 personal details: 2 denylist entries, 0 hits in the HEAD tree, commit metadata and "
+                      "history (1 history-ok: searched only in the commits since v0.9.1)", out)
+        self.write_deny(["Jane Example", self.value])
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 found in history", out)
+        self.assertOnlyFails(out, "R9")
+
+    def test_a_new_copy_in_the_head_tree_or_a_later_commit_fails(self):
+        self.repo.write("docs/again.md", f"device {self.value}\n")
+        self.repo.commit("again")
+        self.repo.sync_changelog()
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in docs/again.md (HEAD tree)", out)
+        self.assertOnlyFails(out, "R9")
+        self.repo.remove("docs/again.md")  # gone from the tree, still in a commit after v0.9.1
+        self.repo.commit("gone")
+        self.repo.sync_changelog()
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)
+        self.assertOnlyFails(out, "R9")
+
+    def test_a_new_copy_on_another_branch_or_in_metadata_fails(self):
+        self.repo.git("checkout", "-q", "-b", "side")
+        self.repo.write("side.txt", f"{self.value}\n")
+        self.repo.commit("side work")
+        self.repo.git("checkout", "-q", "main")
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)
+        self.repo.git("branch", "-q", "-D", "side")
+        self.assertEqual(self.r9()[0], 0)
+        self.repo.git("tag", "-a", "v0.9.2", "-m", f"thanks {self.value}")
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in tag metadata", out)
+        self.repo.git("tag", "-d", "v0.9.2")
+        self.repo.git("commit", "-q", "--allow-empty", "-m", f"about {self.value}")
+        self.repo.sync_changelog()
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in commit metadata", out)
+
+    def test_the_scope_is_the_previous_tag_or_since_else_the_whole_history(self):
+        code, out = self.r9("--since", self.old + "^")
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)
+        code, out = self.r9("--since", self.old)
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)  # the removal
+        code, out = self.r9("--since", self.repo.git("rev-parse", "v0.9.1^{commit}").strip())
+        self.assertEqual(self.status(out, "R9"), "PASS", out)
+        for t in ("v0.9.0", "v0.9.1"):
+            self.repo.git("tag", "-d", t)
+        code, out = self.r9()  # no release tag and no baseline here: the whole history
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)
+
+    def test_a_prefix_with_no_value_is_refused(self):
+        self.write_deny(["Jane Example", "history-ok:   "])
+        code, out = self.rc()
+        self.assertEqual(code, 2, out)
+        self.assertIn("release-check: denylist entry #2 has nothing after history-ok:", out)
+
+    def test_a_prefix_written_another_way_is_refused(self):
+        """Read as a plain value, `History-OK:VALUE` would never match anything, and R9 would pass without looking
+        for VALUE at all."""
+        for line in ("History-OK:" + self.value, "history ok:" + self.value, "historyok: " + self.value):
+            with self.subTest(n=len(line)):
+                self.write_deny(["Jane Example", line])
+                code, out = self.r9()
+                self.assertEqual(code, 2, out)
+                self.assertIn("release-check: denylist entry #2 starts like history-ok: but not exactly: write the "
+                              "prefix as history-ok:", out)
 
 
 class GitleaksTest(Base):
@@ -635,7 +816,18 @@ class TemplateTest(unittest.TestCase):
     def test_r12_in_a_release_run(self):
         repo = livefakes.good_repo(os.path.join(livefakes.temp_dir(self), "repo"))
         ok, detail = self.rc.check_templates(repo.path, "1.0.0")
-        self.assertEqual((ok, detail), (True, "no deploy templates in the HEAD tree"))
+        self.assertEqual((ok, detail), (True, "4 deploy templates name the images at 1.0.0 and set nothing they "
+                                              "must not"))
+
+    def test_a_missing_template_is_a_problem(self):
+        # deploy/railway/TEMPLATES.md is read by no other test: R12 is its only guard (scan V3-N03).
+        repo = livefakes.good_repo(os.path.join(livefakes.temp_dir(self), "repo"))
+        for rel in self.rc.TEMPLATE_FILES:
+            os.remove(os.path.join(repo.path, rel))
+            ok, detail = self.rc.check_templates(repo.path, "1.0.0")
+            with self.subTest(rel=rel):
+                self.assertFalse(ok)
+                self.assertIn(f"{rel} is not in the HEAD tree", detail)
 
 
 class StaticTest(unittest.TestCase):

@@ -11,6 +11,15 @@ dashboards/
 .ruff_cache/
 # Claude Code's folder: settings and agent worktrees (whole copies of the repository).
 .claude/
+# Root files for tools and coding agents that the image never reads: the notes for
+# agents (AGENTS.md, CLAUDE.md), the project metadata and the MCP Registry entry, and
+# the editor and git attribute files.
+AGENTS.md
+CLAUDE.md
+pyproject.toml
+server.json
+.editorconfig
+.gitattributes
 # Hypothesis's example cache from local test runs.
 **/.hypothesis/
 README.md
@@ -51,9 +60,9 @@ CHANGELOG.md
 # writes (GARMINTOKENS_BASE64) and the key-mode token cache folder.
 **/*garmin_tokens.base64*
 **/garmin-key/
-# ext/ is copied whole (COPY ext/ /opt/garmin-ext/), minus its tests and docs.
-ext/test_*.py
-ext/fixtures/
+# ext/ is copied whole (COPY ext/ /opt/garmin-ext/), minus its tests (with their
+# fixtures) and docs.
+ext/tests/
 ext/README.md
 **/__pycache__
 **/*.pyc

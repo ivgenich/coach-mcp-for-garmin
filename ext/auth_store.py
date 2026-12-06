@@ -7,6 +7,8 @@ What is kept, and how:
 
     clients   registered OAuth clients, with the client secret as issued (the
               SDK compares it in plain text; a client secret alone gets no token)
+              and, for its first hour, the address bucket of the caller that
+              registered it
     pending   consent requests waiting for the owner secret
     codes     authorization codes, single use, 5 minutes
     grants    one per approved sign-in: a token family that is revoked as a whole
@@ -39,7 +41,7 @@ import stat
 import threading
 import time
 from contextlib import contextmanager
-from typing import Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 SCHEMA_VERSION = 1
 SECRET_FP_ITERATIONS = 600_000            # tests patch it lower
@@ -55,6 +57,7 @@ EMPTY_GRANT_KEEP = 86400                  # a grant with no tokens left goes aft
 SETUP_SESSION_TTL = 1800                  # a setup-page session: 30 minutes from sign-in, never extended
 SETUP_MAX_SESSIONS = 3                    # live setup sessions; one more sign-in ends the oldest
 SETUP_ATTEMPT_KEEP = 86400                # setup_attempts rows stay 24 h (the longest window that counts them)
+BUCKET_KEEP = 3600                        # a client's address bucket stays 1 h (add_client reads it for 10 minutes)
 SETUP_SALT_BYTES = 16
 SETUP_SALT_KEY = "setup_kdf_salt"
 
@@ -136,6 +139,20 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS pending_by_client ON pending(client_id)",
     "CREATE INDEX IF NOT EXISTS grants_by_client  ON grants(client_id)",
 )
+
+# Columns added after their table first shipped: _init_schema adds a missing one to the file, a new file too (the
+# CREATE statements above stay as they shipped). Additive like the tables: schema version 1 is unchanged, and an
+# older server, which names its columns in every INSERT, writes rows without them (NULL), so a rollback needs no
+# migration. clients.bucket (1.2.4): the address bucket of the caller that registered the client (owner_auth
+# passes auth_http.eviction_key: an IPv4 address, an IPv6 /48), for the eviction order in add_client; NULL in a row
+# written before it. Rows from pre-release 1.2.4 builds may hold an IPv6 /64 (no release wrote one) and need no
+# migration: add_client reads the bucket of a new sign-in in flight only, registered within the last PENDING_TTL.
+# Since nothing reads it later, the purge clears it BUCKET_KEEP after the registration (a caller's address is not
+# kept for good, in the file or its backups; the eviction order is the same).
+ADDED_COLUMNS = (
+    ("clients", "bucket", "TEXT"),
+)
+BUCKET_MAX_LEN = 64                       # longer text (no address is) is cut, as setup_sessions.ip is
 
 WRITE_SCOPE = "plan:write"   # plan_confirm.WRITE_SCOPE (not imported: this module stays standard library only)
 
@@ -269,7 +286,7 @@ def _fingerprint_matches(stored: str, secret: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def _row(row: Optional[sqlite3.Row]) -> Optional[Dict]:
+def _row(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
     return None if row is None else dict(row)
 
 
@@ -317,7 +334,7 @@ class AuthStore:
     def __enter__(self) -> "AuthStore":
         return self
 
-    def __exit__(self, *exc_info) -> None:
+    def __exit__(self, *exc_info: object) -> None:
         self.close()
 
     def _conn(self) -> sqlite3.Connection:
@@ -351,6 +368,9 @@ class AuthStore:
                     raise SchemaVersionError(" ".join(str(row["value"]).split())[:40])
                 for statement in SCHEMA[1:]:
                     db.execute(statement)
+                for table, column, kind in ADDED_COLUMNS:
+                    if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
                 if row is None:
                     db.execute("INSERT INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
 
@@ -390,6 +410,9 @@ class AuthStore:
                    "(SELECT grant_id FROM grants))")
         db.execute("DELETE FROM setup_sessions WHERE expires_at <= ?", (now,))
         db.execute("DELETE FROM setup_attempts WHERE at <= ?", (now - SETUP_ATTEMPT_KEEP,))
+        if ("clients", "bucket", "TEXT") in ADDED_COLUMNS:   # (not in the tests' older server)
+            db.execute("UPDATE clients SET bucket = NULL WHERE bucket IS NOT NULL AND created_at <= ?",
+                       (now - BUCKET_KEEP,))
         self._last_purge = now
 
     def counts(self) -> Tuple[int, int]:
@@ -463,14 +486,14 @@ class AuthStore:
                        (id_hash, now, now + ttl, ip[:64]))
             return len(live) - len(ended) + 1, ended
 
-    def get_setup_session(self, id_hash: str) -> Optional[Dict]:
+    def get_setup_session(self, id_hash: str) -> Optional[Dict[str, Any]]:
         """The live session with this id hash, or None (unknown or expired)."""
         with self._read() as db:
             row = db.execute("SELECT * FROM setup_sessions WHERE id_hash = ? AND expires_at > ?",
                              (id_hash, self.clock())).fetchone()
         return _row(row)
 
-    def list_setup_sessions(self) -> List[Dict]:
+    def list_setup_sessions(self) -> List[Dict[str, Any]]:
         """The live sessions, oldest first."""
         with self._read() as db:
             rows = db.execute("SELECT * FROM setup_sessions WHERE expires_at > ? ORDER BY created_at, rowid",
@@ -510,12 +533,15 @@ class AuthStore:
         return None if row is None else row["info_json"]
 
     def add_client(self, client_id: str, info_json: str, *, max_clients: int, evict_idle_days: float,
-                   pending_ttl: float = 600.0) -> List[Dict]:
-        """Store a client. At max_clients, evict first (tier 1, then tier 2) and return
-        what was evicted ({client_id, tier, revoked_grants}); ClientLimitError if nothing may go.
-        A client registered less than pending_ttl seconds ago with a live consent
-        request counts as a sign-in in flight: tier 1 takes those last, and after
-        them a client of any age with a live consent request and a grant row."""
+                   pending_ttl: float = 600.0, bucket: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Store a client with the address bucket of the caller that registered it (None: unknown, a caller of
+        its own). At max_clients, evict first and return what was evicted ({client_id, tier, revoked_grants,
+        in_flight}), in this order: a stale registration (tier 1); a sign-in in flight that holds nothing only
+        the owner can create (tier 1, in_flight), a new client of the caller holding the most of them, then a
+        client with a grant row; a sign-in unused for evict_idle_days (tier 2, revoked). A sign-in in flight is
+        a client registered less than pending_ttl seconds ago, or one with a grant row and a live consent
+        request. ClientLimitError if nothing may go:
+        every client holds a live refresh token or an unused code and was used within evict_idle_days."""
         with self._tx() as db:
             now = self.clock()
             evicted = []
@@ -526,60 +552,77 @@ class AuthStore:
                     raise ClientLimitError("too many registered clients")
                 evicted.append(self._evict(db, *victim, now))
                 count -= 1
-            db.execute("INSERT INTO clients (client_id, info_json, created_at, last_used_at) VALUES (?, ?, ?, ?)",
-                       (client_id, info_json, now, now))
+            db.execute("INSERT INTO clients (client_id, info_json, created_at, last_used_at, bucket) "
+                       "VALUES (?, ?, ?, ?, ?)",
+                       (client_id, info_json, now, now, None if bucket is None else bucket[:BUCKET_MAX_LEN]))
         return evicted
 
-    @staticmethod
-    def _eviction_candidate(db: sqlite3.Connection, now: float, idle_days: float,
-                            pending_ttl: float) -> Optional[Tuple[str, int]]:
-        # Tier 1: any client that holds nothing only the owner can create, that is
-        # no unused, unexpired refresh token in a grant that is not revoked and no
-        # unused, unexpired code. Anyone can register a client and open a consent
-        # request without the owner secret, so neither keeps a client out of tier 1:
-        # a stranger's clients could otherwise fill the table and push tier 2 onto
-        # the owner's working sign-in. Order: clients with no sign-in in flight
-        # first, least recently used first; then sign-ins in flight (a live consent
-        # request on a client registered less than pending_ttl ago, as claude.ai
-        # registers right before it signs in), oldest first, so the newest sign-in
-        # goes last of all; last, a live consent request on a client that has a
-        # grant row (live, expired or revoked), oldest first. A consent request on
-        # an old client alone protects nothing, or a stranger could shield old
-        # clients for free; a grant row needs the owner secret, so only the
-        # owner's own client reconnecting (after an OWNER_SECRET change, say) is
-        # protected, however old it is. The trade-off: an old client that never
-        # signed in, or whose grants were purged (30 days after revocation, or a
-        # day after its last token expired), is not.
+    # A sign-in in flight: registered less than :young ago (claude.ai registers right before it opens
+    # /authorize, and the consent request lives PENDING_TTL), or a live consent request on a client with a grant
+    # row (live, expired or revoked: only the owner secret makes one, so this is the owner's own client
+    # reconnecting, after an OWNER_SECRET change say). A consent request on an old client without a grant row
+    # makes no sign-in in flight, or a stranger could keep old clients in flight for free by re-authorizing them.
+    _IN_FLIGHT = (
+        "(c.created_at > :young OR (EXISTS (SELECT 1 FROM pending p "
+        "  WHERE p.client_id = c.client_id AND p.expires_at > :now) "
+        "  AND EXISTS (SELECT 1 FROM grants g WHERE g.client_id = c.client_id)))")
+    # What only the owner can create: an unused, unexpired refresh token in a grant that is not revoked, or an
+    # unused, unexpired code.
+    _OWNER_STATE = (
+        "(EXISTS (SELECT 1 FROM tokens t JOIN grants g ON g.grant_id = t.grant_id "
+        "  WHERE t.client_id = c.client_id AND t.kind = 'refresh' AND t.used_at IS NULL "
+        "  AND t.expires_at > :now AND g.revoked_at IS NULL) "
+        " OR EXISTS (SELECT 1 FROM codes k WHERE k.client_id = c.client_id "
+        "  AND k.used_at IS NULL AND k.expires_at > :now))")
+    # The caller a client counts for in the in-flight order: its bucket, or for a row without one (written before
+    # the column, or by an older server after a rollback) a caller of its own. Such a row says nothing about who
+    # registered it, and one shared bucket would put the owner's own rows from before the upgrade (sign-ins
+    # across it) ahead of a stranger's. No bucket text starts with "row ".
+    _CALLER = "COALESCE(c.bucket, 'row ' || c.client_id)"
+
+    @classmethod
+    def _eviction_candidate(cls, db: sqlite3.Connection, now: float, idle_days: float,
+                            pending_ttl: float) -> Optional[Tuple[str, int, bool]]:
+        """(client_id, tier, in flight) of the client to evict next, or None if none may go."""
+        # Tier 1, stale registrations first: no sign-in in flight and nothing only
+        # the owner can create, least recently used first.
+        params = {"now": now, "young": now - pending_ttl}
         row = db.execute(
-            "SELECT client_id FROM ("
-            "  SELECT c.client_id, c.created_at, c.last_used_at, c.rowid AS seq, "
-            "    CASE WHEN NOT EXISTS (SELECT 1 FROM pending p "
-            "        WHERE p.client_id = c.client_id AND p.expires_at > :now) THEN 0 "
-            "      WHEN EXISTS (SELECT 1 FROM grants g WHERE g.client_id = c.client_id) THEN 2 "
-            "      WHEN c.created_at > :young THEN 1 ELSE 0 END AS in_flight "
-            "  FROM clients c WHERE "
-            "  NOT EXISTS (SELECT 1 FROM tokens t JOIN grants g ON g.grant_id = t.grant_id "
-            "    WHERE t.client_id = c.client_id AND t.kind = 'refresh' AND t.used_at IS NULL "
-            "    AND t.expires_at > :now AND g.revoked_at IS NULL) "
-            "  AND NOT EXISTS (SELECT 1 FROM codes k WHERE k.client_id = c.client_id "
-            "    AND k.used_at IS NULL AND k.expires_at > :now)) "
-            "ORDER BY in_flight, CASE WHEN in_flight THEN created_at ELSE last_used_at END, created_at, seq "
-            "LIMIT 1", {"now": now, "young": now - pending_ttl}).fetchone()
+            f"SELECT c.client_id FROM clients c WHERE NOT {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE} "
+            "ORDER BY c.last_used_at, c.created_at, c.rowid LIMIT 1", params).fetchone()
         if row is not None:
-            return row["client_id"], 1
-        # Tier 2: every client now holds something only the owner can create.
-        # Take the one whose newest activity (its grants' last use or its own last
+            return row["client_id"], 1, False
+        # Then tier 1, sign-ins in flight that hold nothing only the owner can
+        # create: anyone makes one with a registration and an /authorize, inside the
+        # rate limits (scan finding F1-01 of 1.2.4). The one to go is a new client of
+        # the caller holding the most, oldest first, so a stranger's registrations
+        # push out his own, and the owner's goes only once no other caller holds
+        # two: about one address per row of the table. Refusing the newcomer instead
+        # would let the same registrations refuse the owner's. A client with a grant
+        # row (the owner's own reconnecting: only the owner secret makes one) goes
+        # after every new one, oldest first, as in 1.2.3, and counts for no caller.
+        row = db.execute(
+            f"WITH flight AS (SELECT c.client_id, c.created_at, c.rowid AS seq, {cls._CALLER} AS caller, "
+            "  EXISTS (SELECT 1 FROM grants g WHERE g.client_id = c.client_id) AS reconnecting "
+            f"  FROM clients c WHERE {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE}), "
+            "held AS (SELECT caller, COUNT(*) AS n FROM flight WHERE NOT reconnecting GROUP BY caller) "
+            "SELECT f.client_id FROM flight f LEFT JOIN held h ON h.caller = f.caller AND NOT f.reconnecting "
+            "ORDER BY f.reconnecting, h.n DESC, f.created_at, f.seq LIMIT 1", params).fetchone()
+        if row is not None:
+            return row["client_id"], 1, True
+        # Tier 2: every client now holds something only the owner can create. Take
+        # the one whose newest activity (its grants' last use or its own last
         # /authorize or /token) is oldest, if that is more than idle_days ago.
         row = db.execute(
             "SELECT c.client_id, MAX(c.last_used_at, COALESCE((SELECT MAX(g.last_used_at) FROM grants g "
             "  WHERE g.client_id = c.client_id), c.last_used_at)) AS active "
             "FROM clients c ORDER BY active, c.created_at, c.rowid LIMIT 1").fetchone()
         if row is not None and row["active"] < now - idle_days * 86400:
-            return row["client_id"], 2
+            return row["client_id"], 2, False
         return None
 
     @staticmethod
-    def _evict(db: sqlite3.Connection, client_id: str, tier: int, now: float) -> Dict:
+    def _evict(db: sqlite3.Connection, client_id: str, tier: int, in_flight: bool, now: float) -> Dict[str, Any]:
         revoked = []
         if tier == 2:
             revoked = [r[0] for r in db.execute(
@@ -588,11 +631,7 @@ class AuthStore:
                        (now, REASON_EVICTED, client_id))
         for table in ("tokens", "codes", "pending", "grants", "clients"):
             db.execute(f"DELETE FROM {table} WHERE client_id = ?", (client_id,))
-        return {"client_id": client_id, "tier": tier, "revoked_grants": revoked}
-
-    def touch_client(self, client_id: str) -> None:
-        with self._tx() as db:
-            db.execute("UPDATE clients SET last_used_at = ? WHERE client_id = ?", (self.clock(), client_id))
+        return {"client_id": client_id, "tier": tier, "revoked_grants": revoked, "in_flight": in_flight}
 
     # --- pending consent requests ----------------------------------------------------
 
@@ -624,14 +663,14 @@ class AuthStore:
             return False
         return True
 
-    def get_pending(self, pending_hash: str) -> Optional[Dict]:
+    def get_pending(self, pending_hash: str) -> Optional[Dict[str, Any]]:
         """A live (unexpired) consent request, or None."""
         with self._read() as db:
             row = db.execute("SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?",
                              (pending_hash, self.clock())).fetchone()
         return _row(row)
 
-    def take_pending(self, pending_hash: str) -> Optional[Dict]:
+    def take_pending(self, pending_hash: str) -> Optional[Dict[str, Any]]:
         """Delete a live consent request and return it; None if it was not there (single use)."""
         with self._tx() as db:
             now = self.clock()
@@ -642,7 +681,7 @@ class AuthStore:
             cur = db.execute("DELETE FROM pending WHERE pending_hash = ? AND expires_at > ?", (pending_hash, now))
             return dict(row) if cur.rowcount == 1 else None
 
-    def pending_failure(self, pending_hash: str, *, max_failures: int) -> Optional[Tuple[int, Dict, bool]]:
+    def pending_failure(self, pending_hash: str, *, max_failures: int) -> Optional[Tuple[int, Dict[str, Any], bool]]:
         """Count one wrong secret: (failures now, the row, deleted). The row is deleted
         at max_failures. None if the request is gone."""
         with self._tx() as db:
@@ -659,7 +698,7 @@ class AuthStore:
             return failures, dict(row), deleted
 
     def approve_pending(self, pending_hash: str, *, code_hash: str, code_ttl: float,
-                        scopes: Optional[str] = None, write_consent: bool = False) -> Optional[Dict]:
+                        scopes: Optional[str] = None, write_consent: bool = False) -> Optional[Dict[str, Any]]:
         """Take the consent request and store a code made from it, in one transaction.
         The code gets `scopes` when given (what the owner approved on the consent page),
         else the scopes the request asked for; its plan:write counts only with
@@ -687,7 +726,7 @@ class AuthStore:
 
     # --- codes -------------------------------------------------------------------------
 
-    def get_code(self, code_hash: str) -> Optional[Dict]:
+    def get_code(self, code_hash: str) -> Optional[Dict[str, Any]]:
         with self._read() as db:
             row = _row(db.execute("SELECT * FROM codes WHERE code_hash = ?", (code_hash,)).fetchone())
             if row is not None:
@@ -695,7 +734,7 @@ class AuthStore:
             return row
 
     def exchange_code(self, *, code_hash: str, client_id: str, grant_id: str, access_hash: str, refresh_hash: str,
-                      access_ttl: float, refresh_ttl: float) -> Dict:
+                      access_ttl: float, refresh_ttl: float) -> Dict[str, Any]:
         """Use a code once and create its grant with an access and a refresh token.
 
         {"ok": True, "scopes", "resource"} or {"ok": False, "reason": "used" | "expired" | "missing",
@@ -740,7 +779,7 @@ class AuthStore:
                    "parent_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    (token_hash, kind, grant_id, client_id, scopes, now, expires_at, parent_hash))
 
-    def get_token(self, token_hash: str, kind: str) -> Optional[Dict]:
+    def get_token(self, token_hash: str, kind: str) -> Optional[Dict[str, Any]]:
         """A token row of this kind with its grant's resource and revoked_at, or None."""
         with self._read() as db:
             row = db.execute(
@@ -753,7 +792,7 @@ class AuthStore:
         return out
 
     def rotate_refresh(self, *, old_hash: str, client_id: str, access_hash: str, refresh_hash: str,
-                       access_scopes: str, access_ttl: float, refresh_ttl: float) -> Optional[Dict]:
+                       access_scopes: str, access_ttl: float, refresh_ttl: float) -> Optional[Dict[str, Any]]:
         """Use a refresh token once and issue its successors, in one transaction.
 
         None unless the token is this client's, unused, unexpired and in a live grant.
@@ -803,7 +842,8 @@ class AuthStore:
             if not self._revoke(db, grant_id, reason, self.clock()):
                 return None
             row = db.execute("SELECT client_id FROM grants WHERE grant_id = ?", (grant_id,)).fetchone()
-            return row["client_id"]
+            client_id: str = row["client_id"]
+            return client_id
 
     def revoke_token_grant(self, token_hash: str, reason: str) -> Optional[Tuple[str, str]]:
         """Revoke the grant of a token (either kind): (grant_id, client_id) if this call revoked it."""

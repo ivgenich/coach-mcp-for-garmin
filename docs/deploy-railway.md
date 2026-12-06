@@ -10,6 +10,8 @@ and a [VPS or Coolify](deploy-vps.md).
 
 ## Deploy with the Railway template
 
+Not published yet: use [deploy.sh](#deploy-with-deploysh) until a later release adds the buttons.
+
 The template runs the image each release publishes, with a volume at `/data`, the health check
 `/healthz`, a generated owner secret and a `*.up.railway.app` domain. It asks only for your time
 zone.
@@ -89,10 +91,10 @@ Get the files, in a terminal:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.2.3
+git checkout v1.2.4
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.2.3`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.2.4`.
 
 ```bash
 GARMIN_AUTH=full REPORT_TZ=Area/City ./scripts/deploy.sh    # your IANA zone, e.g. REPORT_TZ=Europe/London

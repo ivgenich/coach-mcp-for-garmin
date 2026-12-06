@@ -102,10 +102,10 @@ For this hostname:
 ```
 git clone https://github.com/ivgenich/coach-mcp-for-garmin.git
 cd coach-mcp-for-garmin
-git checkout v1.2.3
+git checkout v1.2.4
 ```
 
-Use the newest release tag from the repository's **Releases** page in place of `v1.2.3`.
+Use the newest release tag from the repository's **Releases** page in place of `v1.2.4`.
 
 Clone it into a folder that no cloud drive syncs (not the iCloud Desktop or Documents folders,
 Dropbox or OneDrive): the two settings files hold your secrets in plain text.
@@ -259,9 +259,9 @@ with "Not upgraded" and a non-zero exit status while the line in effect names an
 new release's, and says which line to change; `--check` reminds you.
 
 Without such a line, `setup.sh` pins the digest for you once the release has recorded it:
-`config/image-digests.txt` lists the digest of each published image (added on `main` after the
-release, since a digest exists only once its image does; `setup.sh` reads the file from your
-checkout and from `origin/main`). With a line there for the image the compose file names, `setup.sh`
+`config/image-digests.txt` lists the digest of each published image (the next release's commit on
+`main` adds it, since a digest exists only once its image does; until then the GitHub Release notes
+carry it; `setup.sh` reads the file from your checkout and from `origin/main`). With a line there for the image the compose file names, `setup.sh`
 and `setup.sh --upgrade` pull the image by that digest and stop if the registry does not have it;
 with no line they pull by the tag.
 
@@ -530,6 +530,9 @@ shows what they hold.
   and the same with `.Provenance`.
 - The labels name the repository, the version, the commit and the licence (MIT, this project's;
   the packages inside keep their own).
+- The license texts: this project's `LICENSE` and `NOTICE` in `/usr/share/licenses/coach-mcp-for-garmin/`,
+  and Caddy's (Apache 2.0) in `/usr/share/licenses/caddy/LICENSE`, for example
+  `docker run --rm --entrypoint cat ghcr.io/ivgenich/coach-mcp-for-garmin:latest /usr/share/licenses/coach-mcp-for-garmin/NOTICE`.
 - No secret and no personal data: the build takes none, and your settings and Garmin data reach the
   server only when it runs, from `.env` and the volumes.
 

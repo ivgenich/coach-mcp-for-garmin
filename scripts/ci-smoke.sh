@@ -139,6 +139,10 @@ else
 	indent "$WORK/verify.txt"
 fi
 
+# The license texts (NOTICE): Caddy's and this project's, non-empty, where NOTICE says they are.
+check image-licenses "$(yes_if quiet docker run --rm --entrypoint sh "$IMAGE" -c 'test -s /usr/share/licenses/caddy/LICENSE && test -s /usr/share/licenses/coach-mcp-for-garmin/LICENSE && test -s /usr/share/licenses/coach-mcp-for-garmin/NOTICE')" \
+	"/usr/share/licenses/caddy/LICENSE and /usr/share/licenses/coach-mcp-for-garmin/{LICENSE,NOTICE} are in the image"
+
 # --- 3. fail closed: each bad setting stops the container --------------------------
 # start_fails LABEL TEXT DOCKER_RUN_ARGS...: the container must exit non-zero
 # within 60 s, and its log must hold TEXT.
@@ -350,7 +354,7 @@ PLAN_REVIEW_TOOLS="plan_review_week"
 PLAN_WRITE_TOOLS="log_feedback plan_activate plan_apply_changes plan_cancel plan_commit"
 PLAN_GARMIN_WRITE_TOOLS="plan_apply_changes plan_cancel plan_commit"
 # upstream garmin_mcp prints this without a Garmin login (every full-mode leg); any other ERROR line fails.
-NO_LOGIN_LINE="ERROR: OAuth tokens not found and no interactive terminal available."
+NO_LOGIN_LINE="ERROR: Garmin login from saved tokens failed and no credentials were provided."
 # Distinct argument values: the log must not carry them (tool arguments are never logged).
 ARG_DATE=2019-03-17
 ARG_PLAN=$(openssl rand -hex 16)
@@ -362,7 +366,7 @@ csv() { printf '%s\n' "$@" | sort -u | paste -sd, -; }
 # fire first; Caddy logs a 5xx answer at level error). The healthy and probe checks cover the app being up.
 log_errors() {
 	# Upstream's no-login line comes from a background thread, so on stderr it can land inside another line
-	# ("Tool filter: ...).ERROR: OAuth tokens not found ..."): cut it out wherever it sits, then look again.
+	# ("Tool filter: ...).ERROR: Garmin login from saved ..."): cut it out wherever it sits, then look again.
 	{ grep -E 'ERROR|CRITICAL|Traceback|"level":"(error|fatal|panic)"' "$1" || true; } |
 		awk -v drop="$NO_LOGIN_LINE" '{ while ((i = index($0, drop)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(drop)); print }' |
 		{ grep -E 'ERROR|CRITICAL|Traceback|"level":"(error|fatal|panic)"' || true; } |

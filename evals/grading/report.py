@@ -85,6 +85,7 @@ def grade_run(run_dir, cases, client=None, judge_model=DEFAULT_JUDGE_MODEL, writ
         case = by_id.get(transcript.get("case_id"))
         if case is None:
             continue
+        judge_usage: dict
         judge_checks, judge_usage, judge_error = [], {}, None
         if client is not None and not transcript.get("error") and transcript.get("stop_reason") != "max_tokens":
             try:
@@ -120,7 +121,7 @@ def grade_run(run_dir, cases, client=None, judge_model=DEFAULT_JUDGE_MODEL, writ
 
 def case_results(rows) -> list:
     """CaseResult dicts per (case_id, variant) from grade rows, sorted by case and variant."""
-    groups = {}
+    groups: dict = {}
     for row in rows:
         groups.setdefault((row.get("case_id"), row.get("variant")), []).append(row)
     out = []

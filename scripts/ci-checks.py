@@ -13,13 +13,12 @@
         PIP_NO_INDEX=1, which installs nothing. So every package comes in by
         hash, as in the image. All are read from the Dockerfile, so the full
         test leg can never drift from the image.
-    python -B scripts/ci-checks.py verify-env [--freeze FILE [--pip-check FILE]]
+    python -B scripts/ci-checks.py verify-env [--freeze FILE]
         The installed packages are exactly constraints.txt (plus upstream at
         the Dockerfile's GARMIN_MCP_REF, and pip itself), and `pip check`
         reports only the deliberate conflicts in EXPECTED_CONFLICTS. Without
         options it checks this Python; with --freeze, the image's package
-        list in `pip freeze --all` form (and with --pip-check a saved
-        `pip check` output; without it that part is skipped: the image has
+        list in `pip freeze --all` form, without `pip check` (the image has
         no pip, and the live check covers the same packages). A live check
         (no options) also accepts the test-only packages of
         config/requirements-test.txt at exactly their pins (the test legs
@@ -45,6 +44,10 @@
         compose.caddy.yaml's edge runs the Dockerfile's Caddy image (the same
         tag and digest), and compose.history.yaml's database runs the
         pgvector tag of CI's Postgres tests and scripts/ci-smoke.sh. The
+        Debian packages the Dockerfile pins on top of the python base image
+        (`apt-get install name=version`) were chosen for that image's digest
+        (DEBIAN_PINS_BASE): when the digest moves this fails, until someone
+        checks whether the new base has the fix itself and drops the pins. The
         hashed feature files (config/requirements-telemetry.txt and
         config/requirements-history.txt) pin every package with a hash, at
         the version constraints.txt pins when it pins it too (the telemetry
@@ -62,7 +65,9 @@
         metadata. Packages not installed here are checked from the table.
     python -B scripts/ci-checks.py version [--print]
         ext/version.py holds one VERSION = "X.Y.Z"; on a tag push
-        (GITHUB_REF_TYPE=tag) the tag must be vX.Y.Z. With --print: print
+        (GITHUB_REF_TYPE=tag) the tag must be vX.Y.Z, and pyproject.toml's
+        [project].version must be X.Y.Z always, and so must server.json's
+        version and the tag of the image it names. With --print: print
         X.Y.Z alone (for scripts/ci-smoke.sh). compose.yaml and
         compose.history.yaml name the published images by one exact version,
         never "latest"; on a tag push that version must be X.Y.Z too.
@@ -70,13 +75,24 @@
         The size ratchet for the files ruff.toml lets over its size limits
         (C901 branches, PLR0915 statements): ruff-ratchet.json records each
         such file's largest value per lifted rule, and the check fails when
-        a file's largest function is now larger than recorded, when the
-        table and ruff.toml's list differ, or when a listed file is gone. It
+        a file's largest function is now larger than recorded, when a
+        recorded or measured value is over the repository's ceiling
+        (SIZE_CEILING, CEILING_EXEMPT), when the table and ruff.toml's list
+        differ, or when a listed file is gone. It
         runs ruff (--ruff, $RUFF, or `ruff` on PATH) over the listed files
         with both limits at 0 and reads the numbers from its JSON output.
         --update rewrites the table from what it measures: use it after a
         function shrank (the check says so), or after a merge changed a
         listed file, and read the diff: a number goes down, never up.
+    python -B scripts/ci-checks.py mypy-loose [--mypy PATH] [--report]
+        mypy's second, looser pass: every Python file of ext/, evals/ and
+        lab/ that is no test and not in mypy.ini's strict `files` list is
+        checked with check_untyped_defs (MYPY_LOOSE_CONFIG: mypy.ini's
+        python_version, the ext modules found by name, other imports followed silently, no
+        installed package read). The list is computed here, so a new module
+        is checked by the strict list or by this pass, never by neither. It
+        runs mypy (--mypy, $MYPY, or `mypy` on PATH) and fails on any error;
+        --report prints them and passes.
     python -B scripts/ci-checks.py image-tags --tag vX.Y.Z [--output FILE]
         For .github/workflows/release-image.yml, before anything is built:
         the tag is vX.Y.Z with no suffix (a pre-release tag publishes
@@ -88,6 +104,15 @@
         tags=<comma-separated>, and appends both lines to FILE
         ($GITHUB_OUTPUT). Without --tag (a manual dry run) the version is
         ext/version.py's and nothing else is checked.
+    python -B scripts/ci-checks.py identity --rev SHA --tag vX.Y.Z
+        For .github/workflows/release-image.yml on a tag push: the tagged
+        commit's author and committer emails are GitHub noreply addresses
+        (...@users.noreply.github.com) and both its dates are in UTC
+        (+0000), and the tag is annotated, with a noreply tagger in UTC.
+        GitHub's own merge (the web button, gh pr merge) stamps the
+        account's address and local time; a release commit is built
+        locally (docs/maintenance.md, "History and the merge rule"). The
+        problems name the field, never the address.
     python -B scripts/ci-checks.py compose
         compose.yaml resolves with `docker compose config` (the CLI only, no
         daemon) and stub settings, and the resolved services keep its rules:
@@ -124,9 +149,33 @@
         Without compose.yaml there is nothing to check.
     python -B scripts/ci-checks.py audit
         pip-audit (installed in this Python) on constraints.txt, the hashed
-        feature files and the test-only file, with the
+        feature files, the test-only file and every other pinned file (the
+        CI tools, the eval harness, the lock tools, the image's build
+        backends, the lab notebook), one run each, with the
         reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
         that matches no finding any more fails, so it gets removed).
+    python -B scripts/ci-checks.py image-scan REPORT...
+        The grype JSON reports (`grype <image> --by-cve -o json`) of the
+        images: a High or Critical finding with a fixed version fails, unless
+        IMAGE_SCAN_IGNORES names it (by id or related id) with a review-by date
+        that has not passed and is at most 30 days ahead; an exception that
+        matches no such finding any more fails too. A missing or unreadable
+        report fails. The other findings (no fix yet, or below High) are
+        counted, and the unfixed High and Critical ones listed. With
+        GITHUB_STEP_SUMMARY set, a table goes to the job summary.
+
+    python -B scripts/ci-checks.py upstream-lag [--max-days N] [--summary FILE]
+        How far upstream garmin_mcp's main is ahead of the Dockerfile's
+        GARMIN_MCP_REF (GitHub's compare API, read-only; $GITHUB_TOKEN when
+        set): the number of commits, the oldest one's date and the files they
+        change, the ones the image's hooks depend on flagged (WATCHED_UPSTREAM).
+        It warns (a ::warning:: line and, with --summary or
+        $GITHUB_STEP_SUMMARY, a job summary) on any lag, and fails when the
+        oldest commit the image lacks is over N days old (default 30) or when
+        upstream's pyproject.toml or uv.lock changed (its pins move: a bump
+        needs a re-lock). It also compares garminconnect's newest release on
+        PyPI with constraints.txt's pin, as a warning only. A network or API
+        error is a warning, never a failure. CI's weekly upstream-lag job.
 
 Each command prints one line per problem and a last line that ends in PASS or
 FAIL. Exit status 0 means PASS.
@@ -136,6 +185,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import configparser
 import datetime as dt
 import json
 import os
@@ -146,6 +196,8 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+import urllib.error
+import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DOCKERFILE = os.path.join(ROOT, "Dockerfile")
@@ -155,6 +207,10 @@ BUILD_REQUIREMENTS = os.path.join(ROOT, "config", "requirements-build.txt")
 CI_TOOLS = os.path.join(ROOT, "scripts", "ci-tools.sh")
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 VERSION_FILE = os.path.join(ROOT, "ext", "version.py")
+# Project metadata only (nothing builds the repository as a package); its [project].version equals VERSION_FILE's.
+PYPROJECT = os.path.join(ROOT, "pyproject.toml")
+# The MCP Registry entry (docs/maintenance.md, Release): its version and its image's tag equal VERSION_FILE's.
+SERVER_JSON = os.path.join(ROOT, "server.json")
 COMPOSE = os.path.join(ROOT, "compose.yaml")
 # Stub settings for the compose check: nothing secret. PORT and
 # EDGE_CLIENT_IP_HEADER here must lose to the values compose.yaml fixes.
@@ -224,6 +280,32 @@ EXTRA_EXPECTED_CONFLICTS = (
 # (garminconnect<=0.3.4 wrote its token file with mode 0644) was skipped until 1.2.1 and is closed by the
 # garminconnect pin of 1.2.2.
 AUDIT_IGNORES: tuple[tuple[str, str, str], ...] = ()
+
+# Debian packages the Dockerfile installs again on top of the python base image, at exactly the version of a
+# Debian security fix the base image does not have yet (its apt-get RUN, `name=version` each): the base image's
+# digest the pins were made for. pin-drift fails as soon as the Dockerfile's python digest differs: the new
+# image may have the fix itself, and then the RUN goes, and this becomes "" (docs/maintenance.md, "Image scan
+# findings"). Now: Debian's openssl 3.5.10-1~deb13u1 (DSA-6682-1) over the base image's 3.5.9-1~deb13u1.
+DEBIAN_PINS_BASE = "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+
+# Image scan findings (grype, fixable High or Critical) the image-scan command may let pass: (id, review-by
+# date, reason). The date is at most IMAGE_SCAN_REVIEW_DAYS ahead; after it the scan fails until someone
+# reviews the entry: a bump that fixes it (then remove the entry) or a new date. docs/maintenance.md, "Image
+# scan findings". Both are Go modules compiled into /usr/bin/caddy: caddy 2.11.9 is the newest release
+# (2026-12-05), and the image copies the official binary unchanged.
+IMAGE_SCAN_IGNORES: tuple[tuple[str, str, str], ...] = (
+    ("CVE-2026-116591", "2027-01-04",
+     "GO-2026-6865, github.com/klauspost/compress 1.20.1 in /usr/bin/caddy (fixed in 1.20.2): a panic when "
+     "decoding a two-block frame. The image's Caddyfile has no encode directive and decodes no request or "
+     "response body; remove once a caddy release carries 1.20.2 or later."),
+    ("CVE-2026-78661", "2027-01-04",
+     "GO-2026-6860, golang.org/x/net 0.60.0 in /usr/bin/caddy (fixed in 0.62.0): slow HTML parsing of many "
+     "short text runs. The image's Caddyfile parses no HTML (no templates, no markdown); remove once a caddy "
+     "release carries x/net 0.62.0 or later."),
+)
+IMAGE_SCAN_REVIEW_DAYS = 30
+IMAGE_SCAN_BLOCKING = ("Critical", "High")
+IMAGE_SCAN_SEVERITIES = ("Critical", "High", "Medium", "Low", "Negligible", "Unknown")
 # Hash-pinned files of the optional features, installed after constraints.txt's packages: (path, whether
 # constraints.txt must pin every package of it). The telemetry pins go in every image, so the full test
 # leg's verify-env needs them in constraints.txt; the history pins only in HISTORY=1 images.
@@ -234,6 +316,18 @@ FEATURE_REQUIREMENTS = (
 # Test-only packages (coverage, hypothesis): hash-pinned, never in the image. The CI test legs install them
 # after verify-env; a live verify-env accepts them at exactly these pins.
 TEST_REQUIREMENTS = os.path.join(ROOT, "config", "requirements-test.txt")
+# The other pinned requirements files the audit reads, one run each. None of them is in the image's packages,
+# but each installs code: the CI tools (pip-audit itself among them), the eval harness (in the job that holds
+# ANTHROPIC_API_KEY), scripts/lock.sh's tools, the image build's backends (as root, before its two source
+# builds) and the lab's cloud notebook (pinned without hashes). config/requirements-core.txt and
+# config/garmin-key-client.txt need no run: constraints.txt pins all of them at the same versions.
+AUDIT_MORE_REQUIREMENTS = (
+    os.path.join(ROOT, ".github", "ci-requirements.txt"),
+    os.path.join(ROOT, "evals", "requirements.txt"),
+    os.path.join(ROOT, "scripts", "lock-tools.txt"),
+    BUILD_REQUIREMENTS,
+    os.path.join(ROOT, "lab", "cloud", "requirements-notebook.txt"),
+)
 # Licence families allowed for the feature packages (SPDX ids, compared case-insensitively).
 ALLOWED_LICENSES = {"mit", "bsd-2-clause", "bsd-3-clause", "0bsd", "apache-2.0", "psf-2.0", "isc", "mpl-2.0",
                     "zlib", "cc0-1.0"}
@@ -597,12 +691,10 @@ def cmd_verify_env(args) -> int:
         ref = dockerfile_ref(read(DOCKERFILE))
     except (OSError, ValueError) as e:
         return finish("verify-env", [str(e)])
-    if args.pip_check and not args.freeze:
-        return finish("verify-env", ["--pip-check needs --freeze"])
     check: list[str] | None
     if args.freeze:
         freeze = read(args.freeze).splitlines()
-        check = read(args.pip_check).splitlines() if args.pip_check else None
+        check = None
     else:
         freeze = pip_output("freeze", "--all")
         check = pip_output("check")
@@ -778,6 +870,11 @@ def cmd_pin_drift(args) -> int:
         problems += edge
         if not edge:
             say("pin-drift: the Caddy image (tag and digest) in the Dockerfile and compose.caddy.yaml")
+    deb = debian_pin_problems(docker, DEBIAN_PINS_BASE)
+    problems += deb
+    if not deb:
+        say(f"pin-drift: {len(dockerfile_debian_pins(docker))} Debian package(s) pinned on top of the python base "
+            "image the pins were made for")
     try:
         pins = constraints()
     except (OSError, ValueError) as e:
@@ -825,6 +922,48 @@ def read_version() -> tuple[str, str]:
     return values[0], ""
 
 
+def pyproject_version(text: str) -> str | None:
+    """pyproject.toml's [project].version, read with a regular expression: the stdlib leg runs Python 3.10,
+    which has no tomllib (ruff.toml is read the same way). None when the [project] table has no plain
+    version = "..." line."""
+    m = re.search(r"(?ms)^\[project\][ \t]*$(.*?)(?=^\[|\Z)", text)
+    v = re.search(r'(?m)^version\s*=\s*"([^"]*)"\s*(?:#.*)?$', m.group(1)) if m else None
+    return v.group(1) if v else None
+
+
+def pyproject_problems(version: str) -> list[str]:
+    """Why pyproject.toml's [project].version is not ext/version.py's VERSION (none when it is)."""
+    try:
+        found = pyproject_version(read(PYPROJECT))
+    except OSError as e:
+        return [f"cannot read pyproject.toml: {e.strerror or e}"]
+    if found is None:
+        return ['pyproject.toml has no version = "X.Y.Z" in its [project] table']
+    if found != version:
+        return [f"pyproject.toml's [project].version is {found}, ext/version.py's VERSION is {version}: bump both "
+                "together (docs/maintenance.md, Release)"]
+    return []
+
+
+def server_json_problems(version: str) -> list[str]:
+    """Why server.json (the MCP Registry entry) does not describe release VERSION: its version and the tag of
+    its one OCI package (IMAGE:X.Y.Z) must both be VERSION (none when they are)."""
+    try:
+        with open(SERVER_JSON, encoding="utf-8") as f:
+            entry = json.load(f)
+    except (OSError, ValueError) as e:
+        return [f"cannot read server.json: {getattr(e, 'strerror', None) or e}"]
+    problems = []
+    if entry.get("version") != version:
+        problems.append(f"server.json's version is {entry.get('version')}, ext/version.py's VERSION is {version}: "
+                        "bump both together (docs/maintenance.md, Release)")
+    images = [p.get("identifier") for p in entry.get("packages") or [] if p.get("registryType") == "oci"]
+    if images != [f"{IMAGE}:{version}"]:
+        problems.append(f"server.json must name one OCI package, {IMAGE}:{version}; it names "
+                        f"{', '.join(map(str, images)) or 'none'}")
+    return problems
+
+
 def compose_image_pins(compose: str, compose_history: str) -> tuple[str, list[str]]:
     """(the version both files pin, problems). compose.yaml's app runs ${COACH_IMAGE:-IMAGE:X.Y.Z} and
     compose.history.yaml's app, worker and scheduler ${COACH_HISTORY_IMAGE:-HISTORY_IMAGE:X.Y.Z}: one exact
@@ -854,8 +993,9 @@ def repo_image_pins() -> tuple[str, list[str]]:
 
 
 def cmd_version(args) -> int:
-    """ext/version.py holds one VERSION literal X.Y.Z; on a tag push the tag is vX.Y.Z, and so is the version of
-    the published images the compose files name."""
+    """ext/version.py holds one VERSION literal X.Y.Z, and pyproject.toml's [project].version and server.json's
+    version and image tag are the same; on a tag push the tag is vX.Y.Z, and so is the version of the published
+    images the compose files name."""
     version, problem = read_version()
     if problem:
         return finish("version", [problem])
@@ -864,12 +1004,14 @@ def cmd_version(args) -> int:
         return 0
     say(f"version: ext/version.py says {version}")
     pinned, problems = repo_image_pins()
+    problems = pyproject_problems(version) + server_json_problems(version) + problems
     if pinned:
         say(f"version: compose.yaml and compose.history.yaml run the published images at {pinned}")
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
         tag = os.environ.get("GITHUB_REF_NAME", "")
         if tag != f"v{version}":
-            return finish("version", [f"the tag {tag} is not v{version}; move the tag or fix ext/version.py"])
+            return finish("version", [f"the tag {tag} is not v{version}; move the tag or fix ext/version.py"]
+                          + problems)
         if pinned and pinned != version:
             problems.append(f"the compose files pin the images at {pinned}, not {version}; a release names its "
                             "own images")
@@ -939,6 +1081,15 @@ RUFF_TOML = os.path.join(ROOT, "ruff.toml")
 RATCHET = os.path.join(ROOT, "ruff-ratchet.json")
 # The two size rules, and the setting of ruff.toml that holds each one's limit for every other file.
 SIZE_RULES = {"C901": "max-complexity", "PLR0915": "max-statements"}
+# The repository's ceiling: no function of a listed file may pass it (every other file keeps ruff.toml's
+# lower limits). The largest values in the repository, measured 5 Dec 2026 with ruff 0.17.6: C901 67
+# (ext/plan_engine.py's _invariant_problems) and PLR0915 215 (ext/plan_multi.py's _build_combined; 73 / 233
+# when the limits came in, 1 Dec 2026). Lower a value when the largest function shrinks (the check says
+# so), never raise it. It was ruff-ceiling.toml, a second ruff run, until 1.2.4.
+SIZE_CEILING = {"C901": 67, "PLR0915": 215}
+# (file, rule) pairs the ceiling leaves out: check_plan, a test's one long list of plan checks (C901 81). It
+# is a test, so it is not what the ceiling protects; its statements stay capped.
+CEILING_EXEMPT = frozenset({("ext/tests/test_deep_engine_matrix.py", "C901")})
 
 
 def size_exempt(ruff_toml: str) -> dict[str, list[str]]:
@@ -974,12 +1125,17 @@ def size_measured(ruff_json: str, root: str) -> dict[str, dict[str, int]]:
     return worst
 
 
-def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict) -> tuple[list[str], list[str]]:
+def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict, ceiling: dict | None = None,
+                     ceiling_exempt: frozenset = CEILING_EXEMPT) -> tuple[list[str], list[str]]:
     """(problems, notes) of the size ratchet: EXEMPT from ruff.toml, RECORDED from ruff-ratchet.json,
-    MEASURED now. A problem: the two lists differ, or a file's largest value is above the recorded one.
-    A note: a value went down (record it), or a file now fits ruff.toml's limit (take it off the list)."""
+    MEASURED now, CEILING the repository's (SIZE_CEILING; CEILING_EXEMPT leaves (file, rule) pairs out).
+    A problem: the two lists differ, a file's largest value is above the recorded one, or a recorded or
+    measured value is over the ceiling. A note: a value went down (record it), a file now fits ruff.toml's
+    limit (take it off the list), or the largest value is below the ceiling (lower the ceiling)."""
     problems, notes = [], []
     how = "python -B scripts/ci-checks.py complexity --update"
+    ceiling = SIZE_CEILING if ceiling is None else ceiling
+    largest: dict[str, int] = {}
     for rel in sorted(set(exempt) | set(recorded)):
         want, have = exempt.get(rel, []), recorded.get(rel)
         if not isinstance(have, dict) or sorted(have) != want:
@@ -989,6 +1145,14 @@ def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict)
             continue
         for rule in want:
             now, was = measured.get(rel, {}).get(rule), have[rule]
+            if (rel, rule) not in ceiling_exempt and rule in ceiling:
+                over = [v for v in (was, now) if isinstance(v, int) and not isinstance(v, bool) and v > ceiling[rule]]
+                if over:
+                    problems.append(f"{rel}: {rule} {max(over)} is over the repository's ceiling ({ceiling[rule]}, "
+                                    "SIZE_CEILING in scripts/ci-checks.py). Split the function; never raise the "
+                                    "ceiling")
+                if isinstance(now, int):
+                    largest[rule] = max(largest.get(rule, 0), now)
             if now is None:
                 problems.append(f"{rel}: ruff measured no {rule} value (is the file gone? take it off ruff.toml's "
                                 "list and the table)")
@@ -1000,6 +1164,10 @@ def ratchet_problems(exempt: dict, recorded: dict, measured: dict, limits: dict)
                              f"line in ruff.toml, then {how}")
             elif now < was:
                 notes.append(f"{rel}: {rule} {now}, recorded {was}: lower the record ({how})")
+    for rule, top in sorted(largest.items()):
+        if top < ceiling[rule]:
+            notes.append(f"the largest {rule} is {top}, under the ceiling ({ceiling[rule]}): lower SIZE_CEILING's "
+                         f"{rule} to {top} in scripts/ci-checks.py")
     return problems, notes
 
 
@@ -1049,6 +1217,103 @@ def cmd_complexity(args) -> int:
     return finish("complexity", problems)
 
 
+MYPY_INI = os.path.join(ROOT, "mypy.ini")
+# The trees the loose pass covers: every Python file there that is not a test (test_*.py, or under a tests/
+# folder) and not in mypy.ini's strict `files` list. scripts/ is not covered yet.
+MYPY_LOOSE_TREES = ("ext/", "evals/", "lab/")
+# The loose pass: the bodies of unannotated functions are checked too (check_untyped_defs), nothing has to
+# be annotated. Like mypy.ini it finds the ext modules by name (evals and lab import them so) and follows
+# every other import silently; its python_version is mypy.ini's (mypy_loose_config), so the two never differ.
+# no_site_packages: the installed packages (upstream, mcp, the eval and lab packages) are never read, so the
+# result is the same in CI's lint venv and in a full one; they are Any. No warn_unused_ignores: an ignore a
+# strict check needs (no-any-return), or one for a missing import (lab's training packages), is unused here.
+# cache_dir: nothing is written into the repository.
+MYPY_LOOSE_CONFIG = """[mypy]
+python_version = {python_version}
+mypy_path = ext
+check_untyped_defs = True
+ignore_missing_imports = True
+follow_imports = silent
+no_site_packages = True
+warn_redundant_casts = True
+cache_dir = /dev/null
+"""
+
+
+def mypy_strict_files(mypy_ini: str) -> list[str]:
+    """The `files` of mypy.ini's [mypy] section: the modules the strict check covers."""
+    parser = configparser.ConfigParser()
+    parser.read_string(mypy_ini)
+    files = parser.get("mypy", "files", fallback="")
+    return [f.strip() for f in files.replace("\n", ",").split(",") if f.strip()]
+
+
+def mypy_loose_config(mypy_ini: str) -> str:
+    """MYPY_LOOSE_CONFIG with mypy.ini's python_version; ValueError when mypy.ini sets none."""
+    parser = configparser.ConfigParser()
+    parser.read_string(mypy_ini)
+    version = parser.get("mypy", "python_version", fallback="").strip()
+    if not re.fullmatch(r"3\.\d+", version):
+        raise ValueError(f"mypy.ini's python_version is {version or 'not set'}, not 3.N")
+    return MYPY_LOOSE_CONFIG.format(python_version=version)
+
+
+def mypy_loose_files(tracked: list[str], strict: list[str]) -> list[str]:
+    """The files the loose pass checks: the Python files of MYPY_LOOSE_TREES that are no test and not in the
+    strict list. So every module there is checked by one of the two, never by neither or both."""
+    skip = set(strict)
+    out = []
+    for rel in tracked:
+        parts = rel.split("/")
+        if not rel.endswith(".py") or not rel.startswith(MYPY_LOOSE_TREES) or rel in skip:
+            continue
+        if parts[-1].startswith("test_") or "tests" in parts[:-1]:
+            continue
+        out.append(rel)
+    return sorted(out)
+
+
+def cmd_mypy_loose(args) -> int:
+    try:
+        ini = read(MYPY_INI)
+        strict = mypy_strict_files(ini)
+        config_text = mypy_loose_config(ini)
+    except (OSError, configparser.Error, ValueError) as e:
+        return finish("mypy-loose", [f"cannot read mypy.ini's files list and python_version: {e}"])
+    if not strict:
+        return finish("mypy-loose", ["mypy.ini lists no files: the strict list is the loose pass's complement"])
+    missing = [rel for rel in strict if not os.path.isfile(os.path.join(ROOT, rel))]
+    if missing:
+        return finish("mypy-loose", [f"mypy.ini lists {rel}, which does not exist" for rel in missing])
+    files = [rel for rel in mypy_loose_files(git_files(), strict) if os.path.isfile(os.path.join(ROOT, rel))]
+    mypy = args.mypy or os.environ.get("MYPY") or shutil.which("mypy")
+    if not mypy:
+        return finish("mypy-loose", ["no mypy: install it (.github/ci-requirements.txt), or pass --mypy PATH"])
+    with tempfile.TemporaryDirectory(prefix="mypy-loose-") as tmp:
+        config = os.path.join(tmp, "mypy-loose.ini")
+        with open(config, "w", encoding="utf-8") as f:
+            f.write(config_text)
+        try:
+            r = subprocess.run([mypy, "--config-file", config, *files], cwd=ROOT, capture_output=True, text=True,
+                               check=False)
+        except OSError as e:
+            return finish("mypy-loose", [f"cannot run {mypy}: {e.strerror or e}"])
+    errors = [line for line in r.stdout.splitlines() if ": error:" in line]
+    for line in r.stdout.splitlines():
+        if ": error:" in line or ": note:" in line:
+            print(line, flush=True)
+    say(f"mypy-loose: {len(files)} files of {', '.join(t.rstrip('/') for t in MYPY_LOOSE_TREES)} outside "
+        f"mypy.ini's strict list, checked with check_untyped_defs")
+    problems = [f"{len(errors)} mypy error(s), listed above"] if errors else []
+    if r.returncode not in (0, 1) or (r.returncode == 1 and not errors):
+        problems.append("mypy did not answer as expected: " + " ".join((r.stderr or r.stdout).split())[:300])
+    if problems and not args.report:
+        return finish("mypy-loose", problems)
+    for p in problems:
+        say(f"mypy-loose: report only: {p}")
+    return finish("mypy-loose", [])
+
+
 def caddy_images(dockerfile: str, compose_caddy: str) -> tuple[list[str], list[str]]:
     """The caddy image references (tag@digest) of the Dockerfile's `FROM ... AS caddy` and of compose.caddy.yaml
     (edge-config and edge: one per service)."""
@@ -1067,6 +1332,46 @@ def caddy_pin_problems(dockerfile: str, compose_caddy: str) -> list[str]:
         if found != image[0]:
             return [f"compose.caddy.yaml's edge runs {found} but the Dockerfile pins {image[0]}; "
                     "change them together (same tag and digest)"]
+    return []
+
+
+def dockerfile_debian_pins(dockerfile: str) -> dict[str, str]:
+    """{name: version} for each `name=version` word of an `apt-get install` in the Dockerfile's RUN lines: the
+    Debian packages it installs again on top of the python base image, at a fixed version."""
+    pins = {}
+    for line in re.sub(r"\\\n", " ", dockerfile).splitlines():
+        if not line.startswith("RUN "):
+            continue
+        for command in line[4:].split("&&"):
+            words = command.split()
+            if words[:1] != ["apt-get"] or "install" not in words:
+                continue
+            for word in words[words.index("install") + 1:]:
+                name, eq, version = word.partition("=")
+                if eq and not name.startswith("-"):
+                    pins[name] = version
+    return pins
+
+
+def debian_pin_problems(dockerfile: str, pinned_base: str) -> list[str]:
+    """The Dockerfile's Debian pins were made for the python base image it builds on (DEBIAN_PINS_BASE, its
+    digest; "" with no pins). A moved digest fails, as the reminder to check whether the new base has the fix
+    itself: then the pins go."""
+    pins = dockerfile_debian_pins(dockerfile)
+    bases = re.findall(r"^FROM python:\S+@(sha256:[0-9a-f]{64})$", dockerfile, re.M)
+    if len(bases) != 1:
+        return [f"cannot read one 'FROM python:<tag>@sha256:<digest>' line from the Dockerfile ({bases})"]
+    if not pins:
+        if pinned_base:
+            return ['the Dockerfile pins no Debian package any more: set DEBIAN_PINS_BASE in scripts/ci-checks.py '
+                    'to ""']
+        return []
+    if bases[0] != pinned_base:
+        listed = ", ".join(f"{name}={version}" for name, version in sorted(pins.items()))
+        return [f"the python base image is now {bases[0]}, but the Dockerfile's Debian pins ({listed}) were made "
+                f"for {pinned_base or 'no base'}: if the new image has these versions or later, remove the "
+                "Dockerfile's apt-get RUN and empty DEBIAN_PINS_BASE; if not, set DEBIAN_PINS_BASE to the new "
+                'digest (docs/maintenance.md, "Image scan findings")']
     return []
 
 
@@ -1429,9 +1734,65 @@ def cmd_compose(args) -> int:
     return finish("compose", problems)
 
 
+NOREPLY = "@users.noreply.github.com"
+
+
+def identity_problems(commit: list[str], tagger: list[str] | None, tag: str) -> list[str]:
+    """Why a release must not publish from this commit and tag. COMMIT is [author email, committer email, author
+    offset, committer offset] of the tagged commit; TAGGER is [tagger email, tagger offset], or None when TAG is
+    not an annotated tag. Never echoes an address: the log of a public repository is public."""
+    problems = []
+    named = [("the commit's author", commit[0], commit[2]), ("the commit's committer", commit[1], commit[3])]
+    if tagger is None:
+        problems.append(f"the tag {tag} is not an annotated tag (git tag -a), so it names no tagger")
+    else:
+        named.append((f"the tag {tag}'s tagger", tagger[0], tagger[1]))
+    for who, email, offset in named:
+        if not email.strip().strip("<>").lower().endswith(NOREPLY):
+            problems.append(f"{who} is not a GitHub noreply address (...{NOREPLY})")
+        if offset.strip() != "+0000":
+            problems.append(f"{who}'s date is not in UTC (+0000); make release commits and tags with TZ=UTC")
+    if problems:
+        problems.append("build the release commit locally and fast-forward main (docs/maintenance.md, \"History "
+                        "and the merge rule\"); GitHub's merge stamps the account's address and local time")
+    return problems
+
+
+def read_identity(rev: str, tag: str) -> tuple[list[str], list[str] | None]:
+    """(commit fields, tagger fields or None) for identity_problems, from git in ROOT."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True, text=True).stdout
+
+    commit = git("log", "-1", "--format=%ae%x00%ce%x00%ad%x00%cd", "--date=format:%z", rev, "--").strip("\n")
+    ref = git("for-each-ref", "--format=%(objecttype)%00%(taggeremail)%00%(taggerdate:format:%z)",
+              f"refs/tags/{tag}").strip("\n")
+    fields = ref.split("\0")
+    tagger = fields[1:3] if len(fields) == 3 and fields[0] == "tag" else None
+    return commit.split("\0"), tagger
+
+
+def cmd_identity(args) -> int:
+    try:
+        commit, tagger = read_identity(args.rev, args.tag)
+    except (OSError, subprocess.CalledProcessError) as e:
+        return finish("identity", [f"cannot read {args.rev} or the tag {args.tag} with git ({type(e).__name__})"])
+    if len(commit) != 4:
+        return finish("identity", [f"cannot read the commit {args.rev}"])
+    if tagger is not None and len(tagger) != 2:
+        return finish("identity", [f"cannot read the tag {args.tag}"])
+    say(f"identity: the commit {args.rev[:12]} and the tag {args.tag}")
+    return finish("identity", identity_problems(commit, tagger, args.tag))
+
+
+def audit_files() -> list[str]:
+    """The files the audit reads, in its order: constraints.txt, FEATURE_REQUIREMENTS, TEST_REQUIREMENTS and
+    AUDIT_MORE_REQUIREMENTS."""
+    return [CONSTRAINTS] + [path for path, _ in FEATURE_REQUIREMENTS] + [TEST_REQUIREMENTS, *AUDIT_MORE_REQUIREMENTS]
+
+
 def cmd_audit(args) -> int:
-    """pip-audit on constraints.txt, FEATURE_REQUIREMENTS and TEST_REQUIREMENTS, one run per file: pip-audit refuses to mix a file
-    without hashes (constraints.txt) with hash-pinned ones in one run. Any run that fails or writes no report
+    """pip-audit on audit_files(), one run per file: pip-audit refuses to mix a file without hashes
+    (constraints.txt) with hash-pinned ones in one run. Any run that fails or writes no report
     fails the step. A finding fails unless AUDIT_IGNORES names it (by id or alias) and its review date has not
     passed; an exception that matches nothing any more fails too, so none lingers."""
     problems, reasons = [], {}
@@ -1439,10 +1800,9 @@ def cmd_audit(args) -> int:
         reasons[vuln] = reason
         if dt.date.fromisoformat(review_by) < dt.date.today():
             problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
-    files = [CONSTRAINTS] + [path for path, _ in FEATURE_REQUIREMENTS] + [TEST_REQUIREMENTS]
     dependencies, failed_runs = [], []
     with tempfile.TemporaryDirectory(prefix="ci-audit-") as tmp:
-        for i, path in enumerate(files):
+        for i, path in enumerate(audit_files()):
             report = os.path.join(tmp, f"audit-{i}.json")
             cmd = [sys.executable, "-m", "pip_audit", "--requirement", path, "--no-deps", "--disable-pip",
                    "--strict", "--progress-spinner", "off", "--format", "json", "--output", report]
@@ -1486,6 +1846,225 @@ def cmd_audit(args) -> int:
     return finish("audit", problems)
 
 
+# --- upstream lag ------------------------------------------------------------------------
+
+UPSTREAM_REPO = "Taxuspt/garmin_mcp"
+UPSTREAM_BRANCH = "main"
+# Upstream files the image depends on beyond its tools: ext/ hooks its server module and the tool
+# annotations, and the image installs its pyproject's pins (constraints.txt follows uv.lock's versions).
+WATCHED_UPSTREAM = ("src/garmin_mcp/__init__.py", "src/garmin_mcp/tool_annotations.py", "pyproject.toml", "uv.lock")
+# A change to these fails the check at once: upstream's pins moved, so a bump needs constraints.txt re-checked.
+FAIL_ON_UPSTREAM = ("pyproject.toml", "uv.lock")
+LAG_MAX_DAYS = 30
+
+
+def fetch_json(url: str, token: str = "") -> object:
+    """GET URL and parse its JSON (GitHub's REST API or PyPI). Raises OSError (urllib's errors) or ValueError."""
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "coach-mcp-ci-checks"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    # The callers build https URLs from constants and the Dockerfile's 40-hex commit, never from input.
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _when(text: object) -> dt.datetime | None:
+    try:
+        return dt.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def upstream_lag(compare: object, now: dt.datetime,
+                 max_days: int = LAG_MAX_DAYS) -> tuple[list[str], list[str], list[str]]:
+    """(report lines, warnings, problems) from GitHub's compare answer for GARMIN_MCP_REF...main. A warning for
+    any lag; a problem when the oldest commit the image lacks is over MAX_DAYS old or upstream's pins moved
+    (FAIL_ON_UPSTREAM). The oldest commit's date is its committer date (when it reached a branch)."""
+    if not isinstance(compare, dict) or not isinstance(compare.get("ahead_by"), int):
+        return [], ["could not check upstream: GitHub's compare answer has no ahead_by"], []
+    status, ahead, behind = compare.get("status"), compare["ahead_by"], compare.get("behind_by") or 0
+    warnings: list[str] = []
+    problems: list[str] = []
+    if behind:
+        warnings.append(f"GARMIN_MCP_REF is not on upstream {UPSTREAM_BRANCH} ({status}, {behind} commit(s) of "
+                        "the pin are not there): check that the pinned commit still exists upstream")
+    if not ahead:
+        return [f"upstream {UPSTREAM_BRANCH} has no commit the image lacks"], warnings, problems
+    dates = [d for c in compare.get("commits") or [] if isinstance(c, dict)
+             for d in [_when(((c.get("commit") or {}).get("committer") or {}).get("date"))] if d]
+    files = sorted({f.get("filename") for f in compare.get("files") or [] if isinstance(f, dict)
+                    and isinstance(f.get("filename"), str)})
+    watched = [f for f in WATCHED_UPSTREAM if f in files]
+    lines = [f"upstream {UPSTREAM_BRANCH} is {ahead} commit(s) ahead of GARMIN_MCP_REF"]
+    days = None
+    if dates:
+        oldest = min(dates)
+        days = (now - oldest).days
+        lines.append(f"the oldest commit the image lacks is from {oldest.date().isoformat()} ({days} days ago)")
+    lines.append(f"{len(files)} file(s) changed" + (f"; the ones the image depends on: {', '.join(watched)}"
+                                                    if watched else "; none the image's hooks depend on"))
+    lines += [f"  {f}" + ("  <- watched" if f in watched else "") for f in files]
+    warnings.append(f"upstream garmin_mcp is {ahead} commit(s) ahead of the image's GARMIN_MCP_REF"
+                    + (f" (oldest {days} days)" if days is not None else "")
+                    + (f"; changed: {', '.join(watched)}" if watched else ""))
+    if days is not None and days > max_days:
+        problems.append(f"the oldest upstream commit the image lacks is {days} days old (over {max_days}): bump "
+                        "GARMIN_MCP_REF (docs/maintenance.md, Upstream update)")
+    moved = [f for f in FAIL_ON_UPSTREAM if f in files]
+    if moved:
+        problems.append(f"upstream changed {' and '.join(moved)}: its pins moved, so bump GARMIN_MCP_REF with "
+                        "constraints.txt re-checked (docs/maintenance.md, Upstream update)")
+    return lines, warnings, problems
+
+
+def garminconnect_lag(pin: str | None, pypi: object) -> list[str]:
+    """Warnings when PyPI has a garminconnect release newer than constraints.txt's pin (never a failure: it
+    moves by hand, with the hook tests and a live login)."""
+    latest = (pypi.get("info") or {}).get("version") if isinstance(pypi, dict) else None
+    if not pin or not isinstance(latest, str):
+        return ["could not compare garminconnect with PyPI"]
+    if latest == pin:
+        return []
+    return [f"garminconnect {latest} is on PyPI; constraints.txt pins {pin} (a bump needs the hook tests and a "
+            "live login: docs/maintenance.md)"]
+
+
+def cmd_upstream_lag(args, fetch=fetch_json, now: dt.datetime | None = None) -> int:
+    now = now or dt.datetime.now(dt.timezone.utc)
+    try:
+        ref = dockerfile_ref(read(DOCKERFILE))
+        pin: str | None = constraints().get("garminconnect")
+    except (OSError, ValueError) as e:
+        return finish("upstream-lag", [str(e)])
+    say(f"upstream-lag: GARMIN_MCP_REF {ref[:12]}")
+    url = f"https://api.github.com/repos/{UPSTREAM_REPO}/compare/{ref}...{UPSTREAM_BRANCH}"
+    try:
+        compare = fetch(url, os.environ.get("GITHUB_TOKEN", ""))
+    except (OSError, ValueError) as e:
+        lines, warnings, problems = [], [f"could not check upstream ({type(e).__name__}: {e}); try again later"], []
+    else:
+        lines, warnings, problems = upstream_lag(compare, now, args.max_days)
+    try:
+        warnings += garminconnect_lag(pin, fetch("https://pypi.org/pypi/garminconnect/json", ""))
+    except (OSError, ValueError) as e:
+        warnings.append(f"could not compare garminconnect with PyPI ({type(e).__name__})")
+    for line in lines:
+        say(f"upstream-lag: {line}")
+    for w in warnings:
+        print(f"::warning title=upstream lag::{w}", flush=True)
+    summary = args.summary or os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("## Upstream garmin_mcp\n\n" + "".join(f"- {x}\n" for x in warnings + problems)
+                    + ("\n```\n" + "\n".join(lines) + "\n```\n" if lines else ""))
+    return finish("upstream-lag", problems)
+
+
+def image_scan_exceptions(today: dt.date) -> tuple[dict[str, str], list[str]]:
+    """IMAGE_SCAN_IGNORES as {id: reason}, and the problems with the entries themselves: a review date that
+    passed, lies more than IMAGE_SCAN_REVIEW_DAYS ahead, or is no date."""
+    reasons, problems = {}, []
+    for vuln, review_by, reason in IMAGE_SCAN_IGNORES:
+        reasons[vuln] = reason
+        try:
+            when = dt.date.fromisoformat(review_by)
+        except ValueError:
+            problems.append(f"the exception for {vuln} has no review date YYYY-MM-DD ({review_by!r})")
+            continue
+        if when < today:
+            problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
+        elif (when - today).days > IMAGE_SCAN_REVIEW_DAYS:
+            problems.append(f"the exception for {vuln} is dated {review_by}, more than {IMAGE_SCAN_REVIEW_DAYS} "
+                            "days ahead: review it sooner")
+    return reasons, problems
+
+
+def image_scan_report(path: str) -> tuple[list, str]:
+    """The matches of one grype JSON report and a problem ("" when none): a report that is missing, is not
+    JSON, or has no `matches` list and `descriptor` fails closed."""
+    try:
+        data = json.loads(read(path))
+    except (OSError, ValueError) as e:
+        return [], f"cannot read the grype report {path}: {e}"
+    if not isinstance(data, dict) or not isinstance(data.get("matches"), list) \
+            or not isinstance(data.get("descriptor"), dict):
+        return [], f"{path} is no grype JSON report (no matches list and descriptor)"
+    return data["matches"], ""
+
+
+def image_scan_finding(match) -> tuple[str, set[str], str, bool]:
+    """One grype match: its line, its ids (the vulnerability's and the related ones), its severity, and whether
+    a fixed version exists."""
+    vuln = match.get("vulnerability") or {}
+    art = match.get("artifact") or {}
+    fix = vuln.get("fix") or {}
+    ids = {vuln.get("id")} | {r.get("id") for r in match.get("relatedVulnerabilities") or []}
+    severity = vuln.get("severity") or "Unknown"
+    fixable = fix.get("state") == "fixed"
+    line = (f"{art.get('name')} {art.get('version')} ({art.get('type')}): {vuln.get('id')} {severity}; "
+            f"fixed in {', '.join(fix.get('versions') or []) or 'no release yet'}")
+    return line, {i for i in ids if i}, severity, fixable
+
+
+def image_scan_summary(counts: dict[tuple[str, bool], int], blocking: list[str], excepted: list[str]) -> None:
+    """A short table for the GitHub job summary, when GITHUB_STEP_SUMMARY names a file."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    rows = ["### Image scan (grype)", "", "| Severity | Fixed version exists | No fix |", "| --- | --- | --- |"]
+    rows += [f"| {sev} | {counts.get((sev, True), 0)} | {counts.get((sev, False), 0)} |"
+             for sev in IMAGE_SCAN_SEVERITIES if counts.get((sev, True)) or counts.get((sev, False))]
+    rows += [""] + [f"- fails: {line}" for line in blocking] + [f"- reviewed exception: {line}" for line in excepted]
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(rows) + "\n\n")
+    except OSError as e:
+        say(f"image-scan: cannot write the job summary: {e}")
+
+
+def cmd_image_scan(args) -> int:
+    """grype's JSON reports of the images (one per image, --by-cve): a High or Critical finding with a fixed
+    version fails unless IMAGE_SCAN_IGNORES names it; findings repeated across reports count once."""
+    reasons, problems = image_scan_exceptions(dt.date.today())
+    seen, counts, used = set(), {}, set()
+    blocking, excepted, unfixed = [], [], []
+    for path in args.reports:
+        matches, problem = image_scan_report(path)
+        if problem:
+            problems.append(problem)
+            continue
+        for match in matches:
+            line, ids, severity, fixable = image_scan_finding(match)
+            if line in seen:
+                continue
+            seen.add(line)
+            counts[(severity, fixable)] = counts.get((severity, fixable), 0) + 1
+            if severity not in IMAGE_SCAN_BLOCKING:
+                continue
+            if not fixable:
+                unfixed.append(line)
+                continue
+            hit = sorted(ids & set(reasons))
+            if hit:
+                used.update(hit)
+                excepted.append(line)
+                say(f"image-scan: reviewed exception {hit[0]}: {line}")
+            else:
+                blocking.append(line)
+                problems.append(f"known fixable vulnerability: {line}")
+    for vuln in sorted(set(reasons) - used):
+        problems.append(f"the exception for {vuln} matches no fixable High or Critical finding any more: "
+                        "remove it from IMAGE_SCAN_IGNORES")
+    for line in sorted(unfixed):
+        say(f"image-scan: no fix yet (information): {line}")
+    say("image-scan: findings by severity (fixed version exists / no fix): " + ", ".join(
+        f"{sev} {counts.get((sev, True), 0)}/{counts.get((sev, False), 0)}" for sev in IMAGE_SCAN_SEVERITIES))
+    say(f"image-scan: {len(args.reports)} report(s), {len(seen)} distinct findings")
+    image_scan_summary(counts, blocking, excepted)
+    return finish("image-scan", problems)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -1493,7 +2072,6 @@ def main() -> int:
     s.add_argument("--dry-run", action="store_true", help="print the pip commands only")
     s = sub.add_parser("verify-env")
     s.add_argument("--freeze", help="the image's packages, one `name==version` or `name @ url` a line")
-    s.add_argument("--pip-check", help="a saved `pip check` output for the same packages (optional)")
     sub.add_parser("pip-check")
     sub.add_parser("text-scan")
     sub.add_parser("pin-drift")
@@ -1506,14 +2084,27 @@ def main() -> int:
     s = sub.add_parser("complexity")
     s.add_argument("--ruff", help="the ruff to run (default: $RUFF, then ruff on PATH)")
     s.add_argument("--update", action="store_true", help="rewrite ruff-ratchet.json from what ruff measures")
+    s = sub.add_parser("mypy-loose")
+    s.add_argument("--mypy", help="the mypy to run (default: $MYPY, then mypy on PATH)")
+    s.add_argument("--report", action="store_true", help="print the errors but pass")
     sub.add_parser("audit")
     sub.add_parser("licenses")
+    s = sub.add_parser("upstream-lag")
+    s.add_argument("--max-days", type=int, default=LAG_MAX_DAYS,
+                   help=f"fail when the oldest commit the image lacks is older (default {LAG_MAX_DAYS})")
+    s.add_argument("--summary", help="append a Markdown summary to this file (default: $GITHUB_STEP_SUMMARY)")
+    s = sub.add_parser("image-scan")
+    s.add_argument("reports", nargs="+", metavar="REPORT", help="grype JSON reports (grype <image> --by-cve -o json)")
+    s = sub.add_parser("identity")
+    s.add_argument("--rev", required=True, help="the tagged commit (GITHUB_SHA)")
+    s.add_argument("--tag", required=True, help="the release tag, vX.Y.Z")
     args = p.parse_args()
     return {"install-full": cmd_install_full, "verify-env": cmd_verify_env, "pip-check": cmd_pip_check,
             "text-scan": cmd_text_scan,
             "pin-drift": cmd_pin_drift, "version": cmd_version, "compose": cmd_compose,
             "image-tags": cmd_image_tags, "audit": cmd_audit, "licenses": cmd_licenses,
-            "complexity": cmd_complexity}[args.cmd](args)
+            "complexity": cmd_complexity, "mypy-loose": cmd_mypy_loose, "upstream-lag": cmd_upstream_lag,
+            "image-scan": cmd_image_scan, "identity": cmd_identity}[args.cmd](args)
 
 
 if __name__ == "__main__":

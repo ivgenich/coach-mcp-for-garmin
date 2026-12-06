@@ -96,7 +96,6 @@ TEXT_SPORT_HOURS = ("sport_hours gives hours a week for every planned sport and 
 TEXT_SUM = "sport_hours must add up to target_hours (or leave target_hours out)"
 TEXT_QUALITY = ("a fitness plan plans at most {n} quality session a week per sport: quality_per_week, "
                 "bike_quality and swim_quality are 0 or {n}")
-TEXT_WEEKS = "weeks (the block's length) must be a whole number from {lo} to {hi}"
 
 
 # the longest long run of a fitness plan: the cap of the distance its runs are sized for (plan_multi MULTI_RULES
@@ -135,22 +134,6 @@ def lead_fields(sports: Sequence[str]) -> Dict[str, Any]:
         return {"sport": "run", "race_distance": str(pm.MULTI_RULES["support_run_distance"]), "distance_m": None}
     return {"sport": lead, "race_distance": "custom",
             "distance_m": float(pm.MULTI_RULES["support_bike_m" if lead == "bike" else "support_swim_m"])}
-
-
-def make_inputs(end: dt.date, sports: Sequence[str], target_hours: Optional[float] = None,
-                sport_hours: Sequence[Tuple[str, float]] = (), **fields: Any) -> pe.PlanInputs:
-    """A fitness plan's PlanInputs: the block's last day, the planned sports, the target (or the athlete's own
-    split, whose sum is then the target) and any other input a plan of several sports takes (days, quality
-    counts, long days, limits, blocked dates, overrides). Not checked: check_inputs does that."""
-    ordered = tuple(s for s in ORDER if s in sports) + tuple(s for s in sports if s not in ORDER)
-    given = {str(s): float(h) for s, h in sport_hours}
-    hours = tuple((s, given[s]) for s in ORDER if s in given) + tuple((s, h) for s, h in given.items()
-                                                                      if s not in ORDER)
-    total = target_hours if target_hours is not None else (math.fsum(h for _s, h in hours) if hours else None)
-    lead = lead_fields(ordered) if ordered and all(s in plan_sports.SPORTS for s in ordered) else {}
-    return run_numbers(pe.PlanInputs(race_date=horizon(end), goal=GOAL, plan_sports=ordered,
-                                     target_hours=float(total) if total is not None else None, sport_hours=hours,
-                                     **{**lead, **fields}))
 
 
 def run_numbers(i: pe.PlanInputs) -> pe.PlanInputs:

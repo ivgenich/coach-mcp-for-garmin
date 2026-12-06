@@ -55,11 +55,11 @@ NOT_FOUND = _Missing("NOT_FOUND")
 # garminconnect's get_user_summary/get_stats on an empty day: "No data received from server".
 NO_SUMMARY = _Missing("NO_SUMMARY")
 
-# Every garminconnect.Garmin method the server's 31 tools call (README.md lists which tool calls which), and the
+# Every garminconnect.Garmin method the server's 32 tools call (README.md lists which tool calls which), and the
 # answer when the state has none: Garmin's own "nothing here" for that call. "connectapi" covers both
 # garmin.connectapi(path) and the garth client's garmin.client.connectapi(path) (courses); its default depends on
 # the path (_connectapi_default).
-METHODS = {
+METHODS: dict = {
     "connectapi": None,
     "get_activities": [],
     "get_activities_by_date": [],
@@ -357,12 +357,6 @@ def _connectapi_default(path):
     return NOT_FOUND
 
 
-def graphql_root(query):
-    text = query.get("query") if isinstance(query, dict) else query
-    m = _GRAPHQL_ROOT_RE.search(text if isinstance(text, str) else "")
-    return m.group(1) if m else None
-
-
 # --- full mode ---------------------------------------------------------------------------------------------
 
 def _garminconnect():
@@ -509,11 +503,12 @@ class _FakeGarth:
                 date = body.get("date") if isinstance(body, dict) else None
                 if not isinstance(date, str):
                     raise WriteRejected(400)
-                result = world.schedule(_SCHEDULE_PATH_RE.fullmatch(bare).group(1), date)
+                # The path matched these patterns when op was chosen.
+                result = world.schedule(_SCHEDULE_PATH_RE.fullmatch(bare).group(1), date)  # type: ignore[union-attr]
             elif op == "unschedule_workout":
-                result = world.unschedule(_SCHEDULE_PATH_RE.fullmatch(bare).group(1))
+                result = world.unschedule(_SCHEDULE_PATH_RE.fullmatch(bare).group(1))  # type: ignore[union-attr]
             elif op == "delete_workout":
-                result = world.delete_workout(_WORKOUT_PATH_RE.fullmatch(bare).group(1))
+                result = world.delete_workout(_WORKOUT_PATH_RE.fullmatch(bare).group(1))  # type: ignore[union-attr]
             else:
                 raise WriteRejected(404)
         except WriteRejected as exc:

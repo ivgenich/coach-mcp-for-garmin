@@ -36,7 +36,7 @@ defaults:
     shell: bash
 
 env:
-  FULL_PYTHON: "3.12.15" # the image's Python, as in ci.yml
+  FULL_PYTHON: "3.12.16" # the image's Python, as in ci.yml
   PYTHONDONTWRITEBYTECODE: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
@@ -69,6 +69,9 @@ jobs:
             -r config/requirements-history.txt
           # The history cases need these packages; fail here rather than error in the live run.
           "$RUNNER_TEMP/venv-evals/bin/python" -B -c 'import evals.harness.history as h; assert h.available()'
+      - name: pip check on the eval and history pins, deliberate conflicts only (as ci.yml's evals-offline job)
+        run: |
+          "$RUNNER_TEMP/venv-evals/bin/python" -B scripts/ci-checks.py pip-check
       - name: Offline tests first (no key needed)
         run: '"$RUNNER_TEMP/venv-evals/bin/python" -B -m unittest discover -s evals/tests -t .'
       - name: Live run

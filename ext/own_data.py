@@ -34,7 +34,7 @@ POLL_S = 0.1
 
 def user_pids(uid: int, proc: str = "/proc") -> List[int]:
     """The live processes (not zombies) whose real, effective, saved or file-system uid is `uid`."""
-    pids = []
+    pids: List[int] = []
     try:
         names = os.listdir(proc)
     except OSError:

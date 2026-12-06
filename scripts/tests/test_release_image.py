@@ -19,7 +19,6 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(ROOT, "ext"))
 
 import test_ci_compose as text
 import test_setup_script as setup
@@ -27,6 +26,7 @@ import test_setup_script as setup
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 RELEASE = os.path.join(WORKFLOWS, "release-image.yml")
 BUILD = os.path.join(WORKFLOWS, "build-image.yml")
+SCORECARD = os.path.join(WORKFLOWS, "scorecard.yml")
 IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"
 ON_TAG = "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"
 ON_DISPATCH = "if: github.event_name == 'workflow_dispatch'"
@@ -181,7 +181,8 @@ class Permissions(unittest.TestCase):
             code = "\n".join(text.code_lines(read(os.path.join(WORKFLOWS, name))))
             with self.subTest(file=name):
                 self.assertEqual("packages: write" in code, name == "release-image.yml")
-                self.assertEqual("id-token: write" in code, name == "release-image.yml")
+                # OIDC tokens: the image attestation, and Scorecard signing the results it publishes.
+                self.assertEqual("id-token: write" in code, name in ("release-image.yml", "scorecard.yml"))
                 self.assertEqual("docker/login-action" in code, name in ("release-image.yml", "build-image.yml"))
 
     def test_no_secret_but_the_jobs_own_token(self):
@@ -259,6 +260,45 @@ class DryRun(unittest.TestCase):
                                    "${{ env.HISTORY_IMAGE }}", "${{ env.REGISTRY }}", "docker push", "--push"):
                         self.assertNotIn(banned, step)
 
+    def test_the_tested_images_are_scanned_before_the_login(self):
+        """grype scans both tested images after the smoke test and before any credential, in the dry run as in
+        the release (no if:), and scripts/ci-checks.py image-scan decides (docs/maintenance.md)."""
+        found = steps(jobs(BUILD)["build"])
+        scan = [i for i, step in enumerate(found) if "ci-checks.py image-scan" in step]
+        self.assertEqual(len(scan), 1)
+        step = found[scan[0]]
+        smoke = next(i for i, s in enumerate(found) if "scripts/ci-smoke.sh" in s)
+        login = next(i for i, s in enumerate(found) if "docker/login-action@" in s)
+        self.assertLess(smoke, scan[0])
+        self.assertLess(scan[0], login)
+        self.assertNotIn("        if:", step)
+        self.assertNotIn("${{", step.split("run: |", 1)[1])
+        self.assertIn('scripts/ci-tools.sh "$RUNNER_TEMP/bin" grype', step)
+        self.assertIn('for image in "$TEST_IMAGE" "$TEST_HISTORY_IMAGE"; do', step)
+        self.assertIn('"$RUNNER_TEMP/bin/grype" "docker:$image" --by-cve -o json', step)
+        self.assertIn('python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json', step)
+        self.assertIn('GRYPE_CHECK_FOR_APP_UPDATE: "false"', step)
+
+    def test_ci_scans_the_built_images_and_on_mondays_the_published_ones(self):
+        found = steps(jobs(text.WORKFLOW)["smoke"])
+        history = next(i for i, s in enumerate(found) if "-t coach-mcp:history ." in s)
+        built = [i for i, s in enumerate(found) if '"docker:$image"' in s]
+        self.assertEqual(len(built), 1)
+        self.assertLess(history, built[0])
+        step = found[built[0]]
+        self.assertNotIn("        if:", step)
+        self.assertIn("for image in coach-mcp-for-garmin:smoke coach-mcp:history; do", step)
+        self.assertIn('python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json', step)
+        published = [s for s in found if '"registry:ghcr.io/ivgenich/$name:latest"' in s]
+        self.assertEqual(len(published), 1)
+        self.assertIn("if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && "
+                      "github.ref == 'refs/heads/main')", published[0])
+        self.assertIn("for name in coach-mcp-for-garmin coach-mcp-for-garmin-history; do", published[0])
+        self.assertIn('python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/published/grype-*.json',
+                      published[0])
+        self.assertNotIn("login", published[0])
+        self.assertIn('cron: "17 5 * * 1"', read(text.WORKFLOW))
+
     def test_the_tested_builds_are_loaded_never_pushed_and_read_no_cache(self):
         found = [step for step in steps(jobs(BUILD)["build"]) if "docker/build-push-action@" in step]
         tested, pushed = found[:2], found[2:]
@@ -325,6 +365,16 @@ class ReleaseChecks(unittest.TestCase):
         self.assertNotIn("continue-on-error", "\n".join(self.jobs["check"]))
         # The gate, and with it every job that can write, needs the check job.
         self.assertIn("    needs: [check, ci-passed]", self.jobs["gate"])
+
+    def test_the_tag_and_its_commit_carry_a_noreply_identity_in_utc(self):
+        # 1.2.4: GitHub's merge stamped a personal address and local time on 1.2.0 and 1.2.3; a tag run refuses it.
+        names = [step.splitlines()[0] for step in steps(self.jobs["check"])]
+        main = next(i for i, n in enumerate(names) if "The tagged commit is on main" in n)
+        identity = next(i for i, n in enumerate(names) if "noreply identity in UTC" in n)
+        self.assertEqual(identity, main + 1)
+        (step,) = [step for step in steps(self.jobs["check"]) if "noreply identity in UTC" in step]
+        self.assertIn("        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')\n", step)
+        self.assertIn('python3 -B scripts/ci-checks.py identity --rev "$GITHUB_SHA" --tag "$GITHUB_REF_NAME"', step)
 
     def test_the_tagged_commit_must_be_on_main(self):
         self.assertIn("fetch-depth: 0", self.check)
@@ -452,6 +502,9 @@ class ReleaseChecks(unittest.TestCase):
         self.assertEqual(got["org.opencontainers.image.version"], "${{ inputs.version }}")
         self.assertEqual(got["org.opencontainers.image.revision"], "${{ github.sha }}")
         self.assertEqual(got["org.opencontainers.image.licenses"], "MIT")
+        # The MCP Registry checks this label against server.json's name before it lists the image.
+        with open(os.path.join(ROOT, "server.json"), encoding="utf-8") as f:
+            self.assertEqual(got["io.modelcontextprotocol.server.name"], json.load(f)["name"])
         self.assertTrue(read(os.path.join(ROOT, "LICENSE")).startswith("MIT License"))
         build = "\n".join(jobs(BUILD)["build"])
         self.assertEqual(build.count("labels: ${{ env.LABELS }}"), 4)
@@ -658,6 +711,52 @@ class ReleaseImageScript(unittest.TestCase):
                 self.assertEqual(self.ri.main(["environment", os.path.join(tmp, "none")]), 1)
             self.assertIn("::error::the GitHub environment", said.getvalue())
             self.assertIn("::warning::the GitHub environment", said.getvalue())
+
+
+class Scorecard(unittest.TestCase):
+    """scorecard.yml: OpenSSF Scorecard on main, the one other workflow with id-token: write. publish_results
+    makes scorecard-action refuse a job that is not shaped like ossf's example, so the shape is held here."""
+
+    ALLOWED = ("actions/checkout", "ossf/scorecard-action", "actions/upload-artifact", "github/codeql-action/upload-sarif")
+
+    def setUp(self):
+        self.text = read(SCORECARD)
+        self.top = text.blocks(self.text, 0)
+        self.jobs = jobs(SCORECARD)
+
+    def test_it_runs_weekly_on_pushes_to_main_and_on_branch_protection_changes_only(self):
+        self.assertEqual(self.top["on"], ["  branch_protection_rule:", "  schedule:", '    - cron: "15 14 * * 0"',
+                                          "  push:", "    branches: [main]"])
+
+    def test_no_rights_env_or_defaults_at_the_top(self):
+        self.assertRegex(self.text, r"(?m)^permissions: \{\}$")
+        code = text.code_lines(self.text)
+        self.assertEqual([line for line in code if re.match(r"^\S", line)],
+                         ["name: Scorecard", "on:", "permissions: {}", "concurrency:", "jobs:"])
+
+    def test_one_job_on_the_default_branch_with_exactly_its_two_rights(self):
+        self.assertEqual(list(self.jobs), ["analysis"])
+        lines = self.jobs["analysis"]
+        self.assertEqual(permissions(lines), {"security-events": "write", "id-token": "write"})
+        self.assertIn("    if: github.event.repository.default_branch == github.ref_name", lines)
+        body = "\n".join(lines)
+        self.assertIn("timeout-minutes:", body)
+        self.assertNotIn("env:", body)
+        self.assertNotIn("run:", body)  # publish_results allows no step of our own
+
+    def test_only_the_four_allowed_actions_each_pinned_by_sha(self):
+        found = uses(SCORECARD)
+        self.assertEqual([use.split("@")[0] for use in found], list(self.ALLOWED))
+        for use in found:
+            with self.subTest(uses=use):
+                self.assertRegex(use, r"^[\w.-]+/[\w.-]+(/[\w.-]+)?@[0-9a-f]{40} # v\d+\.\d+\.\d+$")
+
+    def test_the_checkout_drops_its_credentials_and_the_results_are_published(self):
+        body = "\n".join(self.jobs["analysis"])
+        self.assertEqual(body.count("actions/checkout@"), body.count("persist-credentials: false"))
+        self.assertIn("publish_results: true", body)
+        self.assertIn("results_format: sarif", body)
+        self.assertIn("sarif_file: results.sarif", body)
 
 
 class ComposeDefault(unittest.TestCase):

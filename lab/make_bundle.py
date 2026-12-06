@@ -7,7 +7,8 @@ Layout inside the zip mirrors the repo, so lab/plan_cases.py finds ../ext as it 
 
   lab/*.py, lab/agent/*.py, lab/cloud/* (scripts, notebook, requirements), lab/spec.md (no tests)
   lab/data/{cases,train,val,test}.jsonl (+ episodes.jsonl, train_para.jsonl when present)
-  ext/<ENGINE_FILES>       the engine and what it imports, standard library only
+  ext/<ENGINE_FILES>       the engine and what it imports, standard library only (test_plan_engine.py,
+                           ext/tests/ in the repo, goes in beside the engine as ext/test_plan_engine.py)
 
 ENGINE_FILES is the closure of the lab's imports into ext/ (plan_cases imports plan_engine and the golden cases
 in test_plan_engine; reward imports plan_tools for parse_overrides, which pulls in the plan modules and their
@@ -65,8 +66,14 @@ def imported_engine_files(lab: str = HERE, python: str = sys.executable) -> List
     return json.loads(out.stdout.strip().splitlines()[-1])
 
 
+def engine_source(name: str) -> str:
+    """The repo file of an ENGINE_FILES entry: a test module is in ext/tests/, the zip keeps it in ext/."""
+    return os.path.join(REPO, "ext", *(("tests",) if name.startswith("test_") else ()), name)
+
+
 def code_files(lab: str = HERE) -> List[str]:
-    """The lab's code, relative to the repo (not the tests: some read ext/fixtures, which the bundle leaves out)."""
+    """The lab's code, relative to the repo (not the tests: some read ext/tests/fixtures, which the bundle leaves
+    out)."""
     out = []
     for sub in CODE_DIRS:
         folder = os.path.join(lab, sub)
@@ -97,7 +104,7 @@ def start_members(results_zip: str) -> List[tuple]:
 def make(out: str, data: Optional[str] = os.path.join(HERE, "data"), start: Optional[str] = None) -> List[str]:
     """Write the zip; the list of paths in it."""
     members = [(os.path.join(REPO, p), p) for p in code_files()]
-    members += [(os.path.join(REPO, "ext", f), f"ext/{f}") for f in ENGINE_FILES]
+    members += [(engine_source(f), f"ext/{f}") for f in ENGINE_FILES]
     if data is not None:
         missing = [f for f in DATA_FILES if not os.path.exists(os.path.join(data, f))]
         if missing:

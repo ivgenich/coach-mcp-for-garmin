@@ -21,6 +21,12 @@
 # the build itself pulls besides the Dockerfile's are pinned by version and
 # digest too: BuildKit (the builder) and the SBOM scanner. Dependabot does not
 # read them: docs/maintenance.md, "Dockerfile pins", says how to move them.
+#
+# Both tested images are scanned for known vulnerabilities (grype, pinned by
+# sha256 in scripts/ci-tools.sh) before the login, in the dry run as in the
+# release: a High or Critical finding with a fixed version fails the job unless
+# scripts/ci-checks.py lists it in IMAGE_SCAN_IGNORES with a review-by date
+# (docs/maintenance.md, "Image scan findings").
 name: Build image
 
 on:
@@ -48,7 +54,7 @@ defaults:
     shell: bash
 
 env:
-  FULL_PYTHON: "3.12.15" # the image's Python, as in ci.yml
+  FULL_PYTHON: "3.12.16" # the image's Python, as in ci.yml
   PYTHONDONTWRITEBYTECODE: "1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   REGISTRY: ghcr.io
@@ -61,7 +67,8 @@ env:
   # moby/buildkit:buildx-stable-1 and docker/buildkit-syft-scanner:stable-1 named then).
   BUILDKIT_IMAGE: moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
   SBOM_SCANNER: docker/buildkit-syft-scanner:1.12.1@sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315
-  # OCI labels of both images. "source" links the GHCR package to this repository.
+  # OCI labels of both images. "source" links the GHCR package to this repository; the MCP
+  # Registry accepts the image for server.json only if "server.name" equals server.json's name.
   LABELS: |
     org.opencontainers.image.title=Coach MCP for Garmin
     org.opencontainers.image.description=MCP server that gives Claude read access to one person's Garmin Connect data
@@ -70,6 +77,7 @@ env:
     org.opencontainers.image.version=${{ inputs.version }}
     org.opencontainers.image.revision=${{ github.sha }}
     org.opencontainers.image.licenses=MIT
+    io.modelcontextprotocol.server.name=io.github.ivgenich/coach-mcp-for-garmin
 
 jobs:
   build:
@@ -125,7 +133,7 @@ jobs:
           SMOKE_PYTHON: python
         run: |
           SMOKE_IMAGE="$TEST_IMAGE" SMOKE_HISTORY_IMAGE="$TEST_HISTORY_IMAGE" scripts/ci-smoke.sh
-      - name: Each image is for this platform and carries the labels (source, version, revision, licence)
+      - name: Each image is for this platform, carries the labels (source, version, revision, licence) and no tests
         env:
           ARCH: ${{ inputs.arch }}
           VERSION: ${{ inputs.version }}
@@ -139,7 +147,20 @@ jobs:
             baked=$(docker run --rm --network none --entrypoint python "$image" \
               -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import version; print(version.VERSION)")
             [ "$baked" = "$VERSION" ] || { echo "::error::$image holds version $baked, not $VERSION"; exit 1; }
+            # ext/ is copied whole: its tests and their fixtures (ext/tests/) stay out (.dockerignore).
+            tests=$(docker run --rm --network none --entrypoint sh "$image" \
+              -c 'ls -d /opt/garmin-ext/tests /opt/garmin-ext/fixtures /opt/garmin-ext/test_*.py 2>/dev/null; true')
+            [ -z "$tests" ] || { echo "::error::$image holds test files: $tests"; exit 1; }
           done
+      - name: "Known vulnerabilities in both images (grype): a fixable High or Critical fails"
+        env:
+          GRYPE_CHECK_FOR_APP_UPDATE: "false"
+        run: |
+          scripts/ci-tools.sh "$RUNNER_TEMP/bin" grype
+          for image in "$TEST_IMAGE" "$TEST_HISTORY_IMAGE"; do
+            "$RUNNER_TEMP/bin/grype" "docker:$image" --by-cve -o json --file "$RUNNER_TEMP/grype-${image%%:*}.json"
+          done
+          python -B scripts/ci-checks.py image-scan "$RUNNER_TEMP"/grype-*.json
 
       # --- from here on only a release tag, after the tests: credentials, then the push ---
       - name: Log in to GHCR with this job's token

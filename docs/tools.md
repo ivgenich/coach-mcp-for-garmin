@@ -26,7 +26,12 @@ only the tools marked `yes` in the `key` column below, the names in
 (and `deploy.sh` stops before deploying). Delete it:
 `railway variable delete GARMIN_DISABLED_TOOLS`.
 
-`get_course_profile`, `get_daily_status` and `get_weekly_status` are not upstream's: this
+Upstream's `GARMIN_TOOL_PROFILE` (built-in tool subsets) and `GARMIN_MCP_HTTP_TOKEN` (a
+shared-secret header in front of every HTTP path) are refused the same way: a set value
+stops the server at startup, and the log line never shows the value. This server has its
+own tool list (above) and its own sign-in; `MCP_BEARER_TOKEN` is its static bearer header.
+
+`get_course_profile`, `get_daily_status`, `get_weekly_status` and `compare_periods` are not upstream's: this
 repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). After adding a tool, open the Garmin
 connector on claude.ai (Customize → Connectors), choose **Refresh tools list** from the
 menu next to Disconnect, and start a new chat; claude.ai keeps the tool list it saw when
@@ -51,6 +56,7 @@ list** the same way, since claude.ai keeps the old descriptions too.
 | `get_course_profile` | One course's climbs and elevation profile (this project) | yes | no |
 | `get_daily_status` | One day's level, flags and recommendation (this project) | yes | yes |
 | `get_weekly_status` | A week against the week before (this project) | yes | yes |
+| `compare_periods` | Totals, averages and changes between two date ranges, per sport (this project) | yes | yes |
 | `get_stats` | One day's summary: resting heart rate, stress, Body Battery | yes | yes |
 | `get_sleep_summary` | One night's sleep | yes | yes |
 | `get_sleep_summary_range` | Sleep over several nights | yes | yes |
@@ -165,6 +171,9 @@ note (`TOOL_NOTES` and `ANSWER_ADDITIONS` in `ext/tool_answers.py`):
   `optimal_acute_load_max`, the same values as `optimal_chronic_load_min/max`: the band is where
   acute load should sit, not a target for chronic load. Garmin's ratio (`load_ratio`, `acwr`) may be cut
   to one decimal; `get_daily_status` computes it to two.
+- `get_lactate_threshold`: `running_threshold_power_watts`, the same value as
+  `functional_threshold_power_watts` when Garmin's threshold power record is a running one (`sport`
+  `RUNNING`): that is running power, not a cycling FTP (`get_cycling_ftp` has the FTP).
 - Description notes only: `get_body_battery` event and `get_activity_splits` lap `start_time` are
   GMT; `get_activities` and `get_activities_by_date` `start_time` and `get_training_readiness`
   `timestamp` are local time; `get_vo2max_trend` returns one sport (the one with more readings), and

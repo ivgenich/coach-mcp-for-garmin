@@ -176,10 +176,36 @@ commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's
 (it rewrites `config/requirements-core.txt`, `config/requirements-build.txt` and the others from
 `constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), and
 redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
+
+Hooks on upstream that `launch.patch()` checks at build time (beside the status modules' selfchecks):
+the course module's `register_tools` (where this repo's tools join), the pending login client's
+`login_state()` (the setup page), and, since upstream a2ca5fc, `_off_event_loop()`. Upstream's
+`_ToolFilter.tool()` wraps every tool with it to run the body on an AnyIO worker thread (its #449);
+`patch()` turns it into the identity, so every tool stays on `mcp2_compat`'s tool loop, one call at a
+time, as the Garmin call guard and the rate-limit cooldown expect. The build fails when
+`_ToolFilter.tool()` no longer calls it or upstream's `__init__.py` hands work to a thread pool
+anywhere else (`_check_off_event_loop_hook()`): look at what changed before you adopt worker threads,
+which needs its own review of the call guard and the rate-limit handling. Also check with each bump:
+that upstream's new write tools are in its `ADDITIVE_TOOLS` or `DESTRUCTIVE_TOOLS` and not in
+`config/enabled-tools.txt`; that a new upstream setting cannot widen the tool list or change the
+sign-in (`GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` are refused at start,
+`REFUSED_UPSTREAM_SETTINGS` in `ext/launch.py`); that the plan's writes still reach
+garminconnect's own client (`plan_writes.raw_client()`); and that `tool_errors` still reads
+upstream's failure texts (`test_tool_errors.UpstreamTexts`).
 Keep the `garminconnect` pin as it is when you do: it is pinned apart from upstream (next section).
 Keep the `mcp==2.3.0` pin and its 2.x dependencies when you regenerate: upstream's
 `uv.lock` still pins mcp 1.x (see [MCP protocol](protocol.md)). Once upstream itself
 moves to mcp 2.x (its issue #344), `ext/mcp2_compat.py` can go.
+
+What tells you upstream moved: CI's weekly `upstream lag` job (Mondays, with the scheduled run; start it
+any time with Actions > CI > Run workflow). It runs `python -B scripts/ci-checks.py upstream-lag`, which
+asks GitHub how many commits upstream's `main` has after `GARMIN_MCP_REF`, and lists the files they change,
+flagging the ones the image depends on (`src/garmin_mcp/__init__.py` and `tool_annotations.py`, which
+`ext/` hooks, and `pyproject.toml` and `uv.lock`, whose pins `constraints.txt` follows). Any lag is a
+warning on the run and in its summary. The job fails, and so the red run reaches you by email, when the
+oldest commit the image lacks is more than 30 days old or upstream's `pyproject.toml` or `uv.lock` changed.
+It also says when PyPI has a newer `garminconnect` than the pin, as a warning only (next section). A
+network or API error is a warning, never a failure.
 
 ## garminconnect update (for maintainers)
 
@@ -233,7 +259,34 @@ The two base images (`caddy` and `python` in the Dockerfile) are pinned by tag a
 Dependabot proposes new ones; to bump by hand, change the tag and put in the digest that
 `docker buildx imagetools inspect <image>:<tag>` prints. Keep the Caddy version equal to
 `scripts/ci-tools.sh` and the Python version equal to `FULL_PYTHON` in
-`.github/workflows/ci.yml`.
+`.github/workflows/ci.yml`. A Caddy bump also checks Caddy's license at the new tag:
+`gh api 'repos/caddyserver/caddy/contents/LICENSE?ref=v<tag>' --jq .sha` prints its blob id. When it
+differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--jq .content | base64 -d`).
+Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new
+version in `NOTICE`.
+
+On top of the python base, the Dockerfile's first `RUN` installs Debian's openssl again at a fixed
+version: `libssl3t64`, `openssl` and `openssl-provider-legacy` (the three packages of Debian's openssl
+in the base image) at `3.5.10-1~deb13u1` from `trixie-security` (DSA-6682-1, nine High advisories),
+because `python:3.12.16-slim` still has `3.5.9-1~deb13u1`. Those pins were made for the base image's
+digest, which `DEBIAN_PINS_BASE` in `scripts/ci-checks.py` records: `ci-checks.py pin-drift` fails as
+soon as the Dockerfile's python digest moves (Dependabot's docker pull request included). Then look at
+the new image's openssl:
+`docker run --rm --entrypoint dpkg-query python:<tag>@sha256:<digest> -W libssl3t64 openssl openssl-provider-legacy`.
+At the pinned version or later, delete the `RUN apt-get ...` step and the comment above it and set
+`DEBIAN_PINS_BASE = ""` (a later version would fail the build anyway: apt refuses to downgrade). Still
+older, put the new digest into `DEBIAN_PINS_BASE` and keep the step. A build that fails with
+`Version '3.5.10-1~deb13u1' for 'libssl3t64' was not found` means Debian has published a newer
+openssl update, which replaces this one in `trixie-security`: pin all three packages at that version.
+
+The compose files at the top run three more images, pinned by tag and digest the same way, and
+Dependabot proposes them too (its docker-compose entry; never the project's own images). Each pull
+request is a reminder: apply it on the release branch together with its partners, then close it.
+`caddy` in `compose.caddy.yaml` stays equal to the Dockerfile's `FROM caddy:` and
+`scripts/ci-tools.sh`; `pgvector/pgvector` in `compose.history.yaml` stays equal to the postgres
+service in `.github/workflows/ci.yml` and the `SMOKE_PG_IMAGE` default in `scripts/ci-smoke.sh` (CI's
+pin-drift check fails until all of them move); `cloudflare/cloudflared` in `compose.yaml` has no
+partner.
 
 Two more images take part in a release build and are pinned the same way, in the `env:` block of
 `.github/workflows/build-image.yml`: `BUILDKIT_IMAGE` (the builder, `moby/buildkit`) and
@@ -244,15 +297,65 @@ days old, and put in the version and the digest that
 `docker buildx imagetools inspect <image>:<version>` prints (the multi-platform index digest). Then
 start a dry run of the release workflow (below): it builds with them.
 
+## Image scan findings (for maintainers)
+
+grype (pinned by sha256 in `scripts/ci-tools.sh`) scans the container images, and
+`python -B scripts/ci-checks.py image-scan` decides on its JSON reports:
+
+- CI's smoke job scans the two images it built, on every push, pull request and the Monday cron;
+  on Mondays (and on a manual run on `main`) it also scans the published
+  `ghcr.io/ivgenich/coach-mcp-for-garmin:latest` and `-history:latest`, anonymously.
+- The release workflow's build job (the dry run too) scans both tested images on each platform,
+  before the login: a failure there stops the release before anything is pushed.
+
+A High or Critical finding with a fixed version fails the step. Findings with no fix yet, and
+the ones below High, do not fail it: the step counts them by severity and lists the unfixed High
+and Critical ones. Read the findings in the step's log and in the job summary (a table).
+
+To clear a failure, in this order:
+
+1. A Debian package or Python itself: a new `python` base image. Dependabot's docker pull request
+   moves the tag or the digest; by hand, see the base images above (the Python version goes into
+   `FULL_PYTHON` in the three workflows). When Debian has the fix but no rebuilt python image does
+   yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in the
+   Dockerfile's `apt-get` step, and record the base digest in `DEBIAN_PINS_BASE`, as is done for
+   openssl now (the base images above). That ships the fix instead of an exception. Debian's
+   security suite lists only the newest version of a package, so the next update of a pinned
+   package makes the pinned version unavailable and the image build fails at that step (in CI and
+   in the release workflow): move the pins to the new version, or drop them if the base image has it.
+2. A Go module in `/usr/bin/caddy`: a Caddy release that carries the fix. Change the Dockerfile's
+   `FROM caddy:`, `compose.caddy.yaml` and the four caddy lines of `scripts/ci-tools.sh` together
+   (`ci-checks.py pin-drift` checks them), and Caddy's license (above).
+3. A Python package of the image: its pin in `constraints.txt` and the requirement files
+   (`scripts/lock.sh`), or an upstream garmin_mcp fix ("Upstream update" above).
+
+When no fix can ship yet, add an entry to `IMAGE_SCAN_IGNORES` in `scripts/ci-checks.py`:
+`(id, review-by date, reason)`. The id is the finding's (a CVE id with `--by-cve`) or one of its
+related ids (GHSA, GO-); the date is at most 30 days ahead; the reason says where the package
+is, why the risk is acceptable here, and what removes the entry. After the date the scan fails
+until someone reviews the entry; an entry that matches no fixable High or Critical finding any
+more fails too, so it gets removed.
+
+To bump grype: take the four lines (Linux x86_64 and aarch64, macOS arm64 and x86_64) from the
+release's `grype_<version>_checksums.txt` and change them in `scripts/ci-tools.sh` (Dependabot
+does not read that file). grype downloads its vulnerability database on each run; a database
+older than grype accepts fails the scan, so a failing download shows up as a failed step, not as
+a pass.
+
 ## Release (for maintainers)
 
 Set `VERSION` in `ext/version.py` to the new version (the release check fails if it
-differs), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
+differs), and `version` in `pyproject.toml`'s `[project]` table to the same, and in `server.json`
+both `version` and the image tag in `packages` (CI's `scripts/ci-checks.py version` fails while they
+differ), then run `scripts/release-check.py` before tagging (its header lists the checks). Commit and tag
 with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone offsets on
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a
 `## [X.Y.Z] - <UTC date>` section under `## [Unreleased]` in `CHANGELOG.md`, keep the
-`## [Unreleased]` line, then create an annotated tag `vX.Y.Z` on that commit. Push the
+`## [Unreleased]` line, then create an annotated tag `vX.Y.Z` on that commit. The date is the UTC
+day the release commit on `main` is made (release check R2 compares the two), not the day of the
+release branch's bump commit: when the release commit is built on a later day, change the date on
+the branch first, which takes another commit and CI run. Push the
 tag and publish a GitHub Release from it with that version's `CHANGELOG.md` section as its
 notes.
 
@@ -268,19 +371,75 @@ templates in Railway's template composer to the new tag (the steps are in
 ### History and the merge rule
 
 Work happens on a release-candidate branch (`rc-X.Y.Z`) and the branches merged into it; `main`
-holds one commit per release. Each release lands on `main` as a single squash commit made with
-`gh pr merge --squash` from a command line whose git `user.email` is your GitHub noreply address.
-Never use the web merge button: GitHub stamps the commit it makes with the account's primary email,
-which put a personal address on the "Release 1.2.0" commit (the one commit `scripts/release-check.py`
-exempts, by its full id, in `KNOWN_WEB_MERGES`; never add another). Tag that squash commit.
+holds one commit per release. Each release lands on `main` as a single squash commit that you build
+locally and push as a fast-forward, the way "Release 1.2.1" and "Release 1.2.2" were made:
+
+1. In a checkout of `main`, with `TZ=UTC` and `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`,
+   `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL` set to your GitHub noreply identity, run
+   `git fetch`, then build the commit from the release branch's tree on top of `origin/main`:
+
+   ```sh
+   c=$(git commit-tree 'origin/rc-X.Y.Z^{tree}' -p origin/main -m 'Release X.Y.Z: ...')
+   git merge --ff-only "$c"
+   ```
+
+2. Check the identity: `git log -1 --format='%ae %ce %ad %cd' --date=format:%z` shows the noreply
+   address twice and `+0000` twice.
+3. `python3 scripts/release-check.py --version X.Y.Z` must pass (R3 needs the branch named `main`).
+   Then create the annotated tag `vX.Y.Z` on that commit (with `TZ=UTC` and the same identity) and run
+   the check again with `--expect-tag`.
+4. `git push origin main` (a fast-forward: the "protect main" ruleset refuses anything else), then
+   `git push origin vX.Y.Z`.
+
+GitHub never makes the release commit: no web merge button, no `gh pr merge`. GitHub stamps a commit
+it makes with the account's primary email and local time unless **Keep my email addresses private**
+(below) is on, and a local noreply `user.email` does not change that. That put a personal address on
+the "Release 1.2.0" commit (the web button) and on "Release 1.2.3" (`gh pr merge`, with the setting
+off); `main` refuses a force-push, so `scripts/release-check.py` exempts exactly those two commits, by
+their full ids, in `KNOWN_WEB_MERGES` (email and offset in R6, author and committer in R9's denylist
+search, which still reads their message and diff). Never add another. Keep the setting on as a
+backstop. The release workflow also refuses a tag whose commit or tagger is not a noreply identity in
+UTC (`scripts/ci-checks.py identity`).
 
 The release branch's commit ids do not survive the squash: once the branch is deleted nobody can
 fetch them. So no tracked file may name a branch commit id (no `.git-blame-ignore-revs`, no "see
 commit abc1234" in a doc or a comment); name the release, or describe the change instead.
+`scripts/release-check.py` (R13) fails when a tracked file names a commit that git knows here and
+that is not in the release commit's history.
 
 Two GitHub account settings (Settings, Emails) back this up: **Keep my email addresses private**
 (GitHub then uses the noreply address for what it commits on your behalf) and **Block command line
 pushes that expose my email** (a push whose commits carry your private address is refused).
+
+### The private denylist (release check R9)
+
+`scripts/release-check.py --denylist FILE` looks for personal details that must not be in the
+repository: one value a line, in a file outside the repository (the check refuses one inside). It
+searches the HEAD tree (contents and file names), the metadata of every commit and tag, and the whole
+history (`git log -p --all`), ignoring case, and never prints an entry: a hit names only the entry's
+number and where it was found.
+
+A line `history-ok:VALUE` marks a value that old public history already holds and that the owner
+has accepted there (the prefix exactly so: the check refuses a line that starts like it in another
+case or spelling, which would otherwise be a value that never matches). R9 still searches the HEAD tree, the file names and every commit's and tag's
+metadata for it, but in the history only the commits after the previous release tag: every ref,
+minus what the newest `v*` tag in HEAD's history reaches (`--since COMMIT` moves that start, as for
+R6; with no release tag and no baseline commit, the whole history). The old commits pass, and a new
+copy in any commit since the last release, on any branch, fails; each release's check covers the
+commits made since the one before. Prefer values that cannot occur by chance: a short number can
+match a hash or eval data, and R9 does not show what it matched.
+
+Accepted on 2026-12-06: the device id and fitness totals in `v1.0.4:ext/test_launch.py` and
+`v1.0.5:ext/test_launch_answers.py`, test data of those two releases that the 1.2.4 review scan
+found. Release 1.1.0 replaced them with made-up values, but the commits stay: `main` refuses a
+force-push, and rewriting it would cut the signed images off from their commits. The owner accepted
+them as test data. To stop a new copy, put them in your denylist with the prefix. From a checkout
+that has the tags, this appends the device id and the largest distance total without printing them:
+
+```sh
+DENYLIST=/path/to/your/denylist   # outside the repository
+{ git show v1.0.4:ext/test_launch.py | sed -nE 's/.*"deviceId": ([0-9]{10}), "primaryDevice": True.*/history-ok:\1/p' | head -1; git show v1.0.4:ext/test_launch.py | awk '/^PROGRESS_ROWS = [{]/{getline a; getline b; print a; print b; exit}' | grep -oE '[0-9]+\.[0-9]+' | sort -n | tail -1 | sed -E 's/^([0-9]+)\..*/history-ok:\1/'; } >> "$DENYLIST"
+```
 
 ### Releasing the images
 
@@ -349,9 +508,10 @@ that is the reminder):
 2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
    CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
-   digest of each image) into the GitHub Release notes, and add the same two values to
-   `config/image-digests.txt` on `main`, one a line as `<name>:X.Y.Z@sha256:<digest>` (a commit of
-   its own, after the tag: a digest exists only once the image does). `scripts/setup.sh` then
+   digest of each image) into the GitHub Release notes the same day. The next release's commit adds
+   the same two values to `config/image-digests.txt` on `main`, one a line as
+   `<name>:X.Y.Z@sha256:<digest>` (a digest exists only once the image does, and `main` keeps one
+   commit per release, so there is no commit of its own after the tag). `scripts/setup.sh` then
    pulls that release's image by this digest, not by its tag alone; until the lines are there it
    pulls by the tag.
 4. Try it as a user on a machine with no registry login:
@@ -370,3 +530,41 @@ the smoke test ran. A dry run that builds and tests both
 images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
 asks for no approval and its token cannot write a package). GitHub offers that button only once
 the workflow file is on the default branch.
+
+### The MCP Registry entry
+
+`server.json` describes the server for the [MCP Registry](https://registry.modelcontextprotocol.io):
+its name `io.github.ivgenich/coach-mcp-for-garmin` and the published image. It lists no `remotes`:
+there is no shared hosted server, each person deploys their own (the README's Quickstart). The registry lists the image only if the image carries the label
+`io.modelcontextprotocol.server.name` with that same name; the release workflow sets it on both images.
+So publish an entry only after the release's images are out (images of 1.2.3 and older have no label).
+Publishing is the owner's step, with the registry's
+[mcp-publisher](https://github.com/modelcontextprotocol/registry) tool, from a checkout of the release
+tag:
+
+```sh
+mcp-publisher login github
+mcp-publisher publish
+```
+
+The GitHub login proves the `io.github.ivgenich/` namespace. A published version cannot be changed:
+fix forward with the next release.
+
+### OpenSSF Scorecard
+
+`.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://scorecard.dev) on `main`: every
+Sunday, on each push to `main` and when a branch protection rule changes. Its findings are in
+**Security**, **Code scanning** (tool "Scorecard"), and the score is the README badge (it publishes
+the results to api.scorecard.dev, signed with the job's OIDC token: the one right besides uploading
+to code scanning that the job has). The first run comes with the first push to `main` after the
+workflow is merged; until then the badge shows no score. Some checks stay low by design, so dismiss
+their alerts with that reason rather than chase them:
+
+- **Branch-Protection**: the ruleset on `main` ("protect main") blocks only deletion and
+  non-fast-forward pushes; with one maintainer it requires no reviews, and a release reaches `main` as
+  one commit (History and the merge rule, above).
+- **Code-Review**: one maintainer, so no second person approves a change before it merges.
+- **Signed-Releases**: there are no GitHub release assets to sign; the images are signed and
+  attested on GHCR (Releasing the images, above).
+- **Token-Permissions** may name `build-image.yml`: it declares no permissions on purpose, as a
+  reusable workflow it gets exactly its caller's (`release-image.yml`'s per-job) token.

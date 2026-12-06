@@ -137,7 +137,9 @@ sign-in and the client signs in again ([Security policy](../SECURITY.md#how-the-
 Every Garmin call from a tool passes a guard in the server (`ext/garmin_guard.py`). After Garmin
 answers with a rate limit, the guard answers further tool calls with the same rate-limit text for
 15 minutes, without calling Garmin: models tend to retry, and each retry can extend Garmin's block.
-A Garmin login error is never held back this way, since a new login fixes it at once. With history
+A Garmin login error is never held back this way, since a new login fixes it at once. The two are
+kept apart: a login error never ends or shortens the 15 minutes a rate limit started, and a rate
+limit never ends the worker's login pause. With history
 search on, the guard's state is shared through Postgres with the worker, which pauses 6 hours after
 a rate limit and 24 hours after a login error, never calls Garmin while a tool call ran in the last
 minute, keeps to one call every 5 seconds and 300 a day, and calls Garmin only from 12:00 to 22:00
@@ -190,8 +192,9 @@ the owner only.
   for 7 days on Hobby and 30 on Pro; upgrading a plan brings older logs back, so Railway stores
   them for longer ([Railway](https://docs.railway.com/observability/logs), checked November
   2026). The server's logs keep no tokens, secrets or query strings; a failed tool call logs its
-  original error with tokens, passwords, keys and emails removed. An internal error also logs a
-  traceback, which is not filtered.
+  original error with tokens, passwords, keys and emails removed, and a Garmin request path cut to
+  its service (the rest can hold your Garmin display name and the dates asked for). An internal
+  error also logs a traceback, which is not filtered.
 - **Nothing else, unless you turn it on.** With the default settings the server calls only Garmin.
   It sends no analytics or telemetry: the MCP SDK's OpenTelemetry hooks get no exporter until you
   set `TRACING=on`, so they do nothing. With `TRACING=on` it also sends traces and metrics to the

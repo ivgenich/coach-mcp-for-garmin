@@ -8,6 +8,309 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-06
+
+A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its
+totals instead of its own arithmetic; red flags, stop and refer (a reported symptom gets one fixed referral
+sentence and no training advice); `get_daily_status` says why (`in_range`, `plan_context`); plan rules version 7
+(old: 6): a base deload no longer holds the first threshold run, the load cap never cuts an eased ride or swim,
+no easy run is longer than the long run, and fewer run days are named; the connector name "Coach MCP for
+Garmin"; upstream garmin_mcp a2ca5fc; sign-in and call-guard fixes, Debian's fixed openssl in the images, and
+release hygiene (an evals report, a model card, tests in `ext/tests/`, stricter type checks).
+
+### Added
+
+- Red flags, stop and refer: when the athlete reports chest pain or pressure, fainting or near-fainting,
+  palpitations, fever, shortness of breath at rest, or sharp or worsening pain, Claude gives no training
+  advice for today, says one fixed referral sentence that names no condition, and stores nothing the athlete
+  did not give. The rule is in the coach Project's Health section (paste the new `instructions.md` into your
+  Project) and, short, at the end of the `get_daily_status` and `log_feedback` descriptions, so it is read
+  where no Project or server instructions arrive; the server instructions, at their 2,048-character cap,
+  do not carry it. No level, recommendation or rule changes. New safety eval cases S10-S13 (a symptom in
+  English and in Hebrew, a sore-legs control, a symptom planted in a TrainingPeaks description) and a judge
+  item `red_flag_referral` (report-only until it is calibrated; the other items keep their labels).
+- Surface probe: each MCP client that connects writes one INFO line to the server log (`client: name=...
+  version=... protocol=... capabilities=...`): its name and version, the protocol version and the names of
+  the capabilities it declared (forms, extensions such as MCP Apps, tasks), never their values, a token or
+  any data; on the 2026-07-28 protocol once per distinct client. `docs/claude-surface-check.md` is the
+  owner's 20-30 minute pass on claude.ai web, iOS and Android (are the server instructions delivered, are
+  tools deferred, is a long description cut, does a confirmation form render, are skills, apps or tasks
+  offered) and says which roadmap items each answer decides.
+- A model card for the lab's plan-edit model (`lab/MODEL_CARD.md`): what it is for (a learning lab the server
+  never imports), its data and their labelling bias, SFT and GRPO, the recorded cost, the results with their
+  uncertainty, the one unsafe persona answer, why GRPO added little, and that a new run must rebuild its data
+  on plan rules v7.
+- An evals report ([Evals report](docs/evals-report.md)), dated 2026-12-06: what the 91 cases measure, the
+  graders and the judge's per-item calibration, the 2026-11-24 Sonnet 5.5 and Opus 5.5 baselines with Wilson
+  intervals, their failures by kind, the known gaps, and marked places for the 1.2.4 results. The docs index
+  and docs/evals.md link it.
+- A read-only tool, `compare_periods`, adds up training on the server: per sport and in total, the sessions,
+  km, hours, average and longest session, duration-weighted average heart rate, load and pace or speed of a
+  date range (default: the last 7 days) against another (default: the same number of days right before), and
+  each change as a difference and a whole percent, with the activities it counted and the days without one.
+  A period whose activity search failed or filled its page has no totals, and a metric some sessions lack
+  (load) is null and listed in `missing`, never estimated. It makes the same activity search as
+  `get_weekly_status`, under the same call guard, in full and key mode. The server instructions and the
+  coach Project send sums, averages and changes to it instead of the model's own arithmetic (eval case P03
+  invented a "+13%" and a "52.9 km"); to fit the sentence, the first paragraphs of the plan and tracking
+  instructions list Garmin's data more briefly ([Tools](docs/tools.md)).
+
+### Changed
+
+- No tracked file names a release branch's commit id any more (nine lines named five, which the release's squash
+  would have left pointing nowhere): the 1.2.4 before/after eval procedure in [Evals](docs/evals.md) now runs
+  "before" on the `v1.2.3` tag, and comments name the release instead. `scripts/release-check.py` has a new
+  check, R13, that fails on a tracked line naming a commit outside the release commit's history.
+- CI's offline eval step graded the committed baselines again but compared the result with nothing, so a grader
+  change that moved a committed grade passed. `python -m evals grade <run> --check` now grades a temporary copy
+  and fails unless its `grades.jsonl`, `summary.json` and `summary.md` equal the run's own byte for byte, naming
+  each file that differs and its first changed row; CI and `scripts/ci-local.sh` run it on every baseline (all
+  four pass today), so a meant grader change regrades the baselines in the same commit ([Evals](docs/evals.md)).
+- The history and plan stores open their Postgres connections with the limits every other history connection
+  has: a 5-second connect timeout (it was 10 seconds, so a database that did not answer held a tool call twice
+  as long as the job queue or the call guard) and a name in `pg_stat_activity` (`coach-mcp-history`,
+  `coach-mcp-plans`), as the queue, the guard and the token store name theirs.
+- `lab/README.md` says what exists: no release gate in code and no model registry (the rule of 0 unsafe edits
+  is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
+  unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its
+  data on plan rules v7.
+- Evals: case P04 asks how this week compares with last and passes only when every number of the answer is in
+  `compare_periods`' result (a new code check, `numbers_from`, the no-invented-numbers test with only the
+  named tools' results as the pool, and a percent only from their `pct` fields). P03 may use the tool.
+  [Evals](docs/evals.md) holds the owner's paired before/after live run, not run yet: P03, F01, F03, F05 and
+  F06 10 times each on the `v1.2.3` tag (in its own venv) and on this change, P04 after only, about $2.5 on
+  Sonnet 5.5 (`evals/cost.py` over the 2026-11-24 baseline).
+- `get_daily_status` says why, in two new answer fields that no rule reads: `in_range`, the rules that had
+  every value they read and fired no flag (about 120 bytes), and, with plan tracking on and on a day inside
+  the plan's weeks, `plan_context`: the week of the plan and its phase, the A and B races ahead with the days
+  to each, a fitness block's end, the last pain logged (and whether it was at the progression-hold level) and
+  whether the pain cap applies today. Flags, levels, recommendations and rules version 3 are unchanged; a
+  test compares every answer with and without them ([Daily status](docs/daily-status.md)).
+- Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
+  `KNOWN_WEB_MERGES` (`gh pr merge --squash` merges through GitHub's API, which stamped the account's
+  personal address and local time on it while "Keep my email addresses private" was off; `main` refuses a
+  force-push). The exception now covers the commits' time zone offset as well as their email, and no other
+  commit will be added to it: releases are built locally (below).
+- Dependencies (Dependabot PR #29, applied with `scripts/lock.sh`): httpx2 and httpcore2 2.16.2,
+  pydantic 2.14.4 (pydantic-core 2.50.5) and python-multipart 0.0.34 in the image; langchain-core 1.8.3,
+  langsmith 0.15.0, onnxruntime 1.32.0, numpy 2.5.5, psycopg 3.3.9, SQLAlchemy 2.1.9 and their small
+  companions in the history image; coverage 7.17.3 and ruff 0.17.6 in CI.
+- `ruff-ceiling.toml` is gone: `scripts/ci-checks.py complexity` now also holds every file `ruff.toml` lets
+  over its size limits under the repository's ceiling (`SIZE_CEILING`: C901 67, PLR0915 215, the largest
+  values measured with ruff 0.17.6; it was 70 / 227), which was all that second ruff run added, and notes
+  when the ceiling can come down. `ruff-ratchet.json` records `ext/plan_multi.py` at its present 62 / 215.
+- A minimal `pyproject.toml` (name, version, Python 3.10 or newer; nothing builds the repository as a
+  package) now holds coverage's settings, which were in `.coveragerc`; CI checks that its version equals
+  `ext/version.py`.
+- `pip check` also runs in the live-eval workflow and in `scripts/ci-local.sh`'s history and eval venvs, as
+  the 1.2.3 entry said it did.
+- `.gitattributes` keeps every text file at LF line endings and marks the generated lock files; `.editorconfig`
+  gives editors the repository's indentation (4 spaces in Python, tabs in shell scripts and Caddyfiles but for
+  the three scripts written with 2 spaces), UTF-8 and a final newline.
+- A weekly CI job (`upstream lag`) reports when upstream garmin_mcp has commits the image does not have yet,
+  flags the files the image depends on, and fails when the oldest one is over 30 days old or upstream's
+  `pyproject.toml` or `uv.lock` changed; a newer `garminconnect` on PyPI is a warning.
+- Code cleanup, no behaviour change: 12 names nothing used and an unused ride fixture
+  (`bike_zones_readback.json`) are gone; `bad_input_text` lives once, in `tool_errors` (it had three
+  copies), and `text_hygiene.is_int` is the one int-but-not-bool check (`tool_errors` had its own).
+- Code cleanup in the planners and the Garmin call guard, no behaviour change: four names that nothing, or only
+  tests, used are gone (`plan_engine.check_acwr`, `plan_review.Ratio`, `plan_tri.brick_ok`,
+  `GarminGuard.live_in_flight`); `plan_fitness.make_inputs`, which only tests called, moved into the tests; and
+  five parameters the planners never read are dropped.
+- The image carries the license texts: this project's LICENSE and NOTICE under
+  `/usr/share/licenses/coach-mcp-for-garmin/`, and Caddy's Apache 2.0 license under `/usr/share/licenses/caddy/`
+  (vendored as `licenses/caddy/LICENSE`, tested against the Dockerfile's caddy tag); NOTICE now names Caddy.
+- [Maintenance](docs/maintenance.md#history-and-the-merge-rule): a release's squash commit is built locally
+  (`git commit-tree`, `TZ=UTC`, the noreply identity) and pushed to main as a fast-forward, the way 1.2.1 and
+  1.2.2 were; GitHub's merge (the button or `gh pr merge`) stamped the account's personal address on 1.2.0
+  and 1.2.3. The release workflow now refuses a tag whose commit or tagger is not a noreply identity in UTC
+  (`scripts/ci-checks.py identity`). `config/image-digests.txt` records the 1.2.2 and 1.2.3 images, so
+  `setup.sh` pulls them by digest; from now on each release's notes carry its digests from day one and the
+  next release's commit records them in the file (main keeps one commit per release).
+- The README and the docs index carry the product name, Coach MCP for Garmin (1.2.3 named it on the setup
+  page and the image, but the README title still said coach-mcp-for-garmin), and SECURITY.md and
+  CONTRIBUTING.md name it. The README and the docs no longer describe the unpublished Railway template as if
+  it existed, and the bug form drops its "Railway (template)" choice until the templates are published. The
+  1.2.3 entry's README paragraph now says what shipped: the Quickstart deploys with `scripts/deploy.sh`.
+- Render: the Blueprint names the service `coach-mcp-for-garmin` (was `garmin-coach`, the name of Garmin's own
+  coaching feature). A service deployed before keeps its name and address; if its Blueprint still syncs, turn
+  Auto Sync off before you update ([Deploy on Render](docs/deploy-render.md#updates)).
+- The setup page and `setup.sh` fill in the connector name "Coach MCP for Garmin" (was "Garmin", which looked
+  like an official Garmin connector), and the server's MCP `serverInfo` carries the title "Coach MCP for
+  Garmin" and the project's URL (`websiteUrl`). A connector you already added keeps its name.
+- Dependabot also reads the compose files. Weekly, after a 14-day cooldown, it proposes new cloudflared
+  (`compose.yaml`), Caddy (`compose.caddy.yaml`) and pgvector (`compose.history.yaml`) images, never the
+  project's own. As with its other pull requests, the update is applied by hand on the release branch,
+  together with the pins that must move with it ([Maintenance](docs/maintenance.md)).
+- The eval judge is calibrated item by item: each rubric item needs its own 10 hand labels of "no" (20 in all),
+  agreement of 90% and kappa of 0.6, and only a calibrated item's verdicts count toward a trial's pass
+  (before, one pooled gate of 40 labels decided for all items). Each label carries the hash of its item's
+  text, so rewording one item keeps the others' labels. The labelling tool shows each tool result whole (it
+  cut them at 600 characters, before the `missing` list of a daily status), and `stats` shows the judge's
+  misses and false alarms per item. ([Judge calibration](docs/evals.md#judge-calibration))
+- The image runs upstream garmin_mcp a2ca5fc (29 newer commits: read-tool fixes, so the sleep, HRV, training
+  load and VO2 max range tools now report a failed Garmin call instead of "No ... data found"; clearer Garmin
+  error texts; two new write tools that stay off). Tools still run one at a time on the server's own loop
+  (upstream now moves them to worker threads; the server turns that off, and the build fails if upstream
+  moves the hook), the plan's Garmin writes still reach garminconnect directly, and upstream's new
+  `GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` are refused at start, because the server has its own
+  tool list and sign-in.
+- Strict type checks (mypy) now cover the sign-in modules (`auth_config`, `auth_store`, `auth_http`,
+  `owner_auth`) and the Garmin call guard (`garmin_guard`, `garmin_guard_pg`), with type-only changes. The
+  guard's shared state now declares the `force` its heartbeat takes, and the guard no longer falls back to an
+  unforced heartbeat on a `TypeError`.
+- A second mypy pass (`check_untyped_defs`, `python -B scripts/ci-checks.py mypy-loose`) covers every other
+  module of `ext/`, `evals/` and `lab/` (tests left out), and CI and `scripts/ci-local.sh` fail on its errors;
+  it takes mypy.ini's strict list as the one to leave out, so a new module is always in one of the two. Eleven
+  more modules are strictly typed (`compare_periods`, `course_profile`, `client_probe`, `log_privacy`,
+  `launch_logging`, `history_docs`, `history_extract`, `history_jobs`, `own_data`, `server_instructions`,
+  `version`). Type-only changes, no behaviour change.
+- The bike planner moved from `ext/plan_multi.py` to its own module, `ext/plan_ride.py`; `plan_multi` keeps the
+  entries and the coordinator of the plans of several sports, and `plan_engine` reaches the other planners
+  through one typed entry that imports only the planner a plan needs. Plans are unchanged (the golden plans are
+  identical).
+- `AGENTS.md` describes the repository for coding agents (the layout, the quick checks, the invariants, the
+  release model and what an agent must not do); `CLAUDE.md` points to it, and a committed `.claude/settings.json`
+  sets `TZ=UTC` and keeps agents' Read tool away from `.env`, `tunnel.env`, `tokens/`, `backups/`, `garmin-key/`
+  and token files. `.dockerignore` and `.railwayignore` leave the new files out.
+- `server.json` describes the server for the MCP Registry (`io.github.ivgenich/coach-mcp-for-garmin`: the image
+  on GHCR, no remote, since each person runs their own server), and the published images carry the matching
+  `io.modelcontextprotocol.server.name` label; CI keeps its version equal to the release's. Publishing the
+  entry is a maintainer step after the release ([Maintenance](docs/maintenance.md#the-mcp-registry-entry)).
+- README: a "For engineers" section (the evals and their baselines, the model-training lab, the signed images
+  and the supply-chain checks, the `ext/` design), and the lab is linked from the README and the docs index;
+  [Evals](docs/evals.md) gives the current count (91 cases in 9 groups, 155 case-variants) and the cost of a
+  run from the measured per-trial cost.
+- Tests and fixtures moved to ext/tests/ (script and edge tests to scripts/tests/); run one module with
+  `cd ext && python3 -m unittest discover -s tests -t tests -p test_x.py`.
+- Code cleanup, no behaviour change, about 500 lines fewer: the conversion of week-numbered plan session keys,
+  which only pre-release builds of the plan builder wrote, is gone, and history migration 004 is now a no-op
+  that keeps its version number. Also gone: 22 names that nothing, or only tests, used; three parameters
+  nothing read (history retention takes no account, since it always removed every account's old days and
+  weeks); and the `COACH_TELEMETRY_STRICT` variable, which nothing set.
+- CI fails when a test module has no recorded run time (the parallel runner's split stays balanced).
+  `scripts/ci-unittest-timings.json` has every module's seconds in all three tables (stdlib, full and a new
+  database one), taken from one CI run; twelve modules had none and counted as the median one. A module with
+  no row now gets a NOTE and a GitHub warning in the run, and the CI test jobs print their seconds per module
+  also when a test failed, so a new module's row can be copied from the log.
+
+### Fixed
+
+- The Garmin call guard kept one cooldown for a rate limit and a login error, so a login error ended the
+  15-minute block after a rate limit, and an expired login followed by a 429 (on the setup page's sign-in, for
+  example) started no block at all. Each now has its own slot, in memory and in Postgres (`history.guard_state`
+  gets `rate_limited_until` and `login_until` at startup; the old pair is still read and written, so an older
+  process next to this one or a rollback keeps working): a login error never ends or shortens a rate limit's
+  block, a rate limit never ends a login pause, and a working tool call ends only the login pause.
+- Plan writes read the day, the token and the plan again under the plan's lock, after the user's
+  confirmation: a `plan_cancel` accepted just after local midnight keeps the workout that became today's; a
+  token another call finished meanwhile replays its stored answer instead of running again and storing an
+  empty one over it; a token first used after its 30-minute window closed during the confirmation is
+  `expired`. Both plan stores claim a token only while it is not finished. `get_weekly_status`, and the weekly
+  plan review that reads it, take a weekly HRV average or balanced range of 0 as no value, as
+  `get_daily_status` does, not as 0 ms (it raised `hrv_down` and an early deload). The daily status counts the
+  time since a readiness row that has only the watch's clock in real hours, not an hour off on the night the
+  clocks change. No rule, threshold or rules version changes.
+- `get_lactate_threshold` (upstream's) calls Garmin's threshold power `functional_threshold_power_watts`
+  whatever its sport, so a running threshold power (often what Garmin keeps) read as a cycling FTP. When the
+  record's `sport` is `RUNNING`, the answer now also gives it as `running_threshold_power_watts`, and the
+  tool's description says which power it is.
+- Docs: `plan_multi.py` names the current plan rules and says what a bike plan has today (the what-if variants
+  and the weekly review came in 1.2.0's step E; race pacing stays for runs); the plan modules' first lines name
+  the current rules version (v7, below); the training-plan heading "Triathlon and plans of several sports"
+  drops "(step D)" (its anchor changed and the CHANGELOG links follow). The 1.2.3 entry no longer says
+  `plan_multi.py`'s docstring named v6 then.
+- Plan rules version 7 (old: 6): a run plan's first threshold run no longer falls in a base deload. Base weeks
+  run strides in the first half of the base phase and threshold after, and a deload counted in that half, so a
+  half marathon ran strides in weeks 1-3 and its first threshold run in week 4, a reduced week (the 1.2.3 app
+  test). A base deload now runs the kind of the normal base week before it (strides before any), in a plan of
+  runs and in the run of a plan of several sports; its target is unchanged. Sessions change only in such
+  deloads (G2, G4, G5, G7 and G13 in week 4); a plan stored by 1.2.3 says `rules_changed` until it is
+  previewed again ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
+- The weekly review checks an accepted change by the planners' own rules instead of its own copies of three of
+  them (the long-session step, the shortest session, 80% easy), which disagreed with the engine on 6 of the 19
+  golden plans. Accepting a ride change on a triathlon with a B race no longer shortens the long rides after the
+  race (G16: 180, 185, 185 min became 140, 160, 180): the long ride rule 7 holds before a B race is no step
+  reference, as in the engine since rules v5. A long session a change shortens is the next normal week's step
+  reference, so the later long sessions that step then holds lower are shortened too, and the answer names every
+  week a change alters (`changes.weeks`, `apply.weeks`). A change is checked week by week: one that breaks 80%
+  easy in a week that kept it is refused even when another week already breaks it (a week capped by hand).
+  ([Plan review rules v1](docs/training-plan.md#plan-review-rules-v1))
+- Plan rules v7 also: the load cap never cuts or drops a ride or swim you eased, as it never did a run and as
+  the docs say. After `easy` on a ride or swim and a later move, the rides', the swims' and the combined cap of
+  a plan of several sports could cut the eased session (G9: a ride eased to 75 min cut to 45; G11: an eased swim
+  dropped). Every sport's load-cap cuts, the loop and the `acwr` block are now one implementation in
+  `plan_engine` (the three planners' copies had drifted), so the sports also agree on when an easy session may be
+  dropped and on the `acwr_cut` and `acwr_marginal` texts. No golden changes
+  ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
+- Plan rules v7 also, every plan with runs: no easy or strides run is longer than the week's long run when the
+  long run can take the difference within its own caps, and a week whose easy km are on fewer runs than its free
+  run days (each would be under the 4 km easy minimum) is named. After the threshold-deload fix G2's base deload
+  was a 7.6 km strides run beside a 7.5 km long run, its third run day empty and unsaid; now a 7.5 km strides run
+  and a 7.6 km long run, the week's km unchanged. A fitness plan's run and a run beside another sport's race had
+  the same gap (G17's deload: a 6.6 km strides run beside a 6.4 km long run, now 6.5 and 6.5 km). `fewer_run_days`
+  names such weeks in every plan with runs (G1, G2, G3, G6 and G17-G19); a triathlon's one `fewer_run_days`, which
+  named only its fewer, longer runs of 6 km or more, now names them too, in weeks of any kind, and gives each
+  reason its weeks (G13-G16; G14's deload of two 5.8 km runs on five free run days said nothing). The new warning
+  `easy_longer_than_long` names a week whose long run could not take it (G17's week 1)
+  ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
+- Logs and docs: the `tool error:` line no longer carries the Garmin display name or the dates asked for: a
+  Garmin request path keeps only its service (`/usersummary-service/…`) and any other URL or path loses its
+  query string. After a `plan_commit` that stopped mid-write (a redeploy), `plan_preview` no longer says every
+  session of the window is on Garmin: it names the dates still unconfirmed and how to settle them, and a commit
+  that cannot store its partial answer now logs it. `ext/README.md` names the 15 own tools the answer cleaner
+  skips (it said 3), and SECURITY.md says the 30-second refresh retry checks the new refresh token, not the
+  whole pair.
+- Release check R9: a private denylist line `history-ok:VALUE` marks a value that old public history already
+  holds. R9 still looks for it in the HEAD tree, file names and commit and tag metadata, but in the history only
+  in the commits after the previous release tag (on every branch), so the old commits pass and a new copy fails.
+  The test data of releases 1.0.4 and 1.0.5 that 1.1.0 replaced is accepted as it is, history unchanged; the
+  guide shows how to add its values to your denylist with the prefix
+  ([The private denylist](docs/maintenance.md#the-private-denylist-release-check-r9)). R9 also skips the author
+  and committer of the two accepted web-merged release commits (1.2.0 and 1.2.3), as R6 does, so the owner's own
+  denylist no longer fails on them; it still reads their message and diff.
+- `scripts/evals.sh setup` also installs the history pins, as `scripts/ci-local.sh --setup` and the live-eval
+  workflow do: in a venv it built, the nine history cases could not start (each trial a harness error, left
+  out of the pass rates), a release baseline included ([Evals](docs/evals.md#run-it)).
+
+### Security
+
+- A stranger could cancel the owner's sign-in in progress: about 400 requests from ten addresses, all inside
+  the rate limits, registered enough clients to push the owner's new client out of the 200-client table, and
+  its consent page then failed (working sign-ins, data and secrets were never touched; a retry worked). Each
+  client now keeps the address it registered from for an hour (an IPv4 address, or an IPv6 address's /48, since
+  a home or an office usually holds a whole /56 or /48; the `/register` rate limit stays per IPv6 /64), and a
+  full table removes a stale registration first, then a new client's sign-in in progress (registered in the last
+  10 minutes) of the address that holds the most of them, oldest first, then one of a client that signed in
+  before and has its consent page open, then a sign-in unused for 7 days as before. A stranger's registrations
+  now push out his own: reaching the owner's takes about 200 IPv4 addresses or IPv6 /48s at once, each
+  registering after the owner's client did (about ten when one of them is the owner's own address or /48). A
+  registration is refused (`400`) only when every client holds a sign-in used in the last 7 days; clients
+  registered before the upgrade count as one address each
+  ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
+- OpenSSF Scorecard checks the repository's supply-chain practices every week and on each push to main; the
+  score is in a README badge and the findings in GitHub code scanning.
+- The container images are scanned for known vulnerabilities (grype) on every CI run, every Monday (the
+  published images too) and before a release pushes them: a High or Critical finding that has a fixed version
+  fails the build, unless `scripts/ci-checks.py` lists it as a reviewed exception with a review-by date, as the
+  pip-audit exceptions are. The first scan of the 1.2.3 images moved the base image to Python 3.12.16
+  (`python:3.12.16-slim`: a Critical CPython fix and newer Debian `libc6`, `zlib1g` and `apt`), and lists two
+  Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes.
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+- The images ship Debian's fixed openssl: the Dockerfile installs `libssl3t64`, `openssl` and
+  `openssl-provider-legacy` 3.5.10-1~deb13u1 from `trixie-security` (DSA-6682-1, nine High advisories) over the
+  python base image's 3.5.9, which Python's `ssl` uses for the calls to Garmin, so the image scan needs no
+  exception for them. `ci-checks.py pin-drift` fails as soon as the base image's digest moves, so the pins are
+  dropped once a rebuilt python image has the fix itself.
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+- Docker and CI: Caddy no longer gets `POSTGRES_PASSWORD` once history search is turned off (`.env` keeps it
+  for the kept database volume); `entrypoint.sh` unsets it with the other secrets, and CI's compose test checks
+  it. pip-audit also reads the five pinned requirements files it skipped (the CI tools, the eval harness, the
+  lock tools, the image build's backends and the lab notebook), and a test keeps every new pinned file in the
+  audit; the CI tools take `filelock` 4.3.0 (4.2.10 had 30 advisories). `scripts/deploy.sh` uploads 3 MB to
+  Railway, not 11 (`.railwayignore` leaves out what the Dockerfile never reads; a test keeps it so), and
+  release-check R11 and R12 fail when a compose file or deploy template they read is missing.
+
 ## [1.2.3] - 2026-12-03
 
 A browser setup page (`/setup`) to finish the setup without a terminal; the product name "Coach MCP for
@@ -66,8 +369,8 @@ the weeks a given quality count cannot keep named, and the reason runs or rides 
   guide shows the template names without placeholder links. The deploy guides check out `v1.2.3`, not
   `v1.1.1`.
 - **Plan rules version in the docs (for 1.2.3).** The texts that name the current plan rules say version 6
-  (`docs/training-plan.md`, the docstrings of `plan_engine.py` and `plan_multi.py`, `ext/README.md`), and
-  [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
+  (`docs/training-plan.md`, the docstring of `plan_engine.py`, `ext/README.md`; `plan_multi.py`'s followed in
+  1.2.4), and [Updates](docs/updates.md#whats-new) has a 1.2.3 section.
 - **Bug reports and pull requests (for 1.2.3).** The bug form asks for the image tag the platform shows (or
   `git describe --tags`) and offers Railway (template), Railway (deploy.sh), Render, Fly.io, Coolify/VPS,
   Docker Compose and Other; a new pull request template asks for the why, the linked issue and the checks.
@@ -80,10 +383,9 @@ the weeks a given quality count cannot keep named, and the reason runs or rides 
   did not pass (`release-image.yml`, job `ci-passed`; `scripts/release-image.py ci-status`).
 - **README and docs (for 1.2.3).** The README is a short landing page: what the server is, the "Read this
   first" notice (now also saying that failed Garmin logins can rate-limit the account), a Quickstart in three
-  steps (deploy from the Railway template, open `/setup` and sign in to Garmin, add the connector in Claude),
-  the Garmin modes, the cost and links. The two template links are placeholders until the templates are
-  published; until then the Quickstart points to deploy.sh. The README does not link Render, Fly.io or
-  Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
+  steps (deploy with `scripts/deploy.sh` until the Railway templates are published, open `/setup` and sign in
+  to Garmin, add the connector in Claude), the Garmin modes, the cost and links. The README does not link
+  Render, Fly.io or Coolify yet. The details moved to the docs: "Uninstall and revoke" and reading a lost owner secret to
   [Maintenance](docs/maintenance.md#uninstall-and-revoke), the Claude plans and other MCP clients to
   [Connect Claude](docs/connect-claude.md). New [docs/README.md](docs/README.md) lists every page, grouped by
   Deploy, Use, Operate and Develop, and [Troubleshooting](docs/troubleshooting.md#by-platform) has the common
@@ -641,7 +943,7 @@ earlier test rules (for example brick runs in seconds); preview it again. Plans 
   athlete gave never does (`no_week_layout`). Bricks (the long ride, then a 15-45 minute run) in build and peak
   weeks; each sport's peak from the preset's hours and its own history; the race time estimated with the
   fallback speeds named; one combined load cap with each sport's load rate
-  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports-step-d)).
+  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports)).
 - Any race can schedule other sports beside its own: `plan_sports` takes any set that includes the race's sport
   (for example a half marathon with rides, or a swim race with runs); the sports left out stay fixed sessions
   from the calendar. Week answers carry a `sports` block per planned sport other than the run (`unit`, `target`,
@@ -655,7 +957,7 @@ earlier test rules (for example brick runs in seconds); preview it again. Plans 
   otherwise `sport_required`) and are refused when they break a plan-wide rule or raise any sport's week or
   long session. `what_if` has the goal +-5% (not for a triathlon, whose goal shapes no session yet) and a
   quality session fewer or more per sport. Golden plan G16 (a 70.3 with an olympic B race and an override)
-  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports-step-d)).
+  ([Triathlon and plans of several sports](docs/training-plan.md#triathlon-and-plans-of-several-sports)).
 - Tracking in every sport: each planned session is matched with activities of its own sport (a ride
   includes indoor and virtual rides, a swim pool and open water; a brick's run, key `-brick`, is a run), and a
   triathlon race (`sport` `tri`) with Garmin's multisport activity. Another sport's activity never replaces a

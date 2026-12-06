@@ -273,11 +273,13 @@ caddy_pid=$$
 # with it. Caddy is only the edge (the sign-in is in Python), so it starts
 # without the secrets, the optional features' ones too (the tracing service's
 # auth headers, the per-signal ones as well, the Postgres URL and password, the token key, and Langfuse's
-# keys should someone set them here); env and setpriv exec it in place, so it
+# keys should someone set them here). The password goes by both names: PGPASSWORD, and POSTGRES_PASSWORD,
+# which compose.yaml hands the app from .env and which nothing else empties once history search is turned
+# off (.env keeps it for the kept database volume). env and setpriv exec it in place, so it
 # stays PID 1. It keeps EDGE_CLIENT_IP_HEADER (exported above), which the Caddyfile reads.
 # It runs as the user caddy, which cannot read the server's /proc entries.
 # A port below 1024 then needs a platform that lets any user bind it (Docker
 # does by default); compose.yaml's 8080 and the default 8080 are above.
 [ "$PORT" -ge 1024 ] ||
 	log "WARNING: PORT=$PORT is below 1024 and Caddy runs without root; it starts only where the platform lets any user bind such a port."
-exec env -u OWNER_SECRET -u MCP_BEARER_TOKEN -u GARMIN_PERSONAL_API_KEY -u OTEL_EXPORTER_OTLP_HEADERS -u OTEL_EXPORTER_OTLP_TRACES_HEADERS -u OTEL_EXPORTER_OTLP_METRICS_HEADERS -u OTEL_EXPORTER_OTLP_LOGS_HEADERS -u DATABASE_URL -u HISTORY_TOKEN_KEY -u PGPASSWORD -u LANGFUSE_SECRET_KEY -u LANGFUSE_PUBLIC_KEY HOME=/home/caddy setpriv --reuid=caddy --regid=caddy --init-groups --no-new-privs -- caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+exec env -u OWNER_SECRET -u MCP_BEARER_TOKEN -u GARMIN_PERSONAL_API_KEY -u OTEL_EXPORTER_OTLP_HEADERS -u OTEL_EXPORTER_OTLP_TRACES_HEADERS -u OTEL_EXPORTER_OTLP_METRICS_HEADERS -u OTEL_EXPORTER_OTLP_LOGS_HEADERS -u DATABASE_URL -u HISTORY_TOKEN_KEY -u POSTGRES_PASSWORD -u PGPASSWORD -u LANGFUSE_SECRET_KEY -u LANGFUSE_PUBLIC_KEY HOME=/home/caddy setpriv --reuid=caddy --regid=caddy --init-groups --no-new-privs -- caddy run --config /etc/caddy/Caddyfile --adapter caddyfile

@@ -44,11 +44,11 @@
 # one function) are a ratchet, not a style target: 25 and 80 are what every
 # file but the ones listed below already keeps, so a new or growing function
 # over them fails. The listed files hold the functions that were larger when
-# the limits came in (1.2.2). Two checks keep those from growing:
-# ruff-ceiling.toml caps every function at the largest value in the
-# repository, and `scripts/ci-checks.py complexity` holds each listed file to
-# its own largest values, recorded in ruff-ratchet.json (the numbers of
-# record: the comments below only say which rule a file is over). To change a
+# the limits came in (1.2.2). `scripts/ci-checks.py complexity` keeps those
+# from growing: it holds each listed file to its own largest values, recorded
+# in ruff-ratchet.json (the numbers of record: the comments below only say
+# which rule a file is over), and every listed function to the largest value
+# in the repository (SIZE_CEILING and CEILING_EXEMPT there). To change a
 # listed function, split it. When one shrank, or a merge changed a listed
 # file, run `python -B scripts/ci-checks.py complexity --update` and commit
 # the table: a number goes down, never up. When a file fits the limits, take
@@ -82,7 +82,7 @@ max-statements = 80
 # skip three: they write executable fakes of docker and git (S103), draw test
 # data from a seeded random (S311) and hash with MD5 or SHA-1 where the thing
 # under test does (a Postgres lock key, a git object id; S324).
-"ext/test_*.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324"]
+"ext/tests/*.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324"]
 "scripts/tests/*.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324"]
 "evals/tests/*.py" = ["B023", "ASYNC", "S311"]
 # The lab and the evals shuffle and sample data with a seeded random: nothing there is a secret.
@@ -94,9 +94,10 @@ max-statements = 80
 "lab/cloud/*.ipynb" = ["E402", "S311"]
 # Over the size limits when they came in, measured 1 Dec 2026 with ruff 0.17.4
 # (the file's largest C901 / PLR0915 then; ruff-ratchet.json has today's).
-# Only the rule a file is over is lifted; ruff-ceiling.toml still caps it at
-# the repository's largest, and the ratchet at the file's own.
+# Only the rule a file is over is lifted; `scripts/ci-checks.py complexity`
+# still caps it at the repository's largest and at the file's own.
 "ext/plan_multi.py" = ["C901", "PLR0915"]            # 70 / 227 (build_combined; 73 / 233 on 1 Dec)
+"ext/plan_ride.py" = ["C901", "PLR0915"]             # 39 / 137 (bike_invariants; out of plan_multi.py in 1.2.4)
 "ext/plan_engine.py" = ["C901", "PLR0915"]           # 67 / 193
 "ext/plan_swim.py" = ["C901", "PLR0915"]             # 55 / 189
 "ext/weekly_status.py" = ["C901", "PLR0915"]         # 41 / 147
@@ -107,7 +108,7 @@ max-statements = 80
 "ext/launch.py" = ["C901"]                           # 30
 "ext/plan_review.py" = ["PLR0915"]                   # 85
 "ext/daily_status.py" = ["PLR0915"]                  # 82
-"ext/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]  # 81 / 178 (check_plan)
+"ext/tests/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]  # 81 / 178 (check_plan)
 "scripts/release-check.py" = ["C901", "PLR0915"]     # 63 / 224
 "scripts/live-check.py" = ["C901", "PLR0915"]        # 54 / 189
 "scripts/ci-checks.py" = ["C901"]                    # 28

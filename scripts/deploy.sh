@@ -112,7 +112,7 @@ fi
 # A new OWNER_SECRET: 40 characters from 23456789abcdefghjkmnpqrstuvwxyz (31
 # symbols, no 0, 1, i, l or o; about 198 bits), printed as 8 groups of 5 joined
 # by "-", so it can be typed on a phone: the same length and shape as
-# scripts/setup.sh makes (ext/test_edge_files.py holds the two together). The
+# scripts/setup.sh makes (scripts/tests/test_edge_files.py holds the two together). The
 # pipe reads all 4096 bytes and the first 40 are cut in bash: a pipe closed
 # early (a head -c 40 at its end) would make tr fail on the closed pipe, which
 # pipefail turns into a failure.
@@ -610,6 +610,16 @@ if grep -qE '^GARMIN_DISABLED_TOOLS=.' < <(printf '%s\n' "$EXISTING"); then
   warn "To hide tools, set GARMIN_ENABLED_TOOLS to the subset of config/enabled-tools.txt to keep. Nothing was deployed."
   exit 1
 fi
+# Upstream's tool profile and shared-secret header: the server refuses both too
+# (REFUSED_UPSTREAM_SETTINGS in ext/launch.py). The value is never shown.
+for name in GARMIN_TOOL_PROFILE GARMIN_MCP_HTTP_TOKEN; do
+  if grep -qE "^$name=." < <(printf '%s\n' "$EXISTING"); then
+    warn "$name is set on Railway; this server does not support it and would refuse to start."
+    warn "Delete it:  railway variable delete $name"
+    warn "This server has its own tool list (config/enabled-tools.txt) and sign-in. Nothing was deployed."
+    exit 1
+  fi
+done
 # Railway passes every service variable to the build as a build argument, so
 # one named like the Dockerfile's pins would replace the upstream commit or the
 # SHA-256 pip checks its archive against (an empty one stops the build at the

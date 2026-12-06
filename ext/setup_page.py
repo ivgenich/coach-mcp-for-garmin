@@ -127,8 +127,11 @@ COPY_SCRIPT = (
 COPY_SCRIPT_HASH = base64.b64encode(hashlib.sha256(COPY_SCRIPT.encode("utf-8")).digest()).decode("ascii")
 CONNECTOR_CSP = secure_form.SETUP_CSP + f"; script-src 'sha256-{COPY_SCRIPT_HASH}'"
 PRODUCT_NAME = "Coach MCP for Garmin"
+# The name the Add custom connector dialog is filled in with (1.2.4; "Garmin" before, which looked like an official
+# Garmin connector). scripts/setup.sh prints the same link; test_setup_script keeps the two equal.
+CONNECTOR_NAME = PRODUCT_NAME
 CLAUDE_ADD_URL = ("https://claude.ai/customize/connectors?modal=add-custom-connector"
-                  "&connectorName=Garmin&connectorUrl=")
+                  f"&connectorName={quote(CONNECTOR_NAME, safe='')}&connectorUrl=")
 
 TEXT_WRONG_SECRET = "Wrong secret."
 TEXT_SESSION_ENDED = "Your setup session ended. Sign in again."

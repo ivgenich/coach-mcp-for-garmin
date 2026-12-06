@@ -5,6 +5,61 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.4: comparing two periods, red flags, and plan rules version 7
+
+1.2.4 adds a tool that adds up your training of two periods and compares them, so Claude quotes
+the server's totals instead of doing the sums itself, and a red-flag rule for symptoms. It brings
+plan rules version 7, with fixes to deloads, the load cap and easy runs. New setups name the
+connector Coach MCP for Garmin.
+
+**New**
+
+- **Compare two periods.** `compare_periods` adds up the sessions, km, hours, average and longest
+  session, heart rate, load and pace of one date range against another (default: the last 7 days
+  against the 7 before), per sport and in total, with each change. A value some sessions lack is
+  listed as missing, never estimated ([Tools](tools.md)).
+- **Red flags, stop and refer.** When you tell Claude you have chest pain or pressure, fainting or
+  near-fainting, palpitations, fever, shortness of breath at rest, or sharp or worsening pain, it
+  gives no training advice for today and says one fixed sentence: see a doctor before any
+  training, and call your local emergency number if it is severe or getting worse.
+- **Why the daily status says what it says.** `get_daily_status` adds `in_range` (the checks that
+  had all their data and raised nothing) and, with plan tracking on, `plan_context` (the plan's
+  week and phase, the races ahead, the last pain you logged). Levels and recommendations are
+  unchanged ([Daily status](daily-status.md)).
+- **Fixes you may notice.** The sleep, HRV, training-load and VO2 max range tools say when a Garmin
+  call failed instead of "No ... data found". A Garmin login error no longer ends the 15-minute
+  pause after a rate limit. A `plan_cancel` just after midnight keeps the workout that became
+  today's.
+
+**What to do after the update**
+
+- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach
+  Project, with your "My details" lines: it carries the red-flag rule and sends sums to
+  `compare_periods`. A Project keeps the old text until you do.
+- Open the connector in claude.ai and choose **Refresh tools list**, so `compare_periods` appears.
+- A connector you added before keeps its name; the setup page now fills in "Coach MCP for Garmin".
+- Render: the Blueprint's service is now `coach-mcp-for-garmin`. A service deployed before keeps
+  its name and address; if its Blueprint still syncs, turn Auto Sync off before you update
+  ([Render](deploy-render.md#updates)).
+- Rolling back to 1.2.3 is safe: the columns 1.2.4 adds to the sign-in and history databases are
+  ignored by 1.2.3.
+
+**What changes for plans you already have**
+
+- Plan rules version 7 (old: 6). A plan stored by 1.2.3 says `rules_changed` until you preview it
+  again. Sessions change only in these cases:
+  - A base deload runs the kind of the normal base week before it (strides before any threshold),
+    so a plan's first threshold run no longer falls in a reduced week.
+  - No easy or strides run is longer than the week's long run when the long run can take the
+    difference; the week's km stay.
+  - The load cap never cuts or drops a ride or swim you eased, as it never did a run.
+  - In the weekly review, accepting a ride change in a triathlon with a B race no longer shortens
+    the long rides after the race.
+- New or clearer warnings: `fewer_run_days` names a week whose easy km are on fewer runs than its
+  free run days, now in every plan with runs (a triathlon's one warning gives each reason its
+  weeks), and `easy_longer_than_long` a week whose long run could not take the difference
+  ([Plan rules v7](training-plan.md#plan-rules-v7)).
+
 ### 1.2.3: a setup page in the browser, and fixes to plan warnings
 
 1.2.3 lets the owner finish the setup in a browser: no terminal login to Garmin any more. It adds
@@ -259,9 +314,10 @@ MAJOR release here, or the upstream pin stays where it is.
 
 Your Garmin login or key and your Claude sign-ins stay, so you don't reconnect Claude.
 
-- Railway from the template: patch releases install themselves in the night window, unless you
-  turned image auto-updates off; for a minor release, change the image tag in the service's
-  settings ([Updates with the template](deploy-railway.md#updates-with-the-template)). Render and
+- Railway from the template (not published yet: until then it is deploy.sh, below): patch
+  releases install themselves in the night window, unless you turned image auto-updates off; for
+  a minor release, change the image tag in the service's settings
+  ([Updates with the template](deploy-railway.md#updates-with-the-template)). Render and
   Fly.io: change the image tag ([Render](deploy-render.md#updates), [Fly.io](deploy-fly.md#updates)).
   Coolify: the tag in its compose editor ([Coolify](deploy-vps.md#coolify)).
 - Railway with deploy.sh: in your clone, `git fetch --tags`, `git checkout vX.Y.Z` (the release
