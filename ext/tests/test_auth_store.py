@@ -803,6 +803,23 @@ class SignInsInFlight(StoreCase):
         held = self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket")
         self.assertEqual(held, [("2001:db8::/48", cap - 1), (OWNER, 1)])
 
+    def test_a_stranger_inside_the_owners_48_counts_as_the_owners_caller(self):
+        """The cost of the /48, as SECURITY.md says: a stranger with one /64 inside the /48 the owner's client
+        registered from (another customer of the same provider) and nine /64s elsewhere, 20 registrations each,
+        makes the owner's caller the one holding the most, and the owner's sign-in in progress, its oldest, goes
+        first. Counted by the /64, the same registrations push out only their own."""
+        cap = auth_config.MAX_CLIENTS
+        owner = "2001:db8:0:1::5"
+        addresses = ["2001:db8:0:99::1"] + ["2001:db8:%x:1::1" % n for n in range(1, 10)]
+        for key, kept, path in ((auth_http.bucket_key, True, os.path.join(self.dir, "auth-64.sqlite")),
+                                (auth_http.eviction_key, False, self.path)):
+            with self.subTest(key=key.__name__):
+                store = self.open(path)
+                self.register(store, "owner-new", key(owner))
+                self.add_pending(store, "owner-new")
+                gone = self.strangers_register(store, addresses, cap, key)
+                self.assertEqual(gone, ["stranger-000"] if kept else ["owner-new"])
+
     def test_working_sign_ins_are_never_touched(self):
         """Not even by a stranger with an address per registration: a working sign-in is not one in flight."""
         store = self.open()

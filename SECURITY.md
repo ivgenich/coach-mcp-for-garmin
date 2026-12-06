@@ -104,10 +104,14 @@ Details a report may depend on:
   stranger's registrations therefore push out their own sign-ins in progress; pushing out the
   owner's takes about 200 IPv4 addresses or IPv6 /48s at once, each registering after the owner's
   client did, and a working sign-in is never removed while a stale registration or a sign-in in
-  progress is left. A new registration gets `400` ("too many registered clients; try again later",
-  and `dcr: registration refused` in the log) only when every client holds a sign-in used in the
-  last 7 days, which only 200 sign-ins approved with the owner secret make. Clients registered
-  before 1.2.4 count as one address each.
+  progress is left. A stranger who registers from the IPv4 address or IPv6 /48 the owner's client
+  registered from (behind the same NAT, or another customer of a provider that hands out /64s or
+  /56s from one /48) counts as the same caller, and the owner's client is then the oldest of the
+  caller holding the most: about ten addresses or /64s (20 registrations an hour each), one of
+  them inside it, are enough. A new registration gets `400` ("too many registered clients; try
+  again later", and `dcr: registration refused` in the log) only when every client holds a sign-in
+  used in the last 7 days, which only 200 sign-ins approved with the owner secret make. Clients
+  registered before 1.2.4 count as one address each.
 - **Origin.** On `/mcp`, a request with an `Origin` header gets `403` unless the origin is the
   server's own (`PUBLIC_URL`), `https://claude.ai`, `https://claude.com`, or one listed in
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code

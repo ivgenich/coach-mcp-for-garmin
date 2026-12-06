@@ -189,8 +189,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   of the address that holds the most of them, oldest first, then one of a client that signed in before and has
   its consent page open, then a sign-in unused for 7 days as before. A stranger's registrations now push out his
   own: reaching the owner's takes about 200 IPv4 addresses or IPv6 /48s at once, each registering after the
-  owner's client did. A registration is refused (`400`) only when every client holds a sign-in used in the last 7
-  days; clients registered before the upgrade count as one address each
+  owner's client did (about ten when one of them is the owner's own address or /48). A registration is refused
+  (`400`) only when every client holds a sign-in used in the last 7 days; clients registered before the upgrade
+  count as one address each
   ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
 - OpenSSF Scorecard checks the repository's supply-chain practices every week and on each push to main; the
   score is in a README badge and the findings in GitHub code scanning.
