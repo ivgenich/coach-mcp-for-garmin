@@ -168,7 +168,8 @@ TIMINGS = os.path.join(ROOT, "scripts", "ci-unittest-timings.json")
 # and prints them in its log, in the group "Seconds per module on this runner".
 TIMINGS_SOURCES = {"stdlib": "tests (stdlib)", "full": "tests (full)", "database": "tests (postgres)"}
 DEFAULT_SECONDS = 1.0  # a module's weight when the timings file knows no module at all
-UNTIMED_SHOWN = 10  # the modules with no recorded seconds a deal names (GitHub shows 10 warnings of a step)
+# The modules with no recorded seconds a deal names, one line for the rest: GitHub shows 10 warnings of a step.
+UNTIMED_SHOWN = 9
 # A module recorded as longer than this is cut into parts of about this long, at most MAX_PARTS: its
 # tests are dealt in turn (the 1st to part 1, the 2nd to part 2, ...), so two workers can share it.
 SPLIT_SECONDS = 30.0

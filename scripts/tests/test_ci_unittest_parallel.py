@@ -112,6 +112,16 @@ class Deal(unittest.TestCase):
                       f"module ({cu.DEFAULT_SECONDS:.1f}s)", lines[0])
         self.assertEqual(lines[-1], f"ci-unittest: NOTE: and {45 - cu.UNTIMED_SHOWN} more modules have no "
                                     "recorded seconds for this leg")
+        # GitHub shows at most 10 warning annotations of a step and drops the rest: the line for the rest
+        # must be one of the 10, whether 10 modules or more have no seconds.
+        for count in (10, 11, 45):
+            with self.subTest(untimed=count):
+                lines = printed(cu.deal, self.units, {cu.unit_key(u): 2.0 for u in self.units[count:]}, 4,
+                                github=True)[1]
+                warnings = [line for line in lines if line.startswith("::warning ")]
+                self.assertLessEqual(len(warnings), 10)
+                self.assertIn(f"::warning title=ci-unittest timings::and {count - cu.UNTIMED_SHOWN} more modules",
+                              warnings[-1])
 
     def test_units_that_must_stay_together_share_a_slot(self):
         group = [self.units[3], self.units[17], self.units[40], ("ext", "test_not_here")]
