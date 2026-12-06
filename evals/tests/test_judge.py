@@ -257,7 +257,16 @@ class Rejudge(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.run = self.root / "seeds"
-        shutil.copytree(make_seeds.SEEDS_DIR, self.run)
+        # The committed seeds carry the judge's verdicts once they are judged for labelling: start each test from
+        # the seeds as make_seeds writes them, with no grades and no record of a past rejudge.
+        shutil.copytree(
+            make_seeds.SEEDS_DIR, self.run, ignore=shutil.ignore_patterns("grades.jsonl", "summary.json", "summary.md")
+        )
+        cfg_path = self.run / "config.json"
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        for key in ("judge_model", "rejudged"):
+            cfg.pop(key, None)
+        cfg_path.write_text(json.dumps(cfg, indent=1) + "\n", encoding="utf-8")
         self.n = len(list((self.run / "transcripts").glob("*.json")))
         self.clients = []
 
