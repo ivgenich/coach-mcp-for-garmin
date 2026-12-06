@@ -251,6 +251,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   The test data of releases 1.0.4 and 1.0.5 that 1.1.0 replaced is accepted as it is, history unchanged; the
   guide shows how to add its values to your denylist with the prefix
   ([The private denylist](docs/maintenance.md#the-private-denylist-release-check-r9)).
+- `scripts/evals.sh setup` also installs the history pins, as `scripts/ci-local.sh --setup` and the live-eval
+  workflow do: in a venv it built, the nine history cases could not start (each trial a harness error, left
+  out of the pass rates), a release baseline included ([Evals](docs/evals.md#run-it)).
 
 ### Security
 
