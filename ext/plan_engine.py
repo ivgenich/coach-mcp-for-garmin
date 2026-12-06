@@ -2314,7 +2314,7 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
     long run one day, turn Q1 into strides, drop the long run; each adds a warning with dates. A multisport plan
     (ctx.layout) takes its days from the week layout instead (plan_multi.MultiLayout.place)."""
     if ctx.layout is not None:
-        placed_days: Tuple[Optional[dt.date], List[Tuple[str, dt.date]]] = ctx.layout.place("run", w, ctx)
+        placed_days: Tuple[Optional[dt.date], List[Tuple[str, dt.date]]] = ctx.layout.place(w, ctx)
         return placed_days
     days = [d for d in w.days() if ctx.runnable(d)]
     if not days and any(ctx.open_day(d) for d in w.days()):
@@ -2696,7 +2696,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         if held_long is None:   # (a long run rule 7 holds: the rule below, which keeps the easy runs' km)
             # (not in a week with a blocked date: rule 11's ceiling below holds its runs, and a blocked date never
             # raises another day, the long run included)
-            _cap_at_long_run(w, ctx, sessions, per_day, long_most if ceiling is None else None)
+            _cap_at_long_run(ctx, sessions, per_day, long_most if ceiling is None else None)
         # a blocked date's share is dropped whatever its size, so it is never "capped" (owner's second live test:
         # a blocked long-run day took the leftover and the week warned that the easy cap stopped it)
         if any(p > easy_max for d, p in per_day.items() if d not in ctx.inputs.blocked_dates):
@@ -2927,7 +2927,7 @@ def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
                         + "): a blocked date drops the run of its day and no other day makes up its km")}]
 
 
-def _cap_at_long_run(w: Week, ctx: Context, sessions: List[Session], per_day: Dict[dt.date, Meters],
+def _cap_at_long_run(ctx: Context, sessions: List[Session], per_day: Dict[dt.date, Meters],
                      long_most: Optional[float] = None) -> None:
     """No easy or strides run of the week's split is longer than its long run. A triathlon's run
     (ctx.long_share_max), as the fewer, longer runs of _easy_run_count already are (1.2.2 review: a small week with
@@ -5289,15 +5289,6 @@ def _held_cause(weeks: Sequence[Week], ctx: Context, day: dt.date, owner: Week) 
     if mine:
         parts.append(f"week {owner.number}'s runs in it have no cut left ({runs(mine)})")
     return "; ".join(parts)
-
-
-def check_acwr(weeks: Sequence[Week], ctx: Context) -> Optional[List[str]]:
-    """Invariant acwr_cap: while enforced, every day the cap acts on (acwr_cap_days, the series the cuts
-    measure) is at or under the limit unless nothing is left to cut for it. None while not enforced."""
-    model = ctx.load
-    if model is None or not model.enforced:
-        return None
-    return acwr_held(weeks, ctx)[1]
 
 
 def reenforce_acwr(weeks: Sequence[Week], ctx: Context) -> None:

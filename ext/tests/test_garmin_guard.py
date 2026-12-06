@@ -213,7 +213,7 @@ class LiveFirst(unittest.TestCase):
 
     def test_a_running_live_call_keeps_workers_out(self):
         self.guard.live_call_started()
-        self.assertEqual(self.guard.live_in_flight, 1)
+        self.assertEqual(self.guard._live_in_flight, 1)
         with self.assertRaises(gg.GuardBlocked) as cm:
             self.guard.before_call("worker")
         self.assertEqual(cm.exception.group, gg.LIVE_BUSY)
@@ -226,7 +226,7 @@ class LiveFirst(unittest.TestCase):
 
     def test_finished_never_goes_negative(self):
         self.guard.live_call_finished()
-        self.assertEqual(self.guard.live_in_flight, 0)
+        self.assertEqual(self.guard._live_in_flight, 0)
 
 
 class SharedAcrossProcesses(unittest.TestCase):

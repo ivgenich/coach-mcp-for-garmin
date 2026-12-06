@@ -58,7 +58,6 @@ import plan_sports
 
 Km = NewType("Km", float)
 Pct = NewType("Pct", float)
-Ratio = NewType("Ratio", float)
 
 REVIEW_RULES_VERSION = 1
 

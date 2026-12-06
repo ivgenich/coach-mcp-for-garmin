@@ -766,10 +766,10 @@ class TriathlonEasyRunIsNotLongerThanTheLongRun(unittest.TestCase):
         day = D(2027, 12, 21)
         per_day = {day: pe.Meters(5800.0)}
         long_run = mock.Mock(role="long", distance=pe.Meters(5600.0))
-        pe._cap_at_long_run(mock.Mock(), ctx, [long_run], per_day)
+        pe._cap_at_long_run(ctx, [long_run], per_day)
         self.assertEqual(per_day[day], 5800.0)
         ctx.long_share_max, ctx.inputs.blocked_dates = 0.55, ()
-        pe._cap_at_long_run(mock.Mock(), ctx, [long_run], per_day)
+        pe._cap_at_long_run(ctx, [long_run], per_day)
         self.assertEqual(per_day[day], 5600.0)
 
 

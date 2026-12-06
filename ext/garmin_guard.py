@@ -444,11 +444,6 @@ class GarminGuard:
             except Exception:  # noqa: BLE001 - the heartbeat never breaks a live call
                 pass
 
-    @property
-    def live_in_flight(self) -> int:
-        with self._lock:
-            return self._live_in_flight
-
     def cooldown(self) -> Tuple[Optional[float], Optional[str]]:
         """(until, group) for status and metrics: the cooldown that refuses live calls now, else the one that
         keeps workers out longest (until is the workers' end), else (None, None)."""

@@ -1273,7 +1273,7 @@ class MultiLayout:
         q = [w.start + dt.timedelta(days=d) for d in layout.quality_days.get(sport, ())]
         return long_day, q
 
-    def place(self, sport: str, w: pe.Week, ctx: pe.Context) -> Tuple[Optional[dt.date], List[Tuple[str, dt.date]]]:
+    def place(self, w: pe.Week, ctx: pe.Context) -> Tuple[Optional[dt.date], List[Tuple[str, dt.date]]]:
         """The run planner's place_week in a multisport plan: the layout's long-run day and quality days."""
         long_day, q_days = self._days(w, "run")
         gap = int(ctx.rules["last_quality_days_before_race"])
@@ -2656,7 +2656,7 @@ def _build_combined(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str
     run_p = planners.get("run")
     if isinstance(run_p, RunPlanner) and run_p.run_ctx.windows:
         pe.b_notes(run_p.weeks, run_p.run_ctx)   # rule 7's notes after a half-distance triathlon B race
-    answer = multi_answer(mp, grid, anchored, born)
+    answer = multi_answer(mp, anchored, born)
     if ride_slots:
         # re-review of N1: a cap moves the week's hard days, and the other sports' planners can lose volume to
         # the new layout (a run whose long run moved left the week's easy run under its minimum, and each week
@@ -2707,7 +2707,7 @@ def _check_grid(grid: Sequence[pe.Week], weeks: Sequence[pe.Week]) -> None:
 
 # --- the answer ----------------------------------------------------------------------------------------------------
 
-def merged_weeks(mp: MultiPlan, grid: Sequence[pe.Week]) -> List[pe.Week]:
+def merged_weeks(mp: MultiPlan) -> List[pe.Week]:
     """Every week of the plan with every sport's sessions (and the bricks and the race), one pe.Week per grid week
     (week 0 too when any planner has one): the run planner's km fields, the other sports' SportWeeks."""
     starts = sorted({w.start for p in mp.planners.values() for w in p.weeks})
@@ -3002,7 +3002,7 @@ def multi_race_block(mp: MultiPlan) -> Dict[str, Any]:
     return out
 
 
-def multi_acwr(mp: MultiPlan, merged: Sequence[pe.Week]) -> Dict[str, Any]:
+def multi_acwr(mp: MultiPlan) -> Dict[str, Any]:
     model = mp.model
     a = mp.rules["acwr"]
     rules_echo = {k: a[k] for k in sorted(a)}
@@ -3831,9 +3831,9 @@ def plan_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mappi
             slot_unused(mp, merged, warnings)]
 
 
-def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: Optional[dt.date]) -> Dict[str, Any]:
+def multi_answer(mp: MultiPlan, anchored: bool, born: Optional[dt.date]) -> Dict[str, Any]:
     inputs, snap = mp.inputs, mp.snap
-    merged = merged_weeks(mp, grid)
+    merged = merged_weeks(mp)
     for p in mp.planners.values():
         if p.ctx is not None:
             _volume_after_passes(mp, p)
@@ -3844,7 +3844,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
         mp.assumptions += [a for a in bike_p.bp.assumptions if inputs.sport == "bike"]
     if isinstance(swim_p, SwimPlanner):
         mp.assumptions += swim_p.parts.assumptions
-    acwr = multi_acwr(mp, merged)
+    acwr = multi_acwr(mp)
     week_list = [_week_json(mp, w) for w in merged]
     if inputs.sport == "tri":
         est = next((a for a in mp.assumptions if a["id"] == "race_estimate"), None)
@@ -4061,7 +4061,7 @@ def _restore(mp: MultiPlan, saved: Mapping[str, Any]) -> None:
 
 def _plan_problems(mp: MultiPlan) -> Set[Tuple[str, str]]:
     """(rule, problem) of every failing rule of the plan as it stands, and each day the load cap holds."""
-    inv = multi_invariants(mp, merged_weeks(mp, mp.grid))
+    inv = multi_invariants(mp, merged_weeks(mp))
     out = {(i["id"], str(p)) for i in inv if not i["ok"] for p in (i.get("problems") or [i["detail"]])}
     return out | {("acwr_cap", f"{d.isoformat()}: above the limit with nothing left to cut") for d, _r in mp.held}
 
