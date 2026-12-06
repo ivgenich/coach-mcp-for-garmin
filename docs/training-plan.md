@@ -138,8 +138,8 @@ G2. A plan stored under v6 says `rules_changed` until it is previewed again. The
 base deload after base weeks of strides; G2, G4, G5, G7 and G13 change in that week (below), and every golden in
 `rules_version` and `content_hash`. The second changes only plans with an edit that eases a ride or swim and a
 later edit that moves a session; no golden changes. The third changes a week whose easy or strides run would be
-longer than its long run, in every plan with runs but a triathlon (G2's and G17's week 4), and adds warnings (G1,
-G2, G3, G6 and G17-G19).
+longer than its long run, in every plan with runs but a triathlon (G2's and G17's week 4), adds warnings (G1, G2,
+G3, G6 and G17-G19) and names more weeks in a triathlon's `fewer_run_days` (G13-G16).
 
 - **A base deload brings in no new quality kind.** Base weeks run the quality mix's first kind (strides) in
   the first half of the base phase and its second (threshold) after; a deload keeps the first kind of its week.
@@ -196,9 +196,19 @@ G2, G3, G6 and G17-G19).
   was a 6.6 km strides run beside a 6.4 km long run and is 6.5 and 6.5 km; its week 1 keeps a 7.2 km strides run
   beside a 7.1 km long run, which is at its long target (half of the week's 14.3 km), and `easy_longer_than_long`
   names it; `fewer_run_days` names G17's weeks 1-4, 7 and 9-12, G18's weeks 1-7 and 9 and G19's weeks 4-8. A
-  triathlon's run keeps its own rules above, one `fewer_run_days` (the fewer, longer runs), never a second one, so
-  a triathlon week whose easy runs only the 4 km easy minimum merges is not named yet (G14's week 4: two easy runs
-  of 5.8 km on five free run days); naming it needs a new text for that one warning.
+  triathlon's run keeps its own rules above and its one `fewer_run_days`, never a second one. That warning named
+  only the fewer, longer runs of [rules v5](#plan-rules-v5) (under 6 km each, `Week.easy_runs_fewer`), so a week
+  whose easy runs only the 4 km easy minimum merges left a run day empty and unsaid (G14's week 4: two easy runs
+  of 5.8 km on five free run days, which the 6 km rule keeps as they are). It now names those weeks too, of any
+  kind (`Week.easy_runs_merged`, as in a plan of runs; `plan_multi.fewer_run_days`), and gives each rule its
+  weeks when both occur: "27 week(s) plan fewer, longer easy runs than their free run days would hold (weeks
+  1-27): split over every free run day the easy runs would be under 6 km each (weeks 2-3, 5, 7, 9-11, 13-15, 17-19
+  and 21-25) or under the 4 km easy minimum (weeks 1, 4, 6, 8, 12, 16, 20 and 26-27), so the same km are on fewer
+  run days; the long run, a quality run and a brick run stay as they are" (G14). A week of both rules counts as
+  the 6 km rule's; a triathlon with only its weeks keeps the text of rules v5, and one with only the 4 km
+  minimum's says "plan fewer easy runs ... would be under the 4 km easy minimum". Newly named, no session
+  changed: G13's weeks 8, 12 and 14-15, G14's weeks 1, 4, 6, 8, 12, 16, 20 and 26-27, G15's weeks 31-32 and
+  G16's weeks 4, 6, 8, 12, 16, 22 and 26-27.
 
 ## Plan rules v6
 
@@ -519,11 +529,12 @@ G1-G8 (plans of runs alone) keep their weeks: they change only in `rules_version
   that the shorter ones kept (G14's week 1, whose cut is the one it had). The warning `fewer_run_days` names
   the weeks: "16 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20,
   24 and 28): split over every free run day the easy runs would be under 6 km each, so the same km are on fewer
-  run days; the long run, a quality run and a brick run stay as they are". Taper, race and B weeks and week 0
-  keep their split (their short runs are those weeks' own), and so does every plan that is not a triathlon (a
-  plan of runs, a race with a supporting sport, a fitness plan): the 4 km minimum above. A blocked date still
-  drops the run it would have had (rule 11), now a longer one when it is one of the fewer runs
-  (`blocked_run_dropped` names the week and the km). Goldens: G13
+  run days; the long run, a quality run and a brick run stay as they are" ([rules v7](#plan-rules-v7) adds the
+  weeks of any kind whose easy runs only the 4 km easy minimum merges, G14's weeks 1 and 4 among them). Taper,
+  race and B weeks and week 0 keep their split (their short runs are those weeks' own), and so does every plan
+  that is not a triathlon (a plan of runs, a race with a supporting sport, a fitness plan): the 4 km minimum
+  above. A blocked date still drops the run it would have had (rule 11), now a longer one when it is one of the
+  fewer runs (`blocked_run_dropped` names the week and the km). Goldens: G13
   weeks 2, 3 and 5 (3 x 5.5 km to 8.3 and 8.2 km; 2 x 4.7 km to 9.5 km); G14 18 weeks (weeks 2-3, 5, 7, 9-11,
   13-15, 17-19 and 21-25: three runs of about 5 km to two of 7.4 to 7.8 km, two of 4.0 to 5.5 km to one of 8.1
   to 11.0 km; its peak week 38.3 km for 38.1); G15 16 weeks (weeks 1-12 and the deloads 16, 20, 24 and 28:

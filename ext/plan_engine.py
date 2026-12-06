@@ -1098,7 +1098,7 @@ class Week:
     easy_runs_fewer: int = 0
     # rules v7 (1.2.4): the free run days of a week left without an easy run because its easy km split over them
     # would be under the easy minimum (fill_week; 0: none), for the warning fewer_run_days of every plan with runs
-    # but a triathlon (which names its own, easy_runs_fewer)
+    # (a triathlon's one names them beside easy_runs_fewer's, plan_multi.fewer_run_days)
     easy_runs_merged: int = 0
     # rule 11: the easy and strides runs a blocked date took off this week, (date, role, metres), as the same
     # week without blocked dates has them (fill_week), for the warning blocked_run_dropped
@@ -4361,9 +4361,10 @@ def run_split_warnings(weeks: Sequence[Week], ctx: Context) -> List[Dict[str, An
     7.5 km long run, its third run day empty and unsaid; G17's deload 6.6 km beside 6.4 km): a plan of runs from
     _build_core, a run on a week layout from plan_multi.run_split. fewer_run_days names the weeks whose easy km
     are on fewer runs than their free run days, as each run would be under the easy minimum
-    (Week.easy_runs_merged; a triathlon's has its own, plan_multi.fewer_run_days). easy_longer_than_long names
-    the weeks with an easy or strides run longer than their long run, which could not take the excess within its
-    own caps (_cap_at_long_run) or was cut after (rule 7, the load cap): the week's km stay on the easy runs."""
+    (Week.easy_runs_merged; a triathlon's has its own, plan_multi.fewer_run_days, which names these weeks beside
+    its fewer, longer runs). easy_longer_than_long names the weeks with an easy or strides run longer than their
+    long run, which could not take the excess within its own caps (_cap_at_long_run) or was cut after (rule 7,
+    the load cap): the week's km stay on the easy runs."""
     out: List[Dict[str, Any]] = []
     merged = [w for w in weeks if w.easy_runs_merged and not w.history]
     if merged:

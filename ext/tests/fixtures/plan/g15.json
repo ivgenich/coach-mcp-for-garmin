@@ -497,9 +497,11 @@
      "2028-03-13",
      "2028-04-10",
      "2028-05-08",
-     "2028-06-05"
+     "2028-06-05",
+     "2028-06-26",
+     "2028-07-03"
     ],
-    "detail": "16 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20, 24 and 28): split over every free run day the easy runs would be under 6 km each, so the same km are on fewer run days; the long run, a quality run and a brick run stay as they are",
+    "detail": "18 week(s) plan fewer, longer easy runs than their free run days would hold (weeks 1-12, 16, 20, 24, 28 and 31-32): split over every free run day the easy runs would be under 6 km each (weeks 1-12, 16, 20, 24 and 28) or under the 4 km easy minimum (weeks 31-32), so the same km are on fewer run days; the long run, a quality run and a brick run stay as they are",
     "id": "fewer_run_days"
    }
   ],

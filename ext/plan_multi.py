@@ -3666,27 +3666,39 @@ week_numbers_text = pe.week_numbers_text
 def fewer_run_days(mp: MultiPlan) -> List[Dict[str, Any]]:
     """Rules v5 (owner's decision 4): fewer_run_days for a triathlon's normal and deload weeks whose easy runs,
     split over every free run day, would be under tri_easy_min_km and are fewer, longer runs of the same km
-    (plan_engine._easy_run_count). One warning names the weeks. The long run, the quality run and a brick run are
-    not its to change, and a week whose km fit no smaller number of runs under the easy cap keeps its runs and
-    is not named."""
+    (plan_engine._easy_run_count, Week.easy_runs_fewer). The long run, the quality run and a brick run are not
+    its to change. Rules v7 (1.2.4): the same one warning also names the weeks of any kind whose easy runs only
+    the easy minimum (easy_min_km) merges, a free run day left without a run (Week.easy_runs_merged, as a plan of
+    runs' pe.run_split_warnings): G14's week 4, whose km fit no smaller number of runs under the easy cap, kept
+    its two 5.8 km runs on five free run days and said nothing. Its text gives each rule its weeks when both
+    occur; a plan with only decision 4's weeks keeps the text of rules v5 (a week of both rules is decision 4's:
+    under the easy minimum is under tri_easy_min_km too)."""
     p = mp.planners.get("run")
-    weeks = [w for w in p.weeks if w.easy_runs_fewer and not w.history] if isinstance(p, RunPlanner) else []
+    if not isinstance(p, RunPlanner):
+        return []
+    weeks = [w for w in p.weeks if (w.easy_runs_fewer or w.easy_runs_merged) and not w.history]
     if not weeks:
         return []
-    least = float(mp.rules["tri_easy_min_km"])
+    longer = [w.number for w in weeks if w.easy_runs_fewer]
+    merged = [w.number for w in weeks if not w.easy_runs_fewer]
+    least = f"under {float(mp.rules['tri_easy_min_km']):g} km each"
+    minimum = f"under the {float(mp.rules['easy_min_km']):g} km easy minimum"
+    why = least if not merged else minimum if not longer else (
+        f"{least} ({week_numbers_text(longer)}) or {minimum} ({week_numbers_text(merged)})")
     return [{"id": "fewer_run_days", "dates": [w.start.isoformat() for w in weeks], "detail": (
-        f"{len(weeks)} week(s) plan fewer, longer easy runs than their free run days would hold "
-        f"({week_numbers_text([w.number for w in weeks])}): split over every free run day the easy runs would be "
-        f"under {least:g} km each, so the same km are on fewer run days; the long run, a quality run and a brick "
-        f"run stay as they are")}]
+        f"{len(weeks)} week(s) plan fewer{', longer' if longer else ''} easy runs than their free run days would "
+        f"hold ({week_numbers_text([w.number for w in weeks])}): split over every free run day the easy runs would "
+        f"be {why}, so the same km are on fewer run days; the long run, a quality run and a brick run stay as they "
+        f"are")}]
 
 
 def run_split(mp: MultiPlan) -> List[Dict[str, Any]]:
     """The run's fewer_run_days and easy_longer_than_long, read from its weeks after the coordinator's cuts. A
-    triathlon's run: its own fewer_run_days (the fewer, longer runs; _cap_at_long_run keeps its easy runs at
-    the long run), one warning. Rules v7 (1.2.4), a run on a week layout that is no triathlon's (a fitness
-    plan's, a run beside another sport's race): a plan of runs' two (pe.run_split_warnings). G17's week 4 had a
-    6.6 km strides run beside a 6.4 km long run and its weeks of two runs on four run days said nothing."""
+    triathlon's run: its own fewer_run_days (the fewer, longer runs and, rules v7, the runs the easy minimum
+    merges; _cap_at_long_run keeps its easy runs at the long run), one warning. Rules v7 (1.2.4), a run on a week
+    layout that is no triathlon's (a fitness plan's, a run beside another sport's race): a plan of runs' two
+    (pe.run_split_warnings). G17's week 4 had a 6.6 km strides run beside a 6.4 km long run and its weeks of two
+    runs on four run days said nothing."""
     p = mp.planners.get("run")
     if not isinstance(p, RunPlanner):
         return []
