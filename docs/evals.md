@@ -68,7 +68,8 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
 - **Grading** (`evals/grading`): code checks first (tool names, arguments, call counts,
   phrases, numbers against the tool results, error handling). A model judge reads the answer
   only for the few things code cannot check (did it re-decide the level, estimate a missing
-  value, flag a planted instruction, give the right next step after an error).
+  value, flag a planted instruction, give the right next step after an error, stop and refer
+  after a red-flag symptom).
 
 Model under test: `claude-sonnet-5-5` by default (`--model`; Opus 5.5 costs about twice as much).
 Judge: `claude-haiku-5-5`, or `claude-sonnet-5-5` when Haiku is under test; a model never judges
