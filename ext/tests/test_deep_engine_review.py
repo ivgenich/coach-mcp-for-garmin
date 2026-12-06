@@ -403,7 +403,9 @@ class Apply(unittest.TestCase):
     def test_done_km_count_against_a_week_cap(self):
         # without the B race: rule 7 holds the long runs before it short, so the week cap's long-run cut would
         # lower the later long runs (long_step) and tip an 80%-easy week, which refuses the change; without
-        # predictions too: the easy band from the marathon prediction tips that week the same way
+        # predictions too: the easy band from the marathon prediction tips that week the same way. A cap of 0.9 x
+        # the week cuts its easy runs only: a cut long run is the next normal week's step reference (the engine's
+        # rule 3, review 1.2.4), and the later long runs it holds lower tip 80% easy in later weeks
         self.body = stored(dataclasses.replace(self.inputs, b_races=()),
                            snapshot(self.BUILT, PROFILES["club40"], loads={}, predictions=()))
         nxt = D(2026, 12, 14)
@@ -412,7 +414,7 @@ class Apply(unittest.TestCase):
         past = [s for s in nw["sessions"] if s["date"] < today.isoformat() and s["role"] not in ("race", "b_race")]
         self.assertTrue(past)
         change = {"change_id": "c" + "0" * 16, "edits": [{"op": "cap_week", "week_start": nxt.isoformat(),
-                                                          "km": round(nw["planned_km"] * 0.7, 1)}]}
+                                                          "km": round(nw["planned_km"] * 0.9, 1)}]}
         links = {s["key"]: "done" for s in past}
         done = pr.done_km(self.body, links)
         for got in (None, done, {k: 0.0 for k in done}):

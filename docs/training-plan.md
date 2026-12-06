@@ -2585,10 +2585,12 @@ Nothing in the plan changes until the user approves:
   targets are shortened, dropped or turned into easy runs (today's only for A8), at the pace bands the stored
   plan already uses; the easy-band slowdown slows the later easy, strides and long runs at the same distance (an easy run
   longer than 74 minutes at the slower band is shortened to 74 minutes, plan_engine's own cap).
-  A week cap counts the km already run that week (the linked runs); a shorter long run caps the later long
-  runs at the 2 km step. The patch is checked again (see the rules below); `changes.accepted`,
-  `changes.applied` and `changes.refused` (each with the rule that blocks it, or `unknown_change`) say what
-  happened. When no accepted change patches a session (advice only, or the plan already at or below them) no
+  A week cap counts the km already run that week (the linked runs); a shorter long session is the next
+  normal week's step reference, so the later long sessions the engine's step then holds lower (2 km, 20 min
+  or 400 m a week from it; a long session rule 7 holds around a B race is no reference) are shortened too.
+  The patch is checked again (see the rules below); `changes.accepted`, `changes.applied`,
+  `changes.refused` (each with the rule that blocks it, or `unknown_change`) and `changes.weeks` (the start
+  of every week each applied change altered) say what happened. When no accepted change patches a session (advice only, or the plan already at or below them) no
   new version is stored. The other arguments are not used. It writes nothing to Garmin. The new version of
   the active plan is a proposal (`stored.proposed`, the note names it): tracking, the status reports and the
   next review follow the current version until `plan_activate(plan_id, version, "start")`, or the answer's
@@ -2598,7 +2600,7 @@ Nothing in the plan changes until the user approves:
 - With `PLAN_WRITES=on` too, `plan_review_week` answers `apply`: a token (`at1.`, 30 minutes to first use)
   bound to the plan, its current version, the accepted change ids, the new version's content and the exact
   ops (the plan's own days on Garmin from tomorrow on, rewritten as a commit would; today only for an A8
-  change). `plan_apply_changes(plan_id, apply_token, change_ids)` checks the write scope, asks the user to
+  change), and `weeks` (the start of every week each change alters). `plan_apply_changes(plan_id, apply_token, change_ids)` checks the write scope, asks the user to
   confirm (form elicitation, as `plan_commit` below) where the client supports it, stores that version and writes the ops with the same
   helper and statuses as `plan_commit` (`done` replays, `partial`, `unknown`, `refused`, `declined`).
   `change_ids` must be exactly the token's (`changes_mismatch`); a version stored after the review, or a
@@ -2628,7 +2630,7 @@ km.
 | A1 | done km under 70% of the due km | next week repeats this week's planned km |
 | A2 | HRV down (7-day average 5 ms or more under the 28-day) or 3 or more nights under 6 h (`get_weekly_status` flags) | next week becomes a deload: 0.78 x this week's planned km |
 | A2 | Garmin's ACWR above 1.3 together with a mean easy-run RPE of 6 or more | the same deload; ACWR alone never triggers a change, and beside HRV or nights it is listed in `evidence.also` |
-| A3 | the week's long run missed | next week's long run at most the missed length; later long runs keep the 2 km step from it |
+| A3 | the week's long run missed | next week's long run at most the missed length; later long runs keep the engine's 2 km step from it |
 | A4 | mean easy-run RPE 6 or more in this week and the week before | easy and long pace bands 3% slower (strides keep their distance; a long run that no longer fits `long_max_s` at the slower band's slow edge is shortened to fit, as a plan rebuilt with `easy_band_slowdown` caps it; a plan of runs only), and next week's km 10% lower than in the version reviewed |
 | A5 | a quality session run 2% or more above its planned average speed at RPE 5 or less | advice only: a threshold retest (no session changes) |
 | A6 | pain 4 or more, or sharp pain | next week holds this week's km and its quality sessions become easy runs, with the fixed text "see a physiotherapist or doctor"; when there is nothing to hold or drop (or no next week), that advice alone (`pain_advice`, no edit) |
@@ -2637,9 +2639,13 @@ km.
 
 A proposal is made only when its value is below the plan's. Accepted changes are applied one at a time to the
 stored version; each patch is checked twice and undone when it fails, with the rule: the plan rules a
-shortening can break (`patch_problems`: `long_step`, `easy_min_km`, `easy_share`, only where the stored
-version kept them), and `raises_load` when the patched version has, after today, a week with more km, a
-longer long run, more quality sessions or a hard day the stored version does not have. Two caps on one week
+shortening can break, checked week by week by the planners' own checks on the stored sessions
+(`plan_engine.stored_run_problems`, `plan_ride.stored_ride_problems`, `plan_swim.stored_swim_problems`: the
+long-session step `long_step`, a long run under the easy minimum `easy_min_km` or a ride or swim under the
+planner's smallest `<sport>_session_min`, and 80% easy `easy_share`, a swim's 70%; a rule breaks only in a week
+the stored version kept it in, whatever other weeks do), and `raises_load` when the patched version has, after
+today, a week with more km, a longer long run, more quality sessions or a hard day the stored version does not
+have. Two caps on one week
 keep the lower one that passes: a refused lower cap leaves the other to apply.
 
 ## What is stored

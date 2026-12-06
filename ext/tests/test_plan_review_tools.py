@@ -312,6 +312,9 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.store.tracked_plan(self.store.history_account())["current_version"], 2)
         self.assertEqual(sorted(acc["changes"]["accepted"]), sorted(ids))
         self.assertEqual(acc["changes"]["refused"][-1]["rule"], "unknown_change")
+        # every week each applied change altered is named (review 1.2.4)
+        self.assertEqual(sorted(acc["changes"]["weeks"]), sorted(acc["changes"]["applied"]))
+        self.assertTrue(all(acc["changes"]["weeks"].values()), acc["changes"]["weeks"])
         # release review T6: the accepted version answers the calendar's next 14 days as plan_preview does
         self.assertIsInstance(acc["calendar"], list)
         self.assertNotIn("calendar", self.store.get_plan(self.store.history_account(), self.pid)["version_row"]["body"])
@@ -465,6 +468,8 @@ class RedDay(Flow):
         self.assertEqual([c["rule"] for c in out["changes"]], ["A8"])
         apply = out["apply"]
         self.assertEqual(apply["dates"], ["2027-12-14"])
+        # every week each change alters is named (review 1.2.4): A8 eases today's run only
+        self.assertEqual(apply["weeks"], {apply["change_ids"][0]: ["2027-12-13"]})
         done = self.apply(apply["token"], ",".join(apply["change_ids"]))
         self.assertEqual(done["status"], "done", done)
         after = {r["workout_key"]: (r["date_local"], r["role"], r["dto_hash"]) for r in self.store.write_rows(self.pid)

@@ -451,6 +451,8 @@ class ReviewService:
             out = {"token": None, "why": "the plan database did not answer"}
         if refused:
             out["refused"] = refused
+        if out.get("token"):   # every week each applied change alters (review 1.2.4)
+            out["weeks"] = pr.applied_weeks(answer, applied)
         return out
 
 

@@ -514,6 +514,26 @@ class Accept(unittest.TestCase):
         self.assertEqual((accepted, applied), ([], []))
 
 
+def _long_steps(base, after, km):
+    """cap_km edits that keep a shorter long run on `after` within the plan's 2 km long-run step: each later long
+    run of a normal week at most the shortened one plus one step per such long run since (only where the plan has
+    more). [(date, km)]."""
+    step = float(pe.RULES["long_step_m"]) / 1000.0
+    out = []
+    limit = km
+    for w in base["weeks"]:
+        if w.get("kind") != "normal":
+            continue
+        for s in w["sessions"]:
+            if s.get("role") != "long" or s.get("sport", "run") != "run" or s["date"] <= after:
+                continue
+            limit = round(limit + step, 1)
+            if s["km"] <= limit + 0.05:
+                return out
+            out.append((s["date"], limit))
+    return out
+
+
 class EngineOverrides(unittest.TestCase):
     """The additive engine overrides Stage 4 uses: cap_km and easy by date."""
 
@@ -526,7 +546,7 @@ class EngineOverrides(unittest.TestCase):
                            snap, what_if_runs=False)
         self.assertEqual(up["overrides"]["refused"][0]["rule"], "raises_load")
         steps = tuple(pe.Override("cap_km", date=dt.date.fromisoformat(d), km=k)
-                      for d, k in reversed(pr._long_steps(base, long["date"], long["km"] - 2)))
+                      for d, k in reversed(_long_steps(base, long["date"], long["km"] - 2)))
         self.assertTrue(steps and all(o.kind == "cap_km" for o in steps))
         down = pe.build_plan(dataclasses.replace(INPUTS, overrides=steps + (pe.Override("cap_km", key=long["key"],
                                                                                         km=long["km"] - 2),)),

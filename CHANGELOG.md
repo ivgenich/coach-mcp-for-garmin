@@ -188,6 +188,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
   runs and in the run of a plan of several sports; its target is unchanged. Sessions change only in such
   deloads (G2, G4, G5, G7 and G13 in week 4); a plan stored by 1.2.3 says `rules_changed` until it is
   previewed again ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
+- The weekly review checks an accepted change by the planners' own rules instead of its own copies of three of
+  them (the long-session step, the shortest session, 80% easy), which disagreed with the engine on 6 of the 19
+  golden plans. Accepting a ride change on a triathlon with a B race no longer shortens the long rides after the
+  race (G16: 180, 185, 185 min became 140, 160, 180): the long ride rule 7 holds before a B race is no step
+  reference, as in the engine since rules v5. A long session a change shortens is the next normal week's step
+  reference, so the later long sessions that step then holds lower are shortened too, and the answer names every
+  week a change alters (`changes.weeks`, `apply.weeks`). A change is checked week by week: one that breaks 80%
+  easy in a week that kept it is refused even when another week already breaks it (a week capped by hand).
+  ([Plan review rules v1](docs/training-plan.md#plan-review-rules-v1))
 
 ## [1.2.3] - 2026-12-03
 
