@@ -134,8 +134,8 @@ jobs:
     runs-on: ubuntu-24.04
     # The whole full leg again, with the history packages and the database, no coverage: about 13 minutes in
     # one process at 1.2.0. Now one worker per CPU (4 here); the modules that use the database stay together
-    # in one worker (they share its tables). Expected: about 8 minutes until the "database" table of
-    # scripts/ci-unittest-timings.json is recorded from this job's log, less after. The script kills a worker
+    # in one worker (they share its tables), dealt by the "database" table of scripts/ci-unittest-timings.json
+    # (recorded from this job's log). Expected: about 7 minutes. The script kills a worker
     # whose module runs over 5 minutes here (--module-timeout 300) and names the module.
     # scripts/tests/test_ci_compose.py checks both.
     timeout-minutes: 20
