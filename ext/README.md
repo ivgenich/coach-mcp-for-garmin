@@ -258,10 +258,15 @@ CI runs `scripts/ci-unittest.py` on two legs: it runs these tests and `scripts/t
 and fails on any skip the leg does not allow. It runs the test modules side by side in
 worker processes (`--jobs N`, default the CPU count; `--jobs 1` runs each suite whole in
 one process); a worker that crashes or whose module runs over `--module-timeout` fails the
-run. After adding or changing slow tests, refresh the recorded seconds the deal uses:
-`python3.10 -B scripts/ci-unittest.py --jobs 1 --write-timings scripts/ci-unittest-timings.json`
-(the stdlib table; the same with the full leg's Python and `REQUIRE_UPSTREAM=1` for the
-full table). A module the file does not know still runs: it counts as the median one. `scripts/ci-local.sh` runs every CI step but
+run. The deal uses the seconds per module in `scripts/ci-unittest-timings.json`, one table
+per CI job: stdlib (`tests (stdlib)`), full (`tests (full)`) and database
+(`tests (postgres)`). Each job prints its table in the log group "Seconds per module on
+this runner", also when a test failed. Every table needs a row for each test module and
+none for a module that is gone: `scripts/tests/test_ci_unittest_parallel.py` fails until
+it has, and names the module and the job to copy its row from. A module the file does not
+know still runs, weighed as the median one, and the run names it (on GitHub also as a
+warning). After adding or changing slow tests, copy the rows from the three jobs' logs.
+`scripts/ci-local.sh` runs every CI step but
 the container test on your computer (it needs `python3.10` and `python3.12`). It keeps its
 venvs and tools in `CI_CACHE`, by default `${XDG_CACHE_HOME:-$HOME/.cache}/coach-mcp-ci`:
 

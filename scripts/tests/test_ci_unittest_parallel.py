@@ -42,6 +42,17 @@ def loads(slots, timings):
     return [sum(timings[cu.unit_key(u)] for u in slot) for slot in slots]
 
 
+def printed(fn, *args, github=False, **kwargs):
+    """fn(*args, **kwargs) and the lines it printed, run with GITHUB_ACTIONS=true or with it unset."""
+    out = io.StringIO()
+    with mock.patch.dict(os.environ), redirect_stdout(out):
+        os.environ.pop("GITHUB_ACTIONS", None)
+        if github:
+            os.environ["GITHUB_ACTIONS"] = "true"
+        result = fn(*args, **kwargs)
+    return result, out.getvalue().splitlines()
+
+
 class Deal(unittest.TestCase):
     def setUp(self):
         self.units = units(40) + units(5, "scripts/tests")
@@ -74,16 +85,33 @@ class Deal(unittest.TestCase):
         # And far better than a deal by count alone would be on these numbers.
         self.assertLess(max(got), 1.15 * sum(got) / 4)
 
-    def test_a_module_the_file_does_not_know_counts_as_the_median_one(self):
+    def test_a_module_the_file_does_not_know_counts_as_the_median_one_and_is_named(self):
         a, b, c, new = (("ext", "test_" + n) for n in ("a", "b", "c", "new"))
         timings = {"ext/test_a": 10.0, "ext/test_b": 6.0, "ext/test_c": 1.0}
         # test_new weighs 6 (the median): it joins test_b, and test_c then fits beside test_a. Weighed
         # as nothing it would have joined test_b and test_c.
-        self.assertEqual(cu.deal([a, b, c, new], timings, 2), [[a, c], [b, new]])
+        slots, lines = printed(cu.deal, [a, b, c, new], timings, 2)
+        self.assertEqual(slots, [[a, c], [b, new]])
+        note = ("ext/test_new has no recorded seconds for this leg: the deal weighs it as the median module "
+                "(6.0s). Add its row to scripts/ci-unittest-timings.json from the CI job's log "
+                '(group "Seconds per module on this runner")')
+        self.assertEqual(lines, ["ci-unittest: NOTE: " + note])
+        # On GitHub Actions the same text is also a warning annotation on the run.
+        self.assertEqual(printed(cu.deal, [a, b, c, new], timings, 2, github=True)[1],
+                         ["ci-unittest: NOTE: " + note, "::warning title=ci-unittest timings::" + note])
 
-    def test_no_timings_at_all_deals_by_count(self):
-        slots = cu.deal(self.units, {}, 4)
+    def test_a_deal_of_known_modules_or_a_quiet_one_names_nothing(self):
+        self.assertEqual(printed(cu.deal, self.units, self.timings, 4, github=True)[1], [])
+        self.assertEqual(printed(cu.deal, self.units, {}, 4, quiet=True, github=True)[1], [])
+
+    def test_no_timings_at_all_deals_by_count_and_names_the_first_modules(self):
+        slots, lines = printed(cu.deal, self.units, {}, 4)
         self.assertEqual(sorted(map(len, slots)), [11, 11, 11, 12])
+        self.assertEqual(len(lines), cu.UNTIMED_SHOWN + 1)
+        self.assertIn("ext/test_m000 has no recorded seconds for this leg: the deal weighs it as the median "
+                      f"module ({cu.DEFAULT_SECONDS:.1f}s)", lines[0])
+        self.assertEqual(lines[-1], f"ci-unittest: NOTE: and {45 - cu.UNTIMED_SHOWN} more modules have no "
+                                    "recorded seconds for this leg")
 
     def test_units_that_must_stay_together_share_a_slot(self):
         group = [self.units[3], self.units[17], self.units[40], ("ext", "test_not_here")]
@@ -121,33 +149,41 @@ class Shards(unittest.TestCase):
         self.assertTrue(all(first))
 
     def test_more_jobs_than_modules_leaves_no_empty_slot(self):
-        self.assertEqual(cu.plan(units(3), {}, 8), [[u] for u in units(3)])
-        self.assertEqual(cu.plan([], {}, 8), [[]])
+        self.assertEqual(printed(cu.plan, units(3), {}, 8)[0], [[u] for u in units(3)])
+        self.assertEqual(printed(cu.plan, [], {}, 8), ([[]], []))
+
+    def test_a_shard_names_each_module_with_no_recorded_seconds_once(self):
+        all_units = units(6)
+        timings = {cu.unit_key(u): 2.0 for u in all_units[:4]}
+        for i in (1, 2):
+            _, lines = printed(cu.plan, all_units, timings, 4, (i, 2))
+            self.assertEqual([line.split(": ")[2].split()[0] for line in lines], ["ext/test_m004", "ext/test_m005"])
+        self.assertEqual(printed(cu.shard_gaps, all_units, timings, 2), ([], []))
 
     def test_the_real_modules_each_land_once_with_the_checked_in_timings(self):
         real = cu.all_units()
         self.assertGreater(len(real), 100)
         self.assertIn(("scripts/tests", "test_ci_unittest_parallel"), real)
-        for leg in ("stdlib", "full"):
+        for leg in ("stdlib", "full", "database"):
             timings = cu.load_timings(cu.TIMINGS, leg)
             for jobs in (1, 4, 10):
-                slots = cu.plan(real, timings, jobs)
+                slots = printed(cu.plan, real, timings, jobs)[0]
                 self.assertEqual(sorted(u for slot in slots for u in slot), sorted(real))
-            seen = [u for i in (1, 2, 3) for slot in cu.plan(real, timings, 4, (i, 3)) for u in slot]
+            seen = [u for i in (1, 2, 3) for slot in printed(cu.plan, real, timings, 4, (i, 3))[0] for u in slot]
             self.assertEqual(sorted(seen), sorted(real))
 
     def test_a_long_module_is_cut_into_parts_and_each_part_lands_once(self):
         real = cu.all_units()
-        for leg in ("stdlib", "full"):
+        for leg in ("stdlib", "full", "database"):
             timings = cu.load_timings(cu.TIMINGS, leg)
             cut = cu.split_units(real, timings)
             self.assertGreater(len(cut), len(real), leg)  # the timings name modules over SPLIT_SECONDS
             for jobs, shard in ((4, None), (10, None), (4, (1, 2)), (4, (2, 2))):
                 with self.subTest(leg=leg, jobs=jobs, shard=shard):
-                    slots = cu.plan(cut, timings, jobs, shard)
+                    slots = printed(cu.plan, cut, timings, jobs, shard)[0]
                     self.assertEqual(len([u for slot in slots for u in slot]),
                                      len({u for slot in slots for u in slot}))
-            seen = sorted(u for i in (1, 2) for slot in cu.plan(cut, timings, 4, (i, 2)) for u in slot)
+            seen = sorted(u for i in (1, 2) for slot in printed(cu.plan, cut, timings, 4, (i, 2))[0] for u in slot)
             self.assertEqual(seen, sorted(cut))
             # The parts of a module are all its parts: 0..of-1, each once.
             parts = {}
@@ -184,17 +220,66 @@ class Timings(unittest.TestCase):
     def test_the_checked_in_file_has_a_table_of_seconds_for_each_leg(self):
         with open(cu.TIMINGS, encoding="utf-8") as f:
             data = json.load(f)
-        self.assertLessEqual({"full", "stdlib"}, set(data))
-        self.assertLessEqual(set(data), {"database", "full", "stdlib"})
+        self.assertEqual(set(data), {"database", "full", "stdlib"})
+        self.assertEqual(set(data), set(cu.TIMINGS_SOURCES))
         for leg, table in data.items():
-            if leg == "database":  # only the modules that differ with a database
-                continue
             self.assertGreater(len(table), 100, leg)
             for key, seconds in table.items():
                 self.assertRegex(key, r"^(ext|scripts/tests)/test\w+$")
                 self.assertIsInstance(seconds, (int, float))
                 self.assertGreater(seconds, 0)
             self.assertEqual(cu.load_timings(cu.TIMINGS, leg), table)
+
+    def test_each_table_has_a_row_for_every_test_module_and_no_other(self):
+        # A module with no row runs, weighed as the median one, and the split goes off unnoticed (twelve
+        # modules had no row before 1.2.4). Each line names the module and where its row comes from.
+        gaps = cu.timings_gaps(cu.TIMINGS)
+        if gaps:
+            self.fail("scripts/ci-unittest-timings.json does not fit the test modules discovery finds:\n"
+                      + "\n".join(gaps))
+
+    def test_a_missing_or_stale_row_is_named_with_where_its_seconds_come_from(self):
+        tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
+        self.addCleanup(shutil.rmtree, tmp)
+        path = os.path.join(tmp, "t.json")
+        units_ = [("ext", "test_a"), ("scripts/tests", "test_new")]
+        rows = {"ext/test_a": 1.0, "scripts/tests/test_new": 2.0}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"stdlib": rows, "full": {"ext/test_a": 1.0, "ext/test_gone": 3.0}, "fulll": rows}, f)
+        source = ('from the log of the "{}" job of a CI run, group "Seconds per module on this runner '
+                  '(the {} table of scripts/ci-unittest-timings.json)"')
+        self.assertEqual(cu.timings_gaps(path, units_), [
+            "'fulll' is no table the runner reads (stdlib, full, database): delete it",
+            'the full table has no row for scripts/tests/test_new: add "scripts/tests/test_new": <seconds> '
+            + source.format("tests (full)", "full"),
+            "the full table has a row for ext/test_gone, which is no test module now: delete the row",
+            "the database table is missing: copy it whole " + source.format("tests (postgres)", "database"),
+        ])
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"stdlib": rows, "full": rows, "database": rows}, f)
+        self.assertEqual(cu.timings_gaps(path, units_), [])
+        for text in ("not json", "[1, 2]"):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            (line,) = cu.timings_gaps(path, units_)
+            self.assertRegex(line, r"^(cannot read the timings file: |the timings file is not a JSON object)")
+
+    def test_each_table_comes_from_a_ci_job_that_prints_it_also_when_a_test_failed(self):
+        # The lines above send the reader to these jobs and groups. A failed test stops the step, so the
+        # step keeps the run's exit status, prints the group and only then fails.
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            workflow = f.read()
+        for table, job in cu.TIMINGS_SOURCES.items():
+            with self.subTest(table=table):
+                start = workflow.index(f"\n    name: {job}\n")
+                end = workflow.find("\n  tests-", start + 1)
+                step = workflow[start:end if end != -1 else len(workflow)]
+                step = step[step.index("scripts/ci-unittest.py"):]
+                self.assertIn('--write-timings "$RUNNER_TEMP/timings.json" || code=$?\n', step)
+                self.assertIn(f'echo "::group::Seconds per module on this runner (the {table} table of '
+                              'scripts/ci-unittest-timings.json)"\n', step)
+                self.assertIn('cat "$RUNNER_TEMP/timings.json" || true\n          echo "::endgroup::"\n'
+                              '          exit "$code"\n', step)
 
     def test_a_missing_or_broken_file_is_no_timings(self):
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
@@ -590,8 +675,8 @@ class Run(unittest.TestCase):
         self.assertEqual(cu.shard_gaps(all_units, {}, 5), [])
         real = cu.deal
 
-        def lossy(units_, timings, bins, together=()):
-            dealt = real(units_, timings, bins, together)
+        def lossy(units_, timings, bins, together=(), quiet=False):
+            dealt = real(units_, timings, bins, together, quiet)
             return [[u for u in part if u[1] != "test_cup_b"] for part in dealt] if bins == 2 else dealt
 
         with mock.patch.object(cu, "deal", lossy):
@@ -600,7 +685,10 @@ class Run(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("ci-unittest: stdlib leg: tmp/test_cup_b is in no shard", out)
         self.assertIn("stdlib leg: FAIL (the shards", out)
-        with mock.patch.object(cu, "deal", lambda units_, timings, bins, together=(): [list(units_)] * bins):
+        def everywhere(units_, timings, bins, together=(), quiet=False):
+            return [list(units_)] * bins
+
+        with mock.patch.object(cu, "deal", everywhere):
             self.assertEqual(cu.shard_gaps(all_units, {}, 2),
                              ["tmp/test_cup_a is in 2 shards", "tmp/test_cup_b is in 2 shards"])
 
