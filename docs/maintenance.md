@@ -168,6 +168,26 @@ railway ssh --service coach-mcp-for-garmin -- python /opt/garmin-ext/launch.py -
 The export is one line of JSON; a terminal on the server can add a line of counts next to it, which the
 import skips. On the server itself, `--export-plans FILE` writes a file with mode 600.
 
+**Not yet tried on Railway.** The export and the import were tested with a stand-in for the Railway CLI
+only. Three things about `railway ssh` have not been checked on a real service:
+
+1. that `railway ssh ... --export-plans - > plans.json` passes what the server prints through to the file
+   on your computer (deploy.sh's export relies on it too);
+2. that `railway ssh ... --import-plans - < plans.json` passes the file to the server; a terminal on the
+   server may cut a long line, and then the import says `plans file: not JSON` and changes nothing;
+3. that a command run over `railway ssh` sees the service's `DATABASE_URL`; if not, both say
+   `DATABASE_URL is not set` and change nothing.
+
+Check them once, after 1.2.5 runs on your server and outside a race freeze:
+
+1. Run the export command above. `grep -c '"format":"coach-mcp-plans"' plans.json` prints 1 when the file
+   holds the export (it prints no health number).
+2. Run the import command above with that file. The database already has every row, so it prints
+   `plans import: added plans 0 of ...` with 0 added in every table, and changes nothing.
+3. If the export holds no such line, or the import says `not JSON` or `DATABASE_URL is not set`, the
+   transport does not work: deploy with `DEPLOY_EXPORT=off`, back the database up another way, and open an
+   issue with the message only, never the file.
+
 The import adds only the rows the database does not have, so running it twice adds nothing the second time
 and never overwrites a newer row. It first creates the tables when the database is empty. Import the newest
 export: an older file also adds back what was removed since (a plan the retention removed, a proposal
