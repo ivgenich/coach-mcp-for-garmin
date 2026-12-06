@@ -22,7 +22,7 @@
 #
 # Any of these also takes:
 #   --not-a-release               deploy a commit that is not a release (by default it stops unless
-#                                 HEAD is the commit of a vX.Y.Z tag on origin/main)
+#                                 HEAD is the commit of an annotated vX.Y.Z tag on origin/main)
 #   --freeze-override "reason"    deploy in the pre-race freeze anyway; the reason is recorded
 #
 # Each deploy is recorded on this computer: the time, the service, the commit
@@ -329,20 +329,28 @@ FREEZE_ALLOW=(
 )
 RELEASE_TAG=""   # the vX.Y.Z tag deployed; empty: not a release (--not-a-release)
 
-# Sets RELEASE_TAG when DEPLOY_COMMIT is the commit of a vX.Y.Z tag on
+# Sets RELEASE_TAG when DEPLOY_COMMIT is the commit of an annotated vX.Y.Z tag on
 # origin/main. Otherwise it stops, unless --not-a-release was given. Only
 # local refs are read: a clone that has not fetched the release yet is told
 # to (git fetch never makes a commit that is not on main pass).
 check_release() {
-  local tag why=""
-  while IFS= read -r tag; do
+  local kind tag lightweight="" why=""
+  # A release tag is annotated (docs/maintenance.md#history-and-the-merge-rule);
+  # a lightweight one is made by hand and never counts.
+  while IFS=' ' read -r kind tag; do
     if [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-      RELEASE_TAG="$tag"
-      break
+      if [[ $kind == tag ]]; then
+        RELEASE_TAG="$tag"
+        break
+      fi
+      [[ -n $lightweight ]] || lightweight="$tag"
     fi
-  done < <(git --no-optional-locks tag --list 'v*' --points-at "$DEPLOY_COMMIT" --sort=-v:refname 2>/dev/null || true)
+  done < <(git --no-optional-locks for-each-ref --points-at "$DEPLOY_COMMIT" --sort=-v:refname \
+    --format='%(objecttype) %(refname:strip=2)' 'refs/tags/v*' 2>/dev/null || true)
   if ! git --no-optional-locks rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' >/dev/null; then
     why="this clone has no origin/main to check it against (git fetch origin)"
+  elif [[ -z $RELEASE_TAG && -n $lightweight ]]; then
+    why="$lightweight is a lightweight tag, and a release tag is annotated (git fetch --tags --force origin gets the real one)"
   elif [[ -z $RELEASE_TAG ]]; then
     why="no release tag (vX.Y.Z) points at it"
   elif ! git --no-optional-locks merge-base --is-ancestor "$DEPLOY_COMMIT" refs/remotes/origin/main; then

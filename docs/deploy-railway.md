@@ -138,7 +138,8 @@ with `git stash push`, and run it again. It needs git and a Railway CLI that has
 ### What deploy.sh deploys
 
 A release only. It stops, before it calls Railway, unless the checked-out commit is the commit of
-a `vX.Y.Z` tag that is on `origin/main` in your clone; it prints the tag it deploys
+an annotated `vX.Y.Z` tag (every release has one; a lightweight tag made by hand does not count)
+that is on `origin/main` in your clone; it prints the tag it deploys
 (`Release v1.2.4 (on origin/main).`). A clone checked out at a release tag passes. If it says the
 tag is not on `origin/main` here, run `git fetch --tags origin` first. To deploy a commit that is
 not a release (your own change, say), add `--not-a-release`.

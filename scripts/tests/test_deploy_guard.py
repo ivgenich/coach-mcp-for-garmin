@@ -196,6 +196,18 @@ class ReleaseCheck(_Case):
         rc, out, log = c.run()
         self.check(rc == 1 and "no release tag (vX.Y.Z) points at it" in out and log == "", out, log)
 
+    def test_a_lightweight_tag_is_not_a_release(self):
+        """Releases get an annotated tag; a lightweight one is made by hand, by mistake."""
+        c = self.clone()
+        c.git("tag", "v9.9.9")
+        c.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        rc, out, log = c.run()
+        self.check(rc == 1 and "v9.9.9 is a lightweight tag" in out and log == "" and c.record() == [], out, log)
+        # An annotated tag next to it is the release.
+        c.git("tag", "-a", "-m", "v9.9.8", "v9.9.8")
+        rc, out, log = c.run()
+        self.check(rc == 0 and "Release v9.9.8 (on origin/main)." in out, out, log)
+
     def test_an_older_release_still_on_main_deploys(self):
         """A rollback: an older release is an ancestor of origin/main."""
         c = self.clone()
