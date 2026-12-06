@@ -13,13 +13,12 @@
         PIP_NO_INDEX=1, which installs nothing. So every package comes in by
         hash, as in the image. All are read from the Dockerfile, so the full
         test leg can never drift from the image.
-    python -B scripts/ci-checks.py verify-env [--freeze FILE [--pip-check FILE]]
+    python -B scripts/ci-checks.py verify-env [--freeze FILE]
         The installed packages are exactly constraints.txt (plus upstream at
         the Dockerfile's GARMIN_MCP_REF, and pip itself), and `pip check`
         reports only the deliberate conflicts in EXPECTED_CONFLICTS. Without
         options it checks this Python; with --freeze, the image's package
-        list in `pip freeze --all` form (and with --pip-check a saved
-        `pip check` output; without it that part is skipped: the image has
+        list in `pip freeze --all` form, without `pip check` (the image has
         no pip, and the live check covers the same packages). A live check
         (no options) also accepts the test-only packages of
         config/requirements-test.txt at exactly their pins (the test legs
@@ -684,12 +683,10 @@ def cmd_verify_env(args) -> int:
         ref = dockerfile_ref(read(DOCKERFILE))
     except (OSError, ValueError) as e:
         return finish("verify-env", [str(e)])
-    if args.pip_check and not args.freeze:
-        return finish("verify-env", ["--pip-check needs --freeze"])
     check: list[str] | None
     if args.freeze:
         freeze = read(args.freeze).splitlines()
-        check = read(args.pip_check).splitlines() if args.pip_check else None
+        check = None
     else:
         freeze = pip_output("freeze", "--all")
         check = pip_output("check")
@@ -2017,7 +2014,6 @@ def main() -> int:
     s.add_argument("--dry-run", action="store_true", help="print the pip commands only")
     s = sub.add_parser("verify-env")
     s.add_argument("--freeze", help="the image's packages, one `name==version` or `name @ url` a line")
-    s.add_argument("--pip-check", help="a saved `pip check` output for the same packages (optional)")
     sub.add_parser("pip-check")
     sub.add_parser("text-scan")
     sub.add_parser("pin-drift")

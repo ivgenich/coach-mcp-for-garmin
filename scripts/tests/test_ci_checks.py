@@ -166,7 +166,7 @@ class TestPins(unittest.TestCase):
                 mock.patch.object(self.cc, "EXPECTED_CONFLICTS", []), \
                 mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else []), \
                 redirect_stdout(out):
-            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check=None))
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=None))
         return code, out.getvalue()
 
     def image_env(self, freeze_lines):
@@ -179,7 +179,7 @@ class TestPins(unittest.TestCase):
                 mock.patch.object(self.cc, "read", lambda p, real=self.cc.read: real(p) if p == path else ""), \
                 mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
                 redirect_stdout(out):
-            code = self.cc.cmd_verify_env(mock.Mock(freeze=path, pip_check=None))
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=path))
         return code, out.getvalue()
 
     def test_an_image_list_passes_without_pip_check(self):
@@ -198,13 +198,6 @@ class TestPins(unittest.TestCase):
     def test_a_live_environment_keeps_its_pip(self):
         code, out = self.verify_env(["pip==26.0"])
         self.assertEqual(code, 0, out)
-
-    def test_pip_check_alone_is_refused(self):
-        out = io.StringIO()
-        with redirect_stdout(out):
-            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check="x"))
-        self.assertEqual(code, 1)
-        self.assertIn("--pip-check needs --freeze", out.getvalue())
 
     def test_verify_env_accepts_a_test_package_at_its_pin(self):
         code, out = self.verify_env(["cov==1.0"])
@@ -228,7 +221,7 @@ class TestPins(unittest.TestCase):
                 mock.patch.object(self.cc, "dockerfile_ref", lambda text: ref), \
                 mock.patch.object(self.cc, "pip_output", lambda *a: freeze if a[0] == "freeze" else lines), \
                 redirect_stdout(out):
-            code = self.cc.cmd_verify_env(mock.Mock(freeze=None, pip_check=None))
+            code = self.cc.cmd_verify_env(mock.Mock(freeze=None))
         return code, out.getvalue()
 
     MCP_CONFLICT = "garmin-mcp 0.1.0 has requirement mcp<2,>=1.28.1, but you have mcp 2.3.0."

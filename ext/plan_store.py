@@ -1092,11 +1092,10 @@ def _psycopg() -> Tuple[Any, Any]:
 class PgPlanStore:
     """PlanStore on Postgres (psycopg 3); the tables come from history_store's migrations (003)."""
 
-    def __init__(self, dsn: str, *, connect_timeout: int = 10) -> None:
+    def __init__(self, dsn: str) -> None:
         if not isinstance(dsn, str) or not dsn.strip():
             raise ValueError("plans: DATABASE_URL is empty")
         self._dsn = dsn
-        self._timeout = connect_timeout
         self._psycopg, self._Jsonb = _psycopg()
 
     def __repr__(self) -> str:  # never the URL
@@ -1106,8 +1105,9 @@ class PgPlanStore:
     def transaction(self) -> Iterator[Any]:
         import jobqueue
 
-        try:
-            conn = self._psycopg.connect(self._dsn, connect_timeout=self._timeout,
+        try:   # the limits every history connection carries (jobqueue), named in pg_stat_activity
+            conn = self._psycopg.connect(self._dsn, connect_timeout=jobqueue.CONNECT_TIMEOUT_S,
+                                         application_name="coach-mcp-plans",
                                          options=jobqueue.pg_options(jobqueue.STATEMENT_TIMEOUT_MS))
         except self._psycopg.Error as exc:
             raise _db_error("plans: cannot connect to the database", exc) from None

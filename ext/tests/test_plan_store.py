@@ -1015,7 +1015,7 @@ class DatabaseCause(unittest.TestCase):
 
     def store(self, **kw):
         store = object.__new__(ps.PgPlanStore)
-        store._dsn, store._timeout, store._psycopg = "postgresql://u:SECRET-URL@h/db", 1, _FakeDriver(**kw)
+        store._dsn, store._psycopg = "postgresql://u:SECRET-URL@h/db", _FakeDriver(**kw)
         return store
 
     def check(self, call, text, label, sqlstate, cause):

@@ -47,6 +47,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- The history and plan stores open their Postgres connections with the limits every other history connection
+  has: a 5-second connect timeout (it was 10 seconds, so a database that did not answer held a tool call twice
+  as long as the job queue or the call guard) and a name in `pg_stat_activity` (`coach-mcp-history`,
+  `coach-mcp-plans`), as the queue, the guard and the token store name theirs.
 - `lab/README.md` says what exists: no release gate in code and no model registry (the rule of 0 unsafe edits
   is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
   unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its

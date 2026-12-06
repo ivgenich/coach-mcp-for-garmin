@@ -842,6 +842,24 @@ class StaticTest(unittest.TestCase):
         for ch in text:
             self.assertFalse(0x202A <= ord(ch) <= 0x202E or 0x2066 <= ord(ch) <= 0x2069 or ord(ch) == 0x200B)
 
+    def test_error_groups_are_tool_errors_groups(self):
+        """The groups the logs summary counts (tool errors, key mode's token failures) are the server's
+        (scan V3-L01)."""
+        with open(livefakes.LIVE_CHECK, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        tables = {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
+                  if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) in ("GROUPS", "KEY_GROUPS")}
+        ext = os.path.join(livefakes.ROOT, "ext")
+        sys.path.insert(0, ext)
+        try:
+            import tool_errors
+        finally:
+            sys.path.remove(ext)
+        self.assertEqual(sorted(tables), ["GROUPS", "KEY_GROUPS"])
+        for name, groups in tables.items():
+            with self.subTest(table=name):
+                self.assertEqual(sorted(groups), sorted(tool_errors.GROUPS))
+
     def test_help(self):
         code, out = livefakes.run_script(livefakes.LIVE_CHECK, ["--help"])
         self.assertEqual(code, 0, out)
