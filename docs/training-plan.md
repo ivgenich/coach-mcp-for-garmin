@@ -113,17 +113,10 @@ breaks this before it is stored (`plan_preview` answers "not stored: a day holds
 migration 005. `log_feedback` takes `-bike`, `-swim` and `-brick` keys like any run, with the ride and swim pain
 locations (`shoulder`, `neck`, `elbow`, `wrist`, `upper_back`).
 
-Plans stored before the date keys carry week-numbered keys (`w03-long`, `w00-e1`, `w05-race`, `w04-b`; a
-retired row `w03-long~<hash8>`). Migration `004_date_session_keys.sql` turns each into the date key of its
-session or row once: a version body's sessions by their date (and the same key in its inputs, so a stored
-override follows), the rows by their `date_local` (a retired row keeps its suffix), then the feedback (by its
-row, else by the current version's session) and the review changes. Two rows of one plan that land on one key
-(the old scheme's duplicate of a day) keep the date key for the linked row, else the one that may be on Garmin,
-else the newest; the other becomes a retired key (`<date key>~<md5 of the old key, 8 hex>`), so the next commit
-deletes that duplicate workout from Garmin like any replaced one. Feedback that names no row or session is
-deleted, and an open token whose ops name an old key expires (preview again). `plan_cancel` and
-`--plan-cleanup` never stop on a row whose key the store does not take: it is logged with a fixed text, left as
-it is and counted as failed, and the other workouts go on.
+Only pre-release builds of the plan builder wrote week-numbered keys (`w03-long`); migration
+`004_date_session_keys.sql`, which converted them, is a no-op since 1.2.4 and keeps its version number.
+`plan_cancel` and `--plan-cleanup` never stop on a row whose key the store does not take: it is logged with a
+fixed text, left as it is and counted as failed, and the other workouts go on.
 
 ## AI roles
 
@@ -2691,8 +2684,7 @@ keep the lower one that passes: a refused lower cap leaves the other to apply.
 ## What is stored
 
 Migration `003_training_plans.sql` creates every table the plan stages need (`plans`, `plan_versions`,
-`plan_workouts`, `plan_tokens`, `plan_feedback`, `plan_changes`; `004_date_session_keys.sql` converts old
-session keys, [Session keys](#session-keys)); the previews fill `plans` and
+`plan_workouts`, `plan_tokens`, `plan_feedback`, `plan_changes`); the previews fill `plans` and
 `plan_versions`, `plan_commit` and `plan_cancel` fill `plan_workouts` (our own Garmin workout and calendar-entry ids, dates, roles, states) and `plan_tokens` (SHA-256 only); with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
 rules version, the inputs and the plan JSON (numbers, enums and dates; no names or notes). A preview with
 the same content as the current version stores nothing new (it only marks the draft as used); for the
