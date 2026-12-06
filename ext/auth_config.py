@@ -28,7 +28,7 @@ import ipaddress
 import os
 import re
 from dataclasses import dataclass, field
-from typing import List, Mapping, Optional, Tuple
+from typing import FrozenSet, List, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
 # --- fixed values ---------------------------------------------------------------
@@ -210,7 +210,7 @@ class AuthConfig:
         return self.public_url + CONSENT_PATH
 
     @property
-    def allowed_origins(self) -> frozenset:
+    def allowed_origins(self) -> FrozenSet[str]:
         """The browser origins /mcp accepts: PUBLIC_URL's, Claude's web apps and ALLOWED_ORIGINS."""
         return frozenset((self.public_url,) + CLAUDE_ORIGINS + tuple(self.extra_origins))
 
@@ -522,7 +522,7 @@ def config_from_environ(environ: Mapping[str, str]) -> Tuple[Optional[AuthConfig
     if _set(environ, SETUP_ENV).strip().lower() not in ("", "on", "off"):
         errors.append(ERR_A16)
 
-    if errors:
+    if errors or public_url is None:   # _origin() gives no origin only with an error
         return None, errors
     return AuthConfig(
         public_url=public_url,
