@@ -8,6 +8,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Changed
+
+- Coach Project: a "Today's level" section. A value whose rule `get_daily_status` lists in `in_range` is within
+  range, so Claude does not call it low or suggest changing today's or tomorrow's session because of it, or of
+  any value no flag names; asked about a value, it explains the number and its rule but never re-decides; on
+  pushback it restates the level and recommendation once and points to logging pain or to the coach (the
+  1.2.4 baselines' judge, not yet calibrated, found 21 of 48 answers re-deciding). Paste the new
+  `instructions.md` into your Project.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

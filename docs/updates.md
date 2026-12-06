@@ -5,6 +5,15 @@
 What a release means for you, the athlete and the owner of the server. Every change, with the
 numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 
+### 1.2.5 (not released yet)
+
+**What to do after the update**
+
+- Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach
+  Project, with your "My details" lines: on a day whose checks find nothing, Claude keeps to the
+  server's level and recommendation instead of adding its own advice. A Project keeps the old
+  text until you do.
+
 ### 1.2.4: comparing two periods, red flags, and plan rules version 7
 
 1.2.4 adds a tool that adds up your training of two periods and compares them, so Claude quotes
