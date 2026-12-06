@@ -13,9 +13,9 @@ before it keeps the summary.md it was committed with, so `grade --check` passes 
 
 compare(base_dir, new_dir) returns text: what differs in the two runs' setups (their manifests and each
 case-variant's fingerprint: only the change under test should be there), cases that flipped (pass -> fail
-first), cases in one run only, the case-variants whose passes changed (with intervals and Fisher's exact p), and
-the deltas of the headline, per group, per variant, tokens and cost. Paired per case, as the noise floor of a
-headline (about +-9 points at 120 trials) hides real changes.
+first), cases in one run only, the case-variants whose passes changed and the checks whose pass rate changed
+(each with intervals and Fisher's exact p), and the deltas of the headline, per group, per variant, tokens and
+cost. Paired per case, as the noise floor of a headline (about +-9 points at 120 trials) hides real changes.
 """
 
 import json
@@ -24,7 +24,7 @@ from pathlib import Path
 from evals import cost as cost_mod
 from evals import manifest as manifest_mod
 from evals.grading import errors as errors_mod
-from evals.grading.aggregate import aggregate, fisher_exact, wilson
+from evals.grading.aggregate import UNGRADED, aggregate, fisher_exact, wilson
 from evals.grading.checks import grade, tool_calls
 from evals.grading.judge import DEFAULT_JUDGE_MODEL, judge
 
@@ -571,6 +571,43 @@ def changed_cases(base_results, new_results) -> list:
     return [line for _, _, line in sorted(out)]
 
 
+def _check_name(check) -> str:
+    """A check's name for its rate: a judge item by its own name (judge:no_redecide), a code check by its kind
+    (must_mention, not must_mention:<phrase>)."""
+    name = str(check.get("name") or "")
+    return name if check.get("kind") == "judge" else name.partition(":")[0]
+
+
+def _check_counts(rows, keys) -> dict:
+    """{check name: [passed, run]} over the graded trials of the case-variants in `keys`."""
+    out: dict = {}
+    for row in rows:
+        if row.get("status") in UNGRADED or _key(row) not in keys:
+            continue
+        for check in row.get("checks") or []:
+            counts = out.setdefault(_check_name(check), [0, 0])
+            counts[0] += 1 if check.get("passed") else 0
+            counts[1] += 1
+    return out
+
+
+def check_rates(base_rows, new_rows) -> list:
+    """Lines for the checks whose pass rate differs between the runs, over the case-variants both ran (a judge
+    item's rate is its yes-rate, e.g. judge:no_redecide): passed/run, pass rate with its Wilson interval in each
+    run, and Fisher's exact p (lowest p first)."""
+    keys = {_key(r) for r in base_rows} & {_key(r) for r in new_rows}
+    base, new = _check_counts(base_rows, keys), _check_counts(new_rows, keys)
+    out = []
+    for name in sorted(set(base) & set(new)):
+        (bp, bn), (np_, nn) = base[name], new[name]
+        if bp * nn == np_ * bn:  # the same rate
+            continue
+        p = fisher_exact(bp, bn - bp, np_, nn - np_)
+        line = f"{name}: {bp}/{bn} {_interval(bp, bn)} -> {np_}/{nn} {_interval(np_, nn)}, Fisher p {p:.2f}"
+        out.append((p, name, line))
+    return [line for _, _, line in sorted(out)]
+
+
 def compare(base_dir, new_dir) -> str:
     """A text report of what changed from run `base_dir` to run `new_dir`."""
     base, new = _load(base_dir), _load(new_dir)
@@ -593,6 +630,9 @@ def compare(base_dir, new_dir) -> str:
     changed = changed_cases(base["cases"], new["cases"])
     lines += ["", "Passes changed (pass@1 with its 95% interval; Fisher's exact p, low first):"]
     lines += [f"  {line}" for line in changed or ["none"]]
+    rates = check_rates(read_grades(base_dir), read_grades(new_dir))
+    lines += ["", "Check rates changed (over the case-variants in both runs; a judge item's is its yes-rate):"]
+    lines += [f"  {line}" for line in rates or ["none"]]
     hb, hn = base["headline"], new["headline"]
     for label, key in (
         ("Pass rate", "pass_rate"),

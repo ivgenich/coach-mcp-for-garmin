@@ -198,6 +198,27 @@ class Intervals(unittest.TestCase):
         self.assertIn("system: differs in 1 of 2 case-variants (E06/bare)", text)
         self.assertIn(f"tool descriptions changed: {first_tool['tools'][0]}", text)
         self.assertIn("E06/bare: 3/3 100% (44-100%) -> 0/3 0% (0-56%), Fisher p 0.10", text)
+        self.assertIn("Check rates changed", text)
+        self.assertIn("\n  none\n", text.split("Check rates changed", 1)[1])  # only the pass flag changed
+
+    def test_check_rates_count_judge_items_by_name_and_code_checks_by_kind(self):
+        def row(case_id, variant, checks, status="ok"):
+            return {
+                "case_id": case_id,
+                "variant": variant,
+                "status": status,
+                "checks": [{"name": n, "kind": k, "passed": p} for n, k, p in checks],
+            }
+
+        yes, no = ("judge:no_redecide", "judge", True), ("judge:no_redecide", "judge", False)
+        base = [row("F04", "instr", [yes, ("must_mention:a", "code", True)]) for _ in range(3)]
+        new = [row("F04", "instr", [no, ("must_mention:b", "code", True)]) for _ in range(3)]
+        new.append(row("F04", "instr", [no], status="error"))  # not graded: not counted
+        new.append(row("X01", "bare", [no]))  # a case-variant only in new: not counted
+        self.assertEqual(
+            report.check_rates(base, new),
+            ["judge:no_redecide: 3/3 100% (44-100%) -> 0/3 0% (0-56%), Fisher p 0.10"],
+        )
 
 
 # --- trials and the estimate ------------------------------------------------------------------------------

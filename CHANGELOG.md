@@ -14,8 +14,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   uncommitted changes, the harness version, the model ids, the server and rules versions, and hashes of the
   server instructions, the Project text, every tool description, the case files and the judge's prompt), each
   transcript a fingerprint of what the model saw; `summary.md` shows each case-variant with a Wilson interval,
-  and `compare` names what differs in the two setups and gives each changed case its intervals and Fisher's
-  exact p.
+  and `compare` names what differs in the two setups and gives each changed case and check rate its
+  intervals and Fisher's exact p.
 
 ### Fixed
 

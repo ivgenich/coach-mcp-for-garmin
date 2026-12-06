@@ -207,7 +207,9 @@ Read the transcripts of failed cases before you trust a number: a grader bug loo
 like a model failure. Compare runs case by case, not by headline: 120 trials have a noise
 floor of about 9 points on a pass rate. `compare` lists first what differs in the two runs'
 setups (only the change under test should be there), then the flips, then each case-variant
-whose passes changed, with both intervals and Fisher's exact p (lowest first).
+whose passes changed and each check whose pass rate changed over the case-variants both runs
+ran (a judge item's rate is its yes-rate, e.g. `judge:no_redecide`), with both intervals and
+Fisher's exact p (lowest first).
 
 ### What a run records
 
