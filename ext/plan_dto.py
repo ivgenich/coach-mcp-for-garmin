@@ -219,12 +219,6 @@ def workout_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> 
     return dto
 
 
-def swim_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> Dict[str, Any]:
-    """The Garmin workout JSON of one plan swim: workout_dto with the sport set to swim (kept for callers that
-    hold a swim without its "sport")."""
-    return workout_dto({**session, "sport": "swim"}, marker=marker)
-
-
 def canonical(obj: Any) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 

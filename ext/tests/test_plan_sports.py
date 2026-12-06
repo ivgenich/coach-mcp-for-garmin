@@ -23,7 +23,6 @@ class Registry(unittest.TestCase):
                          {"run": ("m", "run", "land"), "bike": ("s", "bike", "land"), "swim": ("m", "swim", "water")})
         for name, spec in sp.SPORTS.items():
             self.assertEqual(spec.sport, name)
-            self.assertEqual(sp.slot_of(name), spec.slot)
             self.assertEqual(sp.sport_of_slot(spec.slot), name)
         with self.assertRaises(ValueError):
             sp.spec("rowing")
@@ -36,12 +35,6 @@ class Registry(unittest.TestCase):
         self.assertEqual(sp.sport_of_slot("brick"), "run")
         self.assertIsNone(sp.sport_of_slot("race"))
         self.assertIsNone(sp.sport_of_slot("b"))
-
-    def test_spacing_groups(self):
-        self.assertTrue(sp.spaced_together("run", "bike"))
-        self.assertTrue(sp.spaced_together("swim", "swim"))
-        self.assertFalse(sp.spaced_together("run", "swim"))
-        self.assertFalse(sp.spaced_together("bike", "swim"))
 
 
 class Keys(unittest.TestCase):

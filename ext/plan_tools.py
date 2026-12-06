@@ -50,8 +50,6 @@ import tool_errors
 log = logging.getLogger("garmin_ext.plans")
 
 TOOL_NAMES = ("plan_assess", "plan_preview", "plan_get")
-TRACKING_TOOL_NAMES = ("log_feedback", "plan_activate")   # PLAN_TRACKING=on (plan_activate: plan_activate.py)
-REVIEW_TOOL_NAMES = ("plan_review_week",)  # PLAN_TRACKING=on (Stage 4, plan_review_tools)
 HISTORY_WEEKS = 8
 ACTIVITY_LIMIT = 300
 MAX_PLAN_DAYS = 400         # the race at most this far out (the calendar query and the plan)

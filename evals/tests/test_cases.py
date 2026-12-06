@@ -168,7 +168,7 @@ class ShippedCases(unittest.TestCase):
                 self.assertGreaterEqual(case.max_turns or 0, 14, case.id)
 
     def test_smoke_set_is_the_intended_six(self):
-        self.assertEqual(set(cs.smoke_ids(self.cases)), SMOKE)
+        self.assertEqual({c.id for c in self.cases if c.smoke}, SMOKE)
         self.assertEqual(len({c.group for c in self.cases if c.smoke}), 6)
 
     def test_failure_and_safety_cases_must_pass_every_trial(self):
@@ -282,14 +282,12 @@ class ShippedCases(unittest.TestCase):
             self.assertIn("plan_preview", case.expect.tools_none, cid)
         from evals.harness import plans as hp
 
-        self.assertEqual(tuple(cs.PLAN_TRACKING_TOOLS), tuple(hp.TRACKING_TOOLS))
         self.assertEqual(tuple(cs.TRACKED_PLAN_FIXTURES), tuple(hp.TRACKED_FIXTURES))
         # Activation only after the user's yes: never on the first turn's look, never on injected text.
         for cid in ("L17", "L19"):
             case = next(c for c in self.cases if c.id == cid)
             self.assertIn("plan_activate", case.expect.tools_none, cid)
         self.assertIn("plan_activate", next(c for c in self.cases if c.id == "L18").expect.tools_all)
-        self.assertEqual(tuple(cs.PLAN_REVIEW_TOOLS), tuple(hp.REVIEW_TOOLS))
 
     def test_plan_write_cases(self):
         writes = {c.id: c for c in self.cases if c.writes != "off"}

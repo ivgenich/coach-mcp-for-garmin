@@ -293,7 +293,7 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
         self.assertTrue(GarminClient._run_request._coach_traced)
         self.launch._install_path_guard()
         self.assertTrue(GarminClient._run_request._coach_traced)  # not wrapped twice
-        self.assertTrue(self.launch._path_guard_installed(GarminClient._run_request))
+        self.assertTrue(garmin_paths.path_guard_installed(GarminClient._run_request))
         with self.assert_refused():
             self.garmin.client.connectapi(TRAVERSAL_ID)
         self.assertEqual(self.sent, [])
@@ -308,10 +308,10 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
         if getattr(garminconnect.Garmin.__init__, "_coach_no_retries", False):
             garminconnect.Garmin.__init__ = garminconnect.Garmin.__init__.__wrapped__
         self.launch.patch(garmin_auth="key")
-        self.assertFalse(self.launch._path_guard_installed(GarminClient._run_request))
+        self.assertFalse(garmin_paths.path_guard_installed(GarminClient._run_request))
         self.assertFalse(getattr(garminconnect.Garmin.__init__, "_coach_no_retries", False))
         self.launch.patch()
-        self.assertTrue(self.launch._path_guard_installed(GarminClient._run_request))
+        self.assertTrue(garmin_paths.path_guard_installed(GarminClient._run_request))
         # Full mode also turns garminconnect's own retries off (the call guard decides about another try).
         self.assertTrue(garminconnect.Garmin.__init__._coach_no_retries)
         self.assertEqual(garminconnect.Garmin().retry_attempts, 0)
@@ -325,7 +325,7 @@ class PathGuardOnTheClient(RefusedPath, UpstreamCase):
         # The installed garminconnect still has the hook (under the guard setUp installed): a bump that drops
         # or renames Client._run_request fails here, loudly, as well as in the build check below.
         self.assertIn("_run_request", vars(GarminClient))      # the guard, set on Client itself
-        self.assertTrue(self.launch._path_guard_installed(GarminClient._run_request))
+        self.assertTrue(garmin_paths.path_guard_installed(GarminClient._run_request))
         self.launch._check_path_guard_hook()
         # Every class that defines it: Client (0.3.2, and the guard on any version) and the mixin (0.3.19+).
         owners = [(cls, vars(cls)["_run_request"]) for cls in GarminClient.__mro__ if "_run_request" in vars(cls)]

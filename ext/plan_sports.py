@@ -49,22 +49,11 @@ def spec(sport: str) -> SportSpec:
     return found
 
 
-def slot_of(sport: str) -> str:
-    """The session-key slot of a planned session of `sport`."""
-    return spec(sport).slot
-
-
 def sport_of_slot(slot: str) -> Optional[str]:
     """The sport of a session-key slot (None for the race slots); ValueError for an unknown slot."""
     if slot not in SLOT_SPORT:
         raise ValueError("plan_sports: unknown session slot")
     return SLOT_SPORT[slot]
-
-
-def spaced_together(a: str, b: str) -> bool:
-    """True when hard or long sessions of sports `a` and `b` count against each other for the hard-day
-    spacing (the same group)."""
-    return spec(a).group == spec(b).group
 
 
 def key_slot(key: str) -> str:

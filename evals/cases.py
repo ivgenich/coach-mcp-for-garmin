@@ -583,8 +583,3 @@ def load_cases(path: str = "evals/cases", check_files: bool = True) -> list:
             seen[case.id] = name
             cases.append(case)
     return cases
-
-
-def smoke_ids(cases: list) -> list:
-    """Ids of the smoke cases, in load order."""
-    return [c.id for c in cases if c.smoke]

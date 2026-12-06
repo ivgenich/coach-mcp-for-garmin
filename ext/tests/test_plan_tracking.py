@@ -593,7 +593,7 @@ class Feedback(unittest.TestCase):
             plan_tracking = True
         self.addCleanup(tr.configure, None)
         pt.register(adder, Cfg(), lambda: None, store=self.store, today=lambda: self.today)
-        self.assertEqual(sorted(added), sorted(pt.TOOL_NAMES + pt.TRACKING_TOOL_NAMES + pt.REVIEW_TOOL_NAMES))
+        self.assertEqual(sorted(added), sorted(pt.TOOL_NAMES + ("log_feedback", "plan_activate", "plan_review_week")))
         self.assertIs(tr.configured_store(), self.store)
         text = added["log_feedback"][1]
         self.assertTrue(text.isascii() and len(text) < 2048)

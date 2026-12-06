@@ -116,10 +116,6 @@ class NumbersChannel(unittest.TestCase):
         for name in hr.RECOVERY_FEATURES + hr.TRAINING_FEATURES:
             self.assertIn(name, hx.WEEK_FIELDS)
 
-    def test_rrf(self):
-        self.assertEqual(hr.rrf([["a", "b"], ["b", "c"]]), ["b", "a", "c"])
-        self.assertEqual(hr.rrf([["a"], []]), ["a"])
-
 
 class Metadata(unittest.TestCase):
     def test_normalise(self):

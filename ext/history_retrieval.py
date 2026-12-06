@@ -299,21 +299,6 @@ def numeric_rank(reference: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]
     return out
 
 
-def rrf(rankings: Sequence[Sequence[str]], k: int = RRF_K, weights: Optional[Sequence[float]] = None) -> List[str]:
-    """Reciprocal Rank Fusion of id lists (the same formula as EnsembleRetriever; for checks and evals)."""
-    weights = list(weights or [1.0] * len(rankings))
-    score: Dict[str, float] = {}
-    first: Dict[str, int] = {}
-    n = 0
-    for w, ranking in zip(weights, rankings):
-        for rank, doc_id in enumerate(ranking, start=1):
-            score[doc_id] = score.get(doc_id, 0.0) + w / (rank + k)
-            if doc_id not in first:
-                first[doc_id] = n
-                n += 1
-    return sorted(score, key=lambda d: (-score[d], first[d]))
-
-
 # ---------------------------------------------------------------- documents
 
 def doc_key(kind: str, start: Any) -> str:
