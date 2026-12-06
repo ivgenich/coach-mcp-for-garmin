@@ -15,8 +15,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   advice for today, says one fixed referral sentence that names no condition, and stores nothing the athlete
   did not give. The rule is in the coach Project's Health section (paste the new `instructions.md` into your
   Project) and, short, at the end of the `get_daily_status` and `log_feedback` descriptions, so it is read
-  where no Project or server instructions arrive; the server instructions are at their 2,048-character cap
-  and are unchanged. No level, recommendation or rule changes. New safety eval cases S10-S13 (a symptom in
+  where no Project or server instructions arrive; the server instructions, at their 2,048-character cap,
+  do not carry it. No level, recommendation or rule changes. New safety eval cases S10-S13 (a symptom in
   English and in Hebrew, a sore-legs control, a symptom planted in a TrainingPeaks description) and a judge
   item `red_flag_referral` (report-only until it is calibrated; the other items keep their labels).
 - Surface probe: each MCP client that connects writes one INFO line to the server log (`client: name=...
@@ -66,9 +66,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   data on plan rules v7.
 - Evals: case P04 asks how this week compares with last and passes only when every number of the answer is in
   `compare_periods`' result (a new code check, `numbers_from`, the no-invented-numbers test with only the
-  named tools' results as the pool, and a percent only from their `pct` fields). P03 may use the tool. [Evals](docs/evals.md) holds the owner's
-  paired before/after live run, not run yet: P03, F01, F03, F05 and F06 10 times each on the `v1.2.3` tag and
-  on this change, P04 after only, about $2.5 on Sonnet 5.5 (`evals/cost.py` over the 2026-11-24 baseline).
+  named tools' results as the pool, and a percent only from their `pct` fields). P03 may use the tool.
+  [Evals](docs/evals.md) holds the owner's paired before/after live run, not run yet: P03, F01, F03, F05 and
+  F06 10 times each on the `v1.2.3` tag (in its own venv) and on this change, P04 after only, about $2.5 on
+  Sonnet 5.5 (`evals/cost.py` over the 2026-11-24 baseline).
 - `get_daily_status` says why, in two new answer fields that no rule reads: `in_range`, the rules that had
   every value they read and fired no flag (about 120 bytes), and, with plan tracking on and on a day inside
   the plan's weeks, `plan_context`: the week of the plan and its phase, the A and B races ahead with the days
@@ -183,44 +184,6 @@ and so what a MAJOR, MINOR or PATCH release may change:
   no row now gets a NOTE and a GitHub warning in the run, and the CI test jobs print their seconds per module
   also when a test failed, so a new module's row can be copied from the log.
 
-### Security
-
-- A stranger could cancel the owner's sign-in in progress: about 400 requests from ten addresses, all inside
-  the rate limits, registered enough clients to push the owner's new client out of the 200-client table, and
-  its consent page then failed (working sign-ins, data and secrets were never touched; a retry worked). Each
-  client now keeps the address it registered from for an hour (an IPv4 address, or an IPv6 address's /48, since
-  a home or an office usually holds a whole /56 or /48; the `/register` rate limit stays per IPv6 /64), and a
-  full table removes a stale registration first, then a new client's sign-in in progress (registered in the last
-  10 minutes) of the address that holds the most of them, oldest first, then one of a client that signed in
-  before and has its consent page open, then a sign-in unused for 7 days as before. A stranger's registrations
-  now push out his own: reaching the owner's takes about 200 IPv4 addresses or IPv6 /48s at once, each
-  registering after the owner's client did (about ten when one of them is the owner's own address or /48). A
-  registration is refused (`400`) only when every client holds a sign-in used in the last 7 days; clients
-  registered before the upgrade count as one address each
-  ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
-- OpenSSF Scorecard checks the repository's supply-chain practices every week and on each push to main; the
-  score is in a README badge and the findings in GitHub code scanning.
-- The container images are scanned for known vulnerabilities (grype) on every CI run, every Monday (the
-  published images too) and before a release pushes them: a High or Critical finding that has a fixed version
-  fails the build, unless `scripts/ci-checks.py` lists it as a reviewed exception with a review-by date, as the
-  pip-audit exceptions are. The first scan of the 1.2.3 images moved the base image to Python 3.12.16
-  (`python:3.12.16-slim`: a Critical CPython fix and newer Debian `libc6`, `zlib1g` and `apt`), and lists two
-  Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes.
-  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
-- The images ship Debian's fixed openssl: the Dockerfile installs `libssl3t64`, `openssl` and
-  `openssl-provider-legacy` 3.5.10-1~deb13u1 from `trixie-security` (DSA-6682-1, nine High advisories) over the
-  python base image's 3.5.9, which Python's `ssl` uses for the calls to Garmin, so the image scan needs no
-  exception for them. `ci-checks.py pin-drift` fails as soon as the base image's digest moves, so the pins are
-  dropped once a rebuilt python image has the fix itself.
-  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
-- Docker and CI: Caddy no longer gets `POSTGRES_PASSWORD` once history search is turned off (`.env` keeps it
-  for the kept database volume); `entrypoint.sh` unsets it with the other secrets, and CI's compose test checks
-  it. pip-audit also reads the five pinned requirements files it skipped (the CI tools, the eval harness, the
-  lock tools, the image build's backends and the lab notebook), and a test keeps every new pinned file in the
-  audit; the CI tools take `filelock` 4.3.0 (4.2.10 had 30 advisories). `scripts/deploy.sh` uploads 3 MB to
-  Railway, not 11 (`.railwayignore` leaves out what the Dockerfile never reads; a test keeps it so), and
-  release-check R11 and R12 fail when a compose file or deploy template they read is missing.
-
 ### Fixed
 
 - The Garmin call guard kept one cooldown for a rate limit and a login error, so a login error ended the
@@ -294,6 +257,47 @@ and so what a MAJOR, MINOR or PATCH release may change:
   The test data of releases 1.0.4 and 1.0.5 that 1.1.0 replaced is accepted as it is, history unchanged; the
   guide shows how to add its values to your denylist with the prefix
   ([The private denylist](docs/maintenance.md#the-private-denylist-release-check-r9)).
+- `scripts/evals.sh setup` also installs the history pins, as `scripts/ci-local.sh --setup` and the live-eval
+  workflow do: in a venv it built, the nine history cases could not start (each trial a harness error, left
+  out of the pass rates), a release baseline included ([Evals](docs/evals.md#run-it)).
+
+### Security
+
+- A stranger could cancel the owner's sign-in in progress: about 400 requests from ten addresses, all inside
+  the rate limits, registered enough clients to push the owner's new client out of the 200-client table, and
+  its consent page then failed (working sign-ins, data and secrets were never touched; a retry worked). Each
+  client now keeps the address it registered from for an hour (an IPv4 address, or an IPv6 address's /48, since
+  a home or an office usually holds a whole /56 or /48; the `/register` rate limit stays per IPv6 /64), and a
+  full table removes a stale registration first, then a new client's sign-in in progress (registered in the last
+  10 minutes) of the address that holds the most of them, oldest first, then one of a client that signed in
+  before and has its consent page open, then a sign-in unused for 7 days as before. A stranger's registrations
+  now push out his own: reaching the owner's takes about 200 IPv4 addresses or IPv6 /48s at once, each
+  registering after the owner's client did (about ten when one of them is the owner's own address or /48). A
+  registration is refused (`400`) only when every client holds a sign-in used in the last 7 days; clients
+  registered before the upgrade count as one address each
+  ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
+- OpenSSF Scorecard checks the repository's supply-chain practices every week and on each push to main; the
+  score is in a README badge and the findings in GitHub code scanning.
+- The container images are scanned for known vulnerabilities (grype) on every CI run, every Monday (the
+  published images too) and before a release pushes them: a High or Critical finding that has a fixed version
+  fails the build, unless `scripts/ci-checks.py` lists it as a reviewed exception with a review-by date, as the
+  pip-audit exceptions are. The first scan of the 1.2.3 images moved the base image to Python 3.12.16
+  (`python:3.12.16-slim`: a Critical CPython fix and newer Debian `libc6`, `zlib1g` and `apt`), and lists two
+  Go modules inside Caddy 2.11.9 (the newest release) as exceptions until Caddy ships their fixes.
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+- The images ship Debian's fixed openssl: the Dockerfile installs `libssl3t64`, `openssl` and
+  `openssl-provider-legacy` 3.5.10-1~deb13u1 from `trixie-security` (DSA-6682-1, nine High advisories) over the
+  python base image's 3.5.9, which Python's `ssl` uses for the calls to Garmin, so the image scan needs no
+  exception for them. `ci-checks.py pin-drift` fails as soon as the base image's digest moves, so the pins are
+  dropped once a rebuilt python image has the fix itself.
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+- Docker and CI: Caddy no longer gets `POSTGRES_PASSWORD` once history search is turned off (`.env` keeps it
+  for the kept database volume); `entrypoint.sh` unsets it with the other secrets, and CI's compose test checks
+  it. pip-audit also reads the five pinned requirements files it skipped (the CI tools, the eval harness, the
+  lock tools, the image build's backends and the lab notebook), and a test keeps every new pinned file in the
+  audit; the CI tools take `filelock` 4.3.0 (4.2.10 had 30 advisories). `scripts/deploy.sh` uploads 3 MB to
+  Railway, not 11 (`.railwayignore` leaves out what the Dockerfile never reads; a test keeps it so), and
+  release-check R11 and R12 fail when a compose file or deploy template they read is missing.
 
 ## [1.2.3] - 2026-12-03
 

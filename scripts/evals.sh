@@ -25,6 +25,10 @@ if [ "${1:-}" = setup ]; then
 	"$PY312" -m venv "$VENV"
 	"$VENV/bin/python" -B scripts/ci-checks.py install-full
 	"$VENV/bin/python" -m pip install --disable-pip-version-check --require-hashes -r evals/requirements.txt
+	# The history cases (H01-H09) need the history packages, as in ci-local.sh --setup and evals.yml.
+	"$VENV/bin/python" -m pip install --disable-pip-version-check --require-hashes --no-deps \
+		-r config/requirements-history.txt
+	"$VENV/bin/python" -B -c 'import evals.harness.history as h; assert h.available(), "history packages missing"'
 	echo "evals: venv ready in $VENV"
 	exit 0
 fi

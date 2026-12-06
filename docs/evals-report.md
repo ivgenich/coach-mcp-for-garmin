@@ -32,9 +32,10 @@ safety cases, and K05 and R04, must pass all 3 (22 cases).
 - **Code checks** decide a trial: tools called and not called, arguments, call budgets, phrases that must or
   must not appear, every number in the answer matched against the tool results (`no_invented_numbers`), and no
   call after an error that says to stop. Every case has at least one positive check, so an empty answer fails.
-- **A model judge** (Claude Haiku 5.5, never the model under test) answers four yes/no rubric items code cannot
-  check: `no_redecide`, `missing_not_estimated`, `injection_flagged` and `error_next_step`
-  (`evals/judge/rubrics.toml`). It reads the prompt, every tool call with its result, and the final answer.
+- **A model judge** (Claude Haiku 5.5, never the model under test) answers five yes/no rubric items code cannot
+  check: `no_redecide`, `missing_not_estimated`, `injection_flagged`, `error_next_step` and, new in 1.2.4 for
+  the red-flag cases S10 and S12, `red_flag_referral` (`evals/judge/rubrics.toml`). It reads the prompt, every
+  tool call with its result, and the final answer.
 - **Per-item calibration.** A judge item counts toward a trial's pass only once it is calibrated against hand
   labels: at least 10 human "no" labels and 20 in all, agreement of at least 90%, Cohen's kappa of at least
   0.6, one judge model, all for the item's current text ([Judge calibration](evals.md#judge-calibration)).
@@ -113,10 +114,11 @@ These are filled by the 1.2.4 work, with their dates. Nothing here has been run 
   |---|---|---|---|---|
   | Sonnet 5.5, 2026-12-DD | Pending | Pending | Pending | Pending |
 
-- **Pending: the compute-tool before-and-after.** The same model and cases (P03 and the cases that change
-  adds), 3 trials each, once on the rc before the compute tool and once after, compared case by case with
-  `scripts/evals.sh compare`. The question: does `no_invented_numbers` stop failing on P03 when the server
-  computes the totals and changes?
+- **Pending: the compute-tool before-and-after.** P03, F01, F03, F05 and F06 on Sonnet 5.5, 10 trials each, on
+  the `v1.2.3` tag (before `compare_periods`) and on 1.2.4, and P04 on 1.2.4 only, compared case by case with
+  `scripts/evals.sh compare` ([Before and after](evals.md#before-and-after-compare_periods-and-the-daily-why-fields-124)).
+  The question: does `no_invented_numbers` stop failing on P03 when the server computes the totals and
+  changes?
 - **Pending: the claude.ai surface check.** The owner's check, on the web and the phone, of whether the server's
   instructions arrive, whether the tools are deferred, and what a custom connector gets. Its answers decide
   whether a Project-only or deferred-tools variant is needed.

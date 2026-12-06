@@ -377,6 +377,17 @@ class ShippedCases(unittest.TestCase):
         # the harness's own copy, which checks a case's faults (scan V3-L01)
         self.assertEqual(sorted(hs.FAULT_GROUPS), sorted(tool_errors.GROUPS))
 
+    def test_fault_all_overlays_fault_every_tool(self):
+        # E01, E02, E06, K05 and R05 say every tool fails: a tool the overlay leaves out (compare_periods was,
+        # when 1.2.4 added it) would answer with data there. The full list holds every key-mode tool too.
+        self.assertLessEqual(cs.tool_names("key"), cs.tool_names("full"))
+        for group in ("login", "rate_limited", "unavailable"):
+            with self.subTest(group=group):
+                with open(cs.fixture_path(f"fault_all_{group}"), encoding="utf-8") as f:
+                    faults = json.load(f)["faults"]
+                self.assertEqual(set(faults), set(cs.tool_names("full")))
+                self.assertEqual(set(faults.values()), {group})
+
     def test_key_mode_cases_name_only_key_mode_tools(self):
         key_tools = cs.tool_names("key")
         self.assertEqual(len(key_tools), 14)

@@ -88,6 +88,9 @@ Each person runs their own server, so each person pays for their own hosting.
   ([details](docs/daily-status.md)).
 - **Weekly status** (`get_weekly_status`): the last 7 days against the 7 before
   ([details](docs/weekly-status.md)).
+- **Compare periods** (`compare_periods`): the sessions, km, hours, heart rate and load of two date
+  ranges, per sport and in total, and the changes, added up on the server so Claude reports sums
+  instead of doing its own ([Tools](docs/tools.md#tools-in-each-mode)).
 - **Course profile** (`get_course_profile`): the climbs of a saved course.
 - **Your Garmin data** through upstream's read-only tools: activities, sleep, HRV, Body Battery,
   VO2max and more ([every tool, per mode](docs/tools.md)).

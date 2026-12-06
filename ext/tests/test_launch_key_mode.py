@@ -202,7 +202,7 @@ class KeyModeAllowedTools(UpstreamCase):
         self.assertEqual(key_mode.KEY_MODE_TOOLS, KEY_MODE_TOOL_NAMES)
         self.assertEqual(self.launch.allowed_tools({"GARMIN_AUTH": " Key "}), KEY_MODE_TOOL_NAMES)
         self.assertLessEqual(KEY_MODE_TOOL_NAMES, set(enabled_tools()))
-        # Full mode, and an unset or invalid mode (its own line comes from key_mode.check()), keep the 31.
+        # Full mode, and an unset or invalid mode (its own line comes from key_mode.check()), keep the 32.
         for env in ({"GARMIN_AUTH": "full"}, {}, {"GARMIN_AUTH": "junk"}):
             with self.subTest(env=env):
                 self.assertEqual(self.launch.allowed_tools(env), frozenset(enabled_tools()))

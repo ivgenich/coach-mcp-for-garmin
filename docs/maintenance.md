@@ -319,7 +319,10 @@ To clear a failure, in this order:
    `FULL_PYTHON` in the three workflows). When Debian has the fix but no rebuilt python image does
    yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in the
    Dockerfile's `apt-get` step, and record the base digest in `DEBIAN_PINS_BASE`, as is done for
-   openssl now (the base images above). That ships the fix instead of an exception.
+   openssl now (the base images above). That ships the fix instead of an exception. Debian's
+   security suite lists only the newest version of a package, so the next update of a pinned
+   package makes the pinned version unavailable and the image build fails at that step (in CI and
+   in the release workflow): move the pins to the new version, or drop them if the base image has it.
 2. A Go module in `/usr/bin/caddy`: a Caddy release that carries the fix. Change the Dockerfile's
    `FROM caddy:`, `compose.caddy.yaml` and the four caddy lines of `scripts/ci-tools.sh` together
    (`ci-checks.py pin-drift` checks them), and Caddy's license (above).
@@ -349,7 +352,10 @@ with `TZ=UTC` and your GitHub noreply address: the check refuses local time zone
 commits made after the previous release tag (before the first tag, after the baseline commit
 named in the script; `--since COMMIT` overrides it), and on the tag itself. Add a
 `## [X.Y.Z] - <UTC date>` section under `## [Unreleased]` in `CHANGELOG.md`, keep the
-`## [Unreleased]` line, then create an annotated tag `vX.Y.Z` on that commit. Push the
+`## [Unreleased]` line, then create an annotated tag `vX.Y.Z` on that commit. The date is the UTC
+day the release commit on `main` is made (release check R2 compares the two), not the day of the
+release branch's bump commit: when the release commit is built on a later day, change the date on
+the branch first, which takes another commit and CI run. Push the
 tag and publish a GitHub Release from it with that version's `CHANGELOG.md` section as its
 notes.
 

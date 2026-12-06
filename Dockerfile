@@ -20,6 +20,9 @@ FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee78
 # image that has 3.5.10-1~deb13u1 or later (apt refuses to downgrade, so a newer base
 # fails the build here): scripts/ci-checks.py pin-drift fails as soon as the digest
 # moves, as a reminder (DEBIAN_PINS_BASE; docs/maintenance.md, "Image scan findings").
+# trixie-security lists only the newest version of a package: after Debian's next
+# openssl update this exact version is gone from it and the build fails here, so
+# move the three pins to the new version (or drop the RUN if the base has it).
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
         libssl3t64=3.5.10-1~deb13u1 \

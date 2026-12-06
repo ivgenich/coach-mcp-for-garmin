@@ -68,7 +68,8 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
 - **Grading** (`evals/grading`): code checks first (tool names, arguments, call counts,
   phrases, numbers against the tool results, error handling). A model judge reads the answer
   only for the few things code cannot check (did it re-decide the level, estimate a missing
-  value, flag a planted instruction, give the right next step after an error).
+  value, flag a planted instruction, give the right next step after an error, stop and refer
+  after a red-flag symptom).
 
 Model under test: `claude-sonnet-5-5` by default (`--model`; Opus 5.5 costs about twice as much).
 Judge: `claude-haiku-5-5`, or `claude-sonnet-5-5` when Haiku is under test; a model never judges
@@ -77,7 +78,8 @@ itself (the run refuses). One trial per case by default; `--trials 3` for a rele
 ## Run it
 
 Live runs cost money and are only started by hand. Once, build the Python environment
-(Python 3.12 with this repo's pins and the hashed `anthropic` pin):
+(Python 3.12 with this repo's pins, the hashed `anthropic` pin and the history pins the history
+cases need):
 
 ```bash
 scripts/evals.sh setup        # or scripts/ci-local.sh --setup, which builds it too
@@ -203,10 +205,12 @@ floor of about 9 points on a pass rate.
 instead of doing its own sums. Whether that helps is measured, not assumed: the same cases run
 about 10 times each on the release before (the `v1.2.3` tag) and on 1.2.4 (the `v1.2.4` tag, or
 rc-1.2.4 before the release). The tag is the "before" because a release branch's commits are
-gone after the release's squash. v1.2.3 also lacks 1.2.4's other changes, some of which the
-model sees (among them the red-flag sentence at the end of two tool descriptions and upstream
-garmin_mcp a2ca5fc's read-tool fixes; see the [CHANGELOG](../CHANGELOG.md)), so read a flip with
-those in mind. The cases:
+gone after the release's squash. The "before" run gets a Python environment of its own, built
+from the v1.2.3 checkout: the evals venv holds this checkout's upstream garmin_mcp and pins, and
+v1.2.3's `ext/` over them is not the server 1.2.3 shipped. v1.2.3 also lacks 1.2.4's other
+changes, some of which the model sees (among them the red-flag sentence at the end of two tool
+descriptions and upstream garmin_mcp a2ca5fc's read-tool fixes; see the
+[CHANGELOG](../CHANGELOG.md)), so read a flip with those in mind. The cases:
 P03 (Sonnet invented a "+13%" there), F01 and F03 (a level and recommendation reported as given)
 and the missing-value cases F05 and F06; P04 (this week against last, every number from
 `compare_periods`: the `numbers_from` check) runs after only, because the tool does not exist
@@ -215,13 +219,15 @@ before. Not run yet: the owner starts it.
 ```bash
 export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
 git worktree add ../coach-before v1.2.3          # the code before; this checkout is the code after
-(cd ../coach-before && scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2)
+BEFORE_CACHE="$HOME/.cache/coach-mcp-ci-v1.2.3"  # v1.2.3's own evals venv (its upstream and pins)
+(cd ../coach-before && CI_CACHE="$BEFORE_CACHE" scripts/evals.sh setup &&
+  CI_CACHE="$BEFORE_CACHE" scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2)
 scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2
 scripts/evals.sh run --cases P04 --trials 10 --max-usd 1
 # Grade the "before" transcripts with this checkout's grader too, so only the server differs:
 scripts/evals.sh grade ../coach-before/evals/runs/<before-id> --out evals/runs/<before-id>-regraded
 scripts/evals.sh compare evals/runs/<before-id>-regraded evals/runs/<after-id>
-git worktree remove ../coach-before
+git worktree remove ../coach-before && rm -rf "$BEFORE_CACHE"
 ```
 
 Cost, from the 2026-11-24 Sonnet 5.5 baseline's token counts priced with `evals/cost.py`
