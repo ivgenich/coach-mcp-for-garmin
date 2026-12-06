@@ -12,6 +12,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 - Evals: what to run when claude.ai's model changes, a fixed set of 9 cases at 3 trials with a $2 cap, by
   hand only ([docs/evals.md](docs/evals.md#when-the-claude-model-changes)).
+- CI: a weekly canary that installs upstream garmin_mcp's `main` and the newest garminconnect over the image's
+  pins, then runs the image's self-checks and the full test leg; report only, it reads and opens nothing
+  ([docs/maintenance.md](docs/maintenance.md#upstream-update-for-maintainers)).
 
 ## [1.2.4] - 2026-12-06
 

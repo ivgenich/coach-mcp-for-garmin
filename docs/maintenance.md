@@ -207,6 +207,18 @@ oldest commit the image lacks is more than 30 days old or upstream's `pyproject.
 It also says when PyPI has a newer `garminconnect` than the pin, as a warning only (next section). A
 network or API error is a warning, never a failure.
 
+What tells you a bump would break: the weekly canary (`.github/workflows/canary.yml`, Mondays half an
+hour after CI; start it any time with Actions > Canary > Run workflow). In a venv of its own it installs
+the image's pins, then upstream's `main` at its newest commit and the newest `garminconnect` from PyPI
+over them (`python -B scripts/ci-checks.py canary-install`; those two without a hash, as neither has a
+recorded one yet). Then it runs the Dockerfile's own self-checks with this checkout's `ext/`
+(`canary-selfcheck`: the hooks, `launch.patch()` and the selfchecks, without the `HISTORY=1` ones) and
+the full test leg. It only reads: no secret, a read-only token, nothing published or opened, and no push
+or pull request waits for it. A red run reaches you by email: read which step failed and why before
+you bump either pin (this section and the next), and fix `ext/` in the same change. Its summary names
+both versions it tried; `pip check`'s lines in the log are a report only (upstream's own pins always
+conflict with the image's).
+
 ## garminconnect update (for maintainers)
 
 `garminconnect` is the library that logs in to Garmin and sends every request in full mode. Since
@@ -316,7 +328,7 @@ To clear a failure, in this order:
 
 1. A Debian package or Python itself: a new `python` base image. Dependabot's docker pull request
    moves the tag or the digest; by hand, see the base images above (the Python version goes into
-   `FULL_PYTHON` in the three workflows). When Debian has the fix but no rebuilt python image does
+   `FULL_PYTHON` in the four workflows that set it). When Debian has the fix but no rebuilt python image does
    yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in the
    Dockerfile's `apt-get` step, and record the base digest in `DEBIAN_PINS_BASE`, as is done for
    openssl now (the base images above). That ships the fix instead of an exception. Debian's
