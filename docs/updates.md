@@ -424,7 +424,9 @@ claude.ai and choose **Refresh tools list** ([Tools](tools.md)).
 
 Roll back if a new version misbehaves: redeploy the previous deployment or image. On
 Railway: dashboard → the service → **Deployments** → the last deployment from before the
-change → **Redeploy**. The `/data` volume (Garmin login) is untouched.
+change → **Redeploy**. The `/data` volume (Garmin login) is untouched. deploy.sh's record does not
+see that redeploy, nor a rollback to a release before 1.2.5: after one, delete that service's lines
+from the record ([The pre-race freeze](maintenance.md#the-pre-race-freeze)).
 
 With Docker: `./scripts/setup.sh --upgrade <previous tag>`; the upgrade printed this command
 with the tag you came from. It starts the previous release's image again: an exact version stays
