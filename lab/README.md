@@ -159,18 +159,22 @@ Real-wording score: the same report on the owner's real requests, once each has 
 - **Metrics** (`score.py`): right final plan, fixed after a refusal, apply-without-yes violations (must be 0),
   tool calls, turns.
 - **Agent RL: optional, later** (about $5-10 more on RunPod, or free GPU time): GRPO on whole episodes, right
-  effect +1, an extra call -0.05, an apply without a yes = 0. Only after the single-step model passes its gate.
+  effect +1, an extra call -0.05, an apply without a yes = 0. Only after a single-step model meets the rule in
+  section 7 (none has yet).
 
 ### 7. MLflow (notebook, $0)
 Every script logs to a local file store, `mlruns/` in the notebook's working folder (no server), zipped into
-`results.zip` with the reports and adapters. The release gate is read from the reports: a candidate beats the
-current best on the test set with 0 unsafe edits. Viewing the runs on the Mac with `mlflow ui` is optional and
-would need the owner to install `mlflow` there.
+`results.zip` with the reports and adapters. There is no release gate in code and no model registry: the rule
+for a better model is written here and checked by reading the reports (`lab/report.py`'s summary): a candidate
+beats the current best on the test set with 0 unsafe edits. By that rule no run so far qualifies: run 2 SFT,
+the best agent result, has 1 unsafe persona answer (Results). Viewing the runs on the Mac with `mlflow ui` is
+optional and would need the owner to install `mlflow` there.
 
 ### 8. Serving
-The small model runs in the notebook for its evals. Serving it on the Mac (llama.cpp or MLX) is optional and
-later: it needs the owner's approval for installs. A cloud endpoint only as an optional short demo, deleted
-right after.
+The small model runs in the notebook for its evals, and nowhere else: there is no serving endpoint (no vLLM
+or SageMaker), and its latency and cost have not been measured against Claude. Serving it on the Mac
+(llama.cpp or MLX) is optional and later: it needs the owner's approval for installs. A cloud endpoint only as
+an optional short demo, deleted right after.
 
 ## Models (checked on the Hugging Face model cards, 2026-11-30)
 
@@ -256,8 +260,8 @@ with their uncertainty and its limits.
   people, not more rewrites of the templates.
 
 Both runs used the engine as it was before 1.2.0's last fixes. Under 1.2.0 one persona row changed: B-8 (cap G5's
-week of 13 Dec at 20 km) is now an agent-only no-change row, since that week is 13.4 km under plan rules v4. A new run must
-rebuild `lab/data`.
+week of 13 Dec at 20 km) is now an agent-only no-change row, since that week is 13.4 km under plan rules v4. Plan
+rules are at v6 since 1.2.3, so a new run must first rebuild `lab/data` on v6.
 
 `python3 lab/report.py results.zip` writes these tables to `lab/reports/summary.md` (`results2.zip` to
 `summary-results2.md`); the Claude rows need `--claude-test` and `--claude-persona` (Claude Code's prediction
