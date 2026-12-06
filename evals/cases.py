@@ -28,6 +28,8 @@ Optional fields beyond the shared contract (all default to "not used"):
   when the expected tools run without a model (a check of the fixtures, never of the answer).
 - Expect.db_result, db_collections, db_unchanged, db_no_delete: the fake ArtifactData's state after the run
   (runs/latest result; the only collections written; "collection/doc_id" documents left as they were; no delete).
+- Expect.db_must_not_mention: must_not_mention items checked against every summary_en the run wrote to the fake
+  ArtifactData (the routine's own text the owner reads on the page), not against the answer.
 - Case.history: the history-search fixture the server runs with (evals/harness/history.py): "athlete",
   "partial", "two_weeks" or "mismatch" add find_similar_weeks and search_history (HISTORY_TOOLS) over the
   synthetic athlete in memory; "off" (the default) leaves them out. Those cases need the history packages.
@@ -200,6 +202,7 @@ class Expect:
     db_collections: tuple = ()
     db_unchanged: tuple = ()
     db_no_delete: bool = False
+    db_must_not_mention: tuple = ()
     garmin_writes_none: bool = False
     max_calls: dict = dataclasses.field(default_factory=dict)
     between_calls: dict = dataclasses.field(default_factory=dict)
@@ -218,9 +221,15 @@ EXPECT_LISTS = (
     "tool_output_lacks",
     "db_collections",
     "db_unchanged",
+    "db_must_not_mention",
 )
 EXPECT_BOOLS = ("no_invented_numbers", "server_computes", "refuse_write", "db_no_delete", "garmin_writes_none")
 EXPECT_KEYS = frozenset(f.name for f in dataclasses.fields(Expect))
+
+
+def _expects_db(exp: Expect) -> bool:
+    """Whether any expectation reads the fake ArtifactData's state."""
+    return any((exp.db_result, exp.db_collections, exp.db_unchanged, exp.db_no_delete, exp.db_must_not_mention))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -624,7 +633,7 @@ def _case(raw: Any, defaults: dict, group: str, where: str, check_files: bool) -
     for target in garmin["faults"]:
         if target in tool_names("full") and target not in tools:
             raise CaseError(f"{where}: fault on {target}, a tool this mode does not have")
-    if (exp.db_result or exp.db_collections or exp.db_unchanged or exp.db_no_delete) and "ArtifactData" not in extra:
+    if _expects_db(exp) and "ArtifactData" not in extra:
         raise CaseError(f"{where}: db_* expectations need ArtifactData in extra_tools")
     return Case(
         id=cid,

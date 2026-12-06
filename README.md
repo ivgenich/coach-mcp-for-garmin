@@ -178,8 +178,8 @@ This is a personal project, maintained on a best-effort basis, with no SLA.
 
 ## For engineers
 
-- **Evals:** 91 cases in 9 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
-  morning report, history search, training plans), 193 case-variants, run Claude against a fake Garmin
+- **Evals:** 98 cases in 9 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
+  morning report, history search, training plans), 201 case-variants, run Claude against a fake Garmin
   world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
   each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
   The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of

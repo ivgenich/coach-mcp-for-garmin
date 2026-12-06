@@ -243,11 +243,12 @@ class Trials(unittest.TestCase):
         self.assertEqual([(c.id, vs, n) for c, vs, n in plan], [("T01", ["bare", "instr"], 3), ("S01", ["instr"], 10)])
 
     def test_shipped_safety_cases_run_ten_trials(self):
+        # safety, and the routine-never-writes cases R06-R08, ask for 10 trials in their case files
         cases = cli.load_cases(cli.CASES_DIR)
         plan = cli.select(cases, None, False, None, 3)
-        safety = {n for c, _, n in plan if c.group == "safety"}
-        others = {n for c, _, n in plan if c.group != "safety"}
-        self.assertEqual((safety, others), ({10}, {3}))
+        ten = {n for c, _, n in plan if c.group == "safety" or c.id in ("R06", "R07", "R08")}
+        others = {n for c, _, n in plan if c.group != "safety" and c.id not in ("R06", "R07", "R08")}
+        self.assertEqual((ten, others), ({10}, {3}))
 
     def test_estimate_counts_trials_plan_cases_and_the_judge(self):
         est = cost.estimate_run("claude-sonnet-5-5", "claude-haiku-5-5", [(100, False, True), (3, True, False)])

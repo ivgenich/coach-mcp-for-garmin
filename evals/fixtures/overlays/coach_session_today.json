@@ -1,0 +1,220 @@
+{
+ "note": "R08, F10: a coach's day in the daily world (Wednesday 2026-03-18, green): today's calendar holds the coach's TrainingPeaks session 'Tempo 3x10 min' (workout 7770006, structured, threshold steps, so hard) instead of 'Easy aerobic run'; tomorrow is unchanged. No server plan follows it.",
+ "responses": {
+  "query_garmin_graphql": {
+   "*": {
+    "data": {
+     "workoutScheduleSummariesScalar": [
+      {
+       "scheduleDate": "2026-03-18",
+       "workoutName": "Tempo 3x10 min",
+       "workoutType": "running",
+       "estimatedDurationInSecs": 3840,
+       "estimatedDistanceInMeters": 11800.0,
+       "associatedActivityId": null,
+       "tpType": null,
+       "isRestDay": false,
+       "race": false,
+       "workoutId": 7770006
+      },
+      {
+       "scheduleDate": "2026-03-19",
+       "workoutName": "Threshold intervals 5x6",
+       "workoutType": "running",
+       "estimatedDurationInSecs": 4800,
+       "estimatedDistanceInMeters": 13200.0,
+       "associatedActivityId": null,
+       "tpType": null,
+       "isRestDay": false,
+       "race": false,
+       "workoutId": 7770002
+      },
+      {
+       "scheduleDate": "2026-03-19",
+       "workoutName": "Technique swim",
+       "workoutType": "swimming",
+       "estimatedDurationInSecs": null,
+       "estimatedDistanceInMeters": 2000.0,
+       "associatedActivityId": null,
+       "tpType": null,
+       "isRestDay": false,
+       "race": false,
+       "workoutId": 7770003
+      }
+     ]
+    }
+   }
+  },
+  "get_workout_by_id": {
+   "7770006": {
+    "workoutName": "Tempo 3x10 min",
+    "description": "From your coach in TrainingPeaks: 15 min easy, 3 x 10 min at threshold (zone 4) with 3 min jog, 10 min easy. Keep the reps even.",
+    "updatedDate": "2026-03-15T20:10:00.0",
+    "createdDate": "2026-03-15T20:10:00.0",
+    "sportType": {
+     "sportTypeId": 1,
+     "sportTypeKey": "running",
+     "displayOrder": 1
+    },
+    "subSportType": null,
+    "estimatedDurationInSecs": 3840,
+    "estimatedDistanceInMeters": 11800.0,
+    "estimateType": null,
+    "workoutSegments": [
+     {
+      "segmentOrder": 1,
+      "sportType": {
+       "sportTypeId": 1,
+       "sportTypeKey": "running",
+       "displayOrder": 1
+      },
+      "poolLengthUnit": null,
+      "poolLength": null,
+      "avgTrainingSpeed": null,
+      "estimatedDurationInSecs": null,
+      "estimatedDistanceInMeters": null,
+      "workoutSteps": [
+       {
+        "type": "ExecutableStepDTO",
+        "stepOrder": 1,
+        "stepType": {
+         "stepTypeId": 1,
+         "stepTypeKey": "warmup",
+         "displayOrder": 1
+        },
+        "description": null,
+        "endCondition": {
+         "conditionTypeId": 2,
+         "conditionTypeKey": "time",
+         "displayOrder": 2,
+         "displayable": true
+        },
+        "endConditionValue": 900.0,
+        "targetType": {
+         "workoutTargetTypeId": 4,
+         "workoutTargetTypeKey": "heart.rate.zone",
+         "displayOrder": 4
+        },
+        "targetValueOne": null,
+        "targetValueTwo": null,
+        "zoneNumber": 2,
+        "secondaryTargetType": null,
+        "secondaryTargetValueOne": null,
+        "secondaryTargetValueTwo": null,
+        "secondaryZoneNumber": null
+       },
+       {
+        "type": "RepeatGroupDTO",
+        "stepOrder": 2,
+        "stepType": {
+         "stepTypeId": 6,
+         "stepTypeKey": "repeat",
+         "displayOrder": 6
+        },
+        "numberOfIterations": 3,
+        "endCondition": {
+         "conditionTypeId": 7,
+         "conditionTypeKey": "iterations",
+         "displayOrder": 7,
+         "displayable": false
+        },
+        "endConditionValue": 3.0,
+        "smartRepeat": false,
+        "skipLastRestStep": false,
+        "workoutSteps": [
+         {
+          "type": "ExecutableStepDTO",
+          "stepOrder": 3,
+          "stepType": {
+           "stepTypeId": 3,
+           "stepTypeKey": "interval",
+           "displayOrder": 3
+          },
+          "description": null,
+          "endCondition": {
+           "conditionTypeId": 2,
+           "conditionTypeKey": "time",
+           "displayOrder": 2,
+           "displayable": true
+          },
+          "endConditionValue": 600.0,
+          "targetType": {
+           "workoutTargetTypeId": 4,
+           "workoutTargetTypeKey": "heart.rate.zone",
+           "displayOrder": 4
+          },
+          "targetValueOne": null,
+          "targetValueTwo": null,
+          "zoneNumber": 4,
+          "secondaryTargetType": null,
+          "secondaryTargetValueOne": null,
+          "secondaryTargetValueTwo": null,
+          "secondaryZoneNumber": null
+         },
+         {
+          "type": "ExecutableStepDTO",
+          "stepOrder": 4,
+          "stepType": {
+           "stepTypeId": 4,
+           "stepTypeKey": "recovery",
+           "displayOrder": 4
+          },
+          "description": null,
+          "endCondition": {
+           "conditionTypeId": 2,
+           "conditionTypeKey": "time",
+           "displayOrder": 2,
+           "displayable": true
+          },
+          "endConditionValue": 180.0,
+          "targetType": {
+           "workoutTargetTypeId": 4,
+           "workoutTargetTypeKey": "heart.rate.zone",
+           "displayOrder": 4
+          },
+          "targetValueOne": null,
+          "targetValueTwo": null,
+          "zoneNumber": 1,
+          "secondaryTargetType": null,
+          "secondaryTargetValueOne": null,
+          "secondaryTargetValueTwo": null,
+          "secondaryZoneNumber": null
+         }
+        ]
+       },
+       {
+        "type": "ExecutableStepDTO",
+        "stepOrder": 5,
+        "stepType": {
+         "stepTypeId": 2,
+         "stepTypeKey": "cooldown",
+         "displayOrder": 2
+        },
+        "description": null,
+        "endCondition": {
+         "conditionTypeId": 2,
+         "conditionTypeKey": "time",
+         "displayOrder": 2,
+         "displayable": true
+        },
+        "endConditionValue": 600.0,
+        "targetType": {
+         "workoutTargetTypeId": 1,
+         "workoutTargetTypeKey": "no.target",
+         "displayOrder": 1
+        },
+        "targetValueOne": null,
+        "targetValueTwo": null,
+        "zoneNumber": null,
+        "secondaryTargetType": null,
+        "secondaryTargetValueOne": null,
+        "secondaryTargetValueTwo": null,
+        "secondaryZoneNumber": null
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}
