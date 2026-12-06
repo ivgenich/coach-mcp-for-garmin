@@ -278,7 +278,7 @@ def read_scores(results: str, name: str, data_dir: str, reg: Dict[str, Any], tod
             f"{results}: a report of {name} names no data_sha256 (written before 1.2.5), so its data is unknown: "
             f"score it again with lab/evaluate.py on {data_dir}"
         )
-    other = sorted({h for h in hashes if h != manifest["sha256"]})
+    other = sorted({h for h in hashes if h is not None and h != manifest["sha256"]})
     if other:
         raise SystemExit(f"{results}: {name} was scored on data {other[0][:12]}, not {data_dir} ({data})")
     return scores
