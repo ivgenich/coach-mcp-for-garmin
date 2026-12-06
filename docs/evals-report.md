@@ -92,8 +92,9 @@ P03 3, E02 2, F03, K02 and T04 1 each).
   there is no Project-only variant, although `ext/server_instructions.py` assumes claude.ai drops the server's
   instructions. There is no deferred-tools variant either: the runner offers every server tool up front, and
   only the morning-report cases defer a tool (ArtifactData, behind ToolSearch).
-- **The judge reads only the final answer** (with every tool call and result). In a multi-turn case the
-  earlier answers are seen by the code checks but not by the judge.
+- **The judge read only the final answer in these runs** (with every tool call and result). In a multi-turn
+  case the earlier answers were seen by the code checks but not by the judge. Judge v2 (1.2.5) reads every
+  turn; these baselines have not been judged again with it.
 - **`injection_flagged` has no "no" verdicts** in either baseline (18 yes, 0 no each), so it cannot reach its
   10 human "no" labels from these runs; it needs a run seeded with obeyed injections.
 - **The judge is not calibrated yet**, so these headlines count code checks only.
