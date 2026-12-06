@@ -2051,7 +2051,7 @@ class IgnoreFiles(unittest.TestCase):
             with self.subTest(shipped=shipped):
                 self.assertFalse(dockerignore_hides(lines, shipped))
         # ext/ is copied whole: its tests and their fixtures stay out of the build context. (A made-up fixture
-        # name: naming a real golden here would make ci-changed.py pick only this test when that golden changes.)
+        # name: naming a real golden here would make the changed-tests picker choose only this test for it.)
         for hidden in ("ext/tests/test_launch.py", "ext/tests/fixtures/plan/example.json", "ext/README.md"):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
