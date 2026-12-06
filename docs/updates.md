@@ -15,6 +15,9 @@ numbers, is in [CHANGELOG.md](../CHANGELOG.md).
   advice; after any session, your coach's too, it asks for your effort and pain and stores only
   the numbers you give; and on request it drafts a weekly note for your coach. A Project keeps
   the old text until you do.
+- Once, on claude.ai: the [privacy and memory](../recipes/coach-project/README.md#privacy-and-memory)
+  settings, so your chats are not used for model training and health details stay out of
+  Claude's memory.
 
 ### 1.2.4: comparing two periods, red flags, and plan rules version 7
 

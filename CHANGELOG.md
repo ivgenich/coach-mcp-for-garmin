@@ -16,6 +16,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   theirs, no diagnosis and no change to the sessions, and the last line "Drafted with Claude". It needs no
   server plan. "My details" gains a COACH line; with a coach named there, Claude offers the note at the end of
   a week in review.
+- Coach Project: a privacy and memory step. The recipe's README, checked on 2026-12-06 and linked to the help
+  articles, says to turn model training off, leave "Include sensitive topics in memory" off, and turn off "Use
+  account memory" for the Project (claude.ai has no switch that turns memory off for a whole Project; a chat can
+  start with memory off). A "Memory and tone" section tells Claude to keep only preferences in memory, never
+  health numbers, symptoms, pain or injuries, and gives a "data only" answer on request.
 
 ### Changed
 

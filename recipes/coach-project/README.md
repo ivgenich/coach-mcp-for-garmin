@@ -11,6 +11,7 @@ It works on claude.ai in a browser and in the Claude apps.
    GitHub.
 3. In each new chat in the project, check this server's connector (Coach MCP for Garmin, or the
    name you gave it) is on under **+ → Connectors**. The project works on your phone too.
+4. Once: set the [privacy and memory](#privacy-and-memory) settings below.
 
 When a release changes `instructions.md` (its CHANGELOG entry says so), paste the new file into
 the project instructions again with your "My details" lines, and keep that copy as your new
@@ -18,6 +19,28 @@ the project instructions again with your "My details" lines, and keep that copy 
 
 In `key` mode some tools named in the instructions are not on the server
 ([Tools](../../docs/tools.md)); Claude then says so instead of guessing.
+
+## Privacy and memory
+
+Checked on 6 December 2026. claude.ai renames its settings now and then; the linked help articles
+have the current names. These are your account's settings: the server cannot see or change them.
+
+- **Model training off.** Settings → Privacy: turn off "Help Improve our AI models", so new chats,
+  with their health numbers, are not used to train future models
+  ([help article](https://privacy.claude.com/en/articles/12109829-how-do-i-change-my-model-improvement-privacy-settings)).
+  This is the setting of the Free, Pro and Max plans; Team and Enterprise follow their own terms.
+- **No health topics in memory.** Settings → Your Claude (older layout: Settings → Memory): leave
+  "Include sensitive topics in memory" off, as it is by default, so Claude does not save health
+  topics to memory. Under **Manage** next to "Your memory", delete any health detail you find
+  ([help article](https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context)).
+- **This Project's memory kept apart.** On the Project's page, under **Memory**, turn off "Use
+  account memory", so the Project's memory stays its own. For a chat with no memory at all, turn
+  **Memory** off under **+** before the first message.
+
+The instructions also tell Claude to keep only your preferences in memory (language, units,
+report format, how blunt), never health numbers, symptoms, pain or injuries; your races and
+injuries belong in "My details". Say "data only" for an answer with just the numbers and the
+verdict.
 
 ## What the instructions ask of Claude
 
@@ -42,3 +65,5 @@ In `key` mode some tools named in the instructions are not on the server
   also offers one at the end of a week in review.
 - **Health:** a red-flag symptom gets one fixed sentence that sends you to a doctor, and no
   training advice for the day.
+- **Memory and tone:** preferences only in memory, never health numbers; plain and direct, and
+  "data only" on request.

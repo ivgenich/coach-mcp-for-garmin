@@ -6,7 +6,7 @@ The text is a prompt, so what Claude does with it is measured by the live eval c
 this file). These tests only keep its names and fixed words true: every daily rule id the server has, and only
 those, is in the rule-to-metric map; the debrief names only fields the server returns and keeps its "never guess" words;
 the coach note keeps the limits the owner chose (English, under 120 words,
-"Drafted with Claude"); the "My details" lines stay. The server modules are read as text (ast), never imported.
+"Drafted with Claude"); memory keeps no health numbers; the "My details" lines stay. The server modules are read as text (ast), never imported.
 """
 
 from __future__ import annotations
@@ -160,6 +160,32 @@ class NoteForMyCoach(unittest.TestCase):
     def test_the_athletes_words_are_marked_and_the_coach_decides(self) -> None:
         self.assertIn("in my own words and marked as mine", self.part)
         self.assertIn("no diagnosis and no change to my sessions: my coach decides them", self.part)
+
+
+class MemoryAndTone(unittest.TestCase):
+    """## Memory and tone (1.2.5): preferences only in memory; the recipe README has the account settings."""
+
+    def test_memory_keeps_preferences_only(self) -> None:
+        text = read(PROJECT)
+        part = " ".join(section(text, "## Memory and tone").split())
+        self.assertIn("keep only my preferences", part)
+        self.assertIn("Never save health numbers, symptoms, pain, injuries or illness to memory", part)
+        self.assertIn("the Health rules still apply", part)
+        # The red-flag rule stays in ## Health whatever follows it.
+        self.assertLess(text.index("## Health"), text.index("## Memory and tone"))
+
+    def test_readme_has_the_dated_privacy_step(self) -> None:
+        readme = read(os.path.join(REPO, "recipes", "coach-project", "README.md"))
+        part = " ".join(section(readme, "## Privacy and memory").split())
+        for words in (
+            "Checked on 6 December 2026",
+            "privacy.claude.com/",
+            "support.claude.com/",
+            '"Include sensitive topics in memory" off',
+            '"Use account memory"',
+        ):
+            self.assertIn(words, part)
+        self.assertIn("[privacy and memory](#privacy-and-memory)", readme)
 
 
 class MyDetails(unittest.TestCase):
