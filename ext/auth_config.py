@@ -363,6 +363,15 @@ def edge_header_errors(environ: Mapping[str, str]) -> List[str]:
     return [ERR_E3.format(header=value, platform=PLATFORM_NAMES[where], default=EDGE_DEFAULTS[where])]
 
 
+def _ipv6_host(hostname: str) -> str:
+    """ "[address]" for a bracketed IPv6 host, compressed and lowercase. Raises ValueError for anything else,
+    an IPv6 zone id ("%eth0") too: urlsplit lowercases only the address before it, no browser sends one (the URL
+    standard has none), and a zone id means nothing to another computer."""
+    if "%" in hostname:
+        raise ValueError("an IPv6 zone id")
+    return "[" + ipaddress.IPv6Address(hostname).compressed + "]"
+
+
 def _origin(raw: str, environ: Mapping[str, str]) -> Tuple[Optional[str], List[str]]:
     """(normalized origin, errors) for a PUBLIC_URL value. A2 and A3 are
     checked separately, so one value can give both lines."""
@@ -381,7 +390,7 @@ def _origin(raw: str, environ: Mapping[str, str]) -> Tuple[Optional[str], List[s
     if "@" not in parts.netloc and hostname:
         if parts.netloc.startswith("["):
             try:
-                host = "[" + ipaddress.IPv6Address(hostname).compressed + "]"
+                host = _ipv6_host(hostname)
             except ValueError:
                 host = None
         elif _DNS_HOST.fullmatch(hostname):
@@ -420,7 +429,7 @@ def normal_origin(raw: str) -> Optional[str]:
         return None
     if parts.netloc.startswith("["):
         try:
-            host = "[" + ipaddress.IPv6Address(hostname).compressed + "]"
+            host = _ipv6_host(hostname)
         except ValueError:
             return None
     elif _DNS_HOST.fullmatch(hostname):

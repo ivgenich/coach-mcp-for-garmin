@@ -47,7 +47,7 @@ KNOWN = {
         b"https://\xe2\x84\xaaa.example",  # the Kelvin sign lowercases to "k"
         b"http://h:\xd9\xa8\xd9\xa0",  # Arabic-Indic digits as the port (Python 3.10 reads 80; 3.12 refuses)
         b"http://[fe80::1%a:b]:8080",  # a zone id with a colon
-        b"http://[fe80::1%25ETH0]",  # a zone id keeps its case (KnownDefects)
+        b"http://[fe80::1%25ETH0]",  # an IPv6 zone id is refused (ZoneIds)
         b"https://example.com\x00",
         b"https://" + b"a" * 600 + b".example",
     ),
@@ -283,18 +283,22 @@ class TargetsCatchBrokenCode(unittest.TestCase):
             self.assertCaught("log_redact", bytes([3 << 5, 0, 0, 3]) + b"a failure text")
 
 
-class KnownDefects(unittest.TestCase):
-    """Defects a fuzz target found. A test marked expectedFailure exposes one (its "# BUG:" line says which); it
-    stays until the code is fixed, and so does the target's exception for it."""
+class ZoneIds(unittest.TestCase):
+    """Found by check_origin_header: urlsplit lowercases an IPv6 address only up to its zone id ("%25eth0"), so
+    normal_origin gave "http://[fe80::1%25ETH0]", not lowercase. Both origin readers now refuse a zone id: no
+    browser sends one (the URL standard has none), and it means nothing to another computer."""
 
-    @unittest.expectedFailure
-    def test_an_origin_with_a_zone_id_is_lowercase_or_refused(self):
-        # BUG: auth_config.normal_origin accepts an IPv6 zone id and keeps its case (urlsplit lowercases the
-        # address only), so it gives "http://[fe80::1%25ETH0]", not lowercase as its docstring says. Found by
-        # check_origin_header, which skips the zone id in its lowercase check until this is fixed. It fails closed: such
-        # a value can only miss an allowed origin, and no browser sends a zone id (the URL standard has none).
-        got = auth_config.normal_origin("http://[fe80::1%25ETH0]")
-        self.assertTrue(got is None or got == got.lower(), got)
+    def test_an_origin_header_or_allowed_origin_with_a_zone_id_is_refused(self):
+        for raw in ("http://[fe80::1%25ETH0]", "https://[fe80::1%25eth0]", "http://[fe80::1%eth0]:8080"):
+            with self.subTest(raw=raw):
+                self.assertIsNone(auth_config.normal_origin(raw))
+        self.assertEqual(auth_config.normal_origin("http://[FE80::1]:8080/"), "http://[fe80::1]:8080")
+
+    def test_a_public_url_with_a_zone_id_is_refused(self):
+        got, errors = auth_config._origin("https://[fe80::1%25eth0]", {})
+        self.assertIsNone(got)
+        self.assertEqual(errors, [auth_config.ERR_A3])
+        self.assertEqual(auth_config._origin("https://[FE80::1]", {}), ("https://[fe80::1]", []))
 
 
 class StubAtheris(types.ModuleType):

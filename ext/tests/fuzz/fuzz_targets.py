@@ -71,7 +71,7 @@ def _origin_of(raw: str) -> Tuple[str, str, int]:
 def check_origin_header(data: bytes) -> None:
     """auth_config.normal_origin on the bytes read as an Origin header (latin-1, as owner_auth.OriginCheck reads
     it) and as a setting (UTF-8). It never raises. It gives None, or the same origin in its one spelling:
-    scheme://host[:port], lowercase (up to an IPv6 zone id, see below), no default port, no user info, path,
+    scheme://host[:port], lowercase, no default port, no user info, path,
     query or fragment. That spelling gives itself back, and a value with a space or a control character is
     never accepted."""
     for raw in (data.decode("latin-1"), data.decode("utf-8", "surrogateescape")):
@@ -86,10 +86,7 @@ def check_origin_header(data: bytes) -> None:
         assert "@" not in parts.netloc and not (parts.path or parts.query or parts.fragment), ascii(got)
         port = parts.port
         assert port is None or (0 < port <= 65535 and port != DEFAULT_PORTS[parts.scheme]), ascii(got)
-        # Lowercase up to an IPv6 zone id ("%..."): a zone id keeps its case, a known defect
-        # (test_fuzz_targets.KnownDefects). When it is fixed, check all of `got` again.
-        before_zone = got.split("%", 1)[0]
-        assert before_zone == before_zone.lower(), ascii(got)
+        assert got == got.lower() and "%" not in got, ascii(got)
         assert _origin_of(got) == _origin_of(raw), (ascii(raw), ascii(got))
         assert auth_config.normal_origin(got) == got, ascii(got)
 

@@ -71,6 +71,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Eval trials: a case file's `trials` was ignored, because `--trials` always won. It is now each case's
   floor, so the safety cases run 10 trials and must pass all 10 even in a `--trials 3` run; the run prints its
   cost estimate for the trials it will really run before it starts, and `run --dry-run` prints only that.
+- An IPv6 origin with a zone id (`http://[fe80::1%25eth0]`) is refused in `PUBLIC_URL`, `ALLOWED_ORIGINS` and the
+  Origin header; it was accepted with the zone id's case kept, so it could only miss a match. No browser sends one.
+  Found by the new fuzz testing.
 
 ### Security
 
