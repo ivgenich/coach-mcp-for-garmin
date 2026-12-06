@@ -102,7 +102,7 @@ This server asks for a confirmation through MCP form elicitation before a plan w
 `PLAN_TOOLS=on` and `PLAN_WRITES=on`.
 
 1. First read this surface's log line (f). If it declares no `elicitation(...)` with `form` (or
-   `empty=form`), skip steps 2-4 and record "no forms declared": such a client gets the token
+   `empty=form`), skip the rest of this check and record "no forms declared": such a client gets the token
    confirmation, where a yes in the chat writes to your Garmin calendar.
 2. In the Project, build a short plan preview (the intake asks what it needs), then say you
    approve and ask Claude to put the first week on Garmin.
@@ -110,7 +110,7 @@ This server asks for a confirmation through MCP form elicitation before a plan w
    say the commit was declined and not try again.
 4. If no form appears although the client declared forms, record it: that is the case to report.
    On a connection that cannot carry the question (stateless HTTP before the 2026-07-28
-   protocol) the server falls back to the token confirmation, so your yes in step 2 may already
+   protocol) the server falls back to the token confirmation, so your approval above may already
    have written the week: if Claude reports it written, remove it with `plan_cancel` (Claude
    previews it first; confirm only that).
 
