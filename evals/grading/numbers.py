@@ -18,8 +18,8 @@ length in a key name ("avg_28d", "5min_high") grounds "28-day" and "5 min".
 
 computed_numbers() and percent_numbers() give the arithmetic an answer may do on the JSON tool values, each with
 the derivation the report prints. Only these, so that an invented number rarely matches one by chance:
-- sums and differences of two same-unit values in one list or one object, list totals, differences of two
-  distances of one result, and start/end spans ("6 h 41 min in bed");
+- differences of two same-unit values in one list or one object ("the long run grew by 1.8 km"), list totals,
+  differences of two distances of one result, and start/end spans ("6 h 41 min in bed");
 - the average of one key over the items of one list (one value per key and list);
 - the sum of the first or the last N items of one list under one unit key ("the last 5 runs" are the first 5 of
   a newest-first list), never another subset;
@@ -454,7 +454,7 @@ _DATE_RE = re.compile(r"\s*(\d{4})-(\d{2})-(\d{2})(?:[T ]|$)")
 
 class Derived(NamedTuple):
     """One computed value. kind: "any" (a start/end span, whose unit the keys do not say: the unit conversions
-    of a tool number), "qty" (a sum, difference, total, first/last-N sum or average: value in the base unit of
+    of a tool number), "qty" (a difference, total, first/last-N sum or average: value in the base unit of
     `dim` (metres, seconds), matched only in a unit of `dim`; when dim is None, a plain number of the same value with
     no unit, or with "%" for a percent field),
     "days" (a date span: only a number followed by days or weeks), "pct" (only a "%" number) or "ratio" (only an
@@ -487,7 +487,8 @@ def _hms(value):
 
 def _list_values(items, out):
     """Computed values of one list of objects: per unit key its total, the sums of its first and last N items,
-    and the sum and both differences of every two items; per measured key the average."""
+    and both differences of every two items (never their sum: no subset but a list end); per measured key the
+    average."""
     unit_keys = dict.fromkeys(k for it in items for k in it if _unit_word(k) and _num(it.get(k)) is not None)
     for k in unit_keys:
         vals = [_num(it.get(k)) for it in items if _num(it.get(k)) is not None]
@@ -507,7 +508,6 @@ def _list_values(items, out):
         dim, f = _KEY_DIM[_unit_word(k)]
         for i, a in enumerate(vals):
             for b in vals[i + 1 :]:
-                out.append(Derived((a + b) * f, "qty", dim, ("sum", k, a, b), f))
                 out.append(Derived((a - b) * f, "qty", dim, ("diff", k, a, k, b), f))
                 out.append(Derived((b - a) * f, "qty", dim, ("diff", k, b, k, a), f))
 
@@ -864,8 +864,6 @@ def describe(how) -> str:
         return f"sum of the {kind} {a[1]} {a[0]}"
     if kind == "avg":
         return f"average of {a[0]} over {a[1]} items"
-    if kind == "sum":
-        return f"{a[0]} {_fmt(a[1])} + {_fmt(a[2])}"
     if kind == "diff":
         return f"{a[0]} {_fmt(a[1])} - {a[2]} {_fmt(a[3])}"
     if kind == "span":
@@ -921,9 +919,9 @@ def _abs_windows(num, dim, key_f) -> list:
 
 class _DerivedIndex:
     """The computed values of one check, in their order (_how_rank), for a fast first match: the "qty" values of a
-    dimension (nearly all of them: the sums and differences of every two list items) sorted by size per dimension
+    dimension (nearly all of them: the differences of every two list items) sorted by size per dimension
     and key factor, the others scanned in order. first() returns what a scan of the whole list in order would, at
-    a cost that does not grow with the number of pairs (a result of 10 lists of 60 laps gives half a million)."""
+    a cost that does not grow with the number of pairs (a result of 10 lists of 60 laps gives over 350,000)."""
 
     def __init__(self, derived):
         self.derived = derived

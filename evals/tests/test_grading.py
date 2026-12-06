@@ -286,6 +286,8 @@ class ComputedNumbers(unittest.TestCase):
         self.invented("about 8 s/km slower")
         # No subset sums: runs 1, 3 and 5 (15.2 + 4.0 + 9.8 = 29 km) are not a list end.
         self.invented("three of them total 29.0 km")
+        # Nor two of them: the newest and the third (15.2 + 4.0 km) are not a list end either.
+        self.invented("those two runs total 19.2 km")
         # A value another unit only matches: 19,450 s of running is not "19.45 km".
         self.invented("19.45 km")
         # The average of a key with no unit word (a load, a score) has no unit: (96 + 66 + 84) / 3 = 82 is "82",

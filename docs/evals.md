@@ -203,7 +203,7 @@ floor of about 9 points on a pass rate.
 `no_invented_numbers` (`evals/grading/numbers.py`) sorts each number of the answer: a tool number
 (rounded to the precision shown, in any unit it converts to), exempt (in the prompt or a tool's
 description), soft (a whole number 0-10 with no unit), computed, or invented. **Computed** is
-correct arithmetic on the tool numbers of one result, within limits set in the code: a sum,
+correct arithmetic on the tool numbers of one result, within limits set in the code: a
 difference, total or first/last-N sum of one key, an average over a list, a percent change,
 share or ratio of two values the answer states, and the days between two dates of the result.
 Never arithmetic on a computed number. An invented number fails the check. A computed one passes
