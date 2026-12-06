@@ -155,6 +155,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   run from the measured per-trial cost.
 - Tests and fixtures moved to ext/tests/ (script and edge tests to scripts/tests/); run one module with
   `cd ext && python3 -m unittest discover -s tests -t tests -p test_x.py`.
+- Code cleanup, no behaviour change, about 500 lines fewer: the conversion of week-numbered plan session keys,
+  which only pre-release builds of the plan builder wrote, is gone, and history migration 004 is now a no-op
+  that keeps its version number. Also gone: 22 names that nothing, or only tests, used; three parameters
+  nothing read (history retention takes no account, since it always removed every account's old days and
+  weeks); and the `COACH_TELEMETRY_STRICT` variable, which nothing set.
 
 ### Security
 
