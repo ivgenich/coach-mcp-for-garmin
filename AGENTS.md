@@ -44,8 +44,9 @@ Python 3.10 or newer. Run only what your change needs:
 
 - One test module while you work: `cd ext && python3 -B -m unittest test_plan_engine`.
 - Before a commit: `scripts/ci-local.sh --changed=<rc branch>` runs the test modules your change
-  touches, then ruff and the strict mypy modules of `mypy.ini`. Also
-  `python3 -B scripts/ci-checks.py complexity` when you change Python code.
+  touches, then ruff and mypy (the strict modules of `mypy.ini`, then `scripts/ci-checks.py mypy-loose`
+  on the rest of `ext/`, `evals/` and `lab/`). Also `python3 -B scripts/ci-checks.py complexity` when
+  you change Python code.
 - When plan code changes: the Hypothesis modules `ext/test_properties_plan_*.py` at their default
   number of examples.
 - The golden plans `ext/fixtures/plan/g*.json` (their `content_hash`) change only on purpose, in a
