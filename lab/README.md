@@ -182,8 +182,8 @@ notebook), `gate.py add --write` also tags the MLflow run with the decision (`la
 
 **The data's fingerprint.** `build_dataset.py` writes `lab/data/manifest.json`: the plan rules version, its
 arguments, the rows per file and a sha256 of the files a model trains and is scored on (`real.jsonl` left out).
-`evaluate.py` writes that fingerprint into every report, and the gate refuses reports scored on other data and
-data built on older plan rules. The build is deterministic: the same fingerprint on Python 3.10 and 3.12 and
+`evaluate.py` writes that fingerprint into every report, and the gate refuses reports scored on other data,
+reports that name no data (written before 1.2.5) and data built on older plan rules. The build is deterministic: the same fingerprint on Python 3.10 and 3.12 and
 under any `PYTHONHASHSEED`.
 
 ```

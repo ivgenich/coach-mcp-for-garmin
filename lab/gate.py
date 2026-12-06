@@ -241,7 +241,7 @@ def check(reg: Mapping[str, Any], rule: Mapping[str, Any] = RULE) -> List[str]:
 
 def scores_from(read: rp.Reader, name: str, data: str) -> Tuple[Dict[str, Any], List[Optional[str]]]:
     """({"data", "test", "persona", "agent"} for model `name` from a results reader, the data_sha256 each
-    single-step report names (None for reports written before 1.2.5))."""
+    single-step report names (None for reports written before 1.2.5, which read_scores refuses))."""
     scores: Dict[str, Any] = {"data": data}
     hashes: List[Optional[str]] = []
     for split in SPLITS:
@@ -273,7 +273,12 @@ def read_scores(results: str, name: str, data_dir: str, reg: Dict[str, Any], tod
     scores, hashes = scores_from(rp.open_results(results), name, data)
     if not any(s in scores for s in (*SPLITS, "agent")):
         raise SystemExit(f"{results}: no reports for {name!r}")
-    other = sorted({h for h in hashes if h and h != manifest["sha256"]})
+    if None in hashes:
+        raise SystemExit(
+            f"{results}: a report of {name} names no data_sha256 (written before 1.2.5), so its data is unknown: "
+            f"score it again with lab/evaluate.py on {data_dir}"
+        )
+    other = sorted({h for h in hashes if h != manifest["sha256"]})
     if other:
         raise SystemExit(f"{results}: {name} was scored on data {other[0][:12]}, not {data_dir} ({data})")
     return scores

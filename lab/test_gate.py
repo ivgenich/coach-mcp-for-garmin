@@ -193,6 +193,8 @@ class Commands(unittest.TestCase):
     def report(self, model, test, persona, unsafe_persona=0, sha=None):
         for split, mean, unsafe in (("test", test, 0), ("persona", persona, unsafe_persona)):
             body = {"data_sha256": sha or self.sha, "single_step": single(mean, unsafe)}
+            if sha == "":
+                del body["data_sha256"]  # a report written before 1.2.5
             with open(os.path.join(self.results, "reports", f"{gate.rp.report_name(model, split)}.json"), "w") as fh:
                 json.dump(body, fh)
 
@@ -241,6 +243,12 @@ class Commands(unittest.TestCase):
         self.report("sft", 0.9, 0.5, sha="0" * 64)
         with self.assertRaisesRegex(SystemExit, "was scored on data 000000000000"):
             self.gate("score", self.results, "--model", "sft", "--baseline", "x", "--data", self.data)
+
+    def test_reports_that_name_no_data_are_refused(self):
+        self.report("sft", 0.9, 0.5, sha="")
+        with self.assertRaisesRegex(SystemExit, "names no data_sha256"):
+            self.gate("score", self.results, "--model", "sft", "--baseline", "x", "--data", self.data)
+        self.assertFalse(os.path.exists(self.reg))
 
     def test_missing_reports_are_refused(self):
         with self.assertRaisesRegex(SystemExit, "no reports for 'nope'"):
