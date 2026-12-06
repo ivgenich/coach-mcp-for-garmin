@@ -181,7 +181,8 @@ class Constants(unittest.TestCase):
             "Provide both start_date and end_date", "Unexpected response format", "fitparse library is not installed"))
         self.assertEqual(te.ECHO_FAILURE_PREFIXES, ("Error downloading FIT data for activity ",))
         self.assertEqual(te.UPSTREAM_HINTS, (
-            "Garmin Connect may be unreachable; check your network connection or try again later",))
+            "Garmin Connect may be unreachable; check your network connection or try again later",
+            "Check the request arguments and account permissions", "Garmin returned a server error; try again later"))
         self.assertEqual(te.DETAIL_UNKNOWN_TOOL, "there is no tool with that name; check the tool list")
         self.assertEqual(te.DATE_DETAIL, "dates must be real calendar dates written YYYY-MM-DD")
         self.assertEqual(te.RANGE_MAX_DETAIL, "the date range is too long: at most {n} days")
@@ -251,6 +252,27 @@ SAMPLES = (
     ("Unexpected response format from API", te.INTERNAL, None),
     ("fitparse library is not installed. Install it with: pip install fitparse", te.INTERNAL, None),
     ("ToolError: Unknown tool: no_such_tool", te.BAD_INPUT, te.DETAIL_UNKNOWN_TOOL),
+    # Upstream's _GarminProxy since #456: a prefix and a hint per status, the library's text in between.
+    ("Error retrieving stats: Garmin rejected the request (HTTP 403): API Error 403 - Forbidden. "
+     "Check the request arguments and account permissions.", te.UNAVAILABLE, None),
+    ("Error retrieving stats: Garmin rejected the request (HTTP 400): API Error 400 - Bad Request. "
+     "Check the request arguments and account permissions.", te.BAD_INPUT, te.GARMIN_400_DETAIL),
+    ("Error retrieving activity 14295551: Garmin rejected the request (HTTP 404): API Error 404 - Not Found. "
+     "Check the request arguments and account permissions.", te.NO_DATA, None),
+    ("Error retrieving stats: Garmin Connect server error: API Error 502 - Bad Gateway. "
+     "Garmin returned a server error; try again later.", te.UNAVAILABLE, None),
+    ("Error retrieving stats: Garmin authentication failed: API Error 401 - Unauthorized. "
+     "Re-run 'garmin-mcp-auth' to refresh your tokens and restart the server.", te.LOGIN, None),
+    ("Error retrieving stats: Garmin rate limit hit: API Error 429 - Too Many Requests. "
+     "Wait a few minutes before retrying.", te.RATE_LIMITED, None),
+    # The same prefixes with no library status after them: upstream's own status, then its words.
+    ("Error retrieving stats: Garmin rejected the request (HTTP 400): Bad Request. "
+     "Check the request arguments and account permissions.", te.BAD_INPUT, te.GARMIN_400_DETAIL),
+    ("Error retrieving stats: Garmin rejected the request (HTTP 404): Not Found", te.NO_DATA, None),
+    ("Error retrieving stats: Garmin rejected the request (HTTP 403): Forbidden", te.UNAVAILABLE, None),
+    ("Error retrieving stats: Garmin Connect server error: <html>x</html>. "
+     "Garmin returned a server error; try again later.", te.UNAVAILABLE, None),
+    ("MFA required; run 'garmin-mcp-auth' before starting the server.", te.LOGIN, None),
 )
 
 # One text per row of the table, top to bottom, plus the anchored bad-input rows.
@@ -1204,7 +1226,8 @@ class UpstreamTexts(unittest.TestCase):
         init = self.source("garmin_mcp")
         for text in ("Garmin authentication failed", "Garmin rate limit hit", "Garmin Connect request failed",
                      "Garmin login failed. Run 'garmin-mcp-auth' to ", "Garmin login did not finish within",
-                     "MFA required but non-interactive environment"):
+                     "MFA required; run 'garmin-mcp-auth' before starting the server.",
+                     'f"Garmin rejected the request (HTTP {status})"', "Garmin Connect server error"):
             with self.subTest(text):
                 self.assertIn(text, init)
 
@@ -1213,7 +1236,12 @@ class UpstreamTexts(unittest.TestCase):
                              "restart the server.", te.LOGIN),
                             ("Garmin rate limit hit: x. Wait a few minutes before retrying.", te.RATE_LIMITED),
                             (PENDING_LOGIN, te.LOGIN), (LOGIN_WAIT, te.LOGIN),
-                            ("MFA required but non-interactive environment", te.LOGIN)):
+                            ("MFA required but non-interactive environment", te.LOGIN),
+                            ("MFA required; run 'garmin-mcp-auth' before starting the server.", te.LOGIN),
+                            ("Garmin rejected the request (HTTP 403): x. Check the request arguments and account "
+                             "permissions.", te.UNAVAILABLE),
+                            ("Garmin Connect server error: x. Garmin returned a server error; try again later.",
+                             te.UNAVAILABLE)):
             with self.subTest(text[:40]):
                 self.assertEqual(te.classify_text(text)[0], group)
 
