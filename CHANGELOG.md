@@ -173,6 +173,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `POSTGRES_PASSWORD` in `.env` for the kept database volume, compose hands the app every line of `.env`, and
   Caddy starts with the app's environment minus its known secrets, a list that had `PGPASSWORD` but not
   `POSTGRES_PASSWORD`. `entrypoint.sh` now unsets it too, and CI's compose test checks it.
+- pip-audit also reads the five pinned requirements files it skipped: the CI tools, the eval harness, the lock
+  tools, the image build's backends and the lab notebook; a test keeps every new pinned file in the audit. Its
+  first run found 30 advisories in `filelock` 4.2.10, which pip-audit itself installs in CI: the CI tools now
+  take `filelock` 4.3.0.
 
 ### Fixed
 

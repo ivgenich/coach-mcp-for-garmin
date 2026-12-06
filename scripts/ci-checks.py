@@ -146,7 +146,9 @@
         Without compose.yaml there is nothing to check.
     python -B scripts/ci-checks.py audit
         pip-audit (installed in this Python) on constraints.txt, the hashed
-        feature files and the test-only file, with the
+        feature files, the test-only file and every other pinned file (the
+        CI tools, the eval harness, the lock tools, the image's build
+        backends, the lab notebook), one run each, with the
         reviewed exceptions in AUDIT_IGNORES (each has a review-by date; one
         that matches no finding any more fails, so it gets removed).
     python -B scripts/ci-checks.py image-scan REPORT...
@@ -321,6 +323,18 @@ FEATURE_REQUIREMENTS = (
 # Test-only packages (coverage, hypothesis): hash-pinned, never in the image. The CI test legs install them
 # after verify-env; a live verify-env accepts them at exactly these pins.
 TEST_REQUIREMENTS = os.path.join(ROOT, "config", "requirements-test.txt")
+# The other pinned requirements files the audit reads, one run each. None of them is in the image's packages,
+# but each installs code: the CI tools (pip-audit itself among them), the eval harness (in the job that holds
+# ANTHROPIC_API_KEY), scripts/lock.sh's tools, the image build's backends (as root, before its two source
+# builds) and the lab's cloud notebook (pinned without hashes). config/requirements-core.txt and
+# config/garmin-key-client.txt need no run: constraints.txt pins all of them at the same versions.
+AUDIT_MORE_REQUIREMENTS = (
+    os.path.join(ROOT, ".github", "ci-requirements.txt"),
+    os.path.join(ROOT, "evals", "requirements.txt"),
+    os.path.join(ROOT, "scripts", "lock-tools.txt"),
+    BUILD_REQUIREMENTS,
+    os.path.join(ROOT, "lab", "cloud", "requirements-notebook.txt"),
+)
 # Licence families allowed for the feature packages (SPDX ids, compared case-insensitively).
 ALLOWED_LICENSES = {"mit", "bsd-2-clause", "bsd-3-clause", "0bsd", "apache-2.0", "psf-2.0", "isc", "mpl-2.0",
                     "zlib", "cc0-1.0"}
@@ -1734,9 +1748,15 @@ def cmd_identity(args) -> int:
     return finish("identity", identity_problems(commit, tagger, args.tag))
 
 
+def audit_files() -> list[str]:
+    """The files the audit reads, in its order: constraints.txt, FEATURE_REQUIREMENTS, TEST_REQUIREMENTS and
+    AUDIT_MORE_REQUIREMENTS."""
+    return [CONSTRAINTS] + [path for path, _ in FEATURE_REQUIREMENTS] + [TEST_REQUIREMENTS, *AUDIT_MORE_REQUIREMENTS]
+
+
 def cmd_audit(args) -> int:
-    """pip-audit on constraints.txt, FEATURE_REQUIREMENTS and TEST_REQUIREMENTS, one run per file: pip-audit refuses to mix a file
-    without hashes (constraints.txt) with hash-pinned ones in one run. Any run that fails or writes no report
+    """pip-audit on audit_files(), one run per file: pip-audit refuses to mix a file without hashes
+    (constraints.txt) with hash-pinned ones in one run. Any run that fails or writes no report
     fails the step. A finding fails unless AUDIT_IGNORES names it (by id or alias) and its review date has not
     passed; an exception that matches nothing any more fails too, so none lingers."""
     problems, reasons = [], {}
@@ -1744,10 +1764,9 @@ def cmd_audit(args) -> int:
         reasons[vuln] = reason
         if dt.date.fromisoformat(review_by) < dt.date.today():
             problems.append(f"the exception for {vuln} passed its review date {review_by}: review it ({reason})")
-    files = [CONSTRAINTS] + [path for path, _ in FEATURE_REQUIREMENTS] + [TEST_REQUIREMENTS]
     dependencies, failed_runs = [], []
     with tempfile.TemporaryDirectory(prefix="ci-audit-") as tmp:
-        for i, path in enumerate(files):
+        for i, path in enumerate(audit_files()):
             report = os.path.join(tmp, f"audit-{i}.json")
             cmd = [sys.executable, "-m", "pip_audit", "--requirement", path, "--no-deps", "--disable-pip",
                    "--strict", "--progress-spinner", "off", "--format", "json", "--output", report]
