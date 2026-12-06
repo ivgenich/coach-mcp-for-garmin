@@ -64,7 +64,7 @@ CODE_TTL = 300
 PENDING_TTL = 600
 MAX_SECRET_FAILURES = 3
 MAX_PENDING_PER_CLIENT = 5        # past it, that client's own oldest row is deleted
-MAX_CLIENTS = 200                 # registered clients; past it, one is evicted
+MAX_CLIENTS = 200                 # registered clients; past it, one is evicted or the newcomer refused (add_client)
 # Global; when full, authorize() refuses. It is at least MAX_CLIENTS x
 # MAX_PENDING_PER_CLIENT (evicting a client deletes its rows), so strangers'
 # clients can never fill it and refuse the owner's sign-in; it only bounds the

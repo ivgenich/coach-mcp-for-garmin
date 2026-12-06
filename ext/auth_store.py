@@ -514,8 +514,9 @@ class AuthStore:
         """Store a client. At max_clients, evict first (tier 1, then tier 2) and return
         what was evicted ({client_id, tier, revoked_grants}); ClientLimitError if nothing may go.
         A sign-in in flight is never evicted: a client registered less than pending_ttl
-        seconds ago, or one with a grant row and a live consent request. While one is
-        in the table, tier 2 is not used either (ClientLimitError instead)."""
+        seconds ago, or one with a grant row and a live consent request. While one that
+        holds nothing only the owner can create is in the table, tier 2 is not used
+        either (ClientLimitError instead)."""
         with self._tx() as db:
             now = self.clock()
             evicted = []
