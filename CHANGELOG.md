@@ -202,6 +202,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   base image's Debian openssl 3.5.9 (fixed in Debian on the day of the first scan, not yet in the python image)
   until 12 December.
   ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+- The images ship Debian's fixed openssl: the Dockerfile installs `libssl3t64`, `openssl` and
+  `openssl-provider-legacy` 3.5.10-1~deb13u1 from `trixie-security` (DSA-6682-1, nine High advisories) over the
+  python base image's 3.5.9, which Python's `ssl` uses for the calls to Garmin, so the image scan's nine openssl
+  exceptions are gone. `ci-checks.py pin-drift` fails as soon as the base image's digest moves, so the pins are
+  dropped once a rebuilt python image has the fix itself.
+  ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
 - Docker and CI: Caddy no longer gets `POSTGRES_PASSWORD` once history search is turned off (`.env` keeps it
   for the kept database volume); `entrypoint.sh` unsets it with the other secrets, and CI's compose test checks
   it. pip-audit also reads the five pinned requirements files it skipped (the CI tools, the eval harness, the

@@ -11,6 +11,22 @@ FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b
 
 FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
+# Debian fixed openssl in trixie-security (3.5.10-1~deb13u1, DSA-6682-1: nine High
+# advisories) before the python image above was rebuilt: it still has 3.5.9-1~deb13u1.
+# Python's ssl module uses libssl for the HTTPS calls to Garmin. So the three
+# packages of Debian's openssl the base image has are installed again, at exactly
+# the fixed version, from the security suite its apt sources already list; nothing
+# else is installed or upgraded. Remove this RUN once the python digest moves to an
+# image that has 3.5.10-1~deb13u1 or later (apt refuses to downgrade, so a newer base
+# fails the build here): scripts/ci-checks.py pin-drift fails as soon as the digest
+# moves, as a reminder (DEBIAN_PINS_BASE; docs/maintenance.md, "Image scan findings").
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        libssl3t64=3.5.10-1~deb13u1 \
+        openssl=3.5.10-1~deb13u1 \
+        openssl-provider-legacy=3.5.10-1~deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Install from GitHub, not PyPI: the PyPI name "garmin-mcp" belongs to an
 # unrelated project (Tyler-Irving/garmin-mcp), and upstream's only tag, 0.1.0
 # (2026-05-08), predates the streamable-http transport and /healthz + /readyz.
