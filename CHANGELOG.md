@@ -25,6 +25,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   byte for byte. CI's lint job and `scripts/ci-local.sh` run `ruff format --check`; docs/maintenance.md
   says how to skip the pass in `git blame`.
 
+### Fixed
+
+- An IPv6 origin with a zone id (`http://[fe80::1%25eth0]`) is refused in `PUBLIC_URL`, `ALLOWED_ORIGINS` and the
+  Origin header; it was accepted with the zone id's case kept, so it could only miss a match. No browser sends one.
+  Found by the new fuzz testing.
+
 ### Security
 
 - OpenSSF Scorecard: every `pip install` in the Dockerfile says `--require-hashes`, also the upstream archive
