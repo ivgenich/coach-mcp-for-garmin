@@ -63,3 +63,5 @@ is not the full set: a test that reaches your change only through another module
   ([SECURITY.md](SECURITY.md#how-plan-writes-behave)). A new write needs its own switch, default
   off. No secret, key or Garmin value may reach a log line, an error text or a trace.
 - Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user notices.
+- Version numbers follow one written rule, [Versions](docs/updates.md#versions) (a new read-only tool, an
+  optional argument, an answer field or a new rules version is a patch); don't restate it elsewhere.

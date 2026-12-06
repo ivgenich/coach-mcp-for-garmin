@@ -16,6 +16,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   on, `deploy.sh` saves an export on your computer before each upload (`DEPLOY_EXPORT=off` skips it)
   ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
 
+### Changed
+
+- The version rule is written once, in [Versions](docs/updates.md#versions), as releases have been
+  numbered: a new read-only tool, an optional argument, an answer field or a new rules version is a PATCH;
+  a new area or a new write tool is a MINOR. README and CONTRIBUTING point there.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

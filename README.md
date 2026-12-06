@@ -149,7 +149,8 @@ How the sign-in and the setup page protect your secrets: [SECURITY.md](SECURITY.
 ## Updates and versions
 
 Releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and are listed in
-[CHANGELOG.md](CHANGELOG.md). Updating is a step you take after reading the CHANGELOG: with
+[CHANGELOG.md](CHANGELOG.md); what makes a patch, a minor or a major release:
+[Versions](docs/updates.md#versions). Updating is a step you take after reading the CHANGELOG: with
 deploy.sh, check out the new release's tag and run it again
 ([How to update](docs/updates.md#how-to-update)). How to update and roll back on each platform:
 [Updates and versions](docs/updates.md).
