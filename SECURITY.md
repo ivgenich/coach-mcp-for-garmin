@@ -93,7 +93,8 @@ Details a report may depend on:
   window in memory only, so after a restart or a redeploy any second use of a refresh token
   revokes the sign-in, and the client signs in again.
 - **Registered clients.** The server keeps at most 200 registered clients, each with the address
-  it registered from: an IPv4 address, or an IPv6 address's /48, since a home or an office usually
+  it registered from for its first hour (the order below reads it for 10 minutes; then it is
+  cleared): an IPv4 address, or an IPv6 address's /48, since a home or an office usually
   holds a whole /56 or /48 (the `/register` rate limit stays per IPv6 /64). A new registration
   past that removes one client: first a stale registration (more than 10 minutes old and holding
   no sign-in: no live refresh token, no unused code), least recently used first; then a new
