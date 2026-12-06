@@ -92,6 +92,11 @@ class TodaysLevel(unittest.TestCase):
     def test_daily_status_line_points_to_the_section(self) -> None:
         line = next(x for x in self.text.splitlines() if x.startswith('- "How am I today?"'))
         self.assertIn("(Today's level, below)", line)
+        # "Should I go hard today?" too, as the server instructions route it.
+        hard = next(x for x in self.text.splitlines() if x.startswith('- "Should I go hard today?"'))
+        self.assertIn("get_daily_status first", hard)
+        server = read(os.path.join(REPO, "ext", "server_instructions.py"))
+        self.assertIn('"Should I train hard today?" -> get_daily_status', server)
         self.assertLess(self.text.index('- "How am I today?"'), self.text.index("## Today's level"))
 
 
