@@ -746,7 +746,8 @@ def _finish_span(span, group, result):
     try:
         # A span exists only while _TELEMETRY is set (the span opener gives none otherwise).
         span.set(outcome="ok" if group is None else "error",
-                 answer_bytes_bucket=_TELEMETRY.bytes_bucket(_answer_bytes(result)))  # type: ignore[union-attr]
+                 answer_bytes_bucket=_TELEMETRY.bytes_bucket(_answer_bytes(result)),  # type: ignore[union-attr]
+                 )
         if group is not None:
             span.set(error_group=group)
             if tool_errors.IS_ERROR.get(group, True):

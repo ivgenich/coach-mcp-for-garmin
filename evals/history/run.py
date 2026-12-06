@@ -112,8 +112,8 @@ def make_index(athlete: A.Athlete, backend: str, embeddings: Any, dsn: Optional[
 
             embeddings = history_embed.hash_embeddings()  # fills the table only; the vector channel stays off
         hr.ensure_doc_table(dsn)  # type: ignore[arg-type]  # the postgres backend comes with a dsn
-        index = hr.PgDocIndex(dsn, embeddings,  # type: ignore[arg-type]
-                              athlete.account_fp, embed_model="eval")
+        index = hr.PgDocIndex(dsn,  # type: ignore[arg-type]
+                              embeddings, athlete.account_fp, embed_model="eval")
     index.add(docs)
     return index
 

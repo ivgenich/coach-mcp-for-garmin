@@ -144,7 +144,8 @@ class TimeHelpers(unittest.TestCase):
                 sc.tz_name()
             with self.assertRaisesRegex(ValueError, "REPORT_TZ is not set"):
                 sc.zone()
-            self.assertEqual(sc.zone("Europe/Athens").key, "Europe/Athens")  # an explicit zone needs no env; gitleaks:allow (a zone name, not a key)
+            # An explicit zone needs no env.
+            self.assertEqual(sc.zone("Europe/Athens").key, "Europe/Athens")  # gitleaks:allow (a zone name, not a key)
         with mock.patch.dict(os.environ, {"REPORT_TZ": " Europe/London "}):
             self.assertEqual((sc.tz_name(), sc.zone().key), ("Europe/London", "Europe/London"))
         with mock.patch.dict(os.environ, {"REPORT_TZ": "Mars/Base"}):
