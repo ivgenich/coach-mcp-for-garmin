@@ -4,7 +4,8 @@
 
 The text is a prompt, so what Claude does with it is measured by the live eval cases (the `coach` variant reads
 this file). These tests only keep its names and fixed words true: every daily rule id the server has, and only
-those, is in the rule-to-metric map; the coach note keeps the limits the owner chose (English, under 120 words,
+those, is in the rule-to-metric map; the debrief names only fields the server returns and keeps its "never guess" words;
+the coach note keeps the limits the owner chose (English, under 120 words,
 "Drafted with Claude"); the "My details" lines stay. The server modules are read as text (ast), never imported.
 """
 
@@ -19,6 +20,7 @@ from typing import Any
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PROJECT = os.path.join(REPO, "recipes", "coach-project", "instructions.md")
 DAILY_STATUS = os.path.join(REPO, "ext", "daily_status.py")
+PLAN_TOOLS = os.path.join(REPO, "ext", "plan_tools.py")
 WEEKLY_STATUS = os.path.join(REPO, "ext", "weekly_status.py")
 COMPARE_PERIODS = os.path.join(REPO, "ext", "compare_periods.py")
 # The "My details" placeholders the owner fills in; a release may add one, never drop one (their filled-in copy
@@ -84,13 +86,56 @@ class TodaysLevel(unittest.TestCase):
     def test_pushback_is_restated_once_and_routed(self) -> None:
         flat = " ".join(self.part.split())
         self.assertIn("If I push back, restate the level and the recommendation once.", flat)
-        self.assertIn("log_feedback", flat)
+        self.assertIn("if something hurts, log it (After a session, below)", flat)
         self.assertIn("my coach", flat)
 
     def test_daily_status_line_points_to_the_section(self) -> None:
         line = next(x for x in self.text.splitlines() if x.startswith('- "How am I today?"'))
         self.assertIn("(Today's level, below)", line)
         self.assertLess(self.text.index('- "How am I today?"'), self.text.index("## Today's level"))
+
+
+class AfterASession(unittest.TestCase):
+    """## After a session (1.2.5): one debrief for every session, read back, words never turned into numbers."""
+
+    def setUp(self) -> None:
+        self.text = read(PROJECT)
+        self.part = " ".join(section(self.text, "## After a session").split())
+
+    def test_every_source_of_a_session(self) -> None:
+        self.assertTrue(self.part, "## After a session is missing")
+        self.assertIn("Only if log_feedback is in your tool list.", self.part)
+        for source in ("my coach's workout (TrainingPeaks or another calendar)", "an unplanned one", "server plan"):
+            self.assertIn(source, self.part)
+        # A plan session by its key, any other by date; an older server without date is said, not worked around.
+        self.assertIn("a server-plan session by its key", self.part)
+        self.assertIn("any other session by `date` (YYYY-MM-DD", self.part)
+        self.assertIn("If log_feedback has no `date`, it stores plan sessions only: say so.", self.part)
+
+    def test_numbers_only_from_the_athlete_and_read_back(self) -> None:
+        for words in (
+            "Store only numbers I gave in this chat.",
+            "never pick one for me",
+            "read the fields back and store after I confirm",
+            "repeat what it stored in one line",
+            "no log_feedback with numbers I did not give",
+        ):
+            self.assertIn(words, self.part)
+
+    def test_fields_named_are_the_servers(self) -> None:
+        server = read(DAILY_STATUS) + read(PLAN_TOOLS)
+        named = set(re.findall(r"`([a-z_]+)(?:\.[a-z_]+)?`", self.part)) - {"date"}
+        self.assertEqual(named, {"feedback_due", "feedback_for", "load", "pain_cap", "capped"})
+        for field in named | {"yesterday", "progression_hold", "pain_location"}:
+            self.assertIn('"%s"' % field, server)  # a key of a tool's answer
+
+    def test_plan_tracking_points_here_and_review_pushback(self) -> None:
+        flat = " ".join(self.text.split())
+        self.assertIn("`feedback_due` and `pain_cap`: After a session, below.", flat)
+        self.assertEqual(flat.count("feedback_due"), 2)  # the pointer and the debrief, nowhere else
+        review = next(x for x in self.text.splitlines() if x.startswith("- Weekly plan review"))
+        self.assertIn("say once what declining it means", review)
+        self.assertIn("never accept or drop a change on your own", review)
 
 
 class NoteForMyCoach(unittest.TestCase):

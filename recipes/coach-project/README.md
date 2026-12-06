@@ -29,6 +29,12 @@ In `key` mode some tools named in the instructions are not on the server
   changing today's or tomorrow's session because of it. When you ask about a value it explains
   the number and the rule, without re-deciding; when you push back it restates the verdict once
   and points you to logging pain or to your coach.
+- **After a session:** after any session (your coach's TrainingPeaks workout, another calendar
+  workout, an unplanned one, or a server-plan session), Claude asks once for your effort and any
+  pain and stores only the numbers you give with `log_feedback` (by date for a session outside a
+  server plan; needs plan tracking on). Words get a question with the scale, never a guessed
+  number; Claude reads back what it stored and offers a correction. In a weekly plan review it
+  says once what declining a change means, then does what you decide.
 - **Note for my coach:** on request, a weekly note you read and send to your coach: English,
   under 120 words, every number from `get_weekly_status` and `compare_periods`, what you said
   about pain or illness in your own words and marked as yours, and the label "Drafted with
