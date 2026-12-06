@@ -262,10 +262,9 @@ with their uncertainty and its limits.
 
 Both runs used the engine as it was before 1.2.0's last fixes. Under 1.2.0 one persona row changed: B-8 (cap G5's
 week of 13 Dec at 20 km) is now an agent-only no-change row, since that week is 13.4 km under plan rules v4. Plan
-rules are at v7 since 1.2.4, so a new run must first rebuild `lab/data` on v7. Under v7 the base deload of G5 and
-G7 (the week of 20 Dec) runs strides on Tuesday 21 Dec, not threshold: persona rows A-9, A-42 and B-4 still call
-that run a threshold (tempo) run, and A-11's week is 40.0 km, not 39.8. Their expected edits still score 1.0
-(`lab/testsets/check_testset.py`).
+rules are at v7 since 1.2.4. In 1.2.5 the persona set's words follow v7: A-9, A-42 and B-4 call the run on Tue
+21 Dec strides (it was a threshold run), A-20's week of 13 Dec is "13 and a bit" km and A-11's week is 40 km.
+Their expected edits did not change ([lab/testsets/README.md](testsets/README.md)).
 
 `python3 lab/report.py results.zip` writes these tables to `lab/reports/summary.md` (`results2.zip` to
 `summary-results2.md`); the Claude rows need `--claude-test` and `--claude-persona` (Claude Code's prediction
