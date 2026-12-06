@@ -6,11 +6,12 @@
         exactly as the Dockerfile does, every pip step in the Dockerfile's
         order: the hashed build backends (config/requirements-build.txt), the
         upstream tarball at GARMIN_MCP_REF, checked against GARMIN_MCP_SHA256
-        (its #sha256= fragment), with --no-deps --no-build-isolation, each
-        hashed `pip install --require-hashes --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
+        (its #sha256= fragment), with --require-hashes --no-deps
+        --no-build-isolation, each hashed `pip install --require-hashes
+        --no-deps -r <file>` (the file the Dockerfile COPYs there, e.g.
         config/requirements-core.txt), the `pip uninstall` of the build
-        backends, and last the `pip install -c constraints.txt ...` list with
-        PIP_NO_INDEX=1, which installs nothing. So every package comes in by
+        backends, and last the `pip install -c constraints.txt
+        --require-hashes ...` list with PIP_NO_INDEX=1, which installs nothing. So every package comes in by
         hash, as in the image. All are read from the Dockerfile, so the full
         test leg can never drift from the image.
     python -B scripts/ci-checks.py verify-env [--freeze FILE]
@@ -526,10 +527,14 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
             elif words[:2] != ["pip", "install"]:
                 raise ValueError(f"the Dockerfile runs a pip command CI does not know: {command.strip()!r}")
             elif want in words:
-                if words[2:] not in (["--no-deps", want], ["--no-deps", "--no-build-isolation", want]):
+                if words[2:] not in (
+                    ["--require-hashes", "--no-deps", want],
+                    ["--require-hashes", "--no-deps", "--no-build-isolation", want],
+                ):
                     raise ValueError(
-                        f"the Dockerfile must run `pip install --no-deps [--no-build-isolation] "
-                        f'"{want}"`, nothing else in that step'
+                        f"the Dockerfile must run `pip install --require-hashes --no-deps [--no-build-isolation] "
+                        f'"{want}"`, nothing else in that step (--require-hashes: pip refuses the URL without '
+                        "its #sha256=, and OpenSSF Scorecard counts the install as pinned)"
                     )
                 if not guarded:
                     raise ValueError(
@@ -550,7 +555,13 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
                 if env.get("PIP_NO_INDEX") != "1":
                     raise ValueError(
                         "the Dockerfile must run `export PIP_NO_INDEX=1` before "
-                        f"`pip install -c {CONSTRAINTS_IN_IMAGE} ...`"
+                        f"`pip install -c {CONSTRAINTS_IN_IMAGE} --require-hashes ...`"
+                    )
+                if words[4:5] != ["--require-hashes"]:
+                    raise ValueError(
+                        f"the Dockerfile must run `pip install -c {CONSTRAINTS_IN_IMAGE} --require-hashes ...`: "
+                        "the re-check installs nothing, and OpenSSF Scorecard counts a pip install without "
+                        "--require-hashes as unpinned"
                     )
                 reqs_at = len(steps)
                 steps.append((["install", "-c", CONSTRAINTS] + words[4:], dict(env)))
@@ -560,9 +571,11 @@ def dockerfile_installs(text: str) -> list[tuple[list[str], dict[str, str]]]:
             else:
                 raise ValueError(f"the Dockerfile runs a pip install CI does not know: {command.strip()!r}")
     if upstream_at is None:
-        raise ValueError(f'the Dockerfile must run `pip install --no-deps "{want}"`')
-    if reqs_at is None or len(steps[reqs_at][0]) <= 3:
-        raise ValueError(f"the Dockerfile must run `pip install -c {CONSTRAINTS_IN_IMAGE} <requirements>`")
+        raise ValueError(f'the Dockerfile must run `pip install --require-hashes --no-deps "{want}"`')
+    if reqs_at is None or len(steps[reqs_at][0]) <= 4:
+        raise ValueError(
+            f"the Dockerfile must run `pip install -c {CONSTRAINTS_IN_IMAGE} --require-hashes <requirements>`"
+        )
     if not any(i < reqs_at for i in hashed_at):
         raise ValueError(
             f"the Dockerfile must install the hashed packages before `pip install -c "

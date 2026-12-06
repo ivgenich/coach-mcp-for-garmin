@@ -499,6 +499,12 @@ gh attestation verify oci://ghcr.io/ivgenich/coach-mcp-for-garmin@sha256:<digest
 It checks the build provenance GitHub recorded for that digest: which workflow built it, from which
 tag and commit, on a GitHub-hosted runner.
 
+From 1.2.5 on, the release's page on GitHub also has that provenance as a file, one for each image:
+`coach-mcp-for-garmin-1.2.5.provenance.sigstore.json` and the same with `-history`. It is the signed
+Sigstore bundle the release workflow made. Download it, then add `--bundle <file>` to the command above
+(with the release's own tag in `--source-ref`): `gh` then checks that file instead of the copy GitHub
+stores. Releases here are immutable, so the file cannot be swapped after the release is published.
+
 What a pass proves: the image is the one this repository's release workflow built from that tag's
 commit. What it does not prove: that the code is free of mistakes. The commit is on the image as
 the label `org.opencontainers.image.revision`, so you can read exactly what was built:

@@ -21,6 +21,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
   byte for byte. CI's lint job and `scripts/ci-local.sh` run `ruff format --check`; docs/maintenance.md
   says how to skip the pass in `git blame`.
 
+### Security
+
+- OpenSSF Scorecard: every `pip install` in the Dockerfile says `--require-hashes`, also the upstream archive
+  (pinned by its `#sha256=`) and the offline re-check, so pip refuses any requirement without a hash; CI
+  refuses a Dockerfile that drops the flag. Each GitHub Release now carries the images' signed provenance
+  bundles (`*.sigstore.json`), which the release workflow keeps and checks as a user would
+  ([Verify the image](docs/deploy-docker.md#verify-the-image)).
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

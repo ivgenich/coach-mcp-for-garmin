@@ -110,8 +110,8 @@ if [ "${SMOKE_BUILD:-1}" != 0 ]; then
 		exit 1
 	fi
 	# An empty GARMIN_MCP_SHA256 (an empty Railway variable is passed the same way)
-	# would leave `#sha256=` in the upstream URL, and pip then installs any bytes:
-	# the Dockerfile's guard stops the build first. It fails within seconds, on the
+	# would leave `#sha256=` in the upstream URL; pip refuses that under
+	# --require-hashes, and the Dockerfile's guard stops the build before pip. It fails within seconds, on the
 	# layers the build above cached, and never reaches pip.
 	if docker build --build-arg GARMIN_MCP_SHA256= -t "$IMAGE-nohash" . >"$WORK/build-nohash.log" 2>&1; then
 		check build-empty-sha256 no "docker build --build-arg GARMIN_MCP_SHA256= succeeded: pip's hash check was off"

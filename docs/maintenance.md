@@ -520,7 +520,13 @@ that is the reminder):
 2. Then approve the waiting `owner approval` job (the `release` environment): GitHub asks only after
    CI passed. Until then no job that can write a package has started.
 3. When the run is green, copy the two `pinned:` lines from the run's summary (version and
-   digest of each image) into the GitHub Release notes the same day. The next release's commit adds
+   digest of each image) into the GitHub Release notes the same day, and attach the run's two
+   release files, the signed provenance bundles of the images, when you create the release:
+   `gh run download <run id> -p 'release-files*' -D release-files`, then
+   `gh release create vX.Y.Z --verify-tag --title X.Y.Z --notes-file <notes> release-files/*/*.sigstore.json`.
+   The repository's releases are immutable (Settings, General, Releases), so files cannot be added
+   once a release is published; the run's `verify` jobs have already checked both files against the
+   images. A release with no files is one OpenSSF Scorecard skips (Signed-Releases). The next release's commit adds
    the same two values to `config/image-digests.txt` on `main`, one a line as
    `<name>:X.Y.Z@sha256:<digest>` (a digest exists only once the image does, and `main` keeps one
    commit per release, so there is no commit of its own after the tag). `scripts/setup.sh` then
@@ -576,7 +582,12 @@ their alerts with that reason rather than chase them:
   non-fast-forward pushes; with one maintainer it requires no reviews, and a release reaches `main` as
   one commit (History and the merge rule, above).
 - **Code-Review**: one maintainer, so no second person approves a change before it merges.
-- **Signed-Releases**: there are no GitHub release assets to sign; the images are signed and
-  attested on GHCR (Releasing the images, above).
+- **Signed-Releases**: from 1.2.5 each GitHub Release carries the images' signed provenance bundles
+  (`*.sigstore.json`, attached as "Each release" above says), and releases are immutable. Scorecard skips a
+  release with no files, so the check counts only releases from 1.2.5 on.
+- **Pinned-Dependencies**: every `pip install` in the Dockerfile says `--require-hashes`, the upstream
+  URL and the offline re-check too (`scripts/ci-checks.py` refuses one that does not); Scorecard
+  flags any that does not, whatever pins it has otherwise. Its "error parsing shell code" lines for
+  `scripts/*.sh` are notes about its own shell parser (bash arrays and `select`), not findings.
 - **Token-Permissions** may name `build-image.yml`: it declares no permissions on purpose, as a
   reusable workflow it gets exactly its caller's (`release-image.yml`'s per-job) token.
