@@ -10,7 +10,10 @@ echoed by the terminal itself).
 
 The temporary folder is a git repository with deploy.sh and config/ committed,
 because deploy.sh uploads a `git archive` of HEAD (`railway up --path-as-root`);
-the fake logs what that upload folder holds.
+the fake logs what that upload folder holds. The commit is a release, as in a
+clone of a release: it has the tag v9.9.9 and is origin/main. The release
+check, the pre-race freeze and the deploy record have their own module,
+test_deploy_guard.py.
 
 Every key, secret and token here is built at run time.
 """
@@ -231,7 +234,7 @@ def sandbox_git(root, *args):
 class _Sandbox:
     """A temporary git repository with deploy.sh and config/ committed, and the fake CLI on PATH."""
 
-    def __init__(self, vars_text, extra, git=True):
+    def __init__(self, vars_text, extra, git=True, release=True):
         self.root = tempfile.mkdtemp(prefix="deploy-test-")
         os.makedirs(os.path.join(self.root, "scripts"))
         self.script = os.path.join(self.root, "scripts", "deploy.sh")
@@ -242,6 +245,9 @@ class _Sandbox:
             sandbox_git(self.root, "init", "-q")
             sandbox_git(self.root, "add", "scripts", "config")
             sandbox_git(self.root, "commit", "-q", "-m", "sandbox")
+            if release:
+                sandbox_git(self.root, "tag", "-a", "-m", "v9.9.9", "v9.9.9")
+                sandbox_git(self.root, "update-ref", "refs/remotes/origin/main", "HEAD")
         bindir = os.path.join(self.root, "bin")
         os.makedirs(bindir)
         fake = os.path.join(bindir, "railway")

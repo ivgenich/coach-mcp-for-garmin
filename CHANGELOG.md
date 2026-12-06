@@ -16,6 +16,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   redaction) run under atheris for 60 seconds each in CI's new `fuzz` job, and on their seeds and random
   inputs in every unit-test run (`ext/tests/fuzz/`, CONTRIBUTING.md "Fuzz targets"); OpenSSF Scorecard's
   Fuzzing check now passes.
+- `scripts/deploy.sh` deploys a release only: it stops unless the commit is a `vX.Y.Z` tag on `origin/main`
+  (`--not-a-release` deploys it anyway), prints the tag and records each deploy on your computer. A pre-race
+  freeze reads your race dates from a private file and, in the 10 days before a race, stops a deploy that
+  changes the server since the last one (`--freeze-override "reason"`, recorded). `--worker` and
+  `--scheduler` deploy the history services with the same checks
+  ([The pre-race freeze](docs/maintenance.md#the-pre-race-freeze)).
 
 ### Changed
 

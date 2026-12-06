@@ -164,6 +164,52 @@ it: `railway variable delete MCP_BEARER_TOKEN`.
 5. **Optional:** delete the Claude chats that hold your health data, the routines and the page of
    the morning report recipe, and the owner secret in your password manager.
 
+## The pre-race freeze
+
+Railway with deploy.sh only. In the 10 days before a race, through race day, `scripts/deploy.sh`
+stops a deploy that would change what your server runs, so the coach you read every morning does
+not change in race week.
+
+1. Write your race dates in a private file on the computer you deploy from, one date
+   (`YYYY-MM-DD`) a line; text after the date, blank lines and `# comments` are ignored:
+
+   ```
+   2027-04-11  B race
+   2027-06-20  A race
+   ```
+
+   The default path is `~/.config/coach-mcp/race-dates`; `DEPLOY_RACE_DATES` sets another. Keep
+   it outside your clone: deploy.sh stops when it is inside, where git could commit it. The
+   script never prints a date or a line of the file, and never writes them anywhere.
+2. Deploy once before the window, so the record knows what each service runs
+   ([What deploy.sh deploys](deploy-railway.md#what-deploysh-deploys)).
+
+In the window, deploy.sh compares the commit you deploy with the last deploy of the same service
+in the record (the app, the worker and the scheduler each have their own). It goes on when every
+file that differs is in `docs/`, `recipes/`, `evals/`, `lab/`, `.github/`, `ext/tests/`,
+`scripts/tests/`, a `scripts/ci-*` file, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`,
+`SECURITY.md`, `AGENTS.md`, `CLAUDE.md` or a lint settings file (`ruff.toml`, `ruff-ratchet.json`,
+`mypy.ini`, `.gitleaks.toml`): none of these reaches the running server. Otherwise it stops,
+lists up to 10 of the other files and changes nothing. It also stops in the window when it cannot
+tell what changes: no deploy of that service in the record (on this computer), the last deployed
+commit is not in this clone (`git fetch origin`), or a line of the dates file is not a date.
+
+To deploy anyway, add `--freeze-override "reason"`, for example
+`./scripts/deploy.sh --freeze-override "Garmin login fix, cannot wait"`. The reason (one line, up
+to 200 characters) is written to the deploy record, with the time, the service and the commit,
+before anything changes; with no reason the script stops. Outside the window the override is not
+used and not recorded.
+
+With no dates file, or none of its lines a date, there is no freeze: deploy.sh says so once and
+goes on. A first deploy (a new service) is never checked. Deploys made by hand with `railway up`,
+from the dashboard, or by the Railway template are not covered.
+
+Neither is a rollback to a release older than 1.2.5: it runs that release's own deploy.sh, which
+has no release check and no freeze and records nothing. The record then still names the newer
+commit, so the next freeze check would compare with a commit the server no longer runs. After such
+a rollback, delete that service's lines from the record: in the window the next deploy then stops
+until you override it, and outside it the next deploy starts the record again.
+
 ## Upstream update (for maintainers)
 
 The Dockerfile pins `GARMIN_MCP_REF` to a commit and `GARMIN_MCP_SHA256` to the SHA-256 of
