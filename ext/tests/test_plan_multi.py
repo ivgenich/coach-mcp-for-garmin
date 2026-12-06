@@ -25,6 +25,7 @@ import plan_ride as pr
 import plan_swim
 import plan_tools as pt
 import plan_tri
+import test_plan_fitness as tpf
 from test_plan_engine import base_deload_new_kinds
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1906,7 +1907,7 @@ class RerunDeloadWithNoEasyRideSaysWhy(unittest.TestCase):
 
     def plan(self, ride_h, bike_days):
         snap = pm.sample_snapshot(TODAY, [30.0] * 8, [ride_h] * 8, [])
-        return pe.build_plan(pf.make_inputs(pf.end_for(TODAY, 12), ("run", "bike"), 5.0, bike_days=bike_days),
+        return pe.build_plan(tpf.make_inputs(pf.end_for(TODAY, 12), ("run", "bike"), 5.0, bike_days=bike_days),
                              snap, what_if_runs=False)
 
     def deload_rides(self, plan):

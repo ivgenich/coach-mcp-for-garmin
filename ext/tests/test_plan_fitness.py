@@ -14,6 +14,7 @@ import collections
 import dataclasses
 import datetime as dt
 import json
+import math
 import os
 import random
 import re
@@ -25,6 +26,7 @@ import plan_engine as pe
 import plan_fitness as pf
 import plan_multi as pm
 import plan_review as pr
+import plan_sports
 import plan_store as ps
 import plan_swim
 
@@ -37,6 +39,22 @@ BIKE_H = [2, 2.5, 2, 3, 2.5, 3, 2.5, 3]
 SWIM_M = [1800, 2000, 1800, 2200, 2000, 2400, 2200, 2400]
 
 
+def make_inputs(end, sports, target_hours=None, sport_hours=(), **fields):
+    """A fitness plan's PlanInputs for the tests (here, not in plan_fitness: the server builds them from the tool's
+    arguments, plan_tools.fitness_inputs): the block's last day, the planned sports, the target (or the
+    athlete's own split, whose sum is then the target) and any other input a plan of several sports takes
+    (days, quality counts, long days, limits, blocked dates, overrides). Not checked: check_inputs does that."""
+    ordered = tuple(s for s in pf.ORDER if s in sports) + tuple(s for s in sports if s not in pf.ORDER)
+    given = {str(s): float(h) for s, h in sport_hours}
+    hours = tuple((s, given[s]) for s in pf.ORDER if s in given) + tuple((s, h) for s, h in given.items()
+                                                                         if s not in pf.ORDER)
+    total = target_hours if target_hours is not None else (math.fsum(h for _s, h in hours) if hours else None)
+    lead = pf.lead_fields(ordered) if ordered and all(s in plan_sports.SPORTS for s in ordered) else {}
+    return pf.run_numbers(pe.PlanInputs(race_date=pf.horizon(end), goal=pf.GOAL, plan_sports=ordered,
+                                        target_hours=float(total) if total is not None else None,
+                                        sport_hours=hours, **{**lead, **fields}))
+
+
 def block(weeks=12, today=TODAY):
     return pf.end_for(today, weeks)
 
@@ -46,20 +64,20 @@ GOLDEN = {
         "note": "Fitness plan (1.2.2): a fictional runner of about 13 km a week who wants 4 hours of running a "
                 "week, runs Tuesday, Thursday, Saturday and Sunday; a 12-week block, recorded loads (the load cap "
                 "enforced). The block ends short of the target (target_beyond_block).",
-        "inputs": pf.make_inputs(block(), ("run",), 4.0, run_days=(1, 3, 5, 6), rest_days=(0, 2, 4)),
+        "inputs": make_inputs(block(), ("run",), 4.0, run_days=(1, 3, 5, 6), rest_days=(0, 2, 4)),
         "snapshot": pm.sample_snapshot(TODAY, [10, 12, 11, 13, 12, 14, 13, 14], [], []),
     },
     "G18": {
         "note": "Fitness plan (1.2.2): a fictional athlete who runs, rides and swims (about 21 km, 2:45 and 2.2 km "
                 "a week) and wants 8 hours a week, shared by the recent weeks' hours; every day input the default; "
                 "a 12-week block, recorded loads.",
-        "inputs": pf.make_inputs(block(), ("run", "bike", "swim"), 8.0),
+        "inputs": make_inputs(block(), ("run", "bike", "swim"), 8.0),
         "snapshot": pm.sample_snapshot(TODAY, RUN_KM, BIKE_H, SWIM_M),
     },
     "G19": {
         "note": "Fitness plan (1.2.2): a fictional athlete already at the target (about 30 km of running and 3 h "
                 "of riding a week; sport_hours run 3.4, bike 3.1): an 8-week block that holds, with its deloads.",
-        "inputs": pf.make_inputs(block(8), ("run", "bike"), sport_hours=(("run", 3.4), ("bike", 3.1))),
+        "inputs": make_inputs(block(8), ("run", "bike"), sport_hours=(("run", 3.4), ("bike", 3.1))),
         "snapshot": pm.sample_snapshot(TODAY, [30, 31, 30, 32, 30, 31, 30, 31], [3, 3, 3, 3.2, 3, 3, 3, 3.2], []),
     },
 }
@@ -120,7 +138,7 @@ def week_volume(w, sport):
 
 
 def fit(sports=("run",), hours=4.0, weeks=12, today=TODAY, **kw):
-    return pf.make_inputs(block(weeks, today), sports, hours, **kw)
+    return make_inputs(block(weeks, today), sports, hours, **kw)
 
 
 def plan_for(inputs, snap, **kw):
@@ -347,7 +365,7 @@ class Split(unittest.TestCase):
     SNAP = pm.sample_snapshot(TODAY, RUN_KM, BIKE_H, SWIM_M)
 
     def test_the_athletes_own_split_is_kept(self):
-        i = pf.make_inputs(block(), ("run", "bike"), sport_hours=(("bike", 4.0), ("run", 2.0)))
+        i = make_inputs(block(), ("run", "bike"), sport_hours=(("bike", 4.0), ("run", 2.0)))
         self.assertEqual((i.target_hours, i.sport_hours), (6.0, (("bike", 4.0), ("run", 2.0))))
         sp = pf.split(i, self.SNAP)
         self.assertEqual((sp.basis, sp.hours), ("given", {"bike": 4.0, "run": 2.0}))
@@ -461,8 +479,8 @@ class Inputs(unittest.TestCase):
         for hours in ((("run", 3.0),), (("run", 3.0), ("bike", 2.0), ("swim", 1.0)), (("run", 0.5), ("bike", 3.0)),
                       (("run", 9.0), ("bike", 3.0)), (("run", 2.0), ("run", 2.0))):
             with self.subTest(hours=hours):
-                self.assertEqual(self.refused(pf.make_inputs(block(), ("run", "bike"), sport_hours=hours)), text)
-        both = pf.make_inputs(block(), ("run", "bike"), 7.0, sport_hours=(("run", 3.0), ("bike", 3.0)))
+                self.assertEqual(self.refused(make_inputs(block(), ("run", "bike"), sport_hours=hours)), text)
+        both = make_inputs(block(), ("run", "bike"), 7.0, sport_hours=(("run", 3.0), ("bike", 3.0)))
         self.assertEqual(self.refused(both), pf.TEXT_SUM)
 
     def test_race_fields_are_refused(self):
@@ -494,9 +512,9 @@ class Inputs(unittest.TestCase):
         self.assertIn("no run day is left", self.refused(dataclasses.replace(fit(), run_days=(0,), rest_days=(0,))))
 
     def test_the_echo_has_the_fitness_fields_and_parses_back(self):
-        i = pf.make_inputs(block(), ("run", "swim"), sport_hours=(("run", 3.0), ("swim", 1.5)), swim_days=(0, 2, 4),
-                           rest_days=(5,), quality_per_week=0, blocked_dates=(D(2027, 12, 24),),
-                           overrides=(pe.Override("rest", date=D(2027, 12, 8)),))
+        i = make_inputs(block(), ("run", "swim"), sport_hours=(("run", 3.0), ("swim", 1.5)), swim_days=(0, 2, 4),
+                        rest_days=(5,), quality_per_week=0, blocked_dates=(D(2027, 12, 24),),
+                        overrides=(pe.Override("rest", date=D(2027, 12, 8)),))
         echo = i.echo()
         self.assertEqual(list(echo)[:4], ["goal", "end_date", "target_hours", "sport_hours"])
         self.assertEqual((echo["goal"], echo["end_date"], echo["target_hours"], echo["sport_hours"]),
@@ -562,7 +580,7 @@ class Rules(unittest.TestCase):
 
     def test_a_sport_already_over_its_share_holds_its_start_and_says_so(self):
         snap = pm.sample_snapshot(TODAY, [45] * 8, [3] * 8, [])
-        plan = plan_for(pf.make_inputs(block(), ("run", "bike"), sport_hours=(("run", 2.0), ("bike", 4.0))), snap)
+        plan = plan_for(make_inputs(block(), ("run", "bike"), sport_hours=(("run", 2.0), ("bike", 4.0))), snap)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
         run = plan["fitness"]["by_sport"]["run"]
         self.assertEqual((run["reached_week"], run["start"], run["block_peak"]), (0, 45.0, 45.0))
@@ -1053,7 +1071,7 @@ def fuzzed_case(seed):
                               history(r.choice([3000, 9000, 14000])), lt_pace_s=r.choice([None, 240.0, 300.0, 380.0]),
                               ftp_w=r.choice([None, 210]), swim_pace_s=r.choice([95.0, 120.0, 170.0]),
                               loads=r.random() < 0.75, fixed=fixed)
-    return pf.make_inputs(pf.end_for(today, weeks), sports, hours, **fields), snap
+    return make_inputs(pf.end_for(today, weeks), sports, hours, **fields), snap
 
 
 def every_string(value, path=""):
@@ -1111,8 +1129,8 @@ class NoRaceWordInAnyFitnessAnswer(unittest.TestCase):
         """Two shared days, Monday and Sunday, for three sports: no week holds the long run, the long ride and a
         quality run a day apart, so the default quality run steps down. With the count stored as a given 1 (the
         first form of the echo fix) the plan was refused: "no day fits the run quality session"."""
-        inputs = pf.make_inputs(block(today=D(2027, 11, 24)), ("run", "bike", "swim"), 8.0, run_days=(0, 6),
-                                rest_days=(1, 2, 3, 4, 5), bike_days=(0, 6), swim_days=(0,))
+        inputs = make_inputs(block(today=D(2027, 11, 24)), ("run", "bike", "swim"), 8.0, run_days=(0, 6),
+                             rest_days=(1, 2, 3, 4, 5), bike_days=(0, 6), swim_days=(0,))
         plan = pe.build_plan(inputs, pm.sample_snapshot(D(2027, 11, 24), [25] * 8, [3] * 8, [3000] * 8),
                              what_if_runs=False)
         self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
@@ -1158,10 +1176,10 @@ class NoRaceWordInAnyFitnessAnswer(unittest.TestCase):
         self.assertTrue(pm._defaulted(fit())["run"])
         self.assertEqual(pr.inputs_from_echo(json.loads(json.dumps(fit().echo()))), fit())
         # a count given is echoed as given, a long-run limit at most the plan's own; no runs: neither number
-        own = pf.make_inputs(block(), ("run",), 4.0, quality_per_week=0, quality_given=("run",), max_long_km=12.0)
+        own = make_inputs(block(), ("run",), 4.0, quality_per_week=0, quality_given=("run",), max_long_km=12.0)
         self.assertEqual((own.echo()["quality_per_week"], own.echo()["max_long_km"]), (0, 12.0))
-        self.assertEqual(pf.make_inputs(block(), ("run",), 4.0, max_long_km=30.0).echo()["max_long_km"], 20.0)
-        rides = pf.make_inputs(block(), ("bike", "swim"), 5.0)
+        self.assertEqual(make_inputs(block(), ("run",), 4.0, max_long_km=30.0).echo()["max_long_km"], 20.0)
+        rides = make_inputs(block(), ("bike", "swim"), 5.0)
         self.assertNotIn("quality_per_week", rides.echo())
         self.assertNotIn("max_long_km", rides.echo())
         self.assertEqual(pr.inputs_from_echo(json.loads(json.dumps(rides.echo()))), rides)

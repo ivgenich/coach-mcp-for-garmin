@@ -27,6 +27,7 @@ import plan_fitness as pf
 import plan_multi as pm
 import plan_review as pr
 import plan_swim
+import test_plan_fitness as tpf
 
 from test_hyp_support import assume, given, HAVE_HYPOTHESIS, HealthCheck, NEEDS_HYPOTHESIS, settings, st
 
@@ -76,7 +77,7 @@ def fitness_case(draw, defaults=False):
                 fields[name] = draw(st.integers(0, 1))
                 counts.append(sport)
     fields["quality_given"] = tuple(sorted(counts))   # as the echo lists them
-    inputs = pf.make_inputs(pf.end_for(today, draw(st.integers(4, 24))), sports, hours, sport_hours=own, **fields)
+    inputs = tpf.make_inputs(pf.end_for(today, draw(st.integers(4, 24))), sports, hours, sport_hours=own, **fields)
     snap = pm.sample_snapshot(
         today, _history(draw, 70.0), _history(draw, 12.0), _history(draw, 9000.0),
         lt_pace_s=draw(st.sampled_from([None, 240.0, 300.0, 380.0])), ftp_w=draw(st.sampled_from([None, 210])),

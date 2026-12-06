@@ -13,6 +13,7 @@ import plan_fitness as pf
 import plan_multi as pm
 import plan_ride as pr
 import plan_swim
+import test_plan_fitness as tpf
 
 D = dt.date
 TODAY = D(2027, 11, 24)
@@ -210,9 +211,9 @@ class ZeroSwimDeloadIsSaid(unittest.TestCase):
 
     def plan(self, blocked):
         snap = pm.sample_snapshot(TODAY, [], [5.0] * 8, [2000.0] * 4 + [0.0] * 4, swim_pace_s=160.0)
-        inputs = pf.make_inputs(pf.end_for(TODAY, 5), ("bike", "swim"), sport_hours=(("bike", 5.0), ("swim", 1.0)),
-                                run_days=(1, 5, 6), rest_days=(0, 2, 3, 4), swim_days=(1, 5, 6),
-                                bike_days=(1, 5, 6), long_ride_day=1, blocked_dates=blocked)
+        inputs = tpf.make_inputs(pf.end_for(TODAY, 5), ("bike", "swim"), sport_hours=(("bike", 5.0), ("swim", 1.0)),
+                                 run_days=(1, 5, 6), rest_days=(0, 2, 3, 4), swim_days=(1, 5, 6),
+                                 bike_days=(1, 5, 6), long_ride_day=1, blocked_dates=blocked)
         return build(inputs, snap)
 
     def swims(self, plan, week):
@@ -477,7 +478,7 @@ class DeloadSmallLeftoverIsSaid(unittest.TestCase):
 
     def plan(self):
         snap = pm.sample_snapshot(TODAY, [30.0] * 8, [4.0] * 8, [])
-        return build(pf.make_inputs(pf.end_for(TODAY, 12), ("run", "bike"), 5.0, bike_days=(5,)), snap)
+        return build(tpf.make_inputs(pf.end_for(TODAY, 12), ("run", "bike"), 5.0, bike_days=(5,)), snap)
 
     def test_the_deload_says_it(self):
         plan = self.plan()

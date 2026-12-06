@@ -10,8 +10,8 @@ import json
 import unittest
 
 import plan_engine as pe
-import plan_fitness
 import plan_review as pr
+import test_plan_fitness as tpf
 
 PID = "a" * 32
 W = dt.date(2027, 11, 29)            # the reviewed week
@@ -315,11 +315,11 @@ class Accept(unittest.TestCase):
             # F6 (verifier of final6): a long_swim_day of Sunday the athlete gave is listed and read back as given
             "swim, a given sun": pe.PlanInputs(race_date=dt.date(2028, 6, 4), sport="swim", race_distance="custom",
                                                distance_m=1500.0, long_swim_day=6, long_swim_day_given=True),
-            "fitness": plan_fitness.make_inputs(dt.date(2028, 6, 4), ("run", "bike", "swim"),
-                                                sport_hours=(("swim", 1.5), ("bike", 4.0), ("run", 2.5)),
-                                                bike_days=(0, 2, 5), swim_days=(0, 3), quality_per_week=1,
-                                                quality_given=("run",), blocked_dates=(dt.date(2028, 2, 2),)),
-            "fitness, rides alone": plan_fitness.make_inputs(dt.date(2028, 6, 4), ("bike",), 5.0, bike_quality=0),
+            "fitness": tpf.make_inputs(dt.date(2028, 6, 4), ("run", "bike", "swim"),
+                                       sport_hours=(("swim", 1.5), ("bike", 4.0), ("run", 2.5)),
+                                       bike_days=(0, 2, 5), swim_days=(0, 3), quality_per_week=1,
+                                       quality_given=("run",), blocked_dates=(dt.date(2028, 2, 2),)),
+            "fitness, rides alone": tpf.make_inputs(dt.date(2028, 6, 4), ("bike",), 5.0, bike_quality=0),
         }
         for f in fitness_only:
             self.assertNotEqual(getattr(cases["fitness"], f), getattr(default, f), f)

@@ -217,7 +217,7 @@ class Bricks(unittest.TestCase):
 
     def test_checker(self):
         d = day(5)
-        self.assertTrue(tri.brick_ok([(d, "bike", 180), (d, "brick", 30)], 30))
+        self.assertEqual(tri.brick_problems([(d, "bike", 180), (d, "brick", 30)], 30), [])
         self.assertEqual(tri.brick_problems([(d, "brick", 20)], 30),
                          ["2026-12-05: a brick run without a ride the same day"])
         self.assertEqual(tri.brick_problems([(d, "bike", 90), (d, "brick", 31)], 30),
@@ -226,7 +226,8 @@ class Bricks(unittest.TestCase):
                          ["2026-12-05: a brick run and another run the same day"])
         self.assertEqual(tri.brick_problems([(d, "bike", 90), (d, "brick", 20), (d, "brick", 20)], 30),
                          ["2026-12-05: more than one brick run"])
-        self.assertTrue(tri.brick_ok([(d, "run", 60), (day(6), "bike", 60)], 0))   # no brick, nothing to check
+        # no brick, nothing to check
+        self.assertEqual(tri.brick_problems([(d, "run", 60), (day(6), "bike", 60)], 0), [])
 
 
 class Layout(unittest.TestCase):

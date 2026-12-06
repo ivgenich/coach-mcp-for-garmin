@@ -418,7 +418,7 @@ class Acwr(Mutation):
         remake(plan, "20280209-run", add_km=25)   # week 11 is neither held nor at its floor
         self.caught(plan, "acwr_cap")
 
-    # Was a known gap (check_acwr skipped held weeks): a held day is exempt only while nothing is left to cut.
+    # Was a known gap (acwr_cap skipped held weeks): a held day is exempt only while nothing is left to cut.
     def test_acwr_cap_g1_ratio_raising_day_in_a_held_week(self):
         plan = self.start("G1", "acwr_cap")
         self.assertTrue(week(plan, 9).acwr_held)

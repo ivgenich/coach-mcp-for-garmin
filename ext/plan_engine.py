@@ -1096,8 +1096,9 @@ class Week:
     # rules v5 (owner's decision 4): the easy runs a triathlon's week plans fewer than its free run days and km
     # would hold at the easy minimum (_easy_run_count; 0: none), for the warning fewer_run_days
     easy_runs_fewer: int = 0
-    # rules v7 (1.2.4): the free run days of a week of a plan of runs left without an easy run because its easy km
-    # split over them would be under the easy minimum (fill_week; 0: none), for the warning fewer_run_days
+    # rules v7 (1.2.4): the free run days of a week left without an easy run because its easy km split over them
+    # would be under the easy minimum (fill_week; 0: none), for the warning fewer_run_days of every plan with runs
+    # but a triathlon (which names its own, easy_runs_fewer)
     easy_runs_merged: int = 0
     # rule 11: the easy and strides runs a blocked date took off this week, (date, role, metres), as the same
     # week without blocked dates has them (fill_week), for the warning blocked_run_dropped
@@ -2313,7 +2314,7 @@ def place_week(w: Week, ctx: Context, hard_before: Set[dt.date]) -> Tuple[Option
     long run one day, turn Q1 into strides, drop the long run; each adds a warning with dates. A multisport plan
     (ctx.layout) takes its days from the week layout instead (plan_multi.MultiLayout.place)."""
     if ctx.layout is not None:
-        placed_days: Tuple[Optional[dt.date], List[Tuple[str, dt.date]]] = ctx.layout.place("run", w, ctx)
+        placed_days: Tuple[Optional[dt.date], List[Tuple[str, dt.date]]] = ctx.layout.place(w, ctx)
         return placed_days
     days = [d for d in w.days() if ctx.runnable(d)]
     if not days and any(ctx.open_day(d) for d in w.days()):
@@ -2626,7 +2627,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
             sessions.append(make_session(session_key(long_day), long_day, role, new_m, paces, r))
             if role == "long" and new_m < long_m:
                 held_long = float(new_m)
-            elif role == "long" and ctx.layout is None:
+            elif role == "long" and ctx.long_share_max is None:   # (no triathlon: _cap_at_long_run)
                 long_most = _long_most(w, ctx, [float(c) for c in (max(0.0, cal_room) if cal_credit > long_credit
                                                                    else None, late_cap, b_cap) if c is not None])
         else:
@@ -2695,7 +2696,7 @@ def fill_week(w: Week, ctx: Context, hard_before: Set[dt.date], index: Dict[str,
         if held_long is None:   # (a long run rule 7 holds: the rule below, which keeps the easy runs' km)
             # (not in a week with a blocked date: rule 11's ceiling below holds its runs, and a blocked date never
             # raises another day, the long run included)
-            _cap_at_long_run(w, ctx, sessions, per_day, long_most if ceiling is None else None)
+            _cap_at_long_run(ctx, sessions, per_day, long_most if ceiling is None else None)
         # a blocked date's share is dropped whatever its size, so it is never "capped" (owner's second live test:
         # a blocked long-run day took the leftover and the week warned that the easy cap stopped it)
         if any(p > easy_max for d, p in per_day.items() if d not in ctx.inputs.blocked_dates):
@@ -2926,16 +2927,18 @@ def blocked_run_warning(weeks: Sequence[Week]) -> List[Dict[str, Any]]:
                         + "): a blocked date drops the run of its day and no other day makes up its km")}]
 
 
-def _cap_at_long_run(w: Week, ctx: Context, sessions: List[Session], per_day: Dict[dt.date, Meters],
+def _cap_at_long_run(ctx: Context, sessions: List[Session], per_day: Dict[dt.date, Meters],
                      long_most: Optional[float] = None) -> None:
     """No easy or strides run of the week's split is longer than its long run. A triathlon's run
     (ctx.long_share_max), as the fewer, longer runs of _easy_run_count already are (1.2.2 review: a small week with
     one free run day put what the long run left on it, so a deload ran 5.8 km of strides beside a 5.6 km long
-    run): the 100 to 300 m over it are not placed. A plan of runs (rules v7, 1.2.4: G2's base deload ran a 7.6 km
-    strides run beside a 7.5 km long run): the long run takes the excess, 100 m at a time from the longest such
-    run, up to long_most (its own caps, _long_most), so the week keeps its km; what it cannot take stays on the
-    easy runs, and easy_longer_than_long says so (a marathon's early weeks would lose 1-3 km each if the easy
-    runs were cut to the long run instead). Not on a blocked date (its share is dropped whole)."""
+    run): the 100 to 300 m over it are not placed. Every other run, a plan of runs and a run on a week layout that
+    is no triathlon's (a fitness plan's, a run beside another sport's race) (rules v7, 1.2.4: G2's base deload
+    ran a 7.6 km strides run beside a 7.5 km long run, G17's deload 6.6 km beside 6.4 km): the long run takes the
+    excess, 100 m at a time from the longest such run, up to long_most (its own caps, _long_most), so the week
+    keeps its km; what it cannot take stays on the easy runs, and easy_longer_than_long says so (a marathon's
+    early weeks would lose 1-3 km each if the easy runs were cut to the long run instead). Not on a blocked date
+    (its share is dropped whole)."""
     long_s = next((s for s in sessions if s.role == "long"), None)
     if long_s is None:
         return
@@ -2962,7 +2965,7 @@ def _cap_at_long_run(w: Week, ctx: Context, sessions: List[Session], per_day: Di
 
 
 def _long_most(w: Week, ctx: Context, more: Sequence[float]) -> float:
-    """The longest a plan of runs' long run may grow to take an easy run's excess (_cap_at_long_run): rule 3's
+    """The longest a long run that is no triathlon's may grow to take an easy run's excess (_cap_at_long_run): rule 3's
     caps of its week (a normal week: its long target, which has them all; a reduced week: the share of the week,
     the distance's longest long run, the time cap and the long run it scales) and `more` (the calendar's room,
     rule 3's late limit, rule 7's B-race limit on its day), in whole 100 m."""
@@ -4335,7 +4338,7 @@ def _build_core(inputs: PlanInputs, snap: Snapshot, rules: Mapping[str, Any],
         ctx.opens_after = today
     reenforce_acwr(all_weeks, ctx)   # item 12: the days after a week before the next week's first run
     q1_strides_after_cuts(all_weeks, ctx)
-    if layout is None:   # a plan of several sports says its own (plan_multi.fewer_run_days, _cap_at_long_run)
+    if layout is None:   # a plan of several sports says them after its coordinator's cuts (plan_multi.run_split)
         ctx.warnings.extend(run_split_warnings(all_weeks, ctx))
     return all_weeks, ctx
 
@@ -4354,12 +4357,13 @@ def week_numbers_text(numbers: Sequence[int]) -> str:
 
 
 def run_split_warnings(weeks: Sequence[Week], ctx: Context) -> List[Dict[str, Any]]:
-    """Rules v7 (1.2.4), a plan of runs (G2's base deload: a 7.6 km strides run beside a 7.5 km long run, its third
-    run day empty and unsaid). fewer_run_days names the weeks whose easy km are on fewer runs than their free run
-    days, as each run would be under the easy minimum (Week.easy_runs_merged; a triathlon's has its own,
-    plan_multi.fewer_run_days). easy_longer_than_long names the weeks with an easy or strides run longer than
-    their long run, which could not take the excess within its own caps (_cap_at_long_run) or was cut after
-    (rule 7, the load cap): the week's km stay on the easy runs."""
+    """Rules v7 (1.2.4), every plan with runs but a triathlon (G2's base deload: a 7.6 km strides run beside a
+    7.5 km long run, its third run day empty and unsaid; G17's deload 6.6 km beside 6.4 km): a plan of runs from
+    _build_core, a run on a week layout from plan_multi.run_split. fewer_run_days names the weeks whose easy km
+    are on fewer runs than their free run days, as each run would be under the easy minimum
+    (Week.easy_runs_merged; a triathlon's has its own, plan_multi.fewer_run_days). easy_longer_than_long names
+    the weeks with an easy or strides run longer than their long run, which could not take the excess within its
+    own caps (_cap_at_long_run) or was cut after (rule 7, the load cap): the week's km stay on the easy runs."""
     out: List[Dict[str, Any]] = []
     merged = [w for w in weeks if w.easy_runs_merged and not w.history]
     if merged:
@@ -4375,11 +4379,13 @@ def run_split_warnings(weeks: Sequence[Week], ctx: Context) -> List[Dict[str, An
         if not w.history and longs and easy and max(easy) > max(longs) + EPS_M:
             over.append((w, max(easy), max(longs)))
     if over:
+        # rule 7 only in a plan with a B race (a fitness plan's texts name no race)
+        caps = "rule 3, rule 7 around a B race" if ctx.windows else "rule 3"
         out.append({"id": "easy_longer_than_long", "dates": [w.start.isoformat() for w, _e, _l in over], "detail": (
             f"{len(over)} week(s) plan an easy or strides run longer than the long run ("
             + "; ".join(f"week {w.number}: {km(e)} km, the long run {km(lg)} km" for w, e, lg in over)
-            + "): the long run is at its own caps (rule 3, rule 7 around a B race) or the load cap cut it, so the "
-              "week's km stay on the easy runs")})
+            + f"): the long run is at its own caps ({caps}) or the load cap cut it, so the week's km stay on the "
+              "easy runs")})
     return out
 
 
@@ -5283,15 +5289,6 @@ def _held_cause(weeks: Sequence[Week], ctx: Context, day: dt.date, owner: Week) 
     if mine:
         parts.append(f"week {owner.number}'s runs in it have no cut left ({runs(mine)})")
     return "; ".join(parts)
-
-
-def check_acwr(weeks: Sequence[Week], ctx: Context) -> Optional[List[str]]:
-    """Invariant acwr_cap: while enforced, every day the cap acts on (acwr_cap_days, the series the cuts
-    measure) is at or under the limit unless nothing is left to cut for it. None while not enforced."""
-    model = ctx.load
-    if model is None or not model.enforced:
-        return None
-    return acwr_held(weeks, ctx)[1]
 
 
 def reenforce_acwr(weeks: Sequence[Week], ctx: Context) -> None:

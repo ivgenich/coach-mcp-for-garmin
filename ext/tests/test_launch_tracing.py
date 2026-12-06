@@ -266,7 +266,7 @@ class GuardAndTracingInCallTool(unittest.TestCase):
         lines = [r.getMessage() for r in tool_error_records(records)]
         self.assertEqual(lines[1], "tool error: tool=answers_counted group=rate_limited: "
                                    "Garmin call refused by the call guard: rate_limited")
-        self.assertEqual(self.launch._GUARD.live_in_flight, 0)
+        self.assertEqual(self.launch._GUARD._live_in_flight, 0)
 
     def test_login_never_blocks_a_retry(self):
         call_tools(self.server, "auto", [("answers_counted", {"text": LOGIN_TEXT}),
