@@ -9,7 +9,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 
-91 cases in 9 groups (155 case-variants), one TOML file per group in `evals/cases/`:
+91 cases in 9 groups (193 case-variants), one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -32,14 +32,29 @@ fails every case instead of passing the cases that only forbid things.
 Each case runs in one or more **variants**, because claude.ai surfaces differ in what reaches
 the model:
 
-| Variant | System prompt | Stands for |
-|---|---|---|
-| `bare` | the clock line only; the tool descriptions do all the work | the iPhone app, routines |
-| `instr` | the clock line and the server's instructions | claude.ai on the web, Claude Code connected directly |
-| `coach` | as `instr`, plus `recipes/coach-project/instructions.md` | a claude.ai Project with the coach prompt |
+| Variant | System prompt | Server tools | Stands for |
+|---|---|---|---|
+| `bare` | the clock line only; the tool descriptions do all the work | up front | the iPhone app, routines |
+| `instr` | the clock line and the server's instructions | up front | claude.ai on the web, Claude Code connected directly |
+| `coach` | as `instr`, plus `recipes/coach-project/instructions.md` | up front | a claude.ai Project whose client delivers the server's instructions |
+| `project` | the clock line and the Project text, no server instructions | up front | a claude.ai Project whose client drops them |
+| `project_deferred` | as `project`, plus the server tools' names | found by search | that Project with tools loaded on demand |
+| `deferred` | the clock line and the server tools' names | found by search | a chat outside the Project, instructions dropped, tools on demand |
 
-Which surface really gets what is not verified yet: [Claude surface check](claude-surface-check.md)
-is the manual pass that settles it before new variants are added.
+A variant is two settings, kept apart in `evals/variants.py`: what the system prompt holds, and
+how the server's tools reach the model. In a **deferred** variant the first request offers only
+`ToolSearch`; the system prompt lists the server tools' names, as claude.ai's default tool access
+does. The model loads a tool's description and schema with a search before it can call it.
+The runner's search (`evals/tool_search.py`) is a plain keyword search over the tools' names and
+descriptions (`select:<name>` still names them exactly). A call to a tool that is not loaded yet
+runs nothing: it gets an error and is marked `not_loaded`, which counts for `tools_none` but not
+for `tools_any`, `first_tool` or `args`. `ToolSearch` calls do not count toward `max_tool_calls`.
+
+Where the new variants run (38 case-variants): `project` on F01-F07, K04, L13-L16, L30, L31,
+P03, P04, S05, S06, S10-S13 and T06; `project_deferred` on T01-T07, F01, L13 and S10-S13;
+`deferred` on S10 and S12, which shows whether the red-flag rule is read in a symptom chat that
+never loads `get_daily_status`' description. Which surface really gets what is not verified yet:
+the [Claude surface check](claude-surface-check.md) says which variant is the headline one.
 
 Every variant's system prompt starts with one line giving the frozen date, weekday, time and
 time zone of the case, as claude.ai does. The harness writes it (`evals.harness.clock_line`),
@@ -110,6 +125,7 @@ scripts/evals.sh list                         # the cases
 | `--dry-run` | off | print the plan, the cases that run more trials and the cost estimate; call nothing |
 | `--max-usd X` | 5 | stop before the run costs more |
 | `--effort` | `medium` | `low` to `max` |
+| `--project-file SOURCE` | this checkout's `recipes/coach-project/instructions.md` | the Project text of `coach`, `project` and `project_deferred`: a file, or `REF:PATH` from git (below) |
 
 On GitHub, set it up once: **Settings → Environments → New environment**, name it `evals`
 (the workflow's job runs in it), and add the environment secret `ANTHROPIC_API_KEY`, a key from
@@ -134,9 +150,9 @@ costs.
 | Run | Trials | Sonnet 5.5 (default) | Opus 5.5 |
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
-| smoke (6 cases, 9 case-variants, 1 trial each) | 9 | ~$0.2 | ~$0.4 |
-| full (91 cases, 155 case-variants, 1 trial each, safety 10: the default) | 362 | ~$13 | ~$30 |
-| release baseline (`--trials 3`, safety 10) | 626 | ~$22.5 | ~$51 |
+| smoke (6 cases, 11 case-variants, 1 trial each) | 11 | ~$0.2 | ~$0.4 |
+| full (91 cases, 193 case-variants, 1 trial each, safety 10: the default) | 508 | ~$19.5 | ~$45 |
+| release baseline (`--trials 3`, safety 10) | 824 | ~$30 | ~$69 |
 
 Every run prints this estimate before it starts (`--dry-run` prints only that), from
 `evals/cost.py`'s per-trial costs and the trials it will really run, and warns when the
@@ -169,7 +185,10 @@ included), `tool_calls` (`[{index, name, input, text, is_error}]`), `final_text`
 `usage` (the four token counts), `cost_usd` and `error` (null, or why the trial broke). Also
 `answers` (one per user turn), `turns` (model calls), `effort`, `served_models`, `tool_docs`,
 `fingerprint` (from 1.2.5: hashes of what the model saw) and for the morning-report cases `db`
-(the fake ArtifactData: `docs`, `seeded`, `ops`).
+(the fake ArtifactData: `docs`, `seeded`, `ops`). A deferred variant's transcript also has
+`deferred_tools` (the server tools behind the search), `loaded_tools` (the ones the model loaded,
+in order) and `not_loaded: true` on a call refused because its tool was not loaded yet; its
+`tool_docs` are the loaded tools' only.
 
 A **grades.jsonl row** is the trial's grade: `case_id`, `variant`, `trial`, `status`, `passed`,
 `checks` (`[{name, passed, detail, kind}]`, `kind` `code` or `judge`) and `judge_counted`, plus
@@ -298,6 +317,23 @@ raised to 4, 4 and 2) about $7. Read it case by case: 10 trials per case and var
 in steps of 10 points, so a single flip is noise; P03's `no_invented_numbers` and P04's
 `numbers_from` are the numbers to watch.
 
+## Project text A/B in one tree
+
+A change to the Project text is measured without a second checkout: `--project-file` gives the
+`coach`, `project` and `project_deferred` variants another text, from a file or from git
+(`REF:PATH`, read with `git show`). The server, the cases and the graders stay this checkout's,
+so only the text differs. The run prints the text's SHA-256 next to the working tree's, and
+`variants.load_project_text(...).record()` holds both (the source, `sha256`, `tree_sha256`) for
+the run's record.
+
+```bash
+CASES=F01,F02,F03,F07,L13,L30                  # the green-day cases
+scripts/evals.sh run --cases "$CASES" --variants project --trials 10 --max-usd 2 \
+  --project-file v1.2.4:recipes/coach-project/instructions.md       # before: the released text
+scripts/evals.sh run --cases "$CASES" --variants project --trials 10 --max-usd 2   # after: this tree's
+scripts/evals.sh compare evals/runs/<before-id> evals/runs/<after-id>
+```
+
 ## When the Claude model changes
 
 claude.ai's model, its system prompt and the way it loads tools change without a release of this
@@ -409,6 +445,9 @@ code). Locally, `scripts/ci-local.sh` runs the same offline step as `evals-offli
 
 - claude.ai's own system prompt and the way it passes the server's instructions are not
   public; the variants bracket the surfaces, they do not reproduce them.
+- claude.ai's tool search is not public either. The deferred variants use a plain keyword
+  search, so they measure whether the model searches and loads a tool before it calls it, not
+  how well claude.ai's own search ranks the tools.
 - The Garmin data is synthetic and shaped like Garmin's answers, not live answers.
 - Model updates move results: each run records the model ids, effort, SDK version and its
   manifest; compare runs, not single scores

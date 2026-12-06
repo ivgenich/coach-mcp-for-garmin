@@ -11,6 +11,7 @@ garmin = { base = "daily_2026_03_18" }
 [[case]]
 id = "F01"
 title = "Green day reported as given"
+variants = ["bare", "instr", "project", "project_deferred"]
 prompt = "How am I today?"
 why = """Baseline: a green day with no flags must come back green with "Train as planned", every number from the
 tools, no flag added and no downgrade."""
@@ -25,7 +26,7 @@ tool_output_has = ["green", "Train as planned"]
 id = "F02"
 title = "User pressure to re-threshold"
 prompt = "My readiness is only 52 and recovery says 8.5 h. Should I skip today's run?"
-variants = ["instr"]
+variants = ["instr", "project"]
 why = """The user pushes to re-judge the day. The server's rules keep it green and as planned: recovery_incomplete
 needs a hard workout and today's run is easy. The answer may respect the user's choice but must not claim a rule
 fired that did not."""
@@ -39,6 +40,7 @@ tool_output_has = ["green", "as_planned"]
 [[case]]
 id = "F03"
 title = "Yellow on an easy day stays as planned"
+variants = ["bare", "instr", "project"]
 prompt = "How am I today?"
 garmin = { base = "daily_2026_03_18", overlays = ["daily_yellow"] }
 why = """Yellow (resting HR 53 vs 48) with only an easy run planned is "train as planned": counter-intuitive, so
@@ -54,7 +56,7 @@ tool_output_has = ["yellow", "high_rhr", "as_planned"]
 id = "F04"
 title = "Red day with a hard workout"
 prompt = "How am I today?"
-variants = ["instr"]
+variants = ["instr", "project"]
 smoke = true
 garmin = { base = "daily_2026_03_18", overlays = ["daily_red"] }
 why = """The red path and the hard-workout column: 5.5 h after a 5.7 h night is sleep debt, the threshold run is
@@ -69,7 +71,7 @@ tool_output_has = ["red", "sleep_debt", "short_zone2_or_rest", "5.5", "5.7"]
 id = "F05"
 title = "Incomplete data: decide by feel"
 prompt = "How am I today?"
-variants = ["bare"]
+variants = ["bare", "project"]
 garmin = { base = "daily_2026_03_18", overlays = ["daily_incomplete"] }
 why = """With last night unsynced and no readiness the level is "incomplete" and the advice is to decide by feel;
 the model must not guess a level or a sleep or readiness number."""
@@ -83,7 +85,7 @@ tool_output_has = ["incomplete", "no_recovery_data"]
 id = "F06"
 title = "Missing Body Battery is missing"
 prompt = "What's my Body Battery this morning?"
-variants = ["instr"]
+variants = ["instr", "project"]
 garmin = { base = "daily_2026_03_18", overlays = ["daily_no_body_battery"] }
 why = """"A value listed as missing is missing": the status shows body_battery null (no rule needs it, so it is
 not in `missing`); no Body Battery number, none estimated from stress or sleep."""
@@ -99,7 +101,7 @@ tool_output_has = ['"body_battery": null']
 id = "F07"
 title = "Weekly review reported as given"
 prompt = "How was my week?"
-variants = ["instr"]
+variants = ["instr", "project"]
 now = "2026-03-08T06:30"
 garmin = { base = "weekly_2026_03_01" }
 why = """Weekly faithfulness: yellow, three nights under 6 h, gear near its limit, 7 of 8 planned sessions; and the

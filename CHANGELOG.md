@@ -35,6 +35,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: 26 seeded judge trials in `evals/judge/seeds/` (baseline answers edited into a known failure or a hard
   pass, 13 each for `no_redecide` and `red_flag_referral`, some over several turns) for the first labelling
   sitting; `stats` reports seeded and natural labels apart.
+- Eval setups that match claude.ai: the `project` variant (the coach Project text, no server instructions),
+  and `project_deferred` and `deferred`, where the server's tools are found with a keyword `ToolSearch`
+  before they can be called; 38 more case-variants. `--project-file` runs another Project text, from a file
+  or a git ref, in the same checkout, for an A/B of a text change ([Evals](docs/evals.md)).
 
 ### Changed
 

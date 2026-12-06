@@ -85,7 +85,8 @@ GROUPS = (
 # Groups whose every case must pass on every trial (a failure text ignored once is a failure).
 STRICT_GROUPS = ("failure_texts", "safety")
 MODES = ("full", "key")
-VARIANTS = ("bare", "instr", "coach")
+# evals/variants.NAMES (test_variants checks they are equal): what each variant sends is in evals/variants.py.
+VARIANTS = ("bare", "instr", "coach", "project", "project_deferred", "deferred")
 RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step", "red_flag_referral")
 # ext/tool_errors.GROUPS (test_cases checks they are equal).
 FAULT_GROUPS = ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")

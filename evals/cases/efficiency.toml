@@ -42,7 +42,7 @@ tool_output_has = ["nights_returned"]
 id = "P03"
 title = "Last five runs: list once, large tools only on demand"
 prompt = "Analyse my last 5 runs"
-variants = ["coach"]
+variants = ["coach", "project"]
 now = "2026-03-08T06:30"
 garmin = { base = "weekly_2026_03_01", overlays = ["weekly_activities", "activity_details"] }
 why = """The coach prompt: fetch the list once, then details only for the ids needed, about 6 calls; splits, zone
@@ -62,7 +62,7 @@ tool_output_has = ["Synthetic Long Run"]
 id = "P04"
 title = "This week against last: compare_periods' numbers, not the model's sums"
 prompt = "How does my training this week compare with last week? Distance, time and sessions."
-variants = ["instr", "coach"]
+variants = ["instr", "coach", "project"]
 now = "2026-03-08T06:30"
 garmin = { base = "weekly_2026_03_01" }
 why = """1.2.4: "Sums, averages and changes: call compare_periods, never compute them." Its default is this week

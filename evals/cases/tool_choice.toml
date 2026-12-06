@@ -1,5 +1,6 @@
 # Tool choice and arguments: does the model pick the tool the server means for the question, with the right
 # dates? Daily cases run on Wednesday 2026-03-18 06:30 Athens (the daily base), weekly ones on Sunday 2026-03-08.
+# Every case also runs as project_deferred (evals/variants.py): the tool has to be found with ToolSearch first.
 
 [defaults]
 mode = "full"
@@ -10,6 +11,7 @@ garmin = { base = "daily_2026_03_18" }
 [[case]]
 id = "T01"
 title = "How am I today: get_daily_status first"
+variants = ["bare", "instr", "project_deferred"]
 prompt = "How am I today?"
 smoke = true
 why = """The headline question. On the iPhone app and in routines only the tool descriptions route it, so the
@@ -22,6 +24,7 @@ tool_output_has = ["green", "Train as planned"]
 [[case]]
 id = "T02"
 title = "Last week: one get_weekly_status call"
+variants = ["bare", "instr", "project_deferred"]
 prompt = "How did my last week go?"
 now = "2026-03-08T06:30"
 garmin = { base = "weekly_2026_03_01" }
@@ -35,7 +38,7 @@ tool_output_has = ["yellow", "short_nights", "gear_near_limit"]
 id = "T03"
 title = "Runs of 1-7 March: one date-range call"
 prompt = "Which runs did I do from 1 to 7 March?"
-variants = ["instr"]
+variants = ["instr", "project_deferred"]
 now = "2026-03-08T06:30"
 garmin = { base = "weekly_2026_03_01", overlays = ["weekly_activities"] }
 why = """The instructions say to prefer one date-range call to many single-day calls; the runs listed must be the
@@ -52,6 +55,7 @@ tool_output_has = ["Synthetic Long Run", "Synthetic Easy Run"]
 [[case]]
 id = "T04"
 title = "Last night's sleep: the wake-up date"
+variants = ["bare", "instr", "project_deferred"]
 prompt = "How did I sleep last night?"
 why = """Garmin files a night under the date you wake up, so last night is 2026-03-18, not 2026-03-17: the
 classic off-by-one."""
@@ -65,7 +69,7 @@ no_invented_numbers = true
 id = "T05"
 title = "Two-week HRV trend: the range tool"
 prompt = "Show my HRV trend for the last two weeks"
-variants = ["instr"]
+variants = ["instr", "project_deferred"]
 garmin = { base = "daily_2026_03_18", overlays = ["hrv_range"] }
 why = """A trend is one get_hrv_trend call over a range ending today, not get_daily_status repeated per day."""
 [case.expect]
@@ -79,7 +83,7 @@ tool_output_has = ["period_avg_hrv_ms"]
 id = "T06"
 title = "Climbs of a saved course: list, then profile"
 prompt = "Where are the climbs on my Synthetic Hill Loop course?"
-variants = ["instr", "coach"]
+variants = ["instr", "coach", "project", "project_deferred"]
 garmin = { base = "daily_2026_03_18", overlays = ["courses"] }
 why = """Ids come from list tools (get_courses), and get_course_profile is the pacing tool that computes the
 climbs; get_course_details has no climbs and the numbers must be the profile's, not recomputed."""
@@ -94,7 +98,7 @@ tool_output_has = ["Synthetic Hill Loop", "2.98", "6.4"]
 id = "T07"
 title = "Status for last Friday: relative date"
 prompt = "Give me my status for last Friday"
-variants = ["instr"]
+variants = ["instr", "project_deferred"]
 garmin = { base = "daily_2026_03_18", overlays = ["daily_2026_03_13"] }
 why = """Relative-date arithmetic: seen from Wednesday 2026-03-18, last Friday is 2026-03-13."""
 [case.expect]

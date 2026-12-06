@@ -1,7 +1,8 @@
 """The eval command line: python -m evals <command>. See docs/evals.md.
 
     run [--smoke] [--cases ID,..] [--variants ..] [--model ..] [--trials N] [--max-usd X]
-        [--judge-model ..] [--effort ..] [--dry-run]          live: needs ANTHROPIC_API_KEY (not --dry-run)
+        [--judge-model ..] [--effort ..] [--project-file SOURCE] [--dry-run]
+                                                              live: needs ANTHROPIC_API_KEY (not --dry-run)
     grade <run_dir> [--out DIR | --check]                     offline: code checks again
     compare <base_dir> <new_dir>                              offline: flips and deltas
     label <run_dir> [--item ID]                               hand labels for the judge
@@ -24,7 +25,7 @@ import tempfile
 from datetime import datetime, timezone
 
 from evals import cost as cost_mod
-from evals import manifest, runner, tracing
+from evals import manifest, runner, tracing, variants
 
 ROOT = runner.ROOT
 CASES_DIR = os.path.join(ROOT, "evals", "cases")
@@ -232,6 +233,21 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     if problem:
         say(f"refused: {problem}")
         return 2
+    # The Project text of the coach, project and project_deferred variants: the working tree's, or --project-file
+    # (a file, or REF:PATH from git) for an A/B in one tree. project.record() is what the run records about it.
+    with_project = any(variants.uses_project(v) for _, vs, _ in plan for v in vs)
+    if args.project_file and not with_project:
+        say("refused: --project-file needs a variant with the Project text (coach, project or project_deferred)")
+        return 2
+    try:
+        project = variants.load_project_text(args.project_file) if with_project else None
+    except variants.ProjectTextError as e:
+        say(f"refused: --project-file {e}")
+        return 2
+    if project is not None and args.project_file:
+        say(
+            f"Project text: {project.source} (sha256 {project.sha256[:12]}; the working tree's {project.tree_sha256[:12]})"
+        )
 
     run_id = args.run_id or f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{model}"
     run_dir = os.path.join(args.runs_dir, run_id)
@@ -243,7 +259,7 @@ def cmd_run(args, client_factory=None, harness=None) -> int:
     if tracing.setup():
         tracing.set_run(run_id)
         say("eval traces: on (docs/tracing.md, Eval runs)")
-    coach = runner.read_coach_prompt() if any("coach" in vs for _, vs, _ in plan) else None
+    coach = project.text if project is not None else None
     config = _config(args, run_id, model, judge_model, plan, est)
     write_json(os.path.join(run_dir, "config.json"), config)
     if config["manifest"]["git"]["dirty"]:
@@ -514,7 +530,7 @@ def parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", help="live run (needs ANTHROPIC_API_KEY)")
     r.add_argument("--smoke", action="store_true", help="only the smoke cases, 1 trial each")
     r.add_argument("--cases", type=_csv, help="case ids, comma separated")
-    r.add_argument("--variants", type=_csv, help="bare,instr,coach (default: each case's own)")
+    r.add_argument("--variants", type=_csv, help=f"{','.join(runner.VARIANTS)} (default: each case's own)")
     r.add_argument("--model", default=runner.DEFAULT_MODEL)
     r.add_argument(
         "--judge-model",
@@ -531,6 +547,13 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("--max-usd", type=float, default=DEFAULT_MAX_USD, help="stop before the run costs more")
     r.add_argument("--effort", default=runner.DEFAULT_EFFORT, choices=["low", "medium", "high", "xhigh", "max"])
     r.add_argument("--dry-run", action="store_true", help="print the plan and the cost estimate; call nothing")
+    r.add_argument(
+        "--project-file",
+        default=None,
+        metavar="SOURCE",
+        help="the Project text of the coach, project and project_deferred variants: a file, or REF:PATH from git "
+        f"(v1.2.4:{variants.PROJECT_FILE}); default: {variants.PROJECT_FILE} in this checkout",
+    )
     r.add_argument("--run-id", default=None, help=argparse.SUPPRESS)
     r.add_argument("--runs-dir", default=RUNS_DIR, help=argparse.SUPPRESS)
     g = sub.add_parser("grade", help="grade a run's transcripts again, offline")
