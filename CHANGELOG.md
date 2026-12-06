@@ -62,6 +62,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (`compose.yaml`), Caddy (`compose.caddy.yaml`) and pgvector (`compose.history.yaml`) images, never the
   project's own. As with its other pull requests, the update is applied by hand on the release branch,
   together with the pins that must move with it ([Maintenance](docs/maintenance.md)).
+- The bike planner moved from `ext/plan_multi.py` to its own module, `ext/plan_ride.py`; `plan_multi` keeps the
+  entries and the coordinator of the plans of several sports. Plans are unchanged (the golden plans are
+  identical).
 
 ### Security
 

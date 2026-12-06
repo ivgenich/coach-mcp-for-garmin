@@ -34,7 +34,7 @@ TEXT_SPORT = "sport must be run, bike, swim or tri"
 
 def check_inputs(i: pe.PlanInputs) -> None:
     """The inputs of a plan plan_engine hands over (multisport); PlanError with a fixed text. A bike A race with
-    rides only is checked here, a swim A race with swims only by plan_swim, a triathlon or a plan of several
+    rides only is checked by plan_ride, a swim A race with swims only by plan_swim, a triathlon or a plan of several
     sports by check_combined."""
     if i.sport not in plan_sports.SPORTS and i.sport != "tri":
         raise pe.PlanError(TEXT_SPORT)
@@ -113,7 +113,7 @@ def assess_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, A
 #
 # A plan whose A race is a triathlon, or that schedules more than one sport (a bike race with runs, a run race
 # with rides, a triathlon with two or three sports planned). Each sport keeps its own planner (the run planner of
-# plan_engine, bike_weeks above, plan_swim.swim_weeks): its weekly volumes by the one generic chain, its session
+# plan_engine, plan_ride.bike_weeks, plan_swim.swim_weeks): its weekly volumes by the one generic chain, its session
 # library, its invariants. The coordinator drives them through one interface (SportPlanner):
 #
 #  1. one week grid (pe.skeleton: every planner's weeks are the same weeks);
