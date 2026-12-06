@@ -64,6 +64,7 @@ number fails as well.
 Standard library only. Pure functions, no I/O.
 """
 
+import bisect
 import datetime as dt
 import json
 import math
@@ -900,6 +901,60 @@ def _soft(num) -> bool:
     return num.kind == "plain" and num.decimals == 0 and num.unit in (None, "x") and 0 <= num.value <= SOFT_MAX
 
 
+def _abs_windows(num, dim, key_f) -> list:
+    """Ranges of |value| (in the base unit of `dim`) outside which _in_dim(num, d) is false for every "qty" value d
+    of that dimension and key factor: a prefilter, a little wider than _in_dim, never narrower."""
+    if num.span is not None:
+        return []
+    if num.kind == "clock":
+        if dim != "time":
+            return []
+        a, b, *c = num.parts
+        targets = [a * 3600 + b * 60 + c[0]] if c else [a * 3600 + b * 60, a * 60 + b]
+        return [(t - 31, t + 31) for t in targets]
+    if num.kind != "plain" or num.unit not in _DIM_UNITS.get(dim, ()):
+        return []
+    tol = 0.5 * 10 ** (-num.decimals) + 1e-6
+    factors = (1 / key_f,) if num.unit is None else _DIM_FACTORS[dim][num.unit]
+    return [((abs(num.value) - tol) / f, (abs(num.value) + tol) / f) for f in factors]
+
+
+class _DerivedIndex:
+    """The computed values of one check, in their order (_how_rank), for a fast first match: the "qty" values of a
+    dimension (nearly all of them: the sums and differences of every two list items) sorted by size per dimension
+    and key factor, the others scanned in order. first() returns what a scan of the whole list in order would, at
+    a cost that does not grow with the number of pairs (a result of 10 lists of 60 laps gives half a million)."""
+
+    def __init__(self, derived):
+        self.derived = derived
+        self.others = []
+        groups: dict = {}
+        for i, d in enumerate(derived):
+            if d.kind == "qty" and d.dim is not None:
+                groups.setdefault((d.dim, d.key_f), []).append((abs(d.value), i))
+            else:
+                self.others.append(i)
+        self.groups = {}
+        for g, pairs in groups.items():
+            pairs.sort()
+            self.groups[g] = ([v for v, _ in pairs], [i for _, i in pairs])
+
+    def first(self, num):
+        best = None
+        for (dim, key_f), (sizes, idx) in self.groups.items():
+            for lo, hi in _abs_windows(num, dim, key_f):
+                for j in range(bisect.bisect_left(sizes, lo), bisect.bisect_right(sizes, hi)):
+                    if (best is None or idx[j] < best) and computed_matches(num, self.derived[idx[j]]):
+                        best = idx[j]
+        for i in self.others:
+            if best is not None and i > best:
+                break
+            if computed_matches(num, self.derived[i]):
+                best = i
+                break
+        return None if best is None else self.derived[best]
+
+
 def check(answer, tool_texts, prompt_texts=(), doc_texts=(), server_computes=False) -> NumberReport:
     """Match every number of `answer` against the numbers of `tool_texts`, then against the arithmetic on them
     (computed); numbers of `prompt_texts` (what the user typed) and `doc_texts` (the tool descriptions and
@@ -921,9 +976,9 @@ def check(answer, tool_texts, prompt_texts=(), doc_texts=(), server_computes=Fal
             rest.append(num)
     if not rest:
         return report
-    derived = sorted(computed_numbers(texts) + percent_numbers(texts, report.matched), key=_how_rank)
+    index = _DerivedIndex(sorted(computed_numbers(texts) + percent_numbers(texts, report.matched), key=_how_rank))
     for num in rest:
-        hit = next((d for d in derived if computed_matches(num, d)), None)
+        hit = index.first(num)
         if hit is None:
             report.unmatched.append(num)
         else:

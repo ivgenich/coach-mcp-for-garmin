@@ -5,6 +5,7 @@ judge with a fake client, and the labelling tool. No network, no API key."""
 import copy
 import importlib
 import json
+import random
 import sys
 import tempfile
 import unittest
@@ -296,6 +297,37 @@ class ComputedNumbers(unittest.TestCase):
         spo2 = json.dumps({"items": [{"avg_spo2_percent": 95.0}, {"avg_spo2_percent": 94.0}]})
         self.computed("SpO2 averaged 94.5%", spo2)
         self.invented("SpO2 averaged 94.5 km", spo2)
+
+    def test_the_index_finds_what_a_scan_finds(self):
+        # _DerivedIndex only prefilters: for every answer number it returns the first match of a scan in order.
+        rng = random.Random(7)
+        keys = ("distance_meters", "elapsed_km", "duration_seconds", "moving_min", "avg_hr_bpm", "hrv_ms", "load")
+        texts = [
+            json.dumps(
+                {"laps": [{k: round(rng.uniform(1, 5000), rng.choice((0, 1))) for k in keys} for _ in range(16)]}
+            )
+            for _ in range(2)
+        ]
+        derived = sorted(N.computed_numbers(texts), key=N._how_rank)
+        index = N._DerivedIndex(derived)
+        units = ("", " km", " m", " mi", " s", " min", " h", " bpm", " ms", "%", " days")
+        answer = " ".join(f"{rng.uniform(0, 9999):.{rng.choice((0, 1, 2))}f}{rng.choice(units)}" for _ in range(200))
+        answer += " " + " ".join(f"{rng.randint(0, 90)}:{rng.randint(0, 59):02d}" for _ in range(60))
+        # And values that do match some arithmetic, in a unit of their dimension.
+        shown = {"len": (1000, "km"), "time": (60, "min"), "bpm": (1, "bpm"), "ms": (1, "ms")}
+        for d in rng.sample([d for d in derived if d.dim in shown], 150):
+            factor, unit = shown[d.dim]
+            answer += f" {abs(d.value) / factor:.1f} {unit}"
+        hits = 0
+        for num in N.answer_numbers(answer):
+            want = next((d for d in derived if N.computed_matches(num, d)), None)
+            self.assertEqual(index.first(num), want, num)
+            hits += want is not None
+        self.assertGreater(hits, 150)  # the comparison covers matches, not only misses
+        # A total (indexed) comes before an average of a key with no unit (scanned) of the same value.
+        both = json.dumps({"items": [{"elevation_gain_m": 30, "load": 40}, {"elevation_gain_m": 50, "load": 120}]})
+        report = N.check("you climbed 80", [both])
+        self.assertEqual([how for _, how in report.computed], ["total of elevation_gain_m over 2 items"])
 
     def test_small_whole_numbers_stay_soft(self):
         report = self.check("You ran 6 times.")
