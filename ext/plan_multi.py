@@ -53,6 +53,16 @@ DEFAULT_BIKE_QUALITY = 2
 # and the long ride took all three days, and every week ended short: volume_capped); a count given is kept
 FEW_RIDE_DAYS = 3
 FEW_RIDE_DAYS_BIKE_QUALITY = 1
+# the bike planner's rules from the coordinator's table (plan_multi.MULTI_RULES holds both keys too, as these)
+RIDE_RULES: Dict[str, Any] = {
+    # 1.2.0 live test (B2): in a triathlon the longest recent ride is the long ride's floor only up to this many
+    # times the bike leg's estimated duration (a sprint's 20 km leg about 1.5 h, an olympic's 40 km about 3 h;
+    # a 70.3's and a full's are over their caps), so a short race's long ride leaves room for the quality ride
+    "tri_long_ride_of_leg": 2.0,
+    # 1.2.0 live test (B4): a long ride history_floor cut yields to one easy ride (_event_long_yields) only when
+    # the week's leftover beside it is over this share of the week
+    "cut_long_yield_share": 0.10,
+}
 
 _FALLBACK_TEXT = {
     "q2_dropped": "the second quality ride did not fit without two hard days in a row",
@@ -87,6 +97,22 @@ def check_inputs(i: pe.PlanInputs) -> None:
     if i.sport == "swim":
         _check_swim(i)
         return
+    check_ride_inputs(i)
+
+
+def _check_swim(i: pe.PlanInputs) -> None:
+    """A swim A race: swims only, no ride inputs, then plan_swim's own checks."""
+    if i.sports != ("swim",):
+        raise pe.PlanError("a swim race's plan schedules swims only so far: plan_sports swim (runs and rides on the "
+                           "Garmin calendar count as fixed sessions)")
+    if i.bike_days or i.long_ride_day is not None or i.bike_quality is not None or i.max_long_ride_min is not None:
+        raise pe.PlanError("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a plan that "
+                           "schedules rides (plan_sports bike)")
+    plan_swim.check_inputs(i)
+
+
+def check_ride_inputs(i: pe.PlanInputs) -> None:
+    """A bike A race with rides only (check_inputs has checked the sports and what every such plan refuses)."""
     if i._swim_echo():
         raise pe.PlanError(pe.TEXT_SWIM_INPUTS)
     br = pb.RULES
@@ -124,17 +150,6 @@ def check_inputs(i: pe.PlanInputs) -> None:
     if i.max_long_ride_min is not None and not (math.isfinite(i.max_long_ride_min)
                                                 and lo_m <= i.max_long_ride_min <= hi_m):
         raise pe.PlanError(f"max_long_ride_min must be from {lo_m} to {hi_m}")
-
-
-def _check_swim(i: pe.PlanInputs) -> None:
-    """A swim A race: swims only, no ride inputs, then plan_swim's own checks."""
-    if i.sports != ("swim",):
-        raise pe.PlanError("a swim race's plan schedules swims only so far: plan_sports swim (runs and rides on the "
-                           "Garmin calendar count as fixed sessions)")
-    if i.bike_days or i.long_ride_day is not None or i.bike_quality is not None or i.max_long_ride_min is not None:
-        raise pe.PlanError("bike_days, long_ride_day, bike_quality and max_long_ride_min are for a plan that "
-                           "schedules rides (plan_sports bike)")
-    plan_swim.check_inputs(i)
 
 
 def ride_days(i: pe.PlanInputs) -> Set[int]:
@@ -187,7 +202,7 @@ class BikePlan:
     # 1.2.0 app test: what holds the ceiling when a triathlon's peak split lowered it (the capped warning says it)
     ceiling_note: Optional[str] = None
     # 1.2.0 live test (B2): in a plan of several sports the longest recent ride is the long ride's floor only up to
-    # what leaves the week room for its quality ride, and in a triathlon only up to tri_need_s (MULTI_RULES
+    # what leaves the week room for its quality ride, and in a triathlon only up to tri_need_s (RIDE_RULES
     # tri_long_ride_of_leg x the bike leg's estimated duration); the normal weeks it cut (long_ride_shortened)
     tri_need_s: Optional[float] = None
     quality_room: bool = False
@@ -810,7 +825,7 @@ def _say_small_leftover(bp: BikePlan, w: pe.Week, target: float, rides: Sequence
     # owner's 1.2.3 rerun (C): a week of a given bike_quality with a ride day left empty says it too, a few
     # minutes short or more (a gran fondo's base weeks ended 12 and 27 min short, Thursday empty, with no word)
     given = count_given(bp) and _free_ride_day(bp, w, rides)
-    low = float(MULTI_RULES["cut_long_yield_share"]) * target
+    low = float(RIDE_RULES["cut_long_yield_share"]) * target
     if deload:
         low = min(low, DELOAD_LEFTOVER_SAID_S)
     if given:
@@ -893,7 +908,7 @@ def _event_long_yields(bp: BikePlan, w: pe.Week, rides: List[pe.Session], carrie
     at_floor = (bp.tri_need_s is not None and not cut_why
                 and not any(s.role in pb.QUALITY_ROLES for s in rides)
                 and pb.ride_seconds(long_ride) >= pb.floor_s(hist) - EPS_S)
-    yields = (bool(cut_why) or at_floor) and left > float(MULTI_RULES["cut_long_yield_share"]) * target
+    yields = (bool(cut_why) or at_floor) and left > float(RIDE_RULES["cut_long_yield_share"]) * target
     own = max(float(br["long_share"]) * target, 0.0 if yields else hist)
     if at_floor and yields:
         own = max(own, min(tri_leg_need_s(bp), hist))
@@ -1555,8 +1570,7 @@ def build_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, An
                                                history=history)
         return swim
     del what_if_runs   # a bike plan's what-if variants: plan_engine.what_if_sport (build_plan adds them)
-    bp, all_weeks = bike_weeks(inputs, snap, rules, born=born, history=history)
-    return bike_answer(bp, all_weeks)
+    return build_ride(inputs, snap, rules, born=born, history=history)
 
 
 def _say_floor_cut(bp: BikePlan) -> None:
@@ -1582,7 +1596,7 @@ def _say_floor_cut(bp: BikePlan) -> None:
                  f"; the long ride then takes its share of the week ({lo}-{hi} min)")
         parts.append(f"the {round(float(bp.inputs.distance_m or 0.0) / 1000.0, 1):g} km bike leg takes about "
                      f"{pb.minutes(float(bp.event_s))} min, so the long ride's floor is at most "
-                     f"{float(MULTI_RULES['tri_long_ride_of_leg']):g} x that ({need} min), not your longest ride"
+                     f"{float(RIDE_RULES['tri_long_ride_of_leg']):g} x that ({need} min), not your longest ride"
                      + (grows if hi > need else ""))
     if "quality" in why:
         parts.append("the week's quality ride keeps the rest of its ride time")
@@ -1619,7 +1633,7 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
                 if inputs.max_long_ride_min is not None else float(long_cap_s)
         bp.quality_room = True   # 1.2.0 live test (B2): history_floor leaves the week's quality ride its room
         if getattr(layout, "preset", None) is not None and bp.event_s:
-            bp.tri_need_s = float(MULTI_RULES["tri_long_ride_of_leg"]) * float(bp.event_s)
+            bp.tri_need_s = float(RIDE_RULES["tri_long_ride_of_leg"]) * float(bp.event_s)
     first = pe.week1_start(min(born, today)) if born is not None else None
     anchored = first is not None and first <= pe.monday(today)
     ctx.born = min(born, today) if born is not None else today
@@ -1676,6 +1690,23 @@ def bike_weeks(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any
     for w in all_weeks:
         enforce_acwr(bp, w)
     return bp, all_weeks
+
+
+def _ride_min(s: pe.Session) -> int:
+    return pb.minutes(pb.ride_seconds(s))
+
+
+def bike_long_held(bp: BikePlan, weeks: Sequence[pe.Week]) -> Optional[Dict[str, Any]]:
+    """The rides' long_held (pe.long_held): the ride's cap, twice a triathlon's bike leg, the longest recent
+    ride."""
+    limits: List[Tuple[Optional[float], str]] = [
+        (bp.cap, f"the long ride's cap ({pb.minutes(bp.cap)} min: the event's, or max_long_ride_min)"),
+        (bp.tri_need_s, f"twice the bike leg's estimated duration ({pb.minutes(bp.tri_need_s or 0.0)} min)"),
+        (bp.longest, f"your longest ride of the last {pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} "
+                     f"min): a long ride is never shorter than it while the week allows it")]
+    return pe.long_held([w for w in weeks if not w.history], pb.SPORT, "ride time", lambda v: f"{pb.minutes(v)} min",
+                        pb.ride_seconds, lambda w: float(sw(w).target), limits, int(pe.RULES["long_held_weeks"]),
+                        float(pb.RULES["round_s"]))
 
 
 def bike_answer(bp: BikePlan, all_weeks: List[pe.Week]) -> Dict[str, Any]:
@@ -1750,8 +1781,7 @@ def check_plan(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:
     if "multi" in plan["_check"]:
         return [{k: v for k, v in x.items() if k != "problems"}
                 for x in multi_invariants(plan["_check"]["multi"], plan["_check"]["weeks"])]
-    bp: BikePlan = plan["_check"]["bike"]
-    return [{k: v for k, v in x.items() if k != "problems"} for x in bike_invariants_built(bp, plan["_check"]["weeks"])]
+    return check_ride_plan(plan)
 
 
 def assess_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES) -> Dict[str, Any]:
@@ -1764,42 +1794,7 @@ def assess_multi(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, A
     if inputs.sport == "swim":
         swim: Dict[str, Any] = plan_swim.assess(inputs, snap, rules)
         return swim
-    bp = _start(snap, inputs, rules)
-    missing = list(bp.ctx.missing)
-    peak = long_s = None
-    n: Optional[int] = None
-    try:
-        plan = build_multi(inputs, snap, rules, what_if_runs=False)
-        peak, long_s = plan["summary"]["peak_min"], plan["summary"]["peak_long_min"]
-        n = int(plan["summary"]["weeks"] or 0)
-        missing = list(plan["missing"])
-    except pe.PlanError as exc:
-        missing.append(f"plan: {exc}")
-        first = pe.week1_start(snap.today)
-        if inputs.race_date > first:
-            n = (pe.monday(inputs.race_date) - first).days // 7 + 1
-    feas = feasibility(bp, n, peak * 60.0 if peak is not None else None,
-                       (long_s or 0.0) * 60.0 if peak is not None else None)
-    rides = list(snap.bike_week_rides) + [0] * max(0, len(snap.bike_week_s) - len(snap.bike_week_rides))
-    speed = pb.ride_speed(snap)
-    return {
-        "kind": "plan_assessment", "rules_version": pe.RULES_VERSION,
-        "race": race_block(inputs, bp.event_s),
-        "weeks_to_race": n,
-        "per_sport": {pb.SPORT: {
-            "history": [{"minutes": pb.minutes(s), "rides": k} for s, k in zip(snap.bike_week_s, rides)],
-            "avg_min_4w": pb.minutes(bp.v0_recorded) if snap.bike_week_s else None,
-            "longest_ride_8w_min": pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
-            "ride_speed_kmh": round(speed * 3.6, 1) if speed else None,
-            "ftp_w": snap.ftp_w, "targets": bp.targets.mode,
-            "event_minutes": pb.minutes(bp.event_s) if bp.event_s else None,
-            "long_ride_cap_min": pb.minutes(bp.cap),
-            "projected_peak_min": peak, "projected_long_min": long_s}},
-        "assumptions": bp.assumptions,
-        "acwr": snap.acwr,
-        "feasibility": feas,
-        "missing": sorted(set(missing + feas["missing"])),
-    }
+    return assess_ride(inputs, snap, rules)
 
 
 # --- B races (v4, step E) ------------------------------------------------------------------------------------------
@@ -1901,6 +1896,64 @@ def bike_ops(bp: BikePlan) -> pso.SportOps:
                        lambda ws: bike_invariants(bp, ws), pb.QUALITY_ROLES, reenforce=reenforce,
                        easy_share_min=float(br["easy_share_min"]))
     return ops
+
+
+# --- the bike halves of plan_multi's entries -----------------------------------------------------------------------
+
+def build_ride(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES, *,
+               born: Optional[dt.date] = None, history: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """The plan for a bike A race (build_multi's, after check_inputs)."""
+    bp, all_weeks = bike_weeks(inputs, snap, rules, born=born, history=history)
+    return bike_answer(bp, all_weeks)
+
+
+def check_ride_plan(plan: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """The invariants of a bike plan built by build_ride (check_plan's)."""
+    bp: BikePlan = plan["_check"]["bike"]
+    return [{k: v for k, v in x.items() if k != "problems"} for x in bike_invariants_built(bp, plan["_check"]["weeks"])]
+
+
+def assess_ride(inputs: pe.PlanInputs, snap: pe.Snapshot, rules: Mapping[str, Any] = pe.RULES) -> Dict[str, Any]:
+    """plan_assess' numbers for a bike race (assess_multi's, after check_inputs): the ride history, the start, the
+    targets, the event's duration and the feasibility with the peak week and long ride build_ride would plan
+    (per_sport.bike)."""
+    bp = _start(snap, inputs, rules)
+    missing = list(bp.ctx.missing)
+    peak = long_s = None
+    n: Optional[int] = None
+    try:
+        plan = build_ride(inputs, snap, rules)
+        peak, long_s = plan["summary"]["peak_min"], plan["summary"]["peak_long_min"]
+        n = int(plan["summary"]["weeks"] or 0)
+        missing = list(plan["missing"])
+    except pe.PlanError as exc:
+        missing.append(f"plan: {exc}")
+        first = pe.week1_start(snap.today)
+        if inputs.race_date > first:
+            n = (pe.monday(inputs.race_date) - first).days // 7 + 1
+    feas = feasibility(bp, n, peak * 60.0 if peak is not None else None,
+                       (long_s or 0.0) * 60.0 if peak is not None else None)
+    rides = list(snap.bike_week_rides) + [0] * max(0, len(snap.bike_week_s) - len(snap.bike_week_rides))
+    speed = pb.ride_speed(snap)
+    return {
+        "kind": "plan_assessment", "rules_version": pe.RULES_VERSION,
+        "race": race_block(inputs, bp.event_s),
+        "weeks_to_race": n,
+        "per_sport": {pb.SPORT: {
+            "history": [{"minutes": pb.minutes(s), "rides": k} for s, k in zip(snap.bike_week_s, rides)],
+            "avg_min_4w": pb.minutes(bp.v0_recorded) if snap.bike_week_s else None,
+            "longest_ride_8w_min": pb.minutes(bp.longest) if snap.longest_ride_8w_s else None,
+            "ride_speed_kmh": round(speed * 3.6, 1) if speed else None,
+            "ftp_w": snap.ftp_w, "targets": bp.targets.mode,
+            "event_minutes": pb.minutes(bp.event_s) if bp.event_s else None,
+            "long_ride_cap_min": pb.minutes(bp.cap),
+            "projected_peak_min": peak, "projected_long_min": long_s}},
+        "assumptions": bp.assumptions,
+        "acwr": snap.acwr,
+        "feasibility": feas,
+        "missing": sorted(set(missing + feas["missing"])),
+    }
+
 # =============================================================================================================
 # Multisport plans (step D): the coordinator
 # =============================================================================================================
@@ -1951,16 +2004,13 @@ MULTI_RULES: Dict[str, Any] = {
     # the long ride's cap in a triathlon (the plan's volume model): 4 h sprint and olympic, 5 h 70.3, 6 h full;
     # a ride that supports another race: 3 h
     "tri_long_ride_s": {"sprint": 14400.0, "olympic": 14400.0, "70.3": 18000.0, "full": 21600.0},
-    # 1.2.0 live test (B2): in a triathlon the longest recent ride is the long ride's floor only up to this many
-    # times the bike leg's estimated duration (a sprint's 20 km leg about 1.5 h, an olympic's 40 km about 3 h;
-    # a 70.3's and a full's are over their caps), so a short race's long ride leaves room for the quality ride
-    "tri_long_ride_of_leg": 2.0,
+    # 1.2.0 live test (B2): the long ride's floor in a triathlon, x the bike leg's duration (RIDE_RULES)
+    "tri_long_ride_of_leg": RIDE_RULES["tri_long_ride_of_leg"],
     # 1.2.0 live test (B4): a triathlon sport whose longest long session is under this share of what its leg
     # needs warns long_short_of_race (plan_multi.long_short_of_race)
     "long_of_race_warn": 0.8,
-    # 1.2.0 live test (B4): a long ride history_floor cut yields to one easy ride (_event_long_yields) only when
-    # the week's leftover beside it is over this share of the week
-    "cut_long_yield_share": 0.10,
+    # 1.2.0 live test (B4): a cut long ride yields to one easy ride over this share of the week (RIDE_RULES)
+    "cut_long_yield_share": RIDE_RULES["cut_long_yield_share"],
     "support_long_ride_s": 10800.0,
     # the race distance a sport's planner follows when it is not the race's sport (its long-session caps):
     # runs as for a 10K, rides as for a 60 km ride, swims as for 1500 m
@@ -5382,10 +5432,6 @@ def multi_invariants(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str,
     return out
 
 
-def _ride_min(s: pe.Session) -> int:
-    return pb.minutes(pb.ride_seconds(s))
-
-
 def _run_km(s: pe.Session) -> float:
     return pe.km(s.distance)
 
@@ -5652,19 +5698,6 @@ def brick_held(mp: MultiPlan, merged: Sequence[pe.Week]) -> List[Dict[str, Any]]
         if runs else
         f"the plan has no brick: a brick needs a build or peak week, the long ride and the long run, and a day the "
         f"week layout fits it on ({how}, up to {peak} min)")}]
-
-
-def bike_long_held(bp: BikePlan, weeks: Sequence[pe.Week]) -> Optional[Dict[str, Any]]:
-    """The rides' long_held (pe.long_held): the ride's cap, twice a triathlon's bike leg, the longest recent
-    ride."""
-    limits: List[Tuple[Optional[float], str]] = [
-        (bp.cap, f"the long ride's cap ({pb.minutes(bp.cap)} min: the event's, or max_long_ride_min)"),
-        (bp.tri_need_s, f"twice the bike leg's estimated duration ({pb.minutes(bp.tri_need_s or 0.0)} min)"),
-        (bp.longest, f"your longest ride of the last {pb.RULES['history_weeks']} weeks ({pb.minutes(bp.longest)} "
-                     f"min): a long ride is never shorter than it while the week allows it")]
-    return pe.long_held([w for w in weeks if not w.history], pb.SPORT, "ride time", lambda v: f"{pb.minutes(v)} min",
-                        pb.ride_seconds, lambda w: float(sw(w).target), limits, int(pe.RULES["long_held_weeks"]),
-                        float(pb.RULES["round_s"]))
 
 
 def plan_said(mp: MultiPlan, merged: Sequence[pe.Week], warnings: Sequence[Mapping[str, Any]]
