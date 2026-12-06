@@ -3681,6 +3681,20 @@ def fewer_run_days(mp: MultiPlan) -> List[Dict[str, Any]]:
         f"run stay as they are")}]
 
 
+def run_split(mp: MultiPlan) -> List[Dict[str, Any]]:
+    """The run's fewer_run_days and easy_longer_than_long, read from its weeks after the coordinator's cuts. A
+    triathlon's run: its own fewer_run_days (the fewer, longer runs; _cap_at_long_run keeps its easy runs at
+    the long run), one warning. Rules v7 (1.2.4), a run on a week layout that is no triathlon's (a fitness
+    plan's, a run beside another sport's race): a plan of runs' two (pe.run_split_warnings). G17's week 4 had a
+    6.6 km strides run beside a 6.4 km long run and its weeks of two runs on four run days said nothing."""
+    p = mp.planners.get("run")
+    if not isinstance(p, RunPlanner):
+        return []
+    if p.run_ctx.long_share_max is not None:
+        return fewer_run_days(mp)
+    return pe.run_split_warnings(p.weeks, p.run_ctx)
+
+
 def blocked_runs(mp: MultiPlan) -> List[Dict[str, Any]]:
     """blocked_run_dropped (plan_engine.blocked_run_warning) for the runs of a plan of several sports."""
     p = mp.planners.get("run")
@@ -3886,7 +3900,7 @@ def multi_answer(mp: MultiPlan, grid: Sequence[pe.Week], anchored: bool, born: O
     }
     mp.warnings.extend(quality_not_kept(mp, merged, mp.warnings) + long_short_of_race(mp, merged)
                        + long_held_warnings(mp) + brick_held(mp, merged) + support_ramp(mp)
-                       + default_long_day_moved(mp, merged) + fewer_run_days(mp) + blocked_runs(mp)
+                       + default_long_day_moved(mp, merged) + run_split(mp) + blocked_runs(mp)
                        + pe.calendar_warnings(snap.fixed, merged, inputs, mp.windows, snap.today))
     pe.drop_unused_band_warnings(merged, mp.warnings)
     plan["warnings"] = pe._dedupe(mp.warnings)

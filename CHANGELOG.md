@@ -227,12 +227,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
   `plan_engine` (the three planners' copies had drifted), so the sports also agree on when an easy session may be
   dropped and on the `acwr_cut` and `acwr_marginal` texts. No golden changes
   ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
-- Plan rules v7 also, a plan of runs: no easy or strides run is longer than the week's long run when the long run
-  can take the difference within its own caps, and a week whose easy km are on fewer runs than its free run days
-  (each would be under the 4 km easy minimum) is named. After the threshold-deload fix G2's base deload was a
-  7.6 km strides run beside a 7.5 km long run, its third run day empty and unsaid; now a 7.5 km strides run and
-  a 7.6 km long run, the week's km unchanged. `fewer_run_days` names such weeks in a plan of runs too (G1, G2,
-  G3 and G6), and the new warning `easy_longer_than_long` names a week whose long run could not take it
+- Plan rules v7 also, every plan with runs: no easy or strides run is longer than the week's long run when the
+  long run can take the difference within its own caps, and a week whose easy km are on fewer runs than its free
+  run days (each would be under the 4 km easy minimum) is named. After the threshold-deload fix G2's base deload
+  was a 7.6 km strides run beside a 7.5 km long run, its third run day empty and unsaid; now a 7.5 km strides run
+  and a 7.6 km long run, the week's km unchanged. A fitness plan's run and a run beside another sport's race had
+  the same gap (G17's deload: a 6.6 km strides run beside a 6.4 km long run, now 6.5 and 6.5 km). `fewer_run_days`
+  names such weeks in every plan that is no triathlon (G1, G2, G3, G6 and G17-G19; a triathlon keeps its own one),
+  and the new warning `easy_longer_than_long` names a week whose long run could not take it (G17's week 1)
   ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
 
 ## [1.2.3] - 2026-12-03
