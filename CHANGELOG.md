@@ -28,6 +28,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   refuses a Dockerfile that drops the flag. Each GitHub Release now carries the images' signed provenance
   bundles (`*.sigstore.json`), which the release workflow keeps and checks as a user would
   ([Verify the image](docs/deploy-docker.md#verify-the-image)).
+- The image build workflow (`build-image.yml`) declares a read-only token (`contents: read`); the release
+  passes it a token that may write packages as the secret `registry-token`, which only the login and a probe of
+  its push rights read (OpenSSF Scorecard, Token-Permissions).
 
 ## [1.2.4] - 2026-12-06
 

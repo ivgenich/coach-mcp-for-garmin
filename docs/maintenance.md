@@ -544,9 +544,12 @@ from the attestation. It refuses to replace an `X.Y.Z` that holds other images, 
 a few tries, when the registry gives no clear answer about `X.Y.Z` (run it again later), so a
 published version never changes: fix forward with a new patch version. Each platform's build also
 stops before its image can be tagged if the pushed image does not have the layers of the image
-the smoke test ran. A dry run that builds and tests both
+the smoke test ran. The build jobs' own token is read-only: `build-push` hands its token, which may
+write packages, to `build-image.yml` as the secret `registry-token`. After the tests, a step asks
+GHCR whether that token may push to both images, without pushing anything, and fails with a clear
+error if it may not; then the login uses it. A dry run that builds and tests both
 images on both platforms and pushes nothing: **Actions**, **Release image**, **Run workflow** (it
-asks for no approval and its token cannot write a package). GitHub offers that button only once
+asks for no approval, passes no `registry-token`, and its token cannot write a package). GitHub offers that button only once
 the workflow file is on the default branch.
 
 ### The MCP Registry entry
@@ -589,5 +592,9 @@ their alerts with that reason rather than chase them:
   URL and the offline re-check too (`scripts/ci-checks.py` refuses one that does not); Scorecard
   flags any that does not, whatever pins it has otherwise. Its "error parsing shell code" lines for
   `scripts/*.sh` are notes about its own shell parser (bash arrays and `select`), not findings.
-- **Token-Permissions** may name `build-image.yml`: it declares no permissions on purpose, as a
-  reusable workflow it gets exactly its caller's (`release-image.yml`'s per-job) token.
+- **Token-Permissions**: every workflow declares its permissions. `build-image.yml`, which
+  `release-image.yml` calls, has `contents: read` only, in the dry run as in the release; the
+  release's `build-push` job passes its own token (`packages: write`) as the secret `registry-token`,
+  and only the login and a probe before it read that (Releasing the images, above). It is a secret
+  rather than the called workflow's own right because GitHub refuses a called workflow that asks for
+  more than its caller grants, and the dry run grants `contents: read` only.
