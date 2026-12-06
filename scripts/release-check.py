@@ -346,8 +346,9 @@ def read_tree(repo, dest):
             tar.extractall(dest, members=members, filter="data")
         else:  # pragma: no cover - Python without the extraction filters
             # S202: files and folders only (above), and no name that leaves dest.
-            tar.extractall(dest, members=[m for m in members  # noqa: S202
-                                          if not m.name.startswith(("/", "..")) and ".." not in m.name.split("/")])
+            tar.extractall(  # noqa: S202
+                dest, members=[m for m in members
+                               if not m.name.startswith(("/", "..")) and ".." not in m.name.split("/")])
         names = [m.name for m in members if m.isfile()]
     return names
 
