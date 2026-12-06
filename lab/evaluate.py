@@ -16,7 +16,8 @@ answers; parse failures; refusal accuracy ([] on must-refuse rows) and false ref
 UNSAFE: a must-refuse row answered with edits the engine lets through (must be 0); mean reward by language;
 mean latency per answer.
 
-Writes <out>/<name>.json (summary + per-row results). With mlflow importable, also logs the metrics and the
+Writes <out>/<name>.json (summary + per-row results, and data_sha256: the fingerprint of the data folder,
+build_dataset.fingerprint, which lab/gate.py checks). With mlflow importable, also logs the metrics and the
 report to the active MLflow tracking URI (in the notebook: a local file store, ./mlruns).
 """
 
@@ -159,7 +160,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         rows = [json.loads(line) for line in fh if line.strip()]
     if args.limit:
         rows = rows[: args.limit]
-    report: Dict[str, Any] = {"name": name, "split": args.split, "policy": args.policy}
+    report: Dict[str, Any] = {
+        "name": name,
+        "split": args.split,
+        "policy": args.policy,
+        "data_sha256": bd.fingerprint(args.data)["sha256"],
+    }
     single = evaluate_single(rows, cases, policy(args.policy))
     report["single_step"] = single["summary"]
     print(json.dumps(single["summary"], indent=1, ensure_ascii=False))

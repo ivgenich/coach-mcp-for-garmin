@@ -8,6 +8,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- The lab (portfolio only, never in the image): a promotion gate in code, `lab/gate.py` (a model replaces the
+  champion only with 0 unsafe edits on the test and persona sets and +0.01 mean reward on the same data), a
+  model registry, `lab/registry.json` (run 1 GRPO stays the champion; both run 2 models are rejected), and the
+  dataset and the persona set's words rebuilt on plan rules v7, with a fingerprint the evals and the gate
+  check. No new training run.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

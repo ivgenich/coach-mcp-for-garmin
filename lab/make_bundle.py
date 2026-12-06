@@ -6,7 +6,8 @@ engine files it imports, and the generated data.
 Layout inside the zip mirrors the repo, so lab/plan_cases.py finds ../ext as it does here:
 
   lab/*.py, lab/agent/*.py, lab/cloud/* (scripts, notebook, requirements), lab/spec.md (no tests)
-  lab/data/{cases,train,val,test}.jsonl (+ episodes.jsonl, train_para.jsonl when present)
+  lab/data/{cases,train,val,test}.jsonl (+ episodes.jsonl, train_para.jsonl, persona.jsonl, real.jsonl and
+                           manifest.json when present)
   ext/<ENGINE_FILES>       the engine and what it imports, standard library only (test_plan_engine.py,
                            ext/tests/ in the repo, goes in beside the engine as ext/test_plan_engine.py)
 
@@ -50,7 +51,7 @@ ENGINE_FILES = (
     "tool_errors.py",
 )
 DATA_FILES = ("cases.jsonl", "train.jsonl", "val.jsonl", "test.jsonl")
-OPTIONAL_DATA = ("episodes.jsonl", "train_para.jsonl", "persona.jsonl", "real.jsonl")
+OPTIONAL_DATA = ("episodes.jsonl", "train_para.jsonl", "persona.jsonl", "real.jsonl", "manifest.json")
 CODE_DIRS = ("", "agent", "cloud")
 CODE_EXT = (".py", ".ipynb", ".txt", ".md")
 
