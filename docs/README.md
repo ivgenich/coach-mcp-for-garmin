@@ -47,6 +47,7 @@ Docker are the tested paths.
 | [MCP protocol](protocol.md) | Protocol versions, server instructions, checking a deploy |
 | [Evals](evals.md) | How a Claude model behaves with the tools: cases, running, cost, results |
 | [Claude surface check](claude-surface-check.md) | A 20-30 minute manual pass on claude.ai web, iOS and Android: instructions, deferred tools, cut descriptions, forms, skills and apps, the client log line |
+| [Evals report](evals-report.md) | What the evals have shown so far, dated: the baselines, the judge, the failures, the known gaps |
 | [ext/README.md](../ext/README.md) | The modules and the tests |
 
 Also: [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md) and

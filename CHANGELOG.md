@@ -26,9 +26,21 @@ and so what a MAJOR, MINOR or PATCH release may change:
   owner's 20-30 minute pass on claude.ai web, iOS and Android (are the server instructions delivered, are
   tools deferred, is a long description cut, does a confirmation form render, are skills, apps or tasks
   offered) and says which roadmap items each answer decides.
+- A model card for the lab's plan-edit model (`lab/MODEL_CARD.md`): what it is for (a learning lab the server
+  never imports), its data and their labelling bias, SFT and GRPO, the recorded cost, the results with their
+  uncertainty, the one unsafe persona answer, why GRPO added little, and that a new run must rebuild its data
+  on plan rules v6.
+- An evals report ([Evals report](docs/evals-report.md)), dated 2026-12-06: what the 86 cases measure, the
+  graders and the judge's per-item calibration, the 2026-11-24 Sonnet 5.5 and Opus 5.5 baselines with Wilson
+  intervals, their failures by kind, the known gaps, and marked places for the 1.2.4 results. The docs index
+  and docs/evals.md link it.
 
 ### Changed
 
+- `lab/README.md` says what exists: no release gate in code and no model registry (the rule of 0 unsafe edits
+  is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
+  unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its
+  data on plan rules v6.
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
   `KNOWN_WEB_MERGES` (`gh pr merge --squash` merges through GitHub's API, which stamped the account's
   personal address and local time on it while "Keep my email addresses private" was off; `main` refuses a
