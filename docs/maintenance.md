@@ -319,7 +319,10 @@ To clear a failure, in this order:
    `FULL_PYTHON` in the three workflows). When Debian has the fix but no rebuilt python image does
    yet, install the fixed packages again on top of the base, each `name=<fixed version>`, in the
    Dockerfile's `apt-get` step, and record the base digest in `DEBIAN_PINS_BASE`, as is done for
-   openssl now (the base images above). That ships the fix instead of an exception.
+   openssl now (the base images above). That ships the fix instead of an exception. Debian's
+   security suite lists only the newest version of a package, so the next update of a pinned
+   package makes the pinned version unavailable and the image build fails at that step (in CI and
+   in the release workflow): move the pins to the new version, or drop them if the base image has it.
 2. A Go module in `/usr/bin/caddy`: a Caddy release that carries the fix. Change the Dockerfile's
    `FROM caddy:`, `compose.caddy.yaml` and the four caddy lines of `scripts/ci-tools.sh` together
    (`ci-checks.py pin-drift` checks them), and Caddy's license (above).
