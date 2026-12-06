@@ -33,7 +33,7 @@ Docker are the tested paths.
 
 | Page | What it covers |
 |---|---|
-| [Maintenance](maintenance.md) | Garmin re-login, key renewal, new secrets and tokens, uninstall and revoke |
+| [Maintenance](maintenance.md) | Garmin re-login, key renewal, new secrets and tokens, the pre-race freeze, uninstall and revoke |
 | [Updates and versions](updates.md) | What's new, versions, the public API, updating, rolling back |
 | [Troubleshooting](troubleshooting.md) | Symptoms, causes and fixes, and the common problems on each platform |
 | [Tracing](tracing.md) | Optional: traces and metrics with no health values, the dashboard and alerts |

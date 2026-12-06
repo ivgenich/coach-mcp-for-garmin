@@ -8,6 +8,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- `scripts/deploy.sh` deploys a release only: it stops unless the commit is a `vX.Y.Z` tag on `origin/main`
+  (`--not-a-release` deploys it anyway), prints the tag and records each deploy on your computer. A pre-race
+  freeze reads your race dates from a private file and, in the 10 days before a race, stops a deploy that
+  changes the server since the last one (`--freeze-override "reason"`, recorded). `--worker` and
+  `--scheduler` deploy the history services with the same checks
+  ([The pre-race freeze](docs/maintenance.md#the-pre-race-freeze)).
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its
