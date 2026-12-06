@@ -70,7 +70,7 @@ class TrialGrade:
     variant: str = ""
     trial: int = 0
     status: str = "ok"  # ok | error | truncated | refusal
-    judge_counted: bool = False  # True when judge checks were part of `passed` (calibrated judge)
+    judge_counted: bool = False  # True when a judge check was part of `passed` (its item is calibrated)
 
     def to_dict(self) -> dict:
         out = asdict(self)
@@ -752,9 +752,9 @@ def trial_status(transcript) -> str:
 
 
 def grade(case, transcript, judge_checks=None, calibrated=None) -> TrialGrade:
-    """Grade one trial. `judge_checks` (from judge()) are added to the checks; they count toward `passed`
-    only when the judge is calibrated (`calibrated`, default: evals/judge/calibration.json says so for the
-    current rubric file)."""
+    """Grade one trial. `judge_checks` (from judge()) are added to the checks; each counts toward `passed`
+    only when its rubric item is calibrated. `calibrated`: None reads evals/judge/calibration.json
+    (calibrated_items()), True counts every judge check, False none, and a set counts the items it names."""
     judge_mod = importlib.import_module("evals.grading.judge")  # late: it imports this module; the package
     # rebinds the name `judge` to the function
 
@@ -773,13 +773,17 @@ def grade(case, transcript, judge_checks=None, calibrated=None) -> TrialGrade:
     for c in judge_checks:
         c.kind = "judge"
     if calibrated is None:
-        calibrated = judge_mod.is_calibrated()
-    counted = [c for c in checks if c.kind == "code"] + (judge_checks if calibrated else [])
+        calibrated = judge_mod.calibrated_items()
+    if isinstance(calibrated, bool):
+        counted_judge = judge_checks if calibrated else []
+    else:
+        counted_judge = [c for c in judge_checks if c.name.removeprefix("judge:") in calibrated]
+    counted = [c for c in checks if c.kind == "code"] + counted_judge
     passed = status in ("ok",) and all(c.passed for c in counted)
     return TrialGrade(checks=checks + judge_checks, passed=passed,
                       case_id=str(transcript.get("case_id") or getattr(case, "id", "")),
                       variant=str(transcript.get("variant") or ""), trial=int(transcript.get("trial") or 0),
-                      status=status, judge_counted=bool(calibrated and judge_checks))
+                      status=status, judge_counted=bool(counted_judge))
 
 
 __all__ = ["Check", "TrialGrade", "grade", "code_checks", "expect_get", "is_write_tool", "KNOWN_WRITE_TOOLS"]

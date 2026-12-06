@@ -62,6 +62,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (`compose.yaml`), Caddy (`compose.caddy.yaml`) and pgvector (`compose.history.yaml`) images, never the
   project's own. As with its other pull requests, the update is applied by hand on the release branch,
   together with the pins that must move with it ([Maintenance](docs/maintenance.md)).
+- The eval judge is calibrated item by item: each rubric item needs its own 10 hand labels of "no" (20 in all),
+  agreement of 90% and kappa of 0.6, and only a calibrated item's verdicts count toward a trial's pass
+  (before, one pooled gate of 40 labels decided for all items). Each label carries the hash of its item's
+  text, so rewording one item keeps the others' labels. The labelling tool shows each tool result whole (it
+  cut them at 600 characters, before the `missing` list of a daily status), and `stats` shows the judge's
+  misses and false alarms per item. ([Judge calibration](docs/evals.md#judge-calibration))
 
 ### Security
 

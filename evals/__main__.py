@@ -4,7 +4,7 @@
         [--judge-model ..] [--effort ..] [--run-id ..]      live: needs ANTHROPIC_API_KEY
     grade <run_dir> [--out DIR]                               offline: code checks again
     compare <base_dir> <new_dir>                              offline: flips and deltas
-    label <run_dir>                                           hand labels for the judge
+    label <run_dir> [--item ID]                               hand labels for the judge
     list                                                      the cases
 
 Exit status: 0 done; 1 a step failed (missing grading, an unknown case, a trial error
@@ -301,8 +301,8 @@ def cmd_label(args) -> int:
         say(f"labelling tool not importable: {e}")
         return 1
     if hasattr(label, "main"):
-        return int(label.main([args.run_dir]) or 0)
-    return int(label.label(args.run_dir) or 0)
+        return int(label.main([args.run_dir] + (["--item", args.item] if args.item else [])) or 0)
+    return int(label.label(args.run_dir, item=args.item) or 0)
 
 
 def cmd_list(args) -> int:
@@ -341,6 +341,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("new")
     lab = sub.add_parser("label", help="hand-label a run's trials for judge calibration")
     lab.add_argument("run_dir")
+    lab.add_argument("--item", help="label only this rubric item")
     sub.add_parser("list", help="list the cases")
     return p
 
