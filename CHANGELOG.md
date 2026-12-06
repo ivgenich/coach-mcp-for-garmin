@@ -169,6 +169,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   base image's Debian openssl 3.5.9 (fixed in Debian on the day of the first scan, not yet in the python image)
   until 12 December.
   ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+- Docker: Caddy no longer gets the database password once history search is turned off. `setup.sh` keeps
+  `POSTGRES_PASSWORD` in `.env` for the kept database volume, compose hands the app every line of `.env`, and
+  Caddy starts with the app's environment minus its known secrets, a list that had `PGPASSWORD` but not
+  `POSTGRES_PASSWORD`. `entrypoint.sh` now unsets it too, and CI's compose test checks it.
 
 ### Fixed
 

@@ -863,6 +863,15 @@ class EntrypointFeatures(unittest.TestCase):
         self.assertLessEqual(set(feature_config.SECRET_ENVS), unset)
         self.assertLessEqual({"PGPASSWORD", "LANGFUSE_SECRET_KEY", "LANGFUSE_PUBLIC_KEY"}, unset)
 
+    def test_caddy_gets_no_database_password_with_history_off(self):
+        # compose.yaml hands the app every line of .env (env_file). Turning history search off in setup.sh
+        # drops compose.history.yaml, which empties POSTGRES_PASSWORD for the app, and keeps the password in
+        # .env for the kept database volume: so only entrypoint.sh's list can keep it from Caddy.
+        (caddy,) = [line for line in self.code if "caddy run" in line]
+        words = caddy.split("caddy run", 1)[0].split()
+        unset = {words[i + 1] for i, word in enumerate(words[:-1]) if word == "-u"}
+        self.assertLessEqual({"POSTGRES_PASSWORD", "PGPASSWORD", "DATABASE_URL", "HISTORY_TOKEN_KEY"}, unset)
+
     def test_caddy_gets_no_per_signal_otlp_headers(self):
         import telemetry
 
