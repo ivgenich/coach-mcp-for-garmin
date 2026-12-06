@@ -93,6 +93,26 @@ class Select(unittest.TestCase):
             ["LICENSE: no test names it", "ext/alpha.py: 2 test module(s)", "ext/delta.py: no test loads or names it"],
         )
 
+    def test_a_test_module_added_or_removed_also_selects_the_timings_tests(self):
+        timings = "scripts/tests/test_ci_unittest_parallel.py"
+        note = f"a test module was added or removed: {timings} (its rows in the timings file)"
+        # Added: a new test module (in the sources and among the added paths).
+        chosen, notes = self.cc.select(["ext/tests/test_beta.py"], SOURCES, {"ext/tests/test_beta.py"})
+        self.assertEqual(chosen, ["ext/tests/test_beta.py", timings])
+        self.assertEqual(notes[-1], note)
+        # Removed: a test module gone from the sources.
+        chosen, notes = self.cc.select(["scripts/tests/test_gone.py"], SOURCES)
+        self.assertEqual(chosen, [timings])
+        self.assertEqual(notes, ["scripts/tests/test_gone.py: no test loads or names it", note])
+        # An edited test module, a new helper or fixture, or a new server module: not a new row.
+        for changed in ("ext/tests/test_beta.py", "ext/tests/fakes.py", "ext/delta.py", "ext/tests/fixtures/x.json"):
+            with self.subTest(changed=changed):
+                self.assertNotIn(timings, self.cc.select([changed], SOURCES, {"ext/tests/fakes.py", "ext/delta.py"})[0])
+
+    def test_changed_files_names_the_new_files_as_added(self):
+        _base, changed, added = self.cc.changed_files("HEAD")
+        self.assertLessEqual(added, set(changed))
+
     def test_a_file_that_does_not_parse_loads_everything(self):
         self.assertEqual(self.cc.loads("def (:\n", {"alpha", "beta"}), {"alpha", "beta"})
 
