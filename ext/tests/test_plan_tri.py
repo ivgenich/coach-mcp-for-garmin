@@ -453,7 +453,7 @@ class LongPair(unittest.TestCase):
         self.assertIn("days 5 and 6: hard run or bike days adjacent", tri.layout_problems(spec, pair))
 
     def test_the_long_ride_takes_the_brick_day_when_nothing_else_fits(self):
-        # 10x Hypothesis (test_search_finds_a_layout_exactly_when_one_exists, also on 51fa578): a brick on a
+        # 10x Hypothesis (test_search_finds_a_layout_exactly_when_one_exists, also 1.2.0's rc): a brick on a
         # brick_day of its own and the long ride's day searched. The search only tried the long ride elsewhere and
         # a brick of its own on Thursday (two sessions there); the one layout brute force finds has the long ride
         # itself on Thursday with the brick run after it

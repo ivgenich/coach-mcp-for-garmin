@@ -16,7 +16,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import livefakes
 
-ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11", "R12"]
+ALL_IDS = ["R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13"]
 
 
 class Base(unittest.TestCase):
@@ -279,6 +279,40 @@ class FailureTest(Base):
         code, out = self.rc()
         self.assertIn("FAIL R10 modes: 1 scripts are not executable in the index: scripts/new.sh", out)
         self.assertOnlyFails(out, "R10")
+
+
+class CommitIdTest(Base):
+    """R13: a tracked file names only commits of HEAD's history. A branch commit id does not survive the squash
+    (scan finding 9 of 1.2.4: docs/evals.md's before/after procedure named one)."""
+
+    def branch_commit(self):
+        self.repo.git("checkout", "-q", "-b", "feature")
+        self.repo.write("feature.txt", "x\n")
+        self.repo.commit("feature")
+        sha = self.repo.git("rev-parse", "HEAD").strip()
+        self.repo.git("checkout", "-q", "main")
+        return sha
+
+    def test_a_branch_commit_id_fails_and_a_release_commit_id_passes(self):
+        branch = self.branch_commit()
+        released = self.repo.git("rev-parse", "HEAD~1").strip()
+        self.repo.write("docs/evals.md", f"# Evals\n\nRun before on `{branch[:7]}` and after.\n")
+        self.repo.write("ext/notes.py", f"# fixed after {released[:9]} (the release before)\n"
+                                        "UUID = '0f8fad5b-d9cb-469f-a165-70867728950e'  # not a commit here\n"
+                                        f"PIN = '{'ab' * 32}'  # a sha256, too long to be an id\n")
+        self.repo.commit("docs")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertIn(f"FAIL R13 commit ids: 1 tracked line names a commit outside HEAD's history (a branch "
+                      f"commit id does not survive the squash; name the release or describe the change): "
+                      f"docs/evals.md:3 ({branch[:7]})", out)
+        self.assertOnlyFails(out, "R13")
+        self.repo.write("docs/evals.md", "# Evals\n\nRun before on the v0.9.0 tag and after.\n")
+        self.repo.commit("docs")
+        self.repo.sync_changelog()
+        code, out = self.rc()
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS R13 commit ids: every commit id a tracked file names is in HEAD's history", out)
 
 
 class KnownWebMergeTest(Base):

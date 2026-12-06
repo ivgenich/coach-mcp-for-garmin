@@ -154,7 +154,7 @@ def overrides_for(draw: Any, plan: Dict[str, Any]) -> Tuple[pe.Override, ...]:
 
 
 # CI 1.2.0 final7's falsifying case (fictional numbers): a long run 7 days before a bike B race, which rule 7 no
-# longer holds (owner decision, b3eda48: the hold protects the running legs of a B race that has a run)
+# longer holds (owner decision in 1.2.0: the hold protects the running legs of a B race that has a run)
 BIKE_B_RACE_CASE = (
     pe.PlanInputs(race_date=D(2026, 12, 14), race_distance="marathon", b_races=(pe.BRace(D(2026, 12, 7), "bike"),),
                   run_days=(0,), rest_days=(), long_run_day=0, quality_per_week=0, max_long_km=10.0,

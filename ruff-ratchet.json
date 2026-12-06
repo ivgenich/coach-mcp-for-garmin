@@ -67,6 +67,6 @@
  },
  "scripts/release-check.py": {
   "C901": 56,
-  "PLR0915": 207
+  "PLR0915": 204
  }
 }

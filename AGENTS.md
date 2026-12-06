@@ -89,7 +89,7 @@ with the owner's go.
   annotated tag ([History and the merge rule](docs/maintenance.md#history-and-the-merge-rule)).
   Never the web merge button and never `gh pr merge`: GitHub stamps the account's email on the
   commits it makes.
-- No tracked file names a branch commit id: those ids do not survive the squash.
+- No tracked file names a branch commit id: those ids do not survive the squash (release-check R13).
 
 ## What agents must not do
 

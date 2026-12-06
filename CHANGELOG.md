@@ -47,6 +47,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- No tracked file names a release branch's commit id any more (nine lines named five, which the release's squash
+  would have left pointing nowhere): the 1.2.4 before/after eval procedure in [Evals](docs/evals.md) now runs
+  "before" on the `v1.2.3` tag, and comments name the release instead. `scripts/release-check.py` has a new
+  check, R13, that fails on a tracked line naming a commit outside the release commit's history.
 - CI's offline eval step graded the committed baselines again but compared the result with nothing, so a grader
   change that moved a committed grade passed. `python -m evals grade <run> --check` now grades a temporary copy
   and fails unless its `grades.jsonl`, `summary.json` and `summary.md` equal the run's own byte for byte, naming
@@ -59,8 +63,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: case P04 asks how this week compares with last and passes only when every number of the answer is in
   `compare_periods`' result (a new code check, `numbers_from`, the no-invented-numbers test with only the
   named tools' results as the pool, and a percent only from their `pct` fields). P03 may use the tool. [Evals](docs/evals.md) holds the owner's
-  paired before/after live run, not run yet: P03, F01, F03, F05 and F06 10 times each on `1c3fa91` and on
-  this change, P04 after only, about $2.5 on Sonnet 5.5 (`evals/cost.py` over the 2026-11-24 baseline).
+  paired before/after live run, not run yet: P03, F01, F03, F05 and F06 10 times each on the `v1.2.3` tag and
+  on this change, P04 after only, about $2.5 on Sonnet 5.5 (`evals/cost.py` over the 2026-11-24 baseline).
 - `get_daily_status` says why, in two new answer fields that no rule reads: `in_range`, the rules that had
   every value they read and fired no flag (about 120 bytes), and, with plan tracking on and on a day inside
   the plan's weeks, `plan_context`: the week of the plan and its phase, the A and B races ahead with the days

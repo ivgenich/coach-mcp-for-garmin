@@ -380,6 +380,8 @@ UTC (`scripts/ci-checks.py identity`).
 The release branch's commit ids do not survive the squash: once the branch is deleted nobody can
 fetch them. So no tracked file may name a branch commit id (no `.git-blame-ignore-revs`, no "see
 commit abc1234" in a doc or a comment); name the release, or describe the change instead.
+`scripts/release-check.py` (R13) fails when a tracked file names a commit that git knows here and
+that is not in the release commit's history.
 
 Two GitHub account settings (Settings, Emails) back this up: **Keep my email addresses private**
 (GitHub then uses the noreply address for what it commits on your behalf) and **Block command line

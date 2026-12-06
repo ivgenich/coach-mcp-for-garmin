@@ -6,7 +6,7 @@
 
 Read-only: it never tags, commits or pushes, and every git call uses
 `git --no-optional-locks`. The HEAD tree is read from `git archive HEAD` into a
-temporary folder that is removed afterwards. Checks R1-R12: the version in
+temporary folder that is removed afterwards. Checks R1-R13: the version in
 ext/version.py (read with ast, never imported), the CHANGELOG heading with the
 UTC date of HEAD's commit, a clean tree on main, the tag state, GitHub noreply
 emails in every commit, +0000 offsets in the commits since the previous release
@@ -18,7 +18,9 @@ version of the published images that compose.yaml and compose.history.yaml name
 (the release's own: the tag publishes exactly those images), and the deploy
 templates (render.yaml, fly.toml, deploy/coolify/compose.yaml and the spec
 deploy/railway/TEMPLATES.md): the same image version, and none of the settings
-a template must not set (check_templates).
+a template must not set (check_templates), and no commit id in a tracked file
+that is not in HEAD's history (check_commit_ids: a release branch's ids do not
+survive the squash).
 Exit 0 only on RESULT: PASS. Standard library plus the git and gitleaks
 executables; any python3 3.10 or newer runs it.
 """
@@ -266,6 +268,44 @@ def check_templates(tree_dir, version):
     return True, f"{len(found)} deploy templates name the images at {version} and set nothing they must not"
 
 
+# A word of 7 to 40 lowercase hex digits, with a letter and a digit (an abbreviated or full commit id).
+HEX_WORD_RE = re.compile(r"(?<![0-9A-Za-z_])(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}(?![0-9A-Za-z_])")
+R13_SHOWN = 10
+
+
+def check_commit_ids(repo, tree_dir, files):
+    """(ok, detail) for R13: every word of the HEAD tree's text files that git resolves to a commit here is in
+    HEAD's history. A release branch's commit ids do not survive the squash (docs/maintenance.md, "History and
+    the merge rule"). A word that resolves to nothing here (an upstream commit, a hash, a UUID part) is not
+    checked."""
+    mentions = {}
+    for rel in sorted(files):
+        try:
+            with open(os.path.join(tree_dir, rel), "rb") as f:
+                data = f.read()
+        except OSError:
+            continue
+        if b"\0" in data:
+            continue
+        for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
+            for word in HEX_WORD_RE.findall(line):
+                mentions.setdefault(word, []).append(f"{rel}:{number}")
+    outside = []
+    for word in sorted(mentions):
+        code, sha = repo.git("rev-parse", "-q", "--verify", f"{word}^{{commit}}", check=False)
+        if code != 0:
+            continue
+        if repo.git("merge-base", "--is-ancestor", sha.strip(), "HEAD", check=False)[0] != 0:
+            outside.extend(f"{where} ({word})" for where in mentions[word])
+    if not outside:
+        return True, "every commit id a tracked file names is in HEAD's history"
+    shown = sorted(outside)[:R13_SHOWN]
+    more = f" and {len(outside) - len(shown)} more" if len(outside) > len(shown) else ""
+    noun = "line names" if len(outside) == 1 else "lines name"
+    return False, (f"{len(outside)} tracked {noun} a commit outside HEAD's history (a branch commit id does not "
+                   f"survive the squash; name the release or describe the change): " + ", ".join(shown) + more)
+
+
 def check_changelog(text, version, day):
     lines = [x.rstrip() for x in text.splitlines()]
     try:
@@ -397,8 +437,14 @@ def script_modes(repo, tree_dir):
     return scripts, not_exec
 
 
+def add_results(add, checks):
+    """add(PASS or FAIL, id, detail) for each (id, (ok, detail)) of `checks`, in order."""
+    for rid, (ok, detail) in checks:
+        add("PASS" if ok else "FAIL", rid, detail)
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R12).")
+    p = argparse.ArgumentParser(prog="release-check.py", description="Read-only release gate (R1-R13).")
     p.add_argument("--version", required=True, help="the release version, e.g. 1.0.0")
     p.add_argument("--denylist", metavar="FILE", help="personal details to look for, one per line (kept outside "
                    "the repository; never printed)")
@@ -648,13 +694,10 @@ def main(argv=None):
         else:
             add("PASS", "R10 modes:", f"{scripts} scripts are executable in the index")
 
-        # R11 images
-        ok, detail = check_images(tree_dir, version)
-        add("PASS" if ok else "FAIL", "R11 images:", detail)
-
-        # R12 deploy templates
-        ok, detail = check_templates(tree_dir, version)
-        add("PASS" if ok else "FAIL", "R12 templates:", detail)
+        # R11 images, R12 deploy templates, R13 commit ids
+        add_results(add, (("R11 images:", check_images(tree_dir, version)),
+                          ("R12 templates:", check_templates(tree_dir, version)),
+                          ("R13 commit ids:", check_commit_ids(repo, tree_dir, tree_files))))
     except GitError as e:
         print(f"release-check: a git command failed ({e})")
         return 2
