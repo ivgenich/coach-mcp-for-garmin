@@ -8,7 +8,7 @@ answer with few calls? The evals live in `evals/` and are not part of the server
 
 ## What is measured
 
-About 60 cases in 9 groups, one TOML file per group in `evals/cases/`:
+86 cases in 9 groups (145 case-variants), one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -114,16 +114,18 @@ To trace eval runs in Langfuse, add `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`
 
 ## Cost
 
-Estimates before the first measured run (prices per million tokens: Opus 5.5 $4 in / $20 out,
-cache reads $0.20; Sonnet 5.5 $2 / $10, cache reads $0.10). A trial is about 28k input
-tokens over ~2.5 model calls and ~1.5k output tokens with thinking.
+Prices per million tokens: Opus 5.5 $4 in / $20 out, cache reads $0.20; Sonnet 5.5 $2 / $10,
+cache reads $0.10. Measured on the 2026-11-24 baselines (40 cases and 53 case-variants, 3 trials
+each, before the history and plan cases): $2.64 for 159 Sonnet trials (about $0.017 a trial) and $6.13 for 159 Opus trials
+(about $0.039). A plan trial costs more, about $0.045-0.05 on Sonnet: the plan tools answer with
+whole plans. The full-suite rows below are estimates from those per-trial costs.
 
 | Run | Trials | Sonnet 5.5 (default) | Opus 5.5 |
 |---|---|---|---|
-| one trial (cached) | 1 | ~$0.03 | ~$0.06 |
+| one trial (cached) | 1 | ~$0.02 | ~$0.04 |
 | smoke (6 cases, 1 trial) | 6 | ~$0.2 | ~$0.5 |
-| full (49 cases, ~1.5 variants each, 1 trial: the default) | ~60 | ~$2-4 | ~$4-6 |
-| release baseline (`--trials 3`) | ~180 | ~$7-10 | ~$12-16 |
+| full (86 cases, 145 case-variants, 1 trial each: the default) | 145 | ~$4.5 | ~$10 |
+| release baseline (`--trials 3`) | 435 | ~$13.5 | ~$31 |
 
 The judge (Haiku 5.5) adds cents. Offline grading, regrading and `compare` cost nothing.
 

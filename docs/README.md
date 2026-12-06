@@ -47,6 +47,7 @@ Docker are the tested paths.
 | [MCP protocol](protocol.md) | Protocol versions, server instructions, checking a deploy |
 | [Evals](evals.md) | How a Claude model behaves with the tools: cases, running, cost, results |
 | [ext/README.md](../ext/README.md) | The modules and the tests |
+| [Lab](../lab/README.md) | A learning project: a small open model trained to turn requests into plan edits, with the plan engine as the reward; not part of the product |
 
 Also: [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md) and
 [CHANGELOG.md](../CHANGELOG.md).

@@ -70,6 +70,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   as a template on your own host, and the image on GHCR), and the published images carry the matching
   `io.modelcontextprotocol.server.name` label; CI keeps its version equal to the release's. Publishing the
   entry is a maintainer step after the release ([Maintenance](docs/maintenance.md#the-mcp-registry-entry)).
+- README: a "For engineers" section (the evals and their baselines, the model-training lab, the signed images
+  and the supply-chain checks, the `ext/` design), and the lab is linked from the README and the docs index;
+  [Evals](docs/evals.md) gives the current count (86 cases in 9 groups, 145 case-variants) and the cost of a
+  run from the measured per-trial cost.
 
 ### Security
 
