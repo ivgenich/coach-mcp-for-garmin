@@ -1794,6 +1794,29 @@ class Canary(unittest.TestCase):
         # Last, from the index and with what it needs: never under PIP_NO_INDEX.
         self.assertEqual(canary[-1], (["install", "garminconnect==9.9.9"], {}))
 
+    def test_the_upstream_step_drops_require_hashes_with_its_hash(self):
+        # A Dockerfile that says --require-hashes on the upstream install: pip would refuse the URL without its
+        # #sha256=, so the canary's upstream step goes without the flag; every other step keeps it.
+        steps = [
+            (["install", "--require-hashes", "--no-deps", "-r", "build.txt"], {}),
+            (
+                [
+                    "install",
+                    "--require-hashes",
+                    "--no-deps",
+                    f"garmin-mcp @ https://x/archive/{'a' * 40}.tar.gz#sha256=ab",
+                ],
+                {},
+            ),
+            (["install", "-c", "constraints.txt", "--require-hashes", "garminconnect==1.0"], {"PIP_NO_INDEX": "1"}),
+        ]
+        canary = self.cc.canary_steps(steps, self.SHA, "9.9.9")
+        self.assertEqual(
+            canary[1][0],
+            ["install", "--no-deps", f"garmin-mcp @ https://github.com/Taxuspt/garmin_mcp/archive/{self.SHA}.tar.gz"],
+        )
+        self.assertEqual([canary[0], canary[2]], [steps[0], steps[2]])
+
     def test_a_dry_run_names_both_versions_and_runs_no_pip(self):
         code, out, summary, run = self.run_install()
         self.assertEqual(code, 0, out)

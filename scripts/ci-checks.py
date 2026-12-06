@@ -2287,13 +2287,18 @@ def canary_steps(
     steps: list[tuple[list[str], dict[str, str]]], ref: str, garminconnect: str
 ) -> list[tuple[list[str], dict[str, str]]]:
     """install-full's STEPS with upstream at commit REF instead of GARMIN_MCP_REF and without the #sha256=
-    fragment (a new commit's archive has no recorded digest), then garminconnect==GARMINCONNECT from the index
-    over the pins, with whatever that release needs beside them."""
+    fragment (a new commit's archive has no recorded digest), so also without --require-hashes in that step,
+    then garminconnect==GARMINCONNECT from the index over the pins, with whatever that release needs beside
+    them."""
     pinned = f"{UPSTREAM} @ "
-    swapped = [
-        ([f"{UPSTREAM} @ {UPSTREAM_URL.format(ref=ref)}" if w.startswith(pinned) else w for w in words], env)
-        for words, env in steps
-    ]
+
+    def swap(words: list[str]) -> list[str]:
+        if not any(w.startswith(pinned) for w in words):
+            return words
+        url = f"{UPSTREAM} @ {UPSTREAM_URL.format(ref=ref)}"
+        return [url if w.startswith(pinned) else w for w in words if w != "--require-hashes"]
+
+    swapped = [(swap(words), env) for words, env in steps]
     return swapped + [(["install", f"garminconnect=={garminconnect}"], {})]
 
 
