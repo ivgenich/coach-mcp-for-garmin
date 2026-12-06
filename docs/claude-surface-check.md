@@ -5,7 +5,8 @@ the web, on iOS and on Android. Several roadmap items rest on guesses about thes
 `ext/server_instructions.py` assumes "claude.ai drops server instructions today", the eval
 variants assume tools are offered up front, and the skills, form and card ideas assume the
 client supports them for a custom connector. This page turns each guess into a recorded answer.
-Nothing here costs API money or changes Garmin data.
+Nothing here costs API money. Only check (d) can write to Garmin: it runs only where the client
+declares forms, the form is declined, and if a week is written anyway the check removes it.
 
 ## Before you start
 
@@ -100,12 +101,18 @@ This server asks for a confirmation through MCP form elicitation before a plan w
 (`ext/plan_confirm.py`); a client without forms gets the token confirmation instead. Needs
 `PLAN_TOOLS=on` and `PLAN_WRITES=on`.
 
-1. In the Project, build a short plan preview (the intake asks what it needs), then say you
+1. First read this surface's log line (f). If it declares no `elicitation(...)` with `form` (or
+   `empty=form`), skip steps 2-4 and record "no forms declared": such a client gets the token
+   confirmation, where a yes in the chat writes to your Garmin calendar.
+2. In the Project, build a short plan preview (the intake asks what it needs), then say you
    approve and ask Claude to put the first week on Garmin.
-2. If a form appears, read it, then **Decline** (or cancel) it: nothing is written. Claude should
+3. If a form appears, read it, then **Decline** (or cancel) it: nothing is written. Claude should
    say the commit was declined and not try again.
-3. If no form appears and Claude reports the plan written, the client has no forms: remove the
-   week again with `plan_cancel` (Claude previews it first; confirm only that).
+4. If no form appears although the client declared forms, record it: that is the case to report.
+   On a connection that cannot carry the question (stateless HTTP before the 2026-07-28
+   protocol) the server falls back to the token confirmation, so your yes in step 2 may already
+   have written the week: if Claude reports it written, remove it with `plan_cancel` (Claude
+   previews it first; confirm only that).
 
 Record: form shown or not, what it looked like, whether Decline worked, per surface; and what
 the log line (f) declared under `elicitation(...)` for the same client. A client that declares
