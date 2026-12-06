@@ -382,7 +382,7 @@ def register_tools(app: Any, get_client: Callable[[], Any]) -> Any:
             start_date: First day of the period, YYYY-MM-DD. Empty = 6 days before end_date.
             end_date: Last day of the period, YYYY-MM-DD. Empty = today.
             compare_start_date: First day of the baseline. Empty (with compare_end_date) = the same number
-                of days right before the period.
+                of days right before the period; a week so far against last week needs last week's dates.
             compare_end_date: Last day of the baseline.
             sport: run, bike, swim or other; empty = every sport.
         """
