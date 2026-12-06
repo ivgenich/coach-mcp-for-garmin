@@ -1479,6 +1479,15 @@ class MypyLoose(unittest.TestCase):
         self.assertEqual(self.cc.mypy_strict_files("[mypy]\nfiles = ext/a.py, ext/c.py\n"), ["ext/a.py", "ext/c.py"])
         self.assertEqual(self.cc.mypy_strict_files("[mypy]\nstrict = True\n"), [])
 
+    def test_the_loose_config_takes_mypy_ini_s_python_version(self):
+        config = self.cc.mypy_loose_config("[mypy]\npython_version = 3.11\nfiles = ext/a.py\n")
+        self.assertIn("\npython_version = 3.11\n", config)
+        self.assertIn("\ncheck_untyped_defs = True\n", config)
+        with open(os.path.join(ROOT, "mypy.ini"), encoding="utf-8") as f:
+            self.assertIn("\npython_version = 3.10\n", self.cc.mypy_loose_config(f.read()))
+        with self.assertRaises(ValueError):
+            self.cc.mypy_loose_config("[mypy]\nfiles = ext/a.py\n")
+
     def test_the_loose_list_is_the_complement_without_tests(self):
         tracked = ["ext/a.py", "ext/b.py", "ext/test_a.py", "ext/fixtures/x.json", "ext/README.md",
                    "evals/runner.py", "evals/tests/fakes.py", "evals/tests/test_cases.py", "evals/grading/judge.py",

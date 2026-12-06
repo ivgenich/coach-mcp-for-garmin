@@ -83,8 +83,8 @@
     python -B scripts/ci-checks.py mypy-loose [--mypy PATH] [--report]
         mypy's second, looser pass: every Python file of ext/, evals/ and
         lab/ that is no test and not in mypy.ini's strict `files` list is
-        checked with check_untyped_defs (MYPY_LOOSE_CONFIG: Python 3.10, the
-        ext modules found by name, other imports followed silently, no
+        checked with check_untyped_defs (MYPY_LOOSE_CONFIG: mypy.ini's
+        python_version, the ext modules found by name, other imports followed silently, no
         installed package read). The list is computed here, so a new module
         is checked by the strict list or by this pass, never by neither. It
         runs mypy (--mypy, $MYPY, or `mypy` on PATH) and fails on any error;
@@ -1189,13 +1189,14 @@ MYPY_INI = os.path.join(ROOT, "mypy.ini")
 # folder) and not in mypy.ini's strict `files` list. scripts/ is not covered yet.
 MYPY_LOOSE_TREES = ("ext/", "evals/", "lab/")
 # The loose pass: the bodies of unannotated functions are checked too (check_untyped_defs), nothing has to
-# be annotated. Like mypy.ini it targets Python 3.10, finds the ext modules by name (evals and lab import
-# them so) and follows every other import silently. no_site_packages: the installed packages (upstream,
-# mcp, the eval and lab packages) are never read, so the result is the same in CI's lint venv and in a full
-# one; they are Any. No warn_unused_ignores: an ignore a strict check needs (no-any-return), or one for a
-# missing import (lab's training packages), is unused here. cache_dir: nothing is written into the repository.
+# be annotated. Like mypy.ini it finds the ext modules by name (evals and lab import them so) and follows
+# every other import silently; its python_version is mypy.ini's (mypy_loose_config), so the two never differ.
+# no_site_packages: the installed packages (upstream, mcp, the eval and lab packages) are never read, so the
+# result is the same in CI's lint venv and in a full one; they are Any. No warn_unused_ignores: an ignore a
+# strict check needs (no-any-return), or one for a missing import (lab's training packages), is unused here.
+# cache_dir: nothing is written into the repository.
 MYPY_LOOSE_CONFIG = """[mypy]
-python_version = 3.10
+python_version = {python_version}
 mypy_path = ext
 check_untyped_defs = True
 ignore_missing_imports = True
@@ -1212,6 +1213,16 @@ def mypy_strict_files(mypy_ini: str) -> list[str]:
     parser.read_string(mypy_ini)
     files = parser.get("mypy", "files", fallback="")
     return [f.strip() for f in files.replace("\n", ",").split(",") if f.strip()]
+
+
+def mypy_loose_config(mypy_ini: str) -> str:
+    """MYPY_LOOSE_CONFIG with mypy.ini's python_version; ValueError when mypy.ini sets none."""
+    parser = configparser.ConfigParser()
+    parser.read_string(mypy_ini)
+    version = parser.get("mypy", "python_version", fallback="").strip()
+    if not re.fullmatch(r"3\.\d+", version):
+        raise ValueError(f"mypy.ini's python_version is {version or 'not set'}, not 3.N")
+    return MYPY_LOOSE_CONFIG.format(python_version=version)
 
 
 def mypy_loose_files(tracked: list[str], strict: list[str]) -> list[str]:
@@ -1231,9 +1242,11 @@ def mypy_loose_files(tracked: list[str], strict: list[str]) -> list[str]:
 
 def cmd_mypy_loose(args) -> int:
     try:
-        strict = mypy_strict_files(read(MYPY_INI))
-    except (OSError, configparser.Error) as e:
-        return finish("mypy-loose", [f"cannot read mypy.ini's files list: {e}"])
+        ini = read(MYPY_INI)
+        strict = mypy_strict_files(ini)
+        config_text = mypy_loose_config(ini)
+    except (OSError, configparser.Error, ValueError) as e:
+        return finish("mypy-loose", [f"cannot read mypy.ini's files list and python_version: {e}"])
     if not strict:
         return finish("mypy-loose", ["mypy.ini lists no files: the strict list is the loose pass's complement"])
     missing = [rel for rel in strict if not os.path.isfile(os.path.join(ROOT, rel))]
@@ -1246,7 +1259,7 @@ def cmd_mypy_loose(args) -> int:
     with tempfile.TemporaryDirectory(prefix="mypy-loose-") as tmp:
         config = os.path.join(tmp, "mypy-loose.ini")
         with open(config, "w", encoding="utf-8") as f:
-            f.write(MYPY_LOOSE_CONFIG)
+            f.write(config_text)
         try:
             r = subprocess.run([mypy, "--config-file", config, *files], cwd=ROOT, capture_output=True, text=True,
                                check=False)
