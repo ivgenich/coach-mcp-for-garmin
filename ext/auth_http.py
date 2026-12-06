@@ -88,6 +88,7 @@ CLIENT_IP_HEADER = "x-client-ip"  # set by Caddy from {client_ip}; Python listen
 
 # Anthropic's published outbound ranges; claude.ai's backend registers from them.
 ANTHROPIC_EGRESS = ("160.79.104.0/21", "153.61.208.0/20")
+_EGRESS_NETS: Tuple[IPNetwork, ...] = tuple(ipaddress.ip_network(net) for net in ANTHROPIC_EGRESS)
 
 
 @dataclass(frozen=True)
@@ -183,14 +184,29 @@ def bucket_key(ip: str) -> str:
     """The rate-limit bucket for a client_ip() value: an IPv4 address as
     is (an IPv4-mapped IPv6 address counts as its IPv4 address); any other
     IPv6 address as its /64, since one host usually holds a whole /64; any
-    other text as is. owner_auth stores a registration's bucket with the
-    client: a full client table evicts by it (auth_store.add_client)."""
+    other text as is. The client table counts callers wider: eviction_key."""
     address = _parse_ip(ip)
     if address is None:
         return ip
     if address.version == 4:
         return str(address)
     return str(ipaddress.IPv6Network((int(address) >> 64 << 64, 64)))
+
+
+def eviction_key(ip: str) -> str:
+    """The caller a registered client counts for when a full client table
+    evicts (auth_store.add_client; owner_auth stores it with the client):
+    an IPv6 address as its /48, wider than bucket_key's /64. A home or an
+    office usually gets a whole /56 or /48, and each /64 in it has a
+    /register budget of its own, so its ~200 /64s count as one caller here.
+    Everything else as bucket_key counts it: an IPv4 address, any other
+    text, and an address inside Anthropic's egress ranges, which every
+    claude.ai user registers from, the owner too (a wider caller there
+    would count the owner's sign-in with theirs)."""
+    address = _parse_ip(ip)
+    if address is None or address.version == 4 or _in_nets(ip, _EGRESS_NETS):
+        return bucket_key(ip)
+    return str(ipaddress.IPv6Network((int(address) >> 80 << 80, 48)))
 
 
 def _in_nets(ip: str, nets: Sequence[IPNetwork]) -> bool:

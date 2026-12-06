@@ -21,8 +21,9 @@ This module adds what the SDK leaves to the provider:
                            and http loopback (127.0.0.1, localhost, [::1]) on any port
     RegistrationFilter     narrows what Claude asks for at /register to what this server
                            grants (two grants, the offline_access scope, client_secret_post),
-                           and names the caller's address bucket, which auth_store keeps with
-                           the client for the order a full client table evicts in
+                           and names the caller's address bucket (an IPv4 address, an IPv6
+                           /48), which auth_store keeps with the client for the order a
+                           full client table evicts in
     resource binding       every code and token is bound to <PUBLIC_URL>/mcp (RFC 8707)
     tokens                 stored as SHA-256 hashes in auth_store; single-use codes;
                            refresh tokens rotate on every use, and a reused one revokes
@@ -91,7 +92,7 @@ import auth_store
 import feature_config
 import secure_form
 from auth_config import AuthConfig
-from auth_http import Message, Receive, Scope, Send, bucket_key, client_ip
+from auth_http import Message, Receive, Scope, Send, client_ip, eviction_key
 from auth_store import AuthStore, hash_secret
 from plan_confirm import WRITE_SCOPE
 
@@ -121,9 +122,10 @@ SELFCHECK_PATHS = (
 
 _S256_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
 
-# The address bucket of the caller of the POST /register being handled (auth_http.bucket_key of client_ip, as the
-# /register rate limit counts it): RegistrationFilter sets it around the SDK's handler, and register_client, which
-# the SDK calls without the request, stores it with the client. None outside a registration.
+# The address bucket of the caller of the POST /register being handled (auth_http.eviction_key of client_ip: an
+# IPv4 address, an IPv6 /48, where the /register rate limit counts a /64): RegistrationFilter sets it around the
+# SDK's handler, and register_client, which the SDK calls without the request, stores it with the client. None
+# outside a registration.
 REGISTRATION_BUCKET: ContextVar[Optional[str]] = ContextVar("registration_bucket", default=None)
 
 
@@ -835,7 +837,7 @@ class RegistrationFilter:
     not a JSON object passes unchanged (the SDK answers 400). One INFO line
     records what was asked for; the response (it holds the client secret) is
     never looked at. While the SDK handles the registration, REGISTRATION_BUCKET
-    names the caller's address bucket (auth_http.bucket_key of client_ip).
+    names the caller's address bucket (auth_http.eviction_key of client_ip).
     """
 
     def __init__(self, app: Any, *, allowed_grants: Sequence[str] = auth_config.GRANT_TYPES,
@@ -850,7 +852,7 @@ class RegistrationFilter:
         if scope.get("type") != "http" or scope.get("method") != "POST" or scope.get("path") != "/register":
             await self.app(scope, receive, send)
             return
-        mark = REGISTRATION_BUCKET.set(bucket_key(client_ip(scope)))
+        mark = REGISTRATION_BUCKET.set(eviction_key(client_ip(scope)))
         try:
             await self._filter(scope, receive, send)
         finally:

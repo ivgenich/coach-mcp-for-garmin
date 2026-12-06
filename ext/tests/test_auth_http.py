@@ -7,12 +7,14 @@ redaction. Standard library only, so they run on every leg.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 sys.path.insert(0, EXT)
@@ -159,6 +161,40 @@ class BucketKey(unittest.TestCase):
         self.assertEqual(auth_http.bucket_key("testclient"), "testclient")
 
 
+class EvictionKey(unittest.TestCase):
+    """The caller a registered client counts for when a full client table evicts (auth_store.add_client): an IPv6
+    caller by its /48, wider than the rate limit's /64, so many /64s of one network count once; the rest as
+    bucket_key counts them."""
+
+    def test_ipv4_as_the_rate_limit_counts_it(self):
+        for ip in (CALLER, "::ffff:203.0.113.9"):
+            with self.subTest(ip=ip):
+                self.assertEqual(auth_http.eviction_key(ip), CALLER)
+
+    def test_ipv6_by_48(self):
+        one_48 = ("2001:db8:1::1", "2001:db8:1:2::1", "2001:db8:1:ab00::5", "2001:db8:1:ffff:ffff:ffff:ffff:ffff")
+        self.assertEqual({auth_http.eviction_key(a) for a in one_48}, {"2001:db8:1::/48"})
+        self.assertEqual(len({auth_http.bucket_key(a) for a in one_48}), 4)   # four /64s for the rate limit
+        self.assertEqual(auth_http.eviction_key("2001:db8:2::1"), "2001:db8:2::/48")
+        self.assertEqual(auth_http.eviction_key("2001:DB8:0:0:1::1"), "2001:db8::/48")
+
+    def test_anthropic_egress_as_the_rate_limit_counts_it(self):
+        """claude.ai registers from Anthropic's egress ranges for every user, the owner included: a wider caller
+        there would count the owner's sign-in with other claude.ai users'."""
+        self.assertEqual(auth_http.eviction_key(ANTHROPIC), ANTHROPIC)
+        self.assertEqual(auth_http.eviction_key("::ffff:153.61.208.1"), "153.61.208.1")
+        v6 = ipaddress.ip_network("2001:db8:aa::/48")   # an IPv6 egress range, were one published, stays per /64
+        with mock.patch.object(auth_http, "_EGRESS_NETS", auth_http._EGRESS_NETS + (v6,)):
+            self.assertEqual(auth_http.eviction_key("2001:db8:aa:1::5"), "2001:db8:aa:1::/64")
+            self.assertEqual(auth_http.eviction_key("2001:db8:ab:1::5"), "2001:db8:ab::/48")
+        self.assertEqual(auth_http._EGRESS_NETS, tuple(ipaddress.ip_network(n) for n in auth_http.ANTHROPIC_EGRESS))
+
+    def test_other_text_as_is(self):
+        for text in ("unknown", "testclient"):
+            with self.subTest(text=text):
+                self.assertEqual(auth_http.eviction_key(text), text)
+
+
 class DefaultRules(Case):
     def test_the_numbers(self):
         rules = {(tuple(sorted(r.methods)), r.path): r for r in auth_http.DEFAULT_RULES}
@@ -211,6 +247,16 @@ class DefaultRules(Case):
         for ip in ("160.79.112.1", "153.61.224.1", "160.79.103.255"):
             with self.subTest(ip=ip):
                 self.assertEqual(self.statuses(mw, 21, path="/register", ip=ip), [200] * 20 + [429])
+
+    def test_register_stays_per_64_where_the_client_table_counts_a_48(self):
+        """Owner decision of 2026-12-06: the client table counts an IPv6 caller by its /48 (eviction_key), the
+        /register limit still by its /64."""
+        mw = self.middleware()
+        one_48 = ("2001:db8:1:2::1", "2001:db8:1:3::1", "2001:db8:1:ab00::1")
+        for ip in one_48:
+            with self.subTest(ip=ip):
+                self.assertEqual(self.statuses(mw, 21, path="/register", ip=ip), [200] * 20 + [429])
+        self.assertEqual({auth_http.eviction_key(ip) for ip in one_48}, {"2001:db8:1::/48"})
 
     def test_register_has_no_total_budget(self):
         # S38: fresh addresses keep registering after hundreds of others.

@@ -93,20 +93,25 @@ Details a report may depend on:
   window in memory only, so after a restart or a redeploy any second use of a refresh token
   revokes the sign-in, and the client signs in again.
 - **Registered clients.** The server keeps at most 200 registered clients, each with the address
-  it registered from, counted as the `/register` rate limit counts it (an IPv4 address, an IPv6
-  /64). A new registration past that removes one client: first a stale registration (more than 10
-  minutes old and holding no sign-in: no live refresh token, no unused code), least recently used
-  first; then a new client's sign-in in progress (registered in the last 10 minutes) of the
-  address that holds the most of them, oldest first; then a client that signed in before and has
-  its consent page open (the owner's own, reconnecting), oldest first (the log reports either as
-  `dcr: evicted client …, a sign-in in progress`); last, a client whose sign-in has not been used
-  for 7 days. A stranger's registrations therefore push out their own sign-ins in progress;
-  pushing out the owner's takes about 200 addresses at once, each registering after the owner's
+  it registered from: an IPv4 address, or an IPv6 address's /48, since a home or an office usually
+  holds a whole /56 or /48 (the `/register` rate limit stays per IPv6 /64). A new registration
+  past that removes one client: first a stale registration (more than 10 minutes old and holding
+  no sign-in: no live refresh token, no unused code), least recently used first; then a new
+  client's sign-in in progress (registered in the last 10 minutes) of the address that holds the
+  most of them, oldest first; then a client that signed in before and has its consent page open
+  (the owner's own, reconnecting), oldest first (the log reports either as `dcr: evicted client …,
+  a sign-in in progress`); last, a client whose sign-in has not been used for 7 days. A
+  stranger's registrations therefore push out their own sign-ins in progress; pushing out the
+  owner's takes about 200 IPv4 addresses or IPv6 /48s at once, each registering after the owner's
   client did, and a working sign-in is never removed while a stale registration or a sign-in in
-  progress is left. A new registration gets `400` ("too many registered clients; try again later",
-  and `dcr: registration refused` in the log) only when every client holds a sign-in used in the
-  last 7 days, which only 200 sign-ins approved with the owner secret make. Clients registered
-  before 1.2.4 count as one address each.
+  progress is left. A stranger who registers from the IPv4 address or IPv6 /48 the owner's client
+  registered from (behind the same NAT, or another customer of a provider that hands out /64s or
+  /56s from one /48) counts as the same caller, and the owner's client is then the oldest of the
+  caller holding the most: about ten addresses or /64s (20 registrations an hour each), one of
+  them inside it, are enough. A new registration gets `400` ("too many registered clients; try
+  again later", and `dcr: registration refused` in the log) only when every client holds a sign-in
+  used in the last 7 days, which only 200 sign-ins approved with the owner secret make. Clients
+  registered before 1.2.4 count as one address each.
 - **Origin.** On `/mcp`, a request with an `Origin` header gets `403` unless the origin is the
   server's own (`PUBLIC_URL`), `https://claude.ai`, `https://claude.com`, or one listed in
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code
