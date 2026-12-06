@@ -739,6 +739,19 @@ class DeployScriptFakeRailway(unittest.TestCase):
                 rc, out, log = run(self.existing_full, {name: "x"})
                 self.check(rc == 1 and name + " is set" in out and log == "", out, log)
 
+    def test_36_settings_the_server_refuses_stop_before_any_change(self):
+        # GARMIN_DISABLED_TOOLS, and upstream's tool profile and shared-secret header: the server would not start.
+        token = fake_secret()
+        for name, value in (("GARMIN_DISABLED_TOOLS", "get_stats"), ("GARMIN_TOOL_PROFILE", "coach"),
+                            ("GARMIN_MCP_HTTP_TOKEN", token)):
+            with self.subTest(name=name):
+                rc, out, log = run(self.existing_full + f"{name}={value}\n", {})
+                self.check(rc == 1 and f"{name} is set on Railway" in out
+                           and f"railway variable delete {name}" in out and "Nothing was deployed." in out
+                           and "variable set" not in log and "up --ci" not in log and token not in out, out, log)
+        rc, out, log = run(self.existing_full + "GARMIN_TOOL_PROFILE=\nGARMIN_MCP_HTTP_TOKEN=\n", {"FAKE_HC": "1"})
+        self.check(rc == 0 and "is set on Railway" not in out and "up --ci" in log, out, log)
+
 
 @unittest.skipUnless(BASH and GIT, "needs bash and git on PATH")
 class DeployScriptUploadsTheCommit(unittest.TestCase):

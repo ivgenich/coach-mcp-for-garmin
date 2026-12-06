@@ -16,7 +16,8 @@ Personal API can serve (`config/enabled-tools-key.txt`, equal to `key_mode.KEY_M
 `GARMIN_ENABLED_TOOLS` naming any other tool stops the server at startup.
 `GARMIN_ENABLED_TOOLS` can only narrow that set: every name in it
 must be in the file, so a write tool, an unknown name or a read-only tool the file leaves
-out is a startup error. `GARMIN_DISABLED_TOOLS` is refused: a set value stops startup. A
+out is a startup error. `GARMIN_DISABLED_TOOLS` is refused: a set value stops startup, and
+so do upstream's `GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` (`REFUSED_UPSTREAM_SETTINGS`). A
 second check at registration time drops any tool outside the set, so a write tool is
 never registered even if upstream changes. The one exception is this repo's own plan tools that change data
 (`OWN_WRITE_TOOLS`): `plan_commit` and `plan_cancel` (Garmin writes, only with `PLAN_WRITES=on`),

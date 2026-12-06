@@ -247,7 +247,7 @@ stands in for.
 |---|---|
 | `get_activities`, `get_activities_by_date`, `get_activity`, `get_stats`, `get_sleep_summary`, `get_sleep_summary_range`, `get_hrv_trend`, `get_body_battery`, `get_heart_rate_zones` | as in full mode |
 | `get_activity_fit_data` | `download_activity(<id>)`; `get_body_composition` -> `get_weigh_ins(<start>, end)` |
-| `get_vo2max_trend` | the maxmet path; `get_training_status` and `get_user_profile` are refused (fail closed, listed in `srv.missing`) |
+| `get_vo2max_trend` | the maxmet path; `get_training_status` is refused (fail closed, listed in `srv.missing`); with no reading in the range, `get_user_profile` is key mode's no data (no request) |
 | `get_daily_status` | `get_stats`, `get_sleep_data` (D, D-1), `get_hrv_data` (D..D-2), the activity list (D-1, D); readiness, training status and the calendar are skipped (`key_mode_note`) |
 | `get_weekly_status` | `get_hrv_data`, `get_sleep_data`, the activity list, `get_weigh_ins`, `download_activity` for the long session; devices, gear, training status and the calendar are skipped |
 

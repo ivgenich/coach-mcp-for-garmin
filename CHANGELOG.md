@@ -68,6 +68,17 @@ and so what a MAJOR, MINOR or PATCH release may change:
   text, so rewording one item keeps the others' labels. The labelling tool shows each tool result whole (it
   cut them at 600 characters, before the `missing` list of a daily status), and `stats` shows the judge's
   misses and false alarms per item. ([Judge calibration](docs/evals.md#judge-calibration))
+- The image runs upstream garmin_mcp a2ca5fc (29 newer commits: read-tool fixes, so the sleep, HRV, training
+  load and VO2 max range tools now report a failed Garmin call instead of "No ... data found"; clearer Garmin
+  error texts; two new write tools that stay off). Tools still run one at a time on the server's own loop
+  (upstream now moves them to worker threads; the server turns that off, and the build fails if upstream
+  moves the hook), the plan's Garmin writes still reach garminconnect directly, and upstream's new
+  `GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` are refused at start, because the server has its own
+  tool list and sign-in.
+- Strict type checks (mypy) now cover the sign-in modules (`auth_config`, `auth_store`, `auth_http`,
+  `owner_auth`) and the Garmin call guard (`garmin_guard`, `garmin_guard_pg`), with type-only changes. The
+  guard's shared state now declares the `force` its heartbeat takes, and the guard no longer falls back to an
+  unforced heartbeat on a `TypeError`.
 
 ### Security
 
@@ -85,6 +96,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- `get_lactate_threshold` (upstream's) calls Garmin's threshold power `functional_threshold_power_watts`
+  whatever its sport, so a running threshold power (often what Garmin keeps) read as a cycling FTP. When the
+  record's `sport` is `RUNNING`, the answer now also gives it as `running_threshold_power_watts`, and the
+  tool's description says which power it is.
 - Docs: `plan_multi.py` names plan rules v6 and says what a bike plan has today (the what-if variants and the
   weekly review came in 1.2.0's step E; race pacing stays for runs); the plan modules' first lines name v6; the
   training-plan heading "Triathlon and plans of several sports" drops "(step D)" (its anchor changed and the

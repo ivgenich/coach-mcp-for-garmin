@@ -62,7 +62,7 @@ import unicodedata
 from collections import OrderedDict, deque
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Callable, Deque, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Awaitable, Callable, Deque, Dict, FrozenSet, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 from urllib.parse import quote, urlsplit
 
 from mcp.server.auth.json_response import PydanticJSONResponse
@@ -88,10 +88,13 @@ import auth_store
 import feature_config
 import secure_form
 from auth_config import AuthConfig
+from auth_http import Message, Receive, Scope, Send
 from auth_store import AuthStore, hash_secret
 from plan_confirm import WRITE_SCOPE
 
 log = logging.getLogger("garmin_ext.auth")
+# A custom route's handler (Starlette's request in, its response out).
+Endpoint = Callable[[Request], Awaitable[Response]]
 SUBJECT = "owner"
 STATIC_CLIENT_ID = "static-bearer"
 
@@ -144,7 +147,7 @@ def _is_loopback(url: AnyUrl) -> bool:
     return url.scheme == "http" and (url.host or "").lower() in LOOPBACK_URL_HOSTS
 
 
-def _loopback_key(url: AnyUrl) -> tuple:
+def _loopback_key(url: AnyUrl) -> Tuple[Any, ...]:
     # Everything but the port. A registered "http://localhost" has an empty path
     # and a requested "http://localhost:5555" has "/": the same here.
     return (url.scheme, (url.host or "").lower(), url.path or "/", url.query, url.fragment,
@@ -185,7 +188,7 @@ def _cut(value: Any) -> str:
     return text if len(text) <= LOG_VALUE_MAX else text[:LOG_VALUE_MAX - 3] + "..."
 
 
-def _exact_redirects(config: AuthConfig) -> frozenset:
+def _exact_redirects(config: AuthConfig) -> FrozenSet[str]:
     """The exact https redirect URIs, in pydantic's spelling (case, default port)."""
     allowed = set()
     for n, uri in enumerate(auth_config.CLAUDE_CALLBACKS + tuple(config.extra_redirect_uris), 1):
@@ -214,7 +217,7 @@ def approved_scopes(requested: str, write_ticked: bool) -> str:
 # --- clients --------------------------------------------------------------------------
 
 
-class LoopbackAwareClient(OAuthClientInformationFull):
+class LoopbackAwareClient(OAuthClientInformationFull):  # type: ignore[misc]  # the SDK's model (Any here)
     """What get_client() returns. The SDK calls these two methods itself at
     /authorize (handlers/authorize.py), so no SDK patch is needed.
 
@@ -243,9 +246,9 @@ class LoopbackAwareClient(OAuthClientInformationFull):
         # spelling (an empty path is "/", as for loopback), so an
         # ALLOWED_REDIRECT_URIS entry like "https://app.example.com" works too.
         if redirect_uri is not None:
-            wanted = _normal(redirect_uri)
+            spelled = _normal(redirect_uri)
             for registered in self.redirect_uris or []:
-                if wanted is not None and _normal(registered) == wanted:
+                if spelled is not None and _normal(registered) == spelled:
                     return redirect_uri
         return super().validate_redirect_uri(redirect_uri)
 
@@ -576,7 +579,7 @@ def register_routes(app: Any, auth: OwnerAuth) -> None:
     app.custom_route(auth_config.ROOT_PRM_PATH, methods=["GET"])(_root_resource_metadata(auth))
 
 
-def asgi_middleware(auth: OwnerAuth) -> List[Tuple[type, dict]]:
+def asgi_middleware(auth: OwnerAuth) -> List[Tuple[type, Dict[str, Any]]]:
     """The ASGI middleware this sign-in needs, for mcp2_compat.set_asgi_middleware (first = outermost)."""
     return [
         (RegistrationFilter, {"allowed_grants": auth_config.GRANT_TYPES,
@@ -587,7 +590,7 @@ def asgi_middleware(auth: OwnerAuth) -> List[Tuple[type, dict]]:
     ]
 
 
-def _root_resource_metadata(auth: OwnerAuth) -> Callable:
+def _root_resource_metadata(auth: OwnerAuth) -> Endpoint:
     # The AuthSettings URLs keep their exact spelling (no trailing slash), so
     # this JSON equals the SDK's document at .../oauth-protected-resource/mcp.
     metadata = ProtectedResourceMetadata(resource=auth.settings.resource_server_url,
@@ -650,7 +653,7 @@ def _client_name(store: AuthStore, client_id: str) -> Tuple[bool, Optional[str]]
     return True, name if isinstance(name, str) else None
 
 
-def _form_page(auth: OwnerAuth, pending_id: str, row: Dict, client_name: Optional[str],
+def _form_page(auth: OwnerAuth, pending_id: str, row: Dict[str, Any], client_name: Optional[str],
                error: Optional[str] = None, status: int = 200) -> HTMLResponse:
     redirect_uri = row["redirect_uri"]
     target = _host_of(redirect_uri)
@@ -703,7 +706,7 @@ def _form_page(auth: OwnerAuth, pending_id: str, row: Dict, client_name: Optiona
     return _page("Sign in", body, status, _WRITE_STYLE if writes else "")
 
 
-def _consent_endpoint(auth: OwnerAuth) -> Callable:
+def _consent_endpoint(auth: OwnerAuth) -> Endpoint:
     store = auth.provider.store
 
     https = auth.config.public_url.startswith("https://")
@@ -820,14 +823,15 @@ class RegistrationFilter:
     never looked at.
     """
 
-    def __init__(self, app: Any, *, allowed_grants=auth_config.GRANT_TYPES, valid_scopes=auth_config.VALID_SCOPES,
+    def __init__(self, app: Any, *, allowed_grants: Sequence[str] = auth_config.GRANT_TYPES,
+                 valid_scopes: Sequence[str] = auth_config.VALID_SCOPES,
                  max_body: int = REGISTRATION_MAX_BODY) -> None:
         self.app = app
         self.allowed_grants = tuple(allowed_grants)
         self.valid_scopes = tuple(valid_scopes)
         self.max_body = int(max_body)
 
-    async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") != "http" or scope.get("method") != "POST" or scope.get("path") != "/register":
             await self.app(scope, receive, send)
             return
@@ -852,7 +856,7 @@ class RegistrationFilter:
                 break
         if not complete:
             # The client went away mid-body: hand on what arrived, unchanged.
-            queued: List[dict] = [{"type": "http.request", "body": bytes(body), "more_body": True}]
+            queued: List[Message] = [{"type": "http.request", "body": bytes(body), "more_body": True}]
             if trailing is not None:
                 queued.append(trailing)
             await self.app(scope, _replaying(receive, queued), send)
@@ -928,7 +932,7 @@ def _origin_of(uri: Any) -> str:
     return f"{parts.scheme}://{host}" if host else f"{parts.scheme}:"
 
 
-def _content_length(scope: dict) -> Optional[int]:
+def _content_length(scope: Scope) -> Optional[int]:
     for name, value in scope.get("headers", []):
         if name.lower() == b"content-length":
             try:
@@ -938,10 +942,10 @@ def _content_length(scope: dict) -> Optional[int]:
     return None
 
 
-def _replaying(receive: Callable, messages: List[dict]) -> Callable:
-    queue: Deque[dict] = deque(messages)
+def _replaying(receive: Receive, messages: List[Message]) -> Receive:
+    queue: Deque[Message] = deque(messages)
 
-    async def replay() -> dict:
+    async def replay() -> Message:
         if queue:
             return queue.popleft()
         return await receive()
@@ -949,7 +953,7 @@ def _replaying(receive: Callable, messages: List[dict]) -> Callable:
     return replay
 
 
-async def _registration_too_large(send: Callable) -> None:
+async def _registration_too_large(send: Send) -> None:
     body = b'{"error":"invalid_client_metadata","error_description":"registration request too large"}'
     await send({"type": "http.response.start", "status": 413, "headers": [
         (b"content-type", b"application/json"),
@@ -981,13 +985,13 @@ class OriginCheck:
     /consent refuses a form posted from another site by Sec-Fetch-Site.
     """
 
-    def __init__(self, app: Any, *, allowed=frozenset(), enabled: bool = True) -> None:
+    def __init__(self, app: Any, *, allowed: Iterable[str] = frozenset(), enabled: bool = True) -> None:
         self.app = app
         self.allowed = frozenset(allowed)
         self.enabled = bool(enabled)
-        self._logged: set = set()
+        self._logged: Set[str] = set()
 
-    async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") != "http" or scope.get("path") not in (auth_config.MCP_PATH, auth_config.MCP_PATH + "/"):
             await self.app(scope, receive, send)
             return
@@ -1045,7 +1049,7 @@ class IssuerParameter:
         self.consent_url = consent_url
         self._iss = ("iss=" + quote(issuer, safe="")).encode("ascii")
 
-    async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
@@ -1057,8 +1061,8 @@ class IssuerParameter:
         else:
             await self.app(scope, receive, send)
 
-    def _authorize_sender(self, send: Callable) -> Callable:
-        async def sender(message: dict) -> None:
+    def _authorize_sender(self, send: Send) -> Send:
+        async def sender(message: Message) -> None:
             if message.get("type") == "http.response.start" and message.get("status") in (302, 303):
                 headers = [(name, self._with_iss(value) if name.lower() == b"location" else value)
                            for name, value in message.get("headers", [])]
@@ -1076,11 +1080,11 @@ class IssuerParameter:
             return location
         return location + (b"&" if query else b"?") + self._iss
 
-    def _metadata_sender(self, send: Callable) -> Callable:
-        start: Optional[dict] = None
+    def _metadata_sender(self, send: Send) -> Send:
+        start: Optional[Message] = None
         body = bytearray()
 
-        async def sender(message: dict) -> None:
+        async def sender(message: Message) -> None:
             nonlocal start
             kind = message.get("type")
             if kind == "http.response.start" and message.get("status") == 200:

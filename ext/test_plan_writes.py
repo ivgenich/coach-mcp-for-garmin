@@ -217,7 +217,7 @@ class Base(unittest.TestCase):
         self.garmin.blocked.set()
         self.assertTrue(pw.join_write_threads(10))
 
-    def service(self, **options):
+    def service(self, get_client=None, **options):
         async def confirm(ctx, **summary):
             self.confirm_binds.append(summary.pop("bind", None))
             self.confirm_calls.append(summary)
@@ -226,7 +226,7 @@ class Base(unittest.TestCase):
             return self.confirm_answer
 
         opts = {"sleep": lambda s: None, "join_s": 0.3, "clock": lambda: self.mono[0], **options}
-        return pw.WriteService(lambda: self.garmin, lambda: self.store, lambda: self.day,
+        return pw.WriteService(get_client or (lambda: self.garmin), lambda: self.store, lambda: self.day,
                                may_write=lambda: self.may_write, confirm=confirm, executor_options=opts)
 
     def preview(self, sessions=None, plan_id=None, content="a", days=14, fixed=(), lt=None):
@@ -1193,6 +1193,121 @@ class ServedWithContext(unittest.TestCase):
         result = asyncio.run(app.call_tool("plan_commit", {"plan_id": pid, "commit_token": token}))
         self.assertEqual(json.loads(result.content[0].text)["status"], "declined")
         self.assertEqual(seen, ["Context"])
+
+
+class ProxyLike:
+    """Stands in for upstream's _GarminProxy since #456: its `client` is another proxy, and every call runs on a
+    thread of its own and re-raises any failure as a new exception with upstream's words in front, here without
+    the library's status (the worst case: the writes must never read these)."""
+
+    def __init__(self, client):
+        self._client = client
+        self._timeout = 90
+
+    def __getattr__(self, name):
+        attr = getattr(self._client, name)
+        if name == "client":
+            return ProxyLike(attr)
+        if not callable(attr):
+            return attr
+
+        def call(*args, **kwargs):
+            box = {}
+
+            def target():
+                try:
+                    box["value"] = attr(*args, **kwargs)
+                except Exception as exc:  # noqa: BLE001 - re-raised below, rewritten
+                    box["error"] = exc
+
+            worker = threading.Thread(target=target, name=f"garmin-call:{name}", daemon=True)
+            worker.start()
+            worker.join(5)
+            if "error" in box:
+                raise RuntimeError("Garmin Connect request failed: see the server log") from box["error"]
+            return box.get("value")
+
+        return call
+
+
+class PendingLike:
+    """upstream's pending-login holder: the logged-in client in `_client` (None until the login is done)."""
+
+    def __init__(self, client):
+        self._client = client
+
+    def __getattr__(self, name):
+        if self._client is None:
+            raise RuntimeError("Garmin login failed. Run 'garmin-mcp-auth' to sign in.")
+        return getattr(self._client, name)
+
+
+class WaitingLike(PendingLike):
+    """The holder while the login is still running: the client arrives during the first lookup through it (the
+    real one waits there for the login thread)."""
+
+    def __init__(self, client):
+        super().__init__(None)
+        self._arriving = client
+
+    def __getattr__(self, name):
+        self._client = self._arriving
+        return super().__getattr__(name)
+
+
+class UpstreamWrappers(Base):
+    """The writes reach garminconnect's own client (FakeRaw here) through upstream's wrappers, never through
+    the proxy upstream #456 puts around `client`: a 429 stays a rate limit, a 404 gone, a 5xx maybe and a
+    connect timeout never sent, and each request runs on the write thread live_labels() knows."""
+
+    def wrapped(self):
+        return ProxyLike(PendingLike(self.garmin))
+
+    def test_raw_client_walks_the_wrappers(self):
+        self.assertIs(pw.raw_client(self.wrapped()), self.garmin.client)
+        self.assertIs(pw.raw_client(self.garmin), self.garmin.client)
+        self.assertIs(pw.raw_client(self.garmin.client), self.garmin.client)
+        # A failed login leaves nothing to walk to: `client.client` raises its error.
+        with self.assertRaisesRegex(RuntimeError, "Garmin login failed"):
+            pw.raw_client(ProxyLike(PendingLike(None)))
+        self.assertIsNone(pw.raw_client(types.SimpleNamespace()))
+        # A login that finishes while `client.client` waits for it still gives the library's own client, not the
+        # proxy's second proxy.
+        self.assertIs(pw.raw_client(ProxyLike(WaitingLike(self.garmin))), self.garmin.client)
+
+    def test_each_failure_keeps_its_outcome(self):
+        cases = ((ConnectionError("API Error 429 - Too Many Requests"), pw.RATE),
+                 (GarminConnectTooManyRequestsError("Too many"), pw.RATE),
+                 (ConnectionError("API Error 404 - Not Found"), pw.GONE),
+                 (ConnectionError("API Error 503"), pw.MAYBE),
+                 (ConnectTimeout("connect"), pw.NEVER_SENT))
+        path = "workout-service/workout/9001"
+        for fault, want in cases:
+            with self.subTest(fault=str(fault)):
+                self.garmin.faults["delete"] = [fault]
+                status, value = pw.run_request(pw.raw_client(self.wrapped()).delete, "t", 2, "connectapi", path,
+                                               timeout=pw.REQUEST_TIMEOUT)
+                self.assertEqual(status, "error")
+                self.assertIs(value, fault)
+                self.assertEqual(pw.classify(value), want)
+        # Through the proxy's own `client` the same 429 would read as "maybe" and the write would not stop.
+        self.garmin.faults["delete"] = [ConnectionError("API Error 429 - Too Many Requests")]
+        status, value = pw.run_request(self.wrapped().client.delete, "t", 2, "connectapi", path,
+                                       timeout=pw.REQUEST_TIMEOUT)
+        self.assertEqual(pw.classify(value), pw.MAYBE)
+
+    def test_a_commit_and_a_cleanup_through_the_wrappers(self):
+        self.svc = self.service(get_client=self.wrapped)
+        pid, commit = self.preview()
+        self.garmin.faults["schedule"] = [ConnectionError("API Error 429 - Too Many Requests")]
+        out = self.commit(pid, commit["token"])
+        self.assertEqual((out["status"], out["retry_after_s"]), ("partial", 900), out)
+        self.assertEqual(self.rows(pid)["20261202-run"]["state"], "uploaded")
+        self.assertEqual(self.commit(pid, commit["token"])["status"], "done")
+        self.assertEqual(len(self.garmin.calendar), 3)
+        counts = pw.cleanup(self.store, self.wrapped(), TODAY, dry_run=False, sleep=lambda s: None, join_s=2)
+        self.assertEqual(counts["deleted"], 3)
+        self.assertEqual(self.garmin.library, {})
 
 
 class Classify(unittest.TestCase):

@@ -26,6 +26,11 @@ only the tools marked `yes` in the `key` column below, the names in
 (and `deploy.sh` stops before deploying). Delete it:
 `railway variable delete GARMIN_DISABLED_TOOLS`.
 
+Upstream's `GARMIN_TOOL_PROFILE` (built-in tool subsets) and `GARMIN_MCP_HTTP_TOKEN` (a
+shared-secret header in front of every HTTP path) are refused the same way: a set value
+stops the server at startup, and the log line never shows the value. This server has its
+own tool list (above) and its own sign-in; `MCP_BEARER_TOKEN` is its static bearer header.
+
 `get_course_profile`, `get_daily_status` and `get_weekly_status` are not upstream's: this
 repo adds them from `ext/` (see [ext/README.md](../ext/README.md)). After adding a tool, open the Garmin
 connector on claude.ai (Customize → Connectors), choose **Refresh tools list** from the
@@ -165,6 +170,9 @@ note (`TOOL_NOTES` and `ANSWER_ADDITIONS` in `ext/tool_answers.py`):
   `optimal_acute_load_max`, the same values as `optimal_chronic_load_min/max`: the band is where
   acute load should sit, not a target for chronic load. Garmin's ratio (`load_ratio`, `acwr`) may be cut
   to one decimal; `get_daily_status` computes it to two.
+- `get_lactate_threshold`: `running_threshold_power_watts`, the same value as
+  `functional_threshold_power_watts` when Garmin's threshold power record is a running one (`sport`
+  `RUNNING`): that is running power, not a cycling FTP (`get_cycling_ftp` has the FTP).
 - Description notes only: `get_body_battery` event and `get_activity_splits` lap `start_time` are
   GMT; `get_activities` and `get_activities_by_date` `start_time` and `get_training_readiness`
   `timestamp` are local time; `get_vo2max_trend` returns one sport (the one with more readings), and

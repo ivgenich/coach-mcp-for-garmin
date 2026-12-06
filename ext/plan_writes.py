@@ -19,7 +19,10 @@ and writes nothing, the client calls again with the answer.
 The write path is a dedicated, sequential helper, not status_common.fetch_all (which abandons a timed-out call
 and leaves its thread running, so a POST could still land): each request runs on a thread of its own that this
 module keeps in a registry; the helper waits for it at most REQUEST_JOIN_S. It calls garminconnect's raw client
-(`client.client.post/delete`, as upstream's schedule_workout does), not upstream's _GarminProxy. A failure is
+(`client.client.post/delete`, as upstream's schedule_workout does), never through upstream's _GarminProxy: since
+upstream #456 the proxy wraps `client.client` in another proxy, which runs each request on a thread this module
+does not know (abandoned after GARMIN_MCP_CALL_TIMEOUT) and raises new exceptions in place of the library's, so
+raw_client() walks the wrappers' instance dicts to the library's own client. A failure is
 classified: never sent (connect timeout, refused before sending) -> the row keeps its previous state; may have
 landed (read timeout, 5xx, a request still running) -> `unknown`; 429 -> stop, `partial`, retry_after_s 900 (the
 call guard hears the rate limit and refuses live Garmin calls for 15 minutes). An `unknown` row is reconciled
@@ -50,6 +53,7 @@ import asyncio
 import contextvars
 import datetime as dt
 import hashlib
+import inspect
 import logging
 import os
 import re
@@ -182,6 +186,38 @@ def _group_of(exc: BaseException) -> Optional[str]:
         return group
     except Exception:  # noqa: BLE001 - a failure that cannot be classified has no group
         return None
+
+
+def _walk_to_raw(client: Any) -> Any:
+    """The first object from `client` inward, through the wrappers' instance dicts (`_client`, then `client`),
+    that has post and delete of its own; None when the walk ends first (a login still pending or failed)."""
+    obj = client
+    for _ in range(6):
+        if obj is None:
+            break
+        if all(callable(inspect.getattr_static(obj, name, None)) for name in ("post", "delete")):
+            return obj
+        inner = vars(obj) if hasattr(obj, "__dict__") else {}
+        obj = inner.get("_client", inner.get("client"))
+    return None
+
+
+def raw_client(client: Any) -> Any:
+    """garminconnect's own HTTP client (Garmin.client, with post and delete) behind `client`: upstream's
+    _GarminProxy around the pending-login holder around garminconnect.Garmin in the app, the Garmin itself in
+    --plan-cleanup. Walks the wrappers through their instance dicts (`_client`, then `client`), as
+    feature_startup.app_garmin_client does, so no wrapper's __getattr__ runs: since upstream #456 the proxy
+    answers `client` with a second _GarminProxy, whose own request thread and rewritten exceptions would hide a
+    still-running write from live_labels() and the library's error from classify(). While the login is pending
+    there is nothing to walk to: `client.client` waits for it (or raises a failed login's error), and then the
+    walk runs again, so a login that finishes meanwhile still gives the library's own client, not the proxy's.
+    `client.client` itself only when the second walk finds nothing either."""
+    found = _walk_to_raw(client)
+    if found is not None:
+        return found
+    waited = getattr(client, "client", None)
+    found = _walk_to_raw(client)
+    return found if found is not None else waited
 
 
 # --- the write helper ----------------------------------------------------------------------------------------
@@ -495,7 +531,7 @@ class Executor:
                  join_s: float = REQUEST_JOIN_S, max_writes: int = MAX_WRITES,
                  write_start_s: float = WRITE_START_S) -> None:
         self.client = client
-        self.raw: Any = getattr(client, "client", None)
+        self.raw: Any = raw_client(client)
         self.store = store
         self.plan = plan
         self.plan_id = str(plan["plan_id"])
@@ -1721,7 +1757,7 @@ def cleanup(store: ps.PlanStore, client: Any, today: dt.date, *, dry_run: bool, 
     counts["orphans"] = len(orphan_ids)
     if dry_run:
         return counts
-    raw = client.client
+    raw = raw_client(client)
     first = True
 
     def send(path: str) -> str:

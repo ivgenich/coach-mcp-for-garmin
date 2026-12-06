@@ -162,6 +162,63 @@ class PatchWithStubs(UpstreamCase):
         self.assertEqual(set(tools), set(enabled_tools()))
 
 
+@unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")
+class OffEventLoopHook(UpstreamCase):
+    """patch() turns upstream's _off_event_loop() (#449: every tool body on an AnyIO worker thread) into the
+    identity, so the tools stay on mcp2_compat's tool loop; it fails the build, before changing anything, when
+    upstream moves that hook or hands tool bodies to threads somewhere else."""
+
+    ERROR = "launch: upstream's tool registration no longer runs every tool through garmin_mcp._off_event_loop()"
+
+    def setUp(self):
+        super().setUp()
+        import garmin_mcp
+
+        self.garmin_mcp = garmin_mcp
+        self.launch = load_launch(self, Stubs().modules)
+
+    def test_patch_registers_every_tool_unwrapped(self):
+        from mcp.server.fastmcp import FastMCP
+
+        self.launch.patch()
+        self.assertIs(self.garmin_mcp._off_event_loop, self.launch._tools_stay_on_the_loop)
+        registered = []
+        fastmcp = FastMCP("test")
+        app = self.garmin_mcp._ToolFilter(fastmcp, set(), set())
+        with mock.patch.object(fastmcp, "tool", lambda *a, **k: registered.append):
+            app = self.courses.register_tools(app)
+        self.assertTrue(registered)
+        for fn in registered:
+            with self.subTest(tool=fn.__name__):
+                self.assertFalse(hasattr(fn, "__wrapped__"), fn)
+        # A second patch() in the same process (the Dockerfile runs two) passes the check again.
+        self.launch.patch()
+
+    def assert_build_fails(self, source):
+        real = inspect.getsource
+
+        def getsource(obj):
+            return source(real(obj)) if obj is self.garmin_mcp else real(obj)
+
+        with mock.patch("inspect.getsource", getsource), self.assertRaises(RuntimeError) as cm:
+            self.launch.patch()
+        self.assertTrue(str(cm.exception).startswith(self.ERROR), cm.exception)
+        self.assertIs(self.garmin_mcp._off_event_loop, self.upstream_off_event_loop)
+        self.assertIs(self.courses.register_tools, self.upstream_register)
+
+    def test_a_registration_that_no_longer_calls_the_hook_fails_the_build(self):
+        self.assert_build_fails(lambda text: text.replace("decorator(_off_event_loop(fn))", "decorator(fn)"))
+
+    def test_a_missing_hook_fails_the_build(self):
+        self.assert_build_fails(lambda text: text.replace("def _off_event_loop(", "def _renamed_hook("))
+
+    def test_another_thread_pool_fails_the_build(self):
+        for added in ("anyio.to_thread.run_sync(fn)", "loop.run_in_executor(None, fn)",
+                      "concurrent.futures.ThreadPoolExecutor()"):
+            with self.subTest(added=added):
+                self.assert_build_fails(lambda text: text + f"\n\ndef _elsewhere(fn, loop):\n    return {added}\n")
+
+
 @unittest.skipUnless(HAVE_UPSTREAM and HAVE_STATUS_MODULES,
                      "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py")
 class RealModules(UpstreamCase):
@@ -308,7 +365,9 @@ class MainServesOnlyReadOnlyTools(UpstreamCase):
     def test_bad_env_stops_the_server_before_it_serves(self):
         for env, needle in (({"GARMIN_ENABLED_TOOLS": "get_stats,delete_activity"}, "delete_activity is a write tool"),
                             ({"GARMIN_ENABLED_TOOLS": "get_stat"}, "get_stat is an unknown tool"),
-                            ({"GARMIN_DISABLED_TOOLS": "get_stats"}, "GARMIN_DISABLED_TOOLS is no longer supported")):
+                            ({"GARMIN_DISABLED_TOOLS": "get_stats"}, "GARMIN_DISABLED_TOOLS is no longer supported"),
+                            ({"GARMIN_TOOL_PROFILE": "activities"}, "GARMIN_TOOL_PROFILE is not supported"),
+                            ({"GARMIN_MCP_HTTP_TOKEN": fake_secret()}, "GARMIN_MCP_HTTP_TOKEN is not supported")):
             with self.subTest(env=env):
                 tools, err, code = self.serve(env)
                 self.assertEqual((tools, code), (None, 1))
@@ -447,6 +506,22 @@ class ToolPolicy(unittest.TestCase):
 
     def test_disabled_tools_is_refused(self):
         self.assert_refused(self.resolve(GARMIN_DISABLED_TOOLS="get_stats"), "GARMIN_DISABLED_TOOLS is no longer supported")
+
+    def test_upstreams_tool_profile_and_http_token_are_refused(self):
+        # GARMIN_TOOL_PROFILE would add a tool subset (write tools too) to the allowlist main() hands upstream;
+        # GARMIN_MCP_HTTP_TOKEN would put upstream's shared-secret check in front of the sign-in's pages.
+        token = fake_secret()
+        for env, needle in (({"GARMIN_TOOL_PROFILE": "coach"}, "GARMIN_TOOL_PROFILE is not supported"),
+                            ({"GARMIN_TOOL_PROFILE": " all "}, "GARMIN_TOOL_PROFILE is not supported"),
+                            ({"GARMIN_MCP_HTTP_TOKEN": token}, "GARMIN_MCP_HTTP_TOKEN is not supported")):
+            with self.subTest(env=sorted(env)):
+                result = self.resolve(**env)
+                self.assert_refused(result, needle)
+                self.assertNotIn(token, " ".join(result[1]))
+        both = self.resolve(GARMIN_TOOL_PROFILE="coach", GARMIN_MCP_HTTP_TOKEN=token)
+        self.assert_refused(both, "GARMIN_TOOL_PROFILE is not supported", "GARMIN_MCP_HTTP_TOKEN is not supported")
+        for blank in ("", "  "):
+            self.assertEqual(self.resolve(GARMIN_TOOL_PROFILE=blank, GARMIN_MCP_HTTP_TOKEN=blank)[1], [])
 
     def test_file_naming_a_write_or_unknown_tool_is_an_error(self):
         self.assert_refused(self.resolve(baked=SAMPLE_BAKED + ["set_fit_download_dir", "get_nothing"]),
@@ -720,17 +795,12 @@ class ToolErrorText(unittest.TestCase):
         plain.tool()(failing_async)
         (w,), (p,) = asyncio.run(wrapped.list_tools()), asyncio.run(plain.list_tools())
         self.assertEqual(w.model_dump(), p.model_dump())
-# Upstream range tools that catch each day's failure and answer "No ... found"
-# as a normal result. Pinned, so the gap stays visible until it is closed.
-HIDDEN_FAILURES = {
-    "get_hrv_trend": "No HRV data found between ",
-    "get_sleep_summary_range": "No sleep data found between ",
-    "get_training_load_trend": "No training load data found between ",
-}
-# get_vo2max_trend hides a failed Garmin call the same way, but not a failed
-# login: it looks each client method up with getattr(client, name, None),
-# which raises upstream's login error before any call.
-HIDDEN_GARMIN_ERRORS = dict(HIDDEN_FAILURES, get_vo2max_trend="No VO2 max data found between ")
+# Upstream range tools that catch a day's failure and answer "No ... found" as a normal result: none since
+# upstream a2ca5fc (#453 for get_sleep_summary_range, #465 for get_hrv_trend, get_training_load_trend and
+# get_vo2max_trend, which until then hid a failed login or Garmin call that way). Kept, so a tool that starts
+# hiding failures again shows up here.
+HIDDEN_FAILURES = {}
+HIDDEN_GARMIN_ERRORS = dict(HIDDEN_FAILURES)
 # A failed first Garmin call ends these two reports with an error.
 STATUS_TOOLS = ("get_daily_status", "get_weekly_status")
 INTERNAL_TEXT_RE = re.compile(r"Error: Internal server error \(ref ([0-9a-f]{8})\)\. .+")
@@ -1230,9 +1300,9 @@ class ServedTexts(RealServerCase):
 
 class LoginFailed(RealServerCase):
     """With the Garmin login failed, every tool answers the fixed login text
-    (isError, one block) and logs one WARNING line, except the range tools
-    that hide a failed day as a normal "No ... found" answer (Garmin's 401
-    included)."""
+    (isError, one block) and logs one WARNING line (Garmin's 401 included);
+    no range tool hides a failed day as a normal "No ... found" answer
+    (HIDDEN_FAILURES)."""
 
     def call_everything(self, server, skip=()):
         """{mode: ({tool: CallToolResult}, log records)} for every served tool but `skip`."""
@@ -1266,7 +1336,7 @@ class LoginFailed(RealServerCase):
         for mode, (answered, records) in self.call_everything(self.serve(), skip=STATUS_TOOLS).items():
             with self.subTest(mode=mode):
                 self.assertEqual(len(answered), 29)
-                self.assertEqual(sum(result.is_error for result in answered.values()), 26)
+                self.assertEqual(sum(result.is_error for result in answered.values()), 29)
                 self.assert_login_answers(answered, records, HIDDEN_FAILURES)
 
     def test_status_tools(self):
@@ -1284,7 +1354,7 @@ class LoginFailed(RealServerCase):
         everything = self.call_everything(server, skip=STATUS_TOOLS)
         for mode, (answered, records) in everything.items():
             with self.subTest(mode=mode):
-                self.assertEqual(sum(result.is_error for result in answered.values()), 25)
+                self.assertEqual(sum(result.is_error for result in answered.values()), 29)
                 self.assert_login_answers(answered, records, HIDDEN_GARMIN_ERRORS)
         # Every call reached Garmin (the fake session) at least once, in both eras.
         self.assertGreaterEqual(len(self.garmin_requests), 2 * 29)

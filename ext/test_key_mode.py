@@ -1487,6 +1487,19 @@ class Parity(unittest.TestCase):
                 self.assertEqual(keyed[name], full[name])
                 self.assertFalse(str(keyed[name]).startswith("Error"), keyed[name])
 
+    def test_a_range_without_a_vo2max_reading_is_no_data(self):
+        # Upstream's get_vo2max_trend then asks for the user profile, which the Personal API does not serve; since
+        # upstream a2ca5fc it reports that call's failure, so the profile is no data, never an internal error.
+        self.VO2 = []
+        http = FakeHttp(self.official)
+        answer = self.run_tools(km.KeyModeGarmin(FixedTokens(), http))["get_vo2max_trend"]
+        self.assertEqual(te.classify_text(answer)[0], te.NO_DATA, answer)
+        quiet = FakeHttp(self.official)
+        with self.assertRaises(km.KeyModeNoData) as cm:
+            km.KeyModeGarmin(FixedTokens(), quiet).get_user_profile()
+        self.assertEqual(str(cm.exception), km.TEXT_EMPTY_ANSWER)
+        self.assertEqual(quiet.calls, [])   # no request: the Personal API has no such answer
+
 
 class KeyFromTheSetupPage(TempDir, unittest.TestCase):
     """Key mode without GARMIN_PERSONAL_API_KEY: allowed only where the browser setup page can take the key."""

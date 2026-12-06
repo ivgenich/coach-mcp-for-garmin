@@ -1099,6 +1099,7 @@ class UpstreamToolsOnTheToolLoop(ShimState):
              garmin_mcp.FastMCP) = saved
 
         self.addCleanup(restore)
+        self.addCleanup(setattr, garmin_mcp, "_off_event_loop", garmin_mcp._off_event_loop)  # patch() replaces it
         for name in UPSTREAM_MODULES:  # main() configures each module's client
             module = getattr(garmin_mcp, name)
             self.addCleanup(setattr, module, "garmin_client", getattr(module, "garmin_client", None))

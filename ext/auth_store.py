@@ -39,7 +39,7 @@ import stat
 import threading
 import time
 from contextlib import contextmanager
-from typing import Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 SCHEMA_VERSION = 1
 SECRET_FP_ITERATIONS = 600_000            # tests patch it lower
@@ -269,7 +269,7 @@ def _fingerprint_matches(stored: str, secret: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def _row(row: Optional[sqlite3.Row]) -> Optional[Dict]:
+def _row(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
     return None if row is None else dict(row)
 
 
@@ -317,7 +317,7 @@ class AuthStore:
     def __enter__(self) -> "AuthStore":
         return self
 
-    def __exit__(self, *exc_info) -> None:
+    def __exit__(self, *exc_info: object) -> None:
         self.close()
 
     def _conn(self) -> sqlite3.Connection:
@@ -463,14 +463,14 @@ class AuthStore:
                        (id_hash, now, now + ttl, ip[:64]))
             return len(live) - len(ended) + 1, ended
 
-    def get_setup_session(self, id_hash: str) -> Optional[Dict]:
+    def get_setup_session(self, id_hash: str) -> Optional[Dict[str, Any]]:
         """The live session with this id hash, or None (unknown or expired)."""
         with self._read() as db:
             row = db.execute("SELECT * FROM setup_sessions WHERE id_hash = ? AND expires_at > ?",
                              (id_hash, self.clock())).fetchone()
         return _row(row)
 
-    def list_setup_sessions(self) -> List[Dict]:
+    def list_setup_sessions(self) -> List[Dict[str, Any]]:
         """The live sessions, oldest first."""
         with self._read() as db:
             rows = db.execute("SELECT * FROM setup_sessions WHERE expires_at > ? ORDER BY created_at, rowid",
@@ -510,7 +510,7 @@ class AuthStore:
         return None if row is None else row["info_json"]
 
     def add_client(self, client_id: str, info_json: str, *, max_clients: int, evict_idle_days: float,
-                   pending_ttl: float = 600.0) -> List[Dict]:
+                   pending_ttl: float = 600.0) -> List[Dict[str, Any]]:
         """Store a client. At max_clients, evict first (tier 1, then tier 2) and return
         what was evicted ({client_id, tier, revoked_grants}); ClientLimitError if nothing may go.
         A client registered less than pending_ttl seconds ago with a live consent
@@ -579,7 +579,7 @@ class AuthStore:
         return None
 
     @staticmethod
-    def _evict(db: sqlite3.Connection, client_id: str, tier: int, now: float) -> Dict:
+    def _evict(db: sqlite3.Connection, client_id: str, tier: int, now: float) -> Dict[str, Any]:
         revoked = []
         if tier == 2:
             revoked = [r[0] for r in db.execute(
@@ -624,14 +624,14 @@ class AuthStore:
             return False
         return True
 
-    def get_pending(self, pending_hash: str) -> Optional[Dict]:
+    def get_pending(self, pending_hash: str) -> Optional[Dict[str, Any]]:
         """A live (unexpired) consent request, or None."""
         with self._read() as db:
             row = db.execute("SELECT * FROM pending WHERE pending_hash = ? AND expires_at > ?",
                              (pending_hash, self.clock())).fetchone()
         return _row(row)
 
-    def take_pending(self, pending_hash: str) -> Optional[Dict]:
+    def take_pending(self, pending_hash: str) -> Optional[Dict[str, Any]]:
         """Delete a live consent request and return it; None if it was not there (single use)."""
         with self._tx() as db:
             now = self.clock()
@@ -642,7 +642,7 @@ class AuthStore:
             cur = db.execute("DELETE FROM pending WHERE pending_hash = ? AND expires_at > ?", (pending_hash, now))
             return dict(row) if cur.rowcount == 1 else None
 
-    def pending_failure(self, pending_hash: str, *, max_failures: int) -> Optional[Tuple[int, Dict, bool]]:
+    def pending_failure(self, pending_hash: str, *, max_failures: int) -> Optional[Tuple[int, Dict[str, Any], bool]]:
         """Count one wrong secret: (failures now, the row, deleted). The row is deleted
         at max_failures. None if the request is gone."""
         with self._tx() as db:
@@ -659,7 +659,7 @@ class AuthStore:
             return failures, dict(row), deleted
 
     def approve_pending(self, pending_hash: str, *, code_hash: str, code_ttl: float,
-                        scopes: Optional[str] = None, write_consent: bool = False) -> Optional[Dict]:
+                        scopes: Optional[str] = None, write_consent: bool = False) -> Optional[Dict[str, Any]]:
         """Take the consent request and store a code made from it, in one transaction.
         The code gets `scopes` when given (what the owner approved on the consent page),
         else the scopes the request asked for; its plan:write counts only with
@@ -687,7 +687,7 @@ class AuthStore:
 
     # --- codes -------------------------------------------------------------------------
 
-    def get_code(self, code_hash: str) -> Optional[Dict]:
+    def get_code(self, code_hash: str) -> Optional[Dict[str, Any]]:
         with self._read() as db:
             row = _row(db.execute("SELECT * FROM codes WHERE code_hash = ?", (code_hash,)).fetchone())
             if row is not None:
@@ -695,7 +695,7 @@ class AuthStore:
             return row
 
     def exchange_code(self, *, code_hash: str, client_id: str, grant_id: str, access_hash: str, refresh_hash: str,
-                      access_ttl: float, refresh_ttl: float) -> Dict:
+                      access_ttl: float, refresh_ttl: float) -> Dict[str, Any]:
         """Use a code once and create its grant with an access and a refresh token.
 
         {"ok": True, "scopes", "resource"} or {"ok": False, "reason": "used" | "expired" | "missing",
@@ -740,7 +740,7 @@ class AuthStore:
                    "parent_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                    (token_hash, kind, grant_id, client_id, scopes, now, expires_at, parent_hash))
 
-    def get_token(self, token_hash: str, kind: str) -> Optional[Dict]:
+    def get_token(self, token_hash: str, kind: str) -> Optional[Dict[str, Any]]:
         """A token row of this kind with its grant's resource and revoked_at, or None."""
         with self._read() as db:
             row = db.execute(
@@ -753,7 +753,7 @@ class AuthStore:
         return out
 
     def rotate_refresh(self, *, old_hash: str, client_id: str, access_hash: str, refresh_hash: str,
-                       access_scopes: str, access_ttl: float, refresh_ttl: float) -> Optional[Dict]:
+                       access_scopes: str, access_ttl: float, refresh_ttl: float) -> Optional[Dict[str, Any]]:
         """Use a refresh token once and issue its successors, in one transaction.
 
         None unless the token is this client's, unused, unexpired and in a live grant.
@@ -803,7 +803,8 @@ class AuthStore:
             if not self._revoke(db, grant_id, reason, self.clock()):
                 return None
             row = db.execute("SELECT client_id FROM grants WHERE grant_id = ?", (grant_id,)).fetchone()
-            return row["client_id"]
+            client_id: str = row["client_id"]
+            return client_id
 
     def revoke_token_grant(self, token_hash: str, reason: str) -> Optional[Tuple[str, str]]:
         """Revoke the grant of a token (either kind): (grant_id, client_id) if this call revoked it."""

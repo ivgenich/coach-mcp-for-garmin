@@ -49,7 +49,11 @@ PLAIN_FAILURE_PREFIXES = ("Invalid date format:", "Date range too large", "end_d
 # Upstream failure texts that write the caller's value before their colon, known by how they start whatever that
 # value holds (a long id, a colon, a line break): the FIT tools (UP/activity_analysis.py:1835, :1946).
 ECHO_FAILURE_PREFIXES = ("Error downloading FIT data for activity ",)
-UPSTREAM_HINTS = ("Garmin Connect may be unreachable; check your network connection or try again later",)
+# Upstream's _GarminProxy adds a hint after the failure; the rows never read one (upstream #456 added the last two,
+# after "Garmin rejected the request (HTTP NNN)" and "Garmin Connect server error").
+UPSTREAM_HINTS = ("Garmin Connect may be unreachable; check your network connection or try again later",
+                  "Check the request arguments and account permissions",
+                  "Garmin returned a server error; try again later")
 
 # Bad-input details.
 DETAIL_UNKNOWN_TOOL = "there is no tool with that name; check the tool list"
@@ -201,6 +205,7 @@ _TABLE = (
                 r"|failed to establish a new connection|name resolution|nodename nor servname"
                 r"|name or service not known|connection refused|connection reset|connection aborted"
                 r"|remote end closed|network is unreachable|service unavailable|bad gateway|gateway time-?out"
+                r"|garmin connect server error"   # upstream's proxy for a 5xx (#456), when no status follows
                 # The same failures as the raw client raises them, with no "Connection error:" in front (the
                 # plan's writes and the course read use it): a broken or cut answer, a TLS failure, and a
                 # 200 whose body is no JSON (requests' JSONDecodeError; json's own is this server's bug and
@@ -309,12 +314,14 @@ def _anchored(prepared):
 
 # The status the library puts in front of Garmin's own words: garminconnect's Client writes "API Error NNN"
 # (then " - " and a message from the answer's body), its wrappers "<label> client error (NNN): ...", and its
-# profile loads "... (HTTP NNN)" and "...: HTTP NNN". The first one in a text is the library's; a number
-# further on may be Garmin's.
+# profile loads "... (HTTP NNN)" and "...: HTTP NNN". Upstream's _GarminProxy (#456) puts "Garmin rejected the
+# request (HTTP NNN)" in front of a 4xx other than 401 and 429, with the library's own status. The first one in a
+# text is the library's (or upstream's copy of it); a number further on may be Garmin's.
 # This repository's own texts with a status in them (key mode's "... (HTTP 403 for this activity)") are not
 # among these: their words are ours and pick the group as before.
 _STATUS_TEXT_RE = re.compile(r"\bapi error (\d{3})(?!\d)|\bclient error \((\d{3})\)"
                              r"|\b(?:token rejected|rate limited) \(http (\d{3})\)"
+                             r"|\bgarmin rejected the request \(http (\d{3})\)"
                              r"|\bfailed to retrieve [a-z ]{1,40}: http (\d{3})(?!\d)", _I)
 
 

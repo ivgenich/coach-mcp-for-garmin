@@ -117,6 +117,18 @@ class TrainingClient:
                     "primaryTrainingDevice": True, "acuteTrainingLoadDTO": dict(LOAD_DTO)}}},
                 "mostRecentVO2Max": {"generic": {"vo2MaxValue": 53.0, "vo2MaxPreciseValue": 53.4}}}
 
+    def __init__(self, power_sport="RUNNING"):
+        self.power_sport = power_sport
+
+    def get_lactate_threshold(self, latest=True, start_date=None, end_date=None):
+        if not latest:
+            return {"speed": [{"from": start_date, "value": 0.4, "series": "running"}],
+                    "power": [{"from": start_date, "value": 345, "series": "running"}]}
+        return {"speed_and_heart_rate": {"speed": 0.40277665, "heartRate": 159, "heartRateCycling": 157,
+                                         "calendarDate": "2026-10-23T07:56:13.523"},
+                "power": {"functionalThresholdPower": 345, "weight": 62.0, "powerToWeight": 5.56,
+                          "sport": self.power_sport, "calendarDate": "2026-10-23T07:46:58.0", "isStale": False}}
+
 
 @unittest.skipUnless(HAVE_UPSTREAM, "needs mcp 2.x and upstream garmin_mcp")
 class AnswerAdditions(unittest.TestCase):
@@ -184,6 +196,24 @@ class AnswerAdditions(unittest.TestCase):
             self.assertEqual((entry["optimal_acute_load_min"], entry["optimal_acute_load_max"]), (364.0, 682.5))
         self.assertEqual(text, json.dumps(after, indent=2))
 
+    def test_a_running_threshold_power_is_named_as_running_power(self):
+        add = self.launch.add_to_answer
+        raw = upstream_training_answer("get_lactate_threshold", TrainingClient())
+        text = add("get_lactate_threshold", raw)
+        after = json.loads(text)
+        self.assert_only_added(json.loads(raw), after)
+        self.assertEqual((after["sport"], after["running_threshold_power_watts"]), ("RUNNING", 345))
+        keys = list(after)
+        self.assertEqual(keys[keys.index("functional_threshold_power_watts") + 1], "running_threshold_power_watts")
+        self.assertEqual(text, json.dumps(after, indent=2))
+        # A cycling record is an FTP, and the history answer names no sport: both stay as upstream wrote them.
+        for raw in (upstream_training_answer("get_lactate_threshold", TrainingClient(power_sport="CYCLING")),
+                    upstream_training_answer("get_lactate_threshold", TrainingClient(), start_date="2026-10-01",
+                                             end_date="2026-10-31")):
+            with self.subTest(raw=raw[:40]):
+                self.assertIs(add("get_lactate_threshold", raw), raw)
+        self.assertIn("running_threshold_power_watts", self.launch.TOOL_NOTES["get_lactate_threshold"])
+
     def test_present_fields_are_never_doubled_or_overwritten(self):
         add = self.launch.add_to_answer
         fixed = json.dumps({"metric": "distance", "unit": "m", "stats_by_activity_type": {
@@ -208,7 +238,11 @@ class AnswerAdditions(unittest.TestCase):
             json.dumps({"metric": "distance", "stats_by_activity_type": []}),
             json.dumps({"metric": "distance", "stats_by_activity_type": {"running": 5}}),
             json.dumps({"metric": "distance", "stats_by_activity_type": {"running": {"sum": "x"}}}))]
-        cases += [("get_training_status", json.dumps({"acute_load": 612.0})),
+        cases += [("get_lactate_threshold", json.dumps({"sport": "RUNNING", "functional_threshold_power_watts": "x"})),
+                  ("get_lactate_threshold", json.dumps({"sport": "RUNNING", "functional_threshold_power_watts": 345,
+                                                        "running_threshold_power_watts": 340})),
+                  ("get_lactate_threshold", json.dumps({"sport": None, "functional_threshold_power_watts": 345})),
+                  ("get_training_status", json.dumps({"acute_load": 612.0})),
                   ("get_training_load_trend", json.dumps({"trend": "none"})),
                   ("get_training_load_trend", json.dumps({"trend": [{"atl": 1.0}, 7]})),
                   ("get_activity", json.dumps({"optimal_chronic_load_min": 3.0})),
