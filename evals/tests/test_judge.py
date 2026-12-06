@@ -171,6 +171,22 @@ class PromptVersion(unittest.TestCase):
             self.assertNotEqual(prompt_fingerprint()["hash"], before)
         self.assertEqual(prompt_fingerprint()["hash"], before)
 
+    def test_a_prompt_change_bumps_the_version(self):
+        # The hash of each judge prompt version. A change to SYSTEM, the trial view or the request settings moves
+        # the hash: bump JUDGE_PROMPT_VERSION and add the new pair here, never edit an old one.
+        known = {"2": "3f523855ea4c3264"}
+        fp = prompt_fingerprint()
+        self.assertIn(fp["version"], known, "a new judge prompt version: add its hash here")
+        self.assertEqual(fp["hash"], known[fp["version"]], "the judge prompt changed: bump JUDGE_PROMPT_VERSION")
+
+    def test_committed_calibration_is_for_this_rubric_and_prompt(self):
+        # Rewording a rubric item or changing the judge prompt is done on purpose, with `label stats --write` in
+        # the same change, so calibration.json never claims an item for a text it was not labelled under.
+        per_item = JM.load_calibration().get("per_item") or {}
+        self.assertEqual({i: m.get("item_hash") for i, m in per_item.items()}, JM.item_hashes())
+        for item_id, m in per_item.items():
+            self.assertEqual(m.get("judge_prompt_hash"), prompt_fingerprint()["hash"], item_id)
+
     def test_judge_reports_the_prompt_it_used(self):
         usage = {}
         client = fake_client([{"id": "no_redecide", "verdict": "no", "reason": "turn 2 shortens the run"}])

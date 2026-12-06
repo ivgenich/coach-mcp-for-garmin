@@ -254,7 +254,8 @@ on purpose.
 
 **Versions.** The judge prompt (system prompt, trial view and request settings) has a version,
 `JUDGE_PROMPT_VERSION`, and a hash, `prompt_fingerprint()`; a change without a version bump
-still changes the hash. Each judged row of `grades.jsonl` stores it as `judge_prompt`, each label
+still changes the hash, and the tests fail until the version is bumped. A rubric reword or a new
+judge prompt also needs `label stats --write` in the same change. Each judged row of `grades.jsonl` stores it as `judge_prompt`, each label
 stores the one its judge verdict was made under, and `calibration.json` stores it per item. The
 2026-11-24 baselines were judged with version 1 (the final answer only) and rubric version 1, so
 their judge counts in [the evals report](evals-report.md) are not comparable with version 2.
