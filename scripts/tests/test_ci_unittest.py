@@ -288,6 +288,31 @@ class RunSuite(unittest.TestCase):
         self.assertIn("LEAKED THREAD after the last test (a class or module fixture's): 'fixture-leak'", out)
         self.assertIn("threads leaked by fixtures", out)
 
+    def test_the_tests_import_from_the_working_directory_as_python_m_has_it(self):
+        # The ext suite: discovery starts in ext/tests, the modules under test are in ext/ (the cwd).
+        tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp))
+        os.mkdir(os.path.join(tmp, "tests"))
+        with open(os.path.join(tmp, "ci_unittest_cwd_module.py"), "w", encoding="utf-8") as f:
+            f.write("VALUE = 7\n")
+        with open(os.path.join(tmp, "tests", "test_ci_unittest_cwd.py"), "w", encoding="utf-8") as f:
+            f.write("import unittest\n\nimport ci_unittest_cwd_module\n\n\nclass Cwd(unittest.TestCase):\n"
+                    "    def test_it(self):\n        self.assertEqual(ci_unittest_cwd_module.VALUE, 7)\n")
+        cwd, path = os.getcwd(), list(sys.path)
+        self.addCleanup(os.chdir, cwd)
+        self.addCleanup(lambda: sys.path.__setitem__(slice(None), path))
+        for name in ("test_ci_unittest_cwd", "ci_unittest_cwd_module"):
+            self.addCleanup(sys.modules.pop, name, None)
+        out = io.StringIO()
+        with mock.patch.dict(cu.SUITES, {"tmp": (os.path.join(tmp, "tests"), tmp)}), \
+                redirect_stdout(out), redirect_stderr(io.StringIO()):
+            code = cu.run_suite("tmp", False, "stdlib")
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn("ran 1, failures 0, errors 0", out.getvalue())
+
+    def test_the_ext_suite_starts_in_ext_tests_and_runs_in_ext(self):
+        self.assertEqual(cu.SUITES["ext"], (os.path.join(cu.EXT, "tests"), cu.EXT))
+
     def test_a_clean_suite_passes(self):
         code, out = self.run_suite("import unittest\n\n\nclass Ok(unittest.TestCase):\n"
                                    "    def test_ok(self):\n        pass\n", "ci_unittest_clean")

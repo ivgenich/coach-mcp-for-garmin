@@ -3,7 +3,7 @@
 
     python -B scripts/ci-changed.py [BASE]
 
-Prints one line per test module of the two suites scripts/ci-unittest.py runs (ext/test_*.py and
+Prints one line per test module of the two suites scripts/ci-unittest.py runs (ext/tests/test_*.py and
 scripts/tests/test_*.py), as a path from the repository root, and on stderr what it did with each changed
 file. The change is everything that differs from the merge base of BASE (default origin/main, else main)
 and HEAD: commits, uncommitted edits and new files that git does not ignore.
@@ -11,7 +11,7 @@ and HEAD: commits, uncommitted edits and new files that git does not ignore.
 A quick check before a commit, not CI: the whole set runs with scripts/ci-local.sh and on GitHub.
 
 - a changed test module is itself, and every test that loads it (for its fixtures);
-- a changed Python module of ext/ or scripts/tests/ (also a deleted one) is every test that loads it
+- a changed Python module of ext/, ext/tests/ or scripts/tests/ (also a deleted one) is every test that loads it
   itself, the tests named after it (test_<module>*.py) and the tests that name its file (<module>.py:
   the tests that read modules as text, such as test_plan_text_lint and test_launch). What a file loads is its imports and the names it gives
   importlib.import_module or __import__. Only direct loads count: ext/ is closely tied, and following
@@ -19,7 +19,7 @@ A quick check before a commit, not CI: the whole set runs with scripts/ci-local.
   in parallel. So a test that reaches the change only through another module is left to the full run;
 - any other changed file is every test that names it (its file name; the tests read the scripts, the
   compose files, the Dockerfile, the workflows and the docs by path), else, for a file in a folder
-  of a folder (ext/fixtures/...), every test that names that folder;
+  of a folder (ext/tests/fixtures/...; not ext/tests itself), every test that names that folder;
 - a file no test loads or names selects nothing and is listed as such.
 
 Standard library only; Python 3.10 or newer. Exit status 0, also when nothing is selected; 2 when git
@@ -34,7 +34,10 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SUITES = ("ext", "scripts/tests")
+# The test folders of the two suites, and the folders of the Python modules their tests load: the server
+# modules in ext/ are tested from ext/tests/.
+TESTS = ("ext/tests", "scripts/tests")
+MODULES = ("ext", *TESTS)
 
 
 def git(*args: str) -> str:
@@ -80,10 +83,10 @@ def loads(text: str, names: set[str]) -> set[str]:
 
 def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list[str]]:
     """(the test modules to run, a note per changed file). SOURCES: {path: text} of every .py file of the
-    suites' folders (ext/ and scripts/tests/)."""
-    tests = sorted(p for p in sources if os.path.basename(p).startswith("test") and os.path.dirname(p) in SUITES)
-    # A deleted module of a suite folder is still a module: the tests that load or name it now fail.
-    gone = {p for p in changed if p.endswith(".py") and os.path.dirname(p) in SUITES and p not in sources}
+    module folders (ext/, ext/tests/ and scripts/tests/)."""
+    tests = sorted(p for p in sources if os.path.basename(p).startswith("test") and os.path.dirname(p) in TESTS)
+    # A deleted module of a module folder is still a module: the tests that load or name it now fail.
+    gone = {p for p in changed if p.endswith(".py") and os.path.dirname(p) in MODULES and p not in sources}
     names = {os.path.basename(p)[:-3] for p in [*sources, *gone]}
     direct = {t: loads(sources[t], names) | {os.path.basename(t)[:-3]} for t in tests}
     chosen: set[str] = set()
@@ -97,7 +100,8 @@ def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list
         else:
             base, folder = os.path.basename(path), os.path.basename(os.path.dirname(path))
             hit = {t for t in tests if base in sources[t]}
-            if not hit and os.path.dirname(os.path.dirname(path)):  # a folder inside a folder: fixtures, not ext
+            # A folder inside a folder (fixtures), not a top-level one (ext) or a module folder (ext/tests).
+            if not hit and os.path.dirname(os.path.dirname(path)) and os.path.dirname(path) not in MODULES:
                 hit = {t for t in tests if named(folder, sources[t])}
         chosen |= hit
         notes.append(f"{path}: {len(hit)} test module(s)" if hit else
@@ -107,7 +111,7 @@ def select(changed: list[str], sources: dict[str, str]) -> tuple[list[str], list
 
 def read_sources() -> dict[str, str]:
     sources = {}
-    for folder in SUITES:
+    for folder in MODULES:
         for name in sorted(os.listdir(os.path.join(ROOT, folder))):
             if name.endswith(".py"):
                 with open(os.path.join(ROOT, folder, name), encoding="utf-8") as f:

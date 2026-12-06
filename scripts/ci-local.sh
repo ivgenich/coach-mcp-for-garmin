@@ -133,10 +133,10 @@ coverage_report() { # coverage_report PYTHON DATAFILE: combine the per-process f
 	COVERAGE_FILE="$2" "$1" -B -m coverage combine --rcfile=pyproject.toml --quiet &&
 		COVERAGE_FILE="$2" "$1" -B -m coverage report --rcfile=pyproject.toml
 }
-tests_in_ext() { # tests_in_ext PYTHON MODULE...: the named test modules of ext/, run from inside it
+tests_in_ext() { # tests_in_ext PYTHON MODULE...: the named test modules of ext/tests/, run from inside ext/
 	local py=$1
 	shift
-	(cd ext && "$py" -B -m unittest "$@")
+	(cd ext && PYTHONPATH="$PWD/tests${PYTHONPATH:+:$PYTHONPATH}" "$py" -B -m unittest "$@")
 }
 shellcheck_all() { files -- '*.sh' | xargs -0 "$1"; }
 gitleaks_files() { # the files git would commit: tracked and new, ignored ones left out
@@ -177,7 +177,7 @@ lint_steps() {
 PY=$(any_python)
 
 # --changed: the test modules scripts/ci-changed.py names, each suite in one process the way its tests are
-# written to run (ext/ from inside ext/, scripts/tests from the repository root), then the lint steps.
+# written to run (ext/tests from inside ext/, scripts/tests from the repository root), then the lint steps.
 if [ "$CHANGED" = yes ]; then
 	TEST_PY=$PY
 	if [ -x "$FULL/bin/python" ]; then TEST_PY="$FULL/bin/python"; fi
@@ -186,7 +186,7 @@ if [ "$CHANGED" = yes ]; then
 	script_mods=()
 	while IFS= read -r m; do
 		case "$m" in
-		ext/*) ext_mods+=("$(basename "$m" .py)") ;;
+		ext/tests/*) ext_mods+=("$(basename "$m" .py)") ;;
 		scripts/tests/*) script_mods+=("$m") ;;
 		esac
 	done <<<"$chosen"

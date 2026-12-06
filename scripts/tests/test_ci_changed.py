@@ -23,14 +23,15 @@ SOURCES = {
     "ext/alpha.py": "import beta\n",
     "ext/beta.py": "X = 1\n",
     "ext/gamma.py": "import importlib\nM = importlib.import_module('beta')\n",
-    "ext/test_alpha.py": "import alpha\n",
-    "ext/test_alpha_edges.py": "from alpha import thing\n",
-    "ext/test_beta.py": "import beta as b\n",
-    "ext/test_gamma.py": "import importlib\nG = importlib.import_module('gamma')\n# alpha is only a word here\n",
-    "ext/test_files.py": "TEXT = open('compose.yaml').read() + open('docs/guide.md').read()\nDIR = 'fixtures'\n",
+    "ext/tests/test_alpha.py": "import alpha\n",
+    "ext/tests/test_alpha_edges.py": "from alpha import thing\n",
+    "ext/tests/test_beta.py": "import beta as b\nimport fakes\n",
+    "ext/tests/fakes.py": "Y = 2\n",
+    "ext/tests/test_gamma.py": "import importlib\nG = importlib.import_module('gamma')\n# alpha is only a word here\n",
+    "ext/tests/test_files.py": "TEXT = open('compose.yaml').read() + open('docs/guide.md').read()\nDIR = 'fixtures'\n",
     "scripts/tests/test_tool.py": "import test_files as fixtures_of\nNAME = 'ci-tool.py'\n",
-    "ext/test_lint.py": "MODULES = ('beta.py',)\n# alpha_beta.py is another name\n",
-    "ext/test_old.py": "import retired\n",
+    "ext/tests/test_lint.py": "MODULES = ('beta.py',)\n# alpha_beta.py is another name; the tests\n",
+    "ext/tests/test_old.py": "import retired\n",
 }
 
 
@@ -42,41 +43,46 @@ class Select(unittest.TestCase):
         return self.cc.select(list(changed), SOURCES)[0]
 
     def test_a_test_module_is_itself_and_the_tests_that_load_it(self):
-        self.assertEqual(self.chosen("ext/test_beta.py"), ["ext/test_beta.py"])
-        self.assertEqual(self.chosen("ext/test_files.py"), ["ext/test_files.py", "scripts/tests/test_tool.py"])
+        self.assertEqual(self.chosen("ext/tests/test_beta.py"), ["ext/tests/test_beta.py"])
+        self.assertEqual(self.chosen("ext/tests/test_files.py"), ["ext/tests/test_files.py", "scripts/tests/test_tool.py"])
+
+    def test_a_helper_module_of_the_tests_is_the_tests_that_load_it(self):
+        self.assertEqual(self.chosen("ext/tests/fakes.py"), ["ext/tests/test_beta.py"])
 
     def test_a_module_is_the_tests_that_load_it_and_the_tests_named_after_it(self):
-        self.assertEqual(self.chosen("ext/alpha.py"), ["ext/test_alpha.py", "ext/test_alpha_edges.py"])
+        self.assertEqual(self.chosen("ext/alpha.py"), ["ext/tests/test_alpha.py", "ext/tests/test_alpha_edges.py"])
         # A load by name counts; a word in a comment does not.
-        self.assertEqual(self.chosen("ext/gamma.py"), ["ext/test_gamma.py"])
+        self.assertEqual(self.chosen("ext/gamma.py"), ["ext/tests/test_gamma.py"])
 
     def test_a_module_is_also_the_tests_that_name_its_file(self):
         # test_lint reads beta.py as text; alpha_beta.py inside it is not beta.py.
-        self.assertEqual(self.chosen("ext/beta.py"), ["ext/test_beta.py", "ext/test_lint.py"])
-        self.assertEqual(self.chosen("ext/alpha_beta.py"), ["ext/test_lint.py"])
-        self.assertEqual(self.chosen("ext/gamma.py"), ["ext/test_gamma.py"])
+        self.assertEqual(self.chosen("ext/beta.py"), ["ext/tests/test_beta.py", "ext/tests/test_lint.py"])
+        self.assertEqual(self.chosen("ext/alpha_beta.py"), ["ext/tests/test_lint.py"])
+        self.assertEqual(self.chosen("ext/gamma.py"), ["ext/tests/test_gamma.py"])
 
     def test_a_deleted_module_is_the_tests_that_still_load_it(self):
         # ext/retired.py is gone from the sources; test_old still imports it.
         chosen, notes = self.cc.select(["ext/retired.py", "scripts/tests/gone.py"], SOURCES)
-        self.assertEqual(chosen, ["ext/test_old.py"])
+        self.assertEqual(chosen, ["ext/tests/test_old.py"])
         self.assertEqual(notes, ["ext/retired.py: 1 test module(s)", "scripts/tests/gone.py: no test loads or names it"])
 
     def test_only_direct_loads_count(self):
         # alpha loads beta, but test_alpha does not: it is left to the full run.
-        self.assertNotIn("ext/test_alpha.py", self.chosen("ext/beta.py"))
+        self.assertNotIn("ext/tests/test_alpha.py", self.chosen("ext/beta.py"))
 
     def test_another_file_is_the_tests_that_name_it_else_its_folder(self):
-        self.assertEqual(self.chosen("compose.yaml"), ["ext/test_files.py"])
-        self.assertEqual(self.chosen("docs/guide.md"), ["ext/test_files.py"])
+        self.assertEqual(self.chosen("compose.yaml"), ["ext/tests/test_files.py"])
+        self.assertEqual(self.chosen("docs/guide.md"), ["ext/tests/test_files.py"])
         self.assertEqual(self.chosen("scripts/ci-tool.py"), ["scripts/tests/test_tool.py"])
-        self.assertEqual(self.chosen("ext/fixtures/day.json"), ["ext/test_files.py"])
-        # A top-level folder's name ("fixtures" here, "scripts" or "ext" in the repository) selects nothing.
+        self.assertEqual(self.chosen("ext/tests/fixtures/day.json"), ["ext/tests/test_files.py"])
+        # A top-level folder's name ("fixtures" here, "scripts" or "ext" in the repository) selects nothing,
+        # and nor does a module folder's ("tests"; test_lint names it).
         self.assertEqual(self.chosen("fixtures/day.json"), [])
+        self.assertEqual(self.chosen("ext/tests/notes.txt"), [])
 
     def test_a_file_no_test_names_selects_nothing_and_says_so(self):
         chosen, notes = self.cc.select(["LICENSE", "ext/alpha.py", "ext/delta.py"], SOURCES)
-        self.assertEqual(chosen, ["ext/test_alpha.py", "ext/test_alpha_edges.py"])
+        self.assertEqual(chosen, ["ext/tests/test_alpha.py", "ext/tests/test_alpha_edges.py"])
         self.assertEqual(notes, ["LICENSE: no test names it", "ext/alpha.py: 2 test module(s)",
                                  "ext/delta.py: no test loads or names it"])
 
@@ -87,14 +93,14 @@ class Select(unittest.TestCase):
         sources = self.cc.read_sources()
         tests = [p for p in sources if os.path.basename(p).startswith("test")]
         chosen, _ = self.cc.select(["ext/own_data.py", "ext/history_extract.py"], sources)
-        self.assertIn("ext/test_own_data.py", chosen)
-        self.assertIn("ext/test_history_extract.py", chosen)
+        self.assertIn("ext/tests/test_own_data.py", chosen)
+        self.assertIn("ext/tests/test_history_extract.py", chosen)
         self.assertLess(len(chosen), len(tests) // 4)
         chosen, _ = self.cc.select(["scripts/ci-changed.py"], sources)
         self.assertEqual(chosen, ["scripts/tests/test_ci_changed.py"])
         # Tests that read modules by file name: the text lint and the launch parts.
-        self.assertIn("ext/test_plan_text_lint.py", self.cc.select(["ext/plan_swim.py"], sources)[0])
-        self.assertIn("ext/test_launch.py", self.cc.select(["ext/tool_answers.py"], sources)[0])
+        self.assertIn("ext/tests/test_plan_text_lint.py", self.cc.select(["ext/plan_swim.py"], sources)[0])
+        self.assertIn("ext/tests/test_launch.py", self.cc.select(["ext/tool_answers.py"], sources)[0])
 
 
 class CommandLine(unittest.TestCase):
@@ -109,7 +115,7 @@ class CommandLine(unittest.TestCase):
         p = subprocess.run([sys.executable, "-B", SCRIPT, "HEAD"], capture_output=True, text=True, check=False)
         self.assertEqual(p.returncode, 0, p.stderr)
         for line in p.stdout.splitlines():
-            self.assertRegex(line, r"^(ext|scripts/tests)/test\w*\.py$")
+            self.assertRegex(line, r"^(ext/tests|scripts/tests)/test\w*\.py$")
 
     def test_ci_local_runs_the_chosen_modules_then_the_lint_steps(self):
         with open(os.path.join(ROOT, "scripts", "ci-local.sh"), encoding="utf-8") as f:

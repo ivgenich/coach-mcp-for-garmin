@@ -24,9 +24,9 @@ requires-python = ">=3.10"
 [tool.coverage.run]
 source = ["ext"]
 # Patterns, not paths: the suites run with ext/ as the working directory.
+# ext/tests/ holds the tests and their fixtures.
 omit = [
-  "*/ext/test_*.py",
-  "*/ext/fixtures/*",
+  "*/ext/tests/*",
 ]
 parallel = true
 patch = ["subprocess"]

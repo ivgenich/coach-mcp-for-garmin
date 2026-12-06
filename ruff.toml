@@ -82,7 +82,7 @@ max-statements = 80
 # skip three: they write executable fakes of docker and git (S103), draw test
 # data from a seeded random (S311) and hash with MD5 or SHA-1 where the thing
 # under test does (a Postgres lock key, a git object id; S324).
-"ext/test_*.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324"]
+"ext/tests/*.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324"]
 "scripts/tests/*.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324"]
 "evals/tests/*.py" = ["B023", "ASYNC", "S311"]
 # The lab and the evals shuffle and sample data with a seeded random: nothing there is a secret.
@@ -108,7 +108,7 @@ max-statements = 80
 "ext/launch.py" = ["C901"]                           # 30
 "ext/plan_review.py" = ["PLR0915"]                   # 85
 "ext/daily_status.py" = ["PLR0915"]                  # 82
-"ext/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]  # 81 / 178 (check_plan)
+"ext/tests/test_deep_engine_matrix.py" = ["E402", "E741", "B023", "ASYNC", "S103", "S311", "S324", "C901", "PLR0915"]  # 81 / 178 (check_plan)
 "scripts/release-check.py" = ["C901", "PLR0915"]     # 63 / 224
 "scripts/live-check.py" = ["C901", "PLR0915"]        # 54 / 189
 "scripts/ci-checks.py" = ["C901"]                    # 28

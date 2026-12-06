@@ -336,17 +336,23 @@ class Run(unittest.TestCase):
     """run_parallel over a throwaway suite: the counts add up across workers, and one bad worker fails
     the run without hiding the others."""
 
-    def run_parallel(self, modules, jobs=2, timeout=60.0, timings=None, **kwargs):
+    def run_parallel(self, modules, jobs=2, timeout=60.0, timings=None, helpers=None, start="", **kwargs):
+        """helpers: {file name: source} put in the working directory; start: the suite's folder under it."""
         tmp = tempfile.mkdtemp(prefix="ci-unittest-test-")
         self.addCleanup(shutil.rmtree, tmp)
+        os.makedirs(os.path.join(tmp, start), exist_ok=True)
         for name, source in modules.items():
-            with open(os.path.join(tmp, f"test_cup_{name}.py"), "w", encoding="utf-8") as f:
+            with open(os.path.join(tmp, start, f"test_cup_{name}.py"), "w", encoding="utf-8") as f:
+                f.write(source)
+        for name, source in (helpers or {}).items():
+            with open(os.path.join(tmp, name), "w", encoding="utf-8") as f:
                 f.write(source)
         if timings is not None:
             with open(os.path.join(tmp, "timings.json"), "w", encoding="utf-8") as f:
                 json.dump({"stdlib": timings}, f)
         out = io.StringIO()
-        with mock.patch.object(cu, "SUITES", {"tmp": (tmp, tmp)}), mock.patch.object(cu, "REQUIRED", {"tmp"}), \
+        suite = (os.path.join(tmp, start) if start else tmp, tmp)
+        with mock.patch.object(cu, "SUITES", {"tmp": suite}), mock.patch.object(cu, "REQUIRED", {"tmp"}), \
                 redirect_stdout(out), redirect_stderr(io.StringIO()):
             code = cu.run_parallel(False, "stdlib", jobs, timeout=timeout,
                                    timings_path=os.path.join(tmp, "timings.json"), **kwargs)
@@ -375,6 +381,15 @@ class Run(unittest.TestCase):
             {name[2:] for name in ran if name[0] in "bd"}), True)
         with open(path, encoding="utf-8") as f:  # one number for the module: the sum of its parts
             self.assertEqual(list(json.load(f)["stdlib"]), ["tmp/test_cup_long"])
+
+    def test_a_worker_imports_from_the_working_directory_as_python_m_has_it(self):
+        # The ext suite's layout: the tests in tests/, the modules they test in the working directory.
+        uses = ("import unittest\n\nimport cup_helper\n\n\nclass Uses(unittest.TestCase):\n"
+                "    def test_it(self):\n        self.assertEqual(cup_helper.VALUE, 7)\n")
+        code, out = self.run_parallel({"a": uses, "b": OK}, helpers={"cup_helper.py": "VALUE = 7\n"},
+                                      start="tests")
+        self.assertEqual(code, 0, out)
+        self.assertIn(": ran 3, failures 0, errors 0", out)  # OK has two tests
 
     def test_clean_modules_pass_and_their_counts_add_up(self):
         code, out = self.run_parallel({"a": OK, "b": ALSO_OK, "c": ALLOWED_SKIP})
