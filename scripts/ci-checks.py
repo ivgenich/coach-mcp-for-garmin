@@ -974,7 +974,8 @@ def repo_image_pins() -> tuple[str, list[str]]:
 
 def cmd_version(args) -> int:
     """ext/version.py holds one VERSION literal X.Y.Z, and pyproject.toml's [project].version and server.json's
-    version and image tag are the same; on a tag push the tag is vX.Y.Z, and so is the version of the published images the compose files name."""
+    version and image tag are the same; on a tag push the tag is vX.Y.Z, and so is the version of the published
+    images the compose files name."""
     version, problem = read_version()
     if problem:
         return finish("version", [problem])
