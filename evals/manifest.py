@@ -46,8 +46,8 @@ RULES = (
     ("plan_review", "ext/plan_review.py", "REVIEW_RULES_VERSION"),
     ("history", "ext/history_extract.py", "RULES_VERSION"),
 )
-# Judge prompt versions, whichever name evals/grading/judge.py exposes.
-JUDGE_VERSION_NAMES = ("PROMPT_VERSION", "JUDGE_VERSION")
+# Judge prompt versions, whichever name evals/grading/judge.py exposes (JUDGE_PROMPT_VERSION from 1.2.5).
+JUDGE_VERSION_NAMES = ("JUDGE_PROMPT_VERSION", "PROMPT_VERSION", "JUDGE_VERSION")
 # Judge files that are records, not prompt: the labels and calibration change without changing the request.
 JUDGE_RECORDS = ("calibration.json", "labels.jsonl")
 
@@ -219,9 +219,11 @@ def server_state(root=REPO) -> dict:
 
 
 def judge_state(model: str | None) -> dict:
-    """The judge: its model, prompt version when evals/grading/judge.py exposes one, hashes of its system prompt,
-    of judge.py (the request it builds), of the rubric file and of any other prompt file in evals/judge/, and
-    the rubric items that are calibrated (only those count toward a pass)."""
+    """The judge: its model, prompt version when evals/grading/judge.py exposes one, the judge's own prompt
+    fingerprint ("prompt": {"version", "hash"} from prompt_fingerprint(), the value grades.jsonl rows and
+    calibration.json store), hashes of its system prompt, of judge.py (the request it builds), of the rubric file
+    and of any other prompt file in evals/judge/, and the rubric items that are calibrated (only those count
+    toward a pass)."""
     out: dict = {"model": model}
     try:  # the module, not the judge() function evals.grading exports under the same name
         judge_mod = importlib.import_module("evals.grading.judge")
@@ -231,6 +233,11 @@ def judge_state(model: str | None) -> dict:
         (getattr(judge_mod, n) for n in JUDGE_VERSION_NAMES if isinstance(getattr(judge_mod, n, None), (str, int))),
         None,
     )
+    fingerprint = getattr(judge_mod, "prompt_fingerprint", None)
+    try:
+        out["prompt"] = fingerprint() if callable(fingerprint) else None
+    except Exception:  # noqa: BLE001 - reported only; grading builds the same request and fails there if it must
+        out["prompt"] = None
     system = getattr(judge_mod, "SYSTEM", None)
     out["system"] = text_hash(system) if isinstance(system, str) else None
     out["code"] = file_hash(judge_mod.__file__)

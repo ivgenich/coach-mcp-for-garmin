@@ -451,6 +451,7 @@ SETUP_FIELDS = (
     ("server version", ("manifest", "server", "version")),
     ("rules", ("manifest", "server", "rules")),
     ("judge prompt version", ("manifest", "judge", "version")),
+    ("judge prompt hash", ("manifest", "judge", "prompt", "hash")),
     ("judge system prompt", ("manifest", "judge", "system")),
     ("judge code", ("manifest", "judge", "code")),
     ("judge files", ("manifest", "judge", "files")),

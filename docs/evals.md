@@ -242,8 +242,9 @@ the code, a prompt, the model or claude.ai change:
 - `models`: the model under test, the judge, and every model id the API answered as.
 - `server`: the server version and the rules versions (daily, weekly, compare_periods, plan,
   fitness, review, history).
-- `judge`: its prompt version when the judge exposes one, and hashes of its system prompt, of
-  `evals/grading/judge.py`, of the rubric and other prompt files, and the calibrated items.
+- `judge`: its prompt version (`JUDGE_PROMPT_VERSION`) and `prompt`, the version and hash of
+  `prompt_fingerprint()` that judged rows and `calibration.json` store; hashes of its system
+  prompt, of `evals/grading/judge.py`, of the rubric and other prompt files; the calibrated items.
 - `cases` and `fixtures`: a hash of each case file and one of the fixtures.
 - `project_text`: the Project text the `coach`, `project` and `project_deferred` variants sent:
   its `source` (`recipes/coach-project/instructions.md`, or `--project-file`'s file or

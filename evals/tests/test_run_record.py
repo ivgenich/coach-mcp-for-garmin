@@ -7,6 +7,7 @@ intervals in summary.md and compare, the per-case trials floor and the cost esti
 from __future__ import annotations
 
 import contextlib
+import importlib
 import io
 import json
 import os
@@ -24,6 +25,7 @@ from evals.grading.aggregate import fisher_exact, wilson
 from evals.tests.test_runner import KEY, MODEL, Case, Expect, FakeClient, StubGrading, answer, stub_harness
 
 REPO = Path(runner.ROOT)
+judge = importlib.import_module("evals.grading.judge")  # the module: evals.grading exports judge(), the function
 OLD_RUN = REPO / "evals" / "baselines" / "2026-11-24-sonnet-5-5-error-texts"  # 6 trials, written before 1.2.5
 
 
@@ -71,6 +73,8 @@ class Manifest(unittest.TestCase):
     def test_judge_state_hashes_the_prompt_and_its_files(self):
         state = manifest.judge_state("claude-haiku-5-5")
         self.assertEqual(state["model"], "claude-haiku-5-5")
+        self.assertEqual(state["version"], judge.JUDGE_PROMPT_VERSION)  # the name evals/grading/judge.py uses
+        self.assertEqual(state["prompt"], judge.prompt_fingerprint())  # as grades.jsonl and calibration.json store it
         self.assertRegex(state["system"], r"^[0-9a-f]{16}$")
         self.assertRegex(state["code"], r"^[0-9a-f]{16}$")
         self.assertIn("rubrics.toml", state["files"])
