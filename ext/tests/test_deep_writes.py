@@ -227,6 +227,25 @@ class LateLanding(b.DeepBase):
         self.assertEqual(self.token_status(c["token"]), "running")
 
 
+class NothingToWrite(unittest.TestCase):
+    """The preview's why when commit_ops finds nothing to write (scan V1-L05): it counts the window's unsettled
+    sessions, not their days; a day of two sessions (a ride and a run) is two."""
+
+    def test_counts_sessions_and_names_each_day_once(self):
+        day, later = dt.date(2026, 12, 5), dt.date(2026, 12, 6)
+        rows = [{"workout_key": "20261205-bike", "date_local": day, "state": "uploading"},
+                {"workout_key": "20261205-run", "date_local": day, "state": "unknown"},
+                {"workout_key": "20261206-run", "date_local": later, "state": "scheduled"},
+                {"workout_key": "20261206-run~0123abcd", "date_local": later, "state": "unknown"},   # retired
+                {"workout_key": "20261212-run", "date_local": dt.date(2026, 12, 12), "state": "unknown"}]  # outside
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            why = pw._nothing_to_write(rows, dt.date(2026, 12, 4), 7)
+        self.assertIn("stopped before Garmin confirmed 2 sessions of the window (2026-12-05):", why)
+        self.assertIn("2 session(s)", logs.output[0])
+        self.assertEqual(pw._nothing_to_write(rows[2:4], dt.date(2026, 12, 4), 7),
+                         "every session of the window is already on Garmin")
+
+
 class Concurrency(b.DeepBase):
     def _background(self, svc, pid, token, box):
         def target():

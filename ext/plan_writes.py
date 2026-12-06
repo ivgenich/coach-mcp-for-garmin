@@ -1523,16 +1523,16 @@ def _nothing_to_write(rows: Sequence[Mapping[str, Any]], today: dt.date, days: i
     write never finished is not on Garmin for sure: the answer says so, and how it is settled, instead of saying
     every session is on Garmin (scan V1-L05). Counts and dates only, in the log too."""
     last = today + dt.timedelta(days=days - 1)
-    unsettled = sorted({r["date_local"].isoformat() for r in rows
-                        if r["state"] in UNSETTLED_STATES and today <= r["date_local"] <= last
-                        and "~" not in str(r["workout_key"])})
+    unsettled = [r for r in rows if r["state"] in UNSETTLED_STATES and today <= r["date_local"] <= last
+                 and "~" not in str(r["workout_key"])]
     if not unsettled:
         return "every session of the window is already on Garmin"
     log.warning("plans: preview: %d session(s) of the window wait for an earlier commit to finish; no token",
                 len(unsettled))
+    days_named = ", ".join(sorted({r["date_local"].isoformat() for r in unsettled}))
     many = "s" if len(unsettled) > 1 else ""
     return (f"an earlier plan_commit stopped before Garmin confirmed {len(unsettled)} session{many} of the window "
-            f"({', '.join(unsettled)}): nothing else is left to write. Send that commit's token again to settle "
+            f"({days_named}): nothing else is left to write. Send that commit's token again to settle "
             "them (it can be resumed for 24 hours after that commit started); otherwise any later plan_commit of "
             "this plan checks them first.")
 
