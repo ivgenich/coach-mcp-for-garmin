@@ -10,6 +10,9 @@ The guard (Budget) stops a run BEFORE a call whose projected cost would take the
 over its cap. A call's cost is only known after it returns, so the projection is the
 costliest call seen so far in the run, or, for the first call, an estimate from the
 size of the request (about 3.5 characters per token) plus 4,000 output tokens.
+
+estimate_run() is the cost a run is printed with before it starts (and that --dry-run
+prints alone): its trials priced at the measured cost of a trial (TRIAL_USD).
 """
 
 from __future__ import annotations
@@ -26,6 +29,16 @@ PRICES: dict[str, tuple[float, float, float, float]] = {
     "claude-sonnet-5": (2.00, 10.00, 0.20, 2.50),
     "claude-fable-5-2": (8.00, 40.00, 0.20, 10.00),
 }
+
+# Measured cost of one trial: the 2026-11-24 baselines (159 trials each, before the history and plan cases),
+# Sonnet 5.5 $2.64 and Opus 5.5 $6.13 with the judge (docs/evals.md, Cost), rounded up. A model without a row
+# costs Sonnet's figure scaled by its input price (every row of PRICES has output at 5x input). A plan case's
+# trial costs about three times as much (the plan tools answer with whole plans: an estimated $0.045-0.05 on
+# Sonnet), PLAN_TRIAL_FACTOR.
+TRIAL_USD = {"claude-sonnet-5-5": 0.017, "claude-opus-5-5": 0.039}
+PLAN_TRIAL_FACTOR = 3.0
+# One judge call, measured on Haiku 5.5 (the 2026-11-24 baselines); another judge model scales by its input price.
+JUDGE_CALL_USD = {"claude-haiku-5-5": 0.0005}
 
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 FIRST_CALL_OUTPUT_TOKENS = 4000
@@ -46,6 +59,36 @@ def price(model: str) -> tuple[float, float, float, float]:
         return PRICES[model]
     except KeyError:
         raise UnknownModel(f"no price for model {model!r}; add it to evals/cost.py PRICES") from None
+
+
+def _scaled(table: dict[str, float], model: str) -> float:
+    """table[model], or the first row's cost scaled by the input prices of the two models."""
+    if model in table:
+        return table[model]
+    ref, usd = next(iter(table.items()))
+    return usd * price(model)[0] / price(ref)[0]
+
+
+def estimate_run(model: str, judge_model: str | None, trials) -> dict:
+    """The expected cost of a run before it starts. trials: (count, plan, judged) per case-variant: how many
+    trials it runs, whether the case serves the plan tools, whether a judge call follows each trial. Returns
+    {"trials", "judged", "model_usd", "judge_usd", "total_usd"}. UnknownModel when a model has no price."""
+    per_trial = _scaled(TRIAL_USD, model)
+    per_judge = _scaled(JUDGE_CALL_USD, judge_model) if judge_model else 0.0
+    n = judged = 0
+    model_usd = 0.0
+    for count, plan, is_judged in trials:
+        n += count
+        judged += count if is_judged else 0
+        model_usd += count * per_trial * (PLAN_TRIAL_FACTOR if plan else 1.0)
+    judge_usd = judged * per_judge
+    return {
+        "trials": n,
+        "judged": judged,
+        "model_usd": round(model_usd, 2),
+        "judge_usd": round(judge_usd, 2),
+        "total_usd": round(model_usd + judge_usd, 2),
+    }
 
 
 def usage_dict(usage) -> dict[str, int]:

@@ -26,6 +26,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   model registry, `lab/registry.json` (run 1 GRPO stays the champion; both run 2 models are rejected), and the
   dataset and the persona set's words rebuilt on plan rules v7, with a fingerprint the evals and the gate
   check. No new training run.
+- Eval runs record what they ran: `config.json` holds a manifest (the git commit and whether the checkout had
+  uncommitted changes, the harness version, the model ids, the server and rules versions, and hashes of the
+  server instructions, the Project text, every tool description, the case files and the judge's prompt), each
+  transcript a fingerprint of what the model saw; `summary.md` shows each case-variant with a Wilson interval,
+  and `compare` names what differs in the two setups and gives each changed case and check rate its
+  intervals and Fisher's exact p.
 
 ### Changed
 
@@ -38,6 +44,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
   or removed; the Postgres job no longer runs the history eval tests and the in-memory gate a second time; the
   1.2.0 section of this file lists its review rounds in short (in full at tag v1.2.0); stale numbers left
   `ruff.toml`'s comments.
+
+### Fixed
+
+- Eval trials: a case file's `trials` was ignored, because `--trials` always won. It is now each case's
+  floor, so the safety cases run 10 trials and must pass all 10 even in a `--trials 3` run; the run prints its
+  cost estimate for the trials it will really run before it starts, and `run --dry-run` prints only that.
 
 ### Security
 

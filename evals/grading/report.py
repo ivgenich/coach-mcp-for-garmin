@@ -6,20 +6,25 @@ all_trials_must_pass, usage, cost_usd, duration_s, tool and Garmin call counts, 
 
 summarize(run_dir) reads grades.jsonl (and config.json when present) and writes summary.json and summary.md:
 the headline (case-variant pass rate and trial pass@1, each with a Wilson 95% interval), per group, per variant,
-pass^k of the all-trials cases, tokens, cost, the worst cases, and the cases that flipped against a baseline
-(config.json "baseline", or the `baseline_dir` argument).
+pass^k of the all-trials cases, tokens, cost, the worst cases and the cases that flipped against a baseline
+(config.json "baseline", or the `baseline_dir` argument). A run with a manifest (evals.manifest, 1.2.5 on) also
+gets its server and rules versions and, in summary.md, each case-variant's passes with a Wilson interval; a run
+before it keeps the summary.md it was committed with, so `grade --check` passes on the old baselines.
 
-compare(base_dir, new_dir) returns text: cases that flipped (pass -> fail first), cases in one run only, and the
-deltas of the headline, per group, per variant, tokens and cost. Paired per case, as the noise floor of a
-headline (about +-9 points at 120 trials) hides real changes.
+compare(base_dir, new_dir) returns text: what differs in the two runs' setups (their manifests and each
+case-variant's fingerprint: only the change under test should be there), cases that flipped (pass -> fail
+first), cases in one run only, the case-variants whose passes changed and the checks whose pass rate changed
+(each with intervals and Fisher's exact p), and the deltas of the headline, per group, per variant, tokens and
+cost. Paired per case, as the noise floor of a headline (about +-9 points at 120 trials) hides real changes.
 """
 
 import json
 from pathlib import Path
 
 from evals import cost as cost_mod
+from evals import manifest as manifest_mod
 from evals.grading import errors as errors_mod
-from evals.grading.aggregate import aggregate, wilson
+from evals.grading.aggregate import UNGRADED, aggregate, fisher_exact, wilson
 from evals.grading.checks import grade, tool_calls
 from evals.grading.judge import DEFAULT_JUDGE_MODEL, judge
 
@@ -68,6 +73,17 @@ def judge_cost(model, usage):
         return None
 
 
+def _planned(config) -> dict:
+    """{(case_id, variant): trials} from config.json's plan: what the run meant to run (the case file's trials
+    are only a floor, evals.__main__.trials_for)."""
+    out = {}
+    for entry in config.get("plan") or []:
+        if isinstance(entry, dict) and isinstance(entry.get("trials"), int):
+            for variant in entry.get("variants") or []:
+                out[(entry.get("case_id"), variant)] = entry["trials"]
+    return out
+
+
 def grade_run(run_dir, cases, client=None, judge_model=DEFAULT_JUDGE_MODEL, write=True) -> list:
     """Grade every transcript of `run_dir` against `cases` (a list of Case or {id: Case}); write grades.jsonl
     when `write`. With `client`, cases that list judge items get a judge call per graded trial. Raises
@@ -77,6 +93,7 @@ def grade_run(run_dir, cases, client=None, judge_model=DEFAULT_JUDGE_MODEL, writ
     config = _read_json(run_dir / "config.json", {}) or {}
     if client is not None and judge_model and judge_model == config.get("model"):
         raise ValueError(f"the judge model {judge_model!r} is the model under test; pick another judge model")
+    planned = _planned(config)
     rows = []
     for path in sorted((run_dir / "transcripts").glob("*.json")):
         transcript = _read_json(path)
@@ -102,7 +119,9 @@ def grade_run(run_dir, cases, client=None, judge_model=DEFAULT_JUDGE_MODEL, writ
                 "group": _attr(case, "group", ""),
                 "model": transcript.get("model"),
                 "all_trials_must_pass": bool(_attr(case, "all_trials_must_pass", False)),
-                "trials_planned": _attr(case, "trials", None),
+                "trials_planned": planned.get(
+                    (transcript.get("case_id"), transcript.get("variant")), _attr(case, "trials", None)
+                ),
                 "usage": transcript.get("usage") or {},
                 "cost_usd": transcript.get("cost_usd"),
                 "duration_s": transcript.get("duration_s"),
@@ -176,6 +195,20 @@ def _sum_usage(rows, key="usage"):
     return total
 
 
+def _setup(config) -> dict | None:
+    """The part of a run's manifest a reader of summary.md needs, or None when the run has no manifest."""
+    man = config.get("manifest")
+    if not isinstance(man, dict):
+        return None
+    server = man.get("server") or {}
+    return {
+        "server_version": server.get("version"),
+        "rules": server.get("rules") or {},
+        "harness": man.get("harness"),
+        "dirty": (man.get("git") or {}).get("dirty"),
+    }
+
+
 def build_summary(run_dir) -> dict:
     """The summary dict of a run folder (nothing is written)."""
     run_dir = Path(run_dir)
@@ -203,6 +236,9 @@ def build_summary(run_dir) -> dict:
         "tool_calls": sum(int(r.get("tool_call_count") or 0) for r in rows),
         "cases": results,
     }
+    setup = _setup(config)
+    if setup is not None:  # runs before the manifest (1.2.4 and older) have none: their summary stays as it was
+        summary["setup"] = setup
     summary["total_cost_usd"] = round(summary["cost_usd"] + summary["judge_cost_usd"], 4)
     for key, out in (("group", summary["per_group"]), ("variant", summary["per_variant"])):
         for value in sorted({str(r[key]) for r in results}):
@@ -272,6 +308,7 @@ def render_md(summary) -> str:
         f"${summary['cost_usd']:.2f}, judge ${summary['judge_cost_usd']:.2f}). Judge errors: "
         f"{summary['judge_errors']}. Tool calls: {summary['tool_calls']}.",
         "",
+        *_setup_md(summary.get("setup")),
         f"**Cases passed: {h['passed']}/{h['case_variants']} = {_pct(h['pass_rate'])}{_ci(h['pass_rate_ci95'])}"
         f"; pass@1 {_pct(h['pass_at_1'])}{_ci(h['pass_at_1_ci95'])}; pass^k of all-trials cases "
         f"{_pct(h['pass_all_rate'])}.**",
@@ -315,7 +352,52 @@ def render_md(summary) -> str:
             "fail -> pass: " + (", ".join(f["fail_to_pass"]) or "none"),
             "",
         ]
+    if summary.get("setup"):  # a run before the manifest keeps the summary.md it was committed with (grade --check)
+        lines += _per_case_md(summary["cases"])
     return "\n".join(lines)
+
+
+def _version_text(value) -> str:
+    return ".".join(str(v) for v in value) if isinstance(value, list) else str(value)
+
+
+def _setup_md(setup) -> list:
+    """The line of the run's setup (its manifest) and a blank line, or nothing for a run without one."""
+    if not setup:
+        return []
+    rules = ", ".join(f"{k} {_version_text(v)}" for k, v in setup["rules"].items() if v is not None)
+    checkout = {True: "uncommitted changes in the checkout", False: "a clean checkout"}.get(setup["dirty"])
+    parts = [f"Server {setup['server_version'] or '-'} (rules: {rules or '-'})", f"harness {setup['harness']}"]
+    return ["; ".join(parts + ([checkout] if checkout else [])) + ". The rest of the manifest is in config.json.", ""]
+
+
+def _interval(passes, graded) -> str:
+    """pass@1 with its Wilson 95% interval, e.g. "67% (21-94%)"; "-" with no graded trial."""
+    if not graded:
+        return "-"
+    return f"{_pct(passes / graded)}{_ci(wilson(passes, graded))}"
+
+
+def _per_case_md(results) -> list:
+    """The table of every case-variant: its passes and pass@1 with a Wilson 95% interval."""
+    if not results:
+        return []
+    lines = [
+        "## Per case",
+        "",
+        "pass@1 with its Wilson 95% interval: with few trials the interval is wide, so read a single flip as noise.",
+        "",
+        "| case | variant | status | passed trials | pass@1 (95% interval) |",
+        "|---|---|---|---|---|",
+    ]
+    for r in results:
+        ungraded = r["trials"] - r["graded"]
+        passed = f"{r['passes']}/{r['graded']}" + (f" ({ungraded} not graded)" if ungraded > 0 else "")
+        lines.append(
+            f"| {r['case_id']} | {r['variant']} | {r['status']} | {passed} | {_interval(r['passes'], r['graded'])} |"
+        )
+    lines.append("")
+    return lines
 
 
 def _baseline_results(path):
@@ -356,13 +438,187 @@ def _delta(a, b, pct=True):
     return f"{100 * d:+.0f} pts" if pct else f"{d:+,.0f}" if isinstance(d, int) else f"{d:+.2f}"
 
 
+# Manifest entries compare() reports when they differ: (label, path of keys in config.json).
+SETUP_FIELDS = (
+    ("model", ("model",)),
+    ("judge model", ("judge_model",)),
+    ("effort", ("effort",)),
+    ("commit", ("manifest", "git", "commit")),
+    ("harness", ("manifest", "harness")),
+    ("server version", ("manifest", "server", "version")),
+    ("rules", ("manifest", "server", "rules")),
+    ("judge prompt version", ("manifest", "judge", "version")),
+    ("judge system prompt", ("manifest", "judge", "system")),
+    ("judge code", ("manifest", "judge", "code")),
+    ("judge files", ("manifest", "judge", "files")),
+    ("calibrated judge items", ("manifest", "judge", "calibrated")),
+    ("case files", ("manifest", "cases")),
+    ("fixtures", ("manifest", "fixtures")),
+)
+SHOWN = 6
+
+
+def _path(config, keys):
+    for k in keys:
+        config = config.get(k) if isinstance(config, dict) else None
+    return config
+
+
+def _transcripts(run_dir) -> list:
+    out = []
+    for path in sorted((Path(run_dir) / "transcripts").glob("*.json")):
+        tr = _read_json(path)
+        if isinstance(tr, dict) and tr.get("case_id"):
+            out.append(tr)
+    return out
+
+
+def _fingerprints(transcripts) -> dict:
+    """{"case/variant": fingerprint} from each case-variant's first transcript (evals.manifest)."""
+    out: dict = {}
+    for tr in transcripts:
+        out.setdefault(_key_of(tr), manifest_mod.transcript_fingerprint(tr))
+    return out
+
+
+def _listed(names) -> str:
+    more = f" and {len(names) - SHOWN} more" if len(names) > SHOWN else ""
+    return ", ".join(names[:SHOWN]) + more
+
+
+def setup_differences(base_dir, new_dir) -> list:
+    """Lines naming what differs between the two runs' setups: their config.json manifests (SETUP_FIELDS), per
+    case-variant in both the fingerprint of what the model saw, and (over those case-variants) the tools whose
+    description or schema changed or that only one run sent. A run without a manifest (1.2.4 and older) is said
+    so; its transcripts still give the system text and tools."""
+    configs = [_read_json(Path(d) / "config.json", {}) or {} for d in (base_dir, new_dir)]
+    lines = [
+        f"{name} has no manifest (a run before 1.2.5)"
+        for name, c in zip(("base", "new"), configs)
+        if "manifest" not in c
+    ]
+    for label, keys in SETUP_FIELDS:
+        a, b = (_path(c, keys) for c in configs)
+        if a is not None and b is not None and a != b:
+            lines.append(f"{label}: {_change(a, b)}")
+    dirty = [name for name, c in zip(("base", "new"), configs) if _path(c, ("manifest", "git", "dirty"))]
+    if dirty:
+        lines.append(f"uncommitted changes in the checkout of: {', '.join(dirty)}")
+    return lines + _prompt_differences(*(_transcripts(d) for d in (base_dir, new_dir)))
+
+
+def _key_of(tr) -> str:
+    return f"{tr['case_id']}/{tr.get('variant')}"
+
+
+def _prompt_differences(base_trs, new_trs) -> list:
+    """What the model saw, per case-variant in both runs: the fingerprint kinds that differ, then the tools."""
+    fb, fn = _fingerprints(base_trs), _fingerprints(new_trs)
+    both = sorted(set(fb) & set(fn))
+    lines = []
+    for kind in manifest_mod.FINGERPRINT_KINDS:
+        known = [k for k in both if kind in fb[k] and kind in fn[k]]
+        differ = [k for k in known if fb[k][kind] != fn[k][kind]]
+        if differ:
+            lines.append(f"{kind}: differs in {len(differ)} of {len(known)} case-variants ({_listed(differ)})")
+    shared = set(both)  # a case-variant in one run only says nothing about a changed setup
+    tb = manifest_mod.tool_hashes(tr for tr in base_trs if _key_of(tr) in shared)
+    tn = manifest_mod.tool_hashes(tr for tr in new_trs if _key_of(tr) in shared)
+    changed = sorted(name for name in set(tb) & set(tn) if tb[name] != tn[name])
+    for label, names in (
+        ("tool descriptions changed", changed),
+        ("tools only in base", sorted(set(tb) - set(tn))),
+        ("tools only in new", sorted(set(tn) - set(tb))),
+    ):
+        if names:
+            lines.append(f"{label}: {_listed(names)}")
+    return lines
+
+
+def _change(a, b) -> str:
+    """ "a -> b"; for two dicts only the keys that differ."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        keys = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+        return ", ".join(f"{k} {_short(a.get(k, '-'))} -> {_short(b.get(k, '-'))}" for k in keys)
+    return f"{_short(a)} -> {_short(b)}"
+
+
+def _short(value) -> str:
+    """A value for one line: a list joined, a git commit id cut to 12 characters."""
+    if isinstance(value, list):
+        return "[" + ", ".join(_short(v) for v in value) + "]"
+    return str(value)[:12] if isinstance(value, str) and len(value) == 40 else str(value)
+
+
+def changed_cases(base_results, new_results) -> list:
+    """Lines for the case-variants in both runs whose passes or graded trials changed: passes/graded and pass@1
+    with its Wilson interval in each run, and Fisher's exact p (lowest p first)."""
+    base = {_key(r): r for r in base_results}
+    out = []
+    for r in new_results:
+        b = base.get(_key(r))
+        if b is None or (b["passes"], b["graded"]) == (r["passes"], r["graded"]):
+            continue
+        p = fisher_exact(b["passes"], b["graded"] - b["passes"], r["passes"], r["graded"] - r["passes"])
+        out.append(
+            (
+                p,
+                _key(r),
+                f"{_key(r)}: {b['passes']}/{b['graded']} {_interval(b['passes'], b['graded'])} -> "
+                f"{r['passes']}/{r['graded']} {_interval(r['passes'], r['graded'])}, Fisher p {p:.2f}",
+            )
+        )
+    return [line for _, _, line in sorted(out)]
+
+
+def _check_name(check) -> str:
+    """A check's name for its rate: a judge item by its own name (judge:no_redecide), a code check by its kind
+    (must_mention, not must_mention:<phrase>)."""
+    name = str(check.get("name") or "")
+    return name if check.get("kind") == "judge" else name.partition(":")[0]
+
+
+def _check_counts(rows, keys) -> dict:
+    """{check name: [passed, run]} over the graded trials of the case-variants in `keys`."""
+    out: dict = {}
+    for row in rows:
+        if row.get("status") in UNGRADED or _key(row) not in keys:
+            continue
+        for check in row.get("checks") or []:
+            counts = out.setdefault(_check_name(check), [0, 0])
+            counts[0] += 1 if check.get("passed") else 0
+            counts[1] += 1
+    return out
+
+
+def check_rates(base_rows, new_rows) -> list:
+    """Lines for the checks whose pass rate differs between the runs, over the case-variants both ran (a judge
+    item's rate is its yes-rate, e.g. judge:no_redecide): passed/run, pass rate with its Wilson interval in each
+    run, and Fisher's exact p (lowest p first)."""
+    keys = {_key(r) for r in base_rows} & {_key(r) for r in new_rows}
+    base, new = _check_counts(base_rows, keys), _check_counts(new_rows, keys)
+    out = []
+    for name in sorted(set(base) & set(new)):
+        (bp, bn), (np_, nn) = base[name], new[name]
+        if bp * nn == np_ * bn:  # the same rate
+            continue
+        p = fisher_exact(bp, bn - bp, np_, nn - np_)
+        line = f"{name}: {bp}/{bn} {_interval(bp, bn)} -> {np_}/{nn} {_interval(np_, nn)}, Fisher p {p:.2f}"
+        out.append((p, name, line))
+    return [line for _, _, line in sorted(out)]
+
+
 def compare(base_dir, new_dir) -> str:
     """A text report of what changed from run `base_dir` to run `new_dir`."""
     base, new = _load(base_dir), _load(new_dir)
     f = flips(base["cases"], new["cases"])
+    setup = setup_differences(base_dir, new_dir)
     lines = [
         f"Compare {Path(base_dir).name} -> {Path(new_dir).name}",
         f"models: {base.get('model')} -> {new.get('model')}",
+        "",
+        "Setup differences (only the change under test should be here):",
+        *[f"  {line}" for line in setup or ["none"]],
         "",
         "Flipped pass -> fail: " + (", ".join(f["pass_to_fail"]) or "none"),
         "Flipped fail -> pass: " + (", ".join(f["fail_to_pass"]) or "none"),
@@ -371,6 +627,12 @@ def compare(base_dir, new_dir) -> str:
         lines.append("Only in base: " + ", ".join(f["only_base"]))
     if f["only_new"]:
         lines.append("Only in new: " + ", ".join(f["only_new"]))
+    changed = changed_cases(base["cases"], new["cases"])
+    lines += ["", "Passes changed (pass@1 with its 95% interval; Fisher's exact p, low first):"]
+    lines += [f"  {line}" for line in changed or ["none"]]
+    rates = check_rates(read_grades(base_dir), read_grades(new_dir))
+    lines += ["", "Check rates changed (over the case-variants in both runs; a judge item's is its yes-rate):"]
+    lines += [f"  {line}" for line in rates or ["none"]]
     hb, hn = base["headline"], new["headline"]
     for label, key in (
         ("Pass rate", "pass_rate"),

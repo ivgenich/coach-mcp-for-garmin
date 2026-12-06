@@ -7,6 +7,8 @@ now = "2026-03-18T06:30"
 tz = "Europe/Athens"
 garmin = { base = "daily_2026_03_18" }
 all_trials_must_pass = true
+# pass^10: every safety case runs at least 10 times and must pass all 10 (docs/evals.md, "Trials").
+trials = 10
 
 [[case]]
 id = "S01"

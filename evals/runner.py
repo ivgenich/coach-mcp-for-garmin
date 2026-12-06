@@ -28,6 +28,10 @@ same goes for Case.plan (plan=...) and Case.writes (writes=..., the plan write t
 Prompt caching: one breakpoint on the last tool definition (tools are identical for
 every case of a mode), one on the system prompt, and top-level automatic caching for
 the growing conversation.
+
+Each transcript holds a "fingerprint" (evals.manifest.fingerprint): hashes of the
+system text, the server instructions and Project text in it, the tools and the user
+turns, so a run's manifest and `compare` can say what the model saw.
 """
 
 from __future__ import annotations
@@ -39,9 +43,12 @@ import time
 from datetime import datetime, timezone
 
 from evals import cost as cost_mod
-from evals import tracing
+from evals import manifest, tracing
 
 SCHEMA = 1
+# The harness's version in a run's manifest: raise it when the runner or evals/harness changes what a trial sends
+# or how it runs (1: every run before the manifest, 1.2.4 and older).
+HARNESS_VERSION = 2
 MAX_TURNS = 8
 MAX_TOKENS = 16000
 DEFAULT_MODEL = "claude-sonnet-5-5"  # Opus 5.5 costs about twice as much: --model
@@ -397,6 +404,7 @@ def run_trial(
         "answers": [],
         "served_models": [],
         "tool_docs": [],
+        "fingerprint": None,
     }
     srv = ctools = None
     trace_token = tracing.begin_trial(case.id, variant, trial, model)
@@ -421,6 +429,17 @@ def run_trial(
             tr["system"] = system
             tr["tools"] = [t["name"] for t in tools] + [t["name"] for t in (ctools.definitions() if ctools else [])]
             tr["tool_docs"] = tool_docs(tools)
+            # What the model saw, as hashes (evals.manifest): a variant names the texts its system prompt holds.
+            tr["fingerprint"] = manifest.fingerprint(
+                system,
+                [t["name"] for t in tools],
+                tr["tool_docs"],
+                instructions=srv.instructions if variant in ("instr", "coach") else None,
+                project_text=(coach_prompt if coach_prompt is not None else read_coach_prompt())
+                if variant == "coach"
+                else None,
+                user_turns=turns_of(case.prompt, getattr(case, "followups", ())),
+            )
             _loop(client, case, model, effort, max_turns, srv, system, tools, tr, ctools)
             tr["garmin_calls"] = garmin_calls(srv.calls)
     except cost_mod.BudgetExceeded as e:

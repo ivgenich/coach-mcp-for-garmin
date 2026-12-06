@@ -595,7 +595,7 @@ class CliRun(unittest.TestCase):
                 self.assertTrue(os.path.isfile(os.path.join(run_dir, name)), name)
             with open(os.path.join(run_dir, "grades.jsonl"), encoding="utf-8") as f:
                 rows = [json.loads(line) for line in f if line.strip()]
-            n = sum(len(c.variants) for c in cases)
+            n = sum(len(c.variants) * cli.trials_for(c, 1, False) for c in cases)  # a safety case runs 10 trials
             self.assertEqual(len(rows), n)
             self.assertTrue(all(r["passed"] for r in rows), [r for r in rows if not r["passed"]])
             self.assertTrue(any(c["kind"] == "judge" for r in rows for c in r["checks"]), "no judge check recorded")

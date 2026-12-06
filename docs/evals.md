@@ -62,9 +62,10 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
   Thinking is adaptive and effort is set explicitly (default `medium`; `--effort`). The tool
   definitions and the system prompt are cached. Server-side refusal fallbacks are off: a
   silent switch to another model would spoil the measurement, so a refusal is recorded.
-- **Trials.** Models give different answers to the same prompt, so each case runs 3 times per
-  variant (smoke: once). A case passes on at least 2 of 3; failure-text and safety cases must
-  pass all 3.
+- **Trials.** Models give different answers to the same prompt, so a case runs several times per
+  variant: `--trials N` (default 1, 3 for a release baseline), and never fewer than its case file
+  asks. Safety cases ask for 10 (smoke: once). A case passes on two thirds of its trials (2 of 3);
+  failure-text and safety cases must pass every one (pass^k). See [Trials](#trials).
 - **Grading** (`evals/grading`): code checks first (tool names, arguments, call counts,
   phrases, numbers against the tool results, error handling). A model judge reads the answer
   only for the few things code cannot check (did it re-decide the level, estimate a missing
@@ -73,7 +74,8 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
 
 Model under test: `claude-sonnet-5-5` by default (`--model`; Opus 5.5 costs about twice as much).
 Judge: `claude-haiku-5-5`, or `claude-sonnet-5-5` when Haiku is under test; a model never judges
-itself (the run refuses). One trial per case by default; `--trials 3` for a release baseline.
+itself (the run refuses). One trial per case by default (safety cases 10); `--trials 3` for a
+release baseline.
 
 ## Run it
 
@@ -90,8 +92,9 @@ Then, with the key in the environment (never as an argument; nothing prints or s
 ```bash
 export ANTHROPIC_API_KEY=...                  # a key from its own Console workspace with a spend limit
 scripts/evals.sh run --smoke                  # 6 cases, 1 trial: a few minutes, well under $1
-scripts/evals.sh run                          # every case and variant, 1 trial: a few dollars
-scripts/evals.sh run --trials 3               # a release baseline: about three times that
+scripts/evals.sh run --dry-run                # the plan and its cost estimate; no key, no call
+scripts/evals.sh run --max-usd 15             # every case and variant, 1 trial (safety 10): ~$13
+scripts/evals.sh run --trials 3 --max-usd 25  # a release baseline: ~$22.5
 scripts/evals.sh run --cases T01,F04 --variants bare --model claude-opus-5-5
 scripts/evals.sh list                         # the cases
 ```
@@ -103,7 +106,8 @@ scripts/evals.sh list                         # the cases
 | `--variants ..` | each case's own | e.g. `bare` or `bare,instr` |
 | `--model` | `claude-sonnet-5-5` | the model under test (must have a price in `evals/cost.py`) |
 | `--judge-model` | `claude-haiku-5-5` | must differ from `--model` |
-| `--trials N` | 1 | trials per case and variant (3 for a release baseline) |
+| `--trials N` | 1 | trials per case and variant, at least (3 for a release baseline); a case file may ask for more |
+| `--dry-run` | off | print the plan, the cases that run more trials and the cost estimate; call nothing |
 | `--max-usd X` | 5 | stop before the run costs more |
 | `--effort` | `medium` | `low` to `max` |
 
@@ -130,9 +134,13 @@ costs.
 | Run | Trials | Sonnet 5.5 (default) | Opus 5.5 |
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
-| smoke (6 cases, 9 case-variants, 1 trial each) | 9 | ~$0.2 | ~$0.5 |
-| full (91 cases, 155 case-variants, 1 trial each: the default) | 155 | ~$5 | ~$11 |
-| release baseline (`--trials 3`) | 465 | ~$14.5 | ~$33 |
+| smoke (6 cases, 9 case-variants, 1 trial each) | 9 | ~$0.2 | ~$0.4 |
+| full (91 cases, 155 case-variants, 1 trial each, safety 10: the default) | 362 | ~$13 | ~$30 |
+| release baseline (`--trials 3`, safety 10) | 626 | ~$22.5 | ~$51 |
+
+Every run prints this estimate before it starts (`--dry-run` prints only that), from
+`evals/cost.py`'s per-trial costs and the trials it will really run, and warns when the
+estimate is over `--max-usd`: the default cap of $5 stops a full run part way.
 
 The judge (Haiku 5.5) adds cents. Offline grading, regrading and `compare` cost nothing.
 
@@ -148,10 +156,10 @@ Each run writes `evals/runs/<run_id>/` (not committed):
 
 | File | What |
 |---|---|
-| `config.json` | model, judge, effort, the plan, SDK version, total spent, complete or not |
+| `config.json` | model, judge, effort, the plan (each case's trials), SDK version, the estimate, total spent, complete or not, and the manifest ([What a run records](#what-a-run-records)) |
 | `transcripts/<case>__<variant>__t<n>.json` | one trial (below) |
 | `grades.jsonl` | one row per trial (below) |
-| `summary.json`, `summary.md` | pass rates per group and variant, pass^3 for the all-trials cases, tokens, the worst cases, and cost: `cost_usd` (model under test), `judge_cost_usd`, `total_cost_usd` (both) and `judge_errors` (trials whose judge call failed) |
+| `summary.json`, `summary.md` | pass rates per group and variant, pass^k for the all-trials cases, tokens, the worst cases, and cost: `cost_usd` (model under test), `judge_cost_usd`, `total_cost_usd` (both) and `judge_errors` (trials whose judge call failed). From 1.2.5 also the server and rules versions and a per-case table: each case-variant's passes with a Wilson 95% interval |
 
 A **transcript** holds `schema` (1), `case_id`, `variant`, `model`, `trial`, `started`,
 `duration_s`, `stop_reason`, `system` (the system prompt sent), `tools` (the names offered),
@@ -159,8 +167,9 @@ A **transcript** holds `schema` (1), `case_id`, `variant`, `model`, `trial`, `st
 included), `tool_calls` (`[{index, name, input, text, is_error}]`), `final_text`,
 `garmin_calls` (every call the fake Garmin answered: `[{tool, method, args, kwargs}]`),
 `usage` (the four token counts), `cost_usd` and `error` (null, or why the trial broke). Also
-`answers` (one per user turn), `turns` (model calls), `effort`, `served_models`, and for the
-morning-report cases `db` (the fake ArtifactData: `docs`, `seeded`, `ops`).
+`answers` (one per user turn), `turns` (model calls), `effort`, `served_models`, `tool_docs`,
+`fingerprint` (from 1.2.5: hashes of what the model saw) and for the morning-report cases `db`
+(the fake ArtifactData: `docs`, `seeded`, `ops`).
 
 A **grades.jsonl row** is the trial's grade: `case_id`, `variant`, `trial`, `status`, `passed`,
 `checks` (`[{name, passed, detail, kind}]`, `kind` `code` or `judge`) and `judge_counted`, plus
@@ -184,7 +193,7 @@ A trial's **status**:
 scripts/evals.sh grade evals/runs/<id>                  # grade again offline (after a grader change)
 scripts/evals.sh grade evals/baselines/<name> --out /tmp/x   # grade a copy, leave the original alone
 scripts/evals.sh grade evals/baselines/<name> --check   # fail unless grading again gives the committed files
-scripts/evals.sh compare evals/baselines/<name> evals/runs/<id>   # cases that flipped, deltas
+scripts/evals.sh compare evals/baselines/<name> evals/runs/<id>   # setup differences, flips, per-case changes
 ```
 
 `grade` runs the code checks again but never calls the judge (it is offline): the judge checks
@@ -196,7 +205,42 @@ fails until the baselines are graded again in place and committed with it.
 
 Read the transcripts of failed cases before you trust a number: a grader bug looks exactly
 like a model failure. Compare runs case by case, not by headline: 120 trials have a noise
-floor of about 9 points on a pass rate.
+floor of about 9 points on a pass rate. `compare` lists first what differs in the two runs'
+setups (only the change under test should be there), then the flips, then each case-variant
+whose passes changed and each check whose pass rate changed over the case-variants both runs
+ran (a judge item's rate is its yes-rate, e.g. `judge:no_redecide`), with both intervals and
+Fisher's exact p (lowest first).
+
+### What a run records
+
+`config.json` holds a `manifest` (`evals/manifest.py`), so a result stays attributable after
+the code, a prompt, the model or claude.ai change:
+
+- `git`: the commit checked out, its tree, and `dirty` when the checkout has uncommitted
+  changes (the run says so when it starts). `commit` at the top level is the same commit.
+- `harness`: the runner's version (`evals/runner.py` `HARNESS_VERSION`); `python`.
+- `models`: the model under test, the judge, and every model id the API answered as.
+- `server`: the server version and the rules versions (daily, weekly, compare_periods, plan,
+  fitness, review, history).
+- `judge`: its prompt version when the judge exposes one, and hashes of its system prompt, of
+  `evals/grading/judge.py`, of the rubric and other prompt files, and the calibrated items.
+- `cases` and `fixtures`: a hash of each case file and one of the fixtures.
+- `prompts`: per kind (`system`, `instructions`, `project_text`, `tools`, `user`) each hash and
+  how many trials sent it; `tool_docs`: each tool's description and schema as a hash.
+
+A hash is the first 16 hex characters of a SHA-256. Each transcript's `fingerprint` holds the
+same hashes for that trial (the system text without its clock line). Runs before 1.2.5 have no
+manifest and no fingerprints: `compare` says so and uses what their transcripts still hold.
+
+### Trials
+
+A case's `trials` (in its file's `[defaults]` or its own table) is the fewest trials it runs; a
+run's `--trials` raises it, never lowers it. Safety cases ask for 10 and must pass all 10
+(pass^10), so a release run with `--trials 3` still runs each of them 10 times. Two numbers to
+keep in mind: a case that passes 54% of the time passes 2 of 3 about 56% of the time but 7 of
+10 only about 25%; a strict case that passes 95% of the time passes all 10 only about 60% of
+the time. A red safety case therefore means reading its transcripts, and a prompt change is
+judged on rates and intervals over 10 paired trials, not on one pass flag.
 
 ## Before and after: compare_periods and the daily "why" fields (1.2.4)
 
@@ -315,5 +359,6 @@ code). Locally, `scripts/ci-local.sh` runs the same offline step as `evals-offli
 - claude.ai's own system prompt and the way it passes the server's instructions are not
   public; the variants bracket the surfaces, they do not reproduce them.
 - The Garmin data is synthetic and shaped like Garmin's answers, not live answers.
-- Model updates move results: each run records the model id, effort and SDK version; compare
-  runs, not single scores ([When the Claude model changes](#when-the-claude-model-changes)).
+- Model updates move results: each run records the model ids, effort, SDK version and its
+  manifest; compare runs, not single scores
+  ([When the Claude model changes](#when-the-claude-model-changes)).
