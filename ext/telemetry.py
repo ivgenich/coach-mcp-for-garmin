@@ -53,6 +53,7 @@ import re
 import threading
 import time
 import urllib.parse
+from typing import Any
 
 log = logging.getLogger("garmin_ext.telemetry")
 
@@ -443,7 +444,7 @@ def take_headers(environ=None, raw=None) -> dict:
     try:
         import tool_errors
     except ImportError:  # evals import this module with ext/ on sys.path; tool_errors is always there
-        tool_errors = None
+        tool_errors = None  # type: ignore[assignment]  # checked below
     if tool_errors is not None:
         secrets = header_secrets(headers)
         for value in [from_env] + others:
@@ -555,7 +556,7 @@ def _install_log_collapse() -> None:
 class _State:
     def __init__(self):
         self.on = False
-        self.tracer = None
+        self.tracer: Any = None
         self.tracer_provider = None
         self.meter_provider = None
         self.instruments: dict = {}
@@ -1147,5 +1148,5 @@ def selfcheck() -> list[str]:
 def _reset_for_tests() -> None:
     """Turn off and forget the providers (tests only; the global tracer provider cannot be unset)."""
     shutdown(cap_s=1.0)
-    _S.__init__()
+    _S.__init__()  # type: ignore[misc]  # _State has no subclass: a fresh state in place
     _REMOTE_PARENT.set(False)

@@ -102,9 +102,9 @@ _SSE_KWARGS = ("host", "port", "sse_path", "message_path", "transport_security")
 _INIT_KWARGS = ("name", "title", "website_url", "instructions", "version", "auth", "auth_server_provider")
 
 # Constructor arguments that win over the caller's; see set_server_overrides().
-_server_overrides = {}
+_server_overrides: dict[str, Any] = {}
 # ASGI middleware around every HTTP app; see set_asgi_middleware().
-_asgi_middleware = []
+_asgi_middleware: list[Any] = []
 
 # The tool loop (see the module docstring and _ToolLoop).
 TOOL_LOOP_THREAD_NAME = "mcp2-compat-tool-loop"
@@ -370,7 +370,7 @@ async def _on_tool_loop(awaitable):
     import asyncio
     from concurrent.futures import Future
 
-    result = Future()  # never set running, so the caller can always cancel it
+    result: Future[Any] = Future()  # never set running, so the caller can always cancel it
     coro = _guarded(awaitable, result)
     try:
         task_future = _submit_to_tool_loop(coro, result)
@@ -461,7 +461,7 @@ def _build(version, MCPServer):
     # MCPError is a protocol error the SDK must see unchanged.
     passthrough = (ToolError, ResourceError, MCPError)
 
-    class FastMCP(MCPServer):
+    class FastMCP(MCPServer):  # type: ignore[valid-type,misc]  # mcp 2.x's MCPServer, passed in
         """mcp 1.x FastMCP's constructor and run() over mcp 2.x MCPServer."""
 
         @functools.wraps(MCPServer.tool)
@@ -551,9 +551,10 @@ def install():
     import mcp.server
 
     module = types.ModuleType(_TARGET, __doc__)
-    module.FastMCP = _build(version, MCPServer)
-    module.Context = Context
-    module.__all__ = ["FastMCP", "Context"]
+    # A module built here: its names are set one by one.
+    module.FastMCP = _build(version, MCPServer)  # type: ignore[attr-defined]
+    module.Context = Context  # type: ignore[attr-defined]
+    module.__all__ = ["FastMCP", "Context"]  # type: ignore[attr-defined]
     setattr(module, _MARKER, True)
     sys.modules[_TARGET] = module
     mcp.server.fastmcp = module
@@ -579,7 +580,7 @@ class _Finder:
         import importlib.machinery
 
         module = install()
-        return importlib.machinery.ModuleSpec(_TARGET, _Loader(module))
+        return importlib.machinery.ModuleSpec(_TARGET, _Loader(module))  # type: ignore[arg-type]  # a duck-typed Loader
 
 
 class _Loader:

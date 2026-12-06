@@ -220,7 +220,7 @@ def analyze_course(
     result: Dict[str, Any] = {
         "course_id": data.get("courseId"),
         "name": th.name_or_none(data.get("courseName")),
-        "activity": (activity_names or {}).get(type_pk, type_pk),
+        "activity": (activity_names or {}).get(type_pk, type_pk),  # type: ignore[arg-type]  # None finds no name
         "distance_m": round(points[-1][0] - points[0][0]),
         "elevation_gain_m": _round_or_none(data.get("elevationGainMeter")),
         "elevation_loss_m": _round_or_none(data.get("elevationLossMeter")),

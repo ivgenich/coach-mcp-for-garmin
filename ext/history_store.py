@@ -191,7 +191,7 @@ def account_check(store: HistoryStore, profile_id: Any, *, conn: Any = None) -> 
         if hmac.compare_digest(store.meta_setdefault(META_ACCOUNT, fp, conn=conn), fp):
             return fp, ACCOUNT_NEW
         stored = store.meta_get(META_ACCOUNT, conn=conn)
-    if hmac.compare_digest(stored, fp):
+    if hmac.compare_digest(stored, fp):  # type: ignore[type-var]  # setdefault kept another value: it is stored
         return fp, ACCOUNT_OK
     store.meta_set(META_MISMATCH, "yes", conn=conn)
     LOG.warning("history: the Garmin account changed; indexing stopped (set HISTORY_FORGET=yes to start over)")

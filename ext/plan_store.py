@@ -806,7 +806,7 @@ class MemoryPlanStore:
         self.plans.pop(pid, None)
         for table in (self.versions, self.workout_rows, self.feedback_rows):
             for key in [k for k in table if k[0] == pid]:
-                del table[key]
+                del table[key]  # type: ignore[arg-type]  # each key comes from its own table
         for table2 in (self.tokens, self.changes):
             for key2 in [k for k, v in table2.items() if v.get("plan_id") == pid]:
                 del table2[key2]
@@ -1491,6 +1491,7 @@ class PgPlanStore:
 
     def changes_of(self, plan_id, change_ids=None, week_start=None):
         pid = check_plan_id(plan_id)
+        params: List[Any]
         where, params = "plan_id = %s", [pid]
         if change_ids is not None:
             where += " AND change_id = ANY(%s)"

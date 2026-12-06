@@ -156,6 +156,7 @@ def _check_value(kind: str, value: Any, known_flags: Iterable[str]) -> bool:
 def check_numbers(kind: str, numbers: Mapping[str, Any]) -> Dict[str, Any]:
     """A copy of numbers when every field is in the allowlist of kind ("day" or "week") with a value of its
     type; raises NotAllowed otherwise. The message names neither the field's value nor the field."""
+    flags: tuple[str, ...]
     if kind == "day":
         fields, flags = DAY_FIELDS, ()
     elif kind == "week":
