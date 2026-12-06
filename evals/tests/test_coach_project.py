@@ -3,8 +3,9 @@
     python -B -m unittest discover -s evals/tests -t . -p 'test_coach_project.py'
 
 The text is a prompt, so what Claude does with it is measured by the live eval cases (the `coach` variant reads
-this file). These tests only keep its names true: every daily rule id the server has, and only those, is in the
-rule-to-metric map. The server modules are read as text (ast), never imported.
+this file). These tests only keep its names and fixed words true: every daily rule id the server has, and only
+those, is in the rule-to-metric map; the coach note keeps the limits the owner chose (English, under 120 words,
+"Drafted with Claude"); the "My details" lines stay. The server modules are read as text (ast), never imported.
 """
 
 from __future__ import annotations
@@ -18,6 +19,21 @@ from typing import Any
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PROJECT = os.path.join(REPO, "recipes", "coach-project", "instructions.md")
 DAILY_STATUS = os.path.join(REPO, "ext", "daily_status.py")
+WEEKLY_STATUS = os.path.join(REPO, "ext", "weekly_status.py")
+COMPARE_PERIODS = os.path.join(REPO, "ext", "compare_periods.py")
+# The "My details" placeholders the owner fills in; a release may add one, never drop one (their filled-in copy
+# must still fit).
+MY_DETAILS = (
+    "SPORTS AND WATCH",
+    "HR ZONES",
+    "DATA TO IGNORE",
+    "COACH",
+    "GOAL",
+    "RACES",
+    "INJURIES / LIMITATIONS",
+    "AVAILABILITY",
+    "PREFERENCES",
+)
 
 
 def read(path: str) -> str:
@@ -75,6 +91,37 @@ class TodaysLevel(unittest.TestCase):
         line = next(x for x in self.text.splitlines() if x.startswith('- "How am I today?"'))
         self.assertIn("(Today's level, below)", line)
         self.assertLess(self.text.index('- "How am I today?"'), self.text.index("## Today's level"))
+
+
+class NoteForMyCoach(unittest.TestCase):
+    """## Note for my coach (1.2.5): a weekly note the athlete sends, drafted from the tools (owner decision D13)."""
+
+    def setUp(self) -> None:
+        self.text = read(PROJECT)
+        self.part = " ".join(section(self.text, "## Note for my coach").split())
+
+    def test_the_owner_limits(self) -> None:
+        self.assertTrue(self.part, "## Note for my coach is missing")
+        for words in ("English", "under 120 words", 'its last line is "Drafted with Claude"', "you send nothing"):
+            self.assertIn(words, self.part)
+
+    def test_numbers_only_from_the_weekly_tools(self) -> None:
+        self.assertIn("(get_weekly_status)", self.part)
+        self.assertIn("compare_periods over the same dates, if it is in your tool list", self.part)
+        self.assertIn("Every number as a tool returned it, none of your own", self.part)
+        self.assertIn("async def get_weekly_status(", read(WEEKLY_STATUS))
+        self.assertIn("async def compare_periods(", read(COMPARE_PERIODS))
+
+    def test_the_athletes_words_are_marked_and_the_coach_decides(self) -> None:
+        self.assertIn("in my own words and marked as mine", self.part)
+        self.assertIn("no diagnosis and no change to my sessions: my coach decides them", self.part)
+
+
+class MyDetails(unittest.TestCase):
+    def test_every_placeholder_line_stays(self) -> None:
+        lines = section(read(PROJECT), "## My details (I fill these in)").strip().splitlines()
+        self.assertEqual([x[1:].split(":", 1)[0] for x in lines], list(MY_DETAILS))
+        self.assertTrue(all(x.startswith("[") and x.endswith("]") for x in lines))
 
 
 if __name__ == "__main__":

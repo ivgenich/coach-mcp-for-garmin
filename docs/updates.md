@@ -10,9 +10,10 @@ numbers, is in [CHANGELOG.md](../CHANGELOG.md).
 **What to do after the update**
 
 - Paste the new [instructions.md](../recipes/coach-project/instructions.md) into your coach
-  Project, with your "My details" lines: on a day whose checks find nothing, Claude keeps to the
-  server's level and recommendation instead of adding its own advice. A Project keeps the old
-  text until you do.
+  Project, with your "My details" lines and the new COACH line: on a day whose checks find
+  nothing, Claude keeps to the server's level and recommendation instead of adding its own
+  advice, and on request it drafts a weekly note for your coach. A Project keeps the old text
+  until you do.
 
 ### 1.2.4: comparing two periods, red flags, and plan rules version 7
 

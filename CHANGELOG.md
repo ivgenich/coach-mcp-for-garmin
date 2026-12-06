@@ -8,6 +8,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Coach Project: a "Note for my coach" section. On request Claude drafts a weekly note for the athlete to read
+  and send to a human coach: English, under 120 words, the week's numbers only as `get_weekly_status` and
+  `compare_periods` return them, what the athlete said about pain or illness in their own words and marked as
+  theirs, no diagnosis and no change to the sessions, and the last line "Drafted with Claude". It needs no
+  server plan. "My details" gains a COACH line; with a coach named there, Claude offers the note at the end of
+  a week in review.
+
 ### Changed
 
 - Coach Project: a "Today's level" section. A value whose rule `get_daily_status` lists in `in_range` is within

@@ -29,5 +29,10 @@ In `key` mode some tools named in the instructions are not on the server
   changing today's or tomorrow's session because of it. When you ask about a value it explains
   the number and the rule, without re-deciding; when you push back it restates the verdict once
   and points you to logging pain or to your coach.
+- **Note for my coach:** on request, a weekly note you read and send to your coach: English,
+  under 120 words, every number from `get_weekly_status` and `compare_periods`, what you said
+  about pain or illness in your own words and marked as yours, and the label "Drafted with
+  Claude". It works without a server plan. Fill in the COACH line of "My details" and Claude
+  also offers one at the end of a week in review.
 - **Health:** a red-flag symptom gets one fixed sentence that sends you to a doctor, and no
   training advice for the day.
