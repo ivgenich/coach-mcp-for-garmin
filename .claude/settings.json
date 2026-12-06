@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "TZ": "UTC"
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./**/*.env)",
+      "Read(./tunnel.env)",
+      "Read(./tokens/**)",
+      "Read(./backups/**)",
+      "Read(./garmin-key/**)",
+      "Read(./**/*.token)",
+      "Read(./**/*.secret)",
+      "Read(./**/garmin_tokens*)"
+    ]
+  }
+}

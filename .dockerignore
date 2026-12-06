@@ -11,6 +11,15 @@ dashboards/
 .ruff_cache/
 # Claude Code's folder: settings and agent worktrees (whole copies of the repository).
 .claude/
+# Root files for tools and coding agents that the image never reads: the notes for
+# agents (AGENTS.md, CLAUDE.md), the project metadata and the MCP Registry entry, and
+# the editor and git attribute files.
+AGENTS.md
+CLAUDE.md
+pyproject.toml
+server.json
+.editorconfig
+.gitattributes
 # Hypothesis's example cache from local test runs.
 **/.hypothesis/
 README.md

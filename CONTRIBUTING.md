@@ -3,6 +3,8 @@
 Thanks for helping with Coach MCP for Garmin. This is a personal project, maintained on a
 best-effort basis: small, focused pull requests are the easiest to review.
 
+Coding agents: start with [AGENTS.md](AGENTS.md) (the layout, the quick checks and the rules).
+
 ## Before you open an issue
 
 - **Never paste health data, tokens, secrets, keys, emails or logs with personal data** into an

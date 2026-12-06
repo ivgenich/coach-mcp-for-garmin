@@ -62,6 +62,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (`compose.yaml`), Caddy (`compose.caddy.yaml`) and pgvector (`compose.history.yaml`) images, never the
   project's own. As with its other pull requests, the update is applied by hand on the release branch,
   together with the pins that must move with it ([Maintenance](docs/maintenance.md)).
+- `AGENTS.md` describes the repository for coding agents (the layout, the quick checks, the invariants, the
+  release model and what an agent must not do); `CLAUDE.md` points to it, and a committed `.claude/settings.json`
+  sets `TZ=UTC` and keeps agents' Read tool away from `.env`, `tunnel.env`, `tokens/`, `backups/`, `garmin-key/`
+  and token files. `.dockerignore` and `.railwayignore` leave the new files out.
 
 ### Security
 
