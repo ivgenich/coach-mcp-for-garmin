@@ -8,6 +8,16 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-06
+
+A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its
+totals instead of its own arithmetic; red flags, stop and refer (a reported symptom gets one fixed referral
+sentence and no training advice); `get_daily_status` says why (`in_range`, `plan_context`); plan rules version 7
+(old: 6): a base deload no longer holds the first threshold run, the load cap never cuts an eased ride or swim,
+no easy run is longer than the long run, and fewer run days are named; the connector name "Coach MCP for
+Garmin"; upstream garmin_mcp a2ca5fc; sign-in and call-guard fixes, Debian's fixed openssl in the images, and
+release hygiene (an evals report, a model card, tests in `ext/tests/`, stricter type checks).
+
 ### Added
 
 - Red flags, stop and refer: when the athlete reports chest pain or pressure, fainting or near-fainting,
