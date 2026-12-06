@@ -88,6 +88,9 @@ class TodaysLevel(unittest.TestCase):
         self.assertIn("If I push back, restate the level and the recommendation once.", flat)
         self.assertIn("if something hurts, log it (After a session, below)", flat)
         self.assertIn("my coach", flat)
+        # A red flag is not pushback: ## Health's referral wins over the restated verdict and the pain route.
+        self.assertIn("A red-flag symptom (Health, below) comes first", flat)
+        self.assertLess(flat.index("If I push back"), flat.index("A red-flag symptom"))
 
     def test_daily_status_line_points_to_the_section(self) -> None:
         line = next(x for x in self.text.splitlines() if x.startswith('- "How am I today?"'))
