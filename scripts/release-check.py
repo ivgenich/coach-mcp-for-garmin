@@ -447,6 +447,20 @@ def read_denylist(path):
     return entries
 
 
+def without_known_identities(text):
+    """Log text whose records start with \x02, the full commit id and \x00 (`%x02%H%x00` then author, committer
+    and message): each record without its id, and a KNOWN_WEB_MERGES commit without its author and committer
+    (the owner accepted their address, as R6 does), so R9 still reads its message and diff. Records end in
+    \x01, so no entry matches across two of them."""
+    out = []
+    for rec in text.split("\x02"):
+        sha, sep, rest = rec.partition("\x00")
+        if sep and re.fullmatch(r"[0-9a-f]{40}", sha):
+            rec = rest.split("\x00", 4)[-1] if sha in KNOWN_WEB_MERGES else rest
+        out.append(rec)
+    return "\x01".join(out)
+
+
 def denylist_hits(repo, tree_dir, tree_files, entries, base):
     """R9: "entry #N found in <where>" for each denylist entry found in the HEAD tree (contents or a file name),
     commit or tag metadata, or the history (`git log -p --all`); a HISTORY_OK entry only in the history after
@@ -458,14 +472,14 @@ def denylist_hits(repo, tree_dir, tree_files, entries, base):
                 places.append((f, fh.read().decode("utf-8", "replace").lower(), f.lower()))
         except OSError:
             continue
-    meta = repo.out("log", "--all", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B%x01").lower()
+    log_format = "--format=%x02%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B"
+    meta = without_known_identities(repo.out("log", "--all", log_format)).lower()
     tags = repo.out("for-each-ref", "refs/tags",
                     "--format=%(refname:short)%00%(taggername)%00%(taggeremail)%00%(contents)").lower()
-    log_format = "--format=%an%x00%ae%x00%cn%x00%ce%x00%B"
-    history = repo.out("log", "-p", "--all", log_format).lower()
+    history = without_known_identities(repo.out("log", "-p", "--all", log_format)).lower()
     recent = history
     if base and any(ok for _, ok in entries):
-        recent = repo.out("log", "-p", "--all", f"^{base}", log_format).lower()
+        recent = without_known_identities(repo.out("log", "-p", "--all", f"^{base}", log_format)).lower()
     hits = []
     for i, (entry, ok) in enumerate(entries, 1):
         e = entry.lower()

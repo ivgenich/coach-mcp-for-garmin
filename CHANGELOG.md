@@ -266,7 +266,9 @@ release hygiene (an evals report, a model card, tests in `ext/tests/`, stricter 
   in the commits after the previous release tag (on every branch), so the old commits pass and a new copy fails.
   The test data of releases 1.0.4 and 1.0.5 that 1.1.0 replaced is accepted as it is, history unchanged; the
   guide shows how to add its values to your denylist with the prefix
-  ([The private denylist](docs/maintenance.md#the-private-denylist-release-check-r9)).
+  ([The private denylist](docs/maintenance.md#the-private-denylist-release-check-r9)). R9 also skips the author
+  and committer of the two accepted web-merged release commits (1.2.0 and 1.2.3), as R6 does, so the owner's own
+  denylist no longer fails on them; it still reads their message and diff.
 - `scripts/evals.sh setup` also installs the history pins, as `scripts/ci-local.sh --setup` and the live-eval
   workflow do: in a venv it built, the nine history cases could not start (each trial a harness error, left
   out of the pass rates), a release baseline included ([Evals](docs/evals.md#run-it)).

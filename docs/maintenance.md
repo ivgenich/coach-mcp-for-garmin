@@ -396,7 +396,8 @@ it makes with the account's primary email and local time unless **Keep my email 
 (below) is on, and a local noreply `user.email` does not change that. That put a personal address on
 the "Release 1.2.0" commit (the web button) and on "Release 1.2.3" (`gh pr merge`, with the setting
 off); `main` refuses a force-push, so `scripts/release-check.py` exempts exactly those two commits, by
-their full ids, in `KNOWN_WEB_MERGES` (email and offset). Never add another. Keep the setting on as a
+their full ids, in `KNOWN_WEB_MERGES` (email and offset in R6, author and committer in R9's denylist
+search, which still reads their message and diff). Never add another. Keep the setting on as a
 backstop. The release workflow also refuses a tag whose commit or tagger is not a noreply identity in
 UTC (`scripts/ci-checks.py identity`).
 

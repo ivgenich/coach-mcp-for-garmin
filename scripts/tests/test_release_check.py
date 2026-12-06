@@ -393,6 +393,32 @@ class KnownWebMergeTest(Base):
         self.assertIn("FAIL R6 identity: 1 of 4 commits carry an email", out)
         self.assertNotIn("person@example.net", out)
 
+    def test_r9_skips_only_the_identity_of_an_exempt_commit(self):
+        person = {"GIT_AUTHOR_NAME": "Person Example", "GIT_AUTHOR_EMAIL": "person@example.net",
+                  "GIT_COMMITTER_NAME": "Person Example", "GIT_COMMITTER_EMAIL": "person@example.net"}
+        self.write_deny(["person@example.net", "Person Example", "Zq Secret Word"])
+        self.repo.write("web.txt", "w\n")
+        self.repo.commit("web merge", env=person)
+        web = self.repo.git("rev-parse", "HEAD").strip()
+        out = self.r6_in_process({web})
+        self.assertEqual(self.status(out, "R9"), "PASS", out)
+        out = self.r6_in_process(set())
+        self.assertIn("FAIL R9 personal details: entry #1 found in commit metadata; entry #2 found in commit "
+                      "metadata", out)
+        # The exempt commit's message and diff are still read.
+        self.repo.write("web2.txt", "Zq Secret Word\n")
+        self.repo.commit("web merge 2, thanks Person Example", env=person)
+        web2 = self.repo.git("rev-parse", "HEAD").strip()
+        out = self.r6_in_process({web, web2})
+        self.assertIn("FAIL R9 personal details: entry #2 found in commit metadata; entry #3 found in", out)
+        # The same identity on a commit that is not exempt still fails.
+        self.repo.remove("web2.txt")
+        self.repo.commit("again", env=person)
+        out = self.r6_in_process({web, web2})
+        self.assertIn("entry #1 found in commit metadata", out)
+        for value in ("person@example.net", "person example", "zq secret word"):
+            self.assertNotIn(value, out.lower())
+
 
 class DateTest(Base):
     def test_utc_day_not_local_day(self):
