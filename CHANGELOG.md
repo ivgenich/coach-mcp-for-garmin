@@ -172,6 +172,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- The Garmin call guard kept one cooldown for a rate limit and a login error, so a login error ended the
+  15-minute block after a rate limit, and an expired login followed by a 429 (on the setup page's sign-in, for
+  example) started no block at all. Each now has its own slot, in memory and in Postgres (`history.guard_state`
+  gets `rate_limited_until` and `login_until` at startup; the old pair is still read and written, so an older
+  process next to this one or a rollback keeps working): a login error never ends or shortens a rate limit's
+  block, a rate limit never ends a login pause, and a working tool call ends only the login pause.
 - `get_lactate_threshold` (upstream's) calls Garmin's threshold power `functional_threshold_power_watts`
   whatever its sport, so a running threshold power (often what Garmin keeps) read as a cycling FTP. When the
   record's `sport` is `RUNNING`, the answer now also gives it as `running_threshold_power_watts`, and the

@@ -182,7 +182,8 @@ All Garmin calls, from the app's tools and from every worker, go through one gua
 state is one row in Postgres (`history.guard_state`):
 
 - a rate limit seen anywhere pauses the workers 6 hours (a login error: 24 hours) and live
-  tool calls 15 minutes;
+  tool calls 15 minutes; the two have a column each, so one never ends or shortens the other
+  (an older row's one cooldown still counts, and the app adds the columns at startup);
 - live calls first: a worker makes no call while a tool call ran in the last minute;
 - one bucket for all workers: at most one call every 5 seconds and 300 a day;
 - workers call Garmin only from 12:00 to 22:00 local time (`REPORT_TZ`).

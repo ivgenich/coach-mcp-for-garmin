@@ -64,8 +64,10 @@ class Rules(unittest.TestCase):
         self.assertEqual(d.retry_at, dt.datetime(2026, 10, 31, 12, tzinfo=ny).timestamp())
 
     def test_cooldown_live_spacing(self):
-        s = State(cooldown_until=NOON + 100, cooldown_group="rate_limited")
+        s = State(cooldowns={"rate_limited": NOON + 100})
         self.assertEqual(decide(s, NOON + 50, TZ), Decision(False, g.COOLDOWN, NOON + 100))
+        s = State(cooldowns={"rate_limited": NOON + 100, "login": NOON + 80})
+        self.assertEqual(decide(s, NOON + 90, TZ), Decision(False, g.COOLDOWN, NOON + 100))
         s = State(last_live_at=NOON + 10)
         self.assertEqual(decide(s, NOON + 30, TZ), Decision(False, g.LIVE, NOON + 70))
         self.assertTrue(decide(s, NOON + 70, TZ).ok)
@@ -96,6 +98,19 @@ class Local(unittest.TestCase):
         self.assertEqual(s.get_cooldown(), (NOON + 86400, "login"), "only the named group is cleared")
         clock.advance(86401)
         self.assertEqual(s.get_cooldown(), (None, None))
+
+    def test_a_login_failure_keeps_the_rate_limit_slot(self):
+        """Two cooldown kinds, two slots: neither replaces nor clears the other."""
+        clock = Clock(NOON)
+        s = LocalSharedState(TZ, clock=clock)
+        s.set_cooldown(NOON + 86400, "login")
+        s.set_cooldown(NOON + 60 + 6 * 3600, "rate_limited")
+        self.assertEqual(s.get_cooldowns(), {"login": NOON + 86400, "rate_limited": NOON + 60 + 6 * 3600})
+        s.clear_cooldown("login")
+        self.assertEqual(s.get_cooldown(), (NOON + 60 + 6 * 3600, "rate_limited"))
+        s.set_cooldown(NOON + 86400, "login")
+        s.set_cooldown(NOON + 3600, "rate_limited")     # an earlier end never shortens a slot
+        self.assertEqual(s.get_cooldowns()["rate_limited"], NOON + 60 + 6 * 3600)
 
     def test_threads_never_exceed_the_bucket(self):
         """8 threads hammer take_token on a moving clock: tokens are >= 5 s apart and <= 300 a day."""
@@ -140,10 +155,14 @@ class Local(unittest.TestCase):
 # --- PgSharedState on a fake connection ----------------------------------------------------------------------------
 
 class FakeDB:
-    """One guard_state row; execute() understands the module's own statements."""
+    """One guard_state row; execute() understands the module's own statements. The row: cooldown_until,
+    cooldown_group (the 1.2.3 pair), last_live_at, last_token_at, day_key, day_count, rate_limited_until,
+    login_until."""
+
+    SLOT = {"rate_limited": 6, "login": 7}
 
     def __init__(self):
-        self.row = [None, None, None, None, None, 0]
+        self.row = [None, None, None, None, None, 0, None, None]
         self.lock = threading.Lock()
         self.calls = []
         self.fail = False
@@ -193,10 +212,18 @@ class FakeConn:
             return _Cursor(tuple(db.row))
         if sql is g._SQL_TAKE:
             db.row[3], db.row[4], db.row[5] = params["t"], params["d"], params["n"]
-        elif sql is g._SQL_COOLDOWN:
+        elif sql in g._SQL_COOLDOWN.values():
+            self.db.test.assertIs(sql, g._SQL_COOLDOWN[params["g"]])
+            for group, slot in db.SLOT.items():     # GREATEST(slot, the old pair's until for that group, ...)
+                values = [db.row[slot], db.row[0] if db.row[1] == group else None]
+                values.append(params["u"] if group == params["g"] else None)
+                values = [v for v in values if v is not None]
+                db.row[slot] = max(values) if values else None
             if db.row[0] is None or db.row[0] < params["u"]:
                 db.row[0], db.row[1] = params["u"], params["g"]
-        elif sql is g._SQL_CLEAR:
+        elif sql in g._SQL_CLEAR.values():
+            self.db.test.assertIs(sql, g._SQL_CLEAR[params["g"]])
+            db.row[self.db.SLOT[params["g"]]] = None
             if db.row[1] == params["g"]:
                 db.row[0] = db.row[1] = None
         elif sql is g._SQL_LIVE:
@@ -216,6 +243,7 @@ def stop_background(state, db):
 class PgOnFake(unittest.TestCase):
     def make(self, live=False):
         self.db = FakeDB()
+        self.db.test = self
         self.clock = Clock(NOON)
         s = g.PgSharedState("postgresql://fake", TZ, live=live, clock=self.clock, connect=self.db.connect)
         if live:
@@ -238,6 +266,44 @@ class PgOnFake(unittest.TestCase):
         a.set_cooldown(NOON + 6 * 3600, "rate_limited")
         self.assertEqual(b.get_cooldown(), (NOON + 6 * 3600, "rate_limited"))
         self.assertEqual(b.take_token_decision().reason, g.COOLDOWN)
+
+    def test_a_login_failure_never_ends_a_rate_limit_in_the_row(self):
+        a = self.make()
+        b = g.PgSharedState("postgresql://fake", TZ, clock=self.clock, connect=self.db.connect)
+        a.set_cooldown(NOON + 86400, "login")
+        a.set_cooldown(NOON + 60 + 6 * 3600, "rate_limited")
+        self.assertEqual(b.get_cooldowns(), {"login": NOON + 86400, "rate_limited": NOON + 60 + 6 * 3600})
+        a.clear_cooldown("login")
+        self.assertEqual(b.get_cooldowns(), {"rate_limited": NOON + 60 + 6 * 3600})
+        self.assertEqual(b.take_token_decision(), Decision(False, g.COOLDOWN, NOON + 60 + 6 * 3600))
+
+    def test_the_guard_on_the_row_keeps_the_live_block_after_a_login_failure(self):
+        import garmin_guard
+
+        a = self.make()
+        b = g.PgSharedState("postgresql://fake", TZ, clock=self.clock, connect=self.db.connect)
+        app = garmin_guard.GarminGuard(shared=a, zone="Europe/Berlin", clock=self.clock)
+        worker = garmin_guard.GarminGuard(shared=b, zone="Europe/Berlin", clock=self.clock)
+        with self.assertLogs("garmin_ext.guard", "WARNING"):
+            worker.after_outcome("worker", "rate_limited")
+            self.clock.advance(30)
+            worker.after_outcome("worker", "login")
+        with self.assertRaises(garmin_guard.GuardBlocked) as cm:
+            app.before_call("tool")
+        self.assertEqual((cm.exception.group, cm.exception.until), ("rate_limited", NOON + 15 * 60))
+
+    def test_a_1_2_3_row_still_counts(self):
+        """A row an older version wrote (the one cooldown_until/cooldown_group pair) is read into its slot."""
+        b = self.make()
+        self.db.row[0], self.db.row[1] = NOON + 6 * 3600, "rate_limited"
+        self.assertEqual(b.get_cooldowns(), {"rate_limited": NOON + 6 * 3600})
+        b.set_cooldown(NOON + 86400, "login")
+        self.assertEqual(b.get_cooldowns(), {"rate_limited": NOON + 6 * 3600, "login": NOON + 86400})
+        self.assertEqual((self.db.row[0], self.db.row[1]), (NOON + 86400, "login"), "the pair is kept as 1.2.3 did")
+
+    def test_an_unknown_group_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.make().set_cooldown(NOON + 10, "bad_input")
 
     def test_worker_mode_raises_so_the_guard_refuses(self):
         s = self.make()
@@ -405,6 +471,7 @@ class PgReal(unittest.TestCase):
         self.s.migrate()
         with jobqueue.connect(DSN, autocommit=True) as c:
             c.execute("UPDATE history.guard_state SET cooldown_until = NULL, cooldown_group = NULL, "
+                      "rate_limited_until = NULL, login_until = NULL, "
                       "last_live_at = NULL, last_token_at = NULL, day_key = NULL, day_count = 0 WHERE id = 1")
 
     def test_bucket_across_threads(self):
@@ -429,6 +496,32 @@ class PgReal(unittest.TestCase):
         self.s.set_cooldown(NOON + 3600, "rate_limited")
         self.assertEqual(other.get_cooldown(), (NOON + 3600, "rate_limited"))
         self.assertFalse(other.take_token())
+
+    def test_two_slots_in_the_row(self):
+        other = g.PgSharedState(DSN, TZ, clock=self.clock)
+        self.s.set_cooldown(NOON + 6 * 3600, "rate_limited")
+        self.s.set_cooldown(NOON + 86400, "login")
+        self.assertEqual(other.get_cooldowns(), {"rate_limited": NOON + 6 * 3600, "login": NOON + 86400})
+        self.s.clear_cooldown("login")
+        self.assertEqual(other.get_cooldowns(), {"rate_limited": NOON + 6 * 3600})
+        self.s.clear_cooldown("rate_limited")
+        self.assertEqual(other.get_cooldowns(), {})
+        self.assertTrue(other.take_token())
+
+    def test_migrate_upgrades_a_1_2_3_table(self):
+        """A table 1.2.3 made (no per-group columns, a cooldown in the old pair): migrate() adds the columns
+        and the old pair still counts for its group."""
+        import jobqueue
+
+        with jobqueue.connect(DSN, autocommit=True) as c:
+            c.execute("ALTER TABLE history.guard_state DROP COLUMN rate_limited_until, DROP COLUMN login_until")
+            c.execute("UPDATE history.guard_state SET cooldown_until = %(u)s, cooldown_group = 'rate_limited' "
+                      "WHERE id = 1", {"u": NOON + 3600})
+        self.s.migrate()
+        self.s.migrate()                      # idempotent
+        self.assertEqual(self.s.get_cooldowns(), {"rate_limited": NOON + 3600})
+        self.s.set_cooldown(NOON + 86400, "login")
+        self.assertEqual(self.s.get_cooldowns(), {"rate_limited": NOON + 3600, "login": NOON + 86400})
 
 
 if __name__ == "__main__":
