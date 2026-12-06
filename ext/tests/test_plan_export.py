@@ -520,6 +520,16 @@ class Cli(unittest.TestCase):
         two = stdout + stdout
         self.assertEqual(self.run_cli(["--import-plans", "-"], stdin=io.StringIO(two))[1], "plans file: not JSON\n")
 
+    def test_a_bad_file_runs_no_migration(self):
+        doc = pe.export_data(self.store)
+        doc["plan_feedback"][0]["pain"] = 11
+        path = os.path.join(self.dir, "bad-value.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        rc, out, _ = self.run_cli(["--import-plans", path], store=self.target)
+        self.assertEqual((rc, out), (1, "plans file: plan_feedback row 1: pain is not valid\n"))
+        self.assertEqual(self.migrated, [], "a file that fails a check changes nothing, not even the schema")
+
     def test_usage_and_settings(self):
         for args in (
             [],

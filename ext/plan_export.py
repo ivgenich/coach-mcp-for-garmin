@@ -648,6 +648,7 @@ def cli(
             print(_export((build_store or ps.PgPlanStore)(dsn), path, stdout or sys.stdout), file=out)
             return 0
         doc = _read(path, stdin or sys.stdin)
+        check_document(doc)  # a file that fails a check changes nothing, not even the schema
         if migrate is not None:
             migrate(dsn)
         else:
