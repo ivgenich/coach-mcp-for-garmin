@@ -373,6 +373,7 @@ def _expect(raw: Any, where: str, tools: frozenset) -> Expect:
         raise CaseError(f"{where}: unknown tool name(s) for this mode: {', '.join(sorted(unknown))}")
     clash = (set(exp.tools_all) | set(exp.tools_any) | ({exp.first_tool} - {None})) & set(exp.tools_none)
     if clash:
+        # None was taken out of first_tool's set above: every name in clash is a str.
         raise CaseError(f"{where}: tool(s) both expected and forbidden: {', '.join(sorted(clash))}")  # type: ignore[arg-type]
     bad = set(exp.judge) - set(RUBRICS)
     if bad:

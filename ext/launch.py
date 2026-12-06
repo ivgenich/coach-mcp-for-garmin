@@ -604,6 +604,7 @@ def read_only_server_class(base, allowed):
                 if isinstance(result, InputRequiredResult) or not isinstance(result, CallToolResult):
                     return result
                 first = result.content[0] if result.content else None
+                # A block whose type is "text" is a TextContent, never None.
                 text = first.text if getattr(first, "type", None) == "text" else None  # type: ignore[union-attr]
                 if text is None:
                     return result
@@ -743,6 +744,7 @@ def _finish_span(span, group, result):
     if span is None:
         return
     try:
+        # A span exists only while _TELEMETRY is set (the span opener gives none otherwise).
         span.set(outcome="ok" if group is None else "error",
                  answer_bytes_bucket=_TELEMETRY.bytes_bucket(_answer_bytes(result)))  # type: ignore[union-attr]
         if group is not None:

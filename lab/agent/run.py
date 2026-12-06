@@ -185,6 +185,7 @@ def parse_action(text: str) -> Action:
             if "final" in obj:
                 return final(str(obj["final"]))
             if isinstance(obj.get("tool"), str):
+                # isinstance checked the input is a dict; mypy does not narrow a repeated .get().
                 return tool(obj["tool"], **(obj.get("input") if isinstance(obj.get("input"), dict) else {}))  # type: ignore[arg-type]
     return {"type": "tool", "name": None, "input": {}, "raw": re.sub(r"\s+", " ", text or "")[:200]}
 

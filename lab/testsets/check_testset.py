@@ -155,6 +155,7 @@ class Checker:
                 row.setdefault("_where", f"{os.path.basename(path)}:{n}")
                 rows.append(row)
         ids = collections.Counter(r.get("id") for r in rows)
+        # Ids are str (a row without one fails its field check); the Counter's key type says Optional.
         for dup in sorted(i for i, c in ids.items() if c > 1):  # type: ignore[type-var]
             failures.append(f"id {dup!r} is used {ids[dup]} times")
         for row in rows:

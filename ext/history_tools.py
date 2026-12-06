@@ -640,6 +640,7 @@ def _match_why(numbers: Mapping[str, Any], matched_on: Sequence[str], kind: str)
     """'text match (total_hours 5.0, sleep_avg_h 7.1, hrv_delta_ms -2.0)': how the result was found and its
     main stored numbers. Built from the stored numbers only, never from the query text."""
     how = [w for w in ("keywords", "meaning") if w in matched_on]
+    # The keys are 1-tuples; tuple(how) may be longer, and then .get() gives the default.
     label = {("keywords",): "text match", ("meaning",): "meaning match"}.get(tuple(how), "text and meaning match")  # type: ignore[arg-type]
     keys = [key for key in MAIN_NUMBERS.get(kind, ()) if numbers.get(key) is not None]
     if not keys:
