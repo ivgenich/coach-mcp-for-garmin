@@ -177,6 +177,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   that keeps its version number. Also gone: 22 names that nothing, or only tests, used; three parameters
   nothing read (history retention takes no account, since it always removed every account's old days and
   weeks); and the `COACH_TELEMETRY_STRICT` variable, which nothing set.
+- CI fails when a test module has no recorded run time (the parallel runner's split stays balanced).
+  `scripts/ci-unittest-timings.json` has every module's seconds in all three tables (stdlib, full and a new
+  database one), taken from one CI run; twelve modules had none and counted as the median one. A module with
+  no row now gets a NOTE and a GitHub warning in the run, and the CI test jobs print their seconds per module
+  also when a test failed, so a new module's row can be copied from the log.
 
 ### Security
 

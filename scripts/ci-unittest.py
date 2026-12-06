@@ -19,14 +19,19 @@ A suite runs in its working directory with that directory on sys.path, as
 Workers. The test modules (test*.py files) are dealt to --jobs worker slots
 (default: the CPU count), each module to exactly one slot. The deal is
 deterministic: longest module first onto the least loaded slot, by the seconds
-recorded in scripts/ci-unittest-timings.json for this leg (a module the file
-does not know counts as the median one). A slot runs its modules of one suite
-in one child process, in name order, with a temporary folder of its own
-(TMPDIR). A module recorded as longer than 30 seconds is cut into parts (every
-N-th test of it), so that the longest module is not the shortest possible run;
-the parts are dealt like modules, each test still to exactly one slot. A module
-that reads COACH_TEST_DATABASE_URL shares one database with the others that do:
-when the variable is set they all go to one slot, whole.
+recorded in scripts/ci-unittest-timings.json for this leg. A module the file
+does not know counts as the median one, and the run names it in a NOTE (on
+GitHub Actions also in a ::warning:: annotation). The Timings tests in
+scripts/tests/test_ci_unittest_parallel.py fail until each table has a row for
+every module and none for a module that is gone; the rows come from the CI
+jobs' logs (TIMINGS_SOURCES), which print them also when a test failed. A slot
+runs its modules of one suite in one child process, in name order, with a
+temporary folder of its own (TMPDIR). A module recorded as longer than 30
+seconds is cut into parts (every N-th test of it), so that the longest module
+is not the shortest possible run; the parts are dealt like modules, each test
+still to exactly one slot. A module that reads COACH_TEST_DATABASE_URL shares
+one database with the others that do: when the variable is set they all go to
+one slot, whole.
 
     --jobs N              worker slots; 1 runs each suite whole in one process
     --shard I/N           run only part I of N of the modules (the same deal, so
@@ -155,11 +160,16 @@ REQUIRED_MODULES = {
 }
 DATABASE_ENV = "COACH_TEST_DATABASE_URL"
 
-# The parallel run. Seconds per module, by table: {"stdlib": {"ext/test_x": 1.2, ...}, "full": {...}} and,
-# once a run with a database has been recorded, "database": the full leg's modules whose seconds differ
-# with COACH_TEST_DATABASE_URL set (the Postgres tests run instead of skipping).
+# The parallel run. Seconds per module, by table: {"stdlib": {"ext/test_x": 1.2, ...}, "full": {...},
+# "database": {...}}, the last for the full leg with COACH_TEST_DATABASE_URL set (the Postgres tests run
+# instead of skipping). Each table has a row for every test module (timings_gaps).
 TIMINGS = os.path.join(ROOT, "scripts", "ci-unittest-timings.json")
+# Where each table's rows come from: the job of .github/workflows/ci.yml that writes them (--write-timings)
+# and prints them in its log, in the group "Seconds per module on this runner".
+TIMINGS_SOURCES = {"stdlib": "tests (stdlib)", "full": "tests (full)", "database": "tests (postgres)"}
 DEFAULT_SECONDS = 1.0  # a module's weight when the timings file knows no module at all
+# The modules with no recorded seconds a deal names, one line for the rest: GitHub shows 10 warnings of a step.
+UNTIMED_SHOWN = 9
 # A module recorded as longer than this is cut into parts of about this long, at most MAX_PARTS: its
 # tests are dealt in turn (the 1st to part 1, the 2nd to part 2, ...), so two workers can share it.
 SPLIT_SECONDS = 30.0
@@ -540,7 +550,7 @@ def timings_table(full: bool) -> str:
 
 def load_timings(path: str, table: str) -> dict[str, float]:
     """The recorded seconds per "suite/module" in table; {} when the file is missing or not as expected.
-    The "database" table lies over the "full" one: it need only hold the modules that differ."""
+    The "database" table lies over the "full" one: a module it has no row for weighs as in the full leg."""
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -549,6 +559,35 @@ def load_timings(path: str, table: str) -> dict[str, float]:
         return {str(k): float(v) for k, v in found.items() if isinstance(v, (int, float)) and v >= 0}
     except (OSError, ValueError, AttributeError, TypeError):
         return {}
+
+
+def timings_gaps(path: str = TIMINGS, units: list | None = None) -> list[str]:
+    """Why the timings file does not fit the test modules ([] when it does): each table of TIMINGS_SOURCES
+    must have a row for every module of units (default: all_units()) and none for a module that is gone.
+    Each line names the table and the module, and where the module's seconds come from."""
+    keys = [unit_key(u) for u in (all_units() if units is None else units)]
+    known = set(keys)
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        return [f"cannot read the timings file: {e}"]
+    if not isinstance(data, dict):
+        return ["the timings file is not a JSON object of tables"]
+    lines = [f"{table!r} is no table the runner reads ({', '.join(TIMINGS_SOURCES)}): delete it"
+             for table in data if table not in TIMINGS_SOURCES]
+    for table, job in TIMINGS_SOURCES.items():
+        source = (f'from the log of the "{job}" job of a CI run, group "Seconds per module on this runner '
+                  f'(the {table} table of scripts/ci-unittest-timings.json)"')
+        rows = data.get(table)
+        if not isinstance(rows, dict):
+            lines.append(f"the {table} table is missing: copy it whole {source}")
+            continue
+        lines += [f'the {table} table has no row for {key}: add "{key}": <seconds> {source}'
+                  for key in keys if key not in rows]
+        lines += [f"the {table} table has a row for {key}, which is no test module now: delete the row"
+                  for key in rows if key not in known]
+    return lines
 
 
 def database_units(units: list, suites: dict | None = None) -> list:
@@ -565,10 +604,29 @@ def database_units(units: list, suites: dict | None = None) -> list:
     return found
 
 
-def deal(units: list, timings: dict[str, float], bins: int, together: tuple = ()) -> list[list]:
+def untimed_lines(keys: list[str], fallback: float) -> list[str]:
+    """What a deal prints for the modules (timings keys) it has no seconds for: a NOTE for each of the first
+    UNTIMED_SHOWN and one for the rest, and on GitHub Actions each also as a ::warning:: annotation."""
+    texts = [f"{key} has no recorded seconds for this leg: the deal weighs it as the median module "
+             f"({fallback:.1f}s). Add its row to scripts/ci-unittest-timings.json from the CI job's log "
+             '(group "Seconds per module on this runner")' for key in keys[:UNTIMED_SHOWN]]
+    if len(keys) > UNTIMED_SHOWN:
+        texts.append(f"and {len(keys) - UNTIMED_SHOWN} more modules have no recorded seconds for this leg")
+    github = os.environ.get("GITHUB_ACTIONS") == "true"
+    lines = []
+    for text in texts:
+        lines.append(f"ci-unittest: NOTE: {text}")
+        if github:
+            lines.append(f"::warning title=ci-unittest timings::{text}")
+    return lines
+
+
+def deal(units: list, timings: dict[str, float], bins: int, together: tuple = (),
+         quiet: bool = False) -> list[list]:
     """Deal units into bins lists, longest first onto the least loaded bin (ties: the lower bin). Each
     list in together is dealt as one item, so its units share a bin. The same input gives the same deal;
-    every unit lands in exactly one bin; each bin keeps the order of units."""
+    every unit lands in exactly one bin; each bin keeps the order of units. A unit with no seconds in
+    timings weighs as the median known one, and is named (untimed_lines) unless quiet."""
     if bins < 1:
         raise ValueError("bins must be at least 1")
     order = {unit: i for i, unit in enumerate(units)}
@@ -576,6 +634,10 @@ def deal(units: list, timings: dict[str, float], bins: int, together: tuple = ()
         raise ValueError("a unit is listed twice")
     known = [timings[unit_key(u)] for u in units if unit_key(u) in timings]
     fallback = statistics.median(known) if known else DEFAULT_SECONDS
+    if not quiet:
+        untimed = dict.fromkeys(unit_key(u) for u in units if unit_key(u) not in timings)
+        for line in untimed_lines(list(untimed), fallback):
+            print(line, flush=True)
 
     def weight(unit) -> float:
         return timings.get(unit_key(unit), fallback) / (unit[3] if len(unit) == 4 else 1)
@@ -602,10 +664,10 @@ def deal(units: list, timings: dict[str, float], bins: int, together: tuple = ()
 def plan(units: list, timings: dict[str, float], jobs: int, shard: tuple[int, int] | None = None,
          together: tuple = ()) -> list[list]:
     """The worker slots for this run: the units of the shard (part I of N, or all), dealt to at most jobs
-    slots; no slot is empty unless there is nothing to run."""
+    slots; no slot is empty unless there is nothing to run. A unit with no recorded seconds is named once."""
     if shard is not None:
         units = deal(units, timings, shard[1], together)[shard[0] - 1]
-    slots = deal(units, timings, max(1, min(jobs, len(units))), together)
+    slots = deal(units, timings, max(1, min(jobs, len(units))), together, quiet=shard is not None)
     return [slot for slot in slots if slot] or [[]]
 
 
@@ -956,7 +1018,7 @@ def _stop_on_signals():
 def shard_gaps(units: list, timings: dict[str, float], shards: int, together: tuple = ()) -> list[str]:
     """Why the SHARDS parts of the deal are not every unit exactly once ([] when they are): the check a
     sharded run makes of the deal it is one part of."""
-    held = collections.Counter(u for part in deal(units, timings, shards, together) for u in part)
+    held = collections.Counter(u for part in deal(units, timings, shards, together, quiet=True) for u in part)
     lines = [f"{unit_label(u)} is in no shard" for u in units if not held[u]]
     lines += [f"{unit_label(u)} is in {n} shards" for u, n in held.items() if n > 1]
     return lines

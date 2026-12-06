@@ -26,7 +26,9 @@ cd ext && python3 -m unittest discover -s tests -t tests -p test_plan_engine.py
 ```
 
 The modules run side by side in worker processes, each module in exactly one worker, dealt by the
-seconds recorded in `scripts/ci-unittest-timings.json`. A worker's output is printed only when
+seconds recorded in `scripts/ci-unittest-timings.json`. A new test module needs a row in each of its
+tables: `scripts/tests/test_ci_unittest_parallel.py` fails until it has them, and says which CI job's
+log prints them ([ext/README.md](ext/README.md)). A worker's output is printed only when
 something in it failed. A test must not depend on another module having run first, and must keep its
 files in a temporary folder (`tempfile`): each worker has one of its own. More options (`--shard`,
 `--module-timeout`, `--write-timings`): the top of `scripts/ci-unittest.py`.

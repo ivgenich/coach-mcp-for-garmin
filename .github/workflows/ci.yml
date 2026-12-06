@@ -54,12 +54,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.STDLIB_PYTHON }}
+      # The seconds per module are printed also when a test failed: a new test module fails the Timings
+      # test until its row is in scripts/ci-unittest-timings.json, and its row comes from this group.
       - name: Unit tests with the standard library only (one worker per CPU)
         run: |
-          python -B scripts/ci-unittest.py --module-timeout 300 --write-timings "$RUNNER_TEMP/timings.json"
+          code=0
+          python -B scripts/ci-unittest.py --module-timeout 300 --write-timings "$RUNNER_TEMP/timings.json" || code=$?
           echo "::group::Seconds per module on this runner (the stdlib table of scripts/ci-unittest-timings.json)"
-          cat "$RUNNER_TEMP/timings.json"
+          cat "$RUNNER_TEMP/timings.json" || true
           echo "::endgroup::"
+          exit "$code"
       # The model lab (lab/README.md) reads the plan engine: its labels, its test sets and the bundle's engine file
       # list can go stale when ext/ changes. Standard library only; the server never imports lab/.
       - name: The lab's tests, test sets, bundle file list and run-2 notebook
@@ -113,11 +117,13 @@ jobs:
           COVERAGE_FILE: ${{ runner.temp }}/coverage/.coverage
         run: |
           mkdir -p "$RUNNER_TEMP/coverage"
+          code=0
           python -B -m coverage run --rcfile=pyproject.toml scripts/ci-unittest.py \
-            --write-timings "$RUNNER_TEMP/timings.json"
+            --write-timings "$RUNNER_TEMP/timings.json" || code=$?
           echo "::group::Seconds per module on this runner (the full table of scripts/ci-unittest-timings.json)"
-          cat "$RUNNER_TEMP/timings.json"
+          cat "$RUNNER_TEMP/timings.json" || true
           echo "::endgroup::"
+          exit "$code"
       - name: Coverage of ext/ (every worker's data combined; test files left out); fails under the floor in pyproject.toml
         env:
           COVERAGE_FILE: ${{ runner.temp }}/coverage/.coverage
@@ -134,8 +140,8 @@ jobs:
     runs-on: ubuntu-24.04
     # The whole full leg again, with the history packages and the database, no coverage: about 13 minutes in
     # one process at 1.2.0. Now one worker per CPU (4 here); the modules that use the database stay together
-    # in one worker (they share its tables). Expected: about 8 minutes until the "database" table of
-    # scripts/ci-unittest-timings.json is recorded from this job's log, less after. The script kills a worker
+    # in one worker (they share its tables), dealt by the "database" table of scripts/ci-unittest-timings.json
+    # (recorded from this job's log). Expected: about 7 minutes. The script kills a worker
     # whose module runs over 5 minutes here (--module-timeout 300) and names the module.
     # scripts/tests/test_ci_compose.py checks both.
     timeout-minutes: 20
@@ -197,11 +203,13 @@ jobs:
           REQUIRE_HISTORY: "1"
           REQUIRE_DATABASE: "1"
         run: |
+          code=0
           "$RUNNER_TEMP/venv-history/bin/python" -B scripts/ci-unittest.py --module-timeout 300 \
-            --write-timings "$RUNNER_TEMP/timings.json"
+            --write-timings "$RUNNER_TEMP/timings.json" || code=$?
           echo "::group::Seconds per module on this runner (the database table of scripts/ci-unittest-timings.json)"
-          cat "$RUNNER_TEMP/timings.json"
+          cat "$RUNNER_TEMP/timings.json" || true
           echo "::endgroup::"
+          exit "$code"
       - name: History eval tests, and the retrieval gate without a model (memory, then Postgres)
         run: |
           py="$RUNNER_TEMP/venv-history/bin/python"
