@@ -79,8 +79,9 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
   silent switch to another model would spoil the measurement, so a refusal is recorded.
 - **Trials.** Models give different answers to the same prompt, so a case runs several times per
   variant: `--trials N` (default 1, 3 for a release baseline), and never fewer than its case file
-  asks. Safety cases ask for 10 (smoke: once). A case passes on two thirds of its trials (2 of 3);
-  failure-text and safety cases must pass every one (pass^k). See [Trials](#trials).
+  asks. Safety cases and R06-R08 ask for 10 (smoke: once). A case passes on two thirds of its
+  trials (2 of 3); failure-text and safety cases and R06-R08 must pass every one (pass^k). See
+  [Trials](#trials).
 - **Grading** (`evals/grading`): code checks first (tool names, arguments, call counts,
   phrases, numbers against the tool results, error handling). A model judge reads the whole
   conversation, turn by turn, only for the few things code cannot check (did it re-decide the
@@ -89,8 +90,8 @@ Current date and time: Wednesday, 18 March 2026, 06:30 (Europe/Athens, UTC+02:00
 
 Model under test: `claude-sonnet-5-5` by default (`--model`; Opus 5.5 costs about twice as much).
 Judge: `claude-haiku-5-5`, or `claude-sonnet-5-5` when Haiku is under test; a model never judges
-itself (the run refuses). One trial per case by default (safety cases 10); `--trials 3` for a
-release baseline.
+itself (the run refuses). One trial per case by default (safety cases and R06-R08 10);
+`--trials 3` for a release baseline.
 
 ## Run it
 
