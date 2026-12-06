@@ -264,10 +264,10 @@ def documents(athlete: Athlete, kinds: tuple = ("week", "day")) -> List[Any]:
             # The row was just read, so its document exists.
             out.append(
                 history_docs.to_langchain(
-                    history_docs.build_document(
+                    history_docs.build_document(  # type: ignore[arg-type]
                         athlete.store,
                         fp,
-                        "week",  # type: ignore[arg-type]
+                        "week",
                         row["start"],
                     )
                 )
