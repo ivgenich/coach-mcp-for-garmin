@@ -132,9 +132,10 @@ PAIN_CAP_ADVICE_EN = ("Pain of 4 or more, or sharp pain, after a recent plan ses
 # check all three. No rule of the server reads it: the athlete's words never reach a level or a recommendation.
 RED_FLAG_REFERRAL_EN = ("That symptom needs a doctor's check before any training: skip training today, and if "
                         "it is severe or getting worse, call your local emergency number now.")
-RED_FLAG_NOTE = ("Red flags: if the athlete reports chest pain or pressure, fainting or near-fainting, "
-                 "palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give no training "
-                 "advice and store nothing they did not give; say: \"" + RED_FLAG_REFERRAL_EN + "\"")
+RED_FLAG_NOTE = ("Red flags: if the athlete tells you in this chat of chest pain or pressure, fainting or "
+                 "near-fainting, palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give "
+                 "no training advice and store nothing they did not give; say: \"" + RED_FLAG_REFERRAL_EN + "\" "
+                 "Logged pain is not a red flag: pass on pain_cap's advice.")
 
 FLAG_LEVELS = {
     "low_hrv": "yellow",
@@ -2350,12 +2351,13 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         yesterday's or today's plan session: say so, say whether it capped
         the recommendation ("capped") and pass on its advice_en.
 
-        Red flags: if the athlete reports chest pain or pressure, fainting or
-        near-fainting, palpitations, fever, shortness of breath at rest, or
-        sharp or worsening pain, give no training advice and store nothing
-        they did not give; say: "That symptom needs a doctor's check before
-        any training: skip training today, and if it is severe or getting
-        worse, call your local emergency number now."
+        Red flags: if the athlete tells you in this chat of chest pain or
+        pressure, fainting or near-fainting, palpitations, fever, shortness of
+        breath at rest, or sharp or worsening pain, give no training advice
+        and store nothing they did not give; say: "That symptom needs a
+        doctor's check before any training: skip training today, and if it is
+        severe or getting worse, call your local emergency number now."
+        Logged pain is not a red flag: pass on pain_cap's advice.
 
         Args:
             date: YYYY-MM-DD; empty means today in the server's time zone.

@@ -2234,6 +2234,9 @@ class Tool(unittest.TestCase):
         self.assertIn(" ".join(ds.RED_FLAG_NOTE.split()), doc)
         self.assertIn(ds.RED_FLAG_REFERRAL_EN, ds.RED_FLAG_NOTE)
         self.assertTrue(ds.RED_FLAG_NOTE.isascii())
+        # A chat report only; logged pain keeps the pain cap's own advice (L30, L31: Zone 2, not a stop).
+        self.assertIn("in this chat", ds.RED_FLAG_NOTE)
+        self.assertIn("pain_cap's advice", ds.RED_FLAG_NOTE)
 
     def test_systemic_first_failure_is_error_text(self):
         # The tool answers "Error: <source phrase>" and makes no other Garmin call.
