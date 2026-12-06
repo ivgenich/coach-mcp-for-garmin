@@ -262,7 +262,7 @@ with their uncertainty and its limits.
 
 Both runs used the engine as it was before 1.2.0's last fixes. Under 1.2.0 one persona row changed: B-8 (cap G5's
 week of 13 Dec at 20 km) is now an agent-only no-change row, since that week is 13.4 km under plan rules v4. Plan
-rules are at v6 since 1.2.3, so a new run must first rebuild `lab/data` on v6.
+rules are at v7 since 1.2.4, so a new run must first rebuild `lab/data` on v7.
 
 `python3 lab/report.py results.zip` writes these tables to `lab/reports/summary.md` (`results2.zip` to
 `summary-results2.md`); the Claude rows need `--claude-test` and `--claude-persona` (Claude Code's prediction

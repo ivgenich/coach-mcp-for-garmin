@@ -1,9 +1,9 @@
-"""The training-plan engine (rules v6): a race plan built by fixed, versioned rules.
+"""The training-plan engine (rules v7): a race plan built by fixed, versioned rules.
 
 Pure and standard library only, like daily_status' rules: build_plan(inputs, snapshot) takes the athlete's
 numbers (plan_tools reads them from Garmin) and returns the plan as a JSON-ready dict. The same inputs give
 the same plan, byte for byte (content_hash). Code decides every number; a chat model only explains them.
-docs/training-plan.md ("Plan rules v6") says the rules in words; RULES holds every number (the ACWR and
+docs/training-plan.md ("Plan rules v7") says the rules in words; RULES holds every number (the ACWR and
 race-pacing rules are echoed in their blocks of the answer).
 
 What it does (Engine v1, items 1-11 of the plan; rules v2 adds 12 and 13; v3: a cut of 12 never takes a normal
@@ -74,7 +74,7 @@ Meters = NewType("Meters", float)
 Seconds = NewType("Seconds", float)
 MetersPerSecond = NewType("MetersPerSecond", float)
 
-RULES_VERSION = 6
+RULES_VERSION = 7
 
 # The preset race distances (v4 adds 5k and 10k); race_distance "custom" takes distance_m (custom_distance).
 DISTANCES: Dict[str, Meters] = {"marathon": Meters(42195.0), "half": Meters(21097.5), "10k": Meters(10000.0),
@@ -2212,7 +2212,7 @@ def assign_quality(weeks: List[Week], ctx: Context) -> None:
 
     A base deload runs the kind of the normal base week before it (the first entry before any; rules v7, the
     owner's 1.2.3 app test, card 3.4): the deload counts in the first half, so with three normal weeks and a
-    deload in a base of six the change to threshold fell on the deload, the plan's first threshold run in a
+    deload in a base of five or six the change to threshold fell on the deload, the plan's first threshold run in a
     reduced week after three weeks of strides. The normal weeks keep their kinds.
 
     rotate_one_quality (1.2.0 live test B4, a plan of several sports: plan_multi._run_rules): with one quality

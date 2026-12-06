@@ -1,11 +1,11 @@
-"""The bike planner (plan rules v6; since v4 step B, 1.2.0): a bike A race's plan, and the rides of a multisport plan.
+"""The bike planner (plan rules v7; since v4 step B, 1.2.0): a bike A race's plan, and the rides of a multisport plan.
 
 plan_multi.build_multi hands a bike A race here (build_ride: plan_sports "bike"; runs and swims on the Garmin
 calendar stay fixed sessions: step B), and its coordinator (plan_multi.BikePlanner) plans the rides of a triathlon
 or of a plan of several sports with bike_weeks. Pure and standard library only, like plan_engine; plan_bike holds
 the bike rules and the ride library. Moved out of plan_multi in 1.2.4, unchanged.
 
-A bike plan, by the same fixed rules as a run plan where they apply (docs/training-plan.md, "Plan rules v6"):
+A bike plan, by the same fixed rules as a run plan where they apply (docs/training-plan.md, "Plan rules v7"):
  1. the run planner's weeks, phases and deloads (plan_engine.skeleton; week 0, the rest of this week, easy rides);
  2. weekly ride time: s0 = the mean of the last 4 full weeks; +8% per normal week at most on the last normal week
     as placed, never above max(1.3 x the biggest week of the last 8, s0 + 3 h); deload x0.78, taper x0.70 and race

@@ -29,7 +29,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - A model card for the lab's plan-edit model (`lab/MODEL_CARD.md`): what it is for (a learning lab the server
   never imports), its data and their labelling bias, SFT and GRPO, the recorded cost, the results with their
   uncertainty, the one unsafe persona answer, why GRPO added little, and that a new run must rebuild its data
-  on plan rules v6.
+  on plan rules v7.
 - An evals report ([Evals report](docs/evals-report.md)), dated 2026-12-06: what the 91 cases measure, the
   graders and the judge's per-item calibration, the 2026-11-24 Sonnet 5.5 and Opus 5.5 baselines with Wilson
   intervals, their failures by kind, the known gaps, and marked places for the 1.2.4 results. The docs index
@@ -50,7 +50,7 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - `lab/README.md` says what exists: no release gate in code and no model registry (the rule of 0 unsafe edits
   is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
   unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its
-  data on plan rules v6.
+  data on plan rules v7.
 - Evals: case P04 asks how this week compares with last and passes only when every number of the answer is in
   `compare_periods`' result (a new code check, `numbers_from`, the no-invented-numbers test with only the
   named tools' results as the pool, and a percent only from their `pct` fields). P03 may use the tool. [Evals](docs/evals.md) holds the owner's
@@ -159,6 +159,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   weekly review came in 1.2.0's step E; race pacing stays for runs); the plan modules' first lines name v6; the
   training-plan heading "Triathlon and plans of several sports" drops "(step D)" (its anchor changed and the
   CHANGELOG links follow). The 1.2.3 entry no longer says `plan_multi.py`'s docstring named v6 then.
+- Plan rules version 7 (old: 6): a run plan's first threshold run no longer falls in a base deload. Base weeks
+  run strides in the first half of the base phase and threshold after, and a deload counted in that half, so a
+  half marathon ran strides in weeks 1-3 and its first threshold run in week 4, a reduced week (the 1.2.3 app
+  test). A base deload now runs the kind of the normal base week before it (strides before any), in a plan of
+  runs and in the run of a plan of several sports; its target is unchanged. Sessions change only in such
+  deloads (G2, G4, G5, G7 and G13 in week 4); a plan stored by 1.2.3 says `rules_changed` until it is
+  previewed again ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
 
 ## [1.2.3] - 2026-12-03
 

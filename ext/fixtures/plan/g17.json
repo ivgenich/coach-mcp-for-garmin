@@ -61,7 +61,7 @@
     "id": "fitness_split"
    }
   ],
-  "content_hash": "0912bae6258f01fefe8d11197fe20f78c2d9afac622d751f8b02e78982819968",
+  "content_hash": "6f967dcd24b8eedd550aeacf0613df4b27cc6e8df9b723456a7d912c8b20b2b8",
   "feasibility": {
    "checks": [
     {
@@ -177,7 +177,7 @@
   "quality_resolved": {
    "run": 1
   },
-  "rules_version": 6,
+  "rules_version": 7,
   "start": {
    "km0": 13.2
   },

@@ -226,8 +226,8 @@ class BaseDeloadQuality(unittest.TestCase):
     """Rules v7 (1.2.4; the owner's 1.2.3 app test, card 3.4): a half marathon ran strides in base weeks 1-3
     and its first threshold run in week 4, a deload. Base weeks run the quality mix's first kind (strides) in
     their first half and the second (threshold) after, and the deload counted in that half, so with three
-    normal weeks and a deload in a base of six the change to threshold fell on the deload. A base deload now
-    runs the kind of the normal base week before it."""
+    normal weeks and a deload in a base of five or six the change to threshold fell on the deload. A base
+    deload now runs the kind of the normal base week before it."""
 
     def test_g2s_first_threshold_run_is_in_a_normal_week(self):
         weeks = {w["week"]: w for w in pe.plan_answer(build("G2"))["weeks"]}
@@ -1278,7 +1278,7 @@ class BRaceWindow(unittest.TestCase):
             "long_after_min_days": {"tri_full": 10, "tri_half": 0, "run": 0, "tri_sprint": 0, "tri_olympic": 0,
                                     "bike": 0, "swim": 0},
             "long_after_of_last": {"tri_half": 0.75}, "long_after_fallback_of_cap": [0.65, 0.75]})
-        self.assertEqual(pe.RULES_VERSION, 6)
+        self.assertEqual(pe.RULES_VERSION, 7)
 
     def test_long_run_before_a_b_race_is_held_and_not_made_up(self):
         b_day, long_day = D(2028, 1, 28), "2028-01-21"   # a Friday B race: the long run 7 days before it

@@ -1,4 +1,4 @@
-"""The multisport planner and coordinator (plan rules v6; since v4, 1.2.0): the plans plan_engine's run planner does not build.
+"""The multisport planner and coordinator (plan rules v7; since v4, 1.2.0): the plans plan_engine's run planner does not build.
 
 plan_engine.build_plan hands a plan to build_multi() when its A race is not a run or it schedules another sport
 than running (plan_engine.multisport). A bike A race goes to plan_ride, which plans its rides (plan_sports "bike";
