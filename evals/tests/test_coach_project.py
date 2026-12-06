@@ -118,7 +118,10 @@ class AfterASession(unittest.TestCase):
         # A plan session by its key, any other by date; an older server without date is said, not worked around.
         self.assertIn("a server-plan session by its key", self.part)
         self.assertIn("any other session by `date` (YYYY-MM-DD", self.part)
-        self.assertIn("If log_feedback has no `date`, it stores plan sessions only: say so.", self.part)
+        self.assertIn(
+            "If log_feedback has no `date`, it stores plan sessions only: for any other session, say so instead of asking.",
+            self.part,
+        )
 
     def test_numbers_only_from_the_athlete_and_read_back(self) -> None:
         for words in (
