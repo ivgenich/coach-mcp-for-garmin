@@ -25,16 +25,17 @@ EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the m
 sys.path.insert(0, EXT)
 
 import auth_config
+import auth_http
 import auth_store
 from auth_store import AuthStore, check_writable, hash_secret
 
 DAY = 86400.0
 IS_ROOT = hasattr(os, "geteuid") and os.geteuid() == 0
 
-# Callers' address buckets (auth_http.bucket_key), from the documentation ranges.
+# Callers' address buckets (auth_http.eviction_key), from the documentation ranges.
 OWNER = "203.0.113.9"
 STRANGER = "198.51.100.66"
-TEN_64S = tuple("2001:db8:0:%x::/64" % n for n in range(10))   # ten IPv6 /64s: one /60
+TEN_48S = tuple("2001:db8:%x::/48" % n for n in range(10))   # ten IPv6 /48s
 
 
 class FakeClock:
@@ -699,10 +700,11 @@ class Eviction(StoreCase):
 class SignInsInFlight(StoreCase):
     """Scan finding F1-01 (1.2.4): strangers' registrations, all inside the rate limits, pushed the owner's new
     client out of a full table and cancelled its consent page; refusing them instead (the first fix) let the same
-    registrations refuse the owner's too. Each client keeps its caller's address bucket (the /register rate
-    limit's: an IPv4 address, an IPv6 /64). With no stale registration left, a full table evicts a sign-in in
-    flight of the caller holding the most of them, oldest first: a stranger's registrations push out his own, and
-    reaching the owner's takes about one address per row of the table."""
+    registrations refuse the owner's too. Each client keeps its caller's address bucket (auth_http.eviction_key:
+    an IPv4 address, an IPv6 /48, wider than the /register rate limit's /64). With no stale registration left, a
+    full table evicts a sign-in in flight of the caller holding the most of them, oldest first: a stranger's
+    registrations push out his own, and reaching the owner's takes about one IPv4 address or IPv6 /48 per row of
+    the table."""
 
     def register(self, store, client_id, bucket, cap=auth_config.MAX_CLIENTS):
         return store.add_client(client_id, '{"client_id": "%s"}' % client_id, max_clients=cap,
@@ -721,9 +723,9 @@ class SignInsInFlight(StoreCase):
         self.register(store, "owner-new", OWNER)
         owners = self.add_pending(store, "owner-new")     # the owner's consent page is open
         evicted = []
-        for n in range(400):                              # 40 from each of ten /64s (20 an hour pass the limit)
+        for n in range(400):                              # 40 from each of ten /48s (20 an hour per /64 pass)
             stranger = "stranger-%d-%03d" % (n % 10, n)
-            evicted += self.register(store, stranger, TEN_64S[n % 10])
+            evicted += self.register(store, stranger, TEN_48S[n % 10])
             self.add_pending(store, stranger)
             self.clock.advance(1)
         self.assertIsNotNone(store.get_pending(hash_secret(owners)), "the sign-in in progress is untouched")
@@ -742,36 +744,65 @@ class SignInsInFlight(StoreCase):
         self.assertEqual([(e["client_id"].split("-")[0], e["in_flight"]) for e in evicted], [("stranger", True)])
         held = dict(self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket"))
         self.assertEqual(held.pop(OWNER), 3)              # working, new, retry
-        self.assertEqual((sorted(held), sum(held.values())), (sorted(TEN_64S), cap - 3))
+        self.assertEqual((sorted(held), sum(held.values())), (sorted(TEN_48S), cap - 3))
         self.assertLessEqual(max(held.values()) - min(held.values()), 1)
 
     def test_the_owners_registration_never_fails_on_a_table_full_of_strangers(self):
         store = self.open()
         cap = auth_config.MAX_CLIENTS
         for n in range(cap):                              # every row a stranger's sign-in in progress
-            self.register(store, "stranger-%03d" % n, TEN_64S[n % 10])
+            self.register(store, "stranger-%03d" % n, TEN_48S[n % 10])
             self.add_pending(store, "stranger-%03d" % n)
             self.clock.advance(1)
         self.assertEqual(self.register(store, "owner-new", OWNER),
                          [{"client_id": "stranger-000", "tier": 1, "revoked_grants": [], "in_flight": True}])
 
-    def test_pushing_out_the_owners_sign_in_takes_an_address_per_row(self):
-        """With every row a sign-in in flight, the owner's (its caller holds one) goes only once no other caller
-        holds two: cap - 1 addresses at once, each with a registration younger than the owner's. With one address
-        fewer it never goes."""
+    def strangers_register(self, store, addresses, count, key=auth_http.eviction_key):
+        """`count` registrations, one a second, from `addresses` in turn, each kept with `key` of its address (as
+        owner_auth keeps it) and with a consent request: the client ids evicted, in order."""
+        gone = []
+        for n in range(count):
+            self.clock.advance(1)
+            stranger = "stranger-%03d" % n
+            gone += [e["client_id"] for e in self.register(store, stranger, key(addresses[n % len(addresses)]))]
+            self.add_pending(store, stranger)
+        return gone
+
+    def test_pushing_out_the_owners_sign_in_takes_an_address_or_a_48_per_row(self):
+        """The documented bound. With every row a sign-in in flight, the owner's (its caller holds one) goes only
+        once no other caller holds two: cap - 1 IPv4 addresses or IPv6 /48s at once, each with a registration
+        younger than the owner's. With one fewer it never goes."""
         cap = auth_config.MAX_CLIENTS
-        for addresses, kept in ((cap - 2, True), (cap - 1, False)):
-            with self.subTest(addresses=addresses):
-                store = self.open(os.path.join(self.dir, "auth-%d.sqlite" % addresses))
-                self.register(store, "owner-new", OWNER)
-                self.add_pending(store, "owner-new")
-                gone = []
-                for n in range(cap + cap // 2):           # round the addresses, one registration a second
-                    self.clock.advance(1)
-                    gone += [e["client_id"] for e in
-                             self.register(store, "stranger-%03d" % n, "2001:db8:%x::/64" % (n % addresses))]
-                self.assertEqual(store.get_client("owner-new") is not None, kept)
-                self.assertEqual(gone[0], "stranger-000" if kept else "owner-new")   # the first eviction
+        for networks, kept in ((cap - 2, True), (cap - 1, False)):
+            for kind, addresses in (("ipv6", ["2001:db8:%x:1::1" % n for n in range(networks)]),
+                                    ("ipv4", ["192.0.2.%d" % n for n in range(networks)])):
+                with self.subTest(networks=networks, kind=kind):
+                    store = self.open(os.path.join(self.dir, "auth-%s-%d.sqlite" % (kind, networks)))
+                    self.register(store, "owner-new", auth_http.eviction_key(OWNER))
+                    self.add_pending(store, "owner-new")
+                    gone = self.strangers_register(store, addresses, cap + cap // 2)
+                    self.assertEqual(store.get_client("owner-new") is not None, kept)
+                    self.assertEqual(gone[0], "stranger-000" if kept else "owner-new")   # the first eviction
+
+    def test_many_64s_of_one_network_count_as_one_caller(self):
+        """Owner decision of 2026-12-06. The /register rate limit counts an IPv6 caller by its /64, so a caller
+        with one /56 (256 /64s: a home or small-business prefix) has a fresh budget in each. Counted that way in
+        the client table too, about 200 of them pushed out the owner's sign-in in progress; counted by its /48,
+        the caller holds the most and pushes out only its own."""
+        cap = auth_config.MAX_CLIENTS
+        one_56 = ["2001:db8:0:ab%02x::1" % n for n in range(256)]
+        for key, kept, path in ((auth_http.bucket_key, False, os.path.join(self.dir, "auth-64.sqlite")),
+                                (auth_http.eviction_key, True, self.path)):
+            with self.subTest(key=key.__name__):
+                store = self.open(path)
+                self.register(store, "owner-new", key(OWNER))
+                owners = self.add_pending(store, "owner-new")   # the owner's consent page is open
+                gone = self.strangers_register(store, one_56, 2 * cap, key)
+                self.assertEqual(store.get_pending(hash_secret(owners)) is not None, kept)
+                self.assertEqual("owner-new" not in gone, kept)
+                self.assertEqual(len(gone), cap + 1)         # never refused: one eviction per registration
+        held = self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket")
+        self.assertEqual(held, [("2001:db8::/48", cap - 1), (OWNER, 1)])
 
     def test_working_sign_ins_are_never_touched(self):
         """Not even by a stranger with an address per registration: a working sign-in is not one in flight."""
@@ -783,7 +814,7 @@ class SignInsInFlight(StoreCase):
         evicted = []
         for n in range(10 * cap):
             stranger = "stranger-%03d" % n
-            evicted += self.register(store, stranger, "2001:db8:%x::/64" % n, cap=cap)
+            evicted += self.register(store, stranger, "2001:db8:%x::/48" % n, cap=cap)
             self.add_pending(store, stranger)
             self.clock.advance(1)
         self.assertEqual(len(evicted), 10 * cap - (cap - 3))
@@ -807,14 +838,14 @@ class SignInsInFlight(StoreCase):
         store.revoke_grant(self.sign_in(store, owner)["grant_id"], auth_store.REASON_SECRET_CHANGED)
         self.clock.advance(DAY)
         for n in range(cap - 2):                          # strangers' new clients, an address each
-            self.register(store, "stranger-%03d" % n, "2001:db8:%x::/64" % n, cap=cap)
+            self.register(store, "stranger-%03d" % n, "2001:db8:%x::/48" % n, cap=cap)
             self.clock.advance(1)
         owners = self.add_pending(store, owner)           # the owner reconnects its old client
         self.register(store, "owner-new", OWNER, cap=cap)   # and adds another app: the table is full
         gone = []
         for n in range(cap - 2, 2 * (cap - 2)):           # as many again, each from an address of its own
             self.clock.advance(1)
-            gone += [e["client_id"] for e in self.register(store, "stranger-%03d" % n, "2001:db8:%x::/64" % n,
+            gone += [e["client_id"] for e in self.register(store, "stranger-%03d" % n, "2001:db8:%x::/48" % n,
                                                            cap=cap)]
         self.assertEqual(gone, ["stranger-%03d" % n for n in range(cap - 2)])
         self.assertIsNotNone(store.get_pending(hash_secret(owners)))
@@ -864,11 +895,11 @@ class ClientBuckets(StoreCase):
 
     def test_the_bucket_is_stored(self):
         store = self.open()
-        self.add_client(store, "v6", bucket="2001:db8:1:2::/64")
+        self.add_client(store, "v6", bucket="2001:db8:1::/48")
         self.add_client(store, "none")
         self.add_client(store, "long", bucket="x" * 100)
         self.assertEqual(self.sql("SELECT client_id, bucket FROM clients ORDER BY client_id"),
-                         [("long", "x" * 64), ("none", None), ("v6", "2001:db8:1:2::/64")])
+                         [("long", "x" * 64), ("none", None), ("v6", "2001:db8:1::/48")])
 
     def test_an_older_file_gets_the_column_and_keeps_its_rows(self):
         self.open_as_older_server().close()

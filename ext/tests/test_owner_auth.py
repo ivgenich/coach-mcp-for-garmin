@@ -803,8 +803,8 @@ class RegistrationFilterAsgi(unittest.TestCase):
                 self.assertEqual(seen[0]["messages"][0]["body"], b"x" * 100)
 
     def test_the_callers_bucket_is_known_while_its_registration_runs(self):
-        """register_client stores it with the client (F1-01): auth_http.bucket_key of client_ip, as the /register
-        rate limit counts the caller; set for POST /register only, and reset after it."""
+        """register_client stores it with the client (F1-01): auth_http.eviction_key of client_ip, an IPv6 caller
+        by its /48 (the /register rate limit counts its /64); set for POST /register only, and reset after it."""
         seen = []
 
         async def app(scope, receive, send):
@@ -827,7 +827,7 @@ class RegistrationFilterAsgi(unittest.TestCase):
 
         with mock.patch.object(owner_auth.log, "info"):
             asyncio.run(requests())
-        self.assertEqual(seen, ["2001:db8:1:2::/64", None, None])
+        self.assertEqual(seen, ["2001:db8:1::/48", None, None])
         self.assertIsNone(owner_auth.REGISTRATION_BUCKET.get())
 
 
@@ -980,9 +980,9 @@ class Eviction(SignInCase):
             owner_client = self.register(caller="203.0.113.9")
             flow = self.start(owner_client)                # the owner's consent page is open
             codes = []
-            for n in range(10):                            # two strangers' /64s, five each
+            for n in range(10):                            # two strangers' /48s, five each
                 self.clock.advance(1)
-                response = self.post_register(caller="2001:db8:0:%x::5" % (n % 2))
+                response = self.post_register(caller="2001:db8:%x::5" % (n % 2))
                 codes.append(response.status_code)
                 if response.status_code == 201:
                     self.start(response.json())
@@ -992,13 +992,45 @@ class Eviction(SignInCase):
         self.assertEqual(response.status_code, 200, why(response))
         self.assertIsNotNone(self.store.get_client(another["client_id"]))
         self.assertEqual(self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket"),
-                         [("2001:db8:0:1::/64", 1), ("2001:db8::/64", 1), ("203.0.113.9", 2)])
+                         [("2001:db8:1::/48", 1), ("2001:db8::/48", 1), ("203.0.113.9", 2)])
         self.assertFalse([line for line in self.logs.auth_lines("WARNING") if "registration refused" in line])
 
+    def test_many_64s_of_one_network_count_as_one_caller(self):
+        """Owner decision of 2026-12-06: a client keeps its caller's IPv6 /48, not the /64 the /register rate limit
+        counts, so a stranger registering from many /64s of one /56 (a fresh rate-limit budget in each) pushes out
+        only his own sign-ins in progress, and the owner's finishes."""
+        with mock.patch.object(auth_config, "MAX_CLIENTS", 6):
+            flow = self.start(self.register(caller="203.0.113.9"))   # the owner's consent page is open
+            for n in range(18):                            # three tables' worth, each from a /64 of its own
+                self.clock.advance(1)
+                self.start(self.register(caller="2001:db8:0:ab%02x::5" % n))
+            response = self.exchange(self.approve(flow))
+        self.assertEqual(response.status_code, 200, why(response))
+        self.assertEqual(self.sql("SELECT bucket, COUNT(*) FROM clients GROUP BY bucket ORDER BY bucket"),
+                         [("2001:db8::/48", 5), ("203.0.113.9", 1)])
+        self.assertEqual(len([line for line in self.logs.auth_lines("WARNING") if "a sign-in in progress" in line]),
+                         13)
+
+    def test_an_address_or_a_48_per_row_still_pushes_out_a_sign_in_in_progress(self):
+        """The documented bound: once every other row is a sign-in in progress of an IPv4 address or IPv6 /48 of its
+        own, each registered after the owner's, the next registration pushes out the owner's."""
+        with mock.patch.object(auth_config, "MAX_CLIENTS", 6):
+            owner_client = self.register(caller="203.0.113.9")
+            flow = self.start(owner_client)
+            for caller in ("2001:db8:%x::5" % n for n in range(5)):   # five /48s fill the table
+                self.clock.advance(1)
+                self.start(self.register(caller=caller))
+            self.clock.advance(1)
+            self.register(caller="2001:db8:0:1::5")         # the first /48 again: every caller holds one
+        self.assertIsNone(self.store.get_client(owner_client["client_id"]))
+        response = self.post_consent(flow["pending"], secret=self.owner_secret)
+        self.assertEqual(response.status_code, 400, why(response))
+        self.assertIn(EXPIRED_TEXT, response.text)
+
     def test_the_callers_bucket_is_stored_with_the_client(self):
-        """The /register rate limit's bucket (auth_http.bucket_key of client_ip): an IPv4 address, an IPv6 /64;
-        X-Client-IP counts only from a loopback peer (Caddy)."""
-        cases = (("2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"), ("::ffff:192.0.2.7", "192.0.2.7"),
+        """auth_http.eviction_key of client_ip: an IPv4 address, an IPv6 /48 (the /register rate limit counts its
+        /64); X-Client-IP counts only from a loopback peer (Caddy)."""
+        cases = (("2001:db8:1:2:3:4:5:6", "2001:db8:1::/48"), ("::ffff:192.0.2.7", "192.0.2.7"),
                  ("160.79.104.10", "160.79.104.10"))      # an Anthropic egress address is its own, as in the limit
         for caller, bucket in cases:
             with self.subTest(caller=caller):
