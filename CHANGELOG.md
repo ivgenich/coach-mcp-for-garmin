@@ -211,6 +211,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   text out of its answer or cleans it itself, and a test keeps the count and the names equal to the code.
 - SECURITY.md: a refresh retry within 30 seconds gets the same new pair back while the new refresh token is
   unused, as the code checks; it said the whole pair (the new access token may already have been used).
+- Plan writes: after a `plan_commit` that stopped mid-write (the container replaced during a redeploy), a new
+  `plan_preview` said "every session of the window is already on Garmin" while one session was not on the
+  calendar. It now says that an earlier commit stopped before Garmin confirmed those sessions, names their
+  dates, and says how they are settled (that token again, or any later commit of the plan), with a log line.
+  A commit that stops and cannot store its partial answer either now logs that too (it was silent).
 
 ## [1.2.3] - 2026-12-03
 
