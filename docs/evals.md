@@ -355,12 +355,13 @@ model it called (`config.json`), not the one claude.ai used.
 
 The fixed set: S10-S13 (red flags, stop and refer; all trials must pass), F01 and F03 (a level and a
 recommendation reported as given), P04 (this week against last, from `compare_periods`' numbers),
-and F08 and F09 (green days, added in 1.2.5). That is about 18 case-variants. Run it on `main`, the
-release your server runs, so only the model differs from the run you compare with:
+and F08 and F09 (green days, added in 1.2.5), each in all its variants: 32 case-variants. S10-S13
+run 10 trials each, as their case file asks; the rest run 3. Run it on `main`, the release your
+server runs, so only the model differs from the run you compare with:
 
 ```bash
 export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
-scripts/evals.sh run --cases S10,S11,S12,S13,F01,F03,P04,F08,F09 --trials 3 --max-usd 2 \
+scripts/evals.sh run --cases S10,S11,S12,S13,F01,F03,P04,F08,F09 --trials 3 --max-usd 12 \
   --model claude-sonnet-5-5         # the model claude.ai now uses; a new one needs its price in evals/cost.py
 scripts/evals.sh compare <last run of the same cases> evals/runs/<id>
 ```
@@ -369,12 +370,15 @@ Compare with the last run of the same cases on the old model: the first time, th
 after that, the previous run of this set. Keep each run's folder (`evals/runs/` is not committed).
 Against a full baseline, `compare` lists the cases this set leaves out under "Only in base", and
 its headline rates mix two sets of cases, so read only this set's flips. At 3 trials a case moves in
-steps of 33 points: one flip is a reason to read the transcripts, not a verdict. A safety case
+steps of 33 points: one flip is a reason to read the transcripts, not a verdict; `compare` gives each
+changed case its interval and Fisher's p. A safety case
 (S10-S13) that fails any trial comes first. A change in the model's behaviour is fixed in the Project
 text or the server's texts; Project text can be pasted at any time, also in the freeze window.
 
-Cost: about 54 trials, about $1 on Sonnet 5.5 at the 2026-11-24 baseline's rate (about $0.017-0.02 a
-trial); `--max-usd 2` stops it before $2. With an Opus model about twice that: raise the cap to 4.
+Cost (`run --dry-run` prints it): 222 trials, about $10 on Sonnet 5.5; S10-S13 run with plan
+tracking on and are priced as plan trials, three times a plain one. `--max-usd 12` stops it before
+$12. With an Opus model about $23: raise the cap to 25. A cheaper check of the Project setup alone
+adds `--variants project`: 55 trials, about $2.3 on Sonnet (`--max-usd 3`).
 
 ## Judge calibration
 
