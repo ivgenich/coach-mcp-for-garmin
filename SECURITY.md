@@ -88,9 +88,10 @@ Details a report may depend on:
 - **Refresh tokens rotate on every use.** A refresh token that comes back after it was used
   revokes its whole sign-in, with one exception: the same client sending the same refresh token
   again within 30 seconds (a retry after a lost answer) gets the same new pair back, as long as
-  that new pair is still unused. The server keeps that window in memory only, so after a restart
-  or a redeploy any second use of a refresh token revokes the sign-in, and the client signs in
-  again.
+  the new refresh token is still unused (the new access token may already have been used: the
+  server does not track access-token use) and the sign-in is not revoked. The server keeps that
+  window in memory only, so after a restart or a redeploy any second use of a refresh token
+  revokes the sign-in, and the client signs in again.
 - **Origin.** On `/mcp`, a request with an `Origin` header gets `403` unless the origin is the
   server's own (`PUBLIC_URL`), `https://claude.ai`, `https://claude.com`, or one listed in
   `ALLOWED_ORIGINS` (comma-separated). Requests without `Origin` (Claude's servers, Claude Code

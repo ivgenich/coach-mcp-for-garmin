@@ -209,6 +209,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Docs: `ext/README.md` and two comments in `launch.py` said the answer cleaner skips 3 tools; it skips all 15 of
   the repository's own tools (`launch.OWN_TOOLS`). The README now names them and says how each keeps Garmin
   text out of its answer or cleans it itself, and a test keeps the count and the names equal to the code.
+- SECURITY.md: a refresh retry within 30 seconds gets the same new pair back while the new refresh token is
+  unused, as the code checks; it said the whole pair (the new access token may already have been used).
 
 ## [1.2.3] - 2026-12-03
 
