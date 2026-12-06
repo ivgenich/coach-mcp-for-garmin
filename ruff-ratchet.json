@@ -44,7 +44,7 @@
  "ext/telemetry.py": {
   "C901": 36
  },
- "ext/test_deep_engine_matrix.py": {
+ "ext/tests/test_deep_engine_matrix.py": {
   "C901": 81,
   "PLR0915": 178
  },

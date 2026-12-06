@@ -762,8 +762,8 @@ four sessions, one hard session a day), so the swims are easy swims there, and t
 set in weeks too small for the full one; all of it is said in warnings (`quality_reduced`,
 `quality_shortened`, `quality_too_small`).
 
-**Golden plans** (`ext/test_plan_fitness.py`, fictional athletes; rewrite with
-`PLAN_FITNESS_GOLDEN_WRITE=1 python -m unittest test_plan_fitness`): G17 (runs alone, 4 hours from about 13 km a
+**Golden plans** (`ext/tests/test_plan_fitness.py`, fictional athletes; rewrite with
+`cd ext && PLAN_FITNESS_GOLDEN_WRITE=1 python -m unittest discover -s tests -t tests -p test_plan_fitness.py`): G17 (runs alone, 4 hours from about 13 km a
 week: 14.3 to 26.5 km in 12 weeks, 36.0 km not reached, at least 5 more weeks), G18 (the example) and G19 (runs
 and rides already at their own split of 3.4 and 3.1 hours: an 8-week block that holds 30.6 km and 186 minutes,
 with its deloads). The fitness plan changes nothing in G1-G16: a race plan never calls into `plan_fitness`
@@ -2672,7 +2672,7 @@ plans still have workouts on Garmin from today on: run `--plan-cleanup` first.
   pool workouts; `status_common.step_distance_m` reads the value as meters, with no conversion.
 
 Rides, verified by spike S1 (rules v4, step B: test workouts on the owner's account, read back, then removed;
-synthetic copies in `ext/fixtures/dto/`):
+synthetic copies in `ext/tests/fixtures/dto/`):
 
 - A ride is `sportType` 2 `cycling`, at the workout and at the segment level; a swim's calendar item says
   `swimming`.
@@ -2690,7 +2690,7 @@ synthetic copies in `ext/fixtures/dto/`):
 - Unverified: how the watch shows a % FTP or heart-rate zone step after a sync.
 
 Swim workouts, verified by spike S1 (2026-11-27, raw `POST workout-service/workout` of a 1300 m pool swim, read
-back, scheduled and removed; `ext/fixtures/dto/swim_pool_workout_s1.json` and `swim_calendar_item_s1.json` are
+back, scheduled and removed; `ext/tests/fixtures/dto/swim_pool_workout_s1.json` and `swim_calendar_item_s1.json` are
 synthetic copies of its shape):
 
 - `sportType` is `{4, "swimming"}` (garminconnect 0.3.2's 3 was wrong; 0.3.6 and later say 4 too), on the
@@ -2865,7 +2865,7 @@ uses the same paths, helper and statuses. The history worker never writes.
 
 ## Golden plans
 
-`ext/fixtures/plan/` holds the plans the tests rebuild byte for byte: G1 (a spring marathon on 2028-02-25
+`ext/tests/fixtures/plan/` holds the plans the tests rebuild byte for byte: G1 (a spring marathon on 2028-02-25
 with a half-distance triathlon on 2028-01-28 as a B race, from fictional sample numbers; signed off by hand as
 the release check plan),
 G2 (a 15 km a week runner), G3 (race in 5 weeks), G4 (no LT speed) and G5 (a heavy fixed TrainingPeaks
@@ -2879,17 +2879,17 @@ week at x0.60 with a short interval session 4 days out), G7 (a 10K in 15 weeks w
 and G8 (a custom 15 km race: the 10K's rules, its race pace by Riegel from the half prediction, no recorded
 load). `test_g1_g5_weeks_unchanged_across_rules_bump` checks that G1-G5 differ from their stored versions only
 in `rules_version` and `content_hash` (since the 1.2.0 app test, G1's long runs fit 3 h at their band's slow
-edge, 6:51/km: the peak long run is 26.2 km, not 26.8, and the easy runs take the difference). Step B adds G9 and G10 (`ext/test_plan_bike.py`, fictional riders): G9 a
+edge, 6:51/km: the peak long run is 26.2 km, not 26.8, and the easy runs take the difference). Step B adds G9 and G10 (`ext/tests/test_plan_bike.py`, fictional riders): G9 a
 160 km gran fondo in 20 weeks with an FTP of 245 W and recorded loads (5:56 at 27 km/h assumed; weeks from 6:15
 to a 9:00 ceiling, long rides 3:30 to 4:00, sweet spot in base, then threshold and intervals; a taper week of
 6:10 and a race week of 2:53), G10 a 100 km ride in 3:45 with no FTP (cycling heart-rate zones; 4:19 to 7:02 a
 week, long rides 2:30 to 3:05, one quality ride a week, the load cap only reported). Step C adds two swim plans
-(`ext/test_plan_swim.py` rebuilds them): G11 (a 3.8 km swim in 16 weeks from about 8 km a week in a 25 m pool:
+(`ext/tests/test_plan_swim.py` rebuilds them): G11 (a 3.8 km swim in 16 weeks from about 8 km a week in a 25 m pool:
 threshold 1:52/100 m estimated from the recent pool swims, weeks from 8.5 km to a 13.7 km peak held at the
 ceiling, long swims from 3.4 km to 4.1 km (the race x 1.1), technique and threshold in base, threshold and
 intervals in build and peak, the ratio enforced with no cut) and G12 (a 1.5 km swim in 10 weeks trained in a
 25 yd pool with only open-water swims recorded: no threshold, so no pace target, sets in yards, about 5-6 km a
-week, 1700 yd long swims, one quality swim a week, no recorded load). Step D adds three multisport plans (`ext/test_plan_multi.py`,
+week, 1700 yd long swims, one quality swim a week, no recorded load). Step D adds three multisport plans (`ext/tests/test_plan_multi.py`,
 fictional triathletes): G13 (a sprint in 16 weeks, all three sports, recorded loads: about 28 km of running,
 3:45 of riding and 3.4 km of swimming a week, no long swim, one quality session per sport stepping down where the
 week does not fit, bricks of 2-5 km on the Saturday long ride in build and peak, the long run on Sunday), G14 (a 70.3 with `plan_sports`

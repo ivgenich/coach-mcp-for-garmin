@@ -10,7 +10,7 @@ import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(ROOT, "ext"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_setup_script as setup
 
 IMAGE = "ghcr.io/ivgenich/coach-mcp-for-garmin"

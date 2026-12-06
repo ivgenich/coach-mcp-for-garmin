@@ -133,7 +133,7 @@ jobs:
           SMOKE_PYTHON: python
         run: |
           SMOKE_IMAGE="$TEST_IMAGE" SMOKE_HISTORY_IMAGE="$TEST_HISTORY_IMAGE" scripts/ci-smoke.sh
-      - name: Each image is for this platform and carries the labels (source, version, revision, licence)
+      - name: Each image is for this platform, carries the labels (source, version, revision, licence) and no tests
         env:
           ARCH: ${{ inputs.arch }}
           VERSION: ${{ inputs.version }}
@@ -147,6 +147,10 @@ jobs:
             baked=$(docker run --rm --network none --entrypoint python "$image" \
               -c "import sys; sys.path.insert(0, '/opt/garmin-ext'); import version; print(version.VERSION)")
             [ "$baked" = "$VERSION" ] || { echo "::error::$image holds version $baked, not $VERSION"; exit 1; }
+            # ext/ is copied whole: its tests and their fixtures (ext/tests/) stay out (.dockerignore).
+            tests=$(docker run --rm --network none --entrypoint sh "$image" \
+              -c 'ls -d /opt/garmin-ext/tests /opt/garmin-ext/fixtures /opt/garmin-ext/test_*.py 2>/dev/null; true')
+            [ -z "$tests" ] || { echo "::error::$image holds test files: $tests"; exit 1; }
           done
       - name: "Known vulnerabilities in both images (grype): a fixable High or Critical fails"
         env:

@@ -184,7 +184,7 @@ class LangfuseWire(unittest.TestCase):
     """The real OTLP/HTTP exporter to a local stand-in for Langfuse: path, auth headers, and no text."""
 
     def setUp(self):
-        sys.path.insert(0, os.path.join(ROOT, "ext"))
+        sys.path.insert(0, os.path.join(ROOT, "ext", "tests"))  # test_telemetry puts ext/ on sys.path itself
         import test_telemetry
 
         reset()

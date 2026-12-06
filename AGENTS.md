@@ -12,12 +12,13 @@ doc page.
 
 ## Layout
 
-- `ext/`: the server modules, their tests (`ext/test_*.py`), test data in `ext/fixtures/` and the
-  history SQL in `ext/history_sql/`.
+- `ext/`: the server modules and the history SQL in `ext/history_sql/`; their tests in
+  `ext/tests/` (`test_*.py`), with the test data in `ext/tests/fixtures/`. The image leaves
+  `ext/tests/` out.
 - `config/`: the hash-pinned requirement files that `scripts/lock.sh` writes (never edit them by
   hand), and the enabled tool lists.
-- `scripts/`: CI checks, the release check, setup, deploy and locking scripts; their tests are in
-  `scripts/tests/`.
+- `scripts/`: CI checks, the release check, setup, deploy and locking scripts; their tests (and
+  the edge files' checks) are in `scripts/tests/`.
 - `docs/`, `deploy/`, `recipes/`, `dashboards/`: user docs, platform templates, routine prompts,
   Grafana dashboards.
 - `evals/`: the live eval suite. A live run calls the Claude API and bills `ANTHROPIC_API_KEY`.
@@ -42,14 +43,16 @@ Some files stay at the root because their tools look for them there:
 
 Python 3.10 or newer. Run only what your change needs:
 
-- One test module while you work: `cd ext && python3 -B -m unittest test_plan_engine`.
+- One test module while you work: `cd ext && python3 -B -m unittest discover -s tests -t tests -p test_plan_engine.py`
+  (a script test: `python3 -B -m unittest discover -s scripts/tests -t scripts/tests -p test_ci_checks.py`
+  from the root).
 - Before a commit: `scripts/ci-local.sh --changed=<rc branch>` runs the test modules your change
   touches, then ruff and mypy (the strict modules of `mypy.ini`, then `scripts/ci-checks.py mypy-loose`
   on the rest of `ext/`, `evals/` and `lab/`). Also `python3 -B scripts/ci-checks.py complexity` when
   you change Python code.
-- When plan code changes: the Hypothesis modules `ext/test_properties_plan_*.py` at their default
+- When plan code changes: the Hypothesis modules `ext/tests/test_properties_plan_*.py` at their default
   number of examples.
-- The golden plans `ext/fixtures/plan/g*.json` (their `content_hash`) change only on purpose, in a
+- The golden plans `ext/tests/fixtures/plan/g*.json` (their `content_hash`) change only on purpose, in a
   commit that says why.
 - `gitleaks git --redact` finds nothing.
 - `python3 -B scripts/ci-unittest.py` runs every stdlib test module; use it when a change is broad.

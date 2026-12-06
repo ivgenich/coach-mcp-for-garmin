@@ -30,8 +30,6 @@
   "ext/test_deep_writes_matrix": 1.4,
   "ext/test_deep_writes_pg": 0.1,
   "ext/test_deep_writes_served": 0.9,
-  "ext/test_deploy_script": 94.9,
-  "ext/test_edge_files": 2.5,
   "ext/test_enqueue": 0.1,
   "ext/test_feature_config": 0.1,
   "ext/test_garmin_guard": 0.2,
@@ -109,7 +107,6 @@
   "ext/test_properties_plan_tri": 0.4,
   "ext/test_properties_status_common": 3.0,
   "ext/test_server_instructions": 0.1,
-  "ext/test_setup_script": 112.5,
   "ext/test_status_common": 3.7,
   "ext/test_telemetry": 26.3,
   "ext/test_text_hygiene": 2.2,
@@ -124,11 +121,14 @@
   "scripts/tests/test_ci_smoke_probe": 0.6,
   "scripts/tests/test_ci_unittest": 3.2,
   "scripts/tests/test_ci_unittest_parallel": 6.6,
+  "scripts/tests/test_deploy_script": 94.9,
+  "scripts/tests/test_edge_files": 2.5,
   "scripts/tests/test_live_check": 21.8,
   "scripts/tests/test_lock": 0.1,
   "scripts/tests/test_release_check": 86.8,
   "scripts/tests/test_release_image": 12.8,
-  "scripts/tests/test_script_flags": 3.9
+  "scripts/tests/test_script_flags": 3.9,
+  "scripts/tests/test_setup_script": 112.5
  },
  "stdlib": {
   "ext/test_auth_config": 1.2,
@@ -161,8 +161,6 @@
   "ext/test_deep_writes_matrix": 1.1,
   "ext/test_deep_writes_pg": 0.1,
   "ext/test_deep_writes_served": 0.1,
-  "ext/test_deploy_script": 93.7,
-  "ext/test_edge_files": 2.7,
   "ext/test_enqueue": 0.1,
   "ext/test_feature_config": 0.1,
   "ext/test_garmin_guard": 0.2,
@@ -240,7 +238,6 @@
   "ext/test_properties_plan_tri": 0.1,
   "ext/test_properties_status_common": 0.1,
   "ext/test_server_instructions": 0.1,
-  "ext/test_setup_script": 90.8,
   "ext/test_status_common": 3.6,
   "ext/test_telemetry": 0.1,
   "ext/test_text_hygiene": 2.3,
@@ -255,10 +252,13 @@
   "scripts/tests/test_ci_smoke_probe": 0.6,
   "scripts/tests/test_ci_unittest": 3.2,
   "scripts/tests/test_ci_unittest_parallel": 6.6,
+  "scripts/tests/test_deploy_script": 93.7,
+  "scripts/tests/test_edge_files": 2.7,
   "scripts/tests/test_live_check": 20.6,
   "scripts/tests/test_lock": 0.1,
   "scripts/tests/test_release_check": 44.7,
   "scripts/tests/test_release_image": 13.0,
-  "scripts/tests/test_script_flags": 3.2
+  "scripts/tests/test_script_flags": 3.2,
+  "scripts/tests/test_setup_script": 90.8
  }
 }

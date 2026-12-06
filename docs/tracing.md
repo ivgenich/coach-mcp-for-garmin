@@ -44,7 +44,7 @@ Never sent: health values, dates, names, notes, activity or account ids, tool ar
 answers, error texts, query text, URLs or paths, IP addresses, user agents, tokens, keys, or
 email addresses. Metric exemplars are off, so no trace ids ride on metrics. A test plants fake
 secrets, health numbers, names, a date and a hostile request id in every place a value could
-enter and checks the exact bytes sent to a local receiver (`ext/test_telemetry.py`,
+enter and checks the exact bytes sent to a local receiver (`ext/tests/test_telemetry.py`,
 `WireCanary`).
 
 Inbound trace context is ignored: if a client sends a `traceparent`, the server still starts

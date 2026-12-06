@@ -1491,7 +1491,7 @@ class Complexity(unittest.TestCase):
 
     def test_reading_ruff_toml_and_ruffs_output(self):
         toml = ('[lint.mccabe]\nmax-complexity = 25\n\n[lint.pylint]\nmax-statements = 80\n\n[lint.per-file-ignores]\n'
-                '"ext/test_*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
+                '"ext/tests/*.py" = ["E402", "C901"]\n"ext/a.py" = ["C901", "PLR0915"]            # 70 / 227\n'
                 '"ext/t.py" = ["E402", "E741", "PLR0915"]\n"lab/x.ipynb" = ["E402"]\n# "ext/no.py" = ["C901"]\n'
                 '\n[other]\n"ext/after.py" = ["C901"]\n')
         self.assertEqual(self.cc.size_exempt(toml), {"ext/a.py": ["C901", "PLR0915"], "ext/t.py": ["PLR0915"]})
@@ -1513,7 +1513,7 @@ class Complexity(unittest.TestCase):
         self.assertGreater(len(exempt), 10)
         self.assertEqual({rel: sorted(rules) for rel, rules in recorded.items()}, exempt)
         ceiling = self.cc.SIZE_CEILING
-        self.assertEqual(self.cc.CEILING_EXEMPT, {("ext/test_deep_engine_matrix.py", "C901")})
+        self.assertEqual(self.cc.CEILING_EXEMPT, {("ext/tests/test_deep_engine_matrix.py", "C901")})
         self.assertFalse(os.path.exists(os.path.join(ROOT, "ruff-ceiling.toml")))
         for rel, rules in recorded.items():
             self.assertTrue(os.path.isfile(os.path.join(ROOT, rel)), rel)
@@ -1570,7 +1570,8 @@ class MypyLoose(unittest.TestCase):
             self.cc.mypy_loose_config("[mypy]\nfiles = ext/a.py\n")
 
     def test_the_loose_list_is_the_complement_without_tests(self):
-        tracked = ["ext/a.py", "ext/b.py", "ext/test_a.py", "ext/fixtures/x.json", "ext/README.md",
+        tracked = ["ext/a.py", "ext/b.py", "ext/tests/test_a.py", "ext/tests/fakes.py", "ext/tests/fixtures/x.json",
+                   "ext/README.md",
                    "evals/runner.py", "evals/tests/fakes.py", "evals/tests/test_cases.py", "evals/grading/judge.py",
                    "lab/reward.py", "lab/test_reward.py", "lab/cloud/common.py", "lab/testsets/check_testset.py",
                    "scripts/ci-checks.py", "scripts/tests/test_ci_checks.py", "setup.py"]
@@ -1587,8 +1588,9 @@ class MypyLoose(unittest.TestCase):
         for rel in strict:
             with self.subTest(strict=rel):
                 self.assertIn(rel, tracked)
+        # The modules of ext/: not the tests in ext/tests/ (test_*.py or a helper of theirs).
         modules = {rel for rel in tracked if rel.startswith("ext/") and rel.endswith(".py")
-                   and not os.path.basename(rel).startswith("test_")}
+                   and not rel.startswith("ext/tests/") and not os.path.basename(rel).startswith("test_")}
         self.assertTrue(modules)
         self.assertEqual(modules, (set(strict) | set(loose)) & modules)
 
@@ -1643,7 +1645,7 @@ class MypyLoose(unittest.TestCase):
         self.assertIn("note: FILE ext/launch.py\n", r.stdout)
         self.assertIn("note: FILE evals/runner.py\n", r.stdout)
         self.assertNotIn("note: FILE ext/plan_engine.py\n", r.stdout)  # strict
-        self.assertNotIn("note: FILE ext/test_", r.stdout)
+        self.assertNotIn("note: FILE ext/tests/", r.stdout)
         self.assertIn("mypy-loose: PASS", r.stdout)
 
     @unittest.skipIf(os.name == "nt", "a /bin/sh stub")

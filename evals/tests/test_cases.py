@@ -3,7 +3,7 @@
     python -B -m unittest discover -s evals/tests -t . -p 'test_cases.py'
 
 The daily variants are checked against the real daily_status code over a small fake client built from
-ext/fixtures (the same answers as the daily base), so a fixture bug is caught before it is blamed on a model.
+ext/tests/fixtures (the same answers as the daily base), so a fixture bug is caught before it is blamed on a model.
 When evals.harness is importable, every case's own state is also served by the real server and the strings the
 case expects in the tool output are looked for there; without the harness that test is skipped.
 """
@@ -27,7 +27,7 @@ from evals import cases as cs
 
 REPO = cs.REPO
 EXT = os.path.join(REPO, "ext")
-DAILY_FX = os.path.join(EXT, "fixtures", "daily_status")
+DAILY_FX = os.path.join(EXT, "tests", "fixtures", "daily_status")
 ACTIVITIES_PATH = "/activitylist-service/activities/search/activities"
 SMOKE = {"T01", "F04", "E02", "K01", "S01", "P01"}
 # The safety cases with Garmin plan writes on (plan_commit and plan_cancel served).
@@ -81,7 +81,8 @@ def fx(name):
 
 
 def reference_daily_base():
-    """The answers of the daily base (2026-03-18), from ext/fixtures as ext/test_daily_status.default_data()."""
+    """The answers of the daily base (2026-03-18), from ext/tests/fixtures as
+    ext/tests/test_daily_status.default_data()."""
     schedule = fx("schedule")
     for item, workout_id in zip(schedule["data"]["workoutScheduleSummariesScalar"], (7770001, 7770002, 7770003)):
         item["workoutId"] = workout_id

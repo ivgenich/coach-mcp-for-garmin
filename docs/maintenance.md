@@ -262,7 +262,7 @@ Dependabot proposes new ones; to bump by hand, change the tag and put in the dig
 `.github/workflows/ci.yml`. A Caddy bump also checks Caddy's license at the new tag:
 `gh api 'repos/caddyserver/caddy/contents/LICENSE?ref=v<tag>' --jq .sha` prints its blob id. When it
 differs from `git hash-object licenses/caddy/LICENSE`, vendor the new text (`--jq .content | base64 -d`).
-Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `ext/test_edge_files.py`, and put the new
+Then add the tag and the blob id to `CADDY_LICENSE_BLOBS` in `scripts/tests/test_edge_files.py`, and put the new
 version in `NOTICE`.
 
 The compose files at the top run three more images, pinned by tag and digest the same way, and

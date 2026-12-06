@@ -1079,7 +1079,7 @@ SIZE_RULES = {"C901": "max-complexity", "PLR0915": "max-statements"}
 SIZE_CEILING = {"C901": 67, "PLR0915": 215}
 # (file, rule) pairs the ceiling leaves out: check_plan, a test's one long list of plan checks (C901 81). It
 # is a test, so it is not what the ceiling protects; its statements stay capped.
-CEILING_EXEMPT = frozenset({("ext/test_deep_engine_matrix.py", "C901")})
+CEILING_EXEMPT = frozenset({("ext/tests/test_deep_engine_matrix.py", "C901")})
 
 
 def size_exempt(ruff_toml: str) -> dict[str, list[str]]:

@@ -21,7 +21,8 @@ Python 3.10 or newer. The stdlib leg needs nothing installed:
 python3 -B scripts/ci-unittest.py                 # every test module, one worker per CPU
 python3 -B scripts/ci-unittest.py --jobs 4        # four workers
 python3 -B scripts/ci-unittest.py --jobs 1        # one process per suite, output as it runs
-cd ext && python3 -m unittest test_plan_engine    # one module while you work on it
+# one module while you work on it (the server's tests are in ext/tests/, the scripts' in scripts/tests/)
+cd ext && python3 -m unittest discover -s tests -t tests -p test_plan_engine.py
 ```
 
 The modules run side by side in worker processes, each module in exactly one worker, dealt by the

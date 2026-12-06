@@ -16,4 +16,4 @@ evals/requirements.txt linguist-generated=true
 evals/baselines/** linguist-generated=true
 scripts/ci-unittest-timings.json linguist-generated=true
 ruff-ratchet.json linguist-generated=true
-# Not the plan goldens (ext/fixtures/plan/): their diffs are reviewed.
+# Not the plan goldens (ext/tests/fixtures/plan/): their diffs are reviewed.

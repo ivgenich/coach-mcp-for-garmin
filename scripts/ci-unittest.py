@@ -7,10 +7,14 @@
 
 Standard library only; Python 3.10 or newer. Two suites:
 
-    ext            the tests `cd ext && python -m unittest` runs
+    ext            the tests in ext/tests/ that
+                   `cd ext && python -m unittest discover -s tests -t tests` runs
     scripts/tests  the tests `python -m unittest discover -s scripts/tests -t scripts/tests`
                    runs from the repository root (a note, not a failure, while
                    the folder does not exist)
+
+A suite runs in its working directory with that directory on sys.path, as
+`python -m` puts it there: the ext tests import the server modules from ext/.
 
 Workers. The test modules (test*.py files) are dealt to --jobs worker slots
 (default: the CPU count), each module to exactly one slot. The deal is
@@ -118,9 +122,9 @@ CONSTRAINTS = os.path.join(ROOT, "constraints.txt")
 # leg never has it; the full leg must have it at its pin once one exists.
 KEY_CLIENT = "garmin-connect-personal-api-python"
 
-# name: (folder discovery starts in and imports from, working directory)
+# name: (folder discovery starts in and imports from, working directory; it is on sys.path too)
 SUITES = {
-    "ext": (EXT, EXT),
+    "ext": (os.path.join(EXT, "tests"), EXT),
     "scripts/tests": (os.path.join(ROOT, "scripts", "tests"), ROOT),
 }
 REQUIRED = {"ext"}  # a missing folder fails the run; any other is a note
@@ -132,7 +136,7 @@ FULL_ALLOWED = {
     ("ext", "test_daily_status.EndToEnd.test_without_upstream_workouts_are_unstructured_guesses",
      "covers the plain-python path"),
     # Linux runners have case-sensitive disks; macOS (the default APFS) runs it.
-    ("ext", "test_deploy_script.DeployScriptUploadsTheCommit.test_a_folder_reached_by_another_case_of_its_name_deploys",
+    ("scripts/tests", "test_deploy_script.DeployScriptUploadsTheCommit.test_a_folder_reached_by_another_case_of_its_name_deploys",
      "needs a case-insensitive disk for the temporary folder"),
 }
 
@@ -409,10 +413,18 @@ def verdict(name: str, full: bool, leg: str, ran: int, failures: int, errors: in
     return 1 if bad else 0
 
 
+def enter(cwd: str) -> None:
+    """Work in a suite's working directory with it first on sys.path, as `cd <cwd> && python -m unittest`
+    has it (discovery then puts the suite's folder before it)."""
+    os.chdir(cwd)
+    if cwd not in sys.path:
+        sys.path.insert(0, cwd)
+
+
 def run_suite(name: str, full: bool, leg: str) -> int:
     """Run one suite whole in this process (--jobs 1: the parent starts one process per suite)."""
     start, cwd = SUITES[name]
-    os.chdir(cwd)
+    enter(cwd)
     suite = unittest.TestLoader().discover(start_dir=start, top_level_dir=start)
     loaded = [test.id() for test in _tests(suite)]
     baseline = set(threading.enumerate())  # after discovery: a module-level pool belongs to its module
@@ -679,7 +691,7 @@ def run_worker(spec_path: str) -> int:
         with open(spec["progress"], "a", encoding="utf-8") as f:
             f.write(what + "\n")
 
-    os.chdir(spec["cwd"])
+    enter(spec["cwd"])
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
     seconds = {}
