@@ -56,10 +56,10 @@ UPSTREAM_MODULES = (
     "activity_analysis", "calendar_events",
 )
 # Settings a server run may see; any other value the eval process has is removed for the run.
-_CLEARED_ENV = ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS", "GARMIN_PERSONAL_API_KEY",
-                "GARMIN_PERSONAL_API_BASE_URL", "GARMIN_IS_CN", "GARMIN_KEY_TOKEN_CACHE", "EDGE_CLIENT_IP_HEADER",
-                "PUBLIC_URL", "RAILWAY_PUBLIC_DOMAIN", "OWNER_SECRET", "MCP_BEARER_TOKEN", "AUTH_DB",
-                "ALLOWED_REDIRECT_URIS", "GARMIN_EMAIL", "GARMIN_PASSWORD")
+_CLEARED_ENV = ("GARMIN_ENABLED_TOOLS", "GARMIN_DISABLED_TOOLS", "GARMIN_TOOL_PROFILE", "GARMIN_MCP_HTTP_TOKEN",
+                "GARMIN_PERSONAL_API_KEY", "GARMIN_PERSONAL_API_BASE_URL", "GARMIN_IS_CN", "GARMIN_KEY_TOKEN_CACHE",
+                "EDGE_CLIENT_IP_HEADER", "PUBLIC_URL", "RAILWAY_PUBLIC_DOMAIN", "OWNER_SECRET", "MCP_BEARER_TOKEN",
+                "AUTH_DB", "ALLOWED_REDIRECT_URIS", "GARMIN_EMAIL", "GARMIN_PASSWORD")
 _QUIET_LOGGERS = ("mcp", "garmin_mcp", "garminconnect", "garmin_personal_api", "httpx", "anyio")
 
 _ONE_SERVER = threading.Lock()
