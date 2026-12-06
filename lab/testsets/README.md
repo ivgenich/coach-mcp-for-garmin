@@ -21,6 +21,11 @@ Every request is written against golden plan G5 (marathon, 2028-03-10) or G7 (10
 (`TEST_FAMILIES`), so the model has never trained on these plans. Today is Wed 2027-11-24 in both plans.
 `python3 lab/plan_cases.py G5` prints the summary the model sees.
 
+The words match plan rules v7 (1.2.5 re-read every row that names a role or a distance). Five rows changed
+their words, never their answers: A-9, A-42 and B-4 call the run on Tue 21 Dec strides (v7's base deload has no
+threshold run), A-20 says the week of 13 Dec has "13 and a bit" km (13.4 since v4), and A-11's week is 40 km.
+Scores on the old words do not compare with scores on these.
+
 ### Fields
 
 `id`, `case`, `lang`, `persona`, `category`, `request` (exactly as typed), `kind`, `expected` (the answer),

@@ -9,6 +9,8 @@ writes, under --out (never committed):
   train/val/test.jsonl     {id, case_id, split, plan_summary, request, expected, kind, lang, meta}
   persona.jsonl            the hand-written test set lab/testsets/persona_requests.jsonl in the same format
                            (real.jsonl too, from real_requests.jsonl, when that file exists)
+  manifest.json            the plan rules version the build ran on, its arguments, the rows per file and the
+                           data's fingerprint (sha256 per file and in all; lab/gate.py names a dataset by it)
 
 - Base cases are variants of the golden run plans (variations.py), split whole: a test plan never appears in
   train or val. Every variant of G5 and G7 (--test-families) is test: those goldens are reserved for the
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import hashlib
 import json
 import math
 import os
@@ -353,6 +356,57 @@ def write_testsets(out_dir: str, src: str = TESTSETS) -> Dict[str, int]:
     return written
 
 
+# What the fingerprint covers: the files a model trains and is scored on. real.jsonl (the owner's own requests,
+# never committed) is left out, so the same build has the same fingerprint on every machine.
+FINGERPRINT_FILES = ("cases.jsonl", "train.jsonl", "val.jsonl", "test.jsonl", "persona.jsonl")
+MANIFEST = "manifest.json"
+
+
+def fingerprint(folder: str) -> Dict[str, Any]:
+    """{"sha256": the data's fingerprint, "files": {name: sha256, or None when the file is absent}}. The
+    fingerprint is the sha256 of the lines "<name> <sha256>" ("-" for an absent file) in FINGERPRINT_FILES order."""
+    files: Dict[str, Optional[str]] = {}
+    for name in FINGERPRINT_FILES:
+        path = os.path.join(folder, name)
+        if not os.path.exists(path):
+            files[name] = None
+            continue
+        digest = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(chunk)
+        files[name] = digest.hexdigest()
+    joined = "".join(f"{name} {files[name] or '-'}\n" for name in FINGERPRINT_FILES)
+    return {"sha256": hashlib.sha256(joined.encode("utf-8")).hexdigest(), "files": files}
+
+
+def write_manifest(folder: str, args: Mapping[str, Any], rows: Mapping[str, int]) -> Dict[str, Any]:
+    """Write <folder>/manifest.json for the files a build just wrote there; returns it."""
+    manifest = {"plan_rules_version": pe.RULES_VERSION, "args": dict(args), "rows": dict(rows), **fingerprint(folder)}
+    with open(os.path.join(folder, MANIFEST), "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, indent=1, sort_keys=True)
+        fh.write("\n")
+    return manifest
+
+
+def read_manifest(folder: str) -> Dict[str, Any]:
+    """The manifest of a data folder, checked against the files: SystemExit when it is missing or a file changed
+    after the build."""
+    path = os.path.join(folder, MANIFEST)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"no readable {path} ({e}): rebuild the data with lab/build_dataset.py") from e
+    now = fingerprint(folder)
+    if manifest.get("sha256") != now["sha256"]:
+        changed = [n for n in FINGERPRINT_FILES if (manifest.get("files") or {}).get(n) != now["files"][n]]
+        raise SystemExit(
+            f"{folder} changed after its build ({', '.join(changed)}): rebuild it with lab/build_dataset.py"
+        )
+    return manifest
+
+
 def describe(
     rows: Mapping[str, Sequence[Mapping[str, Any]]], specs: Sequence[Mapping[str, Any]], stats: Mapping[str, Any]
 ) -> str:
@@ -427,7 +481,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             for r in rows[name]:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
     print(describe(rows, specs, stats), file=sys.stderr)
-    print(f"hand-written test sets: {write_testsets(args.out)}", file=sys.stderr)
+    hand = write_testsets(args.out)
+    print(f"hand-written test sets: {hand}", file=sys.stderr)
+    settings = {k: v for k, v in vars(args).items() if k != "out"}  # no local path in the manifest
+    counts = {"cases": len(specs), **{n: len(rows[n]) for n in SPLITS}, **hand}
+    manifest = write_manifest(args.out, settings, counts)
+    print(f"plan rules v{manifest['plan_rules_version']}, data sha256 {manifest['sha256']}", file=sys.stderr)
     short = [n for n in SPLITS if len(rows[n]) < getattr(args, n)]
     if short:
         print(f"fewer rows than asked in: {short}", file=sys.stderr)

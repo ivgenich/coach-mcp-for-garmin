@@ -21,6 +21,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - CI: a weekly canary that installs upstream garmin_mcp's `main` and the newest garminconnect over the image's
   pins, then runs the image's self-checks and the full test leg; report only, it reads and opens nothing
   ([docs/maintenance.md](docs/maintenance.md#upstream-update-for-maintainers)).
+- The lab (portfolio only, never in the image): a promotion gate in code, `lab/gate.py` (a model replaces the
+  champion only with 0 unsafe edits on the test and persona sets and +0.01 mean reward on the same data), a
+  model registry, `lab/registry.json` (run 1 GRPO stays the champion; both run 2 models are rejected), and the
+  dataset and the persona set's words rebuilt on plan rules v7, with a fingerprint the evals and the gate
+  check. No new training run.
 
 ### Changed
 
