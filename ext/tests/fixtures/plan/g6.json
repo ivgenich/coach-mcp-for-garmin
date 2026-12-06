@@ -207,6 +207,14 @@
     ],
     "detail": "weekly km held at 41.8 km, the larger of 1.15 x the biggest week of the last 8 (32.0 km) and the start 29.8 km + 12 km; deloads still apply",
     "id": "peak_capped"
+   },
+   {
+    "dates": [
+     "2027-12-20",
+     "2028-01-10"
+    ],
+    "detail": "2 week(s) plan fewer easy runs than their free run days would hold (weeks 4 and 7): split over every free run day the easy runs would be under the 4 km easy minimum, so the same km are on fewer run days; the long run and the quality runs stay as they are",
+    "id": "fewer_run_days"
    }
   ],
   "weeks": [

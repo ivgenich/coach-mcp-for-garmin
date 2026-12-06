@@ -175,6 +175,14 @@
   },
   "warnings": [
    {
+    "dates": [
+     "2027-12-20",
+     "2027-12-27"
+    ],
+    "detail": "2 week(s) plan fewer easy runs than their free run days would hold (weeks 4-5): split over every free run day the easy runs would be under the 4 km easy minimum, so the same km are on fewer run days; the long run and the quality runs stay as they are",
+    "id": "fewer_run_days"
+   },
+   {
     "dates": [],
     "detail": "no recorded run with a Garmin training load, so planned runs have no load",
     "id": "acwr_not_enforced"
