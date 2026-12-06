@@ -2228,6 +2228,16 @@ class Tool(unittest.TestCase):
         for phrase in ("computed on the server", "as given", "null", "probe", "include_sources"):
             self.assertIn(phrase, doc)
 
+    def test_docstring_ends_with_the_red_flag_note(self):
+        # The same words as log_feedback's description ends with (plan_tools.FEEDBACK_DESCRIPTION), wrapped.
+        doc = " ".join(self.tools["get_daily_status"].__doc__.split())
+        self.assertIn(" ".join(ds.RED_FLAG_NOTE.split()), doc)
+        self.assertIn(ds.RED_FLAG_REFERRAL_EN, ds.RED_FLAG_NOTE)
+        self.assertTrue(ds.RED_FLAG_NOTE.isascii())
+        # A chat report only; logged pain keeps the pain cap's own advice (L30, L31: Zone 2, not a stop).
+        self.assertIn("in this chat", ds.RED_FLAG_NOTE)
+        self.assertIn("pain_cap's advice", ds.RED_FLAG_NOTE)
+
     def test_systemic_first_failure_is_error_text(self):
         # The tool answers "Error: <source phrase>" and makes no other Garmin call.
         cases = ((lambda: RuntimeError(PENDING_LOGIN), "Error: Garmin login missing or expired"),

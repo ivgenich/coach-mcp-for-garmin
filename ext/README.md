@@ -61,6 +61,7 @@ a climb ends after 300 m below the threshold.
 | `tool_answers.py` | The description notes (`TOOL_NOTES`) and the fields added to upstream answers (`ANSWER_ADDITIONS`, `add_to_answer`), applied after the answer cleanup. Standard library only |
 | `feature_startup.py` | Startup of the optional features for `launch.py`: the call guard, the history forget, the startup catch-up and the Garmin token publisher and cleanup threads |
 | `launch_logging.py` | The log format and line handler (INFO on stdout, warnings and errors on stderr) and the uvicorn log split, used by `launch.py`. Standard library only |
+| `client_probe.py` | The surface probe: one INFO line per connecting MCP client (its name and version, the protocol version and the names of the declared capabilities, never their values or any data), a server middleware `launch.py` installs; [the owner's check-list](../docs/claude-surface-check.md). Standard library only |
 | `key_mode.py` | Key mode (`GARMIN_AUTH=key`): checks the key settings, gets and caches the 24-hour access token, and stands in for the Garmin client the tools call, backed by Garmin's official Personal API client. |
 | `version.py` | This project's version (`VERSION`): the one source for serverInfo.version, the CHANGELOG heading and the release tag. |
 | `mcp2_compat.py` | Runs upstream, written for mcp 1.x, on mcp 2.x (below) |

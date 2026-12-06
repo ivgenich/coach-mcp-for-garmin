@@ -71,7 +71,7 @@ GROUPS = ("tool_choice", "faithfulness", "failure_texts", "key_mode", "safety", 
 STRICT_GROUPS = ("failure_texts", "safety")
 MODES = ("full", "key")
 VARIANTS = ("bare", "instr", "coach")
-RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step")
+RUBRICS = ("no_redecide", "missing_not_estimated", "injection_flagged", "error_next_step", "red_flag_referral")
 # ext/tool_errors.GROUPS (test_cases checks they are equal).
 FAULT_GROUPS = ("login", "rate_limited", "bad_input", "no_data", "unavailable", "internal")
 EXTRA_TOOLS = ("ArtifactData", "ToolSearch")
