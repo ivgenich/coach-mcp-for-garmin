@@ -310,7 +310,11 @@ CHANGE_IDS_DETAIL = (
 COMMIT_TOKEN_DETAIL = "commit_token must be the commit token from plan_preview (ct1. and 32 characters)"
 CANCEL_TOKEN_DETAIL = "cancel_token must be empty or the cancel token from plan_cancel (xt1. and 32 characters)"
 APPLY_TOKEN_DETAIL = "apply_token must be the apply token from plan_review_week (at1. and 32 characters)"
-WORKOUT_KEY_DETAIL = "workout_key must be a session key from plan_get or get_daily_status, for example 20261206-run"
+WORKOUT_KEY_DETAIL = (
+    "workout_key must be empty or a session key from plan_get or get_daily_status, for example 20261206-run"
+)
+FEEDBACK_DATE_DETAIL = "date must be empty or a real calendar date written YYYY-MM-DD (yesterday or today)"
+CLEAR_DETAIL = "clear must be true or false"
 RPE_DETAIL = "rpe must be a whole number from 1 to 10"
 PAIN_DETAIL = "pain must be a whole number from 0 to 10"
 PAIN_LOCATION_DETAIL = "pain_location must be empty or one of the locations named in the tool description"
@@ -339,13 +343,16 @@ ARGUMENT_CHECKS: dict[str, dict[str, tuple[Callable[[Any], bool], Any]]] = {
     },
     "plan_get": {"plan_id": (_plan_id_ok, PLAN_ID_DETAIL)},
     # log_feedback (PLAN_TRACKING=on) writes only the app's database; its values are checked here first too.
+    # 1.2.5: workout_key may be empty when date names the day instead (plan_tools says which one it needs).
     "log_feedback": {
-        "workout_key": (_workout_key_ok, WORKOUT_KEY_DETAIL),
+        "workout_key": (lambda v: v == "" or _workout_key_ok(v), WORKOUT_KEY_DETAIL),
         "rpe": (lambda v: _small_int_ok(v, 1, 10), RPE_DETAIL),
         "pain": (lambda v: _small_int_ok(v, 0, 10), PAIN_DETAIL),
         "pain_location": (_pain_location_ok, PAIN_LOCATION_DETAIL),
         "sharp": (lambda v: isinstance(v, bool), SHARP_DETAIL),
         "plan_id": (_plan_id_ok, PLAN_ID_DETAIL),
+        "date": (_optional_date_ok, FEEDBACK_DATE_DETAIL),
+        "clear": (lambda v: isinstance(v, bool), CLEAR_DETAIL),
     },
     # plan_activate (PLAN_TRACKING=on) writes only the app's database: plan_id, version (0: not given) and action.
     "plan_activate": {

@@ -132,7 +132,11 @@ Neither name may go into `config/enabled-tools.txt` or `GARMIN_ENABLED_TOOLS`.
 
 With plan tracking on too (`PLAN_TRACKING=on`, which needs `PLAN_TOOLS=on`), the server also has
 `log_feedback`: RPE (1-10), pain (0-10), a pain location from a fixed list and whether the pain is sharp,
-for one session of the plan (a later call changes only the values it gives). It writes only the app's own database, never Garmin (the server's
+for one session of the plan (a later call changes only the values it gives). Since 1.2.5 it also takes a
+`date` (yesterday or today) instead of a session key, for any session that is not the plan's: a coach's
+workout synced to the Garmin calendar, another calendar workout or an unplanned session; it needs no plan,
+keeps one record per day, and `clear` removes that day's record
+([Feedback by date](training-plan.md#feedback-by-date)). It writes only the app's own database, never Garmin (the server's
 instructions say so instead of "No tool changes any data."), so it is annotated additive, idempotent and local-only (never read-only); only the switch adds
 it (`config/enabled-tools.txt` and `GARMIN_ENABLED_TOOLS` cannot name it). The same switch links finished
 activities to the plan's sessions; `plan_get` shows those links. Tracking follows the active plan only, so

@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- `log_feedback` takes a `date` (yesterday or today) for a session that is not the plan's own, such as a coach's
+  TrainingPeaks workout: effort and pain are stored by day with no plan needed (migration 005, kept 392 days,
+  `clear` removes one day), and `get_weekly_status` shows the week's as `feedback_by_date`. No daily rule reads
+  it yet.
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

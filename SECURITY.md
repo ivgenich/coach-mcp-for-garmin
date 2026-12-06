@@ -319,6 +319,11 @@ Off by default (`PLAN_TOOLS=on`). Details a report may depend on:
   (the `plan:write` scope) makes a version current. Before 1.2.0 accepting made it current at once,
   so a client that runs read-only tools without asking let a model steered by text from Garmin
   switch the followed plan with no approval step.
+- **Feedback by date (1.2.5).** With `PLAN_TRACKING=on`, `log_feedback` with `date` stores rpe, pain, a
+  location from the fixed list and sharp for yesterday or today, one record per account and day, numbers
+  only (never free text or symptoms). It is kept 392 days after its day, `clear` removes one day, and
+  `HISTORY_FORGET=yes` drops it with the schema. Like the plan path it is annotated additive and
+  idempotent, though `clear` removes the record of one day.
 - **Arguments are checked before Garmin is.** `plan_review_week` refuses a `week_start` outside the
   plan (or more than 800 days back), an unknown `plan_id`, a missing open plan and an account the
   history index has not recorded before any Garmin call; before 1.2.0 it sent its 15 reads first,

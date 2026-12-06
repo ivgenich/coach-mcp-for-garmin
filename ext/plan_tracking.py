@@ -39,6 +39,8 @@ and logs only a fixed text with the exception's type. It returns the plan state 
 PlanState, or None without a plan), which today_plan(), ours_by_garmin_id(), recent_pain() and week_counts()
 take as `state=` so one report reads the plan (and its feedback) once; without it they read the stored links
 back themselves. None raises. recent_pain() gives get_daily_status the logged pain behind its pain cap.
+week_feedback_by_date() (1.2.5) gives get_weekly_status the effort and pain logged by date (log_feedback's date
+form, any session that is not a plan session); it needs no plan, and no rule reads it.
 Nothing here logs a value from Garmin, the store or the caller.
 """
 
@@ -885,6 +887,49 @@ def recent_pain(
         }
     except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
         _soft("plans: the plan's feedback could not be read", exc)
+        return None
+
+
+def feedback_by_date_summary(rows: Iterable[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The week's feedback by date as numbers: days (records), rpe_max, pain_days (pain above 0), pain_max,
+    pain_4_or_sharp_days (pain PAIN_CAP or more, or sharp) and by_day ({date, rpe, pain, pain_location, sharp}
+    by date; the location is from the fixed list). None without a record."""
+    by_day = [
+        {
+            "date": r["day"].isoformat(),
+            "rpe": int(r["rpe"]) if sc.num(r.get("rpe")) is not None else None,
+            "pain": int(r.get("pain") or 0),
+            "pain_location": str(r.get("pain_location") or "none"),
+            "sharp": bool(r.get("sharp")),
+        }
+        for r in sorted(rows, key=lambda r: r["day"])
+        if isinstance(r.get("day"), dt.date)
+    ]
+    if not by_day:
+        return None
+    rpes = [d["rpe"] for d in by_day if d["rpe"] is not None]
+    return {
+        "days": len(by_day),
+        "rpe_max": max(rpes) if rpes else None,
+        "pain_days": sum(d["pain"] > 0 for d in by_day),
+        "pain_max": max(d["pain"] for d in by_day),
+        "pain_4_or_sharp_days": sum(d["pain"] >= PAIN_CAP or d["sharp"] for d in by_day),
+        "by_day": by_day,
+    }
+
+
+def week_feedback_by_date(
+    store: Optional[ps.PlanStore], account_fp: Optional[str], week_start: dt.date
+) -> Optional[Dict[str, Any]]:
+    """feedback_by_date_summary() of the account's feedback by date in the 7 days from week_start (1.2.5).
+    It needs no plan. None without a record, without a store or an account, or on a failure."""
+    if store is None or not account_fp:
+        return None
+    try:
+        rows = store.day_feedback(account_fp, week_start, week_start + dt.timedelta(days=6))
+        return feedback_by_date_summary(rows)
+    except Exception as exc:  # noqa: BLE001 - never fails the report; a bug is logged as an error
+        _soft("plans: the feedback by date could not be read", exc)
         return None
 
 

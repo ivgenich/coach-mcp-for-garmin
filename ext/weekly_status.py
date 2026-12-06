@@ -1402,6 +1402,47 @@ async def plan_counts(
     return (True, found[0]) if found is not None else (False, None)
 
 
+async def feedback_by_date(data: Mapping[str, Any], start: dt.date, end: dt.date) -> Optional[Dict[str, Any]]:
+    """The effort and pain logged by date in the week start..end (plan_tracking.week_feedback_by_date: log_feedback's
+    date form, 1.2.5) with PLAN_TRACKING=on; None when the switch is off, there is no profile id, nothing was
+    logged, or the lookup failed or was slower than PLAN_TIMEOUT_S. No plan is needed. Never raises; it feeds
+    no flag and no level."""
+    module, store = ds.plan_tracking_store()
+    if store is None or not hasattr(module, "week_feedback_by_date"):
+        return None
+    pid = week_profile_id(data, start, end)
+    if pid is None:
+        return None
+
+    def lookup() -> Tuple[Optional[Dict[str, Any]]]:
+        return (module.week_feedback_by_date(store, module.account_fp(store, pid), start),)
+
+    found = await ds.plan_call(lookup, PLAN_TIMEOUT_S)
+    return found[0] if found is not None else None
+
+
+async def _with_plan_sections(
+    status: Dict[str, Any],
+    data: Mapping[str, Any],
+    start: dt.date,
+    end: dt.date,
+    zone: Any,
+    today: dt.date,
+    activities_ok: bool,
+) -> Dict[str, Any]:
+    """status with training_plan (plan_counts) and feedback_by_date right after the calendar's "plan" section,
+    each when it has an answer; feedback_by_date only after a plan lookup that answered (the switch on, a
+    profile id, the store in time)."""
+    found, counts = await plan_counts(data, start, end, zone, today, activities_ok=activities_ok)
+    by_date = await feedback_by_date(data, start, end) if found else None
+    added = ([("training_plan", counts)] if found else []) + ([("feedback_by_date", by_date)] if by_date else [])
+    if not added:
+        return status
+    items = list(status.items())
+    at = [k for k, _ in items].index("plan") + 1
+    return dict(items[:at] + added + items[at:])
+
+
 async def build_weekly_status(
     client: Any,
     end_date: str = "",
@@ -1512,11 +1553,7 @@ async def build_weekly_status(
         "gear": gear,
     }
     if not key_mode:
-        found, counts = await plan_counts(data, start, end, zone, current.date(), activities_ok=volume_ok)
-        if found:
-            items = list(status.items())
-            at = [k for k, _ in items].index("plan") + 1  # right after the calendar's "plan" section
-            status = dict(items[:at] + [("training_plan", counts)] + items[at:])
+        status = await _with_plan_sections(status, data, start, end, zone, current.date(), volume_ok)
     if volume_cut:
         status["volume"]["change_pct"] = None
     flags = evaluate_flags(status)
@@ -1623,6 +1660,34 @@ def _training_plan_txt(training: Any, n: Callable[[Any], str]) -> str:
     if isinstance(training.get("block_ends"), str):
         text += ". " + training["block_ends"]
     return text
+
+
+def _feedback_by_date_txt(logged: Any, n: Callable[[Any], str]) -> str:
+    """The text's "Logged by date" line from status.feedback_by_date ("" without a record)."""
+    if not (isinstance(logged, dict) and logged.get("days")):
+        return ""
+    text = f"Logged by date: {_count(logged['days'], 'day')}"
+    if logged.get("rpe_max") is not None:
+        text += f", effort up to {n(logged['rpe_max'])} of 10"
+    if logged.get("pain_days"):
+        text += f", pain on {_count(logged['pain_days'], 'day')} (up to {n(logged.get('pain_max'))} of 10"
+        text += (
+            f", {n(logged['pain_4_or_sharp_days'])} at 4 or more or sharp)"
+            if logged.get("pain_4_or_sharp_days")
+            else ")"
+        )
+    else:
+        text += ", no pain"
+    return text
+
+
+def _plan_lines_txt(status: Mapping[str, Any], n: Callable[[Any], str]) -> List[str]:
+    """The text's "Training plan" and "Logged by date" lines, each when it has something to say."""
+    texts = (
+        _training_plan_txt(status.get("training_plan"), n),
+        _feedback_by_date_txt(status.get("feedback_by_date"), n),
+    )
+    return [t for t in texts if t]
 
 
 def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segment]]]:
@@ -1745,9 +1810,8 @@ def _lines(status: Dict[str, Any], compact: bool) -> List[Tuple[str, List[Segmen
             if plan.get("done_early"):
                 text += f" ({n(plan['done_early'])} already done)"
         item(text)
-    training_text = _training_plan_txt(status.get("training_plan"), n)
-    if training_text:
-        item(training_text)
+    for text in _plan_lines_txt(status, n):
+        item(text)
     long_session = status.get("long_session")
     if not long_session:
         if volume.get("total_hours") is None:

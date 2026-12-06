@@ -472,5 +472,272 @@ class PlanGet(Base):
         self.assertNotIn("tracking", json.loads(self.svc.get("")))
 
 
+# --- 1.2.5: log_feedback by date, for any session that is not a plan session -----------------------------------
+
+
+class ByDateBase(unittest.TestCase):
+    """No server plan at all (a coach's TrainingPeaks session on the Garmin calendar, another calendar workout or
+    an unplanned one): the account is recorded, today is Tuesday 1 December in REPORT_TZ."""
+
+    def setUp(self):
+        self.clock = Clock(dt.datetime(2026, 12, 1, 9, 0, tzinfo=UTC))
+        self.store = ps.MemoryPlanStore(clock=self.clock)
+        self.fp = self.store.account_fp("424242")
+        self.store.meta[ps.META_ACCOUNT] = self.fp
+        self.today = day(1)
+        self.svc = pt.PlanService(lambda: None, lambda: self.store, lambda: self.today)
+        logger = logging.getLogger("garmin_ext.plans")
+        saved = (logger.handlers[:], logger.propagate)
+        logger.handlers, logger.propagate = [logging.NullHandler()], False
+        self.addCleanup(lambda: setattr(logger, "handlers", saved[0]) or setattr(logger, "propagate", saved[1]))
+
+    def log(self, **kw):
+        return self.svc.feedback(**{"date": self.today.isoformat(), **kw})
+
+    def ok(self, **kw):
+        text = self.log(**kw)
+        self.assertFalse(text.startswith("Error"), text)
+        return json.loads(text)
+
+    def refused(self, **kw):
+        text = self.log(**kw)
+        self.assertTrue(text.startswith("Error: Invalid input: "), text)
+        return text
+
+    def rows(self):
+        return [
+            (r["day"], r["rpe"], r["pain"], r["pain_location"], r["sharp"])
+            for r in self.store.day_feedback(self.fp, day(-30), day(30))
+        ]
+
+
+class ByDate(ByDateBase):
+    def test_stored_without_any_plan(self):
+        out = self.ok(rpe=6, pain=3, pain_location="calf")
+        self.assertEqual(
+            out,
+            {
+                "stored": True,
+                "updated": False,
+                "date": "2026-12-01",
+                "rpe": 6,
+                "pain": 3,
+                "pain_location": "calf",
+                "sharp": False,
+                "note": pt.NOTE_DAY,
+            },
+        )
+        self.assertEqual(self.rows(), [(day(1), 6, 3, "calf", False)])
+        self.assertEqual(self.store.plans, {})  # no plan made, none needed
+
+    def test_yesterday_or_today_only(self):
+        self.assertTrue(self.ok(date=day(0).isoformat(), rpe=5)["stored"])  # yesterday
+        self.assertTrue(self.ok(date=day(1).isoformat(), rpe=5)["stored"])  # today
+        for bad in (day(2), day(-1), day(-400)):  # tomorrow, two days ago, long ago
+            with self.subTest(date=bad):
+                self.assertIn("date must be yesterday or today", self.refused(date=bad.isoformat(), rpe=5))
+        for bad in ("2026-12-1", "01-12-2026", "2026-02-30", "20261201", "today", "2026-12-01T09:00", FREE_TEXT, 5):
+            with self.subTest(date=bad):
+                text = self.refused(date=bad, rpe=5)
+                self.assertIn("date must be YYYY-MM-DD", text)
+                self.assertNotIn("SECRET", text)
+        self.assertEqual([r[0] for r in self.rows()], [day(0), day(1)])
+
+    def test_the_report_time_zone_decides_today(self):
+        # the server's today (plan_tools._today: REPORT_TZ) is what "today" and "yesterday" mean
+        svc = pt.PlanService(lambda: None, lambda: self.store, pt._today)
+        with mock.patch.dict(os.environ, {"REPORT_TZ": "Pacific/Kiritimati"}):  # UTC+14
+            local = pt._today()
+            self.assertTrue(json.loads(svc.feedback(date=local.isoformat(), rpe=4))["stored"])
+            text = svc.feedback(date=(local + dt.timedelta(days=1)).isoformat(), rpe=4)
+        self.assertIn("date must be yesterday or today", text)
+
+    def test_same_merge_rules_as_a_session(self):
+        self.assertIn("the first feedback for a session needs rpe", self.refused(pain=2, pain_location="knee"))
+        self.assertIn("give rpe, pain, pain_location or sharp", self.refused())
+        first = self.ok(rpe=4, pain=5, pain_location="knee", sharp=True)
+        self.assertEqual((first["updated"], first["note"]), (False, pt.NOTE_DAY_PAIN))
+        self.clock.now += dt.timedelta(hours=1)
+        second = self.ok(rpe=8)  # a correction of the effort keeps the logged pain
+        self.assertEqual((second["updated"], second["rpe"], second["pain"], second["sharp"]), (True, 8, 5, True))
+        self.assertEqual(self.ok(pain=0)["pain_location"], "none")  # pain 0 clears the location and sharp
+        self.assertEqual(self.rows(), [(day(1), 8, 0, "none", False)])
+        self.assertIn("give pain_location", self.refused(pain=2))
+        self.assertIn("pain_location must be none", self.refused(pain=0, pain_location="calf"))
+        for kw, text in (
+            ({"rpe": 0}, "rpe must be a whole number from 1 to 10"),
+            ({"pain": 11}, "pain must be a whole number from 0 to 10"),
+            ({"sharp": "yes"}, "sharp must be true or false"),
+            ({"pain": 2, "pain_location": "forearm"}, "pain_location must be one of: none, foot"),
+        ):
+            with self.subTest(kw=kw):
+                self.assertIn(text, self.refused(**kw))
+        self.assertEqual(self.rows(), [(day(1), 8, 0, "none", False)])
+
+    def test_pain_4_or_sharp_says_so(self):
+        cases = [(3, False, pt.NOTE_DAY), (4, False, pt.NOTE_DAY_PAIN), (1, True, pt.NOTE_DAY_PAIN)]
+        for pain, sharp, note in cases:
+            with self.subTest(pain=pain, sharp=sharp):
+                out = self.ok(rpe=5, pain=pain, pain_location="shin", sharp=sharp)
+                self.assertEqual(out["note"], note)
+                self.assertNotIn("progression_hold", out)  # no plan holds anything here
+        self.assertIn("physiotherapist or doctor", pt.NOTE_DAY_PAIN)
+
+    def test_one_record_per_day(self):
+        self.ok(rpe=5)
+        self.ok(date=day(0).isoformat(), rpe=7, pain=2, pain_location="hip")
+        self.ok(rpe=6)
+        self.assertEqual(self.rows(), [(day(0), 7, 2, "hip", False), (day(1), 6, 0, "none", False)])
+
+    def test_workout_key_or_date_not_both(self):
+        self.assertIn("not both", self.refused(workout_key="20261202-run", rpe=5))
+        self.assertIn("plan_id goes with workout_key", self.refused(plan_id="a" * 32, rpe=5))
+        text = self.svc.feedback(rpe=5)
+        self.assertTrue(text.startswith("Error: Invalid input: give workout_key"), text)
+        self.assertIn("or date", text)
+        self.assertEqual(self.rows(), [])
+
+    def test_no_account_and_another_account(self):
+        del self.store.meta[ps.META_ACCOUNT]
+        self.assertEqual(self.log(rpe=5), pt.TEXT_NO_ACCOUNT)
+        self.store.meta[ps.META_ACCOUNT] = self.fp
+        self.store.meta[ps.META_MISMATCH] = "yes"  # Garmin signed in to another account
+        self.assertEqual(self.log(rpe=5), pt.TEXT_NO_ACCOUNT)
+        self.assertEqual(self.store.day_feedback_rows, {})
+
+    def test_database_failures(self):
+        class Broken(ps.MemoryPlanStore):
+            def save_day_feedback(self, *a, **k):
+                raise ps.StoreError("plans: database error SECRET-ROW")
+
+        broken = Broken()
+        broken.meta.update(self.store.meta)
+        svc = pt.PlanService(lambda: None, lambda: broken, lambda: self.today)
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            text = svc.feedback(date=self.today.isoformat(), rpe=5)
+        self.assertEqual(text, pt.TEXT_DB)
+        self.assertEqual(logs.output, ["WARNING:garmin_ext.plans:plans: log_feedback failed (StoreError)"])
+        broken.is_ready = False
+        with self.assertLogs("garmin_ext.plans", "WARNING"):
+            self.assertEqual(svc.feedback(date=self.today.isoformat(), rpe=5), pt.TEXT_STARTING)
+
+    def test_a_plan_day_is_stored_by_date_and_names_the_plans_session(self):
+        # the date form never touches the plan's own feedback; on a day the active plan has a session it says
+        # which, so that session can be logged with its key too (the plan's hold and weekly review read only that)
+        pid, _, _ = self.store.save_preview(self.fp, None, RACE, 1, {}, body(), hashlib.sha256(b"a").hexdigest())
+        self.store.move_plan(pid, "active")
+        out = self.ok(rpe=5, pain=4, pain_location="calf")
+        self.assertEqual(out["plan_sessions"], ["20261202-run"])  # planned for Tuesday 1 December
+        self.assertEqual(out["note"], pt.NOTE_DAY_PAIN + " " + pt.NOTE_DAY_PLAN)
+        self.assertEqual(self.store.feedback(pid), [])
+        self.assertNotIn("plan_sessions", self.ok(date=day(0).isoformat(), rpe=5))  # Monday: no session
+        self.store.set_status(pid, "cancelled")
+        self.assertNotIn("plan_sessions", self.ok(rpe=6))  # only the active plan's
+
+    def test_the_plan_path_is_unchanged(self):
+        pid, _, _ = self.store.save_preview(self.fp, None, RACE, 1, {}, body(), hashlib.sha256(b"a").hexdigest())
+        self.store.move_plan(pid, "active")
+        out = json.loads(self.svc.feedback(workout_key="20261202-run", rpe=5, pain=4, pain_location="calf"))
+        self.assertEqual((out["plan_id"], out["progression_hold"], out["note"]), (pid, True, pt.NOTE_HOLD))
+        self.assertEqual(self.store.day_feedback_rows, {})
+        self.assertIn("give clear only with date", self.svc.feedback(workout_key="20261202-run", clear=True))
+
+
+class ByDateClear(ByDateBase):
+    def test_clear_removes_one_day(self):
+        self.ok(rpe=5, pain=6, pain_location="knee")
+        self.ok(date=day(0).isoformat(), rpe=7)
+        out = self.ok(clear=True)
+        self.assertEqual(out, {"cleared": True, "date": "2026-12-01", "note": pt.NOTE_DAY_CLEARED})
+        self.assertEqual(self.rows(), [(day(0), 7, 0, "none", False)])
+        again = self.ok(clear=True)
+        self.assertEqual((again["cleared"], again["note"]), (False, pt.NOTE_DAY_NOTHING))
+        self.assertEqual(self.ok(rpe=3)["updated"], False)  # a cleared day starts over: rpe first
+
+    def test_clear_takes_no_values_and_the_same_dates(self):
+        self.ok(rpe=5)
+        for kw in ({"rpe": 5}, {"pain": 0}, {"pain_location": "none"}, {"sharp": False}):
+            with self.subTest(kw=kw):
+                self.assertIn("clear takes no rpe, pain, pain_location or sharp", self.refused(clear=True, **kw))
+        self.assertIn("date must be yesterday or today", self.refused(date=day(-1).isoformat(), clear=True))
+        for bad in (1, "true", "yes", None):
+            with self.subTest(clear=bad):
+                self.assertIn("clear must be true or false", self.refused(clear=bad))
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_clear_of_another_account_or_none(self):
+        other = self.store.account_fp("999999")
+        self.store.save_day_feedback(other, day(1), 5)
+        self.assertFalse(self.ok(clear=True)["cleared"])
+        self.assertEqual(len(self.store.day_feedback(other, day(1), day(1))), 1)
+        del self.store.meta[ps.META_ACCOUNT]
+        self.assertEqual(self.log(clear=True), pt.TEXT_NO_ACCOUNT)
+
+
+class ByDateNoFreeText(ByDateBase):
+    def test_no_free_text_in_answers_logs_or_rows(self):
+        records = []
+
+        class Keep(logging.Handler):
+            def emit(self, record):
+                records.append(record.getMessage())
+
+        keep = Keep(level=logging.DEBUG)
+        plans = logging.getLogger("garmin_ext.plans")
+        plans.addHandler(keep)
+        old_level = plans.level
+        plans.setLevel(logging.DEBUG)
+        self.addCleanup(plans.setLevel, old_level)
+        self.addCleanup(plans.removeHandler, keep)
+        answers = [
+            self.log(**kw)
+            for kw in (
+                dict(date=FREE_TEXT, rpe=5),
+                dict(rpe=5, pain=2, pain_location=FREE_TEXT),
+                dict(rpe=FREE_TEXT),
+                dict(rpe=5, clear=FREE_TEXT),
+                dict(rpe=5, workout_key=FREE_TEXT),
+                dict(rpe=5, pain=2, pain_location="calf"),
+            )
+        ]
+        self.assertTrue(all("SECRET" not in a and "knee hurts" not in a for a in answers), answers)
+        self.assertFalse(any("SECRET" in r for r in records), records)
+        for row in self.store.day_feedback(self.fp, day(0), day(1)):
+            self.assertEqual(set(row), set(ps.DAY_FEEDBACK_KEYS))
+            self.assertIn(row["pain_location"], ps.PAIN_LOCATIONS)
+
+    def test_the_server_guard_agrees(self):
+        ok = {"workout_key": "", "date": "2026-12-01", "rpe": 5, "pain": 0, "pain_location": "", "clear": False}
+        self.assertIsNone(garmin_paths.refused_argument("log_feedback", ok))
+        self.assertIsNone(garmin_paths.refused_argument("log_feedback", {**ok, "date": "", "clear": True}))
+        for name, value in (("date", FREE_TEXT), ("date", "2026-12-1"), ("date", "2026-02-30"), ("clear", "true")):
+            with self.subTest(name=name, value=value):
+                refused = garmin_paths.refused_argument("log_feedback", {**ok, name: value})
+                self.assertEqual(refused[0], name)
+                self.assertTrue(refused[1].startswith(name + " must be"), refused[1])
+                self.assertNotIn("SECRET", json.dumps(refused, default=str))
+
+    def test_registered_tool_takes_date_and_clear(self):
+        added = {}
+
+        def adder(fn, name=None, description=None, **kwargs):
+            added[name] = (fn, description)
+            return fn
+
+        class Cfg:
+            plan_tracking = True
+
+        self.addCleanup(tr.configure, None)
+        pt.register(adder, Cfg(), lambda: None, store=self.store, today=lambda: self.today)
+        tool, text = added["log_feedback"]
+        self.assertTrue(text.isascii() and len(text) < 2048, len(text))
+        self.assertIn("date", text)
+        self.assertIn("coach", text)
+        out = json.loads(asyncio.run(tool(date="2026-12-01", rpe=4, pain=2, pain_location="calf")))
+        self.assertEqual((out["date"], out["rpe"], out["pain"]), ("2026-12-01", 4, 2))
+        self.assertTrue(json.loads(asyncio.run(tool(date="2026-12-01", clear=True)))["cleared"])
+        self.assertEqual(self.rows(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -109,8 +109,8 @@ and `-brick` (the run off the bike, the same day as its ride). A session's sport
 when it is not a run), else its key's slot. A day then holds at most one session per slot, at most one run (`-run`
 and `-brick` together) and at most two sessions, counted by the day in the key. `plan_store.check_day_sessions` refuses any version body that
 breaks this before it is stored (`plan_preview` answers "not stored: a day holds too many sessions (...)"), and
-`plan_writes.commit_ops` checks it again before it builds ops. The sport comes from the key, so there is no
-migration 005. `log_feedback` takes `-bike`, `-swim` and `-brick` keys like any run, with the ride and swim pain
+`plan_writes.commit_ops` checks it again before it builds ops. The sport comes from the key, so the sports
+needed no migration of their own. `log_feedback` takes `-bike`, `-swim` and `-brick` keys like any run, with the ride and swim pain
 locations (`shoulder`, `neck`, `elbow`, `wrist`, `upper_back`).
 
 Only pre-release builds of the plan builder wrote week-numbered keys (`w03-long`); migration
@@ -2608,6 +2608,26 @@ says `stored` and `progression_hold`: true for pain 4 or more, or sharp pain. Ba
 No free text is stored or logged. Like `plan_activate`, it writes only to the app's own database:
 annotated additive, idempotent and local-only, never read-only.
 
+### Feedback by date
+
+Since 1.2.5 `log_feedback` also stores how a session felt that is not one of the plan's own: a coach's
+workout (from TrainingPeaks, say) synced to the Garmin calendar, another calendar workout or an unplanned
+session. Give `date` (`YYYY-MM-DD`, yesterday or today in `REPORT_TZ`) instead of `workout_key`, with the
+same `rpe`, `pain`, `pain_location` and `sharp`, the same checks and the same merge rules (the first call
+for a day needs `rpe`; a later call changes only the values it gives). It needs no plan, only plan
+tracking on and the Garmin account the history index recorded. One record per account and day
+(`day_feedback`, migration 005): two sessions on one day share it. `workout_key` and `date` together,
+`plan_id` with `date`, a date further back or ahead are refused with a fixed `Invalid input` text.
+`date` with `clear` true (and no values) removes that day's record, for a day logged by mistake.
+
+The answer gives the values now stored (`stored`, `updated`, `date`, `rpe`, `pain`, `pain_location`,
+`sharp`) and a note; at pain 4 or more, or sharp pain, the note says to tell the coach before the next hard
+session and to see a physiotherapist or doctor if it persists or is sharp. There is no `progression_hold`: no plan is
+held by it. On a day the active plan has sessions, `plan_sessions` names their keys, so the session that
+was done can also be logged with its key (the plan's hold and the weekly review read only that). The
+plan path above is unchanged, and no daily rule reads feedback by date yet; `get_weekly_status` shows the
+week's records as `feedback_by_date` ([weekly status](weekly-status.md)).
+
 ## Weekly review
 
 With `PLAN_TRACKING=on`, `plan_review_week(plan_id, week_start)` reviews one week of the active plan
@@ -2705,14 +2725,16 @@ keep the lower one that passes: a refused lower cap leaves the other to apply.
 
 Migration `003_training_plans.sql` creates every table the plan stages need (`plans`, `plan_versions`,
 `plan_workouts`, `plan_tokens`, `plan_feedback`, `plan_changes`); the previews fill `plans` and
-`plan_versions`, `plan_commit` and `plan_cancel` fill `plan_workouts` (our own Garmin workout and calendar-entry ids, dates, roles, states) and `plan_tokens` (SHA-256 only); with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
+`plan_versions`, `plan_commit` and `plan_cancel` fill `plan_workouts` (our own Garmin workout and calendar-entry ids, dates, roles, states) and `plan_tokens` (SHA-256 only); migration `005_day_feedback.sql` (1.2.5) adds `day_feedback`, which
+`log_feedback`'s date form fills (account fingerprint, date, the same numbers and location); with `PLAN_TRACKING=on` tracking fills `plan_workouts` too (a `local` row per tracked session without a Garmin workout: date, role, link status and the linked activity's id) and `log_feedback` fills `plan_feedback` (numbers and the location only); `plan_review_week` fills `plan_changes` (the change's kind, from and to values, the machine edits, the fixed reason text and the evidence numbers; its status). Stored: the account fingerprint (the history's HMAC, never the profile id), dates, the
 rules version, the inputs and the plan JSON (numbers, enums and dates; no names or notes). A preview with
 the same content as the current version stores nothing new (it only marks the draft as used); for the
 active plan, neither does the same content as its latest proposal.
 `plan_get` shows only the plans of the Garmin account the history index recorded; until it has recorded one
 (or while Garmin is signed in to another account) it answers `No data`. Retention (the worker's daily `sweep`): drafts
 untouched for 30 days, cancelled or finished plans 392 days after they ended, tokens 7 days after they
-expired. An active plan becomes `finished` the day after its A race (the daily `sweep`, and before a
+expired, feedback by date 392 days after its day (`log_feedback` with `date` and `clear` removes one day
+sooner). An active plan becomes `finished` the day after its A race (the daily `sweep`, and before a
 `plan_commit` activates another plan of the account), so a finished plan never blocks the next one.
 `HISTORY_FORGET=yes` removes them with the rest of the schema; it is refused (nothing removed) while the
 plans still have workouts on Garmin from today on: run `--plan-cleanup` first.

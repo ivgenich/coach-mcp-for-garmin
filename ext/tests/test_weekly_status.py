@@ -2313,7 +2313,10 @@ def fake_tracking(store="store", counts=COUNTS, raise_in=None, gate=None, accoun
         mod.refresh_args = {"activities": activities, "scheduled": scheduled, "tz": tz, "cut": cut}
         return "state-1"
 
-    for fn in (configured_store, account_fp, week_counts, refresh_links):
+    def week_feedback_by_date(st, fp, week_start):  # 1.2.5: nothing logged by date in these weeks
+        step("week_feedback_by_date", st, fp, week_start)
+
+    for fn in (configured_store, account_fp, week_counts, refresh_links, week_feedback_by_date):
         setattr(mod, fn.__name__, fn)
     return mod
 
@@ -2368,7 +2371,14 @@ class TrainingPlanCounts(unittest.TestCase):
         self.assertEqual(out["training_plan"], {k: v for k, v in COUNTS.items() if k != "x"})
         keys = list(out)
         self.assertEqual(keys.index("training_plan"), keys.index("plan") + 1)
-        self.assertEqual([c[0] for c in mod.calls], ["configured_store", "account_fp", "refresh_links", "week_counts"])
+        # 1.2.5: then the week's feedback by date (none here, so no feedback_by_date)
+        self.assertEqual(
+            [c[0] for c in mod.calls],
+            ["configured_store", "account_fp", "refresh_links", "week_counts"]
+            + ["configured_store", "account_fp", "week_feedback_by_date"],
+        )
+        self.assertEqual(mod.calls[6][1:], ("store", "fp-1", dt.date(2026, 3, 1)))
+        self.assertNotIn("feedback_by_date", out)
         self.assertEqual(mod.calls[1][2], "71000001")
         # The links are refreshed from the 14 days (end - 13 .. end) first, "today" the report's own date.
         self.assertEqual(mod.calls[2][3:], (dt.date(2026, 3, 7), dt.date(2026, 2, 22), dt.date(2026, 3, 7), NOW.date()))

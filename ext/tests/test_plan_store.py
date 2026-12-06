@@ -437,6 +437,82 @@ class StoreContract:
             self.store.save_feedback(pid, "20261203-run", pain=2, pain_location="calf")
         self.assertEqual(len(self.store.feedback(pid)), 1)
 
+    # --- 1.2.5: effort and pain by date (log_feedback's date form, any session that is not a plan session) ---
+
+    def day_rows(self, fp=None, first=dt.date(2026, 12, 1), last=dt.date(2026, 12, 31)):
+        return [
+            (r["day"], r["rpe"], r["pain"], r["pain_location"], r["sharp"])
+            for r in self.store.day_feedback(fp or self.fp, first, last)
+        ]
+
+    def test_day_feedback_is_one_row_per_account_and_day(self):
+        d1, d2 = dt.date(2026, 12, 5), dt.date(2026, 12, 6)
+        other = self.store.account_fp("654321")
+        self.assertTrue(self.store.save_day_feedback(self.fp, d1, 6, 0, "none", False))
+        self.later()
+        self.assertFalse(self.store.save_day_feedback(self.fp, d1, 7))
+        self.assertTrue(self.store.save_day_feedback(self.fp, d2, 4, 5, "knee", True))
+        self.assertTrue(self.store.save_day_feedback(other, d1, 9, 2, "calf", False))
+        self.assertEqual(self.day_rows(), [(d1, 7, 0, "none", False), (d2, 4, 5, "knee", True)])
+        self.assertEqual(self.day_rows(other), [(d1, 9, 2, "calf", False)])
+        self.assertEqual(self.day_rows(first=d2, last=d2), [(d2, 4, 5, "knee", True)])
+        self.assertEqual(self.day_rows(first=d1 - dt.timedelta(days=1), last=d1 - dt.timedelta(days=1)), [])
+        row = self.store.day_feedback(self.fp, d1, d1)[0]
+        self.assertEqual(set(row), {"day", "rpe", "pain", "pain_location", "sharp", "created_at", "updated_at"})
+        self.assertGreater(row["updated_at"], row["created_at"])
+        # a plan's feedback is apart: none of these rows is a plan session's
+        pid, _, _ = self.save()
+        self.assertEqual(self.store.feedback(pid), [])
+
+    def test_day_feedback_merges_like_a_sessions(self):
+        day = dt.date(2026, 12, 6)
+        self.assertTrue(self.store.save_day_feedback(self.fp, day, 4, 5, "knee", True))
+        self.assertFalse(self.store.save_day_feedback(self.fp, day, rpe=8))  # a logged pain stays
+        self.assertEqual(self.day_rows(), [(day, 8, 5, "knee", True)])
+        self.assertFalse(self.store.save_day_feedback(self.fp, day, pain=0))  # pain 0 clears the location and sharp
+        self.assertEqual(self.day_rows(), [(day, 8, 0, "none", False)])
+        for kw in ({}, {"pain": 2}, {"pain_location": "calf"}, {"sharp": True}):  # not a whole record
+            with self.subTest(kw=kw):
+                with self.assertRaises(ps.FeedbackError):
+                    self.store.save_day_feedback(self.fp, day, **kw)
+        with self.assertRaises(ps.FeedbackError):  # a first record needs rpe
+            self.store.save_day_feedback(self.fp, day + dt.timedelta(days=1), pain=2, pain_location="calf")
+        self.assertEqual(self.day_rows(), [(day, 8, 0, "none", False)])
+
+    def test_one_wrong_day_is_cleared(self):
+        d1, d2 = dt.date(2026, 12, 5), dt.date(2026, 12, 6)
+        other = self.store.account_fp("654321")
+        self.store.save_day_feedback(self.fp, d1, 6)
+        self.store.save_day_feedback(self.fp, d2, 5, 3, "calf", False)
+        self.store.save_day_feedback(other, d1, 7)
+        self.assertTrue(self.store.clear_day_feedback(self.fp, d1))
+        self.assertFalse(self.store.clear_day_feedback(self.fp, d1))  # nothing left to clear
+        self.assertEqual(self.day_rows(), [(d2, 5, 3, "calf", False)])
+        self.assertEqual(self.day_rows(other), [(d1, 7, 0, "none", False)])  # another account's day stays
+
+    def test_day_feedback_values_are_checked_before_any_sql(self):
+        day = dt.date(2026, 12, 6)
+        for args in (
+            ("x" * 64, day, 5),
+            (self.fp, "2026-12-06", 5),
+            (self.fp, dt.datetime(2026, 12, 6, 7, 0), 5),
+            (self.fp, day, 11),
+            (self.fp, day, 5, 2, "Calf", False),
+            (self.fp, day, 5, 2, "my knee SECRET-1", False),
+            (self.fp, day, 5, 0, "none", "yes"),
+        ):
+            with self.subTest(args=args[1:]):
+                with self.assertRaises(ValueError) as cm:
+                    self.store.save_day_feedback(*args)
+                self.assertNotIn("SECRET", str(cm.exception))
+        for bad in ((self.fp, "2026-12-06"), ("x", day)):
+            with self.subTest(clear=bad[1]):
+                with self.assertRaises(ValueError):
+                    self.store.clear_day_feedback(*bad)
+        with self.assertRaises(ValueError):
+            self.store.day_feedback(self.fp, "2026-12-01", day)
+        self.assertEqual(self.day_rows(), [])
+
 
 class WriteContract(StoreContract):
     """Stage 2: tokens and workout rows, on every PlanStore."""
@@ -777,12 +853,27 @@ class MemoryStore(WriteContract, unittest.TestCase):
         self.store.set_status(ended, "cancelled")
         self.store.tokens["t"] = {"plan_id": fresh, "expires_at": self.clock.now - dt.timedelta(days=8)}
         out = self.store.retention()
-        self.assertEqual(out, {"plans": 1, "tokens": 1})
+        self.assertEqual(out, {"plans": 1, "tokens": 1, "day_feedback": 0})
         self.assertIsNone(self.store.get_plan(self.fp, old))
         self.assertIsNotNone(self.store.get_plan(self.fp, ended))
         self.clock.now += dt.timedelta(days=ps.ENDED_DAYS + 1)
         self.store.retention()
         self.assertIsNone(self.store.get_plan(self.fp, ended))
+
+    def test_day_feedback_is_kept_392_days_after_its_day(self):
+        # D7 (1.2.5): like an ended plan, 392 days; HISTORY_FORGET drops the schema with it
+        day = self.clock.now.date()
+        self.store.save_day_feedback(self.fp, day, 5)
+        self.store.save_day_feedback(self.fp, day + dt.timedelta(days=1), 6)
+        self.assertEqual(ps.DAY_FEEDBACK_DAYS, ps.ENDED_DAYS)
+        self.clock.now += dt.timedelta(days=ps.DAY_FEEDBACK_DAYS)
+        self.assertEqual(self.store.retention()["day_feedback"], 0)
+        self.clock.now += dt.timedelta(days=1)
+        self.assertEqual(self.store.retention()["day_feedback"], 1)
+        self.assertEqual(
+            [r["day"] for r in self.store.day_feedback(self.fp, day, day + dt.timedelta(days=9))],
+            [day + dt.timedelta(days=1)],
+        )
 
     def test_set_status_checks_the_value(self):
         pid, _, _ = self.save()
@@ -973,6 +1064,38 @@ class Migration(unittest.TestCase):
         code = [s.strip() for s in "\n".join(line.split("--")[0] for line in sql.splitlines()).split(";")]
         self.assertEqual([s for s in code if s], ["SELECT 1"])
 
+    def test_005_adds_day_feedback_keyed_by_account_and_day(self):
+        """1.2.5: one table, history.day_feedback, one row per account and date, with plan_feedback's value columns
+        (numbers and the fixed location list) and nothing else; no CHECK, no DROP, nothing else changed."""
+        with open(os.path.join(EXT, "history_sql", "005_day_feedback.sql"), encoding="ascii") as fh:
+            sql = fh.read()
+        self.assertIn(5, [v for v, _n, _p in hs.migration_files()])
+        code = "\n".join(line.split("--")[0] for line in sql.splitlines())
+        statements = [s.strip() for s in code.split(";") if s.strip()]
+        self.assertEqual(len(statements), 1)
+        self.assertTrue(statements[0].startswith("CREATE TABLE IF NOT EXISTS history.day_feedback ("))
+        self.assertNotRegex(code.upper(), r"\bCHECK\b")
+        self.assertNotIn("DROP ", code.upper())
+        self.assertIn("PRIMARY KEY (account_fp, day)", code)
+
+        def columns(text, table):
+            block = text.split(f"CREATE TABLE IF NOT EXISTS history.{table} (", 1)[1].split(");", 1)[0]
+            return {
+                line.split()[0]: " ".join(line.split()[1:]).rstrip(",")
+                for line in block.splitlines()
+                if line.strip() and not line.strip().startswith("PRIMARY")
+            }
+
+        day, plan = (
+            columns(code, "day_feedback"),
+            columns("\n".join(line.split("--")[0] for line in self.sql.splitlines()), "plan_feedback"),
+        )
+        self.assertEqual(
+            set(day), {"account_fp", "day", "rpe", "pain", "pain_location", "sharp", "created_at", "updated_at"}
+        )
+        for name in ("rpe", "pain", "pain_location", "sharp", "created_at", "updated_at"):
+            self.assertEqual(day[name], plan[name], name)
+
 
 @unittest.skipUnless(DB_URL and HAVE_PSYCOPG, PG_SKIP)
 class PostgresStore(WriteContract, unittest.TestCase):
@@ -1000,10 +1123,25 @@ class PostgresStore(WriteContract, unittest.TestCase):
     def test_retention_on_the_callers_connection(self):
         pid, _, _ = self.save()
         with self.store.transaction() as conn:
-            self.assertEqual(self.store.retention(conn=conn), {"plans": 0, "tokens": 0})
+            self.assertEqual(self.store.retention(conn=conn), {"plans": 0, "tokens": 0, "day_feedback": 0})
         future = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=ps.DRAFT_DAYS + 1)
         self.assertEqual(self.store.retention(future)["plans"], 1)
         self.assertIsNone(self.store.get_plan(self.fp, pid))
+
+    def test_day_feedback_retention(self):
+        today = dt.datetime.now(dt.timezone.utc).date()
+        self.store.save_day_feedback(self.fp, today, 5)
+        self.assertEqual(self.store.retention()["day_feedback"], 0)
+        later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=ps.DAY_FEEDBACK_DAYS + 2)
+        self.assertEqual(self.store.retention(later)["day_feedback"], 1)
+        self.assertEqual(self.store.day_feedback(self.fp, today, today), [])
+
+    def test_history_forget_drops_the_day_feedback(self):
+        day = dt.date(2026, 12, 6)
+        self.store.save_day_feedback(self.fp, day, 5, 4, "knee", True)
+        self.history.forget_all()  # HISTORY_FORGET=yes: the schema goes, this table with it
+        self.history.migrate()
+        self.assertEqual(self.store.day_feedback(self.fp, day, day), [])
 
 
 class ProtocolIsComplete(unittest.TestCase):
@@ -1019,7 +1157,7 @@ class ProtocolIsComplete(unittest.TestCase):
             return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
 
         proto = public(ps.PlanStore)
-        self.assertEqual(len(proto), 28)
+        self.assertEqual(len(proto), 31)  # 1.2.5: save_day_feedback, day_feedback, clear_day_feedback
         stores = (ps.MemoryPlanStore, ps.PgPlanStore)
         for cls in stores:
             self.assertEqual(proto - public(cls), set(), cls.__name__)

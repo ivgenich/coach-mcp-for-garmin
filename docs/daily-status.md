@@ -231,6 +231,11 @@ physiotherapist or doctor"). The report text adds one "Pain" line. Without such 
 plan tracking off, without an active plan, or when the plan's database does not answer within 3
 seconds, there is no `pain_cap` and the recommendation is the table's.
 
+Since 1.2.5 `log_feedback` also stores effort and pain by date, for a coach's session or any other that is
+not the plan's ([feedback by date](training-plan.md#feedback-by-date)). It is stored and shown in the
+weekly status (`feedback_by_date`); in rules v3 no daily rule reads it, so it never caps the
+recommendation here.
+
 ## Calibration
 
 The thresholds are general starting values. After about four weeks of reports, compare
