@@ -22,8 +22,8 @@ The tool returns JSON with:
 - `flags` (which rules fired) and `missing` (which values Garmin had none for).
 - `in_range` (1.2.4): the ids of the rules that had every value they read and fired no flag, in
   the rules' order, so an answer can say what was checked and is fine. A rule with a missing
-  value is in neither list, and `recovery_incomplete` is checked only on a hard or long day. No
-  rule reads it.
+  value is in neither list (`load_spike` without Garmin's status is judged by the ratio, as when
+  it fires), and `recovery_incomplete` is checked only on a hard or long day. No rule reads it.
 - `plan`, only with plan tracking on (`PLAN_TRACKING=on`, see
   [Training plans](training-plan.md)): today's session of the stored training plan, or
   `null` without an active plan (a draft is never shown), outside its weeks, or when its database read failed. See "Training plan" below.
