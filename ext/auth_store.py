@@ -142,8 +142,9 @@ SCHEMA = (
 # CREATE statements above stay as they shipped). Additive like the tables: schema version 1 is unchanged, and an
 # older server, which names its columns in every INSERT, writes rows without them (NULL), so a rollback needs no
 # migration. clients.bucket (1.2.4): the address bucket of the caller that registered the client (owner_auth
-# passes auth_http.bucket_key, the /register rate limit's), for the eviction order in add_client; NULL in a row
-# written before it.
+# passes auth_http.eviction_key: an IPv4 address, an IPv6 /48), for the eviction order in add_client; NULL in a row
+# written before it. Rows from pre-release 1.2.4 builds may hold an IPv6 /64 (no release wrote one) and need no
+# migration: add_client reads the bucket of a new sign-in in flight only, registered within the last PENDING_TTL.
 ADDED_COLUMNS = (
     ("clients", "bucket", "TEXT"),
 )

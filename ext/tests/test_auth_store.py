@@ -758,14 +758,13 @@ class SignInsInFlight(StoreCase):
                          [{"client_id": "stranger-000", "tier": 1, "revoked_grants": [], "in_flight": True}])
 
     def strangers_register(self, store, addresses, count, key=auth_http.eviction_key):
-        """`count` registrations, one a second, from `addresses` in turn, each kept with `key` of its address (as
-        owner_auth keeps it) and with a consent request: the client ids evicted, in order."""
+        """`count` registrations, one a second (each a sign-in in flight for PENDING_TTL), from `addresses` in turn,
+        each kept with `key` of its address, as owner_auth keeps it: the client ids evicted, in order."""
         gone = []
         for n in range(count):
             self.clock.advance(1)
-            stranger = "stranger-%03d" % n
-            gone += [e["client_id"] for e in self.register(store, stranger, key(addresses[n % len(addresses)]))]
-            self.add_pending(store, stranger)
+            gone += [e["client_id"] for e in
+                     self.register(store, "stranger-%03d" % n, key(addresses[n % len(addresses)]))]
         return gone
 
     def test_pushing_out_the_owners_sign_in_takes_an_address_or_a_48_per_row(self):
