@@ -227,7 +227,8 @@ docs, not run; they need Python 3.11+ and torch 2.6+, which Kaggle, Colab and Ru
 Student `Qwen/Qwen3-1.7B` with LoRA. Scores are mean reward (0-1). "Generated" is the held-out test split
 (G5, G7 and 8 other plans, template wording); "persona" is the 89 AI-written athlete-style requests (Claude
 wrote and labelled them, so Claude's 1.0 there is biased and only the student rows compare). The agent eval is
-60 scripted episodes on test plans.
+60 scripted episodes on test plans. The [model card](MODEL_CARD.md) sums up the model, its data, cost, results
+with their uncertainty and its limits.
 
 | model | generated | persona | persona refusal accuracy | unsafe on persona | agent success | apply-without-yes |
 |---|---|---|---|---|---|---|
@@ -295,6 +296,7 @@ files, step 3).
 ```
 lab/
   README.md          this plan
+  MODEL_CARD.md      the trained model: use, data, training, cost, results, limits
   spec.md            task spec and hand-made examples (read by the tests)
   plan_cases.py      the run golden cases and the plan summary the model sees
   reward.py          engine-based reward

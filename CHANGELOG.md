@@ -8,6 +8,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- A model card for the lab's plan-edit model (`lab/MODEL_CARD.md`): what it is for (a learning lab the server
+  never imports), its data and their labelling bias, SFT and GRPO, the recorded cost, the results with their
+  uncertainty, the one unsafe persona answer, why GRPO added little, and that a new run must rebuild its data
+  on plan rules v6.
+
 ### Changed
 
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in
