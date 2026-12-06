@@ -20,7 +20,9 @@ This module adds what the SDK leaves to the provider:
     redirect allowlist     the claude.ai and claude.com callbacks, ALLOWED_REDIRECT_URIS,
                            and http loopback (127.0.0.1, localhost, [::1]) on any port
     RegistrationFilter     narrows what Claude asks for at /register to what this server
-                           grants (two grants, the offline_access scope, client_secret_post)
+                           grants (two grants, the offline_access scope, client_secret_post),
+                           and names the caller's address bucket, which auth_store keeps with
+                           the client for the order a full client table evicts in
     resource binding       every code and token is bound to <PUBLIC_URL>/mcp (RFC 8707)
     tokens                 stored as SHA-256 hashes in auth_store; single-use codes;
                            refresh tokens rotate on every use, and a reused one revokes
@@ -61,6 +63,7 @@ import time
 import unicodedata
 from collections import OrderedDict, deque
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Deque, Dict, FrozenSet, Iterable, Iterator, List, Optional, Sequence, Set, Tuple
 from urllib.parse import quote, urlsplit
@@ -88,7 +91,7 @@ import auth_store
 import feature_config
 import secure_form
 from auth_config import AuthConfig
-from auth_http import Message, Receive, Scope, Send
+from auth_http import Message, Receive, Scope, Send, bucket_key, client_ip
 from auth_store import AuthStore, hash_secret
 from plan_confirm import WRITE_SCOPE
 
@@ -117,6 +120,11 @@ SELFCHECK_PATHS = (
 )
 
 _S256_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
+
+# The address bucket of the caller of the POST /register being handled (auth_http.bucket_key of client_ip, as the
+# /register rate limit counts it): RegistrationFilter sets it around the SDK's handler, and register_client, which
+# the SDK calls without the request, stores it with the client. None outside a registration.
+REGISTRATION_BUCKET: ContextVar[Optional[str]] = ContextVar("registration_bucket", default=None)
 
 
 # --- small helpers ------------------------------------------------------------------
@@ -337,14 +345,19 @@ class OwnerAuthProvider:
             evicted = self.store.add_client(client_info.client_id, client_info.model_dump_json(),
                                             max_clients=auth_config.MAX_CLIENTS,
                                             evict_idle_days=auth_config.EVICT_IDLE_DAYS,
-                                            pending_ttl=auth_config.PENDING_TTL)
+                                            pending_ttl=auth_config.PENDING_TTL, bucket=REGISTRATION_BUCKET.get())
         except auth_store.ClientLimitError:
-            log.warning("dcr: registration refused: the client table is full of sign-ins in progress or in use")
+            log.warning("dcr: registration refused: every registered client holds a sign-in used in the last %g days",
+                        auth_config.EVICT_IDLE_DAYS)
             raise RegistrationError("invalid_client_metadata", "too many registered clients; try again later") from None
         for gone in evicted:
             for _ in gone["revoked_grants"]:
                 log.warning("token: grant revoked for client %s (%s)", gone["client_id"], auth_store.REASON_EVICTED)
-            log.info("dcr: evicted idle client %s", gone["client_id"])
+            if gone["in_flight"]:
+                log.warning("dcr: evicted client %s, a sign-in in progress of the caller holding the most in the "
+                            "full client table", gone["client_id"])
+            else:
+                log.info("dcr: evicted idle client %s", gone["client_id"])
         stored, _ = self.store.counts()
         log.info("dcr: registered client %s (%s), auth method %s, %d clients stored", client_info.client_id,
                  _shown_name(client_info.client_name), client_info.token_endpoint_auth_method, stored)
@@ -821,7 +834,8 @@ class RegistrationFilter:
     A body over max_body bytes (counted as streamed) gets 413. A body that is
     not a JSON object passes unchanged (the SDK answers 400). One INFO line
     records what was asked for; the response (it holds the client secret) is
-    never looked at.
+    never looked at. While the SDK handles the registration, REGISTRATION_BUCKET
+    names the caller's address bucket (auth_http.bucket_key of client_ip).
     """
 
     def __init__(self, app: Any, *, allowed_grants: Sequence[str] = auth_config.GRANT_TYPES,
@@ -836,6 +850,13 @@ class RegistrationFilter:
         if scope.get("type") != "http" or scope.get("method") != "POST" or scope.get("path") != "/register":
             await self.app(scope, receive, send)
             return
+        mark = REGISTRATION_BUCKET.set(bucket_key(client_ip(scope)))
+        try:
+            await self._filter(scope, receive, send)
+        finally:
+            REGISTRATION_BUCKET.reset(mark)
+
+    async def _filter(self, scope: Scope, receive: Receive, send: Send) -> None:
         declared = _content_length(scope)
         if declared is not None and declared > self.max_body:
             await _registration_too_large(send)

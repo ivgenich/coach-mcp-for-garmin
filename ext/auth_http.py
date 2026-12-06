@@ -183,7 +183,8 @@ def bucket_key(ip: str) -> str:
     """The rate-limit bucket for a client_ip() value: an IPv4 address as
     is (an IPv4-mapped IPv6 address counts as its IPv4 address); any other
     IPv6 address as its /64, since one host usually holds a whole /64; any
-    other text as is."""
+    other text as is. owner_auth stores a registration's bucket with the
+    client: a full client table evicts by it (auth_store.add_client)."""
     address = _parse_ip(ip)
     if address is None:
         return ip

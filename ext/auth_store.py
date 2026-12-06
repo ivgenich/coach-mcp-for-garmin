@@ -7,6 +7,7 @@ What is kept, and how:
 
     clients   registered OAuth clients, with the client secret as issued (the
               SDK compares it in plain text; a client secret alone gets no token)
+              and the address bucket of the caller that registered each one
     pending   consent requests waiting for the owner secret
     codes     authorization codes, single use, 5 minutes
     grants    one per approved sign-in: a token family that is revoked as a whole
@@ -136,6 +137,17 @@ SCHEMA = (
     "CREATE INDEX IF NOT EXISTS pending_by_client ON pending(client_id)",
     "CREATE INDEX IF NOT EXISTS grants_by_client  ON grants(client_id)",
 )
+
+# Columns added after their table first shipped: _init_schema adds a missing one to the file, a new file too (the
+# CREATE statements above stay as they shipped). Additive like the tables: schema version 1 is unchanged, and an
+# older server, which names its columns in every INSERT, writes rows without them (NULL), so a rollback needs no
+# migration. clients.bucket (1.2.4): the address bucket of the caller that registered the client (owner_auth
+# passes auth_http.bucket_key, the /register rate limit's), for the eviction order in add_client; NULL in a row
+# written before it.
+ADDED_COLUMNS = (
+    ("clients", "bucket", "TEXT"),
+)
+BUCKET_MAX_LEN = 64                       # longer text (no address is) is cut, as setup_sessions.ip is
 
 WRITE_SCOPE = "plan:write"   # plan_confirm.WRITE_SCOPE (not imported: this module stays standard library only)
 
@@ -351,6 +363,9 @@ class AuthStore:
                     raise SchemaVersionError(" ".join(str(row["value"]).split())[:40])
                 for statement in SCHEMA[1:]:
                     db.execute(statement)
+                for table, column, kind in ADDED_COLUMNS:
+                    if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
+                        db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
                 if row is None:
                     db.execute("INSERT INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
 
@@ -510,13 +525,14 @@ class AuthStore:
         return None if row is None else row["info_json"]
 
     def add_client(self, client_id: str, info_json: str, *, max_clients: int, evict_idle_days: float,
-                   pending_ttl: float = 600.0) -> List[Dict[str, Any]]:
-        """Store a client. At max_clients, evict first (tier 1, then tier 2) and return
-        what was evicted ({client_id, tier, revoked_grants}); ClientLimitError if nothing may go.
-        A sign-in in flight is never evicted: a client registered less than pending_ttl
-        seconds ago, or one with a grant row and a live consent request. While one that
-        holds nothing only the owner can create is in the table, tier 2 is not used
-        either (ClientLimitError instead)."""
+                   pending_ttl: float = 600.0, bucket: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Store a client with the address bucket of the caller that registered it (None: unknown, a caller of
+        its own). At max_clients, evict first and return what was evicted ({client_id, tier, revoked_grants,
+        in_flight}), in this order: a stale registration (tier 1); a sign-in in flight that holds nothing only
+        the owner can create (tier 1, in_flight), of the caller holding the most of them; a sign-in unused for
+        evict_idle_days (tier 2, revoked). A sign-in in flight is a client registered less than pending_ttl
+        seconds ago, or one with a grant row and a live consent request. ClientLimitError if nothing may go:
+        every client holds a live refresh token or an unused code and was used within evict_idle_days."""
         with self._tx() as db:
             now = self.clock()
             evicted = []
@@ -527,15 +543,16 @@ class AuthStore:
                     raise ClientLimitError("too many registered clients")
                 evicted.append(self._evict(db, *victim, now))
                 count -= 1
-            db.execute("INSERT INTO clients (client_id, info_json, created_at, last_used_at) VALUES (?, ?, ?, ?)",
-                       (client_id, info_json, now, now))
+            db.execute("INSERT INTO clients (client_id, info_json, created_at, last_used_at, bucket) "
+                       "VALUES (?, ?, ?, ?, ?)",
+                       (client_id, info_json, now, now, None if bucket is None else bucket[:BUCKET_MAX_LEN]))
         return evicted
 
-    # A sign-in in flight (never evicted): registered less than :young ago (claude.ai registers right before
-    # it opens /authorize, and the consent request lives PENDING_TTL), or a live consent request on a client
-    # with a grant row (live, expired or revoked: only the owner secret makes one, so this is the owner's own
-    # client reconnecting, after an OWNER_SECRET change say). A consent request on an old client without a
-    # grant row protects nothing, or a stranger could shield old clients for free by re-authorizing them.
+    # A sign-in in flight: registered less than :young ago (claude.ai registers right before it opens
+    # /authorize, and the consent request lives PENDING_TTL), or a live consent request on a client with a grant
+    # row (live, expired or revoked: only the owner secret makes one, so this is the owner's own client
+    # reconnecting, after an OWNER_SECRET change say). A consent request on an old client without a grant row
+    # makes no sign-in in flight, or a stranger could keep old clients in flight for free by re-authorizing them.
     _IN_FLIGHT = (
         "(c.created_at > :young OR (EXISTS (SELECT 1 FROM pending p "
         "  WHERE p.client_id = c.client_id AND p.expires_at > :now) "
@@ -548,42 +565,52 @@ class AuthStore:
         "  AND t.expires_at > :now AND g.revoked_at IS NULL) "
         " OR EXISTS (SELECT 1 FROM codes k WHERE k.client_id = c.client_id "
         "  AND k.used_at IS NULL AND k.expires_at > :now))")
+    # The caller a client counts for in the in-flight order: its bucket, or for a row without one (written before
+    # the column, or by an older server after a rollback) a caller of its own. Such a row says nothing about who
+    # registered it, and one shared bucket would put the owner's own rows from before the upgrade (a sign-in
+    # across it, an old client reconnecting) ahead of a stranger's. No bucket text starts with "row ".
+    _CALLER = "COALESCE(c.bucket, 'row ' || c.client_id)"
 
     @classmethod
     def _eviction_candidate(cls, db: sqlite3.Connection, now: float, idle_days: float,
-                            pending_ttl: float) -> Optional[Tuple[str, int]]:
-        # Tier 1: a stale registration: no sign-in in flight and nothing only the
-        # owner can create, least recently used first. Anyone can register a client
-        # and open a consent request without the owner secret, which is why a
-        # sign-in in flight is bounded in time (pending_ttl from registration) and
-        # why a consent request alone keeps no old client.
+                            pending_ttl: float) -> Optional[Tuple[str, int, bool]]:
+        """(client_id, tier, in flight) of the client to evict next, or None if none may go."""
+        # Tier 1, stale registrations first: no sign-in in flight and nothing only
+        # the owner can create, least recently used first.
         params = {"now": now, "young": now - pending_ttl}
         row = db.execute(
             f"SELECT c.client_id FROM clients c WHERE NOT {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE} "
             "ORDER BY c.last_used_at, c.created_at, c.rowid LIMIT 1", params).fetchone()
         if row is not None:
-            return row["client_id"], 1
-        # A sign-in in flight that holds nothing only the owner can create could be
-        # a stranger's: the table full of them refuses the newcomer (they age out
-        # within pending_ttl) rather than push tier 2 onto the owner's working
-        # sign-in.
-        if db.execute(f"SELECT 1 FROM clients c WHERE {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE} LIMIT 1",
-                      params).fetchone() is not None:
-            return None
-        # Tier 2: every client now holds something only the owner can create (or is
-        # the owner's own client reconnecting). Take the one whose newest activity
-        # (its grants' last use or its own last /authorize or /token) is oldest, if
-        # that is more than idle_days ago.
+            return row["client_id"], 1, False
+        # Then tier 1, sign-ins in flight that hold nothing only the owner can
+        # create: anyone makes one with a registration and an /authorize, inside the
+        # rate limits (scan finding F1-01 of 1.2.4). The one to go is of the caller
+        # holding the most, oldest first, so a stranger's registrations push out his
+        # own, and the owner's goes only once no other caller holds two: about one
+        # address per row of the table. Refusing the newcomer instead would let the
+        # same registrations refuse the owner's.
+        row = db.execute(
+            f"WITH flight AS (SELECT c.client_id, c.created_at, c.rowid AS seq, {cls._CALLER} AS caller "
+            f"  FROM clients c WHERE {cls._IN_FLIGHT} AND NOT {cls._OWNER_STATE}), "
+            "held AS (SELECT caller, COUNT(*) AS n FROM flight GROUP BY caller) "
+            "SELECT f.client_id FROM flight f JOIN held h ON h.caller = f.caller "
+            "ORDER BY h.n DESC, f.created_at, f.seq LIMIT 1", params).fetchone()
+        if row is not None:
+            return row["client_id"], 1, True
+        # Tier 2: every client now holds something only the owner can create. Take
+        # the one whose newest activity (its grants' last use or its own last
+        # /authorize or /token) is oldest, if that is more than idle_days ago.
         row = db.execute(
             "SELECT c.client_id, MAX(c.last_used_at, COALESCE((SELECT MAX(g.last_used_at) FROM grants g "
             "  WHERE g.client_id = c.client_id), c.last_used_at)) AS active "
             "FROM clients c ORDER BY active, c.created_at, c.rowid LIMIT 1").fetchone()
         if row is not None and row["active"] < now - idle_days * 86400:
-            return row["client_id"], 2
+            return row["client_id"], 2, False
         return None
 
     @staticmethod
-    def _evict(db: sqlite3.Connection, client_id: str, tier: int, now: float) -> Dict[str, Any]:
+    def _evict(db: sqlite3.Connection, client_id: str, tier: int, in_flight: bool, now: float) -> Dict[str, Any]:
         revoked = []
         if tier == 2:
             revoked = [r[0] for r in db.execute(
@@ -592,11 +619,7 @@ class AuthStore:
                        (now, REASON_EVICTED, client_id))
         for table in ("tokens", "codes", "pending", "grants", "clients"):
             db.execute(f"DELETE FROM {table} WHERE client_id = ?", (client_id,))
-        return {"client_id": client_id, "tier": tier, "revoked_grants": revoked}
-
-    def touch_client(self, client_id: str) -> None:
-        with self._tx() as db:
-            db.execute("UPDATE clients SET last_used_at = ? WHERE client_id = ?", (self.clock(), client_id))
+        return {"client_id": client_id, "tier": tier, "revoked_grants": revoked, "in_flight": in_flight}
 
     # --- pending consent requests ----------------------------------------------------
 
