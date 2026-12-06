@@ -27,6 +27,10 @@
  "ext/plan_review.py": {
   "PLR0915": 85
  },
+ "ext/plan_ride.py": {
+  "C901": 39,
+  "PLR0915": 137
+ },
  "ext/plan_sport_overrides.py": {
   "C901": 43
  },

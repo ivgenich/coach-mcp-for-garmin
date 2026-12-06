@@ -8,6 +8,7 @@ import unittest
 
 import plan_engine as pe
 import plan_multi as pm
+import plan_ride as pr
 from test_plan_bike import GOLDEN as BIKE
 from test_plan_engine import GOLDEN, TODAY, _snap
 from test_plan_multi import GOLDEN as MULTI
@@ -324,7 +325,7 @@ class FloorHeldLongRideGivesWay(unittest.TestCase):
         # need ("kept: an easy ride beside it would take it under the 200 min" of a 60-minute ride)
         plan = RideCapNeverCostsTheRides()._plan()
         bp = plan["_check"]["multi"].planners["bike"].bp
-        need = pm.pb.minutes(pm.tri_leg_need_s(bp))
+        need = pr.pb.minutes(pr.tri_leg_need_s(bp))
         texts = [x["detail"] for x in plan["warnings"] if x["id"] == "volume_capped" and "the rides stop" in x["detail"]]
         self.assertTrue(texts)
         weeks = {w["start"]: w for w in pe.plan_answer(plan)["weeks"]}

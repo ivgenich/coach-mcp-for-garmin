@@ -14,6 +14,7 @@ import plan_bike as pb
 import plan_engine as pe
 import plan_fitness as pf
 import plan_multi as pm
+import plan_ride as pr
 import test_plan_bike as tbk
 import test_plan_engine as te
 import test_plan_multi as tm
@@ -790,7 +791,7 @@ class FewRideDaysDefaultToOneQualityRide(unittest.TestCase):
         # week 1 is too small for one (27 min left of its target, under the 45-minute easy ride: said)
         self.assertEqual([w["week"] for w in normal if not any(s["role"] == "easy" for s in w["sessions"])], [1])
         self.assertFalse([x for x in warnings_of(plan, "volume_capped") if "every ride day" in x["detail"]])
-        self.assertEqual(pm.bike_quality(self.FONDO), 1)
+        self.assertEqual(pr.bike_quality(self.FONDO), 1)
 
     def test_a_count_given_is_kept(self):
         two = build(dataclasses.replace(self.FONDO, bike_quality=2), self.SNAP)
@@ -801,12 +802,12 @@ class FewRideDaysDefaultToOneQualityRide(unittest.TestCase):
 
     def test_four_ride_days_keep_two(self):
         four = dataclasses.replace(self.FONDO, bike_days=(1, 3, 5, 6))
-        self.assertEqual(pm.bike_quality(four), 2)
+        self.assertEqual(pr.bike_quality(four), 2)
         plan = build(four, self.SNAP)
         self.assertEqual(max(len(self.quality_rides(w)) for w in weeks_of(plan, "normal")), 2)
         # rest days count: five training days with two of them rest days are three ride days
-        self.assertEqual(pm.bike_quality(dataclasses.replace(self.FONDO, bike_days=(), rest_days=(0, 2, 4, 6))), 1)
-        self.assertEqual(pm.bike_quality(tbk.GOLDEN["G9"]["inputs"]), 2)   # G9, five ride days: unchanged
+        self.assertEqual(pr.bike_quality(dataclasses.replace(self.FONDO, bike_days=(), rest_days=(0, 2, 4, 6))), 1)
+        self.assertEqual(pr.bike_quality(tbk.GOLDEN["G9"]["inputs"]), 2)   # G9, five ride days: unchanged
 
     def test_the_what_if_variants_step_from_the_default(self):
         plan = pe.build_plan(self.FONDO, self.SNAP)

@@ -6676,8 +6676,8 @@ def _sport_goal_bounds(inputs: PlanInputs) -> Tuple[int, int]:
 def _sport_quality(inputs: PlanInputs) -> Tuple[str, int]:
     if inputs.sport == "swim":
         return "swim_quality", int(inputs.swim_quality)
-    import plan_multi
-    return "bike_quality", int(plan_multi.bike_quality(inputs))
+    import plan_ride
+    return "bike_quality", int(plan_ride.bike_quality(inputs))
 
 
 def what_if_sport(inputs: PlanInputs, snap: Snapshot, base: Mapping[str, Any],

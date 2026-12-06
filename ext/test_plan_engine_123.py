@@ -11,6 +11,7 @@ import unittest.mock
 import plan_engine as pe
 import plan_fitness as pf
 import plan_multi as pm
+import plan_ride as pr
 import plan_swim
 
 D = dt.date
@@ -494,7 +495,7 @@ class DeloadSmallLeftoverIsSaid(unittest.TestCase):
 
     def test_the_sessions_do_not_change(self):
         plan = self.plan()
-        with unittest.mock.patch.object(pm, "_say_small_leftover"):
+        with unittest.mock.patch.object(pr, "_say_small_leftover"):
             bare = self.plan()
         self.assertEqual(pe.plan_answer(plan)["weeks"], pe.plan_answer(bare)["weeks"])
 
