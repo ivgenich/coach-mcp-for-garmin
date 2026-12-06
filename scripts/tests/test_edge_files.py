@@ -1911,6 +1911,11 @@ def changelog_problems(text):
     for heading in re.findall(r"(?m)^### (.*)$", text):
         if heading not in CHANGELOG_TYPES:
             problems.append("not a Keep a Changelog type: ### " + heading)
+    # One heading of each type in [Unreleased]: a branch merged into the release candidate adds its bullet
+    # under the heading already there (a second `### Fixed` would split the release notes).
+    types = re.findall(r"(?m)^### (.*)$", section(text, "## [Unreleased]") or "")
+    for heading in sorted({h for h in types if types.count(h) > 1}):
+        problems.append(f"two '### {heading}' headings in ## [Unreleased]")
     if re.search(r"(?m)^ {0,3}\[[^\]\n]+\]:\s", text):
         problems.append("link reference definitions (none allowed)")
     return problems
@@ -1954,7 +1959,8 @@ class ChangelogFile(unittest.TestCase):
                     good.replace("### Added", "### New", 1),
                     good + "\n## [1.0.0] - 2026-02-30\n",
                     good + "\n## [0.9.0] - 2026-11-01\n\n## [0.9.1] - 2026-10-01\n",
-                    good + "\n[1.0.0]: https://example.com\n"):
+                    good + "\n[1.0.0]: https://example.com\n",
+                    good.replace("## [Unreleased]\n", "## [Unreleased]\n\n### Fixed\n\n- a\n\n### Fixed\n\n- b\n", 1)):
             with self.subTest(bad=bad[-60:]):
                 self.assertTrue(changelog_problems(bad))
         self.assertTrue(version_problems(good.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [9.0.0] - 2026-12-31\n", 1),
