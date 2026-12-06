@@ -222,6 +222,9 @@ class UpstreamCase(unittest.TestCase):
              tool_annotations.LOCAL_ONLY_TOOLS) = saved
 
         self.addCleanup(restore)
+        # patch() turns upstream's worker-thread wrapper off (launch._keep_tools_on_the_loop()).
+        self.upstream_off_event_loop = garmin_mcp._off_event_loop
+        self.addCleanup(setattr, garmin_mcp, "_off_event_loop", garmin_mcp._off_event_loop)
         self.addCleanup(mcp2_compat.set_server_overrides)  # launch.main() sets the server name
         self.addCleanup(mcp2_compat.set_asgi_middleware)  # and, with the sign-in on, its middleware
         keep_uvicorn_log_config(self)  # main() with a network transport changes it in place

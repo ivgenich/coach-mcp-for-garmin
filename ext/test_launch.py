@@ -162,6 +162,63 @@ class PatchWithStubs(UpstreamCase):
         self.assertEqual(set(tools), set(enabled_tools()))
 
 
+@unittest.skipUnless(HAVE_UPSTREAM, "needs upstream garmin_mcp on mcp 2.x")
+class OffEventLoopHook(UpstreamCase):
+    """patch() turns upstream's _off_event_loop() (#449: every tool body on an AnyIO worker thread) into the
+    identity, so the tools stay on mcp2_compat's tool loop; it fails the build, before changing anything, when
+    upstream moves that hook or hands tool bodies to threads somewhere else."""
+
+    ERROR = "launch: upstream's tool registration no longer runs every tool through garmin_mcp._off_event_loop()"
+
+    def setUp(self):
+        super().setUp()
+        import garmin_mcp
+
+        self.garmin_mcp = garmin_mcp
+        self.launch = load_launch(self, Stubs().modules)
+
+    def test_patch_registers_every_tool_unwrapped(self):
+        from mcp.server.fastmcp import FastMCP
+
+        self.launch.patch()
+        self.assertIs(self.garmin_mcp._off_event_loop, self.launch._tools_stay_on_the_loop)
+        registered = []
+        fastmcp = FastMCP("test")
+        app = self.garmin_mcp._ToolFilter(fastmcp, set(), set())
+        with mock.patch.object(fastmcp, "tool", lambda *a, **k: registered.append):
+            app = self.courses.register_tools(app)
+        self.assertTrue(registered)
+        for fn in registered:
+            with self.subTest(tool=fn.__name__):
+                self.assertFalse(hasattr(fn, "__wrapped__"), fn)
+        # A second patch() in the same process (the Dockerfile runs two) passes the check again.
+        self.launch.patch()
+
+    def assert_build_fails(self, source):
+        real = inspect.getsource
+
+        def getsource(obj):
+            return source(real(obj)) if obj is self.garmin_mcp else real(obj)
+
+        with mock.patch("inspect.getsource", getsource), self.assertRaises(RuntimeError) as cm:
+            self.launch.patch()
+        self.assertTrue(str(cm.exception).startswith(self.ERROR), cm.exception)
+        self.assertIs(self.garmin_mcp._off_event_loop, self.upstream_off_event_loop)
+        self.assertIs(self.courses.register_tools, self.upstream_register)
+
+    def test_a_registration_that_no_longer_calls_the_hook_fails_the_build(self):
+        self.assert_build_fails(lambda text: text.replace("decorator(_off_event_loop(fn))", "decorator(fn)"))
+
+    def test_a_missing_hook_fails_the_build(self):
+        self.assert_build_fails(lambda text: text.replace("def _off_event_loop(", "def _renamed_hook("))
+
+    def test_another_thread_pool_fails_the_build(self):
+        for added in ("anyio.to_thread.run_sync(fn)", "loop.run_in_executor(None, fn)",
+                      "concurrent.futures.ThreadPoolExecutor()"):
+            with self.subTest(added=added):
+                self.assert_build_fails(lambda text: text + f"\n\ndef _elsewhere(fn, loop):\n    return {added}\n")
+
+
 @unittest.skipUnless(HAVE_UPSTREAM and HAVE_STATUS_MODULES,
                      "needs upstream garmin_mcp and ext/daily_status.py, weekly_status.py")
 class RealModules(UpstreamCase):

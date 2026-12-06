@@ -1151,9 +1151,14 @@ def patch(garmin_auth="full"):
     the Dockerfile's build check) registers them as they are and installs the
     Garmin request path guard on garminconnect's Client (_install_path_guard()).
 
+    Every tool body stays on mcp2_compat's tool loop, one call at a time
+    (_keep_tools_on_the_loop()): upstream's own move of tool bodies to AnyIO
+    worker threads is turned off.
+
     Raises, before changing anything in upstream, if a status module's
     selfcheck fails (an upstream helper it imports is gone) or a hook moved
-    (the path guard's included, _check_path_guard_hook()),
+    (the path guard's included, _check_path_guard_hook(), and upstream's
+    worker-thread wrapper, _check_off_event_loop_hook()),
     if upstream now has a tool named like one of this repo's, or if
     mcp2_compat cannot adapt the installed mcp SDK.
     """
@@ -1173,6 +1178,8 @@ def patch(garmin_auth="full"):
     garmin_guard.check_retry_hooks()
     # ... and upstream's login state, which the setup page's dashboard reads.
     _check_login_state_hook()
+    # ... and the one place upstream moves a tool body to a worker thread, which _keep_tools_on_the_loop() undoes.
+    _check_off_event_loop_hook()
     # The SDK keeps the first tool registered under a name: an upstream tool
     # named like one of this repo's, registered before it, would be served in
     # its place, labelled read-only by the READ_ONLY_TOOLS merge below.
@@ -1226,6 +1233,7 @@ def patch(garmin_auth="full"):
         tool_annotations.IDEMPOTENT_TOOLS = tool_annotations.IDEMPOTENT_TOOLS | tracking
         tool_annotations.LOCAL_ONLY_TOOLS = tool_annotations.LOCAL_ONLY_TOOLS | tracking
     courses.register_tools = register_tools
+    _keep_tools_on_the_loop()
     if not keyed:
         # Full mode: no Garmin request leaves with a path a caller bent (key mode's client refuses its own),
         # and garminconnect sends each call once (its own retries off: the call guard decides about another).
@@ -1437,6 +1445,58 @@ def _check_login_state_hook():
     if not callable(getattr(getattr(garmin_mcp, "_PendingGarminClient", None), "login_state", None)):
         raise RuntimeError("launch: upstream's _PendingGarminClient.login_state() is gone; the setup page's "
                            "Garmin status needs a new source")
+
+
+_OFF_LOOP_ERROR = ("launch: upstream's tool registration no longer runs every tool through "
+                   "garmin_mcp._off_event_loop(); tools could run on worker threads, so the hook that keeps them on "
+                   "the tool loop needs a new place")
+# Ways to hand a tool body to another thread; upstream's __init__.py may name one only inside _off_event_loop().
+_THREAD_POOL_RE = re.compile(r"\bto_thread\b|run_in_executor|ThreadPoolExecutor|run_sync\b")
+
+
+def _tools_stay_on_the_loop(fn):
+    """What garmin_mcp._off_event_loop becomes (patch()): the tool function itself, unwrapped."""
+    return fn
+
+
+def _check_off_event_loop_hook():
+    """Raise RuntimeError unless upstream still moves tool bodies to worker threads in exactly one place: its
+    _ToolFilter.tool() wraps every tool it registers with the module function _off_event_loop() (upstream #449,
+    an AnyIO worker thread per call), and no other code of garmin_mcp/__init__.py hands work to a thread pool.
+    patch() replaces that function (_keep_tools_on_the_loop()), so the tools stay on mcp2_compat's tool loop,
+    one call at a time, as the call guard and the rate-limit cooldown expect. Read from the module's source, so
+    it holds after patch() too; the Dockerfile's patch() fails the build when an upstream bump moves the hook or
+    adds another."""
+    import ast
+    import inspect
+
+    import garmin_mcp
+
+    try:
+        source = inspect.getsource(garmin_mcp)
+        tree = ast.parse(source)
+    except (OSError, TypeError, SyntaxError) as exc:
+        raise RuntimeError(_OFF_LOOP_ERROR) from exc
+    hooks = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_off_event_loop"]
+    filters = [node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "_ToolFilter"]
+    tools = [node for cls in filters for node in cls.body
+             if isinstance(node, ast.FunctionDef) and node.name == "tool"]
+    calls = {node.func.id for tool in tools for node in ast.walk(tool)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    if len(hooks) != 1 or len(tools) != 1 or "_off_event_loop" not in calls \
+            or not callable(getattr(garmin_mcp, "_off_event_loop", None)):
+        raise RuntimeError(_OFF_LOOP_ERROR)
+    rest = source.replace(ast.get_source_segment(source, hooks[0]) or "", "")
+    if _THREAD_POOL_RE.search(rest):
+        raise RuntimeError(_OFF_LOOP_ERROR)
+
+
+def _keep_tools_on_the_loop():
+    """Turn off upstream's _off_event_loop() (#449): _ToolFilter.tool() looks it up at registration time, so
+    every tool registers unwrapped and mcp2_compat runs its body on the tool loop."""
+    import garmin_mcp
+
+    garmin_mcp._off_event_loop = _tools_stay_on_the_loop
 
 
 def _setup_garmin_client(email, password):

@@ -14,7 +14,7 @@ FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee78
 # Install from GitHub, not PyPI: the PyPI name "garmin-mcp" belongs to an
 # unrelated project (Tyler-Irving/garmin-mcp), and upstream's only tag, 0.1.0
 # (2026-05-08), predates the streamable-http transport and /healthz + /readyz.
-# Pinned to the main commit of 2026-10-15; the tarball needs no git in the image.
+# Pinned to the main commit of 2026-10-20; the tarball needs no git in the image.
 # Upstream caps mcp<2, but only mcp 2.x serves protocol 2026-07-28, so
 # garmin-mcp goes in with --no-deps and its dependencies (the list below is
 # upstream's pyproject at this commit, except mcp and garminconnect:
@@ -39,8 +39,8 @@ FROM python:3.12.16-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee78
 # shasum -a 256`), the list, constraints.txt, config/requirements-core.txt and
 # (when upstream's build-system changes) config/requirements-build.txt together;
 # scripts/lock.sh rewrites the hashed files from the list and constraints.txt.
-ARG GARMIN_MCP_REF=202913fde53c9d15890d661fc9748dc6d0d5af52
-ARG GARMIN_MCP_SHA256=4e4f2e8167325d60ba4e54957d21d7d4bfa369eeb762838777246976f713e4a5
+ARG GARMIN_MCP_REF=a2ca5fcac34524b83814fe2fcf3d479f8a75983f
+ARG GARMIN_MCP_SHA256=f4e9d7008da77ee400e3badfbd4a61c6820c5409a2dcd4d830620ed97fb00888
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -147,7 +147,10 @@ ENV GARMIN_MCP_TRANSPORT=streamable-http \
 # the installed mcp (owner_auth.selfcheck() builds a throwaway sign-in on a
 # temporary database and checks that every sign-in path is served), the setup
 # page's routes are not all served or a key no longer seals and opens
-# (setup_page.selfcheck(); patch() checks upstream's login state it reads), Garmin's
+# (setup_page.selfcheck(); patch() checks upstream's login state it reads),
+# upstream no longer moves tool bodies to worker threads only through
+# _off_event_loop(), which patch() turns off so every tool stays on the tool
+# loop, one call at a time (_check_off_event_loop_hook()), Garmin's
 # Personal API client no longer has the classes, constants and errors key
 # mode uses, or upstream no longer logs in through init_api(email, password)
 # (key_mode.selfcheck()), or the status tools' time zone data is missing (any
