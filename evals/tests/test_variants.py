@@ -81,7 +81,20 @@ class VariantTable(unittest.TestCase):
 
 def _git(root, *args):
     subprocess.run(
-        ["git", "-C", root, "-c", "user.name=eval", "-c", "user.email=eval@example.invalid", *args],
+        [
+            "git",
+            "-C",
+            root,
+            "-c",
+            "user.name=eval",
+            "-c",
+            "user.email=eval@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "tag.gpgsign=false",
+            *args,
+        ],
         check=True,
         capture_output=True,
     )
