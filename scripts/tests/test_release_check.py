@@ -623,6 +623,17 @@ class HistoryOkTest(Base):
         self.assertEqual(code, 2, out)
         self.assertIn("release-check: denylist entry #2 has nothing after history-ok:", out)
 
+    def test_a_prefix_written_another_way_is_refused(self):
+        """Read as a plain value, `History-OK:VALUE` would never match anything, and R9 would pass without looking
+        for VALUE at all."""
+        for line in ("History-OK:" + self.value, "history ok:" + self.value, "historyok: " + self.value):
+            with self.subTest(n=len(line)):
+                self.write_deny(["Jane Example", line])
+                code, out = self.r9()
+                self.assertEqual(code, 2, out)
+                self.assertIn("release-check: denylist entry #2 starts like history-ok: but not exactly: write the "
+                              "prefix as history-ok:", out)
+
 
 class GitleaksTest(Base):
     def test_missing(self):

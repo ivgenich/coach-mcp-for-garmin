@@ -413,7 +413,8 @@ history (`git log -p --all`), ignoring case, and never prints an entry: a hit na
 number and where it was found.
 
 A line `history-ok:VALUE` marks a value that old public history already holds and that the owner
-has accepted there. R9 still searches the HEAD tree, the file names and every commit's and tag's
+has accepted there (the prefix exactly so: the check refuses a line that starts like it in another
+case or spelling, which would otherwise be a value that never matches). R9 still searches the HEAD tree, the file names and every commit's and tag's
 metadata for it, but in the history only the commits after the previous release tag: every ref,
 minus what the newest `v*` tag in HEAD's history reaches (`--since COMMIT` moves that start, as for
 R6; with no release tag and no baseline commit, the whole history). The old commits pass, and a new

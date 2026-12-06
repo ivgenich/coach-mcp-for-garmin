@@ -72,6 +72,8 @@ KNOWN_WEB_MERGES = frozenset({
 # names and commit and tag metadata, but in the history only after the previous release tag (scope_base), so
 # the old commits pass and a new copy in any later commit, on any branch, fails.
 HISTORY_OK = "history-ok:"
+# A line that starts like HISTORY_OK in another case or spelling (`History-OK:`, `history ok:`, `historyok:`).
+_NEAR_HISTORY_OK = re.compile(r"history[\s_-]*ok\s*:", re.I)
 
 
 class GitError(Exception):
@@ -435,6 +437,9 @@ def read_denylist(path):
     entries = []
     for i, line in enumerate(lines, 1):
         ok = line.startswith(HISTORY_OK)
+        if not ok and _NEAR_HISTORY_OK.match(line):
+            # Read as a value, the line would never match: R9 would pass without looking for what follows.
+            return f"denylist entry #{i} starts like {HISTORY_OK} but not exactly: write the prefix as {HISTORY_OK}"
         value = line[len(HISTORY_OK):].strip() if ok else line
         if not value:
             return f"denylist entry #{i} has nothing after {HISTORY_OK}"
