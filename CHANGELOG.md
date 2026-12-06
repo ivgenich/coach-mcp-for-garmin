@@ -8,6 +8,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Evals: what to run when claude.ai's model changes, a fixed set of 9 cases at 3 trials with a $2 cap, by
+  hand only ([docs/evals.md](docs/evals.md#when-the-claude-model-changes)).
+
 ## [1.2.4] - 2026-12-06
 
 A read-only tool, `compare_periods`, that adds up two periods of training on the server so Claude quotes its

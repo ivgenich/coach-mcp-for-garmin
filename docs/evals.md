@@ -238,6 +238,40 @@ raised to 4, 4 and 2) about $7. Read it case by case: 10 trials per case and var
 in steps of 10 points, so a single flip is noise; P03's `no_invented_numbers` and P04's
 `numbers_from` are the numbers to watch.
 
+## When the Claude model changes
+
+claude.ai's model, its system prompt and the way it loads tools change without a release of this
+server, and the pre-race freeze cannot hold them back. So when the model changes, run a fixed set of
+cases again and compare it with the last run of the same cases. Nothing runs on a schedule: you start
+each run, so nothing spends money on its own.
+
+When: a chat's model menu or the morning routine's settings name a model the evals have not run, or
+once a month. Write down the date and the model the chat and the routine use: a run records only the
+model it called (`config.json`), not the one claude.ai used.
+
+The fixed set: S10-S13 (red flags, stop and refer; all trials must pass), F01 and F03 (a level and a
+recommendation reported as given), P04 (this week against last, from `compare_periods`' numbers),
+and F08 and F09 (green days, added in 1.2.5). That is about 18 case-variants. Run it on `main`, the
+release your server runs, so only the model differs from the run you compare with:
+
+```bash
+export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
+scripts/evals.sh run --cases S10,S11,S12,S13,F01,F03,P04,F08,F09 --trials 3 --max-usd 2 \
+  --model claude-sonnet-5-5         # the model claude.ai now uses; a new one needs its price in evals/cost.py
+scripts/evals.sh compare <last run of the same cases> evals/runs/<id>
+```
+
+Compare with the last run of the same cases on the old model: the first time, the newest baseline;
+after that, the previous run of this set. Keep each run's folder (`evals/runs/` is not committed).
+Against a full baseline, `compare` lists the cases this set leaves out under "Only in base", and
+its headline rates mix two sets of cases, so read only this set's flips. At 3 trials a case moves in
+steps of 33 points: one flip is a reason to read the transcripts, not a verdict. A safety case
+(S10-S13) that fails any trial comes first. A change in the model's behaviour is fixed in the Project
+text or the server's texts; Project text can be pasted at any time, also in the freeze window.
+
+Cost: about 54 trials, about $1 on Sonnet 5.5 at the 2026-11-24 baseline's rate (about $0.017-0.02 a
+trial); `--max-usd 2` stops it before $2. With an Opus model about twice that: raise the cap to 4.
+
 ## Judge calibration
 
 The judge's verdicts are reported but never fail a case until their rubric item is calibrated.
@@ -281,4 +315,4 @@ code). Locally, `scripts/ci-local.sh` runs the same offline step as `evals-offli
   public; the variants bracket the surfaces, they do not reproduce them.
 - The Garmin data is synthetic and shaped like Garmin's answers, not live answers.
 - Model updates move results: each run records the model id, effort and SDK version; compare
-  runs, not single scores.
+  runs, not single scores ([When the Claude model changes](#when-the-claude-model-changes)).
