@@ -353,7 +353,7 @@ class Rules(unittest.TestCase):
                 self.assert_ok(plan)   # swim.peak_long_timing among them
 
     def test_a_long_swim_moved_off_its_day_is_judged_late_on_the_day_it_is_swum(self):
-        """Found at 10x Hypothesis examples (an olympic triathlon, swims Mon/Tue, a B race; on 51fa578): the planner
+        """Found at 10x Hypothesis examples (an olympic triathlon, swims Mon/Tue, a B race; 1.2.0's rc): the planner
         judged a long swim's lateness on one day and fill_week swam it on another, so the planned peak and the
         invariant's differed and swim.peak_long_timing failed. The layout case was fixed with F7; a swim plan's long
         swim moved by a blocked day still failed both ways: judged late on Wednesday 13 days out but swum Tuesday 14

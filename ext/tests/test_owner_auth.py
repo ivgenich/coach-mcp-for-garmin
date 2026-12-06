@@ -875,7 +875,8 @@ class ExtraRedirectOriginOnly(SignInCase):
 
 
 class Eviction(SignInCase):
-    """MAX_CLIENTS with eviction: idle clients first (tier 1), then 7-day idle ones."""
+    """MAX_CLIENTS with eviction: stale registrations first (tier 1), then 7-day idle ones; a sign-in in flight
+    never."""
 
     def test_an_idle_client_is_evicted_at_the_cap(self):
         with mock.patch.object(auth_config, "MAX_CLIENTS", 3):
@@ -883,7 +884,7 @@ class Eviction(SignInCase):
             for _ in range(2):
                 self.clock.advance(1)
                 self.register()
-            self.clock.advance(1)
+            self.clock.advance(auth_config.PENDING_TTL)    # older than a sign-in in flight
             self.register()
         self.assertIsNone(self.store.get_client(first["client_id"]))
         self.assertEqual(self.store.counts()[0], 3)
@@ -911,20 +912,48 @@ class Eviction(SignInCase):
 
     def test_strangers_signing_in_cannot_push_out_an_idle_owner(self):
         # V1-3: registering and opening a consent request need no secret, so a
-        # stranger's clients go at tier 1 before the owner's grant is touched.
+        # stranger's clients never push tier 2 onto the owner's grant: while they
+        # are sign-ins in flight the table refuses, then they go at tier 1.
         with mock.patch.object(auth_config, "MAX_CLIENTS", 3):
             owner = self.sign_in()
             self.clock.advance(8 * 86400)                  # the owner has not used Claude for 8 days
             strangers = []
-            for _ in range(5):
+            for _ in range(2):
                 strangers.append(self.register())
                 self.start(strangers[-1])                  # a consent request nobody approves
                 self.clock.advance(1)
+            refused = self.post_register()
+            self.assertEqual((refused.status_code, refused.json()["error_description"]),
+                             (400, "too many registered clients; try again later"))
+            self.clock.advance(auth_config.PENDING_TTL)
+            later = self.register()
         self.assertIsNotNone(self.store.get_client(owner["client"]["client_id"]))
-        self.assertEqual([self.store.get_client(c["client_id"]) is not None for c in strangers],
-                         [False, False, False, True, True])
+        self.assertEqual([self.store.get_client(c["client_id"]) is not None for c in strangers + [later]],
+                         [False, True, True])
         self.assertFalse([line for line in self.logs.auth_lines("WARNING") if "client evicted" in line])
         self.rotate(owner["client"], owner["tokens"]["refresh_token"])
+
+    def test_a_sign_in_in_progress_survives_strangers_registering(self):
+        """Scan finding 7 (1.2.4): strangers' registrations pushed the owner's new client out of a full table, and
+        its consent page then failed. A sign-in in flight is kept; the strangers are refused, and the owner's
+        sign-in finishes."""
+        with mock.patch.object(auth_config, "MAX_CLIENTS", 4):
+            for _ in range(3):
+                self.register()                            # earlier registrations, stale by now
+            self.clock.advance(auth_config.PENDING_TTL + 1)
+            flow = self.start(self.register())             # the owner's consent page is open
+            codes = []
+            for _ in range(10):
+                self.clock.advance(1)
+                response = self.post_register()
+                codes.append(response.status_code)
+                if response.status_code == 201:
+                    self.start(response.json())
+            self.assertEqual(codes, [201] * 3 + [400] * 7)
+            response = self.exchange(self.approve(flow))
+        self.assertEqual(response.status_code, 200, why(response))
+        self.assertIn("dcr: registration refused: the client table is full of sign-ins in progress or in use",
+                      self.logs.auth_lines("WARNING"))
 
 
 # --- authorization --------------------------------------------------------------------------------

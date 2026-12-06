@@ -245,10 +245,14 @@ jobs:
           # The history eval tests skip without the history packages: here a missing package fails.
           "$py" -B -c 'import evals.harness.history as h; assert h.available(), "history packages missing"'
           "$py" -B -m unittest discover -s evals/tests -t .
+          # Each baseline graded again in a temporary copy must give its committed grades.jsonl and summaries
+          # byte for byte (--check); a grader change that is meant regrades the baselines in the same commit.
+          rc=0
           for d in evals/baselines/*/; do
             [ -d "$d/transcripts" ] || continue
-            "$py" -B -m evals grade "$d" --out "$RUNNER_TEMP/baselines/$(basename "$d")"
+            "$py" -B -m evals grade "$d" --check || rc=1
           done
+          exit "$rc"
 
   lint:
     name: lint

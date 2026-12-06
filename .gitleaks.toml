@@ -10,7 +10,7 @@ description = "training-plan session keys (YYYYMMDD-slot)"
 regexTarget = "match"
 regexes = ['''(?:workout_)?key"\s*:\s*"\d{8}-(?:run|race|b|bike|swim|brick)(?:~[0-9a-f]+)?"''']
 
-# The "Release 1.2.3" commit id in scripts/tests/test_release_check.py (a781acb) sits in a constant
+# The "Release 1.2.3" commit id in scripts/tests/test_release_check.py sits in a constant
 # named API_MERGE, which the generic-api-key rule reads as a key. Only that exact public commit id.
 [[allowlists]]
 description = "release 1.2.3 squash commit id (KNOWN_WEB_MERGES test)"

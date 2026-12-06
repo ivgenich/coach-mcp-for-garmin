@@ -58,9 +58,9 @@ class SharedFake(gg.MemoryState):
         if self.broken:
             raise ConnectionError("db down")
 
-    def get_cooldown(self):
-        self._check("get_cooldown")
-        return super().get_cooldown()
+    def get_cooldowns(self):
+        self._check("get_cooldowns")
+        return super().get_cooldowns()
 
     def set_cooldown(self, until, group):
         self._check("set_cooldown")
@@ -151,8 +151,54 @@ class Cooldown(unittest.TestCase):
     def test_a_cooldown_is_never_shortened(self):
         self.guard.after_outcome("tool", "login")
         self.guard.after_outcome("tool", "rate_limited")  # ends earlier for workers: login's day is kept
-        until, group = self.guard.cooldown()
-        self.assertEqual(group, "login")
+        self.assertEqual(self.guard.cooldown()[1], "rate_limited", "live calls wait for the rate limit first")
+        self.clock.tick(15 * 60)
+        self.assertEqual(self.guard.cooldown(), (at(13) + 24 * 3600, "login"))
+        with self.assertRaises(gg.GuardBlocked) as cm:
+            self.guard.before_call("worker")
+        self.assertEqual((cm.exception.group, cm.exception.until), ("login", at(13) + 24 * 3600))
+
+    def test_an_expired_login_then_a_429_still_blocks_live_calls_15_minutes(self):
+        """The likeliest order: the login expired, then the setup page's sign-in met a rate limit."""
+        self.guard.after_outcome("tool", "login")
+        self.clock.tick(60)
+        self.guard.after_outcome("tool", "rate_limited")
+        with self.assertRaises(gg.GuardBlocked) as cm:
+            self.guard.before_call("tool")
+        self.assertEqual((cm.exception.group, cm.exception.until), ("rate_limited", self.clock.now + 15 * 60))
+        self.clock.tick(15 * 60 - 1)
+        with self.assertRaises(gg.GuardBlocked):
+            self.guard.before_call("tool")
+        self.clock.tick(1)
+        self.guard.before_call("tool")
+
+    def test_a_login_failure_never_ends_a_running_rate_limit_block(self):
+        self.guard.after_outcome("tool", "rate_limited")
+        start = self.clock.now
+        self.clock.tick(60)
+        self.guard.after_outcome("worker", "login")
+        with self.assertRaises(gg.GuardBlocked) as cm:
+            self.guard.before_call("tool")
+        self.assertEqual((cm.exception.group, cm.exception.until), ("rate_limited", start + 15 * 60))
+
+    def test_a_live_success_ends_the_login_pause_only(self):
+        self.guard.after_outcome("worker", "rate_limited")
+        self.clock.tick(15 * 60)
+        self.guard.after_outcome("worker", "login")
+        self.guard.after_outcome("tool", None)       # the login works again; the rate limit's 6 h stay
+        with self.assertRaises(gg.GuardBlocked) as cm:
+            self.guard.before_call("worker")
+        self.assertEqual(cm.exception.group, "rate_limited")
+        self.clock.tick(6 * 3600 - 15 * 60)
+        self.guard.before_call("worker")
+
+    def test_a_429_never_clears_a_login_pause(self):
+        self.guard.after_outcome("worker", "login")
+        self.guard.after_outcome("worker", "rate_limited")
+        self.clock.tick(6 * 3600)
+        with self.assertRaises(gg.GuardBlocked) as cm:
+            self.guard.before_call("worker")
+        self.assertEqual(cm.exception.group, "login")
 
     def test_unknown_caller(self):
         with self.assertRaises(ValueError):
@@ -207,14 +253,36 @@ class SharedAcrossProcesses(unittest.TestCase):
         self.clock.tick(15 * 60)
         self.app.before_call("tool")
 
+    def test_a_worker_login_failure_never_ends_the_apps_rate_limit_block(self):
+        self.app.after_outcome("tool", "rate_limited")
+        start = self.clock.now
+        self.clock.tick(30)
+        self.worker.after_outcome("worker", "login")
+        self.clock.tick(gg.SHARED_READ_EVERY)      # the app rereads the shared state
+        with self.assertRaises(gg.GuardBlocked) as cm:
+            self.app.before_call("tool")
+        self.assertEqual((cm.exception.group, cm.exception.until), ("rate_limited", start + 15 * 60))
+
+    def test_a_worker_429_after_a_login_failure_stops_live_retries(self):
+        self.worker.after_outcome("worker", "login")
+        self.clock.tick(30)
+        self.worker.after_outcome("worker", "rate_limited")
+        with self.assertRaises(gg.GuardBlocked) as cm:
+            self.app.before_call("tool")
+        self.assertEqual((cm.exception.group, cm.exception.until), ("rate_limited", self.clock.now + 15 * 60))
+        self.app.after_outcome("tool", None)       # a live success ends the login pause, not the rate limit
+        with self.assertRaises(gg.GuardBlocked) as cm:
+            self.worker.before_call("worker")
+        self.assertEqual(cm.exception.group, "rate_limited")
+
     def test_the_live_path_rereads_the_shared_cooldown_at_most_every_15_s(self):
         self.app.before_call("tool")
-        reads = self.shared.calls.count("get_cooldown")
+        reads = self.shared.calls.count("get_cooldowns")
         self.app.before_call("tool")
-        self.assertEqual(self.shared.calls.count("get_cooldown"), reads)
+        self.assertEqual(self.shared.calls.count("get_cooldowns"), reads)
         self.clock.tick(gg.SHARED_READ_EVERY)
         self.app.before_call("tool")
-        self.assertEqual(self.shared.calls.count("get_cooldown"), reads + 1)
+        self.assertEqual(self.shared.calls.count("get_cooldowns"), reads + 1)
 
     def test_a_live_call_in_the_app_keeps_the_worker_out(self):
         self.app.live_call_started()

@@ -47,6 +47,15 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- No tracked file names a release branch's commit id any more (nine lines named five, which the release's squash
+  would have left pointing nowhere): the 1.2.4 before/after eval procedure in [Evals](docs/evals.md) now runs
+  "before" on the `v1.2.3` tag, and comments name the release instead. `scripts/release-check.py` has a new
+  check, R13, that fails on a tracked line naming a commit outside the release commit's history.
+- CI's offline eval step graded the committed baselines again but compared the result with nothing, so a grader
+  change that moved a committed grade passed. `python -m evals grade <run> --check` now grades a temporary copy
+  and fails unless its `grades.jsonl`, `summary.json` and `summary.md` equal the run's own byte for byte, naming
+  each file that differs and its first changed row; CI and `scripts/ci-local.sh` run it on every baseline (all
+  four pass today), so a meant grader change regrades the baselines in the same commit ([Evals](docs/evals.md)).
 - `lab/README.md` says what exists: no release gate in code and no model registry (the rule of 0 unsafe edits
   is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
   unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its
@@ -54,8 +63,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
 - Evals: case P04 asks how this week compares with last and passes only when every number of the answer is in
   `compare_periods`' result (a new code check, `numbers_from`, the no-invented-numbers test with only the
   named tools' results as the pool, and a percent only from their `pct` fields). P03 may use the tool. [Evals](docs/evals.md) holds the owner's
-  paired before/after live run, not run yet: P03, F01, F03, F05 and F06 10 times each on `1c3fa91` and on
-  this change, P04 after only, about $2.5 on Sonnet 5.5 (`evals/cost.py` over the 2026-11-24 baseline).
+  paired before/after live run, not run yet: P03, F01, F03, F05 and F06 10 times each on the `v1.2.3` tag and
+  on this change, P04 after only, about $2.5 on Sonnet 5.5 (`evals/cost.py` over the 2026-11-24 baseline).
 - `get_daily_status` says why, in two new answer fields that no rule reads: `in_range`, the rules that had
   every value they read and fired no flag (about 120 bytes), and, with plan tracking on and on a day inside
   the plan's weeks, `plan_context`: the week of the plan and its phase, the A and B races ahead with the days
@@ -158,6 +167,14 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Security
 
+- A stranger could cancel the owner's sign-in in progress: about 400 requests from ten addresses, all inside
+  the rate limits, registered enough clients to push the owner's new client out of the 200-client table, and
+  its consent page then failed (working sign-ins, data and secrets were never touched; a retry worked). A sign-in
+  in progress (a client registered in the last 10 minutes, or one that signed in before and has its consent
+  page open) is now never evicted; only stale registrations go, then week-idle sign-ins as before, and while
+  the table is full of sign-ins in progress a new registration is refused (`400`, "too many registered clients;
+  try again later", and a `dcr: registration refused` log line) instead
+  ([SECURITY.md](SECURITY.md#how-the-sign-in-behaves)).
 - OpenSSF Scorecard checks the repository's supply-chain practices every week and on each push to main; the
   score is in a README badge and the findings in GitHub code scanning.
 - The container images are scanned for known vulnerabilities (grype) on every CI run, every Monday (the
@@ -172,6 +189,12 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- The Garmin call guard kept one cooldown for a rate limit and a login error, so a login error ended the
+  15-minute block after a rate limit, and an expired login followed by a 429 (on the setup page's sign-in, for
+  example) started no block at all. Each now has its own slot, in memory and in Postgres (`history.guard_state`
+  gets `rate_limited_until` and `login_until` at startup; the old pair is still read and written, so an older
+  process next to this one or a rollback keeps working): a login error never ends or shortens a rate limit's
+  block, a rate limit never ends a login pause, and a working tool call ends only the login pause.
 - `get_lactate_threshold` (upstream's) calls Garmin's threshold power `functional_threshold_power_watts`
   whatever its sport, so a running threshold power (often what Garmin keeps) read as a cycling FTP. When the
   record's `sport` is `RUNNING`, the answer now also gives it as `running_threshold_power_watts`, and the

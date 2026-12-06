@@ -9,7 +9,9 @@ it in code, and with history search on it also keeps the background worker
   workers pause WORKER_PAUSE[group] (6 h, 24 h); live tool calls are refused
   for LIVE_PAUSE[group] after it was set (15 minutes for a rate limit, the
   time the client text names; never for login, which a new login fixes and
-  a refused call would only hide);
+  a refused call would only hide). Each group has its own slot: a login
+  failure never ends or shortens a rate limit's block, and a rate limit never
+  ends a login pause;
 - live calls first: the MCP server writes a heartbeat when a live call
   starts, every HEARTBEAT_EVERY seconds while one runs (a background thread,
   with a shared state only) and when it ends, so a worker in any process
@@ -97,16 +99,19 @@ class TokenDecision(NamedTuple):
 
 
 class SharedState(Protocol):
-    """Where the guard keeps what every process must see."""
+    """Where the guard keeps what every process must see. A state should also offer get_cooldowns() -> {group:
+    until}, one slot per group (garmin_guard_pg and MemoryState do); the guard prefers it, and falls back to
+    get_cooldown()'s one pair for a state without it."""
 
     def get_cooldown(self) -> Tuple[Optional[float], Optional[str]]:
-        """(until, group) of the cooldown, or (None, None)."""
+        """(until, group) of the cooldown that keeps workers out longest, or (None, None)."""
 
     def set_cooldown(self, until: float, group: str) -> None:
-        """Start a cooldown; an existing later `until` is kept (never shortened)."""
+        """Start a cooldown of `group`; a later `until` already in that group's slot is kept (never shortened).
+        Another group's slot is never touched."""
 
     def clear_cooldown(self, group: str) -> None:
-        """End a cooldown of `group` (a live call succeeded after a login cooldown)."""
+        """End the cooldown of `group` only (a live call succeeded after a login cooldown)."""
 
     def heartbeat_live(self, force: bool = False) -> None:
         """Record that a live call runs now. `force` (the end of a live call): write it even when the state
@@ -128,26 +133,29 @@ class MemoryState:
         self._clock = clock
         self._zone = zone if zone is not None else datetime.timezone.utc
         self._lock = threading.Lock()
-        self._until: Optional[float] = None
-        self._group: Optional[str] = None
+        self._cooldowns: Dict[str, float] = {}   # one slot per group: group -> until
         self._live: Optional[float] = None
         self._last_token: Optional[float] = None
         self._day: Optional[int] = None
         self._day_count = 0
 
-    def get_cooldown(self) -> Tuple[Optional[float], Optional[str]]:
+    def get_cooldowns(self) -> Dict[str, float]:
+        """{group: until} of every cooldown set (expired ones too; the guard compares with its clock)."""
         with self._lock:
-            return self._until, self._group
+            return dict(self._cooldowns)
+
+    def get_cooldown(self) -> Tuple[Optional[float], Optional[str]]:
+        return worker_cooldown(self.get_cooldowns())
 
     def set_cooldown(self, until: float, group: str) -> None:
         with self._lock:
-            if self._until is None or until >= self._until:
-                self._until, self._group = float(until), group
+            old = self._cooldowns.get(group)
+            if old is None or until >= old:
+                self._cooldowns[group] = float(until)
 
     def clear_cooldown(self, group: str) -> None:
         with self._lock:
-            if self._group == group:
-                self._until, self._group = None, None
+            self._cooldowns.pop(group, None)
 
     def heartbeat_live(self, force: bool = False) -> None:
         with self._lock:
@@ -172,6 +180,34 @@ class MemoryState:
 
     def take_token(self, now: float) -> bool:
         return self.take_token_decision(now).ok
+
+
+def worker_cooldown(cooldowns: Dict[str, float]) -> Tuple[Optional[float], Optional[str]]:
+    """(until, group) of the slot that keeps workers out longest, or (None, None)."""
+    if not cooldowns:
+        return None, None
+    group = max(cooldowns, key=lambda g: (cooldowns[g], g))
+    return cooldowns[group], group
+
+
+def read_cooldowns(state: Any) -> Dict[str, float]:
+    """A state's {group: until}: get_cooldowns() when it has one, else its get_cooldown() pair (an older
+    state with one slot)."""
+    many = getattr(state, "get_cooldowns", None)
+    if callable(many):
+        return {str(g): float(u) for g, u in many().items() if u is not None}
+    until, group = state.get_cooldown()
+    return {} if until is None else {group or COOLDOWN: float(until)}
+
+
+def _merge(*maps: Dict[str, float]) -> Dict[str, float]:
+    """Slot by slot, the later until of each group."""
+    out: Dict[str, float] = {}
+    for m in maps:
+        for group, until in m.items():
+            if group not in out or until > out[group]:
+                out[group] = until
+    return out
 
 
 def _zone(name: Optional[str]) -> datetime.tzinfo:
@@ -224,7 +260,7 @@ class GarminGuard:
         self._beat_wake = threading.Condition(self._lock)
         self._beat_thread: Optional[threading.Thread] = None
         self._shared_read_at: Optional[float] = None
-        self._shared_cooldown: Tuple[Optional[float], Optional[str]] = (None, None)
+        self._shared_cooldowns: Dict[str, float] = {}
         self._logged_shared_error = False
         self.refresh_lock = threading.Lock()
 
@@ -245,28 +281,25 @@ class GarminGuard:
         if again:
             log.info("call guard: the shared state works again")
 
-    def _cooldown_for_live(self, now: float) -> Tuple[Optional[float], Optional[str]]:
-        """The later of this process's cooldown and the shared one (reread at most every SHARED_READ_EVERY s)."""
-        local = self._memory.get_cooldown()
+    def _cooldowns_for_live(self, now: float) -> Dict[str, float]:
+        """This process's slots merged with the shared ones (reread at most every SHARED_READ_EVERY s), the
+        later until of each group."""
+        local = self._memory.get_cooldowns()
         if not self._shared:
             return local
         with self._lock:
             fresh = self._shared_read_at is not None and now - self._shared_read_at < SHARED_READ_EVERY
-            cached = self._shared_cooldown
+            cached = self._shared_cooldowns
         if not fresh:
             try:
-                cached = self._state.get_cooldown()
+                cached = read_cooldowns(self._state)
             except Exception as exc:  # noqa: BLE001 - the live path never fails on the shared state
                 self._shared_failed(exc)
             else:
                 self._shared_ok()
             with self._lock:
-                self._shared_read_at, self._shared_cooldown = now, cached
-        candidates = [c for c in (local, cached) if c and c[0] is not None]
-        if not candidates:
-            return None, None
-        # Compare by when live calls may resume, not by the worker pause.
-        return max(candidates, key=lambda c: _live_until(c[0], c[1]))
+                self._shared_read_at, self._shared_cooldowns = now, cached
+        return _merge(local, cached)
 
     # --- the API callers use ---------------------------------------------------------------------------
 
@@ -277,19 +310,17 @@ class GarminGuard:
             raise ValueError("caller must be 'tool' or 'worker'")
         now = self._clock()
         if caller == TOOL:
-            until, group = self._cooldown_for_live(now)
-            if until is not None:
-                live_until = _live_until(until, group)
-                if now < live_until:
-                    raise GuardBlocked(group or COOLDOWN, live_until)
+            blocked = _live_block(self._cooldowns_for_live(now), now)
+            if blocked is not None:
+                raise GuardBlocked(blocked[1], blocked[0])
             return
         self._worker_check(now)
 
     def _worker_check(self, now: float) -> None:
         try:
             # The shared state is the truth for workers (the app may have ended a login cooldown there).
-            until, group = self._state.get_cooldown()
-            if until is not None and now < until:
+            until, group = worker_cooldown({g: u for g, u in read_cooldowns(self._state).items() if now < u})
+            if until is not None:
                 raise GuardBlocked(group or COOLDOWN, until)
             if in_quiet_window(now, self._zone):
                 raise GuardBlocked(QUIET_WINDOW, next_window_start(now, self._zone))
@@ -341,13 +372,13 @@ class GarminGuard:
                             caller if caller in CALLERS else "other", WORKER_PAUSE[group] // 3600,
                             f", live calls {LIVE_PAUSE[group] // 60} min" if LIVE_PAUSE[group] else "")
             elif group is None and caller == TOOL:
-                if self._memory.get_cooldown()[1] == LOGIN:
-                    self._memory.clear_cooldown(LOGIN)
+                # Only the login slot ends: a rate limit's block and pause stay.
+                self._memory.clear_cooldown(LOGIN)
                 if self._shared:
                     with self._lock:
-                        cached_group = self._shared_cooldown[1]
+                        cached_login = LOGIN in self._shared_cooldowns
                     clear = getattr(self._state, "clear_cooldown", None)
-                    if cached_group == LOGIN and clear is not None:
+                    if cached_login and clear is not None:
                         try:
                             clear(LOGIN)
                         except Exception as exc:  # noqa: BLE001
@@ -419,8 +450,24 @@ class GarminGuard:
             return self._live_in_flight
 
     def cooldown(self) -> Tuple[Optional[float], Optional[str]]:
-        """(until, group) as live calls see it now; for status and metrics."""
-        return self._cooldown_for_live(self._clock())
+        """(until, group) for status and metrics: the cooldown that refuses live calls now, else the one that
+        keeps workers out longest (until is the workers' end), else (None, None)."""
+        now = self._clock()
+        cooldowns = self._cooldowns_for_live(now)
+        blocked = _live_block(cooldowns, now)
+        if blocked is not None:
+            return cooldowns[blocked[1]], blocked[1]
+        return worker_cooldown({g: u for g, u in cooldowns.items() if now < u})
+
+
+def _live_block(cooldowns: Dict[str, float], now: float) -> Optional[Tuple[float, str]]:
+    """(live_until, group) of the slot that refuses live calls longest at `now`, or None."""
+    best: Optional[Tuple[float, str]] = None
+    for group, until in cooldowns.items():
+        live_until = _live_until(until, group)
+        if now < live_until and (best is None or live_until > best[0]):
+            best = (live_until, group)
+    return best
 
 
 def _live_until(until: Optional[float], group: Optional[str]) -> float:

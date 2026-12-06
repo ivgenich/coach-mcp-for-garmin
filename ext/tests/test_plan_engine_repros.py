@@ -44,7 +44,7 @@ From the re-review of the 1.2.0 fixes (2026-11-29):
 13. A strides run that took Q1's place and that the ACWR cap later dropped was still named by q1_to_strides.
 14. Rule 7 limited "the first long run after a B race" until a long run came after it; since a long run it holds
     under the 4 km easy minimum is not planned, none came for a runner of 5 km long runs, and the plan had no long
-    run after the B race (42 of 2,000 plans of the review's generator, 0 on 51fa578).
+    run after the B race (42 of 2,000 plans of the review's generator, 0 on the candidate it reviewed).
 15. A blocked date raised a later week: the week it emptied has no long run, so rule 3's gap held the next long
     run lower; when rule 7 then held that long run (or dropped it under 4 km) anyway, only the smaller cut was
     lost and the easy runs got the difference (a marathoner at 15 km a week: 18.9 -> 20.6 km three weeks later).

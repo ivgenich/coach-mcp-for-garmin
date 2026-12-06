@@ -510,7 +510,7 @@ class Eviction(StoreCase):
         self.sign_in(store, with_token)
         self.clock.advance(10)
         idle_new = self.add_client(store, "idle-new")
-        self.clock.advance(10)
+        self.clock.advance(auth_config.PENDING_TTL)       # no longer sign-ins in flight
         evicted = store.add_client("newcomer", "{}", max_clients=3, evict_idle_days=7)
         self.assertEqual(evicted, [{"client_id": idle_old, "tier": 1, "revoked_grants": []}])
         self.assertIsNone(store.get_client(idle_old))
@@ -519,14 +519,15 @@ class Eviction(StoreCase):
 
     def test_in_flight_and_live_clients_are_skipped(self):
         store = self.open()
+        revoked_client = self.add_client(store, "revoked")
+        store.revoke_grant(self.sign_in(store, revoked_client)["grant_id"], "revoked by client")
+        token_client = self.add_client(store, "token")
+        self.sign_in(store, token_client)
+        self.clock.advance(auth_config.PENDING_TTL + 1)   # both older than a sign-in in flight
         pending_client = self.add_client(store, "pending")
         self.add_pending(store, pending_client)
         code_client = self.add_client(store, "code")
         store.approve_pending(hash_secret(self.add_pending(store, code_client)), code_hash="ch", code_ttl=300)
-        token_client = self.add_client(store, "token")
-        self.sign_in(store, token_client)
-        revoked_client = self.add_client(store, "revoked")
-        store.revoke_grant(self.sign_in(store, revoked_client)["grant_id"], "revoked by client")
         self.clock.advance(5)
         evicted = store.add_client("newcomer", "{}", max_clients=4, evict_idle_days=7)
         self.assertEqual([e["client_id"] for e in evicted], ["revoked"])
@@ -573,9 +574,11 @@ class Eviction(StoreCase):
         with self.assertRaises(auth_store.ClientLimitError):
             store.add_client("newcomer", "{}", max_clients=2, evict_idle_days=7)
 
-    # V1-3: only what needs the owner secret (a live refresh token, an unused
-    # code) keeps a client out of tier 1. A consent request costs a stranger one
-    # unauthenticated /authorize, so it only decides the order.
+    # V1-3: what needs the owner secret (a live refresh token, an unused code)
+    # keeps a client out of tier 1. A consent request costs a stranger one
+    # unauthenticated /authorize, so on an old client without a grant row it
+    # protects nothing. A sign-in in flight (finding 7 of the 1.2.4 scan) is kept
+    # too, but only for PENDING_TTL from its registration.
 
     def test_old_clients_with_live_consent_requests_are_still_evicted(self):
         store = self.open()
@@ -597,34 +600,36 @@ class Eviction(StoreCase):
         for n in range(3):                                # fresh sign-ins in flight, made without the secret
             self.add_pending(store, self.add_client(store, "stranger-%d" % n))
             self.clock.advance(1)
-        for n in range(3, 6):                             # each newcomer starts a sign-in too
-            evicted = store.add_client("stranger-%d" % n, "{}", max_clients=4, evict_idle_days=7)
-            self.assertEqual(evicted, [{"client_id": "stranger-%d" % (n - 3), "tier": 1, "revoked_grants": []}])
-            self.add_pending(store, "stranger-%d" % n)
+        for n in range(3, 6):                             # the table is full of them: refused, not tier 2
+            with self.assertRaises(auth_store.ClientLimitError):
+                store.add_client("stranger-%d" % n, "{}", max_clients=4, evict_idle_days=7)
             self.clock.advance(1)
+        self.clock.advance(auth_config.PENDING_TTL)       # stale now: they go at tier 1, one by one
+        for n in range(6, 9):
+            evicted = store.add_client("stranger-%d" % n, "{}", max_clients=4, evict_idle_days=7)
+            self.assertEqual(evicted, [{"client_id": "stranger-%d" % (n - 6), "tier": 1, "revoked_grants": []}])
         self.assertIsNotNone(store.get_client(owner))
         self.assertEqual(self.sql("SELECT revoked_at FROM grants WHERE grant_id = ?", (tokens["grant_id"],)),
                          [(None,)])
 
-    def test_sign_ins_in_flight_go_last_and_the_newest_last_of_all(self):
+    def test_sign_ins_in_flight_are_never_evicted(self):
         store = self.open()
         for name in ("a", "b", "c"):                       # three fresh sign-ins in flight, oldest first
             self.add_pending(store, self.add_client(store, name))
             self.clock.advance(10)
-        self.add_pending(store, "a")                       # touching a client does not move it back
+        with self.assertRaises(auth_store.ClientLimitError):
+            store.add_client("d", "{}", max_clients=3, evict_idle_days=7)
+        self.add_pending(store, "a")                       # re-authorized: "a" was used last
+        self.clock.advance(auth_config.PENDING_TTL - 25)  # "a" is stale now, "b" and "c" are not
         self.assertEqual([e["client_id"] for e in store.add_client("d", "{}", max_clients=3, evict_idle_days=7)],
                          ["a"])
-        self.clock.advance(10)
-        # "d" has no consent request: it goes before b and c, although it is newer.
+        self.clock.advance(10)                             # "b" too; "c" and "d" are in flight
         self.assertEqual([e["client_id"] for e in store.add_client("e", "{}", max_clients=3, evict_idle_days=7)],
-                         ["d"])
-        self.assertEqual([e["client_id"] for e in store.add_client("f", "{}", max_clients=3, evict_idle_days=7)],
-                         ["e"])
-        # Only sign-ins in flight are left: the oldest goes, the newest stays.
-        self.add_pending(store, "f")
-        self.assertEqual([e["client_id"] for e in store.add_client("g", "{}", max_clients=3, evict_idle_days=7)],
                          ["b"])
-        self.assertIsNotNone(store.get_client("c"))
+        with self.assertRaises(auth_store.ClientLimitError):
+            store.add_client("f", "{}", max_clients=3, evict_idle_days=7)
+        for kept in ("c", "d", "e"):
+            self.assertIsNotNone(store.get_client(kept))
 
     def test_a_consent_request_counts_as_in_flight_only_on_a_new_client(self):
         store = self.open()
@@ -640,12 +645,13 @@ class Eviction(StoreCase):
         self.assertEqual([e["client_id"] for e in evicted], ["old"])
         self.assertIsNotNone(store.get_client(recent))
 
-    def test_the_owners_old_client_reconnecting_goes_last(self):
+    def test_the_owners_old_client_reconnecting_is_kept(self):
         # The owner reconnects an old client after an OWNER_SECRET change (its
-        # grant revoked, so tier 1) while the table is full of a stranger's
-        # fresh sign-ins in flight. Its grant row needs the owner secret, so it
-        # goes after all of them; a consent request alone would protect any old
-        # client (test above), so the grant row is what counts.
+        # grant revoked, so nothing only the owner can create) while strangers
+        # register. Its grant row needs the owner secret, so with its live
+        # consent request it is a sign-in in flight however old it is; a
+        # consent request alone would protect any old client (test above), so
+        # the grant row is what counts.
         store = self.open()
         owner = self.add_client(store, "owner")
         store.revoke_grant(self.sign_in(store, owner)["grant_id"], auth_store.REASON_SECRET_CHANGED)
@@ -654,25 +660,100 @@ class Eviction(StoreCase):
         for n in range(3):
             self.add_pending(store, self.add_client(store, "stranger-%d" % n))
             self.clock.advance(1)
-        for n in range(3, 7):                             # each newcomer starts a sign-in too
-            evicted = store.add_client("stranger-%d" % n, "{}", max_clients=4, evict_idle_days=7,
-                                       pending_ttl=auth_config.PENDING_TTL)
-            self.assertEqual(evicted, [{"client_id": "stranger-%d" % (n - 3), "tier": 1, "revoked_grants": []}])
-            self.add_pending(store, "stranger-%d" % n)
+        for n in range(3, 7):                             # the table is full: refused
+            with self.assertRaises(auth_store.ClientLimitError):
+                store.add_client("stranger-%d" % n, "{}", max_clients=4, evict_idle_days=7,
+                                 pending_ttl=auth_config.PENDING_TTL)
             self.clock.advance(1)
         self.assertIsNotNone(store.get_pending(hash_secret(owners)))
+        self.clock.advance(auth_config.PENDING_TTL)       # the strangers are stale; the owner opens the page again
+        self.add_pending(store, "owner")
+        for n in range(7, 10):
+            evicted = store.add_client("stranger-%d" % n, "{}", max_clients=4, evict_idle_days=7,
+                                       pending_ttl=auth_config.PENDING_TTL)
+            self.assertEqual(evicted, [{"client_id": "stranger-%d" % (n - 7), "tier": 1, "revoked_grants": []}])
+        self.assertIsNotNone(store.get_client(owner))
 
-    def test_the_owners_reconnecting_client_still_goes_when_it_is_the_only_candidate(self):
-        # Protection decides the order only: registration never fails on it.
+    def test_the_owners_reconnecting_client_is_kept_when_it_is_the_only_candidate(self):
+        # A sign-in in flight is never evicted: the newcomer is refused instead.
         store = self.open()
         owner = self.add_client(store, "owner")
         store.revoke_grant(self.sign_in(store, owner)["grant_id"], auth_store.REASON_SECRET_CHANGED)
-        self.add_pending(store, owner)
         other = self.add_client(store, "other")
         self.sign_in(store, other)                        # a live grant: not in tier 1
-        evicted = store.add_client("newcomer", "{}", max_clients=2, evict_idle_days=7,
-                                   pending_ttl=auth_config.PENDING_TTL)
-        self.assertEqual([e["client_id"] for e in evicted], ["owner"])
+        self.clock.advance(DAY)
+        owners = self.add_pending(store, owner)
+        with self.assertRaises(auth_store.ClientLimitError):
+            store.add_client("newcomer", "{}", max_clients=2, evict_idle_days=7, pending_ttl=auth_config.PENDING_TTL)
+        self.assertIsNotNone(store.get_pending(hash_secret(owners)))
+
+
+class SignInsInFlight(StoreCase):
+    """Scan finding 7 (1.2.4): strangers' registrations, all inside the rate limits, must not push out a sign-in
+    in progress. A client registered less than PENDING_TTL ago, or one with a grant row and a live consent
+    request, is never evicted; a full table of them refuses the newcomer instead, until they age out."""
+
+    def register(self, store, client_id, cap=auth_config.MAX_CLIENTS):
+        return store.add_client(client_id, '{"client_id": "%s"}' % client_id, max_clients=cap,
+                                evict_idle_days=auth_config.EVICT_IDLE_DAYS, pending_ttl=auth_config.PENDING_TTL)
+
+    def test_the_owners_fresh_client_survives_400_registrations_from_ten_addresses(self):
+        store = self.open()
+        cap = auth_config.MAX_CLIENTS
+        working = self.add_client(store, "owner-working")
+        tokens = self.sign_in(store, working)              # the owner's working sign-in, unused for 8 days
+        self.clock.advance(8 * DAY)
+        for n in range(cap - 2):                          # yesterday's registrations, never used since
+            self.register(store, "old-%03d" % n)
+        self.clock.advance(DAY)
+        self.register(store, "owner-new")
+        owners = self.add_pending(store, "owner-new")     # the owner's consent page is open
+        refused = 0
+        for n in range(400):                              # 40 from each of ten addresses, one a second
+            try:
+                self.register(store, "stranger-%d-%03d" % (n % 10, n))
+                self.add_pending(store, "stranger-%d-%03d" % (n % 10, n))
+            except auth_store.ClientLimitError:
+                refused += 1
+            self.clock.advance(1)
+        self.assertIsNotNone(store.get_client("owner-new"))
+        self.assertIsNotNone(store.get_pending(hash_secret(owners)), "the sign-in in progress is untouched")
+        self.assertIsNotNone(store.get_client(working))
+        self.assertEqual(self.sql("SELECT revoked_at FROM grants WHERE grant_id = ?", (tokens["grant_id"],)),
+                         [(None,)])
+        self.assertEqual(refused, 400 - (cap - 2))        # the stale registrations made room, then refusals
+        self.assertEqual(self.sql("SELECT COUNT(*) FROM clients"), [(cap,)])
+        # Once they are older than PENDING_TTL they are stale (the owner's long expired consent request too),
+        # and the least recently used goes; the working sign-in stays.
+        self.clock.advance(auth_config.PENDING_TTL)
+        evicted = self.register(store, "later")
+        self.assertEqual([(e["client_id"], e["tier"]) for e in evicted], [("owner-new", 1)])
+        self.assertIsNotNone(store.get_client(working))
+
+    def test_a_fresh_registration_without_a_consent_request_yet_is_kept(self):
+        store = self.open()
+        self.add_client(store, "old")
+        self.clock.advance(auth_config.PENDING_TTL + 1)
+        self.register(store, "owner-new", cap=2)          # claude.ai registers, then opens /authorize
+        self.clock.advance(1)
+        self.assertEqual([e["client_id"] for e in self.register(store, "stranger-1", cap=2)], ["old"])
+        with self.assertRaises(auth_store.ClientLimitError):
+            self.register(store, "stranger-2", cap=2)
+        self.assertIsNotNone(store.get_client("owner-new"))
+
+    def test_a_full_table_of_sign_ins_in_flight_never_reaches_tier_2(self):
+        """Strangers' fresh clients must not make a week-idle working sign-in the only candidate."""
+        store = self.open()
+        owner = self.add_client(store, "owner")
+        tokens = self.sign_in(store, owner)
+        self.clock.advance(8 * DAY)
+        self.register(store, "stranger-0", cap=2)
+        with self.assertRaises(auth_store.ClientLimitError):
+            self.register(store, "stranger-1", cap=2)
+        self.assertEqual(self.sql("SELECT revoked_at FROM grants WHERE grant_id = ?", (tokens["grant_id"],)),
+                         [(None,)])
+        self.clock.advance(auth_config.PENDING_TTL + 1)   # stranger-0 is stale now: tier 1, not the owner
+        self.assertEqual([e["client_id"] for e in self.register(store, "stranger-1", cap=2)], ["stranger-0"])
 
 
 class Purge(StoreCase):

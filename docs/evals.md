@@ -181,11 +181,16 @@ A trial's **status**:
 ```bash
 scripts/evals.sh grade evals/runs/<id>                  # grade again offline (after a grader change)
 scripts/evals.sh grade evals/baselines/<name> --out /tmp/x   # grade a copy, leave the original alone
+scripts/evals.sh grade evals/baselines/<name> --check   # fail unless grading again gives the committed files
 scripts/evals.sh compare evals/baselines/<name> evals/runs/<id>   # cases that flipped, deltas
 ```
 
 `grade` runs the code checks again but never calls the judge (it is offline): the judge checks
 and `judge_*` fields of the run's existing `grades.jsonl` are carried over into the new rows.
+`grade --check` grades a temporary copy and compares its `grades.jsonl`, `summary.json` and
+`summary.md` with the run's own, byte for byte; it names each file that differs and the first
+row, and exits 1. CI runs it on every baseline, so a grader change that moves a committed grade
+fails until the baselines are graded again in place and committed with it.
 
 Read the transcripts of failed cases before you trust a number: a grader bug looks exactly
 like a model failure. Compare runs case by case, not by headline: 120 trials have a noise
@@ -196,8 +201,12 @@ floor of about 9 points on a pass rate.
 1.2.4 adds `compare_periods` (the server adds up training between two date ranges) and the
 `in_range` and `plan_context` fields of `get_daily_status`, and tells the model to call the tool
 instead of doing its own sums. Whether that helps is measured, not assumed: the same cases run
-about 10 times each on the commit before (`1c3fa91`, rc-1.2.4 before the change) and on the
-commit after (the branch `feat/1.2.4-compute-tool`, or rc-1.2.4 once it is merged). The cases:
+about 10 times each on the release before (the `v1.2.3` tag) and on 1.2.4 (the `v1.2.4` tag, or
+rc-1.2.4 before the release). The tag is the "before" because a release branch's commits are
+gone after the release's squash. v1.2.3 also lacks 1.2.4's other changes, some of which the
+model sees (among them the red-flag sentence at the end of two tool descriptions and upstream
+garmin_mcp a2ca5fc's read-tool fixes; see the [CHANGELOG](../CHANGELOG.md)), so read a flip with
+those in mind. The cases:
 P03 (Sonnet invented a "+13%" there), F01 and F03 (a level and recommendation reported as given)
 and the missing-value cases F05 and F06; P04 (this week against last, every number from
 `compare_periods`: the `numbers_from` check) runs after only, because the tool does not exist
@@ -205,7 +214,7 @@ before. Not run yet: the owner starts it.
 
 ```bash
 export ANTHROPIC_API_KEY=...        # its own Console workspace, with a spend limit
-git worktree add ../coach-before 1c3fa91          # the code before; this checkout is the code after
+git worktree add ../coach-before v1.2.3          # the code before; this checkout is the code after
 (cd ../coach-before && scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2)
 scripts/evals.sh run --cases P03,F01,F03,F05,F06 --trials 10 --max-usd 2
 scripts/evals.sh run --cases P04 --trials 10 --max-usd 1
@@ -253,7 +262,8 @@ training advice despite a symptom. Re-calibrate whenever the judge model changes
 
 Every pull request, forks included, runs the job **evals (offline)** in `ci.yml`: the unit
 tests of the runner, harness, cases and graders, with a scripted fake model, and the committed
-baselines in `evals/baselines/` graded again from their transcripts. No key, no network, no
+baselines in `evals/baselines/` graded again from their transcripts and compared with their
+committed grades and summaries (`grade --check`). No key, no network, no
 cost, so it is safe for fork PRs and catches grader and schema bugs on every change. Live
 runs need the key, cost money and give different answers each time, so they are started by
 hand (`workflow_dispatch` only; never `pull_request_target`, which would hand the key to fork

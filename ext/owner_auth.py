@@ -339,6 +339,7 @@ class OwnerAuthProvider:
                                             evict_idle_days=auth_config.EVICT_IDLE_DAYS,
                                             pending_ttl=auth_config.PENDING_TTL)
         except auth_store.ClientLimitError:
+            log.warning("dcr: registration refused: the client table is full of sign-ins in progress or in use")
             raise RegistrationError("invalid_client_metadata", "too many registered clients; try again later") from None
         for gone in evicted:
             for _ in gone["revoked_grants"]:
