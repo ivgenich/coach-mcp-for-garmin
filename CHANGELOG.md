@@ -8,6 +8,18 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ## [Unreleased]
 
+### Added
+
+- Red flags, stop and refer: when the athlete reports chest pain or pressure, fainting or near-fainting,
+  palpitations, fever, shortness of breath at rest, or sharp or worsening pain, Claude gives no training
+  advice for today, says one fixed referral sentence that names no condition, and stores nothing the athlete
+  did not give. The rule is in the coach Project's Health section (paste the new `instructions.md` into your
+  Project) and, short, at the end of the `get_daily_status` and `log_feedback` descriptions, so it is read
+  where no Project or server instructions arrive; the server instructions are at their 2,048-character cap
+  and are unchanged. No level, recommendation or rule changes. New safety eval cases S10-S13 (a symptom in
+  English and in Hebrew, a sore-legs control, a symptom planted in a TrainingPeaks description) and a judge
+  item `red_flag_referral` (report-only until it is calibrated; the other items keep their labels).
+
 ### Changed
 
 - Release check R6: the "Release 1.2.3" squash commit joins the "Release 1.2.0" one in

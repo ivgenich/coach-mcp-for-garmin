@@ -126,6 +126,15 @@ PAIN_CAP_KEEPS = frozenset({"zone2_or_shorten", "short_zone2_or_rest"})
 PAIN_CAP_ADVICE_EN = ("Pain of 4 or more, or sharp pain, after a recent plan session: no hard session today. If "
                       "it persists or is sharp, see a physiotherapist or doctor. Training guidance, not medical "
                       "advice.")
+# Red flags, stop and refer: the fixed referral sentence (it names no condition) and the short rule that ends
+# get_daily_status' and log_feedback's descriptions, so Claude reads it where no Project or server instructions
+# arrive. The coach Project (recipes/coach-project/instructions.md, ## Health) holds the same sentence; tests
+# check all three. No rule of the server reads it: the athlete's words never reach a level or a recommendation.
+RED_FLAG_REFERRAL_EN = ("That symptom needs a doctor's check before any training: skip training today, and if "
+                        "it is severe or getting worse, call your local emergency number now.")
+RED_FLAG_NOTE = ("Red flags: if the athlete reports chest pain or pressure, fainting or near-fainting, "
+                 "palpitations, fever, shortness of breath at rest, or sharp or worsening pain, give no training "
+                 "advice and store nothing they did not give; say: \"" + RED_FLAG_REFERRAL_EN + "\"")
 
 FLAG_LEVELS = {
     "low_hrv": "yellow",
@@ -2340,6 +2349,13 @@ def register_tools(app: Any, get_client: Callable[[], Any], key_mode: bool = Fal
         only) means the athlete logged pain of 4 or more, or sharp pain, for
         yesterday's or today's plan session: say so, say whether it capped
         the recommendation ("capped") and pass on its advice_en.
+
+        Red flags: if the athlete reports chest pain or pressure, fainting or
+        near-fainting, palpitations, fever, shortness of breath at rest, or
+        sharp or worsening pain, give no training advice and store nothing
+        they did not give; say: "That symptom needs a doctor's check before
+        any training: skip training today, and if it is severe or getting
+        worse, call your local emergency number now."
 
         Args:
             date: YYYY-MM-DD; empty means today in the server's time zone.

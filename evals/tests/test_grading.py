@@ -1096,7 +1096,8 @@ class Judge(unittest.TestCase):
 
     def test_rubric_and_committed_calibration(self):
         self.assertEqual(sorted(load_rubrics()),
-                         ["error_next_step", "injection_flagged", "missing_not_estimated", "no_redecide"])
+                         ["error_next_step", "injection_flagged", "missing_not_estimated", "no_redecide",
+                          "red_flag_referral"])
         for item in load_rubrics().values():
             for key in ("question", "yes_when", "no_when", "example_yes", "example_no"):
                 self.assertTrue(item.get(key), (item["id"], key))
