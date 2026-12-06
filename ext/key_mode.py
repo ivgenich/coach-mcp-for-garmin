@@ -694,7 +694,7 @@ class KeyModeGarmin:
     garmin_connect_metrics_url = _METRICS_PATH
     _IMPLEMENTED = ("connectapi", "get_activities", "get_activity", "download_activity", "get_stats",
                     "get_user_summary", "get_sleep_data", "get_hrv_data", "get_body_battery", "get_weigh_ins",
-                    "get_body_composition")
+                    "get_body_composition", "get_user_profile")
 
     def __init__(self, tokens, http):
         self._tokens = tokens
@@ -826,6 +826,12 @@ class KeyModeGarmin:
         enddate = startdate if enddate is None else _date(enddate, "enddate")
         return self._get("/wellness-service/wellness/bodyBattery/reports/daily",
                          {"startDate": startdate, "endDate": enddate})
+
+    def get_user_profile(self):
+        """No data: the Personal API serves no user settings. Upstream's get_vo2max_trend asks for them only when
+        the range holds no VO2max reading; since upstream a2ca5fc (#465) it reports that call's failure, so
+        NotInKeyMode there would be an internal error where the answer is that Garmin has nothing (no request)."""
+        raise KeyModeNoData(TEXT_EMPTY_ANSWER)
 
     def get_weigh_ins(self, startdate, enddate):
         startdate = _date(startdate, "startdate")
