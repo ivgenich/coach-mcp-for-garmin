@@ -69,6 +69,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
   moves the hook), the plan's Garmin writes still reach garminconnect directly, and upstream's new
   `GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` are refused at start, because the server has its own
   tool list and sign-in.
+- Strict type checks (mypy) now cover the sign-in modules (`auth_config`, `auth_store`, `auth_http`,
+  `owner_auth`) and the Garmin call guard (`garmin_guard`, `garmin_guard_pg`), with type-only changes. The
+  guard's shared state now declares the `force` its heartbeat takes, and the guard no longer falls back to an
+  unforced heartbeat on a `TypeError`.
 
 ### Security
 
