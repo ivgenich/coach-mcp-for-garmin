@@ -9,6 +9,9 @@ recipes/
 .ruff_cache/
 # Claude Code's folder: settings and agent worktrees (whole copies of the repository).
 .claude/
+# The notes for coding agents (AGENTS.md; CLAUDE.md points to it).
+AGENTS.md
+CLAUDE.md
 # The model lab and its generated data, bundles, reports and MLflow runs.
 lab/
 **/mlruns/

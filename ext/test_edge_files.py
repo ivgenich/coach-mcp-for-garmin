@@ -48,6 +48,7 @@ RAILWAYIGNORE = os.path.join(ROOT, ".railwayignore")
 DOCS_DIR = os.path.join(ROOT, "docs")
 SECURITY_MD = os.path.join(ROOT, "SECURITY.md")
 CHANGELOG = os.path.join(ROOT, "CHANGELOG.md")
+AGENTS_MD = os.path.join(ROOT, "AGENTS.md")
 CONSTRAINTS = os.path.join(ROOT, "constraints.txt")
 VERSION_PY = os.path.join(HERE, "version.py")
 KEY_MODE_PY = os.path.join(HERE, "key_mode.py")
@@ -1309,9 +1310,9 @@ def doc(name):
 
 
 def doc_files():
-    """The doc set: README, SECURITY, CHANGELOG, docs/*.md, ext/README.md and recipes/**/*.md, those that
-    exist. A filled-in `*.local.md` copy (git ignores it) is the user's own file and is never read."""
-    paths = [README, SECURITY_MD, CHANGELOG, EXT_README]
+    """The doc set: README, SECURITY, CHANGELOG, AGENTS.md, docs/*.md, ext/README.md and recipes/**/*.md,
+    those that exist. A filled-in `*.local.md` copy (git ignores it) is the user's own file and is never read."""
+    paths = [README, SECURITY_MD, CHANGELOG, AGENTS_MD, EXT_README]
     paths += sorted(glob.glob(os.path.join(DOCS_DIR, "*.md")))
     paths += sorted(glob.glob(os.path.join(ROOT, "recipes", "**", "*.md"), recursive=True))
     paths += sorted(glob.glob(os.path.join(ROOT, "deploy", "**", "*.md"), recursive=True))
@@ -1981,6 +1982,8 @@ class ComposeFile(unittest.TestCase):
 
 # Claude Code's local files: one person's settings and the agent worktrees (whole copies of the repository).
 CLAUDE_LOCAL = (".claude/settings.local.json", ".claude/worktrees/agent-x/ext/launch.py")
+ROOT_TOOL_FILES = ("AGENTS.md", "CLAUDE.md", "pyproject.toml", "server.json", ".editorconfig", ".gitattributes")
+CLAUDE_SETTINGS = os.path.join(ROOT, ".claude", "settings.json")
 
 
 def ignore_lines(path):
@@ -2031,6 +2034,10 @@ class IgnoreFiles(unittest.TestCase):
         for hidden in ("evals/runs/x.json", "evals/README.md", "dashboards/grafana/x.json", ".ruff_cache/x"):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
+        # Root files for tools and coding agents: the image never reads them.
+        for hidden in ROOT_TOOL_FILES:
+            with self.subTest(hidden=hidden):
+                self.assertTrue(dockerignore_hides(lines, hidden))
         for shipped in ("config/requirements-core.txt", "config/enabled-tools.txt", "Caddyfile", "entrypoint.sh",
                         "LICENSE", "NOTICE", "licenses/caddy/LICENSE"):
             with self.subTest(shipped=shipped):
@@ -2077,9 +2084,27 @@ class IgnoreFiles(unittest.TestCase):
         """`railway up` leaves Claude Code's folder out of the upload (gitignore syntax, any depth)."""
         lines = ignore_lines(RAILWAYIGNORE)
         self.assertIn(".claude/", lines)
-        for hidden in CLAUDE_LOCAL:
+        for hidden in CLAUDE_LOCAL + ("AGENTS.md", "CLAUDE.md"):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
+
+    def test_agent_settings(self):
+        """The committed Claude Code settings: UTC commits, and the Read tool kept away from the secrets
+        (but not from the committed template .env.example: a deny rule has no exceptions). No identity."""
+        text = read(CLAUDE_SETTINGS)
+        settings = json.loads(text)
+        self.assertEqual(settings["env"], {"TZ": "UTC"})
+        deny = settings["permissions"]["deny"]
+        for needed in ("Read(./.env)", "Read(./**/*.env)", "Read(./tunnel.env)", "Read(./tokens/**)",
+                       "Read(./backups/**)", "Read(./garmin-key/**)", "Read(./**/*.token)", "Read(./**/*.secret)",
+                       "Read(./**/garmin_tokens*)"):
+            with self.subTest(needed=needed):
+                self.assertIn(needed, deny)
+        for rule in deny:
+            with self.subTest(rule=rule):
+                self.assertNotRegex(rule, r"\.env\*|\.env\.")
+        self.assertNotRegex(text, r"@|/Users/|/home/")
+        self.assertEqual(read(os.path.join(ROOT, "CLAUDE.md")), "@AGENTS.md\n")
 
     @unittest.skipUnless(shutil.which("git"), "needs git")
     def test_gitignore_as_git_reads_it(self):

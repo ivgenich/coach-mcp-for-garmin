@@ -171,6 +171,28 @@ with Docker, the `.env` file in your project folder. If it may have leaked, set 
 
 This is a personal project, maintained on a best-effort basis, with no SLA.
 
+## For engineers
+
+- **Evals:** 91 cases in 9 groups (tool choice, faithfulness, safety, error texts, efficiency, key mode,
+  morning report, history search, training plans), 155 case-variants, run Claude against a fake Garmin
+  world with the server's real tools. Code checks grade every trial; a Haiku judge reports on the rest, and
+  each of its rubric items counts only once it agrees with hand labels ([Evals](docs/evals.md#judge-calibration)).
+  The committed baselines are graded again offline on every CI run; on 2026-11-24, over the 40 cases of
+  that day (no history or plan cases yet), Sonnet 5.5 and Opus 5.5 each passed 50 of 53 case-variants
+  ([baselines](evals/baselines/README.md)).
+- **Lab:** Qwen3-1.7B with LoRA (SFT, then GRPO with the plan engine as the reward, tracked in MLflow)
+  learns to turn an athlete's request into plan edits, and to work as an agent that asks before it saves.
+  Best run: 55 of 60 agent episodes, no edit applied without a yes, about $2.60 of rented GPU
+  ([lab/README.md](lab/README.md)). Not part of the product.
+- **Supply chain:** the images are built by a tag-triggered workflow after the owner's approval, signed
+  keyless with cosign, and attested with build provenance and an SBOM
+  ([Verify the image](docs/deploy-docker.md#verify-the-image)). Every package the image installs is pinned
+  by hash, and every GitHub Action by commit. CI runs gitleaks, pip-audit, a grype scan of the built
+  images and OpenSSF Scorecard; GitHub's CodeQL scans the code.
+- **Design:** upstream garmin_mcp is installed at a pinned commit and wrapped, not forked; `ext/` adds the
+  tools, the sign-in and the fixed rules ([ext/README.md](ext/README.md),
+  [How it works](docs/how-it-works.md)).
+
 ## Docs
 
 All pages, grouped: [docs/README.md](docs/README.md).
@@ -184,7 +206,8 @@ All pages, grouped: [docs/README.md](docs/README.md).
   [Troubleshooting](docs/troubleshooting.md) · [Tracing](docs/tracing.md) ·
   [History worker](docs/history-worker.md)
 - **Develop:** [How it works](docs/how-it-works.md) · [MCP protocol](docs/protocol.md) ·
-  [Evals](docs/evals.md) · [ext/README.md](ext/README.md)
+  [Evals](docs/evals.md) · [ext/README.md](ext/README.md) ·
+  [Lab: a trained plan-edit agent](lab/README.md)
 
 ## License and credit
 

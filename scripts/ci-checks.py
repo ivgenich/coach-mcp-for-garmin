@@ -63,7 +63,8 @@
     python -B scripts/ci-checks.py version [--print]
         ext/version.py holds one VERSION = "X.Y.Z"; on a tag push
         (GITHUB_REF_TYPE=tag) the tag must be vX.Y.Z, and pyproject.toml's
-        [project].version must be X.Y.Z always. With --print: print
+        [project].version must be X.Y.Z always, and so must server.json's
+        version and the tag of the image it names. With --print: print
         X.Y.Z alone (for scripts/ci-smoke.sh). compose.yaml and
         compose.history.yaml name the published images by one exact version,
         never "latest"; on a tag push that version must be X.Y.Z too.
@@ -193,6 +194,8 @@ WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
 VERSION_FILE = os.path.join(ROOT, "ext", "version.py")
 # Project metadata only (nothing builds the repository as a package); its [project].version equals VERSION_FILE's.
 PYPROJECT = os.path.join(ROOT, "pyproject.toml")
+# The MCP Registry entry (docs/maintenance.md, Release): its version and its image's tag equal VERSION_FILE's.
+SERVER_JSON = os.path.join(ROOT, "server.json")
 COMPOSE = os.path.join(ROOT, "compose.yaml")
 # Stub settings for the compose check: nothing secret. PORT and
 # EDGE_CLIENT_IP_HEADER here must lose to the values compose.yaml fixes.
@@ -922,6 +925,25 @@ def pyproject_problems(version: str) -> list[str]:
     return []
 
 
+def server_json_problems(version: str) -> list[str]:
+    """Why server.json (the MCP Registry entry) does not describe release VERSION: its version and the tag of
+    its one OCI package (IMAGE:X.Y.Z) must both be VERSION (none when they are)."""
+    try:
+        with open(SERVER_JSON, encoding="utf-8") as f:
+            entry = json.load(f)
+    except (OSError, ValueError) as e:
+        return [f"cannot read server.json: {getattr(e, 'strerror', None) or e}"]
+    problems = []
+    if entry.get("version") != version:
+        problems.append(f"server.json's version is {entry.get('version')}, ext/version.py's VERSION is {version}: "
+                        "bump both together (docs/maintenance.md, Release)")
+    images = [p.get("identifier") for p in entry.get("packages") or [] if p.get("registryType") == "oci"]
+    if images != [f"{IMAGE}:{version}"]:
+        problems.append(f"server.json must name one OCI package, {IMAGE}:{version}; it names "
+                        f"{', '.join(map(str, images)) or 'none'}")
+    return problems
+
+
 def compose_image_pins(compose: str, compose_history: str) -> tuple[str, list[str]]:
     """(the version both files pin, problems). compose.yaml's app runs ${COACH_IMAGE:-IMAGE:X.Y.Z} and
     compose.history.yaml's app, worker and scheduler ${COACH_HISTORY_IMAGE:-HISTORY_IMAGE:X.Y.Z}: one exact
@@ -951,8 +973,9 @@ def repo_image_pins() -> tuple[str, list[str]]:
 
 
 def cmd_version(args) -> int:
-    """ext/version.py holds one VERSION literal X.Y.Z, and pyproject.toml's [project].version is the same; on a
-    tag push the tag is vX.Y.Z, and so is the version of the published images the compose files name."""
+    """ext/version.py holds one VERSION literal X.Y.Z, and pyproject.toml's [project].version and server.json's
+    version and image tag are the same; on a tag push the tag is vX.Y.Z, and so is the version of the published
+    images the compose files name."""
     version, problem = read_version()
     if problem:
         return finish("version", [problem])
@@ -961,7 +984,7 @@ def cmd_version(args) -> int:
         return 0
     say(f"version: ext/version.py says {version}")
     pinned, problems = repo_image_pins()
-    problems = pyproject_problems(version) + problems
+    problems = pyproject_problems(version) + server_json_problems(version) + problems
     if pinned:
         say(f"version: compose.yaml and compose.history.yaml run the published images at {pinned}")
     if os.environ.get("GITHUB_REF_TYPE") == "tag":
