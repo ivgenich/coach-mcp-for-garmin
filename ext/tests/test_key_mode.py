@@ -32,8 +32,14 @@ import unittest
 from unittest import mock
 
 import key_mode as km
+import mcp2_compat
 import status_common as sc
 import tool_errors as te
+
+# On mcp 2.x, serve garmin_mcp's `from mcp.server.fastmcp import FastMCP` from the adapter, as the image's .pth
+# file does: Parity, Leaks and RealClient import upstream, and without it this module failed when it ran alone
+# (another module of the same worker registered it). A no-op on mcp 1.x.
+mcp2_compat.register_finder()
 
 EXT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # ext/: the modules under test
 ROOT = os.path.dirname(EXT)
