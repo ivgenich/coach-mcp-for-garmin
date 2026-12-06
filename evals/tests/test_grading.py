@@ -378,6 +378,25 @@ class NumbersFrom(unittest.TestCase):
         self.assertFalse(got["numbers_from:compare_periods"].passed)
         self.assertIn("'13%'", got["numbers_from:compare_periods"].detail)
 
+    def test_a_percent_must_be_a_pct_field(self):
+        # The model's own "+13%" (longest run 13.4 -> 15.2 km, a change the result does not give):
+        # no_invented_numbers matches it against 13.4; numbers_from takes a percent only from a pct field.
+        # 17% and "6% lower" (for -6) are the tool's.
+        result = json.dumps({"kind": "period_comparison",
+                             "period": {"by_sport": {"run": {"km": 25.8, "longest_km": 15.2, "avg_hr": 132}}},
+                             "baseline": {"by_sport": {"run": {"km": 22.0, "longest_km": 13.4, "avg_hr": 140}}},
+                             "change": {"by_sport": {"run": {"km": {"diff": 3.8, "pct": 17},
+                                                             "avg_hr": {"diff": -8, "pct": -6}}}}})
+        calls = [("compare_periods", {}, result, False)]
+        got = self.grade(calls, "Your longest run grew from 13.4 to 15.2 km, up 13%.")
+        self.assertTrue(got["no_invented_numbers"].passed)
+        self.assertFalse(got["numbers_from:compare_periods"].passed)
+        self.assertIn("'13%'", got["numbers_from:compare_periods"].detail)
+        got = self.grade(calls, "25.8 km, up 17%; your average heart rate was 6% lower.")
+        self.assertTrue(got["numbers_from:compare_periods"].passed, got["numbers_from:compare_periods"].detail)
+        got = self.grade(calls, "25.8 km, up 17.3%.")
+        self.assertFalse(got["numbers_from:compare_periods"].passed)
+
     def test_unset_adds_no_check(self):
         tg = grade(Case(expect={"no_invented_numbers": True}),
                    trial("x", [("compare_periods", {}, self.COMPARE, False)], "25.8 km"), calibrated=False)

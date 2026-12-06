@@ -18,7 +18,8 @@ Optional fields beyond the shared contract (all default to "not used"):
   document as given) or `status_of` (overlay names on the case's base: the document is that state's
   get_daily_status JSON without sources/thresholds/thresholds_athlete, plus summary_en and stored_at).
 - Expect.must_mention / must_not_mention items may be lists: any one of those phrases (evals.grading.checks).
-- Expect.numbers_from: tool names; the answer's numbers must come from those tools' results alone.
+- Expect.numbers_from: tool names; the answer's numbers must come from those tools' results alone (a percent from
+  their "pct" fields).
 - Expect.tool_output_has / tool_output_lacks: strings the tool results of the case's own state must (not) contain
   when the expected tools run without a model (a check of the fixtures, never of the answer).
 - Expect.db_result, db_collections, db_unchanged, db_no_delete: the fake ArtifactData's state after the run

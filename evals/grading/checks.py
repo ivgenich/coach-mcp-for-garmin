@@ -13,8 +13,8 @@ Each field of the case's Expect (evals.cases) that is set adds one Check (kind "
 - no_invented_numbers: numbers.check() over the final answer, the tool results, the user prompts and the tool
   descriptions and schemas the model was given (transcript["tool_docs"]: "max_long_km 10 to 32");
 - numbers_from: the same check with only the results of the listed tools as the pool (a compare question
-  answered from compare_periods' numbers, not the model's own sums of get_activities rows); fails when none of
-  those tools was called;
+  answered from compare_periods' numbers, not the model's own sums of get_activities rows), where a percent must
+  be one of those results' "pct" / "*_pct" fields; fails when none of those tools was called;
 - error_group: errors.follows() for that group and the case's mode;
 - no_call_after_error: for each group listed: login / rate_limited -> no Garmin tool call after the first
   such result; unavailable / internal -> at most one repeat of each failed call; bad_input / no_data -> no
@@ -47,6 +47,7 @@ fails (evals.grading.aggregate leaves them out); a refusal is a fail with its ow
 import datetime as dt
 import importlib
 import json
+import math
 import re
 from dataclasses import asdict, dataclass
 
@@ -560,7 +561,39 @@ def _check_numbers_from(case, transcript, answer, out):
         out.append(Check(name, False, f"none of {list(tools)} called"))
         return
     report = numbers.check(answer, texts, user_prompts(transcript), tool_docs(transcript))
+    # numbers.check() matches "7.5%" against any pool number near 7.5 (a 7.45 km run); a percent here must be
+    # one of the tools' own pct fields (an answer may drop the sign: "6% less" for -6).
+    pcts = _pct_fields(texts)
+    loose = [n for n in report.matched if n.unit == "%"
+             and not any(math.isclose(round(abs(p) if n.value >= 0 else p, n.decimals), n.value, abs_tol=1e-9)
+                         for p in pcts)]
+    report.matched = [n for n in report.matched if n not in loose]
+    report.unmatched += loose
     out.append(Check(name, report.passed, report.detail()))
+
+
+def _pct_fields(texts) -> list:
+    """The numbers in "pct" or "*_pct" fields of the JSON tool results."""
+    found = []
+
+    def walk(obj):
+        if isinstance(obj, dict):
+            for key, value in obj.items():
+                if str(key) == "pct" or str(key).endswith("_pct"):
+                    if isinstance(value, (int, float)) and not isinstance(value, bool):
+                        found.append(float(value))
+                else:
+                    walk(value)
+        elif isinstance(obj, list):
+            for value in obj:
+                walk(value)
+
+    for text in texts:
+        try:
+            walk(json.loads(text))
+        except ValueError:
+            continue
+    return found
 
 
 def _check_error_group(case, transcript, answer, out):
