@@ -24,6 +24,7 @@ import plan_ride as pr
 import plan_swim
 import plan_tools as pt
 import plan_tri
+from test_plan_engine import base_deload_new_kinds
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GOLDEN_DIR = os.path.join(HERE, "fixtures", "plan")
@@ -134,6 +135,13 @@ class GoldenMultisportPlans(unittest.TestCase):
                     self.assertIn(rule, ids)
                 self.assertEqual(plan["invariants"]["failed"], pe.plan_answer(plan)["invariants"]["failed"])
                 self.assertTrue(all(x["ok"] for x in pe.check_invariants(plan)))
+
+    def test_no_base_deload_brings_in_a_new_run_kind(self):
+        # rules v7 (1.2.4): G13's run took its first threshold run in base week 4, a deload, after three weeks
+        # of strides (pe.assign_quality, which the run planner of a plan of several sports runs too)
+        for name in GOLDEN:
+            with self.subTest(plan=name):
+                self.assertEqual(base_deload_new_kinds(build(name)), [])
 
     def test_g14_plans_no_swim_and_plans_around_the_calendar_swims(self):
         plan = build("G14")
