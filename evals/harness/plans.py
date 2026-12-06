@@ -52,13 +52,8 @@ import json
 from unittest import mock
 
 FIXTURES = ("memory", "tracked", "reviewed", "drafted", "pained", "off")
-# The tools plan = "tracked" (and "reviewed", "drafted", "pained") adds (launch.PLAN_TRACKING_TOOLS; test_cases
-# checks it).
-TRACKING_TOOLS = ("log_feedback", "plan_activate")
 # The fixtures that turn PLAN_TRACKING on.
 TRACKED_FIXTURES = ("tracked", "reviewed", "drafted", "pained")
-# The tool PLAN_TRACKING=on adds as a read tool (launch.PLAN_REVIEW_TOOLS), with every TRACKED_FIXTURES plan.
-REVIEW_TOOLS = ("plan_review_week",)
 # plan = "tracked": the stored plan's weeks (plan_tracking.plan_sessions reads key, date, role, km, minutes).
 TRACKED_PLAN: dict = {"content_hash": "eval-tracked", "weeks": [
     {"week": 1, "start": "2026-11-16", "end": "2026-11-22", "sessions": [

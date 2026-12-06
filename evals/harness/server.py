@@ -133,28 +133,15 @@ class _Loop:
             self.loop.close()
 
 
-class _Records(logging.Handler):
-    def __init__(self):
-        super().__init__(logging.DEBUG)
-        self.lines = []
-
-    def emit(self, record):
-        try:
-            self.lines.append(f"{record.levelname} {record.name}: {record.getMessage()}")
-        except Exception:  # noqa: BLE001 - a log line must never fail a tool call
-            pass
-
-
 class Server:
     """A running eval server (start_server() yields it)."""
 
-    def __init__(self, mcp_server, loop, log, records, mode, now, tz, timeout, elicit=None):
+    def __init__(self, mcp_server, loop, log, mode, now, tz, timeout, elicit=None):
         self._server = mcp_server
         self._elicit = elicit
         self.elicitations = []   # the confirmation forms the server asked the client (their messages)
         self._loop = loop
         self._log = log
-        self._records = records
         self.mode = mode
         self.now = now
         self.tz = tz
@@ -225,11 +212,6 @@ class Server:
         return list(self._log.missing)
 
     @property
-    def log_lines(self):
-        """The server's own log lines (garmin_ext.*), e.g. "WARNING garmin_ext.tools: tool error: ..."."""
-        return list(self._records.lines)
-
-    @property
     def clock_line(self):
         return clock_line(self.now, self.tz)
 
@@ -286,8 +268,7 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
         os.environ["GARMIN_PERSONAL_API_KEY"] = "EVAL-ONLY-" + secrets.token_urlsafe(24)
         os.environ["GARMIN_KEY_TOKEN_CACHE"] = os.path.join(folder, "garmin-key", "token.json")
 
-    records = _Records()
-    _quiet_logging(stack, records)
+    _quiet_logging(stack)
 
     # The clock and the ref.
     utc_stamp = moment.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat()
@@ -348,7 +329,7 @@ def _start(stack, mode, state, moment, tz, timeout, history="off", plan="off", w
                            f"{len(served)} server(s) built)")
     loop = _Loop()
     stack.callback(loop.close)
-    srv = Server(served[0], loop, log, records, mode, moment, tz, timeout,
+    srv = Server(served[0], loop, log, mode, moment, tz, timeout,
                  elicit=plan_fixture.decline if writes == "declined" else None)
     srv.plan_store = store  # type: ignore[attr-defined]  # the MemoryPlanStore of plan="memory" (tests move its clock), else None
     if writes == "committed":
@@ -380,10 +361,9 @@ def _key_install(key_mode, state, log):
     return install
 
 
-def _quiet_logging(stack, records):
-    """The server's own lines (garmin_ext.*) go to `records` only; the libraries' are dropped."""
-    loggers = [(logging.getLogger("garmin_ext"), records)]
-    loggers += [(logging.getLogger(name), logging.NullHandler()) for name in _QUIET_LOGGERS]
+def _quiet_logging(stack):
+    """Drops the server's own log lines (garmin_ext.*, its level kept at INFO) and the libraries'."""
+    loggers = [(logging.getLogger(name), logging.NullHandler()) for name in ("garmin_ext", *_QUIET_LOGGERS)]
     for logger, handler in loggers:
         saved = (logger.handlers[:], logger.propagate, logger.level)
 

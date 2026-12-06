@@ -116,10 +116,6 @@ class NumbersChannel(unittest.TestCase):
         for name in hr.RECOVERY_FEATURES + hr.TRAINING_FEATURES:
             self.assertIn(name, hx.WEEK_FIELDS)
 
-    def test_rrf(self):
-        self.assertEqual(hr.rrf([["a", "b"], ["b", "c"]]), ["b", "a", "c"])
-        self.assertEqual(hr.rrf([["a"], []]), ["a"])
-
 
 class Metadata(unittest.TestCase):
     def test_normalise(self):
@@ -289,10 +285,6 @@ class LangSmithOff(unittest.TestCase):
             self.assertFalse(ls_utils.tracing_is_enabled())
             self.assertEqual(os.environ["LANGSMITH_TRACING"], "false")
             self.assertEqual(os.environ["LANGCHAIN_TRACING_V2"], "false")
-
-
-class FakeStoreCtx:
-    pass
 
 
 @unittest.skipUnless(HAVE_LC, LC_SKIP)

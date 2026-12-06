@@ -869,8 +869,8 @@ class Executor:
             return
         item = {"key": key, "date": row["date_local"].isoformat(), "role": row["role"]}
         if not ps.key_ok(key):
-            # A row whose key the store does not take (none should be left after migration 004): its state could
-            # not be stored, so it is not touched; it counts as failed and the other deletes go on.
+            # A row whose key the store does not take (no release writes one): its state could not be stored, so
+            # it is not touched; it counts as failed and the other deletes go on.
             log.warning("plans: a stored workout row has an unexpected key; its delete counts as failed")
             self.out["failed"].append(item)
             return
@@ -908,7 +908,7 @@ class Executor:
                 self._save(key, state="unscheduling", garmin_schedule_id=sid)
                 outcome, _ = self._write(key, "DELETE", f"workout-service/schedule/{sid}")
                 if outcome not in ("ok", GONE):
-                    self._delete_failed(key, item, outcome)
+                    self._delete_failed(item, outcome)
                     return
                 self.entries = [e for e in self.entries if schedule_id_of(e) != sid]
             row = self._save(key, state="unscheduled")
@@ -918,14 +918,14 @@ class Executor:
         self._save(key, state="deleting")
         outcome, _ = self._write(key, "DELETE", f"workout-service/workout/{wid}")
         if outcome not in ("ok", GONE):
-            self._delete_failed(key, item, outcome)
+            self._delete_failed(item, outcome)
             return
         self._save(key, state="deleted")
         self.out["deleted"].append(item)
         if op.get("reason") == "replaced" and "~" in key:
             self.out["replaced"].append({"key": key.split("~")[0], "date": item["date"]})
 
-    def _delete_failed(self, key: str, item: Dict[str, Any], outcome: str) -> None:
+    def _delete_failed(self, item: Dict[str, Any], outcome: str) -> None:
         # A delete is repeated safely (404 = gone): the row keeps unscheduling/deleting, the next call retries.
         if outcome == REJECTED:
             self.out["failed"].append(item)

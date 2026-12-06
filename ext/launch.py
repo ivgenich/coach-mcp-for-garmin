@@ -463,7 +463,6 @@ PATH_REFUSED_TEXT = garmin_paths.PATH_REFUSED_TEXT
 GarminPathRefused = garmin_paths.GarminPathRefused
 garmin_path_ok = garmin_paths.garmin_path_ok
 check_garmin_path = garmin_paths.check_garmin_path
-_path_guard_installed = garmin_paths.path_guard_installed
 _check_path_guard_hook = garmin_paths.check_path_guard_hook
 _install_path_guard = garmin_paths.install_path_guard
 

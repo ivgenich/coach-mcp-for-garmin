@@ -102,7 +102,7 @@ class SwimPlanProperties(unittest.TestCase):
             slot = s["key"].split("-", 1)[1]
             # a B race's sport can be "tri" (app test 8a), which has no slot: the race keys come first
             expected = ({"race": "race", "b_race": "b"}[s["role"]] if s["role"] in ("race", "b_race") else
-                        plan_sports.slot_of(s.get("sport", "run")))
+                        plan_sports.spec(s.get("sport", "run")).slot)
             self.assertEqual(slot, expected)
             if s.get("sport") == "swim" and s["role"] not in ("race", "b_race"):   # a swim B race: sport only (8a)
                 total = 0.0

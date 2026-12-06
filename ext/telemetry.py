@@ -59,7 +59,7 @@ log = logging.getLogger("garmin_ext.telemetry")
 
 SERVICE_NAME = "coach-mcp-for-garmin"
 SCOPE_NAME = "coach-mcp"
-STRICT = os.environ.get("COACH_TELEMETRY_STRICT") == "1"  # tests: unknown keys raise
+STRICT = False  # unknown keys raise when true; only the tests set it (no setting turns it on)
 
 # Export settings (constants on purpose: no tuning variables in v1).
 QUEUE_SIZE = 2048

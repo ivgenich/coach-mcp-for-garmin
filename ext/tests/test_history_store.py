@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 import unittest
+from unittest import mock
 
 import history_docs
 import history_extract as hx
@@ -202,12 +203,14 @@ class StoreContract:
         old = MONDAY - dt.timedelta(days=7)
         s.upsert_day(FP, old, day(), True)
         s.upsert_day(FP, D, day(), True)
+        s.upsert_day(OTHER, old, day(), True)
         s.upsert_week(FP, old, week(), True)
         s.upsert_week(FP, MONDAY, week(), True)
-        out = s.retention(FP, MONDAY)
-        self.assertEqual((out["days"], out["weeks"]), (1, 1))
+        out = s.retention(MONDAY)
+        self.assertEqual((out["days"], out["weeks"]), (2, 1), "every account's old rows")
         self.assertEqual(set(out["doc_ids"]), {history_docs.doc_id("day", old), history_docs.doc_id("week", old)})
         self.assertEqual([r["date"] for r in s.days(FP, old, D)], [D])
+        self.assertEqual(s.days(OTHER, old, D), [])
         self.assertEqual([r["start"] for r in s.weeks(FP, old, MONDAY)], [MONDAY])
 
     def test_coverage(self):
@@ -322,6 +325,28 @@ class PostgresStore(StoreContract, unittest.TestCase):
             rows = c.execute("SELECT version FROM history.schema_migrations ORDER BY 1").fetchall()
         self.assertEqual([r[0] for r in rows], [v for v, _n, _p in hs.migration_files()])
 
+    def test_a_fresh_and_an_upgraded_database_end_the_same(self):
+        """Migration 004 is a no-op since 1.2.4. A database that recorded version 4 with its old body (data
+        updates only, no DDL) skips the file; a fresh one runs SELECT 1. Both record the same versions and hold
+        the same tables and columns."""
+        def shape():
+            with self.store.transaction() as c:
+                versions = c.execute("SELECT version FROM history.schema_migrations ORDER BY 1").fetchall()
+                columns = c.execute("SELECT table_name, column_name, data_type FROM information_schema.columns "
+                                    "WHERE table_schema = 'history' ORDER BY 1, 2").fetchall()
+            return versions, columns
+
+        fresh = shape()
+        self.store.forget_all()
+        before_4 = [f for f in hs.migration_files() if f[0] < 4]
+        with mock.patch.object(hs, "migration_files", lambda folder=hs.SQL_DIR: before_4):
+            self.assertEqual(self.store.migrate(), [1, 2, 3])
+        with self.store.transaction() as c:
+            c.execute("INSERT INTO history.schema_migrations (version, name) VALUES (4, '004_date_session_keys.sql')")
+        later = [v for v, _n, _p in hs.migration_files() if v > 4]
+        self.assertEqual(self.store.migrate(), later)
+        self.assertEqual(shape(), fresh)
+
     def test_forget_leaves_no_canary_in_the_database(self):
         canary = 98761234
         self.store.upsert_day(FP, D, day(hrv=canary % 200, sleep_seconds=canary), True)
@@ -354,7 +379,7 @@ class PostgresStore(StoreContract, unittest.TestCase):
                 c.execute("INSERT INTO history.doc_vectors (langchain_id, content, embedding, doc_key, kind, "
                           "start_date, end_date, account_fp, embed_model) VALUES (%s, 'x', "
                           "array_fill(0.1::real, ARRAY[384])::vector, 'k', 'day', 's', 'e', %s, 'm')", (lid, FP))
-        out = self.store.retention(FP, MONDAY)
+        out = self.store.retention(MONDAY)
         self.assertEqual(out["vectors"], 1)
         with self.store.transaction() as c:
             left = [str(r[0]) for r in c.execute("SELECT langchain_id FROM history.doc_vectors").fetchall()]

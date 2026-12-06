@@ -51,11 +51,10 @@ GRANT_TYPES = ("authorization_code", "refresh_token")
 VALID_SCOPES = ("offline_access",)
 DEFAULT_AUTH_DB = "/data/auth.sqlite"
 RAILWAY_DEPLOYMENT_VARS = ("RAILWAY_PROJECT_ID", "RAILWAY_ENVIRONMENT_ID", "RAILWAY_SERVICE_ID", "RAILWAY_DEPLOYMENT_ID")
-# The hosting platforms the server knows by their own variables (platform()), and their names in error lines.
+# The hosting platforms the server knows by their own variables (platform()), with their names in error lines.
 # Render sets RENDER=true and RENDER_SERVICE_ID (https://render.com/docs/environment-variables); Fly.io sets
 # FLY_APP_NAME and FLY_MACHINE_ID on every machine (https://fly.io/docs/machines/runtime-environment/). The
 # platform sets them, never a request.
-PLATFORMS = ("railway", "render", "fly")
 PLATFORM_NAMES = {"railway": "Railway", "render": "Render", "fly": "Fly.io"}
 ACCESS_TTL = 3600                 # seconds
 REFRESH_TTL = 30 * 86400          # from issue; every rotation issues a fresh one (sliding)
@@ -237,7 +236,7 @@ def on_railway(environ: Mapping[str, str]) -> bool:
 
 
 def platform_matches(environ: Mapping[str, str]) -> Tuple[str, ...]:
-    """Every platform whose own variables are set, in PLATFORMS order: Railway (any RAILWAY_DEPLOYMENT_VARS),
+    """Every platform whose own variables are set, in this order: Railway (any RAILWAY_DEPLOYMENT_VARS),
     Render (RENDER=true and RENDER_SERVICE_ID) and Fly.io (FLY_APP_NAME and FLY_MACHINE_ID). More than one means
     a copied environment (platform() is then None, and edge_header_errors() refuses it: ERR_P1)."""
     found = []

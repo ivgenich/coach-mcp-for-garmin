@@ -24,8 +24,6 @@ Policies here:
   TextPolicy(generate)  any text model: renders the messages as plain chat turns with a one-JSON-object-per-turn
            protocol and parses the reply. The notebook passes generate = the small model (transformers); the
            local-model and Claude policies are this class with another generate function.
-  ClaudePolicy  a stub: the Anthropic SDK is not installed here. The Claude baseline runs through Claude Code
-           instead, with the interactive commands below ($0, no installs).
 
 CLI:
   python3 lab/agent/run.py eval --data lab/data --policy oracle|naive [--n 60] [--seed 0] [--report PATH]
@@ -198,16 +196,6 @@ class TextPolicy:
 
     def __call__(self, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]]) -> Action:
         return parse_action(self.generate(text_messages(messages, tools)))
-
-
-class ClaudePolicy:
-    """Stub. With the Anthropic SDK (not installed; needs the owner's approval and an API key) this would call
-    messages.create(model=..., system=messages[0], tools=env.TOOLS, messages=<the rest mapped to tool_use and
-    tool_result blocks>) and turn the reply's tool_use block (or its text) into an action. Until then the
-    Claude baseline runs through Claude Code with `run.py start` / `run.py act`."""
-
-    def __init__(self, model: str = "") -> None:
-        raise NotImplementedError("ClaudePolicy is a stub: use Claude Code with run.py start/act for the baseline")
 
 
 # --- running ----------------------------------------------------------------------------------------------

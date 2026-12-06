@@ -26,7 +26,6 @@ import history_store as hs
 import status_common as sc
 
 TEXT_VERSION = 1
-COLLECTION_NAME = hs.COLLECTION_NAME
 DOC_NAMESPACE = uuid.UUID("6f3c2a4e-9b1d-5c7e-8a2f-0d4b6e8c1a3f")
 
 WEEK_TAGS = (

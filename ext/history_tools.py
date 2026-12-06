@@ -377,8 +377,7 @@ class HistoryService:
         return result
 
     def _day_result(self, rank: int, row: Mapping[str, Any], doc: Mapping[str, Any],
-                    days_by_date: Mapping[str, Mapping[str, Any]], docs: Mapping[str, Mapping[str, Any]],
-                    meta: Mapping[str, Any]) -> Dict[str, Any]:
+                    docs: Mapping[str, Mapping[str, Any]], meta: Mapping[str, Any]) -> Dict[str, Any]:
         day = _d(row["date"])
         md = doc["metadata"]
         follow = []
@@ -565,7 +564,7 @@ class HistoryService:
             if kind == "week":
                 result = self._week_result(len(results) + 1, rows[start], docs[start], rows, docs, meta)
             else:
-                result = self._day_result(len(results) + 1, rows[start], docs[start], rows, docs, meta)
+                result = self._day_result(len(results) + 1, rows[start], docs[start], docs, meta)
             result["why"] = _text_why(md, wanted, tokens, result["numbers"], result["matched_on"], kind)
             results.append(result)
         _metric("search_history", "ok" if results else "empty", used)

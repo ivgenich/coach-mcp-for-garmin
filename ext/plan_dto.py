@@ -145,7 +145,6 @@ def _step(step: Mapping[str, Any], order: List[int], swim: bool = False) -> Dict
 # segment's read back null, so both are sent and the workout's is the one relied on), estimatedDistanceInMeters the
 # sum of the distance steps, distance steps in metres in every pool (a 25 yd pool too), strokeType free on the swim
 # steps, rest steps (stepTypeId 5) that end on time, pace.zone targets in m/s with the slower speed first.
-SWIMMING: Dict[str, Any] = {"sportTypeId": 4, "sportTypeKey": "swimming"}
 POOL_UNITS: Dict[str, Dict[str, Any]] = {"m": {"unitId": 1, "unitKey": "meter", "factor": 100.0},
                                          "yd": {"unitId": 3, "unitKey": "yard", "factor": 91.44}}
 STROKE_FREE: Dict[str, Any] = {"strokeTypeId": 6, "strokeTypeKey": "free"}
@@ -218,12 +217,6 @@ def workout_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> 
     if marker:
         dto["description"] = marker
     return dto
-
-
-def swim_dto(session: Mapping[str, Any], *, marker: Optional[str] = None) -> Dict[str, Any]:
-    """The Garmin workout JSON of one plan swim: workout_dto with the sport set to swim (kept for callers that
-    hold a swim without its "sport")."""
-    return workout_dto({**session, "sport": "swim"}, marker=marker)
 
 
 def canonical(obj: Any) -> str:

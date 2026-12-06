@@ -588,11 +588,6 @@ class GuardedGarmin:
         return call
 
 
-def inner_client(client):
-    """The client a GuardedGarmin wraps (tests and diagnostics; handlers never get it)."""
-    return _core(client).inner
-
-
 # --- building it from the environment ---------------------------------------------------------------------------------
 
 def _key_cache(environ) -> str:

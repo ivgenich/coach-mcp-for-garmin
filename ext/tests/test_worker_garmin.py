@@ -596,7 +596,7 @@ class Guarded(unittest.TestCase):
                 return TOKEN
 
         client = wg.build({"GARMIN_AUTH": "full"}, Guard(), token_store=Store())
-        self.assertIsInstance(wg.inner_client(client), wg.StoredTokenGarmin)
+        self.assertIsInstance(wg._core(client).inner, wg.StoredTokenGarmin)
         with self.assertRaises(ValueError):
             wg.build({"GARMIN_AUTH": "full", wg.TOKEN_KEY_ENV: "short"}, Guard(), dsn="postgresql://x")
         for env in ({}, {"GARMIN_AUTH": "other"}):

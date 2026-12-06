@@ -336,11 +336,6 @@ class Multisport(unittest.TestCase):
         run["workoutSegments"][0]["workoutSteps"][0]["endCondition"] = dict(rest["endCondition"])
         self.assertTrue(plan_dto.step_value_problems(run))
 
-    def test_swim_dto_is_the_one_path(self):
-        swim = golden_session("g11", "threshold")
-        self.assertEqual(plan_dto.swim_dto({k: v for k, v in swim.items() if k != "sport"}, marker="m"),
-                         plan_dto.workout_dto(swim, marker="m"))
-
     @unittest.skipUnless(HAVE_UPSTREAM, UPSTREAM_SKIP)
     def test_dto_valid_and_cross_engine_cover_every_sport(self):
         checks = {c["id"]: c for c in plan_dto.check_plan(self.plan, 3.55, 250)}

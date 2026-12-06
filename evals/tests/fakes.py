@@ -105,9 +105,6 @@ class ScriptedClient:
             return Message.model_validate(response)
         return response
 
-    def requests_for(self, model) -> list[dict]:
-        return [r for r in self.requests if r.get("model") == model]
-
 
 def check_kwargs(kwargs) -> None:
     """TypeError for a messages.create argument the installed SDK does not take (as the real client raises),
