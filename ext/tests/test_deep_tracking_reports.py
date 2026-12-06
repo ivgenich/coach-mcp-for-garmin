@@ -851,8 +851,9 @@ def fitness_store():
     import plan_engine as pe
     import plan_fitness as pf
     import plan_multi as pm
+    import test_plan_fitness as tpf
 
-    inputs = pf.make_inputs(pf.end_for(FIT_TODAY, FIT_WEEKS), ("run", "bike"), 6.0)
+    inputs = tpf.make_inputs(pf.end_for(FIT_TODAY, FIT_WEEKS), ("run", "bike"), 6.0)
     plan = pe.build_plan(inputs, pm.sample_snapshot(FIT_TODAY, [25] * 8, [3] * 8, []), what_if_runs=False)
     stored = json.loads(json.dumps({**pe.plan_answer(plan), "basis": pe.plan_basis(plan)}, default=str))
     store = ps.MemoryPlanStore(clock=Clock(dt.datetime(2026, 11, 25, 8, 0, tzinfo=UTC)))

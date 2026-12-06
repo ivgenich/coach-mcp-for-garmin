@@ -17,6 +17,7 @@ import plan_multi as pm
 import plan_ride as pr
 import test_plan_bike as tbk
 import test_plan_engine as te
+import test_plan_fitness as tpf
 import test_plan_multi as tm
 import test_plan_shape as shape
 import test_plan_swim as tsw
@@ -542,7 +543,7 @@ class SwimsGrowPastOneCappedSwim(unittest.TestCase):
                 with self.subTest(sports=sports, meters=meters):
                     snap = pm.sample_snapshot(SWIM_TODAY, [21] * 8 if "run" in sports else [],
                                               [2.75] * 8 if "bike" in sports else [], [meters] * 8)
-                    plan = build(pf.make_inputs(pf.end_for(SWIM_TODAY, 12), sports, hours), snap)
+                    plan = build(tpf.make_inputs(pf.end_for(SWIM_TODAY, 12), sports, hours), snap)
                     self.assertTrue(plan["invariants"]["ok"], plan["invariants"]["failed"])
                     weeks = swim_weeks(plan)
                     self.assertEqual(weeks[0][1], 1500)   # week 1: one swim, the cap
@@ -553,7 +554,7 @@ class SwimsGrowPastOneCappedSwim(unittest.TestCase):
 
     def test_the_warning_numbers_are_the_plans(self):
         snap = pm.sample_snapshot(SWIM_TODAY, [], [], [2200] * 8)
-        plan = build(pf.make_inputs(pf.end_for(SWIM_TODAY, 12), ("swim",), 3.0), snap)
+        plan = build(tpf.make_inputs(pf.end_for(SWIM_TODAY, 12), ("swim",), 3.0), snap)
         swim = plan["fitness"]["by_sport"]["swim"]
         weeks = swim_weeks(plan)
         self.assertEqual(swim["block_planned"], max(p for _t, p in weeks))
@@ -566,8 +567,8 @@ class SwimsGrowPastOneCappedSwim(unittest.TestCase):
         """One swim day a week holds one swim of the cap: no number of weeks reaches the target, so the answer
         gives no weeks_more and the warning names the days, not the growth cap."""
         snap = pm.sample_snapshot(SWIM_TODAY, [], [], [2200] * 8)
-        inputs = pf.make_inputs(pf.end_for(SWIM_TODAY, 12), ("swim",), 3.0, swim_days=(1,), run_days=(1,),
-                                rest_days=(0, 2, 3, 4, 5, 6))
+        inputs = tpf.make_inputs(pf.end_for(SWIM_TODAY, 12), ("swim",), 3.0, swim_days=(1,), run_days=(1,),
+                                 rest_days=(0, 2, 3, 4, 5, 6))
         plan = build(inputs, snap)
         swim = plan["fitness"]["by_sport"]["swim"]
         self.assertEqual({p for _t, p in swim_weeks(plan)}, {1500, 1300})
@@ -716,9 +717,9 @@ class RebuildLateInTheWeekSaysNoQualityDayIsLeft(unittest.TestCase):
     def test_a_fitness_plan_rolled_on_the_saturday_of_week_5(self):
         days = dict(run_days=(1, 5), rest_days=(0, 2, 3, 4, 6), bike_days=(1,), swim_days=(1,), long_run_day=5)
         snap = pm.sample_snapshot(D(2027, 11, 28), [8.5] * 8, [3] * 8, [1500] * 8)
-        first = pf.make_inputs(pf.end_for(snap.today, 5), ("run", "bike", "swim"), 9.3, **days)
+        first = tpf.make_inputs(pf.end_for(snap.today, 5), ("run", "bike", "swim"), 9.3, **days)
         later = D(2028, 1, 1)   # the Saturday of week 5, the block's last week
-        again = pf.make_inputs(pf.end_for(later, 5), ("run", "bike", "swim"), 9.3, **days)
+        again = tpf.make_inputs(pf.end_for(later, 5), ("run", "bike", "swim"), 9.3, **days)
         plan = self.rebuilt(first, snap, pm.sample_snapshot(later, [8.5] * 8, [3] * 8, [1500] * 8), again)
         week = next(w for w in pe.plan_answer(plan)["weeks"] if w["start"] == "2027-12-27")
         self.assertEqual((week["week"], week["phase"], week["kind"]), (5, "build", "normal"))
@@ -913,8 +914,8 @@ class CalendarSessionsOnARestDay(unittest.TestCase):
                                        swim_days=(1, 2, 5))),
                 ("run", pe.PlanInputs(race_date=self.RACE, sport="tri", race_distance="70.3", tri_preset="70.3")),
                 ("run", pe.PlanInputs(race_date=self.RACE, race_distance="half", plan_sports=("run", "bike"))),
-                ("run", pf.make_inputs(fit_end, ("run", "bike", "swim"), 8.0)),
-                ("swim", pf.make_inputs(fit_end, ("swim",), 2.0)))
+                ("run", tpf.make_inputs(fit_end, ("run", "bike", "swim"), 8.0)),
+                ("swim", tpf.make_inputs(fit_end, ("swim",), 2.0)))
 
     @staticmethod
     def snap(fixed):
@@ -966,7 +967,7 @@ class CalendarSessionsOnARestDay(unittest.TestCase):
              pe.FixedSession(self.MON, "run", minutes=40.0)),
             ("the race week's Monday is said; a day after the race is not", half,
              pe.FixedSession(self.RACE + dt.timedelta(days=1), "run", minutes=40.0)),
-            ("a session after a fitness block's last day", pf.make_inputs(pf.end_for(TODAY, 4), ("run",), 3.0),
+            ("a session after a fitness block's last day", tpf.make_inputs(pf.end_for(TODAY, 4), ("run",), 3.0),
              pe.FixedSession(pf.end_for(TODAY, 4) + dt.timedelta(days=1), "run", minutes=40.0)))
         for label, inputs, f in quiet:
             with self.subTest(case=label):
@@ -1080,11 +1081,10 @@ class TriathlonEasyRunsAreNotVeryShort(unittest.TestCase):
 
     def test_other_plans_keep_the_easy_minimum(self):
         # a half marathon with rides, a plan of runs and a fitness plan: the rule is the triathlon's
-        import test_plan_fitness as tf
         half = pe.PlanInputs(race_date=D(2028, 3, 12), race_distance="half", plan_sports=("run", "bike"))
         snap = pm.sample_snapshot(TODAY, [22] * 8, [3.0] * 8, [0] * 8)
         cases = [(half, snap), (te.GOLDEN["G1"]["inputs"], te.GOLDEN["G1"]["snapshot"])]
-        cases += [(tf.GOLDEN[n]["inputs"], tf.GOLDEN[n]["snapshot"]) for n in ("G18", "G19")]
+        cases += [(tpf.GOLDEN[n]["inputs"], tpf.GOLDEN[n]["snapshot"]) for n in ("G18", "G19")]
         for inputs, snapshot in cases:
             plan = build(inputs, snapshot)
             # rules v7 (1.2.4): every plan with runs but a triathlon (a plan of runs such as G1, a run on a week
