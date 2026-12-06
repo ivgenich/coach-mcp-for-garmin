@@ -281,6 +281,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   that cannot store its partial answer now logs it. `ext/README.md` names the 15 own tools the answer cleaner
   skips (it said 3), and SECURITY.md says the 30-second refresh retry checks the new refresh token, not the
   whole pair.
+- Release check R9: a private denylist line `history-ok:VALUE` marks a value that old public history already
+  holds. R9 still looks for it in the HEAD tree, file names and commit and tag metadata, but in the history only
+  in the commits after the previous release tag (on every branch), so the old commits pass and a new copy fails.
+  The device id and fitness totals in `v1.0.4:ext/test_launch.py` and `v1.0.5:ext/test_launch_answers.py`
+  (test data, replaced in 1.1.0) are accepted as they are, history unchanged; the guide shows how to add them to
+  your denylist with the prefix
+  ([The private denylist](docs/maintenance.md#the-private-denylist-release-check-r9)).
 
 ## [1.2.3] - 2026-12-03
 

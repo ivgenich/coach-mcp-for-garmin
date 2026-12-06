@@ -539,6 +539,91 @@ class DenylistTest(Base):
         self.assertEqual(self.status(out, "R9"), "PASS", out)
 
 
+class HistoryOkTest(Base):
+    """A denylist line `history-ok:VALUE`: a value that an old release's commits hold (and the next release
+    removed) passes; a new copy after the previous release tag fails, as an unmarked entry fails on any copy."""
+
+    def setUp(self):
+        super().setUp()
+        self.value = "Zq" + "Old Device 7"
+        self.repo.write("old_test.py", f"DEVICE = {self.value!r}\n")
+        self.repo.commit("old release")
+        self.old = self.repo.git("rev-parse", "HEAD").strip()
+        self.repo.git("tag", "-a", "v0.9.0", "-m", "0.9.0")
+        self.repo.write("old_test.py", "DEVICE = 'made-up'\n")  # the removal's diff holds the value too
+        self.repo.commit("made-up values")
+        self.repo.git("tag", "-a", "v0.9.1", "-m", "0.9.1")
+        self.repo.write("new.txt", "new\n")
+        self.repo.commit("new work")
+        self.repo.sync_changelog()
+        self.write_deny(["Jane Example", "history-ok:" + self.value.upper()])
+
+    def r9(self, *extra):
+        code, out = self.rc(*extra)
+        self.assertNotIn(self.value.lower(), out.lower())
+        return code, out
+
+    def test_the_old_tagged_copy_passes_and_an_unmarked_entry_still_fails(self):
+        code, out = self.r9()
+        self.assertEqual(code, 0, out)
+        self.assertIn("PASS R9 personal details: 2 denylist entries, 0 hits in the HEAD tree, commit metadata and "
+                      "history (1 history-ok: searched only in the commits since v0.9.1)", out)
+        self.write_deny(["Jane Example", self.value])
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 found in history", out)
+        self.assertOnlyFails(out, "R9")
+
+    def test_a_new_copy_in_the_head_tree_or_a_later_commit_fails(self):
+        self.repo.write("docs/again.md", f"device {self.value}\n")
+        self.repo.commit("again")
+        self.repo.sync_changelog()
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in docs/again.md (HEAD tree)", out)
+        self.assertOnlyFails(out, "R9")
+        self.repo.remove("docs/again.md")  # gone from the tree, still in a commit after v0.9.1
+        self.repo.commit("gone")
+        self.repo.sync_changelog()
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)
+        self.assertOnlyFails(out, "R9")
+
+    def test_a_new_copy_on_another_branch_or_in_metadata_fails(self):
+        self.repo.git("checkout", "-q", "-b", "side")
+        self.repo.write("side.txt", f"{self.value}\n")
+        self.repo.commit("side work")
+        self.repo.git("checkout", "-q", "main")
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)
+        self.repo.git("branch", "-q", "-D", "side")
+        self.assertEqual(self.r9()[0], 0)
+        self.repo.git("tag", "-a", "v0.9.2", "-m", f"thanks {self.value}")
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in tag metadata", out)
+        self.repo.git("tag", "-d", "v0.9.2")
+        self.repo.git("commit", "-q", "--allow-empty", "-m", f"about {self.value}")
+        self.repo.sync_changelog()
+        code, out = self.r9()
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in commit metadata", out)
+
+    def test_the_scope_is_the_previous_tag_or_since_else_the_whole_history(self):
+        code, out = self.r9("--since", self.old + "^")
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)
+        code, out = self.r9("--since", self.old)
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)  # the removal
+        code, out = self.r9("--since", self.repo.git("rev-parse", "v0.9.1^{commit}").strip())
+        self.assertEqual(self.status(out, "R9"), "PASS", out)
+        for t in ("v0.9.0", "v0.9.1"):
+            self.repo.git("tag", "-d", t)
+        code, out = self.r9()  # no release tag and no baseline here: the whole history
+        self.assertIn("FAIL R9 personal details: entry #2 (history-ok) found in history", out)
+
+    def test_a_prefix_with_no_value_is_refused(self):
+        self.write_deny(["Jane Example", "history-ok:   "])
+        code, out = self.rc()
+        self.assertEqual(code, 2, out)
+        self.assertIn("release-check: denylist entry #2 has nothing after history-ok:", out)
+
+
 class GitleaksTest(Base):
     def test_missing(self):
         empty = os.path.join(self.tmp, "empty")

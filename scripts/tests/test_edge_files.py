@@ -1848,6 +1848,8 @@ class DocPaths(unittest.TestCase):
                 name = match.group(1).rstrip(".")
                 if text[match.end():match.end() + 1] in ("*", "<") or name.endswith(".local.md"):
                     continue  # a glob or a placeholder
+                if re.search(r"(?<![\w.])v\d+\.\d+\.\d+:$", text[max(0, match.start() - 24):match.start()]):
+                    continue  # `vX.Y.Z:path` (git show): the file of an old release, not of this tree
                 with self.subTest(file=rel(path), path=name):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, name)))
 

@@ -404,6 +404,35 @@ Two GitHub account settings (Settings, Emails) back this up: **Keep my email add
 (GitHub then uses the noreply address for what it commits on your behalf) and **Block command line
 pushes that expose my email** (a push whose commits carry your private address is refused).
 
+### The private denylist (release check R9)
+
+`scripts/release-check.py --denylist FILE` looks for personal details that must not be in the
+repository: one value a line, in a file outside the repository (the check refuses one inside). It
+searches the HEAD tree (contents and file names), the metadata of every commit and tag, and the whole
+history (`git log -p --all`), ignoring case, and never prints an entry: a hit names only the entry's
+number and where it was found.
+
+A line `history-ok:VALUE` marks a value that old public history already holds and that the owner
+has accepted there. R9 still searches the HEAD tree, the file names and every commit's and tag's
+metadata for it, but in the history only the commits after the previous release tag: every ref,
+minus what the newest `v*` tag in HEAD's history reaches (`--since COMMIT` moves that start, as for
+R6; with no release tag and no baseline commit, the whole history). The old commits pass, and a new
+copy in any commit since the last release, on any branch, fails; each release's check covers the
+commits made since the one before. Prefer values that cannot occur by chance: a short number can
+match a hash or eval data, and R9 does not show what it matched.
+
+Accepted on 2026-12-06: the device id and fitness totals in `v1.0.4:ext/test_launch.py` and
+`v1.0.5:ext/test_launch_answers.py`, test data of those two releases that the 1.2.4 review scan
+found. Release 1.1.0 replaced them with made-up values, but the commits stay: `main` refuses a
+force-push, and rewriting it would cut the signed images off from their commits. The owner accepted
+them as test data. To stop a new copy, put them in your denylist with the prefix. From a checkout
+that has the tags, this appends the device id and the largest distance total without printing them:
+
+```sh
+DENYLIST=/path/to/your/denylist   # outside the repository
+{ git show v1.0.4:ext/test_launch.py | sed -nE 's/.*"deviceId": ([0-9]{10}), "primaryDevice": True.*/history-ok:\1/p' | head -1; git show v1.0.4:ext/test_launch.py | awk '/^PROGRESS_ROWS = [{]/{getline a; getline b; print a; print b; exit}' | grep -oE '[0-9]+\.[0-9]+' | sort -n | tail -1 | sed -E 's/^([0-9]+)\..*/history-ok:\1/'; } >> "$DENYLIST"
+```
+
 ### Releasing the images
 
 Pushing the tag `vX.Y.Z` starts `.github/workflows/release-image.yml`. Nothing else publishes: not
