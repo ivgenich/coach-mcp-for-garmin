@@ -74,6 +74,8 @@ with the owner's go.
 
 - Every behaviour change comes with a test and with the doc page that describes it.
 - Add one line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+- The version number follows [Versions](docs/updates.md#versions): a new read-only tool, optional
+  argument, answer field or rules version is a PATCH. Don't restate the rule elsewhere.
 - Plain, short English in docs, comments and messages.
 
 ## Commits and releases
