@@ -53,7 +53,7 @@ outside input (the Origin header check, the cleaning of Garmin text and JSON ans
 asserts what that code promises, not only that nothing crashed. Each target has a seed folder and a libFuzzer
 dictionary in `ext/tests/fixtures/fuzz/`. `ext/tests/test_fuzz_targets.py` runs every target on its seeds and
 on 300 fixed-seed random inputs in every test run, and checks that each target fails when the code it tests
-is broken. A test marked `expectedFailure` there is a defect a target found, left to fix.
+is broken. A defect a target finds gets a test there (an `expectedFailure` one until it is fixed).
 
 CI's `fuzz` job runs each target for 60 seconds under [atheris](https://github.com/google/atheris), a
 coverage-guided fuzzer built on libFuzzer. atheris has wheels for Linux x86_64 only (Python 3.12 or newer),
