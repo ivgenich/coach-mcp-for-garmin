@@ -204,6 +204,12 @@ With no dates file, or none of its lines a date, there is no freeze: deploy.sh s
 goes on. A first deploy (a new service) is never checked. Deploys made by hand with `railway up`,
 from the dashboard, or by the Railway template are not covered.
 
+Neither is a rollback to a release older than 1.2.5: it runs that release's own deploy.sh, which
+has no release check and no freeze and records nothing. The record then still names the newer
+commit, so the next freeze check would compare with a commit the server no longer runs. After such
+a rollback, delete that service's lines from the record: in the window the next deploy then stops
+until you override it, and outside it the next deploy starts the record again.
+
 ## Upstream update (for maintainers)
 
 The Dockerfile pins `GARMIN_MCP_REF` to a commit and `GARMIN_MCP_SHA256` to the SHA-256 of
