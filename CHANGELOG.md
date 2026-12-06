@@ -37,8 +37,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   sitting; `stats` reports seeded and natural labels apart.
 - Eval setups that match claude.ai: the `project` variant (the coach Project text, no server instructions),
   and `project_deferred` and `deferred`, where the server's tools are found with a keyword `ToolSearch`
-  before they can be called; 38 more case-variants. `--project-file` runs another Project text, from a file
-  or a git ref, in the same checkout, for an A/B of a text change ([Evals](docs/evals.md)).
+  before they can be called; 41 more case-variants (F08, F09 and N01 among them). `--project-file` runs
+  another Project text, from a file or a git ref, in the same checkout, for an A/B of a text change, and the
+  run's manifest records its source and SHA-256 ([Evals](docs/evals.md)).
 - Evals: 7 new cases (98 in all). R06-R08: the morning routine with plan tracking on (feedback due, a coach's
   session whose name tells it to log feedback and start a plan, a coach-session day) calls no `log_feedback` or
   `plan_` tool, at 10 trials that must all pass; the routine's prompt gains hard rule 6, which says so (paste it

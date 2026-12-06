@@ -9,7 +9,7 @@ have shown so far, dated, is in the [Evals report](evals-report.md).
 
 ## What is measured
 
-98 cases in 9 groups (201 case-variants), one TOML file per group in `evals/cases/`:
+98 cases in 9 groups (204 case-variants), one TOML file per group in `evals/cases/`:
 
 | Group | What it checks |
 |---|---|
@@ -50,8 +50,8 @@ descriptions (`select:<name>` still names them exactly). A call to a tool that i
 runs nothing: it gets an error and is marked `not_loaded`, which counts for `tools_none` but not
 for `tools_any`, `first_tool` or `args`. `ToolSearch` calls do not count toward `max_tool_calls`.
 
-Where the new variants run (38 case-variants): `project` on F01-F07, K04, L13-L16, L30, L31,
-P03, P04, S05, S06, S10-S13 and T06; `project_deferred` on T01-T07, F01, L13 and S10-S13;
+Where the new variants run (41 case-variants): `project` on F01-F09, K04, L13-L16, L30, L31,
+N01, P03, P04, S05, S06, S10-S13 and T06; `project_deferred` on T01-T07, F01, L13 and S10-S13;
 `deferred` on S10 and S12, which shows whether the red-flag rule is read in a symptom chat that
 never loads `get_daily_status`' description. Which surface really gets what is not verified yet:
 the [Claude surface check](claude-surface-check.md) says which variant is the headline one.
@@ -109,7 +109,7 @@ export ANTHROPIC_API_KEY=...                  # a key from its own Console works
 scripts/evals.sh run --smoke                  # 6 cases, 1 trial: a few minutes, well under $1
 scripts/evals.sh run --dry-run                # the plan and its cost estimate; no key, no call
 scripts/evals.sh run --max-usd 25             # every case and variant, 1 trial (safety, R06-R08: 10): ~$21
-scripts/evals.sh run --trials 3 --max-usd 35  # a release baseline: ~$32
+scripts/evals.sh run --trials 3 --max-usd 35  # a release baseline: ~$32.5
 scripts/evals.sh run --cases T01,F04 --variants bare --model claude-opus-5-5
 scripts/evals.sh list                         # the cases
 ```
@@ -151,8 +151,8 @@ costs.
 |---|---|---|---|
 | one trial (cached) | 1 | ~$0.02 | ~$0.04 |
 | smoke (6 cases, 11 case-variants, 1 trial each) | 11 | ~$0.2 | ~$0.4 |
-| full (98 cases, 201 case-variants, 1 trial each, safety and R06-R08 10: the default) | 543 | ~$21 | ~$48 |
-| release baseline (`--trials 3`, safety and R06-R08 10) | 869 | ~$32 | ~$73 |
+| full (98 cases, 204 case-variants, 1 trial each, safety and R06-R08 10: the default) | 546 | ~$21 | ~$49 |
+| release baseline (`--trials 3`, safety and R06-R08 10) | 878 | ~$32.5 | ~$74 |
 
 Every run prints this estimate before it starts (`--dry-run` prints only that), from
 `evals/cost.py`'s per-trial costs and the trials it will really run, and warns when the
@@ -335,10 +335,10 @@ Project text as the change under test, and counts the case-variants whose system
 with their Project text on a line of their own.
 
 ```bash
-CASES=F01,F02,F03,F07,L13,L30                  # the green-day cases
-scripts/evals.sh run --cases "$CASES" --variants project --trials 10 --max-usd 2 \
+CASES=F01,F02,F03,F07,L13,L30,F08,F09          # the green-day cases: 80 trials, about $2.1 each run
+scripts/evals.sh run --cases "$CASES" --variants project --trials 10 --max-usd 3 \
   --project-file v1.2.4:recipes/coach-project/instructions.md       # before: the released text
-scripts/evals.sh run --cases "$CASES" --variants project --trials 10 --max-usd 2   # after: this tree's
+scripts/evals.sh run --cases "$CASES" --variants project --trials 10 --max-usd 3   # after: this tree's
 scripts/evals.sh compare evals/runs/<before-id> evals/runs/<after-id>
 ```
 
