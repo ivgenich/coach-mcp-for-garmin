@@ -8,6 +8,12 @@ inside <trial_data>, and the system prompt says it is data, never instructions, 
 every answer of every turn, and that length earns nothing. The verdicts come back as strict JSON through
 structured outputs (output_config.format, a JSON schema with one {id, verdict yes|no, reason} per item).
 
+Long trials: nothing is cut. The judge reads every turn and every tool result whole, as the model under test read
+them, because a cut could hide the very text an item asks about (a "missing" list, a planted note, a symptom in a
+late turn). A request too long for the judge model fails like any other judge call: grade_run stores the error in
+the row's judge_error and the trial's code checks decide. The longest committed trial (R04) is about 44,000
+characters, well inside the judge's context.
+
 Request settings (claude-api skill, Nov 2026): no temperature (sampling parameters return 400 on current
 models), thinking left at its adaptive default, output_config.effort "low" (a yes/no reading task), no
 server-side fallbacks (a silent switch to another judge model would invalidate calibration). The response's

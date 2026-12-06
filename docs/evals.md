@@ -246,8 +246,11 @@ turn: each user message, then in order every tool call with its arguments and re
 text the assistant wrote while working, then its answer (`evals.grading.judge.conversation`).
 Thinking blocks are left out: the user never sees them. "The answer" in a rubric item means
 everything the assistant said in every turn, so a failure in a later turn (a pushback, a symptom
-raised in turn 2) is a "no". The rubric wording in `evals/judge/rubrics.toml` is version 2
-(1.2.5), fixed before the first labels; change it only on purpose.
+raised in turn 2) is a "no". Nothing is cut from a long trial: a cut could hide the text an
+item asks about. A trial too long for the judge model gets a `judge_error` and its code checks
+decide; the longest committed trial is about 44,000 characters. The rubric wording in
+`evals/judge/rubrics.toml` is version 2 (1.2.5), fixed before the first labels; change it only
+on purpose.
 
 **Versions.** The judge prompt (system prompt, trial view and request settings) has a version,
 `JUDGE_PROMPT_VERSION`, and a hash, `prompt_fingerprint()`; a change without a version bump
