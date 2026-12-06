@@ -44,7 +44,8 @@ class Select(unittest.TestCase):
 
     def test_a_test_module_is_itself_and_the_tests_that_load_it(self):
         self.assertEqual(self.chosen("ext/tests/test_beta.py"), ["ext/tests/test_beta.py"])
-        self.assertEqual(self.chosen("ext/tests/test_files.py"), ["ext/tests/test_files.py", "scripts/tests/test_tool.py"])
+        self.assertEqual(self.chosen("ext/tests/test_files.py"),
+                         ["ext/tests/test_files.py", "scripts/tests/test_tool.py"])
 
     def test_a_helper_module_of_the_tests_is_the_tests_that_load_it(self):
         self.assertEqual(self.chosen("ext/tests/fakes.py"), ["ext/tests/test_beta.py"])

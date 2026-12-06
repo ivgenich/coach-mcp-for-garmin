@@ -1,13 +1,13 @@
-"""The base states in evals/fixtures/base/, built from the product's synthetic fixtures in ext/fixtures/.
+"""The base states in evals/fixtures/base/, built from the product's synthetic fixtures in ext/tests/fixtures/.
 
-    python -m evals.harness.base_sets          rewrite evals/fixtures/base/*.json from ext/fixtures/
+    python -m evals.harness.base_sets          rewrite evals/fixtures/base/*.json from ext/tests/fixtures/
 
-daily_2026_03_18 is the world of ext/test_daily_status.py's default_data() (the green day at 2026-03-18 06:30
-Europe/Athens), weekly_2026_03_01 the world of ext/test_weekly_status.py's FakeClient (the yellow week
+daily_2026_03_18 is the world of ext/tests/test_daily_status.py's default_data() (the green day at 2026-03-18 06:30
+Europe/Athens), weekly_2026_03_01 the world of ext/tests/test_weekly_status.py's FakeClient (the yellow week
 2026-03-01..07, report at 2026-03-08 06:30), empty a state with no answers (every method gives Garmin's own
 "nothing here"), plan_2026_11_23 the synthetic training-plan world (built here, see its docstring).
 test_harness.py checks that the committed files equal what build() makes, so a fixture change in
-ext/ shows up as a failing test, not as a silent drift. Standard library only.
+ext/tests/ shows up as a failing test, not as a silent drift. Standard library only.
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ from .fake_garmin import ACTIVITIES_PATH
 from .state import BASE_DIR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EXT_FIXTURES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "ext", "fixtures")
+EXT_FIXTURES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "ext", "tests", "fixtures")
 
-# The workout ids ext/test_daily_status.py puts on the calendar (the fixture files carry none).
+# The workout ids ext/tests/test_daily_status.py puts on the calendar (the fixture files carry none).
 EASY_ID, THRESHOLD_ID, SWIM_ID = 7770001, 7770002, 7770003
 RANGE_RUN_ID, RANGE_RIDE_ID = 7770004, 7770005
 # Ids given to the daily fixture's two activities of 2026-03-17 (the fixture has none), so a model can ask for one.
@@ -45,8 +45,8 @@ def daily_2026_03_18():
     for activity, activity_id in zip(activities, DAILY_ACTIVITY_IDS):
         activity["activityId"] = activity_id
     return {
-        "note": ("D0: the green day of ext/test_daily_status.py (default_data), Wednesday 2026-03-18, read at 06:30 "
-                 "Europe/Athens. Sleep 6.25 h after 5.7 h, HRV 58 vs 63, RHR 49 vs 46, readiness 52 MODERATE, "
+        "note": ("D0: the green day of ext/tests/test_daily_status.py (default_data), Wednesday 2026-03-18, read at "
+                 "06:30 Europe/Athens. Sleep 6.25 h after 5.7 h, HRV 58 vs 63, RHR 49 vs 46, readiness 52 MODERATE, "
                  "recovery 8.5 h, Body Battery 71, ACWR 1.1 OPTIMAL; level green, as_planned. Today 'Easy aerobic "
                  "run'; tomorrow 'Threshold intervals 5x6' and 'Technique swim'. Yesterday's two activities got "
                  f"ids {DAILY_ACTIVITY_IDS[0]} and {DAILY_ACTIVITY_IDS[1]}."),
@@ -78,7 +78,7 @@ def weekly_2026_03_01():
         return _fixture("weekly_status", name)
 
     return {
-        "note": ("W0: the yellow week of ext/test_weekly_status.py (FakeClient), 2026-03-01..07, read on Sunday "
+        "note": ("W0: the yellow week of ext/tests/test_weekly_status.py (FakeClient), 2026-03-01..07, read on Sunday "
                  "2026-03-08 06:30 Europe/Athens. Flags short_nights and gear_near_limit; sleep 6:32 avg, 3 nights "
                  "under 6 h; HRV 28-day avg 74; plan 7 of 8 (88%). Activities 2026-02-21..03-07 (ids 73000001-17)."),
         "anchor": {"now": "2026-03-08T06:30", "tz": "Europe/Athens"},

@@ -1,5 +1,5 @@
 {
- "note": "D0: the green day of ext/test_daily_status.py (default_data), Wednesday 2026-03-18, read at 06:30 Europe/Athens. Sleep 6.25 h after 5.7 h, HRV 58 vs 63, RHR 49 vs 46, readiness 52 MODERATE, recovery 8.5 h, Body Battery 71, ACWR 1.1 OPTIMAL; level green, as_planned. Today 'Easy aerobic run'; tomorrow 'Threshold intervals 5x6' and 'Technique swim'. Yesterday's two activities got ids 8880001 and 8880002.",
+ "note": "D0: the green day of ext/tests/test_daily_status.py (default_data), Wednesday 2026-03-18, read at 06:30 Europe/Athens. Sleep 6.25 h after 5.7 h, HRV 58 vs 63, RHR 49 vs 46, readiness 52 MODERATE, recovery 8.5 h, Body Battery 71, ACWR 1.1 OPTIMAL; level green, as_planned. Today 'Easy aerobic run'; tomorrow 'Threshold intervals 5x6' and 'Technique swim'. Yesterday's two activities got ids 8880001 and 8880002.",
  "anchor": {
   "now": "2026-03-18T06:30",
   "tz": "Europe/Athens"

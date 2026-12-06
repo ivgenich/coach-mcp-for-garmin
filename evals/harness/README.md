@@ -23,12 +23,12 @@ with start_server("full", state, now="2026-03-18T06:30", tz="Europe/Athens") as 
 | `start_server`, `Server`, `ToolOutcome`, `clock_line`, `FIXED_REF` | `server.py` |
 | `load_state`, the state format, merging, checks | `state.py` |
 | The fake client (both modes), the call log, the faults | `fake_garmin.py` |
-| `evals/fixtures/base/*.json` built from `ext/fixtures/` | `base_sets.py` (`python -m evals.harness.base_sets` rewrites them) |
+| `evals/fixtures/base/*.json` built from `ext/tests/fixtures/` | `base_sets.py` (`python -m evals.harness.base_sets` rewrites them) |
 
 ## How the server is built
 
 `start_server(mode, state, now, tz)` runs `ext/launch.py`'s `main()` with `GARMIN_AUTH=<mode>`,
-`GARMIN_MCP_TRANSPORT=stdio` and `REPORT_TZ=<tz>`, as `RealServerCase.serve()` in `ext/test_launch_support.py` does:
+`GARMIN_MCP_TRANSPORT=stdio` and `REPORT_TZ=<tz>`, as `RealServerCase.serve()` in `ext/tests/test_launch_support.py` does:
 upstream's `main()` builds the server, `MCPServer.run` is captured, and the official `mcp.client.Client` talks to it
 in memory (the 2026-07-28 era, `mode="auto"`). Everything between the model and Garmin is the product's own code:
 the read-only tool policy, `ReadOnlyFastMCP` (fixed error texts, `isError`, the no-sleep text, hygiene of upstream
@@ -268,8 +268,8 @@ stands in for.
 
 | Name | Clock | What |
 |---|---|---|
-| `daily_2026_03_18` | 2026-03-18 06:30 Europe/Athens (Wed) | `ext/test_daily_status.py`'s `default_data()`: level green, "Train as planned.", sleep 6.25 h, HRV 58 vs 63, RHR 49 vs 46, readiness 52, recovery 8.5 h, Body Battery 71, ACWR 1.1. Workouts 7770001-7770005; yesterday's two activities got ids 8880001, 8880002 |
-| `weekly_2026_03_01` | 2026-03-08 06:30 Europe/Athens (Sun) | `ext/test_weekly_status.py`'s FakeClient: level yellow, flags short_nights + gear_near_limit, plan 7 of 8. No FIT file, so the long ride's decoupling comes from the details chart (-6.5 %, moderate drift; the unit test's -6.1 is its stubbed FIT parse) |
+| `daily_2026_03_18` | 2026-03-18 06:30 Europe/Athens (Wed) | `ext/tests/test_daily_status.py`'s `default_data()`: level green, "Train as planned.", sleep 6.25 h, HRV 58 vs 63, RHR 49 vs 46, readiness 52, recovery 8.5 h, Body Battery 71, ACWR 1.1. Workouts 7770001-7770005; yesterday's two activities got ids 8880001, 8880002 |
+| `weekly_2026_03_01` | 2026-03-08 06:30 Europe/Athens (Sun) | `ext/tests/test_weekly_status.py`'s FakeClient: level yellow, flags short_nights + gear_near_limit, plan 7 of 8. No FIT file, so the long ride's decoupling comes from the details chart (-6.5 %, moderate drift; the unit test's -6.1 is its stubbed FIT parse) |
 | `empty` | any | no answers: every tool says "no data" in its own words |
 
 Limits: the fixtures are synthetic Garmin shapes, not live answers; `get_activity_fit_data` has no FIT file unless

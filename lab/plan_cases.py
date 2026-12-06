@@ -1,9 +1,9 @@
 """Base cases for the plan-edit task (the run golden plans) and the compact plan summary the model sees.
 
-A case is the inputs and the Garmin snapshot of one golden athlete (GOLDEN in ext/test_plan_engine.py). The
+A case is the inputs and the Garmin snapshot of one golden athlete (GOLDEN in ext/tests/test_plan_engine.py). The
 module imports that test file for them: the import is cheap (about 0.1 s, standard library only) and has no
 side effect, except that it rewrites the golden fixtures when PLAN_GOLDEN_WRITE=1, so it refuses to run then.
-test_reward checks that every case still builds the stored fixture (ext/fixtures/plan/*.json, content_hash).
+test_reward checks that every case still builds the stored fixture (ext/tests/fixtures/plan/*.json, content_hash).
 
 summarize(plan) renders the summary described in lab/spec.md.
 """
@@ -18,8 +18,11 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXT = os.path.join(os.path.dirname(HERE), "ext")
-if EXT not in sys.path:
-    sys.path.insert(0, EXT)
+# test_plan_engine is in ext/tests/ here; the bundle (make_bundle.py) carries it in ext/ beside the engine.
+EXT_TESTS = os.path.join(EXT, "tests")
+for _folder in (EXT_TESTS, EXT):
+    if os.path.isdir(_folder) and _folder not in sys.path:
+        sys.path.insert(0, _folder)
 
 if os.environ.get("PLAN_GOLDEN_WRITE") == "1":   # importing test_plan_engine would rewrite the fixtures
     raise RuntimeError("lab: unset PLAN_GOLDEN_WRITE before importing plan_cases")
@@ -27,7 +30,7 @@ if os.environ.get("PLAN_GOLDEN_WRITE") == "1":   # importing test_plan_engine wo
 import plan_engine as pe   # noqa: E402
 import test_plan_engine as tpe   # noqa: E402
 
-FIXTURES = os.path.join(EXT, "fixtures", "plan")
+FIXTURES = os.path.join(EXT_TESTS, "fixtures", "plan")
 
 
 @dataclasses.dataclass(frozen=True)
