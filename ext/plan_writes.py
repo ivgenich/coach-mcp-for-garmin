@@ -188,15 +188,9 @@ def _group_of(exc: BaseException) -> Optional[str]:
         return None
 
 
-def raw_client(client: Any) -> Any:
-    """garminconnect's own HTTP client (Garmin.client, with post and delete) behind `client`: upstream's
-    _GarminProxy around the pending-login holder around garminconnect.Garmin in the app, the Garmin itself in
-    --plan-cleanup. Walks the wrappers through their instance dicts (`_client`, then `client`), as
-    feature_startup.app_garmin_client does, so no wrapper's __getattr__ runs: since upstream #456 the proxy
-    answers `client` with a second _GarminProxy, whose own request thread and rewritten exceptions would hide a
-    still-running write from live_labels() and the library's error from classify(). While the login is pending
-    or failed (nothing to walk to) it is `client.client` as before, which waits for the login or raises its
-    error."""
+def _walk_to_raw(client: Any) -> Any:
+    """The first object from `client` inward, through the wrappers' instance dicts (`_client`, then `client`),
+    that has post and delete of its own; None when the walk ends first (a login still pending or failed)."""
     obj = client
     for _ in range(6):
         if obj is None:
@@ -205,7 +199,25 @@ def raw_client(client: Any) -> Any:
             return obj
         inner = vars(obj) if hasattr(obj, "__dict__") else {}
         obj = inner.get("_client", inner.get("client"))
-    return getattr(client, "client", None)
+    return None
+
+
+def raw_client(client: Any) -> Any:
+    """garminconnect's own HTTP client (Garmin.client, with post and delete) behind `client`: upstream's
+    _GarminProxy around the pending-login holder around garminconnect.Garmin in the app, the Garmin itself in
+    --plan-cleanup. Walks the wrappers through their instance dicts (`_client`, then `client`), as
+    feature_startup.app_garmin_client does, so no wrapper's __getattr__ runs: since upstream #456 the proxy
+    answers `client` with a second _GarminProxy, whose own request thread and rewritten exceptions would hide a
+    still-running write from live_labels() and the library's error from classify(). While the login is pending
+    there is nothing to walk to: `client.client` waits for it (or raises a failed login's error), and then the
+    walk runs again, so a login that finishes meanwhile still gives the library's own client, not the proxy's.
+    `client.client` itself only when the second walk finds nothing either."""
+    found = _walk_to_raw(client)
+    if found is not None:
+        return found
+    waited = getattr(client, "client", None)
+    found = _walk_to_raw(client)
+    return found if found is not None else waited
 
 
 # --- the write helper ----------------------------------------------------------------------------------------

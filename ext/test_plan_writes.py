@@ -1242,6 +1242,19 @@ class PendingLike:
         return getattr(self._client, name)
 
 
+class WaitingLike(PendingLike):
+    """The holder while the login is still running: the client arrives during the first lookup through it (the
+    real one waits there for the login thread)."""
+
+    def __init__(self, client):
+        super().__init__(None)
+        self._arriving = client
+
+    def __getattr__(self, name):
+        self._client = self._arriving
+        return super().__getattr__(name)
+
+
 class UpstreamWrappers(Base):
     """The writes reach garminconnect's own client (FakeRaw here) through upstream's wrappers, never through
     the proxy upstream #456 puts around `client`: a 429 stays a rate limit, a 404 gone, a 5xx maybe and a
@@ -1254,10 +1267,13 @@ class UpstreamWrappers(Base):
         self.assertIs(pw.raw_client(self.wrapped()), self.garmin.client)
         self.assertIs(pw.raw_client(self.garmin), self.garmin.client)
         self.assertIs(pw.raw_client(self.garmin.client), self.garmin.client)
-        # While the login is pending or failed there is nothing to walk to: `client.client`, as before.
+        # A failed login leaves nothing to walk to: `client.client` raises its error.
         with self.assertRaisesRegex(RuntimeError, "Garmin login failed"):
             pw.raw_client(ProxyLike(PendingLike(None)))
         self.assertIsNone(pw.raw_client(types.SimpleNamespace()))
+        # A login that finishes while `client.client` waits for it still gives the library's own client, not the
+        # proxy's second proxy.
+        self.assertIs(pw.raw_client(ProxyLike(WaitingLike(self.garmin))), self.garmin.client)
 
     def test_each_failure_keeps_its_outcome(self):
         cases = ((ConnectionError("API Error 429 - Too Many Requests"), pw.RATE),
