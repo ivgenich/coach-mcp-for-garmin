@@ -34,6 +34,9 @@ TOOL_NOTES = {
     "get_training_readiness": "Note: timestamp is local time, not GMT.",
     "get_vo2max_trend": ("Note: returns one sport only (the one with more readings). The running VO2max is vo2_max "
                          "in get_training_status."),
+    "get_lactate_threshold": ("Note: functional_threshold_power_watts is the threshold power of the sport in sport. "
+                              "With sport RUNNING it is running power (also given as running_threshold_power_watts), "
+                              "not a cycling FTP: get_cycling_ftp has that."),
 }
 
 
@@ -116,10 +119,25 @@ def _add_acute_band_trend(obj):
     return {**obj, "trend": trend}
 
 
+# get_lactate_threshold (the latest values): upstream calls the value of Garmin's threshold power record
+# functional_threshold_power_watts whatever the record's sport, and the record is often a running one (live: 345 W
+# with sport RUNNING, an FTP far above the rider's), which reads as a cycling FTP.
+def _running_threshold_power(obj):
+    """running_threshold_power_watts (the same value) after functional_threshold_power_watts when sport is
+    RUNNING; None for any other sport or shape (the history answer has no sport)."""
+    if not isinstance(obj, dict) or not isinstance(obj.get("sport"), str) or obj["sport"].strip().upper() != "RUNNING":
+        return None
+    power = obj.get("functional_threshold_power_watts")
+    if not _number(power):
+        return None
+    return _with_after(obj, "functional_threshold_power_watts", {"running_threshold_power_watts": power})
+
+
 ANSWER_ADDITIONS = {
     "get_progress_summary_between_dates": _add_progress_units,
     "get_training_status": _acute_band,
     "get_training_load_trend": _add_acute_band_trend,
+    "get_lactate_threshold": _running_threshold_power,
 }
 
 

@@ -86,6 +86,10 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Fixed
 
+- `get_lactate_threshold` (upstream's) calls Garmin's threshold power `functional_threshold_power_watts`
+  whatever its sport, so a running threshold power (often what Garmin keeps) read as a cycling FTP. When the
+  record's `sport` is `RUNNING`, the answer now also gives it as `running_threshold_power_watts`, and the
+  tool's description says which power it is.
 - Docs: `plan_multi.py` names plan rules v6 and says what a bike plan has today (the what-if variants and the
   weekly review came in 1.2.0's step E; race pacing stays for runs); the plan modules' first lines name v6; the
   training-plan heading "Triathlon and plans of several sports" drops "(step D)" (its anchor changed and the
