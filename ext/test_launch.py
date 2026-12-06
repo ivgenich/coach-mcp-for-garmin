@@ -795,17 +795,12 @@ class ToolErrorText(unittest.TestCase):
         plain.tool()(failing_async)
         (w,), (p,) = asyncio.run(wrapped.list_tools()), asyncio.run(plain.list_tools())
         self.assertEqual(w.model_dump(), p.model_dump())
-# Upstream range tools that catch each day's failure and answer "No ... found"
-# as a normal result. Pinned, so the gap stays visible until it is closed.
-HIDDEN_FAILURES = {
-    "get_hrv_trend": "No HRV data found between ",
-    "get_sleep_summary_range": "No sleep data found between ",
-    "get_training_load_trend": "No training load data found between ",
-}
-# get_vo2max_trend hides a failed Garmin call the same way, but not a failed
-# login: it looks each client method up with getattr(client, name, None),
-# which raises upstream's login error before any call.
-HIDDEN_GARMIN_ERRORS = dict(HIDDEN_FAILURES, get_vo2max_trend="No VO2 max data found between ")
+# Upstream range tools that catch a day's failure and answer "No ... found" as a normal result: none since
+# upstream a2ca5fc (#453 for get_sleep_summary_range, #465 for get_hrv_trend, get_training_load_trend and
+# get_vo2max_trend, which until then hid a failed login or Garmin call that way). Kept, so a tool that starts
+# hiding failures again shows up here.
+HIDDEN_FAILURES = {}
+HIDDEN_GARMIN_ERRORS = dict(HIDDEN_FAILURES)
 # A failed first Garmin call ends these two reports with an error.
 STATUS_TOOLS = ("get_daily_status", "get_weekly_status")
 INTERNAL_TEXT_RE = re.compile(r"Error: Internal server error \(ref ([0-9a-f]{8})\)\. .+")
@@ -1305,9 +1300,9 @@ class ServedTexts(RealServerCase):
 
 class LoginFailed(RealServerCase):
     """With the Garmin login failed, every tool answers the fixed login text
-    (isError, one block) and logs one WARNING line, except the range tools
-    that hide a failed day as a normal "No ... found" answer (Garmin's 401
-    included)."""
+    (isError, one block) and logs one WARNING line (Garmin's 401 included);
+    no range tool hides a failed day as a normal "No ... found" answer
+    (HIDDEN_FAILURES)."""
 
     def call_everything(self, server, skip=()):
         """{mode: ({tool: CallToolResult}, log records)} for every served tool but `skip`."""
@@ -1341,7 +1336,7 @@ class LoginFailed(RealServerCase):
         for mode, (answered, records) in self.call_everything(self.serve(), skip=STATUS_TOOLS).items():
             with self.subTest(mode=mode):
                 self.assertEqual(len(answered), 29)
-                self.assertEqual(sum(result.is_error for result in answered.values()), 26)
+                self.assertEqual(sum(result.is_error for result in answered.values()), 29)
                 self.assert_login_answers(answered, records, HIDDEN_FAILURES)
 
     def test_status_tools(self):
@@ -1359,7 +1354,7 @@ class LoginFailed(RealServerCase):
         everything = self.call_everything(server, skip=STATUS_TOOLS)
         for mode, (answered, records) in everything.items():
             with self.subTest(mode=mode):
-                self.assertEqual(sum(result.is_error for result in answered.values()), 25)
+                self.assertEqual(sum(result.is_error for result in answered.values()), 29)
                 self.assert_login_answers(answered, records, HIDDEN_GARMIN_ERRORS)
         # Every call reached Garmin (the fake session) at least once, in both eras.
         self.assertGreaterEqual(len(self.garmin_requests), 2 * 29)
