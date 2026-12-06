@@ -176,6 +176,22 @@ commit that exists only in a fork), set `GARMIN_MCP_SHA256` to the new archive's
 (it rewrites `config/requirements-core.txt`, `config/requirements-build.txt` and the others from
 `constraints.txt` and the Dockerfile's requirement list; `scripts/lock.sh --check` only reports), and
 redeploy. The build fails, instead of the server, if the update breaks a hook or a helper `ext/` relies on.
+
+Hooks on upstream that `launch.patch()` checks at build time (beside the status modules' selfchecks):
+the course module's `register_tools` (where this repo's tools join), the pending login client's
+`login_state()` (the setup page), and, since upstream a2ca5fc, `_off_event_loop()`. Upstream's
+`_ToolFilter.tool()` wraps every tool with it to run the body on an AnyIO worker thread (its #449);
+`patch()` turns it into the identity, so every tool stays on `mcp2_compat`'s tool loop, one call at a
+time, as the Garmin call guard and the rate-limit cooldown expect. The build fails when
+`_ToolFilter.tool()` no longer calls it or upstream's `__init__.py` hands work to a thread pool
+anywhere else (`_check_off_event_loop_hook()`): look at what changed before you adopt worker threads,
+which needs its own review of the call guard and the rate-limit handling. Also check with each bump:
+that upstream's new write tools are in its `ADDITIVE_TOOLS` or `DESTRUCTIVE_TOOLS` and not in
+`config/enabled-tools.txt`; that a new upstream setting cannot widen the tool list or change the
+sign-in (`GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` are refused at start,
+`REFUSED_UPSTREAM_SETTINGS` in `ext/launch.py`); that the plan's writes still reach
+garminconnect's own client (`plan_writes.raw_client()`); and that `tool_errors` still reads
+upstream's failure texts (`test_tool_errors.UpstreamTexts`).
 Keep the `garminconnect` pin as it is when you do: it is pinned apart from upstream (next section).
 Keep the `mcp==2.3.0` pin and its 2.x dependencies when you regenerate: upstream's
 `uv.lock` still pins mcp 1.x (see [MCP protocol](protocol.md)). Once upstream itself

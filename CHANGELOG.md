@@ -62,6 +62,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   (`compose.yaml`), Caddy (`compose.caddy.yaml`) and pgvector (`compose.history.yaml`) images, never the
   project's own. As with its other pull requests, the update is applied by hand on the release branch,
   together with the pins that must move with it ([Maintenance](docs/maintenance.md)).
+- The image runs upstream garmin_mcp a2ca5fc (29 newer commits: read-tool fixes, so the sleep, HRV, training
+  load and VO2 max range tools now report a failed Garmin call instead of "No ... data found"; clearer Garmin
+  error texts; two new write tools that stay off). Tools still run one at a time on the server's own loop
+  (upstream now moves them to worker threads; the server turns that off, and the build fails if upstream
+  moves the hook), the plan's Garmin writes still reach garminconnect directly, and upstream's new
+  `GARMIN_TOOL_PROFILE` and `GARMIN_MCP_HTTP_TOKEN` are refused at start, because the server has its own
+  tool list and sign-in.
 
 ### Security
 
