@@ -115,18 +115,16 @@ tool() { # the pinned binary from --setup, else the one on PATH, else nothing
 any_python() { if have "$PY310"; then echo "$PY310"; else echo python3; fi; }
 files() { git ls-files -z --cached --others --exclude-standard "$@"; }
 
-evals_offline() { # the eval tests, then each committed baseline graded into a temp folder
-	local tmp d rc=0
+evals_offline() { # the eval tests, then each committed baseline graded again and compared with its files
+	local d rc=0
 	# The history eval tests skip without the history packages: here a missing package fails.
 	"$EVALS/bin/python" -B -c 'import evals.harness.history as h; assert h.available(), "history packages missing"' ||
 		return 1
 	"$EVALS/bin/python" -B -m unittest discover -s evals/tests -t . || return 1
-	tmp=$(mktemp -d)
 	for d in evals/baselines/*/; do
 		[ -d "$d/transcripts" ] || continue
-		"$EVALS/bin/python" -B -m evals grade "$d" --out "$tmp/$(basename "$d")" || rc=1
+		"$EVALS/bin/python" -B -m evals grade "$d" --check || rc=1
 	done
-	rm -rf "$tmp"
 	return "$rc"
 }
 coverage_report() { # coverage_report PYTHON DATAFILE: combine the per-process files, report, check the floor

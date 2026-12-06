@@ -11,6 +11,7 @@ import dataclasses
 import io
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import types
@@ -646,6 +647,50 @@ class Cli(unittest.TestCase):
         self.assertIn("1 passed; judge checks carried over for 1", out)
         code, out = self.cli(["compare", run_dir, out_dir])
         self.assertEqual((code, out.strip()), (0, "compared r1 regraded"))
+
+    def test_grade_check_compares_with_the_committed_grades(self):
+        """CI's baseline step (scan finding 8 of 1.2.4): regrading a run must reproduce its committed grades.jsonl
+        and summaries byte for byte, and a difference fails, naming the file; the run itself is never changed."""
+        client = FakeClient(answer("Train as planned."))
+        self.cli(self.run_argv("--cases", "F04", "--trials", "1"), env={"ANTHROPIC_API_KEY": KEY}, client=client)
+        run_dir = os.path.join(self.runs, "r1")
+        self.assertEqual(self.cli(["grade", run_dir])[0], 0)   # graded in place, as a baseline is committed
+        moved = os.path.join(self.tmp.name, "baseline-r1")      # a baseline keeps the name it was graded under
+        shutil.move(run_dir, moved)
+        run_dir = moved
+        code, out = self.cli(["grade", run_dir, "--check"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("the same as committed", out)
+        gpath = os.path.join(run_dir, "grades.jsonl")
+        with open(gpath, encoding="utf-8") as f:
+            committed = f.read()
+        row = json.loads(committed.splitlines()[0])
+        row["passed"] = not row["passed"]                 # a grader change the committed file does not show
+        tampered = json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n"
+        with open(gpath, "w", encoding="utf-8") as f:
+            f.write(tampered)
+        code, out = self.cli(["grade", run_dir, "--check"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("grades.jsonl differs", out)
+        self.assertIn("F04", out)
+        with open(gpath, encoding="utf-8") as f:
+            self.assertEqual(f.read(), tampered, "--check never writes into the run")
+        code, out = self.cli(["grade", run_dir, "--check", "--out", os.path.join(self.tmp.name, "x")])
+        self.assertEqual(code, 2, out)
+
+    def test_ci_and_ci_local_check_every_baseline(self):
+        """The offline eval step compares each regraded baseline with its committed files and fails on any."""
+        for parts in ((".github", "workflows", "ci.yml"), ("scripts", "ci-local.sh")):
+            with open(os.path.join(runner.ROOT, *parts), encoding="utf-8") as f:
+                text = f.read()
+            loop = text[text.index("for d in evals/baselines/*/; do"):]
+            loop = loop[:loop.index("done")]
+            self.assertIn('-m evals grade "$d" --check || rc=1', loop, parts[-1])
+            self.assertNotIn("--out", loop, parts[-1])
+        with open(os.path.join(runner.ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            text = f.read()
+        step = text[text.index("for d in evals/baselines/*/; do"):]
+        self.assertIn('done\n          exit "$rc"\n', step)
 
     def test_list(self):
         code, out = self.cli(["list"])

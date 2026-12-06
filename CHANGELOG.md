@@ -47,6 +47,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
 
 ### Changed
 
+- CI's offline eval step graded the committed baselines again but compared the result with nothing, so a grader
+  change that moved a committed grade passed. `python -m evals grade <run> --check` now grades a temporary copy
+  and fails unless its `grades.jsonl`, `summary.json` and `summary.md` equal the run's own byte for byte, naming
+  each file that differs and its first changed row; CI and `scripts/ci-local.sh` run it on every baseline (all
+  four pass today), so a meant grader change regrades the baselines in the same commit ([Evals](docs/evals.md)).
 - `lab/README.md` says what exists: no release gate in code and no model registry (the rule of 0 unsafe edits
   is checked by reading the reports: by it run 1 GRPO is the current best, and neither run 2 model, with 1
   unsafe persona answer each, replaces it), no serving outside the notebook, and a new run must rebuild its

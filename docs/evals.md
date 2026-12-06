@@ -181,11 +181,16 @@ A trial's **status**:
 ```bash
 scripts/evals.sh grade evals/runs/<id>                  # grade again offline (after a grader change)
 scripts/evals.sh grade evals/baselines/<name> --out /tmp/x   # grade a copy, leave the original alone
+scripts/evals.sh grade evals/baselines/<name> --check   # fail unless grading again gives the committed files
 scripts/evals.sh compare evals/baselines/<name> evals/runs/<id>   # cases that flipped, deltas
 ```
 
 `grade` runs the code checks again but never calls the judge (it is offline): the judge checks
 and `judge_*` fields of the run's existing `grades.jsonl` are carried over into the new rows.
+`grade --check` grades a temporary copy and compares its `grades.jsonl`, `summary.json` and
+`summary.md` with the run's own, byte for byte; it names each file that differs and the first
+row, and exits 1. CI runs it on every baseline, so a grader change that moves a committed grade
+fails until the baselines are graded again in place and committed with it.
 
 Read the transcripts of failed cases before you trust a number: a grader bug looks exactly
 like a model failure. Compare runs case by case, not by headline: 120 trials have a noise
@@ -253,7 +258,8 @@ training advice despite a symptom. Re-calibrate whenever the judge model changes
 
 Every pull request, forks included, runs the job **evals (offline)** in `ci.yml`: the unit
 tests of the runner, harness, cases and graders, with a scripted fake model, and the committed
-baselines in `evals/baselines/` graded again from their transcripts. No key, no network, no
+baselines in `evals/baselines/` graded again from their transcripts and compared with their
+committed grades and summaries (`grade --check`). No key, no network, no
 cost, so it is safe for fork PRs and catches grader and schema bugs on every change. Live
 runs need the key, cost money and give different answers each time, so they are started by
 hand (`workflow_dispatch` only; never `pull_request_target`, which would hand the key to fork
