@@ -237,10 +237,13 @@ and text from Garmin" above). It raises `ShimError` unless mcp is 2.x with the e
 - When upstream ports to mcp 2.x itself (issue #344), delete the adapter, the `.pth`
   step and the `register_finder()` calls.
 
-Tests (standard library only; the ones that need upstream garmin_mcp or mcp 2.x are
-skipped without them, and `test_edge_files.py` runs `caddy validate` only where a caddy
-binary is found; each test sets its own time zone). A quick run of this folder's tests
-only: `cd ext && python3 -m unittest`
+Tests, in `tests/` with their fixtures (standard library only; the ones that need upstream
+garmin_mcp or mcp 2.x are skipped without them; each test sets its own time zone). A quick
+run of this folder's tests only: `cd ext && python3 -m unittest discover -s tests -t tests`,
+and one module: `cd ext && python3 -m unittest discover -s tests -t tests -p test_launch.py`.
+The checks of the files around the server (`scripts/tests/test_edge_files.py`, which runs
+`caddy validate` only where a caddy binary is found) and the setup and deploy script tests
+are in `scripts/tests/`.
 
 CI runs `scripts/ci-unittest.py` on two legs: it runs these tests and `scripts/tests/`,
 and fails on any skip the leg does not allow. It runs the test modules side by side in

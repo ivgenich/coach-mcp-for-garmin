@@ -92,7 +92,7 @@ Record: cut or whole, and at about which point, per surface. If tools are deferr
 Claude to load the tool first.
 
 Decides: roadmap A-5 (shorter tool descriptions), the 2,048-character line that
-`ext/test_launch.py` holds for the noted descriptions, and whether safety facts may sit at the
+`ext/tests/test_launch.py` holds for the noted descriptions, and whether safety facts may sit at the
 end of a description or must move into tool results.
 
 ## (d) Does a confirmation form render for this custom connector?

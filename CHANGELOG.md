@@ -153,6 +153,8 @@ and so what a MAJOR, MINOR or PATCH release may change:
   and the supply-chain checks, the `ext/` design), and the lab is linked from the README and the docs index;
   [Evals](docs/evals.md) gives the current count (91 cases in 9 groups, 155 case-variants) and the cost of a
   run from the measured per-trial cost.
+- Tests and fixtures moved to ext/tests/ (script and edge tests to scripts/tests/); run one module with
+  `cd ext && python3 -m unittest discover -s tests -t tests -p test_x.py`.
 
 ### Security
 

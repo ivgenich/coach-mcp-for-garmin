@@ -220,8 +220,8 @@ email_ok() { ((${#1} <= 254)) && [[ $1 =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-
 
 # A new owner secret: 40 characters from $ALPHABET (31 symbols, no 0, 1, i, l
 # or o; about 198 bits) in 8 groups of 5 joined by '-', the same length and
-# shape as scripts/deploy.sh makes (ext/test_edge_files.py holds the two
-# together). Prints it on stdout: call it only as S="$(new_owner_secret)".
+# shape as scripts/deploy.sh makes (scripts/tests/test_edge_files.py holds the
+# two together). Prints it on stdout: call it only as S="$(new_owner_secret)".
 new_owner_secret() {
 	local raw seen c i
 	for _ in 1 2 3 4 5; do
