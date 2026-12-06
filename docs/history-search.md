@@ -96,7 +96,8 @@ first days of a break count as days with data; that only delays the stop, so it 
   training plans' records and the install tag that find their workouts on Garmin, so the forget is refused
   (one ERROR line, nothing removed) while the plans still have workouts on Garmin from today on: run
   `python ext/launch.py --plan-cleanup` first ([training-plan.md](training-plan.md)), then redeploy with
-  the flag still set.
+  the flag still set. To keep the plans and their feedback, export them first
+  ([Back up before a deploy](maintenance.md#back-up-before-a-deploy-railway)).
 - Turning history search off (`HISTORY_SEARCH=off`) keeps the stored history, but the app deletes the
   sealed Garmin token row at its next start while `DATABASE_URL` is still set (an image built without
   `HISTORY=1` cannot reach the database and logs one line saying so). With history search on in key mode

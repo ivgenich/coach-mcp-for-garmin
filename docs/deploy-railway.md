@@ -50,9 +50,10 @@ the history template, Postgres stays on Railway's private network: add no TCP pr
 The template turns on Railway's image auto-updates for patch releases (`X.Y.Z` to `X.Y.Z+1`),
 in the night window (02:00-06:00 UTC). Auto-updates install new patch images without the
 signature check in [Verify the image](deploy-docker.md#verify-the-image). Turn them off if you
-want to verify first: the service's **Settings**, **Source**, auto updates. A minor or major
-release (new tools or settings) is never installed by itself: after reading the
-[CHANGELOG](../CHANGELOG.md), change the image tag in the service's **Settings**, **Source**.
+want to verify first: the service's **Settings**, **Source**, auto updates. A patch can add a
+read-only tool or a new rules version ([Versions](updates.md#versions)). A minor or major release
+is never installed by itself: after reading the [CHANGELOG](../CHANGELOG.md), change the image
+tag in the service's **Settings**, **Source**.
 
 The volume keeps the Garmin login and the sign-ins across updates. Railway backs up a volume
 before an update only on the Pro plan; on Hobby, keep your own copy of what matters: the owner

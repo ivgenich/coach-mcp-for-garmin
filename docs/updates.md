@@ -254,13 +254,22 @@ to your Garmin calendar unless the owner has turned Garmin writes on and you app
 ## Versions
 
 Releases follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) and are listed,
-newest first, in [CHANGELOG.md](../CHANGELOG.md). For a version MAJOR.MINOR.PATCH:
+newest first, in [CHANGELOG.md](../CHANGELOG.md). This is the rule each release is numbered by (the
+other pages point here). For a version MAJOR.MINOR.PATCH:
 
-- **PATCH** (1.0.1): fixes only. Nothing in the public API changes.
-- **MINOR** (1.1.0): new things that keep the public API working, such as a new tool, a new
-  optional argument, a new field in a status, or a change in the daily or weekly rules.
+- **PATCH** (1.2.5): fixes, and additions that keep everything built on the
+  [public API](#the-public-api) working: a new read-only tool, a new optional argument, a new field in
+  an answer, or a new rules version (a status or plan `RULES_VERSION` goes up, and the CHANGELOG lists
+  the old and the new values). 1.2.1 (daily rules version 3) and 1.2.4 (`compare_periods`, plan rules
+  version 7) were patches.
+- **MINOR** (1.1.0, 1.2.0): a new area of the server, such as the training plans (1.1.0) or plans for
+  every sport (1.2.0), or a new write tool, which always comes behind its own setting, off by default.
 - **MAJOR** (2.0.0): a change that can break what you built on the public API. The CHANGELOG then
   says what to change.
+
+So a patch can change the advice: with a new rules version, the same data can get another level or
+recommendation. Read the CHANGELOG before you update. A service deployed from the Railway template
+installs patches by itself ([Updates with the template](deploy-railway.md#updates-with-the-template)).
 
 The server reports its version to clients as `serverInfo.version`. Each release has a
 `vX.Y.Z` tag and an entry on the repository's **Releases** page, and from 1.2.2 on two container
@@ -273,7 +282,8 @@ releases: they are there for tools that follow a line, not for this setup.
 You may rely on these; only a MAJOR release breaks them:
 
 1. **Tool names and arguments**: the names, types and defaults of each tool's arguments.
-2. **The default tool list of each mode**: removing a tool from it is MAJOR; adding one is MINOR.
+2. **The default tool list of each mode**: removing a tool from it is MAJOR; adding a read-only tool
+   is PATCH ([Versions](#versions)).
 3. **The JSON of `get_daily_status` and `get_weekly_status`**: every field name, the values of
    `level` and `recommendation`, the flag names, and what each means.
 4. **`RULES_VERSION`**: each status carries it as `rules_version`. Any change to a rule or a

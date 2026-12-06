@@ -18,8 +18,8 @@ One service, `app`.
 - **Healthcheck path:** `/healthz` (never `/readyz`: it stays 503 until the Garmin login).
 - **Volume:** mounted at `/data`.
 - **Image auto-updates:** on, "patches only", maintenance window Night (02:00-06:00 UTC).
-  Minor releases can add tools and settings, so they stay a manual change after reading the
-  CHANGELOG. Railway does not check the image signature (`docs/updates.md`).
+  Minor releases (a new area or a new write tool, `docs/updates.md#versions`) stay a manual
+  change after reading the CHANGELOG. Railway does not check the image signature (`docs/updates.md`).
 - **Restart policy:** on failure.
 - **Not set:** `RAILWAY_RUN_UID`. The image has no `USER` line: `entrypoint.sh` starts as root,
   gives `/data` to the user `app` and then drops privileges.

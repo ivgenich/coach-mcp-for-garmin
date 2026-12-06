@@ -22,6 +22,11 @@ and so what a MAJOR, MINOR or PATCH release may change:
   changes the server since the last one (`--freeze-override "reason"`, recorded). `--worker` and
   `--scheduler` deploy the history services with the same checks
   ([The pre-race freeze](docs/maintenance.md#the-pre-race-freeze)).
+- Plan export and import: `launch.py --export-plans FILE` writes the training plans, their versions,
+  sessions and links, feedback, weekly changes and feedback by date to one JSON file (mode 600, no token);
+  `--import-plans FILE [--rebind-account]` adds back only the rows the database lacks. With history search
+  on, `deploy.sh` saves an export on your computer before each upload (`DEPLOY_EXPORT=off` skips it)
+  ([Back up before a deploy](docs/maintenance.md#back-up-before-a-deploy-railway)).
 
 ### Changed
 
@@ -35,6 +40,9 @@ and so what a MAJOR, MINOR or PATCH release may change:
   image, and cloudflared 2026.11.1 for the Docker path's tunnel. `config/image-digests.txt` records the 1.2.4
   images, so `setup.sh` pulls them by digest once 1.2.5 is on `main`. `scripts/lock.sh` no longer lets
   pip-compile keep a hand-edited pin's old hashes in `.github/ci-requirements.txt` and `evals/requirements.txt`.
+- The version rule is written once, in [Versions](docs/updates.md#versions), as releases have been
+  numbered: a new read-only tool, an optional argument, an answer field or a new rules version is a PATCH;
+  a new area or a new write tool is a MINOR. README and CONTRIBUTING point there.
 
 ### Fixed
 
