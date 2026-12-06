@@ -63,8 +63,9 @@ def changed_files(base: str | None) -> tuple[str, list[str], set[str]]:
         )
     point = git("merge-base", base, "HEAD").strip()
     new = git("ls-files", "-z", "--others", "--exclude-standard").split("\0")
-    names = git("diff", "--name-only", "-z", point).split("\0") + new
-    added = git("diff", "--name-only", "-z", "--diff-filter=A", point).split("\0") + new
+    # --no-renames: a renamed file is its old path (gone) and its new one (added), not the new one alone.
+    names = git("diff", "--name-only", "--no-renames", "-z", point).split("\0") + new
+    added = git("diff", "--name-only", "--no-renames", "-z", "--diff-filter=A", point).split("\0") + new
     return f"{base} ({point[:10]})", sorted({n for n in names if n}), {n for n in added if n}
 
 
