@@ -869,8 +869,8 @@ class Executor:
             return
         item = {"key": key, "date": row["date_local"].isoformat(), "role": row["role"]}
         if not ps.key_ok(key):
-            # A row whose key the store does not take (none should be left after migration 004): its state could
-            # not be stored, so it is not touched; it counts as failed and the other deletes go on.
+            # A row whose key the store does not take (no release writes one): its state could not be stored, so
+            # it is not touched; it counts as failed and the other deletes go on.
             log.warning("plans: a stored workout row has an unexpected key; its delete counts as failed")
             self.out["failed"].append(item)
             return

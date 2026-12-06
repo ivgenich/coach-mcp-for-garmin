@@ -1,9 +1,7 @@
 """Multi-day plan simulations (test_deep_plan_days.Sim) for three defects an independent review proved:
 
-1. plans stored with the old week-numbered session keys ("w01-e1", before the date keys): migration 004
-   (MemoryPlanStore.upgrade_keys here) turns them into date keys, after which tracking, log_feedback,
-   plan_preview, plan_commit, plan_cancel and --plan-cleanup work on them; and without the conversion
-   plan_cancel and --plan-cleanup never crash on an unexpected key (counted as failed, the rest goes on).
+1. a stored workout row whose key the store does not take (plan_store.key_ok): plan_cancel and --plan-cleanup
+   never crash on it (counted as failed, the rest goes on) and never log the key.
 2. a swap override and then a rebuild without it: a commit never deletes or replaces today's workout, and a
    version with one session key twice fails one_run_per_day (no commit token).
 3. the plan read before the user's confirmation is read again under the plan's lock: a plan stopped, or a new
@@ -30,42 +28,13 @@ def run(coro):
     return asyncio.run(coro)
 
 
-def old_keys(store, pid):
-    """Rewrite the stored plan as the old key scheme had it: "wNN-long", "wNN-qN", "wNN-eN", "wNN-race",
-    "wNN-b" in every version body, the rows (a retired row keeps its suffix) and the feedback."""
-    mapping = {}
-    for (p, _ver), v in sorted(store.versions.items()):
-        if p != pid:
-            continue
-        for w in v["body"]["weeks"]:
-            n = {"e": 0, "q": 0}
-            for s in w["sessions"]:
-                if s["key"] in mapping:
-                    s["key"] = mapping[s["key"]]
-                    continue
-                role = s["role"]
-                if role in ("race", "long"):
-                    tag = role
-                elif role == "b_race":
-                    tag = "b"
-                else:
-                    kind = "q" if s.get("hard_or_long") else "e"
-                    n[kind] += 1
-                    tag = f"{kind}{n[kind]}"
-                mapping[s["key"]] = f"w{w['week']:02d}-{tag}"
-                s["key"] = mapping[s["key"]]
-    for (p, k) in [x for x in store.workout_rows if x[0] == pid]:
-        base, _, suffix = k.partition("~")
-        if base not in mapping:
-            continue
+def bad_keys(store, pid):
+    """Give every stored workout row of plan `pid` a key the store does not take ("bad-01", ...)."""
+    rows = [x for x in store.workout_rows if x[0] == pid]
+    for n, (p, k) in enumerate(rows, start=1):
         row = store.workout_rows.pop((p, k))
-        new = mapping[base] + (f"~{suffix}" if suffix else "")
-        store.workout_rows[(p, new)] = {**row, "workout_key": new}
-    for (p, k) in [x for x in store.feedback_rows if x[0] == pid]:
-        if k in mapping:
-            row = store.feedback_rows.pop((p, k))
-            store.feedback_rows[(p, mapping[k])] = {**row, "workout_key": mapping[k]}
-    return mapping
+        store.workout_rows[(p, f"bad-{n:02d}")] = {**row, "workout_key": f"bad-{n:02d}"}
+    return len(rows)
 
 
 class Days(unittest.TestCase):
@@ -75,39 +44,12 @@ class Days(unittest.TestCase):
 
 
 @unittest.skipUnless(T.HAVE_UPSTREAM, T.NEEDS)
-class OldKeys(Days):
-    def build(self, name):
-        sim = self.sim(name, inputs=dict(INPUTS), history_until=dt.date(2028, 1, 16))
+class UnexpectedKeys(Days):
+    def test_cancel_and_cleanup_do_not_crash(self):
+        sim = self.sim("unexpected keys", inputs=dict(INPUTS), history_until=dt.date(2028, 1, 16))
         sim.morning(dt.date(2028, 1, 17))
         sim.run_session(dt.date(2028, 1, 17)) if any(s["date"] == "2028-01-17" for s in sim.sessions()) else None
-        return sim
-
-    def test_old_keys_after_migration_work_like_date_keys(self):
-        sim = self.build("old keys upgraded")
-        before = {s["date"]: s["key"] for s in sim.sessions()}
-        rows_before = {r["workout_key"]: (r["date_local"], r["garmin_workout_id"]) for r in sim.store.links(sim.pid)}
-        mapping = old_keys(sim.store, sim.pid)
-        self.assertTrue(mapping and all(k.startswith("w") for k in mapping.values()))
-        self.assertTrue(any(k.startswith("w") for k in sim.links()), "the rows carry old keys")
-        self.assertGreater(sim.store.upgrade_keys(), 0)
-        self.assertEqual(sim.store.upgrade_keys(), 0, "a second run changes nothing")
-        # Every key is the date key of its session (and of its row) again: nothing else moved.
-        self.assertEqual({s["date"]: s["key"] for s in sim.sessions()}, before)
-        self.assertEqual({r["workout_key"]: (r["date_local"], r["garmin_workout_id"])
-                          for r in sim.store.links(sim.pid)}, rows_before)
-        # Tracking, feedback, the next previews and commits, a cancel and the cleanup: no violation.
-        for day in T.days(dt.date(2028, 1, 18), dt.date(2028, 1, 20)):
-            sim.morning(day)
-            if sim.run_session(day):
-                sim.feedback(day, rpe=4)
-        sim.at(dt.date(2028, 1, 20), 21)
-        sim.cancel()
-        sim.cleanup()
-        sim.report()
-
-    def test_without_migration_cancel_and_cleanup_do_not_crash(self):
-        sim = self.build("old keys left")
-        old_keys(sim.store, sim.pid)
+        self.assertGreater(bad_keys(sim.store, sim.pid), 0)
         sim.at(dt.date(2028, 1, 18), 9)
         out = json.loads(run(sim.writes.cancel(plan_id=sim.pid)))
         token = out["cancel"]["token"]
@@ -115,7 +57,7 @@ class OldKeys(Days):
             res = json.loads(run(sim.writes.cancel(plan_id=sim.pid, cancel_token=token)))
         self.assertEqual(res["status"], "partial", res)
         self.assertTrue(res.get("failed"), res)
-        self.assertNotIn("w0", " ".join(logs.output), "the key never reaches the log")
+        self.assertNotIn("bad-", " ".join(logs.output), "the key never reaches the log")
         self.assertEqual(sim.store.get_plan(sim.fp, sim.pid)["status"], "active", "not cancelled with workouts left")
         with self.assertLogs("garmin_ext.plans", "WARNING"):
             counts = T.pw.cleanup(sim.store, sim.garmin, sim.today(), dry_run=False, sleep=sim._sleep, join_s=10.0)

@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 import unittest
+from unittest import mock
 
 import history_docs
 import history_extract as hx
@@ -321,6 +322,28 @@ class PostgresStore(StoreContract, unittest.TestCase):
         with self.store.transaction() as c:
             rows = c.execute("SELECT version FROM history.schema_migrations ORDER BY 1").fetchall()
         self.assertEqual([r[0] for r in rows], [v for v, _n, _p in hs.migration_files()])
+
+    def test_a_fresh_and_an_upgraded_database_end_the_same(self):
+        """Migration 004 is a no-op since 1.2.4. A database that recorded version 4 with its old body (data
+        updates only, no DDL) skips the file; a fresh one runs SELECT 1. Both record the same versions and hold
+        the same tables and columns."""
+        def shape():
+            with self.store.transaction() as c:
+                versions = c.execute("SELECT version FROM history.schema_migrations ORDER BY 1").fetchall()
+                columns = c.execute("SELECT table_name, column_name, data_type FROM information_schema.columns "
+                                    "WHERE table_schema = 'history' ORDER BY 1, 2").fetchall()
+            return versions, columns
+
+        fresh = shape()
+        self.store.forget_all()
+        before_4 = [f for f in hs.migration_files() if f[0] < 4]
+        with mock.patch.object(hs, "migration_files", lambda folder=hs.SQL_DIR: before_4):
+            self.assertEqual(self.store.migrate(), [1, 2, 3])
+        with self.store.transaction() as c:
+            c.execute("INSERT INTO history.schema_migrations (version, name) VALUES (4, '004_date_session_keys.sql')")
+        later = [v for v, _n, _p in hs.migration_files() if v > 4]
+        self.assertEqual(self.store.migrate(), later)
+        self.assertEqual(shape(), fresh)
 
     def test_forget_leaves_no_canary_in_the_database(self):
         canary = 98761234
