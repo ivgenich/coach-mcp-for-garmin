@@ -318,7 +318,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
       - name: gitleaks over every commit (findings redacted)
         run: gitleaks git --redact --no-banner --no-color --verbose .
-      - name: pip-audit on constraints.txt and the feature files (one run each)
+      - name: pip-audit on every pinned requirements file (one run each)
         run: python -B scripts/ci-checks.py audit
 
   smoke:

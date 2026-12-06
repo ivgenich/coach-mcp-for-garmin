@@ -1311,8 +1311,10 @@ class WriteService:
             if claimed:
                 try:
                     store.finish_token(token, "partial", result)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as stored:  # noqa: BLE001 - the answer still goes out
+                    # The token stays `running` until it is sent again (a resume within 24 hours settles it).
+                    log.warning("plans: plan_%s: the token's partial answer was not stored (%s)", action,
+                                type(stored).__name__)
             return result
 
     def _result(self, action: str, pid: str, ex: Executor, status: str, confirmed_by: str) -> Dict[str, Any]:
@@ -1511,6 +1513,30 @@ def parse_commit_days(value: Any) -> int:
     return days
 
 
+# Row states a write that has not finished leaves: a timed-out request (unknown), or a process stopped in the middle
+# of one (uploading, scheduling: SIGKILL on a redeploy). Only a token run of the plan settles them (reconcile()).
+UNSETTLED_STATES = ("unknown", "uploading", "scheduling")
+
+
+def _nothing_to_write(rows: Sequence[Mapping[str, Any]], today: dt.date, days: int) -> str:
+    """Why a preview has no commit token when commit_ops found nothing to write. A session of the window whose
+    write never finished is not on Garmin for sure: the answer says so, and how it is settled, instead of saying
+    every session is on Garmin (scan V1-L05). Counts and dates only, in the log too."""
+    last = today + dt.timedelta(days=days - 1)
+    unsettled = [r for r in rows if r["state"] in UNSETTLED_STATES and today <= r["date_local"] <= last
+                 and "~" not in str(r["workout_key"])]
+    if not unsettled:
+        return "every session of the window is already on Garmin"
+    log.warning("plans: preview: %d session(s) of the window wait for an earlier commit to finish; no token",
+                len(unsettled))
+    days_named = ", ".join(sorted({r["date_local"].isoformat() for r in unsettled}))
+    many = "s" if len(unsettled) > 1 else ""
+    return (f"an earlier plan_commit stopped before Garmin confirmed {len(unsettled)} session{many} of the window "
+            f"({days_named}): nothing else is left to write. Send that commit's token again to settle "
+            "them (it can be resumed for 24 hours after that commit started); otherwise any later plan_commit of "
+            "this plan checks them first.")
+
+
 def commit_section(store: ps.PlanStore, answer: Mapping[str, Any], snap: Any, saved: Mapping[str, Any], today: dt.date,
                    days: int, profile: Optional[str] = None) -> Dict[str, Any]:
     """The preview's "commit" object: a token and its ops, or token null and why. `profile` is the Garmin
@@ -1535,7 +1561,7 @@ def commit_section(store: ps.PlanStore, answer: Mapping[str, Any], snap: Any, sa
         ops = commit_ops(answer, rows, today=today, days=days, tag=store.install_tag(), plan_id=pid,
                          fixed_hard=fixed, lt_speed=float(lt) if lt else None)
         if not ops["ops"]:
-            return {"token": None, "why": "every session of the window is already on Garmin", "ops": []}
+            return {"token": None, "why": _nothing_to_write(rows, today, days), "ops": []}
         ops["plan_status"] = plan["status"]
         token, expires = store.issue_token(pid, int(version), "commit", ops)
     except (ps.StoreError, ValueError, ps.PlanNotFound) as exc:

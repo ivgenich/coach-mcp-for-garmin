@@ -88,9 +88,10 @@ Details a report may depend on:
 - **Refresh tokens rotate on every use.** A refresh token that comes back after it was used
   revokes its whole sign-in, with one exception: the same client sending the same refresh token
   again within 30 seconds (a retry after a lost answer) gets the same new pair back, as long as
-  that new pair is still unused. The server keeps that window in memory only, so after a restart
-  or a redeploy any second use of a refresh token revokes the sign-in, and the client signs in
-  again.
+  the new refresh token is still unused (the new access token may already have been used: the
+  server does not track access-token use) and the sign-in is not revoked. The server keeps that
+  window in memory only, so after a restart or a redeploy any second use of a refresh token
+  revokes the sign-in, and the client signs in again.
 - **Registered clients.** The server keeps at most 200 registered clients. A new registration
   past that removes a stale one: registered more than 10 minutes ago and holding no sign-in
   (no live refresh token, no unused code), least recently used first; after that, a client

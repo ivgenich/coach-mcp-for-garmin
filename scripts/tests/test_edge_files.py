@@ -863,6 +863,15 @@ class EntrypointFeatures(unittest.TestCase):
         self.assertLessEqual(set(feature_config.SECRET_ENVS), unset)
         self.assertLessEqual({"PGPASSWORD", "LANGFUSE_SECRET_KEY", "LANGFUSE_PUBLIC_KEY"}, unset)
 
+    def test_caddy_gets_no_database_password_with_history_off(self):
+        # compose.yaml hands the app every line of .env (env_file). Turning history search off in setup.sh
+        # drops compose.history.yaml, which empties POSTGRES_PASSWORD for the app, and keeps the password in
+        # .env for the kept database volume: so only entrypoint.sh's list can keep it from Caddy.
+        (caddy,) = [line for line in self.code if "caddy run" in line]
+        words = caddy.split("caddy run", 1)[0].split()
+        unset = {words[i + 1] for i, word in enumerate(words[:-1]) if word == "-u"}
+        self.assertLessEqual({"POSTGRES_PASSWORD", "PGPASSWORD", "DATABASE_URL", "HISTORY_TOKEN_KEY"}, unset)
+
     def test_caddy_gets_no_per_signal_otlp_headers(self):
         import telemetry
 
@@ -2097,6 +2106,31 @@ class IgnoreFiles(unittest.TestCase):
         for hidden in CLAUDE_LOCAL + ("AGENTS.md", "CLAUDE.md"):
             with self.subTest(hidden=hidden):
                 self.assertTrue(dockerignore_hides(lines, hidden))
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_railway_uploads_only_what_the_build_reads(self):
+        """`railway up` sends the committed files .railwayignore leaves in, and the build reads only the Dockerfile's
+        COPY sources (less what .dockerignore leaves out): 8 of its 11 MB were tests, fixtures, scripts and docs
+        (scan F5-05). Every other committed file stays out of the upload, and nothing the build reads does."""
+        listed = subprocess.run(["git", "-C", ROOT, "ls-files", "-z"], capture_output=True, text=True, check=False)
+        if listed.returncode != 0:
+            self.skipTest("not a git checkout")
+        files = [f for f in listed.stdout.split("\0") if f]
+        railway, docker = ignore_lines(RAILWAYIGNORE), ignore_lines(DOCKERIGNORE)
+        dockerfile = read(os.path.join(ROOT, "Dockerfile"))
+        sources = [s.rstrip("/") for s in re.findall(r"(?m)^COPY (?!--from=)(\S+) \S+$", dockerfile)]
+        self.assertIn("ext", sources)
+
+        def read_by_build(path):
+            if path in ("Dockerfile", ".dockerignore"):
+                return True
+            return not dockerignore_hides(docker, path) and any(path == s or path.startswith(s + "/") for s in sources)
+
+        uploaded = {f for f in files if not dockerignore_hides(railway, f)}
+        # Railway's own ignore files: a manual `railway up` from a clone reads .gitignore as well.
+        own = {".railwayignore", ".gitignore"}
+        self.assertEqual(sorted(f for f in uploaded - own if not read_by_build(f)), [])
+        self.assertEqual(sorted(f for f in files if read_by_build(f) and f not in uploaded), [])
 
     def test_agent_settings(self):
         """The committed Claude Code settings: UTC commits, and the Read tool kept away from the secrets

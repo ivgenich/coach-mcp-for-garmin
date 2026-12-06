@@ -56,9 +56,9 @@ services:
     image: *history-image
     environment:
       DATABASE_URL: postgresql://coach:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (scripts/setup.sh makes it)}@db:5432/coach
-      # The app does not need the password alone (DATABASE_URL holds it), and
-      # this keeps it from Caddy, which gets the app's environment minus its
-      # known secrets.
+      # The app does not need the password alone (DATABASE_URL holds it).
+      # Caddy, which gets the app's environment minus its known secrets, has it
+      # unset by entrypoint.sh as well (with history off, no overlay empties it).
       POSTGRES_PASSWORD: ""
     networks: [default, history]
     depends_on:

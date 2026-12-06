@@ -155,11 +155,20 @@ apps and coaches linked to the account, so it can carry invisible characters, bi
 controls, links or instructions aimed at the model. `text_hygiene.py` cleans it. It never
 raises, and it keeps every script and emoji sequence readable.
 
-- Our 3 tools clean each name where they read it (`name_or_none()`, at most 100
-  characters), before `isolate()`, any shortening and the hard-name keyword match:
-  activity names (daily and weekly), planned workout names (daily), gear names (weekly)
-  and the course name. With `include_sources`, the `debug` subtree is cleaned too
-  (`clean_json`). The wrapper leaves their answers alone.
+- The wrapper leaves the answers of this repository's 15 own tools alone (`launch.OWN_TOOLS`):
+  `get_daily_status`, `get_weekly_status`, `get_course_profile`, `compare_periods`,
+  `find_similar_weeks`, `search_history`, `plan_assess`, `plan_preview`, `plan_get`,
+  `plan_review_week`, `plan_commit`, `plan_cancel`, `plan_apply_changes`, `log_feedback` and
+  `plan_activate`. Each cleans the Garmin text it reads itself, or puts none in its answer. The
+  three status tools clean each name where they read it (`name_or_none()`, at most 100
+  characters), before `isolate()`, any shortening and the hard-name keyword match: activity
+  names (daily and weekly), planned workout names (daily), gear names (weekly) and the course
+  name; with `include_sources`, the `debug` subtree is cleaned too (`clean_json`), and their
+  markdown keeps its bidi isolates. The history tools pass their own JSON through
+  `clean_tool_answer()`. `compare_periods` keeps only activity type keys that match
+  `[a-z][a-z0-9_]{0,59}`, and the plan tools answer no Garmin text (a workout name is read only
+  to test its prefix). A new own tool that answers Garmin text cleans it itself: the wrapper
+  will not.
 - Every other tool's successful answer passes through `clean_tool_answer()` in the
   wrapper, in a worker thread. In a JSON answer every string value loses invisible and
   control characters. Values under free-text keys (`name`, `description`, `notes`, keys

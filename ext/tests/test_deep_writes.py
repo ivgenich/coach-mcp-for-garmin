@@ -13,6 +13,7 @@ import io
 import json
 import threading
 import time
+import types
 import unittest
 
 import garmin_paths
@@ -23,6 +24,10 @@ import test_deep_writes_base as b
 from test_deep_writes_base import BLOCK, after, before, http
 
 KEYS = ["20261202-run", "20261203-run", "20261205-run"]
+
+
+class Killed(BaseException):
+    """What a SIGKILL leaves, raised where it lands: no `except Exception` of the server catches it."""
 
 
 def days_sessions(n):
@@ -144,6 +149,101 @@ class LateLanding(b.DeepBase):
         self.assertEqual(out["status"], "done", out)
         self.assertEqual(len(self.garmin.uploads()), 1)
         self.assert_no_double_writes(1)
+
+    def interrupted(self, state):
+        """A commit of three days killed during the third write (scan V1-L05): what a SIGKILL leaves is two days
+        scheduled, the third mid-request in `state`, and the token running."""
+        sessions = days_sessions(3)
+        keys = [s["key"] for s in sessions]
+        pid, c = self.preview(sessions=sessions, days=4)
+        real = self.store.put_workout
+
+        def kill(plan_id, row):
+            real(plan_id, row)
+            if row["workout_key"] == keys[2] and row["state"] == state:
+                raise Killed()   # nothing after it runs, as after a SIGKILL
+
+        self.store.put_workout = kill
+        with self.assertRaises(Killed):
+            self.commit(pid, c["token"])
+        self.store.put_workout = real
+        self.assertEqual([self.rows(pid)[k]["state"] for k in keys], ["scheduled", "scheduled", state])
+        self.assertEqual(self.token_status(c["token"]), "running")
+        again = pw.commit_section(self.store, b.plan_answer(sessions, "a"),
+                                  types.SimpleNamespace(fixed=(), lt_speed_mps=None),
+                                  {"plan_id": pid, "version": 1}, b.TODAY, 4, self.profile)
+        return pid, c, sessions[2]["date"], again
+
+    def check_interrupted(self, state):
+        pid, c, day, again = self.interrupted(state)
+        self.assertIsNone(again["token"])
+        self.assertNotIn("already on Garmin", again["why"])
+        self.assertIn(f"stopped before Garmin confirmed 1 session of the window ({day})", again["why"])
+        # The window the text names is the store's: 24 hours from the token's first use (the commit's start), not
+        # from its issue.
+        self.assertIn("resumed for 24 hours after that commit started", again["why"])
+        row = self.store.tokens[ps.token_hash(c["token"])]
+        self.assertEqual((ps.TOKEN_RESUME, row["expires_at"]), (dt.timedelta(hours=24),
+                                                                 row["first_used_at"] + ps.TOKEN_RESUME))
+        # The remedy the text names works: the earlier token again settles the day, with no second copy.
+        svc = self.service()   # a new process: no lock, no thread registry entry for the row
+        for _ in range(3):
+            self.clock.advance(minutes=3)
+            out = self.commit(pid, c["token"], svc=svc)
+            if out["status"] == "done":
+                break
+        self.assertEqual(out["status"], "done", out)
+        self.assert_no_double_writes(3)
+
+    def test_a_preview_after_a_commit_killed_while_uploading(self):
+        self.check_interrupted("uploading")
+
+    def test_a_preview_after_a_commit_killed_while_scheduling(self):
+        self.check_interrupted("scheduling")
+
+    def test_a_token_whose_answer_cannot_be_stored_is_logged(self):
+        """A commit that stops and cannot store its partial answer either leaves its token running: the owner
+        sees it in the log (once, with the exception class only)."""
+        pid, c = self.preview(sessions=[b.session("20261202-run", b.TODAY + dt.timedelta(days=1))])
+        real_put, real_finish = self.store.put_workout, self.store.finish_token
+
+        def crash(plan_id, row):
+            if row["state"] == "uploaded":
+                raise RuntimeError("TEST-ONLY crash")
+            return real_put(plan_id, row)
+
+        def refuse(*args, **kwargs):
+            raise RuntimeError("TEST-ONLY database gone")
+
+        self.store.put_workout, self.store.finish_token = crash, refuse
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            out = self.commit(pid, c["token"])
+        self.store.put_workout, self.store.finish_token = real_put, real_finish
+        self.assertEqual(out["status"], "unknown", out)
+        stored = [m for m in logs.output if "answer was not stored" in m]
+        self.assertEqual(len(stored), 1, logs.output)
+        self.assertIn("RuntimeError", stored[0])
+        self.assertNotIn("TEST-ONLY", " ".join(logs.output))
+        self.assertEqual(self.token_status(c["token"]), "running")
+
+
+class NothingToWrite(unittest.TestCase):
+    """The preview's why when commit_ops finds nothing to write (scan V1-L05): it counts the window's unsettled
+    sessions, not their days; a day of two sessions (a ride and a run) is two."""
+
+    def test_counts_sessions_and_names_each_day_once(self):
+        day, later = dt.date(2026, 12, 5), dt.date(2026, 12, 6)
+        rows = [{"workout_key": "20261205-bike", "date_local": day, "state": "uploading"},
+                {"workout_key": "20261205-run", "date_local": day, "state": "unknown"},
+                {"workout_key": "20261206-run", "date_local": later, "state": "scheduled"},
+                {"workout_key": "20261206-run~0123abcd", "date_local": later, "state": "unknown"},   # retired
+                {"workout_key": "20261212-run", "date_local": dt.date(2026, 12, 12), "state": "unknown"}]  # outside
+        with self.assertLogs("garmin_ext.plans", "WARNING") as logs:
+            why = pw._nothing_to_write(rows, dt.date(2026, 12, 4), 7)
+        self.assertIn("stopped before Garmin confirmed 2 sessions of the window (2026-12-05):", why)
+        self.assertIn("2 session(s)", logs.output[0])
+        self.assertEqual(pw._nothing_to_write(rows[2:4], dt.date(2026, 12, 4), 7),
+                         "every session of the window is already on Garmin")
 
 
 class Concurrency(b.DeepBase):

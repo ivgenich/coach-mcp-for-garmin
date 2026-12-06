@@ -191,6 +191,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   base image's Debian openssl 3.5.9 (fixed in Debian on the day of the first scan, not yet in the python image)
   until 12 December.
   ([Image scan findings](docs/maintenance.md#image-scan-findings-for-maintainers))
+- Docker and CI: Caddy no longer gets `POSTGRES_PASSWORD` once history search is turned off (`.env` keeps it
+  for the kept database volume); `entrypoint.sh` unsets it with the other secrets, and CI's compose test checks
+  it. pip-audit also reads the five pinned requirements files it skipped (the CI tools, the eval harness, the
+  lock tools, the image build's backends and the lab notebook), and a test keeps every new pinned file in the
+  audit; the CI tools take `filelock` 4.3.0 (4.2.10 had 30 advisories). `scripts/deploy.sh` uploads 3 MB to
+  Railway, not 11 (`.railwayignore` leaves out what the Dockerfile never reads; a test keeps it so), and
+  release-check R11 and R12 fail when a compose file or deploy template they read is missing.
 
 ### Fixed
 
@@ -239,6 +246,13 @@ and so what a MAJOR, MINOR or PATCH release may change:
   a 7.6 km long run, the week's km unchanged. `fewer_run_days` names such weeks in a plan of runs too (G1, G2,
   G3 and G6), and the new warning `easy_longer_than_long` names a week whose long run could not take it
   ([Plan rules v7](docs/training-plan.md#plan-rules-v7)).
+- Logs and docs: the `tool error:` line no longer carries the Garmin display name or the dates asked for: a
+  Garmin request path keeps only its service (`/usersummary-service/…`) and any other URL or path loses its
+  query string. After a `plan_commit` that stopped mid-write (a redeploy), `plan_preview` no longer says every
+  session of the window is on Garmin: it names the dates still unconfirmed and how to settle them, and a commit
+  that cannot store its partial answer now logs it. `ext/README.md` names the 15 own tools the answer cleaner
+  skips (it said 3), and SECURITY.md says the 30-second refresh retry checks the new refresh token, not the
+  whole pair.
 
 ## [1.2.3] - 2026-12-03
 

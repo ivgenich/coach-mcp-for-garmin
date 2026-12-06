@@ -656,7 +656,17 @@ def new_ref() -> str:
 #   once, not once per position (a per-position form took 32 s for 100,000 characters).
 # The first row hides a Personal API key in Garmin's "Authorization: ApiKey <key>" header form, and row 3's
 # names gain api_?key (GARMIN_PERSONAL_API_KEY=..., "apiKey": "...").
+# Two rows come first, for paths and URLs. A Garmin request path keeps its service only ("/usersummary-service/…"):
+# the rest can hold the account's display name (garminconnect puts it in a dozen paths, percent-encoded, so never
+# with a space, quote or bracket) and the dates asked for, and the tool's name in the same line says what failed.
+# Any other URL or path loses its query string ("?…"). Both start only where a path starts (a slash after no path
+# character), so a long path is read once, not once per slash.
+_ELLIPSIS = text_hygiene.ELLIPSIS
 _REDACT = (
+    (re.compile(r"/([a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:service|gateway))(?=[/?])[^\s\"'<>()\[\]{},;]*"),
+     r"/\1/" + _ELLIPSIS),
+    (re.compile(r"(?<![\w.~%/:-])((?:https?://[\w.-]+(?::\d+)?)?/[\w.~%/-]*)\?[^\s\"'<>()\[\]{}]*"),
+     r"\1?" + _ELLIPSIS),
     (re.compile(r"(?i)\bapikey\s+[^\s\"'&,;<>]+"), "ApiKey <redacted>"),
     (re.compile(r"(?i)\bbearer\s+[\w.~+/=-]+"), "Bearer <redacted>"),
     (re.compile(r"(?i)(access_token|refresh_token|id_token|client_secret|password|secret|token|api_?key)"
@@ -736,12 +746,14 @@ def redact(text, limit=2000) -> str:
     at most `limit` long, so a multi-megabyte argument costs no more than a short one), text_hygiene.
     strip_invisible() (controls, line breaks and bidi become spaces or vanish, so a zero-width character cannot
     split a token), runs of spaces collapsed, every registered secret (register_secret()) replaced with
-    "<redacted>", the _REDACT patterns in order ("ApiKey <key>", bearer tokens, key=value secrets, email
-    addresses, long tokens; "rate limit:" becomes "rate limit -"), runs of spaces collapsed again,
+    "<redacted>", the _REDACT patterns in order (a Garmin request path cut to its service, the query string of
+    any other URL or path, "ApiKey <key>", bearer tokens, key=value secrets, email addresses, long tokens;
+    "rate limit:" becomes "rate limit -"), runs of spaces collapsed again,
     trimmed, then cut to `limit` (2000 when it is not an int) with an ellipsis. When the input was cut, the text
     after the last space, quote or & , ; < > becomes the ellipsis (all of it when there is none), so no part of a
-    secret the patterns no longer recognise reaches the line, even in a body with no spaces. URLs and Garmin API
-    paths stay. Linear time. Never raises."""
+    secret the patterns no longer recognise reaches the line, even in a body with no spaces. A Garmin request
+    path keeps its service ("/usersummary-service/…": the rest can hold the display name and dates), and any
+    other URL or path its address without the query ("?…"). Linear time. Never raises."""
     limit = limit if text_hygiene.is_int(limit) else 2000
     line = _safe_str(text)
     bound = 4 * max(limit, 0) + 256

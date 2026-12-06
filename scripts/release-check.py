@@ -18,9 +18,10 @@ version of the published images that compose.yaml and compose.history.yaml name
 (the release's own: the tag publishes exactly those images), and the deploy
 templates (render.yaml, fly.toml, deploy/coolify/compose.yaml and the spec
 deploy/railway/TEMPLATES.md): the same image version, and none of the settings
-a template must not set (check_templates), and no commit id in a tracked file
-that is not in HEAD's history (check_commit_ids: a release branch's ids do not
-survive the squash).
+a template must not set (check_templates; a compose file or template missing
+from the HEAD tree fails its check), and no commit id in a tracked file that is
+not in HEAD's history (check_commit_ids: a release branch's ids do not survive
+the squash).
 Exit 0 only on RESULT: PASS. Standard library plus the git and gitleaks
 executables; any python3 3.10 or newer runs it.
 """
@@ -136,13 +137,14 @@ IMAGE_FILES = (("compose.yaml", "COACH_IMAGE", IMAGE), ("compose.history.yaml", 
 
 def check_images(tree_dir, version):
     """(ok, detail): each compose file in the HEAD tree names its published image once, as
-    ${VAR:-IMAGE:<version>}. A tree with no compose.yaml has nothing to name."""
+    ${VAR:-IMAGE:<version>}. A missing one fails: moved or renamed, it would be released unchecked."""
     found, problems = [], []
     for rel, var, image in IMAGE_FILES:
         try:
             with open(os.path.join(tree_dir, rel), encoding="utf-8") as f:
                 code = "\n".join(x for x in f.read().splitlines() if not x.lstrip().startswith("#"))
         except OSError:
+            problems.append(f"{rel} is not in the HEAD tree")
             continue
         found.append(rel)
         refs = re.findall(r"ghcr\.io/[^\s\"'}]+", code)
@@ -151,8 +153,6 @@ def check_images(tree_dir, version):
             problems.append(f"{rel} names {', '.join(refs) or 'no published image'}, not ${{{var}:-{want}}}")
     if problems:
         return False, "; ".join(problems)
-    if not found:
-        return True, "no compose.yaml in the HEAD tree"
     return True, f"{' and '.join(found)} name the published images at {version}"
 
 
@@ -250,21 +250,20 @@ def template_problems(rel, text, version):
 
 
 def check_templates(tree_dir, version):
-    """(ok, detail) for R12: every template file in the HEAD tree (TEMPLATE_FILES) passes template_problems. A
-    tree without them has nothing to check."""
+    """(ok, detail) for R12: every template file (TEMPLATE_FILES) is in the HEAD tree and passes
+    template_problems. A missing one fails: moved or renamed, it would be released unchecked."""
     found, problems = [], []
     for rel in TEMPLATE_FILES:
         try:
             with open(os.path.join(tree_dir, rel), encoding="utf-8") as f:
                 text = f.read()
         except OSError:
+            problems.append(f"{rel} is not in the HEAD tree")
             continue
         found.append(rel)
         problems += template_problems(rel, text, version)
     if problems:
         return False, "; ".join(problems)
-    if not found:
-        return True, "no deploy templates in the HEAD tree"
     return True, f"{len(found)} deploy templates name the images at {version} and set nothing they must not"
 
 

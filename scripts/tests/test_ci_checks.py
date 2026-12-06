@@ -417,7 +417,38 @@ class Audit(unittest.TestCase):
         files = [[c[i + 1] for i, a in enumerate(c) if a == "--requirement"] for c in seen]
         self.assertEqual([[os.path.relpath(f, ROOT) for f in run] for run in files],
                          [["constraints.txt"], ["config/requirements-telemetry.txt"],
-                          ["config/requirements-history.txt"], ["config/requirements-test.txt"]])
+                          ["config/requirements-history.txt"], ["config/requirements-test.txt"],
+                          [".github/ci-requirements.txt"], ["evals/requirements.txt"], ["scripts/lock-tools.txt"],
+                          ["config/requirements-build.txt"], ["lab/cloud/requirements-notebook.txt"]])
+
+    def test_every_pinned_requirements_file_is_audited(self):
+        """A file of `name==version` pins that git tracks is audited, unless constraints.txt pins all of it at
+        the same versions (the image's hashed core file and Garmin's key client, which verify-env holds to it).
+        The CI tools, the eval harness, the lock tools, the image's build backends and the lab notebook were
+        once left out (scan F2-02)."""
+        cc = load()
+        tracked = subprocess.run(["git", "ls-files", "-z", "*.txt"], cwd=ROOT, capture_output=True, text=True,
+                                 check=True).stdout.split("\0")
+        pin = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*==", re.M)
+        pinned = set()
+        for rel in filter(None, tracked):
+            with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+                if pin.search(f.read()):
+                    pinned.add(rel)
+        audited = {os.path.relpath(path, ROOT) for path in cc.audit_files()}
+        covered = {"config/requirements-core.txt", "config/garmin-key-client.txt"}
+        self.assertEqual(pinned - audited, covered)
+
+        def pins_of(path):
+            found = re.findall(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;#]+)", cc.read(path), re.M)
+            return {re.sub(r"[-_.]+", "-", name).lower(): version for name, version in found}
+
+        want = pins_of(cc.CONSTRAINTS)
+        for rel in sorted(covered):
+            with self.subTest(rel):
+                own = pins_of(os.path.join(ROOT, rel))
+                self.assertTrue(own)
+                self.assertEqual({name: v for name, v in own.items() if want.get(name) != v}, {})
 
     def test_no_advisory_is_skipped(self):
         """PYSEC-2026-3467 (garminconnect 0.3.4 and older) was skipped until 1.2.1; the pin of 1.2.2 closes it,

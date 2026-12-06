@@ -55,8 +55,9 @@ invalid input, no data, Garmin unavailable, internal error with a ref), with
 isError true for every group but "no data", and one redacted line on the
 garmin_ext.tools log; the original text never reaches the client. A
 successful upstream answer has its free text cleaned in a worker thread
-(text_hygiene.clean_tool_answer); this repo's 3 tools clean their own read
-points. main() also sends server_instructions.INSTRUCTIONS at the handshake,
+(text_hygiene.clean_tool_answer); this repo's own tools (OWN_TOOLS) clean
+their own read points or answer no Garmin text (ext/README.md lists them).
+main() also sends server_instructions.INSTRUCTIONS at the handshake,
 add_tool() ends the descriptions of the tools whose answers carry names and
 notes with server_instructions.FREE_TEXT_NOTE, and gate() fails the build if
 the SDK stops sending tools/call through MCPServer.call_tool().
@@ -195,8 +196,8 @@ GARMIN_WRITE_TOOLS = PLAN_WRITE_TOOLS | PLAN_APPLY_TOOLS
 # repeat with the same token (a finished token replays its answer).
 WRITE_EFFECTS = {"plan_commit": ("ADDITIVE_TOOLS", True), "plan_cancel": ("DESTRUCTIVE_TOOLS", True),
                  "plan_apply_changes": ("DESTRUCTIVE_TOOLS", True)}
-# This repo's tools: they clean their own read points, so call_tool() leaves
-# their answers as they are.
+# This repo's tools: they clean their own read points (or answer no Garmin text), so call_tool() leaves
+# their answers as they are. ext/README.md counts and names them (a test keeps it equal).
 OWN_TOOLS = OWN_READ_TOOLS | OWN_WRITE_TOOLS
 
 # The feature settings main() read (feature_config.FeatureConfig); both off
@@ -501,8 +502,8 @@ def read_only_server_class(base, allowed):
     - a successful answer of an upstream tool -> its JSON free text cleaned by
       text_hygiene.clean_tool_answer() in a worker thread (a 16 MB FIT answer
       takes a fraction of a second), then the fields of ANSWER_ADDITIONS added
-      (structured "result" kept equal to the text); this repo's 3 tools, which clean their
-      own read points and whose markdown keeps its bidi isolates, unchanged;
+      (structured "result" kept equal to the text); this repo's own tools (OWN_TOOLS), which
+      clean their own read points (the status tools' markdown keeps its bidi isolates), unchanged;
     - an MCPError (a protocol error) passes through, and an
       InputRequiredResult (plan_confirm's input-required round) is returned
       as is: not cleaned, not a failure, and the call guard hears no outcome

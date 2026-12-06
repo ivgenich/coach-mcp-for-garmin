@@ -1002,8 +1002,8 @@ class Redact(unittest.TestCase):
             (f"di_refresh_token={hexes}", "di_refresh_token=<redacted>"),
             (f"accessToken={hexes}", "accessToken=<redacted>"),
             ('{\\"access_token\\": \\"%s\\"}' % hexes, '{\\"access_token\\": \\"<redacted>"}'),
-            (f"https://connectapi.example.invalid/x?token={hexes}&a=1",
-             "https://connectapi.example.invalid/x?token=<redacted>&a=1"),
+            (f"https://connectapi.example.invalid/x?token={hexes}&a=1", "https://connectapi.example.invalid/x?…"),
+            (f"refresh failed: token={hexes}&a=1", "refresh failed: token=<redacted>&a=1"),
             ("Error: refresh token expired", "Error: refresh token expired"),
             ("OAuth1 token exchange failed", "OAuth1 token exchange failed"),
         )
@@ -1017,7 +1017,8 @@ class Redact(unittest.TestCase):
         """The old address pattern took 32 s for 100,000 word characters (quadratic);
         each of these takes milliseconds. A large limit turns the input cut off, so the patterns alone are timed."""
         runs = ("Error retrieving stats: " + "a" * 200_000, "x " + "a." * 100_000, "x " + "a+" * 100_000,
-                "a@" * 100_000, "token=" * 30_000, "bearer " * 30_000, ("a" * 38 + " ") * 5_000)
+                "a@" * 100_000, "token=" * 30_000, "bearer " * 30_000, ("a" * 38 + " ") * 5_000,
+                "/a" * 100_000, "/a-" * 60_000, "/a-b" * 50_000 + "?", "/x-service" * 30_000)
         for text in runs:
             start = time.perf_counter()
             out = te.redact(text, limit=10 ** 7)
@@ -1056,12 +1057,46 @@ class Redact(unittest.TestCase):
         self.assertEqual(te.redact("x" * 10_000), th.ELLIPSIS)  # one cut run with no stop: all of it goes
         self.assertEqual(te.redact("Error: " + "x" * 10_000), "Error: " + th.ELLIPSIS)
 
-    def test_api_paths_and_urls_stay(self):
-        for path in ("/usersummary-service/usersummary/daily/MyName",
-                     "/wellness-service/wellness/dailySleepData/MyName",
-                     "https://connectapi.garmin.com/activitylist-service/activities/search/activities?limit=20"):
+    def test_garmin_paths_keep_their_service_only(self):
+        """A Garmin request path can hold the account's display name and the dates asked for (scan V1-L01:
+        `/usersummary-service/usersummary/daily/<display name>?calendarDate=<date>` in a connection error), and
+        the logs promise neither (AGENTS.md, docs/how-it-works.md): the line keeps the service, enough with the
+        tool's name to see what failed."""
+        cases = (("/usersummary-service/usersummary/daily/MyName", "/usersummary-service/…"),
+                 ("/wellness-service/wellness/dailySleepData/My.Name%2B1?date=2026-12-05", "/wellness-service/…"),
+                 ("https://connectapi.garmin.com/activitylist-service/activities/search/activities?limit=20",
+                  "https://connectapi.garmin.com/activitylist-service/…"),
+                 ("/badge-service/badge/MyName/earned", "/badge-service/…"),
+                 ("/graphql-gateway/graphql", "/graphql-gateway/…"),
+                 ("/userstats-service?x=1", "/userstats-service/…"))
+        for path, want in cases:
             with self.subTest(path):
-                self.assertEqual(te.redact(f"Internal error for {path}"), f"Internal error for {path}")
+                self.assertEqual(te.redact(f"Internal error for {path}"), f"Internal error for {want}")
+                self.assertEqual(te.redact(f"{{'path': '{path}', 'traceId': '0'}}"), f"{{'path': '{want}', 'traceId': '0'}}")
+        # Words that only look like a service, and a service named mid-sentence, stay.
+        for text in ("the usersummary-service answered", "self-service", "see /docs/x-service.md"):
+            with self.subTest(text):
+                self.assertEqual(te.redact(text), text)
+
+    def test_the_connection_error_of_the_scan_keeps_no_name_and_no_date(self):
+        name, day = "jane.doe", "2026-12-05"
+        text = ("Error retrieving stats: Connection error: HTTPSConnectionPool(host='connectapi.garmin.com', port=443): "
+                f"Max retries exceeded with url: /usersummary-service/usersummary/daily/{name}?calendarDate={day} "
+                "(Caused by NameResolutionError(\"<urllib3.connection.HTTPSConnection object at 0x10>: Failed to "
+                "resolve 'connectapi.garmin.com'\"))")
+        line = te.redact(text)
+        self.assertNotIn(name, line)
+        self.assertNotIn(day, line)
+        self.assertIn("with url: /usersummary-service/… (Caused by NameResolutionError(", line)
+
+    def test_other_urls_and_paths_lose_their_query(self):
+        cases = (("https://sso.garmin.com/sso/signin?service=x&clientId=y", "https://sso.garmin.com/sso/signin?…"),
+                 ("GET /oauth/authorize?client_id=abc&state=xyz HTTP/1.1", "GET /oauth/authorize?… HTTP/1.1"),
+                 ("https://example.invalid/x", "https://example.invalid/x"),
+                 ("is it so? yes", "is it so? yes"))
+        for raw, want in cases:
+            with self.subTest(raw):
+                self.assertEqual(te.redact(raw), want)
 
     def test_cap_and_inputs(self):
         long_line = te.redact("word " * 3000)
